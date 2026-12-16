@@ -11,7 +11,7 @@ async def check():
     released = asyncio.Event()
     released.set()
     revoked = False
-    html = """<!doctype html><main></main><script>
+    html = """<!doctype html><meta charset="utf-8"><main></main><script>
       localStorage.setItem('wly-cockpit-device', 'a'.repeat(43));
       window.renders = [];
     </script><script src="/client.js"></script><script>
@@ -34,9 +34,9 @@ async def check():
     async def reply(route):
         url = route.request.url
         if route.request.is_navigation_request():
-            return await route.fulfill(content_type='text/html', body=html)
+            return await route.fulfill(content_type='text/html; charset=utf-8', body=html)
         if url.endswith('/client.js'):
-            return await route.fulfill(content_type='text/javascript', path=source)
+            return await route.fulfill(content_type='text/javascript; charset=utf-8', path=source)
         if '/__live/' not in url:
             return await route.fulfill(status=404, json={})
         await released.wait()
@@ -49,6 +49,8 @@ async def check():
         browser = await pw.chromium.launch(channel='chrome', headless=True)
         try:
             page = await browser.new_page()
+            page.on("pageerror", lambda error: print(str(error), flush=True))
+            page.set_default_timeout(9000)
             await page.route('**/*', reply)
             await page.goto('http://127.0.0.1:18321/live/storage/')
             await page.wait_for_function("async () => renders.includes('saved') && await countRows() === 1")
