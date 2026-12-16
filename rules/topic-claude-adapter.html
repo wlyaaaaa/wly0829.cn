@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ca66587bd78ec3a49851885a509f25e9050b4dbad32f752a8ae42407f78dd4e2/%E5%85%AC%E7%94%A8/fonts/ui-c3db5b0b613ec1dd.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ae90e23ce6dded9a5d03f07826c10faf9faf633c0710f7e80b1b47d47edc5d52/%E5%85%AC%E7%94%A8/fonts/article-c94ed29582d6de0a.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3aa1c772e7813164c6776edb72afecbc4f043d91042b9292d548cba834c262d9/%E5%85%AC%E7%94%A8/fonts/ui-2aa2a089d2519b68.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8f741191b6f873f6be1c7aa4a5c3af314bbe7b98fe90a17dd57e0c9f76775081/%E5%85%AC%E7%94%A8/fonts/article-50e1c9b1069fb1fb.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E610" data-rule-page="topic-claude-adapter">
+<main class="rules-page" data-rule-release="E615" data-rule-page="topic-claude-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="claude-适配">Claude 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#身份"><span class="toc-number">01</span><span class="toc-label">身份</span></a></li>
@@ -105,7 +105,7 @@
 <li><strong>模型调不动时按原因处理。</strong> 派出的 GPT（Sol、Terra、Luna、Astra）、Gemini 或 Claude 子代理调不动时，不降型号、不降思考档位，也不收回来自己写（模型清单那一行另写了候选顺序或后备的，照那一行）。额度或订阅用完（结构化 <code>usageLimitExceeded</code>，或 <code>usage limit</code>、<code>credits</code>、<code>spend cap</code>、<code>quota</code> 等明确额度报错）或模型对该账号失效（账号被停、该账号用不了该型号，如 <code>model not found</code>、<code>not supported</code>、<code>does not have access</code>）时，这款这会儿算用不了。是 Claude、Gemini 的（Claude 原生子代理确实用不了时，按模型清单 <code>model_unavailable</code> 直接查 Antigravity 的同一型号、同一档位，不经包装器尝试 Claude 订阅；同型号后备也用不了再换家）：按模型清单 <code>model_unavailable</code> 和对应场景行的 <code>if_unavailable</code> 办，并照报错原样告诉本人。本人在对话里就当面说一声；本人不在时，由 AI 判断后用 E:\PCConfig\tools\Set-OwnerItem.ps1 按出错账号去重登记实况一条，写清哪家、哪个账号用不了、活已换给谁。那家恢复后新活回原来的分工，接手者已经做完的那单不再续，由 AI 用一次实际调用核实可用后关闭该事项。是 GPT 的，照模型清单 <code>model_unavailable</code> 办：先停下问本人有没有别的 Codex 账号可换，本人说没有再照场景行换后备；例外也见那里。登录失效（401）是能修的原因：先重新登录修好，再接回原任务，不换家；Claude 原生子代理的同型号后备按上面的既有条件处理，登录照样要修。不预先查额度；所需工具或身份不可用时按实际原因修复，仍不通交回卡点。</li>
 <li><strong>短时限流自动重试。</strong> 经包装器派的，没有额度标记的 429、<code>rate limit</code>、<code>too many requests</code>，和满载、5xx 一样交包装器自动重试；报错给了等待时间就按它退避，不算这家用不了，仍不降型号、不降思考档位、不换家。Agent 工具派的原生子代理靠宿主自己的重试，仍不通按上一条的原因处理。</li>
 <li><strong>本人说“派API”才走 API。</strong> 这项通道例外见<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>；没点名不自行改走 API。本人在当前对话说“派API”后，接下来的前 3 个 Claude 档位子代理走 API，第 4 个起回桌面；要再用本人再说一次，只在当前对话有效。开始时告诉本人一句“接下来 3 个走 API”。不为选路预查 API 余额或记账期；本人明确开口要看余额时照<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">分工与并行施工</a>。走 API 时用 PowerShell 工具在后台（<code>run_in_background:true</code>，<code>timeout</code> 7200000）运行 <code>E:\.agents\tools\Invoke-ClaudeApiChild.ps1 -Agent &lt;同名档位类型&gt; -PromptFile &lt;派单绝对路径&gt; -WorkDir &lt;工作目录绝对路径&gt; -TaskName &lt;短名，只用字母、数字和连字符&gt;</code>；型号、档位、派单内容和分工都和桌面一样，换通道不算降级。API 子代理不加载 MCP，要用浏览器、Google、副机这类 MCP 工具的活不占名额，直接派桌面并说一句。读回执：<code>succeeded</code> 就读 <code>result_file</code> 验收；<code>use_desktop=true</code> 时按回执的 <code>next_step</code> 用 Agent 工具派同一档位类型，<code>did_work=false</code> 原样重派，<code>did_work=true</code> 派单后附回执里的 <code>handoff_note</code> 接着做；没拿到回执也按 <code>use_desktop=true</code> 处理，派单后加一句“先看工作目录的 git 状态，已经做过的不重做”。<code>quota_exhausted</code> 时告诉本人一句“API 余额没了，已转桌面”，这个对话余下的名额直接走桌面，不再试；<code>key_problem</code>、<code>key_delivery_failed</code> 另外告诉本人一句。</li>
-<li>内置的 <code>general-purpose</code>、<code>Explore</code>、<code>Plan</code> 连型号带档位都跟根会话走，根会话开 max 时它们也按 max 跑，拿来做检索很贵；一般检索半小时左右以内能查完的由根会话自己做（成批的照下面派；被纠正、质问时查原文照 Claude 入口结尾那条）（见<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">分工与并行施工的“本人定的分工和型号规矩”</a>）。本人纠正、质问时按 Claude 入口结尾的第二条和模型清单查原文。成批的只读检索和机械小事按模型清单「查资料、取原文、筛选、批量核对」和 <code>routing.current_generation_defaults.gpt_mechanical</code> 选，调不动时按“模型调不动时按原因处理”和“短时限流自动重试”两条办理。<code>Explore</code>、<code>Plan</code> 不读 CLAUDE.md，只做只读检索。Agent 工具的 <code>model</code> 参数只换型号、不换档位，不用它派 Sonnet。</li>
+<li>内置的 <code>general-purpose</code>、<code>Explore</code>、<code>Plan</code> 连型号带档位都跟根会话走，根会话开 max 时它们也按 max 跑，拿来做检索很贵；一般检索半小时左右以内能查完的由根会话自己做（成批的照下面派；被纠正、质问时查原文照 Claude 入口结尾那条）（见<a href="topic-execution-coordination.html#%E6%9C%AC%E4%BA%BA%E5%AE%9A%E7%9A%84%E5%88%86%E5%B7%A5%E5%92%8C%E5%9E%8B%E5%8F%B7%E8%A7%84%E7%9F%A9%E5%8E%9F%E7%BA%A6%E6%B3%95-l22l23">分工与并行施工的“本人定的分工和型号规矩”</a>）。本人纠正、质问时按 Claude 入口结尾“我纠正、质问你时”那条和模型清单查原文。成批的只读检索和机械小事按模型清单「查资料、取原文、筛选、批量核对」和 <code>routing.current_generation_defaults.gpt_mechanical</code> 选，调不动时按“模型调不动时按原因处理”和“短时限流自动重试”两条办理。<code>Explore</code>、<code>Plan</code> 不读 CLAUDE.md，只做只读检索。Agent 工具的 <code>model</code> 参数只换型号、不换档位，不用它派 Sonnet。</li>
 <li>派 GPT、Gemini 时走下面的包装器入口，不把 Codex 的 <code>openai_child</code> 或它的专用判断角色当作 Claude 的接口。</li>
 <li>工作流（Workflow）是确定性的多代理编排，适合大范围扇出、交叉核对和可恢复的批量活；只在本人开启 Ultracode、明确要求或技能要求时用，每个 <code>agent()</code> 显式传 <code>effort</code>。扇出规模按任务、风险和实际可用容量定，按需保存可接续的检查点，不查询剩余额度，也不按额度削减分工或质量。开着 Ultracode 时，系统每轮会催“实质的活都开工作流、不计成本”；以约法为准，值不值照算。本人没开口要的，先说目标（见 dispatch-work 技能“派之前”）；商量方向的对话用不着工作流。</li>
 <li>独立复核按共同原则安排；重大动作前的把关见<a href="topic-protected-actions.html#%E9%87%8D%E5%A4%A7%E5%8A%A8%E4%BD%9C%E5%89%8D%E7%9A%84%E6%8A%8A%E5%85%B3">重大动作与本人验证</a>，谁动手谁把关，不限型号和档位。</li>
@@ -171,8 +171,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E610</dd></div>
-        <div><dt>发布</dt><dd>2026-12-15 14:28 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E615</dd></div>
+        <div><dt>发布</dt><dd>2026-12-16 10:50 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -186,7 +186,7 @@
 <li><a href="topic-claude-adapter.html" aria-current="page">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,487 字<br>Claude 适配 14,290 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 18,158 字<br>Claude 适配 14,298 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
