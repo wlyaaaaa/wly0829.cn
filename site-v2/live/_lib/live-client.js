@@ -270,10 +270,6 @@
     return entries.get(e.identity + ':' + e.resource + (query.size ? '?' + query : ''))?.visitorGeneration;
   }
   const generationExpired = (response, body) => response.status === 409 && body?.error === 'live_visitor_generation_expired';
-  const directKeys = liveHome ? new Set(['home', 'home?view=header'])
-    : /^\/live\/computer(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['computer', 'home?view=header'])
-    : /^\/live\/tasks(?:\/(?:index\.html)?)?$/.test(location.pathname) ? new Set(['tasks?scope=scheduled', 'home?view=header'])
-    : new Set();
   const screenGroup = liveRoute === '';
   const screenViaOriginAfterFirst = true;
   const pageQuery = new URLSearchParams(location.search);
@@ -324,7 +320,11 @@
   }
   let directFirst, directSwitch = directOverride;
   function canReadDirect(e, card, replace) {
-    return directVisitor(e) && !offline() && directSwitch !== false && directKeys.has(e.path) && !card && !replace;
+    // 已独立核准的上海分组仍按组交付。普通读口以本次目录为准，不把单件、操作或续页换成另一代。
+    return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
+      !groupRoute(e) && !paged(e) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
+      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/[^/]+\/artifacts\/)/.test(e.resource) &&
+      !new URLSearchParams(e.query).has('record');
   }
   // 只补传输已断的读请求。原来的取消和截止时间仍有效；HTTP 错误交给各读口处理。
   const disconnectedRead = (error, signal) => livePage && fixture === null && error?.name === 'TypeError' &&
@@ -382,18 +382,33 @@
     return { id: row.id, at: row.at, file, published };
   }
   async function readDirect(e, signal, allowed) {
-    // Concurrent reads on this page can share the initial request, never the final confirmation.
     const first = await (directFirst ||= directDirectory(AbortSignal.timeout(directBudget))
       .finally(() => { directFirst = null; }));
     if (directSwitch === false) throw Error('direct-disabled');
     signal.throwIfAborted();
-    const before = directOnline((await directJson(directMeta, signal, 'metadata')).value);
+    if (!Object.hasOwn(first.value?.generations?.[0]?.routes || {}, e.path)) throw Error('route-not-listed');
+    // 共用同一份起始目录的读口也共用它后面的首次在线核对。
+    const before = await (first.proof ||= directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata')
+      .then(packet => directOnline(packet.value)));
+    signal.throwIfAborted();
     return readDirectListed(e, first, before, signal, allowed);
   }
+  let confirming;
+  function confirmBatch() {
+    // 只合并已经取完的正文。发出核对请求前即封批，后到的正文另查。
+    return confirming ||= new Promise(resolve => setTimeout(resolve, 16)).then(async () => {
+      confirming = null;
+      const signal = AbortSignal.timeout(directBudget);
+      const after = directOnline((await directJson(directMeta, signal, 'metadata')).value);
+      return { after, last: await directDirectory(signal) };
+    });
+  }
   async function confirmDirect(first, before, signal, backup = false) {
-    const after = directOnline((await directJson(directMeta, signal, 'metadata')).value, backup);
+    const { after, last } = backup ? {
+      after: directOnline((await directJson(directMeta, signal, 'metadata')).value, true),
+      last: await directJson(directDir, signal, 'directory'),
+    } : await confirmBatch();
     if (after.audience !== before.audience || after.rules !== before.rules || backup && after.off !== before.off) throw Error('publication-changed');
-    const last = await (backup ? directJson(directDir, signal, 'directory') : directDirectory(signal));
     const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
     if (time.lower >= time.upper) throw Error('directory-date-changed');
     if (!backup && directOverride !== true && (directSwitch === false || last.value?.direct_read !== true)) throw Error('direct-disabled');
@@ -705,9 +720,7 @@
           resolve(usableOriginal(packet) || directSwitch !== true ? { packet } : await direct || { packet });
         }, async error => { const result = await direct; if (result) resolve(result); else reject(error); });
       };
-      // Until the directory confirms opt-in, keep the normal request's start order.
-      if (directSwitch === null) startOriginal('discover-switch');
-      else timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
+      timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
     });
     const direct = readDirect(e, signal, allowed).then(packet => ({ packet, direct: true }), error => {
       directError = error?.message || 'direct-read';
@@ -736,7 +749,7 @@
   const publicReading = row => row?.v === 1 && row.viewer?.kind === 'public' && row.viewer.device !== 'invalid' &&
     Number.isInteger(row.seq) && stampOf(row.at) && !row.error && row.q !== 'warming' && row.data != null;
   function firstHomePart(e) {
-    if (!homePackPage || !homePackListed || !homePackKeys.has(e.path) || e.answered || e.token || pairing || publicPaused || offline()) return null;
+    if (!homePackPage || directSwitch !== false || !homePackListed || !homePackKeys.has(e.path) || e.answered || e.token || pairing || publicPaused || offline()) return null;
     try { if (localStorage.getItem('wly-cockpit-device') !== null) return null; }
     catch { return null; }
     if (!homePackStarted) {
@@ -2444,6 +2457,20 @@
           }, 5000);
           readOne(url);
         });
+        const normalPacket = async (requestUrl, signal) => {
+          let { response, body } = first && target.headers['X-Cockpit-Device']
+            ? await openingPacket(signal) : await fetchPacket(requestUrl, signal, generation);
+          if (splitSmooth && !obsolete()) {
+            if ([400, 404, 405, 422, 501].includes(response.status) || body?.error === 'live_variant_unavailable') {
+              // 后台还没装上分包版时，按原查询取整份。
+              ({ response, body } = await fetchPacket(wholeUrl, signal, null, null));
+            } else {
+              const readPart = (n, batch) => fetchPacket(partBase + n + (n ? '&batch=' + encodeURIComponent(batch) : ''), signal, null, null);
+              ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete));
+            }
+          }
+          return { response, body };
+        };
         const fetchOnce = async (requestUrl, timeout) => {
           const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
           if (!target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
@@ -2458,17 +2485,7 @@
             if (obsolete() || e.stopped) throw Error('obsolete');
           }
           const signal = AbortSignal.timeout(timeout);
-          ({ response, body } = first && target.headers['X-Cockpit-Device']
-            ? await openingPacket(signal) : await fetchPacket(requestUrl, signal, generation));
-          if (splitSmooth && !obsolete()) {
-            if ([400, 404, 405, 422, 501].includes(response.status) || body?.error === 'live_variant_unavailable') {
-              // 后台还没装上分包版时，按原查询取整份。
-              ({ response, body } = await fetchPacket(wholeUrl, signal, null, null));
-            } else {
-              const readPart = (n, batch) => fetchPacket(partBase + n + (n ? '&batch=' + encodeURIComponent(batch) : ''), signal, null, null);
-              ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete));
-            }
-          }
+          ({ response, body } = await normalPacket(requestUrl, signal));
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
           if (!obsolete() && generation && generationExpired(response, body)) {
             retriedGeneration = true;
@@ -2513,13 +2530,13 @@
           const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
           try {
             const bundled = isInitial && !replace && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
-            if (!generation && canReadDirect(e, card, replace)) {
+            if (!generation && !target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace)) {
               const original = async cancel => {
                 const part = await (bundled || isInitial && !replace && firstHomePart(e));
                 if (obsolete() || e.stopped) return null;
                 if (part && !publicPaused && !offline()) return part;
                 const signal = AbortSignal.any([cancel, AbortSignal.timeout(Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)))]);
-                return fetchPacket(url, signal);
+                return normalPacket(url, signal);
               };
               const packet = await preferDirect(e, original, () => !obsolete() && !e.stopped && !publicPaused && !offline());
               if (!packet) return discarded();
