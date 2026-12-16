@@ -261,8 +261,9 @@
           const registry = key === 'services' || key === 'impersonation', unit = registry ? '条' : '次';
           const { stats, basis, when } = auditPeriod(key, rows, registry);
           if (!rows.length && stats?.totals_q === 'unknown') { unreadSections.push(name); continue; }
-          const count = stats?.returned_count ?? rows.reduce((n, r) => n + (r.count ?? 0), 0);
-          const scope = key === 'crashes' ? '已列程序合计' : registry ? '已列' : '';
+          const serviceTotal = key === 'services' && Number.isFinite(stats?.total);
+          const count = serviceTotal ? stats.total : stats?.returned_count ?? rows.reduce((n, r) => n + (r.count ?? 0), 0);
+          const scope = serviceTotal ? '共' : key === 'crashes' ? '已列程序合计' : registry ? '已列' : '';
           // 签名线索的条数写明是在哪段统计范围里数的（照后台给的范围）。
           // 后台只给了前一部分、又有分批读口的三类：先取好整份，取到了就不再写“仅显示已返回的…”
           const bundled = data.audit_pages?.[key];
@@ -281,11 +282,12 @@
           }
           const detail = [countBasis(basis, true), key === 'impersonation' && when && `统计范围：${when}`, key === 'crashes' && stats?.events != null && `整个时段 ${stats.events} 次事件`,
             // 后台只给了前一部分（又没有分批读口、或读口还没取到）：照实写列了前几个、一共几个（看图的人说“仅显示已返回的”是技术话）
-            stats?.truncated && !(paged && auditPages[key]?.rows) && (rows.length ? `只列出了前 ${rows.length} ${registry ? '条登记' : '个程序'}${Number.isFinite(stats.total) && stats.total > rows.length ? `，共 ${stats.total} ${registry ? '条' : '个'}` : ''}` : `仅显示已返回的${registry ? '登记' : '程序'}`)].filter(Boolean).join('；');
+            serviceTotal && stats.returned_count < count && `已列 ${stats.returned_count} 条登记`,
+            !serviceTotal && stats?.truncated && !(paged && auditPages[key]?.rows) && (rows.length ? `只列出了前 ${rows.length} ${registry ? '条登记' : '个程序'}${Number.isFinite(stats.total) && stats.total > rows.length ? `，共 ${stats.total} ${registry ? '条' : '个'}` : ''}` : `仅显示已返回的${registry ? '登记' : '程序'}`)].filter(Boolean).join('；');
           const top = [...rows].sort((a, b) => b.count - a.count);
           const gap = [...new Set(rows.filter(r => r.count == null || S.has(r)).map(r => r.count == null && !U.offline?.() ? `有程序计数：${missing(r.gap)}` : r.gap).filter(Boolean))].join('；');
           const badges = top.slice(0, 3);
-          ready.push({ ...status, key, paged, name, when: when === common ? '' : when, period: when, unit, scope, detail, count, gap, lower: stats?.at_least === true || rows.some(r => r.count == null || S.partial(r, 'count')), source: rows,
+          ready.push({ ...status, key, paged, name, when: when === common ? '' : when, period: when, unit, scope, detail, count, gap, lower: !serviceTotal && (stats?.at_least === true || rows.some(r => r.count == null || S.partial(r, 'count'))), source: rows,
             top: badges.filter(r => r.count != null || !U.offline?.()).map(r => ({ ...r, text: S.text(r, 'count') })) });
         }
         heading.hidden = !common;

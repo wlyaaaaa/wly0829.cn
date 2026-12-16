@@ -791,7 +791,7 @@
   function throttle(el) {
     el.innerHTML = '<p class="grp-split__k">显卡降频原因</p><div data-x="tl"></div>';
     const group = '机器自己';
-    const view = V.timeline(el.lastElementChild, { rows: [{ key: 'day', label: '近 24 小时' }] });
+    const view = V.timeline(el.lastElementChild, { legendObservedOnly: true, rows: [{ key: 'day', label: '近 24 小时' }] });
     const read = U.reading(el.lastElementChild, { ghost: '<span class="fog__note">正在读显卡降频原因</span>' + U.ghost.chart(),
       startedAt: chartStartedAt(group), slow: false });
     const draw = () => {
@@ -806,7 +806,7 @@
         read.set({ phase: 'wait', startedAt: chartStartedAt(group) }); return;
       }
       read.done();
-      const throttleLabel = label => label === '未知限频原因' ? '降频原因没读到' : label;
+      const throttleLabel = label => ['未知限频原因', '降频原因没读到'].includes(label) ? '没记到' : label;
       if (s?.timeline) {
         const states = s.timeline.states;
         view.set(Array.isArray(states) ? { ...s.timeline, states: states.map(state => ({ ...state, label: throttleLabel(state.label) })) } : s.timeline);

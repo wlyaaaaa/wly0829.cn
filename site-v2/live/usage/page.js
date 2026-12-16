@@ -30,7 +30,7 @@
   const YEAR_UNAVAILABLE = '近一年的统计' + U.againWord;
   const missing = (block, d = usage) => U.offline?.() ? U.offlineCardText() : !d || block?.state === 'computing' ? U.waitWord
     : U.waitMissing(usageRead?.nextAt, block?.gap || block?.reason, block?.read_error || usageRead?.readFailed);
-  const read = (o, key, format = dur) => S.text(o, key, format);
+  const read = (o, key, format = dur) => key === 'active' && o?.active_note && o.active != null ? format(o.active) : S.text(o, key, format);
   const lowerRows = (rows, key) => rows?.some((row) => S.partial(row, key));
   const clock = (iso) => U.time(iso);
   const recentClock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai',
@@ -140,7 +140,7 @@
     const active = s?.active != null && `${activeLabel ? `${w} ${activeLabel}` : `${w}用了`} ${read(s, 'active')}`;
     const focus = s?.focus != null && (active || focusLabel) && `${active ? '' : `${w} `}${focusLabel || '专注时间'} ${read(s, 'focus')}`;
     const to = active && sec(d?.window?.to);
-    return [active, focus, Number.isFinite(to) && `数据截至 ${dayTime(to)}`].filter(Boolean).join(' · ') || missing(s || d, d);
+    return [active, active && s.active_note, focus, Number.isFinite(to) && `数据截至 ${dayTime(to)}`].filter(Boolean).join(' · ') || missing(s || d, d);
   }
   function renderHero(d) {
     const display = ['ok', 'green'].includes(d?.level) ? { ...d, level: undefined } : d;

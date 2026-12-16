@@ -9,13 +9,16 @@
       [helper.localized?.title, 'title', 0], [helper.title, 'title', 0],
       [helper.localized?.summary, 'summary', 80], [helper.summary, 'summary', 80],
     ];
+    let original = null;
     for (const [value, key, limit] of candidates) {
       if (!value) continue;
       const purpose = field(value, helper, parent, key);
       const words = U.fieldText(purpose, viewer).trim();
-      if (/\p{Script=Han}/u.test(words) && !placeholder.test(words)) return { purpose, limit };
+      if (!words || placeholder.test(words)) continue;
+      if (/\p{Script=Han}/u.test(words)) return { purpose, limit };
+      if (key === 'title' && value === helper.title && /[a-z]/i.test(words)) original = { purpose, limit };
     }
-    return null;
+    return original;
   };
   U.chatHelperPurpose.placeholder = placeholder;
 })();

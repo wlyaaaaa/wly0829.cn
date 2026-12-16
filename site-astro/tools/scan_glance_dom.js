@@ -68,7 +68,11 @@ window.scanGlance = config => {
           r.rs.every(z => z.height <= a.clientHeight && z.top >= top - a.scrollTop - t.clip_tolerance_px && z.bottom <= top - a.scrollTop + a.scrollHeight + t.clip_tolerance_px)) {
         verticalPort = { top, bottom: top + a.clientHeight };
       }
-      const reachableY = verticalPort && verticalPort.top >= top - t.clip_tolerance_px && verticalPort.bottom <= bottom + t.clip_tolerance_px;
+      // 自动任务的三行预览仅在确有可用的展开按钮时允许纵向截断。
+      const toggle = a.matches('.au-last-summary.is-clipped[id]') && a.nextElementSibling;
+      const expandable = toggle && toggle.matches('button[data-last-result][aria-expanded="false"]:enabled') &&
+        toggle.getAttribute('aria-controls')?.split(/\s+/u).includes(a.id) && visible(toggle);
+      const reachableY = expandable || verticalPort && verticalPort.top >= top - t.clip_tolerance_px && verticalPort.bottom <= bottom + t.clip_tolerance_px;
       // 标签有意省略，所属按钮仍提供完整名称；只豁免横向省略，不放过纵向裁字。
       const buttonLabel = norm(a.closest('button[aria-label]')?.getAttribute('aria-label'));
       const taskRow = a.matches('.task-purpose[title]') && a.closest('.task-compact');
@@ -76,7 +80,7 @@ window.scanGlance = config => {
       const ellipsis = s.textOverflow === 'ellipsis' && (buttonLabel.includes(r.text) || taskTooltip.includes(r.text));
       const withinScroll = scrollLeft >= left - t.clip_tolerance_px && scrollRight <= right + t.clip_tolerance_px;
       const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX)), y = !reachableY && (bounded || /^(hidden|clip)$/u.test(s.overflowY)), out = z => { const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, r = withinScroll ? Math.min(z.right, scrollRight) : z.right; return (x && r > l && (l < left - t.clip_tolerance_px || r > right + t.clip_tolerance_px)) || (y && (z.top < top - t.clip_tolerance_px || z.bottom > bottom + t.clip_tolerance_px)); }, escaped = r.rs.some(out) && glyphs(r).some(out);
-      const scrollExcess=(!ellipsis&&!inMarquee&&/^(hidden|clip)$/u.test(s.overflowX)&&a.scrollWidth>a.clientWidth+t.clip_tolerance_px)||(/^(hidden|clip)$/u.test(s.overflowY)&&a.scrollHeight>a.clientHeight+t.clip_tolerance_px), scaled=s.transform!=='none'||[...a.children].some(e=>css(e).transform!=='none');
+      const scrollExcess=(!ellipsis&&!inMarquee&&/^(hidden|clip)$/u.test(s.overflowX)&&a.scrollWidth>a.clientWidth+t.clip_tolerance_px)||(!expandable&&/^(hidden|clip)$/u.test(s.overflowY)&&a.scrollHeight>a.clientHeight+t.clip_tolerance_px), scaled=s.transform!=='none'||[...a.children].some(e=>css(e).transform!=='none');
       if ((x || y) && (escaped || (scrollExcess&&!scaled&&a===r.e))) { const key = sel(r.e) + '|' + sel(a); if (!clippedSeen.has(key)) { clippedSeen.add(key); clipped.push(pack(r.e, r.text, '文字越出画布、卡片或裁剪容器: ' + sel(a), { clipSelector: sel(a), clipRect: rect(b), scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,scrollHeight:a.scrollHeight,clientHeight:a.clientHeight }, r.r)); } } }
     if (!exposed.has(r)) continue; const rx = /(?<![\p{L}\p{N}_])(?:TODO|undefined|NaN|null|lorem)(?![\p{L}\p{N}_])|\{\{|\uFFFD/giu; let match;
     while ((match = rx.exec(r.text))) placeholders.push(pack(r.e, r.text.slice(Math.max(0, match.index - 75), match.index + match[0].length + 90), '可见正文中的占位词或损坏字符', { match: match[0] }, r.r)); }
@@ -158,7 +162,9 @@ window.scanGlance = config => {
       const reason = norm(e.dataset.disabledReason || e.getAttribute('aria-description') || (e.getAttribute('aria-describedby') || '').split(/\s+/u).map(id => document.getElementById(id)?.textContent).join(' '));
       const written = reason || new RegExp(q.disabled_reason_pattern, 'u').test(norm(e.title + ' ' + e.textContent));
       if (disabled && written) continue;
-      const message = disabled ? '禁用却没有说明原因' : css(e).pointerEvents === 'none' ? 'pointer-events 为 none' : !hit || (hit !== e && !e.contains(hit)) ? '中心点被其他元素挡住' : null;
+      // 时间线用伪元素扩大圆点可点范围，命中链接本身也能正常跳转。
+      const reaches = hit && (hit === e || e.contains(hit));
+      const message = disabled ? '禁用却没有说明原因' : reaches ? null : css(e).pointerEvents === 'none' ? 'pointer-events 为 none' : '中心点被其他元素挡住';
       if (message) blocked.push(pack(e, e.textContent, message, {blocker:hit?sel(hit):null}, {left:p.r.left,top:p.r.top+origin.y-scrollY,width:p.r.width,height:p.r.height}));
     }
     else { const disabledPaint=media.filter(r=>{if(css(r.e).pointerEvents!=='none'||allow(r.e)||!r.e.matches('img,canvas,video,'+q.cards))return false;const z=r.e.getBoundingClientRect();return x>=z.left&&x<=z.right&&y>=z.top&&y<=z.bottom;}).map(r=>[r.e,r.e.getAttribute('style')]); try { for(const [e] of disabledPaint)e.style.setProperty('pointer-events','auto','important'); const cover=document.elementFromPoint(x,y)?.closest('img,canvas,video,'+q.cards);

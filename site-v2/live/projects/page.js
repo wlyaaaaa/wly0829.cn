@@ -632,15 +632,19 @@
     halves.forEach((half, i) => window.LiveProjectViz.heatmap(half, { ...data, days: days.slice(start), items: (i ? rows.slice(midpoint) : rows.slice(0, midpoint)).map(r => ({ ...r, commits: r.commits?.slice(start) })) }, viewer, route, { aligned: true }));
     const footer = host.lastElementChild;
     footer.append(...[...halves[0].children].slice(1));
-    labelActivityGap(footer);
+    labelActivityGap(host);
     [...halves[1].children].slice(1).forEach(el => el.remove());
     // 两半各自管点格子（heatmap 里已接好）；整块只留一格选中：点了这半的格子，另一半选着的那格取消。
     // 原来在整块上再接一遍 bindHeat，点右半的格子时左半同一位置会多冒一个读数小条。
     halves.forEach((half, i) => half.addEventListener('click', e => { if (e.isTrusted && e.target.closest('button.pj-heat-cell')) halves[1 - i].querySelector('button.pj-heat-cell.is-picked')?.click(); }));
   }
   function labelActivityGap(host) {
-    const key = host.querySelector('.pj-heat-legend .is-unknown')?.nextSibling;
-    if (key?.nodeValue === U.waitWord) key.nodeValue = '这天没读到';
+    const level = cell => cell.classList.contains('is-unknown') ? 'gap' : cell.style.getPropertyValue('--heat');
+    const shown = new Set([...host.querySelectorAll('button.pj-heat-cell')].map(level));
+    for (const cell of host.querySelectorAll('.pj-heat-legend i')) {
+      if (!shown.has(level(cell))) cell.parentElement.remove();
+      else if (level(cell) === 'gap') cell.nextSibling.nodeValue = '没记到';
+    }
   }
   function renderOverview(d) {
     if (frozenOnly) return;

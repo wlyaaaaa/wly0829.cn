@@ -582,13 +582,13 @@
       const list = states.filter((st, i) => states.findIndex(s => s.label === st.label) === i);
       const shown = rows.filter((r) => r.d);
       const total = (st, r) => states.reduce((n, s, i) => n + (s.label === st.label ? r.tot[i] || 0 : 0), 0);
-      const observed = opts.interactiveObservedOnly ? list.filter(st => shown.some(r => total(st, r) > 0)) : list;
+      const observed = opts.interactiveObservedOnly || opts.legendObservedOnly ? list.filter(st => shown.some(r => total(st, r) > 0)) : list;
       // 只有一种时点了图上什么都不变：不做成能点的样子
       const canPick = id => observed.length > 1 && observed.some(st => st.id === id);
       if (!canPick(pinned)) pinned = null;
       if (!canPick(hovered)) hovered = null;
       focus = hovered ?? pinned;
-      return list.map((st) => {
+      return (opts.legendObservedOnly ? observed : list).map((st) => {
         const pickable = canPick(st.id);
         const vals = shown.length === 1 ? `<span class="vz-legend__big">${durHtml(total(st, shown[0])) || '—'}</span>` : shown.map((r) => `<span><small>${esc(r.short || r.label)}</small> ${esc(dur(total(st, r)) || '—')}</span>`).join('');
         const state = pickable ? `${pinned === st.id ? ' is-picked' : ''}${focus != null && focus !== st.id ? ' is-dim' : ''}` : ' is-static';

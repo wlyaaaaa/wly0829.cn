@@ -10,7 +10,7 @@
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   let read;
   const pcOffline = () => linkOff || !!U.offline?.(), blank = (reason = '') => pcOffline() ? U.offlineCardText() : U.waitMissing(read?.nextAt, reason, read?.readFailed);
-  const column = key => !pcOffline() || data?.items?.some(a => a[key] != null);
+  const column = key => !pcOffline() || data?.items?.some(a => a[key] != null || key === 'installed_at' && a.installed_at_label);
   const stamp = at => at ? clock.format(new Date(at)).replaceAll('/', '-').replace(new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(new Date()).replace('年', '') + '-', '') : blank();
   const isPartial = (d, key) => d?.lower_bound === true || d?.at_least === true || d?.q === 'partial' && (d.partial == null || d.partial.includes(key));
   const hasReading = a => ['category', 'usage_seconds', 'installed_at', 'updated_at'].some(k => a[k] != null && a[k] !== '—');
@@ -64,18 +64,18 @@
     const outside = a.in_inventory === false;
     const category = publicCategory(a, viewer, hidden || outside ? '类别没读到' : blank('类别没读到'));
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
-      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at ? stamp(a.installed_at) : '安装时间没读到')}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
+      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at_hidden ? '' : a.installed_at_label || (a.installed_at ? stamp(a.installed_at) : '安装时间没读到'))}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
   }
   // 使用时长没有值时，当前回包不能证明这个应用没打开过。
   function blanks(items, hasUsage) {
     // 装机清单里有、但安装时间被认成默认值的（有“最近更新”）；装机清单里没有、只在用量记录里出现的（两样时间都没有）。
-    const preset = column('installed_at') ? items.filter(a => a.installed_at_missing && !a.installed_at && a.updated_at && a.in_inventory !== false).length : 0;
+    const preset = column('installed_at') ? items.filter(a => a.installed_at_missing && !a.installed_at_hidden && !a.installed_at_label && !a.installed_at && a.updated_at && a.in_inventory !== false).length : 0;
     const marked = items.some(a => a.in_inventory != null) ? items.filter(a => a.in_inventory === false).length : null;
     const outside = marked ?? (data?.total != null && (data?.loaded ?? items.length) > data.total ? (data.loaded ?? items.length) - data.total : 0);
     const noUsage = hasUsage ? items.filter(a => a.usage_seconds == null).length : 0;
     const since = data?.usage_from ? stamp(data.usage_from) : '';
     const lines = [preset && `装机清单里安装时间写“安装时间没读到”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
-      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）是从近 7 天用量里补出来的行，不算进现装总数；装机总数只算主用户自己装的非系统应用。这些行另有凭据时才补上类别、安装和更新时间，查不到的那一格写明没读到；确认已经卸载的不放进当前这张表，以前的用量照留。`,
+      outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）是从近 7 天用量里补出来的行，不算进现装总数；装机总数只算主用户自己装的非系统应用。这些行另有凭据时才补上类别、安装和更新时间；确认已经卸载的不放进当前这张表，以前的用量照留。`,
       noUsage && `写“使用时长没读到”的 ${noUsage} 个：${since ? `${since} 起，` : ''}用量没采到，不等于没打开过。`].filter(Boolean);
     return lines.map(line => `<p class="use-note">${esc(line)}</p>`).join('');
   }

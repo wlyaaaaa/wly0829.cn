@@ -405,7 +405,7 @@
       if (d !== data) powerViewer = window.Live.viewerKind();
       data = d; read = meta; at = meta?.at || d?.window?.to || null; const list = groups(); board.set(list); window.LiveAdaptive?.tail($('board'), list);
       $('board').querySelector('[data-key="scenes"]')?.classList.toggle('power-scenes-empty', !!list.find(g => g.key === 'scenes')?.noReadings);
-      if (d?.note?.length) { const U = window.LiveUI; U.html($('hero').querySelector('[data-part="note"]'), [].concat(d.note).map((s) => `<span>${U.esc(U.sp(s).replace(/(\d+(?:\.\d+)?)\s*kWh/g, (_, n) => energy(Number(n))))}</span>`).join('')); }
+      if (d?.note) { const U = window.LiveUI; U.html($('hero').querySelector('[data-part="note"]'), [].concat(d.note).filter(s => s !== d.cpu_power_gap?.text).map((s) => `<span>${U.esc(U.sp(s).replace(/(\d+(?:\.\d+)?)\s*kWh/g, (_, n) => energy(Number(n))))}</span>`).join('')); }
       S.finish(d, { power: ['summary', 'power', 'days', 'carbon'], scenes: ['scenes', 'periods'], supply: ['ac', 'rails', 'five_volt'] });
     },
   });
