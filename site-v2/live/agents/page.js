@@ -392,6 +392,22 @@
     const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : keepWords(gone('解除授权的说明')); };
     const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : keepWords(gone('记忆设置'));
+    const coverage = h => {
+      const surfaces = list(x(h).coverage);
+      if (!surfaces.length) return keepWords(gone('入口核对记录'));
+      const status = (value, old) => value === '生效' ? `<span><span class="ag-yes" role="img" aria-label="生效">✓</span>${old ? ' 旧版' : ''}</span>`
+        : `<span>${value === '不生效' ? '不生效' : '没测过'}</span>`;
+      const rows = surfaces.map(s => {
+        const version = ruleVersion(s.rules_version);
+        const old = version && local && Number(version.slice(1)) < Number(local.slice(1));
+        const used = old ? `<br><span>${version}（${esc(T.day(s.rules_at))}）</span>` : '';
+        const at = s.hook_at || s.checked_on;
+        const date = !at ? '还没跑过' : s.source === '官方说明' ? `<span>照官方说明，</span><time>${esc(at.slice(5, 10))} 查的</time>`
+          : `<time>${esc(at.slice(5, 16).replace('T', ' '))}</time>${used}`;
+        return `<div class="ag-entry"><b>${F(s.surface, '入口')}</b>${status(s.rules, old)}${status(s.hooks)}<span>${date}</span></div>`;
+      });
+      return `<div class="ag-coverage"><div class="ag-entry-head"><span>入口</span><span>规矩</span><span>钩子</span><span>最近一次真跑到</span></div>${rows.join('')}</div>`;
+    };
     const compact = h => compactReadout(x(h), h.id);
     const waits = HOSTS.map(h => {
       const { waits_for_owner, approval } = x(h);
@@ -419,6 +435,7 @@
       row(`<span title="${ruleHint}">${RULE_CHECK}</span> ${link('/live/project/?id=agents#rules', '现行规则版本 ›')}`, entries.map(e => ruleStatus(e, keepWords(gone('版本')))), { diff: entries.map(e => e.current === false) }),
       // 开场页那一格点进开场页，直接落在这一家（本人 11-24 01:36 定 FEDQ2 选 A）
       row('入口规则多少字', HOSTS.map((h, i) => `${known(entries[i].characters) ? `${int(entries[i].characters)} 字` : `<span class="ag-unread">${keepWords(gone('字数'))}</span>`}${link(`/live/agents/opening/?family=${h.id}`, '看开场页 ›')}`)),
+      row('哪些入口生效', HOSTS.map(coverage), { note: '只看本机的规矩和钩子' }),
       row('自带记忆', HOSTS.map(memory), { diff: HOSTS.map(h => x(h).memory === true) }),
       row('对话装多满会压缩', HOSTS.map(compact)),
       row('动手前停不停下等批准', waits.map(w => w === false ? `不停，直接动手<a class="tp-link" href="#hooks-pre-tool">要拦的几样在钩子“动工具前” ›</a>`

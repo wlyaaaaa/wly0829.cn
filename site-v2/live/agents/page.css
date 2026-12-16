@@ -120,6 +120,21 @@
 /* 四、设置表 */
 .ag-config th[data-host], .ag-hooktable th[data-host] { color: var(--host); }
 .ag-config { table-layout: fixed; }
+.ag-coverage { container-type: inline-size; }
+.ag-entry, .ag-entry-head { display: grid; grid-template-columns: minmax(0, 1.4fr) repeat(2, minmax(48px, 1fr)) minmax(138px, 2.2fr); align-items: center; text-align: center; gap: 2px 4px; }
+.ag-entry { padding: 7px 0; border-top: 1px solid var(--tp-hair); }
+.ag-entry:last-child { padding-bottom: 0; }
+.ag-entry-head { padding-bottom: 5px; }
+.ag-coverage :is(.ag-entry-head, .ag-entry > :last-child) { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ag-coverage > div > :first-child { text-align: left; overflow-wrap: anywhere; }
+.ag-coverage > div > :last-child { text-align: right; }
+.ag-entry time, .ag-entry > span > span { white-space: nowrap; }
+.ag-yes { color: var(--tp-green); font: bold 19px/21px "Segoe UI Symbol", sans-serif; }
+@container (max-width: 370px) {
+  .ag-entry, .ag-entry-head { grid-template-columns: minmax(0, 1fr) repeat(2, 48px); }
+  .ag-entry-head > :last-child { display: none; }
+  .ag-coverage .ag-entry > :last-child { grid-column: 1 / -1; text-align: left; }
+}
 .ag-config thead th:first-child, .ag-config tbody th { width: 190px; }
 .ag-config td.ag-same { text-align: left; color: #3d3d3a; }
 .ag-same__who { display: inline-block; margin-right: 10px; font-size: 12.5px; font-weight: 600; color: var(--muted); }

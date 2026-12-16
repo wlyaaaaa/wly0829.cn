@@ -293,6 +293,40 @@
   }
   const catNext = () => { const c = catOf(state?.data); return c?.state?.next_at || c?.next_at || list(c?.upcoming)[0]?.at; };
 
+  function repairDays(d) {
+    if (id !== 'auto-repair') return '';
+    const days = list(d.repair_days).slice(0, 7), now = today(), at = d.at || state.shownAt;
+    const count = n => known(n) ? int(n) : '没记录';
+    const working = n => n > 0 ? `<span class="ak-working">另有 ${int(n)} 件在修</span>` : '';
+    const row = day => {
+      const current = day.date === now;
+      const date = current ? `今天 <span>截至 ${esc(T.clock(at))}</span>` : esc(T.day(day.date));
+      const incoming = known(day.opened) && known(day.reopened) ? day.opened + day.reopened : null;
+      return `<tr${current ? ' class="is-today"' : ''}><th scope="row">${date}</th>
+        <td>${count(day.waiting_before)}${working(day.working_before)}</td><td>${count(incoming)}</td>
+        <td>${count(day.repaired)}</td><td>${count(day.closed_without_repair)}</td>
+        <td>${count(day.waiting)}${working(day.working)}</td></tr>`;
+    };
+    const latest = days[0], reasons = latest?.waiting_by_reason;
+    const labels = { queue: '排着等修', check: '等下次检查', disabled: '类别关着', owner: `等${you()}处理`, other: '其他' };
+    const parts = Object.keys(labels).filter(k => reasons?.[k] > 0).map(k => `${labels[k]} ${int(reasons[k])} 件`);
+    const waiting = parts.length ? `<p class="tp-small"><b>还在等的 ${int(latest.waiting)} 件</b>里，${parts.join('，')}。</p>` : '';
+    const gaps = days.flatMap(day => list(day.balance_items).map(item => {
+      const work = list(d.works).find(w => w.id === item.id);
+      const title = F(work?.title, '修理事项') || `编号 ${esc(item.id)}`;
+      return `<p class="tp-small">${esc(T.day(day.date))} 的${link(item.href, title)}，${item.delta > 0 ? '缺了去向' : '缺了来处'}（${int(Math.abs(item.delta))} 件）。</p>`;
+    })).join('');
+    const unknown = days.reduce((n, day) => n + (day.closed_by_reason?.unknown || 0), 0);
+    const headings = ['哪天', '前一天留下', '新进', '修好', '没修就了结', '还在等'];
+    return `<section class="tp-panel ak-days" id="repair-days">
+      <div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>近 7 天的修理</h2><small>按件算，往日统计到当天结束</small></div>
+      ${days.length ? `<table class="tp-table"><thead><tr>${headings.map(text => `<th scope="col">${text}</th>`).join('')}</tr></thead>
+        <tbody>${days.map(row).join('')}</tbody></table>
+        <p class="tp-small">“新进”包括了结后又来的事。“没修就了结”包括自己好了、判定不用修、转给${you()}或交给别的 AI 处理的事${unknown ? `，还有 ${int(unknown)} 件只知道已了结，原因不明` : ''}。</p>
+        ${waiting}${gaps}`
+        : `<p class="tp-small">${U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`}</section>`;
+  }
+
   // —— 接下来几次 ——
   function upcoming(d, c) {
     const rows = list(c.upcoming).filter(u => T.stamp(u.at) > Date.now());
@@ -440,7 +474,7 @@
     document.title = `${U.fieldText(cn(c.title), viewer)} · 自动任务 · 实况`;
     const info = allRuns(), old = P.staleAt(state);
     paint(page.root, `<nav class="ak-crumb" aria-label="当前位置"><a href="/live/">实况</a><a href="/live/automation/">自动任务</a><strong aria-current="page">${F(cn(c.title), '类别')}</strong></nav>
-      ${T.stateNote(state)}${fallbackNote(d)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}
+      ${T.stateNote(state)}${fallbackNote(d)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}${repairDays(d)}
       <div class="ak-grid">${recent(info.rows, info)}<div class="ak-side">${upcoming(d, c)}${about(d, c)}</div></div>`);
     const news = R.ticker(d, info.rows, viewer);
     page.tick.set(news, { off: state.offline, state });

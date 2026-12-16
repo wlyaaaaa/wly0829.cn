@@ -47,6 +47,15 @@
 .ak-stat .tp-big small { font-size: 22px; }
 .ak-stat__tail { margin-top: 2px !important; font-size: 14px !important; font-weight: 500 !important; color: #57564f !important; }
 .ak-basis { margin: 4px 2px 16px; }
+.ak-days .ak-panel__head { flex-wrap: wrap; row-gap: 4px; }
+.ak-days table { table-layout: fixed; font-variant-numeric: tabular-nums; }
+.ak-days thead th:first-child { width: 20%; }
+.ak-days p { margin: 9px 8px 0; }
+.ak-days .tp-table :is(th, td) { padding: 6px 8px; }
+.ak-days .tp-table :is(th, td):not(:first-child) { text-align: center; }
+.ak-days .is-today { color: var(--tp-green-ink); background: #effaf3; font-weight: 700; }
+.ak-days .is-today th span { font-size: 13px; font-weight: 500; margin-left: 6px; }
+.ak-working { display: inline-block; margin-left: 8px; white-space: nowrap; font-size: 13px; font-weight: 500; }
 
 /* 下面两栏：左最近几轮，右接下来几次和这一类 */
 .ak-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); gap: 16px; align-items: start; }
