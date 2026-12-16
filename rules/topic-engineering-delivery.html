@@ -21,8 +21,8 @@
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3aa1c772e7813164c6776edb72afecbc4f043d91042b9292d548cba834c262d9/%E5%85%AC%E7%94%A8/fonts/ui-2aa2a089d2519b68.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8f741191b6f873f6be1c7aa4a5c3af314bbe7b98fe90a17dd57e0c9f76775081/%E5%85%AC%E7%94%A8/fonts/article-50e1c9b1069fb1fb.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7c6526e73a743026a6b0bfef8ff9e43ad8a7a1847ac6264ca6444d3c7c3cdbb6/%E5%85%AC%E7%94%A8/fonts/ui-c7a4b3edc2d74219.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a97e2c258bd3f138d20efaec84d5dec04b5b09a8932818d3649059722c3ba595/%E5%85%AC%E7%94%A8/fonts/article-cb458dfda943a273.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css">
 </head>
 <body>
@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E615" data-rule-page="topic-engineering-delivery">
+<main class="rules-page" data-rule-release="E616" data-rule-page="topic-engineering-delivery">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="工程与交付">工程与交付</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#目标优先于实现"><span class="toc-number">01</span><span class="toc-label">目标优先于实现</span></a></li>
@@ -200,7 +200,7 @@
 <h2 id="依赖出问题要修好">依赖出问题要修好</h2>
 <ul>
 <li><strong>程序报错不停工。</strong> 守护类程序（密码中心、资料锁、钩子、派活工具）出错时先走退路恢复能用，再修；不因为程序坏了让本人的任务停下等。退路理论上想清楚走得通就够，不专门演练。</li>
-<li>优先内聚、接口清楚、行为确定。有真实的重复、稳定的扩展点或职责边界才抽象，不为想象中的将来或风险造通用框架、防伪造、调用者鉴权、全局互斥、缓存或后台常驻：本机专用工具按单人使用，已有的权限、保护和短锁照用，有真实冲突或故障再补（约法“我的资料和电脑”第一条）。只在安装、恢复或真实兼容需要时记录版本、路径和哈希。</li>
+<li>优先高内聚、低耦合，接口清楚、行为确定。设计和改动时，尽量让本来能独立工作的部分在别处更新、重启或出错时仍能照常使用。有真实的重复、稳定的扩展点或职责边界才抽象，不为想象中的将来或风险造通用框架、防伪造、调用者鉴权、全局互斥、缓存或后台常驻：本机专用工具按单人使用，已有的权限、保护和短锁照用，有真实冲突或故障再补（约法“我的资料和电脑”第一条）。只在安装、恢复或真实兼容需要时记录版本、路径和哈希。</li>
 <li>本人自己的依赖（B）确实有缺陷时，要修好，或正式替换并接入实际入口、承接有用的功能和数据、验证真实路径、退掉旧实现。主任务（A）绕过去跑通了，不等于 B 修好了；只做和目标有因果关系的最小修复，不扩大成全库扫描或接管 B 整个项目。</li>
 <li>第三方上游可以修、换或绕开，不承担它将来任意版本的维护，但要让本人自己的能力恢复可用。确实没用了才退役，有产品取舍就说给本人听。没修好的问题、影响、真实原因和接续状态要用人话说清；报告不能代替已经授权的修复。</li>
 </ul>
@@ -291,8 +291,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E615</dd></div>
-        <div><dt>发布</dt><dd>2026-12-16 10:50 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E616</dd></div>
+        <div><dt>发布</dt><dd>2026-12-16 20:25 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -306,7 +306,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,158 字<br>工程与交付 27,522 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 18,158 字<br>工程与交付 27,566 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
