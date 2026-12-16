@@ -1124,6 +1124,7 @@
   }
   function dropPrevious() {
     previousEpoch++;
+    openingCheck = null;
     previousViewer = null;
     tickerText = '';
     previousRows.clear();
@@ -1165,48 +1166,78 @@
   if (previousChannel) previousChannel.onmessage = dropPrevious;
   function attachPrevious(e) {
     if (!previousViewer || !previousAt || e.data || e.withdrawn || e.publicationRevoked || e.token !== device()) return;
-    const row = previousRows.get(recordKey(e));
-    if (!row || row.identity !== e.identity || row.path !== e.path && e.resource !== 'computer/charts') return;
-    if (e.resource === 'computer/charts' && new URLSearchParams(e.query).get('range') !== new URLSearchParams(row.query).get('range')) return;
-    e.previous = row;
+    const key = recordKey(e);
+    if (key?.startsWith('chart:')) {
+      const epoch = previousEpoch;
+      previousDb.then(db => {
+        if (!db || epoch !== previousEpoch) return;
+        const read = db.transaction('pages').objectStore('pages').get(liveRoute + ':' + key);
+        read.onsuccess = () => {
+          const row = read.result;
+          if (!row || row.identity !== e.identity || !(Date.now() - Date.parse(row.at) < lifetime) ||
+              new URLSearchParams(e.query).get('range') !== new URLSearchParams(row.query).get('range') ||
+              epoch !== previousEpoch || !previousAt || document.hidden || e.token !== device() ||
+              !e.listeners.size || e.data || e.withdrawn || e.publicationRevoked) return;
+          e.previous = row;
+          emit(e);
+        };
+      });
+      return;
+    }
+    const row = previousRows.get(key);
+    if (row && row.identity === e.identity && row.path === e.path) e.previous = row;
   }
+  let openingCheck;
   const previousDb = previousPage && device() && localReadings();
   const previousOpen = previousDb && previousDb.then(db => new Promise(resolve => {
     if (!db) return resolve();
-    const pages = db.transaction('pages', 'readwrite').objectStore('pages');
-    const expired = pages.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
+    const epoch = previousEpoch, prefix = liveRoute + ':';
+    const pages = db.transaction('pages').objectStore('pages');
+    // 先查本页有没有存过。用本来就会取的页眉或硬件读数确认配对，与读正文、加载后续脚本并行。
+    const key = pages.getKey(prefix + previousMain);
+    key.onsuccess = () => {
+      if (!key.result || epoch !== previousEpoch || previousViewer || pairing || document.hidden ||
+          !device() || publicPaused || window.LiveView?.isPublic?.() || liveHome && pageQuery.has('project')) return;
+      const check = liveRoute === '/live/computer' ? entry('computer/hardware') : entry('home', { view: 'header' });
+      if (check.requestedAt != null) return;
+      openingCheck = check;
+      read(check);
+    };
+    // 电脑曲线单独按本页的可见分组读取，首屏不用先解开整页的逐点数据。
+    const start = liveRoute === '/live/computer' ? prefix + 'computer' : prefix;
+    const readRows = pages.getAll(IDBKeyRange.bound(start, prefix + '\uffff'));
+    readRows.onsuccess = () => {
+      if (epoch === previousEpoch) for (const row of readRows.result) {
+        if (row.page === liveRoute && Date.now() - Date.parse(row.at) < lifetime) previousRows.set(row.key, row);
+      }
+      resolve();
+    };
+    readRows.onerror = () => resolve();
+    // 过期清理排在只读事务后，不占本次显示的时间。
+    const cleanup = db.transaction('pages', 'readwrite').objectStore('pages');
+    const expired = cleanup.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
     expired.onsuccess = () => {
       const cursor = expired.result;
-      if (cursor) { pages.delete(cursor.primaryKey); cursor.continue(); }
+      if (cursor) { cleanup.delete(cursor.primaryKey); cursor.continue(); }
     };
-    const read = pages.openCursor(IDBKeyRange.bound(liveRoute + ':', liveRoute + ':\uffff'));
-    const epoch = previousEpoch;
-    read.onsuccess = () => {
-      const cursor = read.result;
-      if (!cursor || epoch !== previousEpoch) return resolve();
-      const row = cursor.value;
-      if (!(Date.now() - Date.parse(row.at) <= lifetime)) cursor.delete();
-      else if (row.page === liveRoute) previousRows.set(row.key, row);
-      cursor.continue();
-    };
-    read.onerror = () => resolve();
   })).catch(() => {});
-  // 单读口页面也能先确认身份。只有本页真有旧数才并行取轻量页眉，已有订阅就复用。
-  if (previousOpen && !fallbackPanels) previousOpen.then(() => {
-    if (previousRows.has(previousMain) && !previousViewer && !document.hidden &&
-        !connectionEntries().some(e => e.path === 'home?view=header')) get('home', { view: 'header' });
-  });
-  function usePrevious(e, viewer) {
+  function usePrevious(e, viewer, local = false) {
     if (!previousOpen || !e.token || e.readId <= lastHiddenRead || document.hidden || viewer?.kind !== 'owner' ||
         viewer.device !== 'ok' || previousViewer || window.LiveView?.isPublic?.()) return;
     const epoch = previousEpoch;
     previousOpen.then(() => {
       if (previousViewer || epoch !== previousEpoch || document.hidden || e.readId <= lastHiddenRead ||
-          e.token !== device() || viewerKind !== 'owner' || offline() || publicPaused || window.LiveView?.isPublic?.()) return;
-      previousViewer = viewer;
+          e.token !== device() || offline() || publicPaused || window.LiveView?.isPublic?.()) return;
+      if (local) {
+        const last = storedViewer(e.identity), age = Date.now() - last?.confirmedAt;
+        if (pairing || last?.kind !== 'owner' || last.device !== 'ok' || !(age >= 0 && age < 86400000)) return;
+      } else if (viewerKind !== 'owner') return;
       const main = connectionEntries().find(item => item.listeners.size && recordKey(item) === previousMain);
+      if (!main) return;
+      if (!local) previousViewer = viewer;
       const saved = previousRows.get(previousMain);
-      if (!main || !saved || saved.identity !== e.identity || saved.path !== main.path || main.withdrawn) return;
+      if (!saved || saved.identity !== e.identity || saved.path !== main.path || main.withdrawn) return;
+      if (local) previousViewer = viewer;
       if (main.data && !connectionEntries().some(item => item.listeners.size && !item.data && previousRows.has(recordKey(item)))) return;
       restoreLayout();
       setPreviousAt(saved.at);
@@ -1251,6 +1282,7 @@
   function coverPrevious() {
     rememberLayout();
     lastHiddenRead = readSequence;
+    openingCheck = null;
     if (!previousAt) return;
     document.documentElement.classList.add('live-recheck');
     dropPrevious();
@@ -1260,7 +1292,9 @@
     const key = prefix + 'viewer:' + identity;
     try {
       if (value === undefined) return JSON.parse(localStorage.getItem(key) || 'null');
-      localStorage.setItem(key, JSON.stringify(value));
+      // 仅标记这台设备的只读副本可否先画。实际身份和操作权限仍只认本轮回应。
+      const confirmedAt = value.kind === 'owner' && value.device === 'ok' ? Date.now() : undefined;
+      localStorage.setItem(key, JSON.stringify({ ...value, confirmedAt }));
     } catch { /* 浏览器禁止存储时，本次读取仍可用。 */ }
     return null;
   }
@@ -2263,6 +2297,7 @@
             && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
+          if (previousDb && viewerKind !== 'owner' && (e.path === 'home?view=header' || e.path === 'computer/hardware')) options.priority = 'high';
           const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
           onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
@@ -2766,7 +2801,11 @@
     mainResource ||= resource;
     e.stopped = false;
     e.listeners.add(listener);
-    if (!document.hidden && !publicPaused) read(e, true);
+    // 网页其余脚本还没到时，轻读口可能已答。主订阅就位后再把这笔确认交给旧数。
+    if (openingCheck?.data && !previousViewer && recordKey(e) === previousMain) usePrevious(openingCheck, openingCheck.viewer);
+    if (!document.hidden && !publicPaused && !(e === openingCheck && e.data)) read(e, true);
+    if (e === openingCheck) openingCheck = null;
+    if (previousOpen && !previousViewer && recordKey(e) === previousMain) usePrevious(e, e.viewer, true);
     attachPrevious(e);
     if (publicPaused || e.data !== null || e.previous) emit(e);
     startPolling();
@@ -2896,10 +2935,18 @@
         : response.status === 429 ? '点得太快了，没打开，稍后再试' : '电脑没打开，稍后再试') };
     } catch { return unconfirmed; }
   }
+  const waitingForOwnerCheck = () => previousAt && (viewerKind !== 'owner' || viewerToken !== device());
+  document.addEventListener('click', event => {
+    if (waitingForOwnerCheck() && event.target.closest?.('[data-setting],.au-switch,.au-pausebtn,[data-owner-action]')) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
   async function automationSetting(data) {
     await pairing;
     const token = publicView ? '' : device();
     const denied = { status: 'error', error: 'cockpit_owner_required' };
+    if (waitingForOwnerCheck() && data?.operation !== 'access') return denied;
     if (fixture !== null || !token) {
       window.TrustModal?.show();
       return denied;
