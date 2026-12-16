@@ -804,7 +804,17 @@
     return copy.whole ? flat(p.text) === why : [copy.title, ...(copy.detail || [])].map(flat).join('').includes(why);
   }
   // 回两样：格子里的字，和窄窗点开时接在这一行下面的全文那一行（没有可展开的字就是空）
-  function lastCell(d, c, problem) {
+  function lastCell(d, c, problem, rows) {
+    // 轮次表和汇总各自取数。两份都可见时，不能让迟到的汇总把已经显示的最新一轮换回上一轮。
+    const finished = board?.finished;
+    if (c.last_result && finished?.data && T.viewerOf(finished) === viewer && !state.meta?.manualReading &&
+        !finished.meta?.manualReading && !U.visitorWholeHidden(c) && !U.visitorWholeHidden(c.last_result)) {
+      for (const run of rows) {
+        if (run.category !== c.id || run.from !== 'finished' || run.status !== 'completed' || run.emptyCheck ||
+            !run.summary || !Live.olderBlock(c.last_result, { at: run.finishedAt })) continue;
+        c = { ...c, last_result: { at: run.finishedAt, started_at: run.startedAt, run_id: run.id, success: true, text: run.summary } };
+      }
+    }
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
     if (!r) return [`<small class="au-today">${today}</small><span class="tp-muted">${r === false ? '最近没有运行记录' : categoryGap()}</span>`, ''];
@@ -873,7 +883,7 @@
     return `<section class="tp-panel au-board" id="types">
       <table class="tp-table au-table"><thead><tr><th scope="col">任务</th><th scope="col">现在</th><th scope="col">上次结果</th><th scope="col">近 30 天</th><th scope="col">用谁</th><th scope="col">开关</th><th scope="col" aria-label="进这一类"></th></tr></thead>
       <tbody>${cats.map(c => {
-        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(d, c, !p && c.problem);
+        const g = c.how_to || {}, p = pauseOf(d, c.id), [last, full] = lastCell(d, c, !p && c.problem, v.rows);
         return `<tr id="cat-${c.id}" data-row="${c.id}" class="au-row${p ? ' is-paused' : ''}" data-mode="${esc(mode(c) || '')}">
           <th scope="row"><a class="au-name" href="${esc(catPath(c.id))}"><b>${P.keepWords(F(cn(c.title, c.id)))}</b><span>${wordsIn(esc(g.short || ''))}</span></a><a class="au-how" href="${esc(howPath(c.id))}">怎么干&nbsp;›</a></th>
           <td class="au-nowcell">${nowCell(d, c, v)}</td><td class="au-last">${last}</td><td>${trendCell(c)}</td><td class="au-model">${modelCell(c)}</td>

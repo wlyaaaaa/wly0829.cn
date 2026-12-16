@@ -1610,13 +1610,18 @@
       if (!busy) show(text, fade && text === label);
       if (/秒后再读$| 再读$/.test(text)) countdown = setTimeout(updatePending, waitTick(last.nextAt));
     }
+    let previewTimer, previewLate = false;
     const show = (text, fade = true, result = '') => {
       const previousAt = window.Live?.previousAt?.();
       const previewing = previousAt && !busy && !paused && !disconnected && !result;
       at.classList.toggle('has-previous', !!previewing);
-      if (previewing) {
-        const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
-        text = '先看 ' + stamp + ' 的数 · 正在换新';
+      if (!previousAt) {
+        clearTimeout(previewTimer); previewTimer = null; previewLate = false;
+      } else if (previewing) {
+        previewTimer ??= setTimeout(() => { previewLate = true; updatePending(); }, 30000);
+        const current = Date.parse(readingAt) > Date.parse(previousAt) ? readingAt : previousAt;
+        const stamp = date(current) === date(Date.now()) ? time(current) : date(current) + ' ' + time(current);
+        text = stamp + ' 读到' + (previewLate ? (last?.meta?.source === 'previous' ? ' · 还没等到新数' : ' · 部分读数还没更新') : '');
       }
       at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
       at.classList.toggle('has-refresh-result', !!result);
@@ -1624,7 +1629,7 @@
       const words = result ? [text, detail || result].filter(Boolean).join(' · ') : text;
       at.setAttribute('aria-label', words || at.title);
       const suffix = result ? `${text ? ' · ' : ''}<span class="live-refresh-result${result === '有新数' ? ' has-new-reading' : ''}">${esc(result)}</span>` : '';
-      const message = previewing ? esc(text).replace('正在换新', '<strong>正在换新</strong>') : esc(text);
+      const message = esc(text);
       html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${message}${suffix}</span>`, fade);
     };
     window.addEventListener('live-previous', () => {

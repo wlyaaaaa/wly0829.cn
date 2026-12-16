@@ -881,8 +881,10 @@
     pageTitle();
     at = meta.now || meta.at;
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome(U.waitWord, meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
-    const page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
+    let page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
     const withdrawn = page?.meta.withdrawn || page?.meta.publicationRevoked;
+    if (!withdrawn && page?.items && !page.meta.manualReading && !meta.manualReading && Array.isArray(needs.items) &&
+        window.Live.olderBlock({ at: page.sourceAt, items: page.items }, needs)) page = null;
     const embedded = !withdrawn && !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
     // 刷新仍读到旧清单时，按同一份成功回执接回刚移走的那条。
