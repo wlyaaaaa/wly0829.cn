@@ -1855,6 +1855,65 @@
     return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last || file.publication.audience}:${block.seq}`,
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '', visitorAt: null };
   }
+  // 一批先放场次、前台时段和各组摘要，功耗页只用这些。卡顿页等续包到齐才交给订阅者。
+  function appendSmoothChunks(data, parts) {
+    for (const { body } of parts) {
+      const chunks = body.data.chunks;
+      if (!Array.isArray(chunks) || !chunks.length) return false;
+      for (const { path, offset, points } of chunks) {
+        if (!Array.isArray(path) || !path.length || !Array.isArray(points)) return false;
+        let list = data;
+        for (const key of path) {
+          if (!list || !Object.hasOwn(list, key)) return false;
+          list = list[key];
+        }
+        if (!Array.isArray(list) || list.length !== offset) return false;
+        for (const point of points) list.push(point);
+      }
+    }
+    return true;
+  }
+  async function readSmooth(e, first, readPart, obsolete) {
+    // 换批后丢掉整批，仍用这一轮剩余时间从头取，不带上一批的 ETag 和开页计数。
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const head = attempt ? await readPart(0) : first;
+      const { response, body } = head;
+      if (obsolete()) throw Error('obsolete');
+      if (response.status === 409) continue;
+      if (!response.ok || response.headers.get('X-Live-Source') === 'oss' || !body?.data?.split) return head;
+      const { viewer, data } = body;
+      const { batch, part, count } = data.split;
+      if (part !== 0 || !Number.isSafeInteger(count) || count < 0 || typeof batch !== 'string' || !batch ||
+          !['owner', 'public'].includes(viewer?.kind)) continue;
+      if (smoothKey && count) {
+        // 按请求顺序拼。某包断线也先看其它包有没有撤权，不能因先报断线而保留已失权的内容。
+        const results = await Promise.allSettled(Array.from({ length: count }, (_, i) => readPart(i + 1, batch)));
+        const parts = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+        if (obsolete()) throw Error('obsolete');
+        const withdrawn = parts.find(p => [403, 410].includes(p.response.status) ||
+          ['live_public_paused', 'live_publication_revoked'].includes(p.body?.error));
+        if (withdrawn) return withdrawn;
+        const invalid = parts.find(p => p.body?.viewer?.device === 'invalid');
+        if (invalid && viewer.device !== 'invalid') {
+          audience(e, invalid.body.viewer);
+          emit(e);
+          throw Error('smooth-device');
+        }
+        if (parts.some(p => p.response.status === 409)) continue;
+        const failed = parts.find(p => p.response.headers.get('X-Live-Source') === 'oss' || !p.response.ok);
+        if (failed) return failed;
+        if (parts.length !== count) throw results.find(r => r.status === 'rejected').reason;
+        if (!parts.every(({ response, body }, i) => {
+          const info = body?.data?.split;
+          return response.status === 200 && info?.batch === batch && info.part === i + 1 && info.count === count &&
+            body.viewer?.kind === viewer.kind && body.viewer.device === viewer.device;
+        }) || !appendSmoothChunks(data, parts)) continue;
+      }
+      delete data.split;
+      return head;
+    }
+    throw Error('smooth-batch');
+  }
   function variantBase(path) {
     if (path === 'automation?view=summary') return 'automation';
     if (path === 'chats?limit=20&window=30d') return 'chats?window=30d';
@@ -1943,6 +2002,12 @@
           headers: {}, credentials: 'same-origin'
         };
         directLan = Boolean(target.lan);
+        // 仅改回源地址，访客直读、备用稿与日档、七天各自的订阅键不变。
+        const splitSmooth = fixture === null && (e.path === smoothKey || e.path === smoothWeekKey ||
+          liveRoute === '/live/power' && e.path === 'computer/smooth?range=24h');
+        const wholeUrl = target.url;
+        const partBase = splitSmooth && wholeUrl + (e.query ? '&' : '?range=24h&') + 'part=';
+        if (splitSmooth) target.url = partBase + '0';
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         let doubled = false, manualRetried = false, reconnected = false;
@@ -2036,6 +2101,15 @@
           const signal = AbortSignal.timeout(timeout);
           ({ response, body } = first && target.headers['X-Cockpit-Device']
             ? await openingPacket(signal) : await fetchPacket(requestUrl, signal, generation));
+          if (splitSmooth && !obsolete()) {
+            if ([400, 404, 405, 422, 501].includes(response.status) || body?.error === 'live_variant_unavailable') {
+              // 后台还没装上分包版时，按原查询取整份。
+              ({ response, body } = await fetchPacket(wholeUrl, signal, null, null));
+            } else {
+              const readPart = (n, batch) => fetchPacket(partBase + n + (n ? '&batch=' + encodeURIComponent(batch) : ''), signal, null, null);
+              ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete));
+            }
+          }
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
           if (!obsolete() && generation && generationExpired(response, body)) {
             retriedGeneration = true;
