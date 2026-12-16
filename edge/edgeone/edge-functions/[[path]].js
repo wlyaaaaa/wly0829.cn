@@ -42,6 +42,27 @@ function acceptsGzip(header) {
   return weights.get('gzip') ?? weights.get('*') ?? false;
 }
 
+const curveRoute = url => url.pathname === prefix + 'computer/smooth' || url.pathname === prefix + 'computer/charts';
+
+// EdgeOne limits arrayBuffer() to 1 MB. A fetch can also decode gzip while
+// retaining its header, so inspect only the first byte of these JSON streams.
+async function curveStream(response, request, headers) {
+  let body = response.body;
+  if (/gzip/i.test(response.headers.get('Content-Encoding') || '')) {
+    const [probe, stream] = body.tee();
+    const reader = probe.getReader();
+    const {value} = await reader.read();
+    reader.cancel().catch(() => {}); // The other branch must finish before cancellation settles.
+    body = stream;
+    if (value && new Uint8Array(value)[0] === 0x1f) {
+      if (acceptsGzip(request.headers.get('Accept-Encoding'))) headers.set('Content-Encoding', 'gzip');
+      else body = body.pipeThrough(new DecompressionStream('gzip'));
+    }
+  }
+  headers.set('X-Live-Compression', headers.has('Content-Encoding') ? 'gzip-stream' : 'identity-stream');
+  return body;
+}
+
 async function cloudSnapshot(resource) {
   // The fixed OSS address cannot prove that its audience is still current.
   // OSS 上这份按 gzip 存，不管请求头一律回压缩字节（Content-Encoding: gzip）；运行时没替我们解压时开头是 1f 8b，自己解（M817）。
@@ -209,9 +230,10 @@ async function visitorReadout(request, url, headers, instant, debug) {
     let body = null, encoding = null, homeDeadline = Infinity;
     if (sendBody || checkHome) {
       debug.step = 'read-body';
-      const bodyRead = visitorTimed(debug, 'live_body', async () => {
+      const stream = curveRoute(url);
+      const bodyRead = visitorTimed(debug, stream ? 'live_body_headers' : 'live_body', async () => {
         const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
-        return [snapshot.status, snapshot.ok ? await snapshot.arrayBuffer() : null];
+        return [snapshot.status, !snapshot.ok ? null : stream ? snapshot : await snapshot.arrayBuffer()];
       }).then(packet => ({packet}), error => ({error}));
       // Read the selected object while metadata is still in flight. Nothing can
       // be sent until the rules match and the final directory check succeeds.
@@ -220,37 +242,41 @@ async function visitorReadout(request, url, headers, instant, debug) {
       if (error) throw error;
       const [code, wire] = packet;
       if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
-      let bytes = new Uint8Array(wire);
-      const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
-      let plain;
-      if (checkHome) {
-        // A new directory can still point to an old conversation reading.
-        debug.step = 'read-home-clock';
-        plain = compressed ? await gunzip(bytes) : bytes;
-        const home = JSON.parse(new TextDecoder().decode(plain));
-        const resources = home?.data?.resources;
-        const times = homePack
-          ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
-          : [homeReadingTime(home)];
-        const checkedAt = Date.now();
-        homeDeadline = Math.min(...times) + MAX_VISITOR_AGE;
-        if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
-      }
-      if (sendBody) {
-        const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
-        if (compressed) {
-          if (gzip) encoding = 'gzip';
-          else {
-            debug.step = 'decompress-body';
-            bytes = plain ?? await gunzip(bytes);
-          }
-        } else if (gzip && bytes.length) {
-          try {
-            bytes = await transformBytes(new CompressionStream('gzip'), bytes);
-            encoding = 'gzip';
-          } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
+      if (stream) {
+        body = await curveStream(wire, request, headers);
+      } else {
+        let bytes = new Uint8Array(wire);
+        const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
+        let plain;
+        if (checkHome) {
+          // A new directory can still point to an old conversation reading.
+          debug.step = 'read-home-clock';
+          plain = compressed ? await gunzip(bytes) : bytes;
+          const home = JSON.parse(new TextDecoder().decode(plain));
+          const resources = home?.data?.resources;
+          const times = homePack
+            ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
+            : [homeReadingTime(home)];
+          const checkedAt = Date.now();
+          homeDeadline = Math.min(...times) + MAX_VISITOR_AGE;
+          if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
         }
-        body = bytes;
+        if (sendBody) {
+          const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
+          if (compressed) {
+            if (gzip) encoding = 'gzip';
+            else {
+              debug.step = 'decompress-body';
+              bytes = plain ?? await gunzip(bytes);
+            }
+          } else if (gzip && bytes.length) {
+            try {
+              bytes = await transformBytes(new CompressionStream('gzip'), bytes);
+              encoding = 'gzip';
+            } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
+          }
+          body = bytes;
+        }
       }
     } else if (!await admitted) return null;
     // Confirm last. A conditional GET returns either the same ETag without a body
@@ -269,7 +295,10 @@ async function visitorReadout(request, url, headers, instant, debug) {
       return !controller.signal.aborted && confirmed?.id === selected.id && Date.parse(confirmed.at) === at &&
         visitorPublicationTime(confirmed, Date.now()) >= published && visitorFile(confirmed, route) === file;
     });
-    if (!stillListed || Date.now() >= homeDeadline) return null;
+    if (!stillListed || Date.now() >= homeDeadline || controller.signal.aborted) {
+      controller.abort();
+      return null;
+    }
     debug.step = 'make-response';
     headers.set('Content-Type', 'application/json; charset=utf-8');
     headers.set('ETag', etag);
@@ -340,17 +369,17 @@ export default async function onRequest({request, env = {}}) {
     // 新接口回源要 gzip：隧道里少传四五倍，回源那层也不再因替我们解压把 ETag 改成弱标签。
     // If-None-Match 按标准做弱比较，去掉 W/ 再交给源站（源站只认原样的标签）。
     const began = Date.now();
-    let upstream, empty, bytes;
+    let upstream, empty, bytes, stream = old;
     try {
       upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
         method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
         // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
         ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
-      // 新接口照旧读整包（22 秒内读不全才能改回云端备用包）。运行时通常已替我们解压；开头仍是 gzip 的 1f 8b 就原样转给浏览器并标上 gzip。
-      bytes = empty || old ? null : new Uint8Array(await upstream.arrayBuffer());
+      stream ||= !empty && upstream.status === 200 && curveRoute(url);
+      bytes = empty || stream ? null : new Uint8Array(await upstream.arrayBuffer());
     } finally {
-      const elapsed = (old ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
+      const elapsed = (stream ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
       // 保留引号占位，只让引号外的逗号参与计时项匹配。
       const sourceTiming = upstream?.headers.get('Server-Timing')?.replace(/"(?:\\.|[^"\\])*(?:"|\\?$)/g, '""');
       const origin = sourceTiming?.match(/(?:^|,)\s*(pcconfig_origin;dur=\d+(?:\.\d+)?)(?=\s*[,;]|\s*$)/)?.[1];
@@ -372,6 +401,7 @@ export default async function onRequest({request, env = {}}) {
     }
     let body = empty ? null : old ? upstream.body : bytes;
     for (const key of ['Content-Type', 'ETag', 'Date']) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
+    if (stream && !old) return new Response(await curveStream(upstream, request, headers), {headers});
     const encoding = request.headers.get('Accept-Encoding'), gzip = acceptsGzip(encoding);
     let codec = gzip ? 'not-encoded' : encoding === null ? 'no-accept-encoding' : 'identity-requested';
     if (packed && encoding !== null && !gzip) body = await gunzip(bytes);
