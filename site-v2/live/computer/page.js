@@ -1119,8 +1119,20 @@
 
   // ================= 组：拼给 LiveViz.board =================
   const boardHost = $('board');
+  const chartCards = new WeakSet();
+  let paintNear = 0, weaveNear = false;
+  function drawNear(card) {
+    if (!card.isConnected || chartCards.has(card)) return;
+    chartCards.add(card);
+    if (!paintNear) paintNear = requestAnimationFrame(() => { paintNear = 0; refresh(); });
+  }
   const board = V.board(boardHost, {
     key: 'computer',
+    deferCharts(card, index) {
+      if (index < 2) chartCards.add(card);
+      else U.near(card, () => drawNear(card));
+      return () => !chartCards.has(card);
+    },
     sync, reading, keepChips: true, edgeDotLines: ['net-loss'],
     onCount: renderCount,
   });
@@ -1365,6 +1377,7 @@
   function paintWeave(view) {
     cancelAnimationFrame(weaveFrame);
     weaveFrame = 0;
+    if (!weaveNear) return;
     if (view?.fromFallback && view === savedWeaveView && computer === savedWeaveComputer) return;
     savedWeaveView = view;
     savedWeaveComputer = computer;
@@ -2438,6 +2451,13 @@
   new ResizeObserver(pinLanding).observe($('stage'));
   for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) window.addEventListener(event, () => { landKey = ''; }, { passive: true });
   new ResizeObserver(() => { if (computer) renderTags(); }).observe(hero);
+  U.near(weaveCard, () => { weaveNear = true; paintWeave(charts); updateChartTargets(); });
+  window.addEventListener('beforeprint', () => {
+    for (const card of board.cards()) chartCards.add(card);
+    weaveNear = true;
+    refresh();
+    paintWeave(charts);
+  });
   window.addEventListener('hashchange', showAnchor); showAnchor();
 
   // 每组的卡带一个锚点（页头标签、要留意那几行点过来）
