@@ -194,6 +194,14 @@
     const result = reason ? `${reason}；${retained[2]}。` : body;
     return project ? `${withoutStop(result)} · ${project}` : result;
   }
+  function excerptDelivery(d, c) {
+    const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
+    const day = date && date !== today() ? date.slice(5) + ' ' : '今天';
+    const failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
+    const result = known(failed) && d.ai_usage?.q !== 'unknown' ? `有 ${int(failed)} 次没写成摘要` : '没写成的次数没查全';
+    const phone = known(delay) ? `手机通知平均晚 ${T.dec(delay)} 秒` : '还没记到手机通知的送达时间';
+    return `<p class="ak-hero__what">${wordsIn(`${day}${result}，${phone}。`)}</p>`;
+  }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
     const [receipt, receiptAt] = reading('receipt', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
@@ -221,6 +229,7 @@
         <div class="ak-hero__title"><h1>${title}</h1>${model ? (family ? `<a class="ak-pill" href="${esc(T.path(family))}">${model}</a>` : `<span class="ak-pill">${model}</span>`) : ''}</div>
         <p class="ak-hero__state">${lastText}${lastText ? '<span class="ak-sep">·</span>' : ''}现在：<span class="ak-dot" data-tone="${tone}"></span><b data-tone="${tone}">${status}</b></p>
         ${resultBody || promises ? `<p class="ak-hero__last">${resultBody ? `${result}${receiptRun ? ' ' : '：'}${wordsIn(resultBody)}${P.readingNote(receiptAt)}` : ''}${resultBody && promises ? ' · ' : ''}${promises}</p>` : ''}
+        ${id === 'excerpt' ? excerptDelivery(d, c) : ''}
         <p class="ak-hero__what">${wordsIn(description)}</p>
         <div class="ak-hero__ctl au-switchcell">${switchCell(c)}<a class="ak-how" href="${esc(T.path('/live/automation/how/', { type: id }))}">怎么干 <span aria-hidden="true">›</span></a></div>
       </div>${heroArt}</section>`;
