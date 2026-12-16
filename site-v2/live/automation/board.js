@@ -700,6 +700,7 @@
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
   const categoryGap = () => state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
   function switchCell(c, offline) {
+    if (state?.meta?.source === 'previous') return U.waitCell(U.waitWord, '开关');
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”
     const [setting, old] = categoryReading(c, 'setting', mode(c) && c.setting);
     const m = setting?.mode, until = setting?.until_at, paused = esc(pausedText(until) || '暂停中');
@@ -722,6 +723,8 @@
   }
   // “现在”那格（照第一屏图）：灯＋一句话，下面一行小字。先后：停等（登录过期、额度用完）＞出毛病＞正在跑＞关着＞暂停到＞空着等下次
   function nowCell(d, c, v) {
+    if (state?.meta?.source === 'previous') return U.waitCell(U.waitWord, '正在办的事') +
+      (c.schedule_text ? '<small>' + F(c.schedule_text, '排期说明') + '</small>' : '');
     const p = pauseOf(d, c.id), pr = c.problem, st = c.state || {}, m = mode(c);
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
@@ -1037,7 +1040,10 @@
       all ? measureResults : null, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
     drawn = true;
     // 快讯用这次绘制已经整理好的全部轮次，不跟着下方列表的筛选走。
-    const news = R.ticker(d, v.legacy ? null : v.rows, viewer);
+    const previous = state.meta?.source === 'previous';
+    const news = previous ? list(d.priorNews) : R.ticker(d, v.legacy ? null : v.rows, viewer);
+    if (!previous && state.meta?.source === 'net' && viewer === 'owner') Live.rememberTicker(news);
+    if (previous && !news.length) news.push({ html: U.waitLine(U.waitWord, '快讯') });
     page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(v) });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
