@@ -159,11 +159,13 @@
     const edge = query.scope || query.date ? -Infinity : Date.now() - 72 * 3600000;
     const past = items => items.length > 0 && (lastAtOf(items.at(-1)) ?? Infinity) < edge;
     const audience = U.listAudience(st.meta), sign = `${audience}|${d.items[0]?.run_id}|${d.items.length}|${d.next ?? ''}`;
-    // 第一页没变：读完了或正在读就不动；上次读到一半断了（某一批没读到），从断的那一批接着读，已读到的留着
+    // 访客的第一页和续页可能分开更新。首批重新确认后重取续页，collect 里按类别和轮号去重。
     const old = backPages.get(id);
-    if (old?.sign === sign) old.first = d.items;
-    if (old?.sign === sign && (old.done || old.busy)) return;
-    const job = old?.sign === sign ? old : { sign, audience, viewer: T.viewerOf(st), first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
+    const visitor = T.viewerOf(st) === 'public';
+    const same = old?.sign === sign && (!visitor || old.first === d.items && (!st.refreshParts || old.confirmed === st));
+    if (same) old.first = d.items;
+    if (same && (old.done || old.busy)) return;
+    const job = same ? old : { sign, audience, viewer: T.viewerOf(st), confirmed: st, first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
       visible: old?.audience === audience && (old.visible || (old.rows.length ? old : null)) };
     backPages.set(id, job);
     if (job.done) return;
@@ -184,7 +186,7 @@
             });
             break;
           }
-          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || s.meta.at !== st.meta.at) break;
+          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || !visitor && s.meta.at !== st.meta.at) break;
           job.rows.push(...s.data.items);
           job.next = s.data.next;
           if (job.next == null || past(s.data.items)) { job.done = true; break; }
