@@ -1536,6 +1536,48 @@
   }
 
   // —— 页眉右边：几点读到、〔问情况〕 ——
+  // 上次就缺的格子仍在等这一轮，旧稿里的失败提示先让位给等数细条。
+  let pendingFields;
+  function showPendingFields() {
+    const stage = document.querySelector('#stage, main.stage, #tp-root');
+    if (!stage) return;
+    if (!window.Live?.previousAt?.()) {
+      pendingFields?.disconnect();
+      pendingFields = null;
+      for (const span of stage.querySelectorAll('[data-prior-gap]')) span.replaceWith(span.dataset.priorGap);
+      return;
+    }
+    const gap = /(?:这次|暂时|还)?(?:没读到|未记录|还没收到数据|加载中|读不到)/;
+    function mark(node) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.parentElement || !gap.test(node.data) ||
+          node.parentElement.closest('[data-prior-gap],.wait,svg,script,style,.row--chat,#needs .row')) return;
+      const span = document.createElement('span');
+      span.dataset.priorGap = node.data;
+      for (const field of node.data.split(/([，。；、·])/)) {
+        if (!gap.test(field)) { span.append(field); continue; }
+        const before = field.slice(0, field.search(gap));
+        if (before) span.append(before, ' ');
+        span.insertAdjacentHTML('beforeend', waitCell(waitWord));
+      }
+      node.replaceWith(span);
+    }
+    function scan(node) {
+      if (node.nodeType === Node.TEXT_NODE) return mark(node);
+      if (node.nodeType !== Node.ELEMENT_NODE || !gap.test(node.textContent)) return;
+      const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+      const nodes = [];
+      while (walk.nextNode()) if (gap.test(walk.currentNode.data)) nodes.push(walk.currentNode);
+      nodes.forEach(mark);
+    }
+    pendingFields = new MutationObserver(records => {
+      for (const record of records) {
+        if (record.type === 'characterData') mark(record.target);
+        else record.addedNodes.forEach(scan);
+      }
+    });
+    scan(stage);
+    pendingFields.observe(stage, { childList: true, subtree: true, characterData: true });
+  }
   function topbar({ ask, readPrimary }) {
     const group = document.querySelector('.topbar__group--right');
     if (!group) return null;
@@ -1569,14 +1611,26 @@
       if (/秒后再读$| 再读$/.test(text)) countdown = setTimeout(updatePending, waitTick(last.nextAt));
     }
     const show = (text, fade = true, result = '') => {
+      const previousAt = window.Live?.previousAt?.();
+      const previewing = previousAt && !busy && !paused && !disconnected && !result;
+      at.classList.toggle('has-previous', !!previewing);
+      if (previewing) {
+        const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
+        text = '先看 ' + stamp + ' 的数 · 正在换新';
+      }
       at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
       at.classList.toggle('has-refresh-result', !!result);
       if (result && detail) at.title = detail;
       const words = result ? [text, detail || result].filter(Boolean).join(' · ') : text;
       at.setAttribute('aria-label', words || at.title);
       const suffix = result ? `${text ? ' · ' : ''}<span class="live-refresh-result${result === '有新数' ? ' has-new-reading' : ''}">${esc(result)}</span>` : '';
-      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${esc(text)}${suffix}</span>`, fade);
+      const message = previewing ? esc(text).replace('正在换新', '<strong>正在换新</strong>') : esc(text);
+      html(at, paused ? esc(text) : `<span class="live-refresh-icon" aria-hidden="true">${CONN_ICON}</span><span class="live-refresh-text">${message}${suffix}</span>`, fade);
     };
+    window.addEventListener('live-previous', () => {
+      updatePending();
+      showPendingFields();
+    });
     show(label, false);
     at.addEventListener('click', async () => {
       if (busy) return;

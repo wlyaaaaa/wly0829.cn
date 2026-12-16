@@ -159,11 +159,13 @@
     const edge = query.scope || query.date ? -Infinity : Date.now() - 72 * 3600000;
     const past = items => items.length > 0 && (lastAtOf(items.at(-1)) ?? Infinity) < edge;
     const audience = U.listAudience(st.meta), sign = `${audience}|${d.items[0]?.run_id}|${d.items.length}|${d.next ?? ''}`;
-    // 第一页没变：读完了或正在读就不动；上次读到一半断了（某一批没读到），从断的那一批接着读，已读到的留着
+    // 访客的第一页和续页可能分开更新。首批重新确认后重取续页，collect 里按类别和轮号去重。
     const old = backPages.get(id);
-    if (old?.sign === sign) old.first = d.items;
-    if (old?.sign === sign && (old.done || old.busy)) return;
-    const job = old?.sign === sign ? old : { sign, audience, viewer: T.viewerOf(st), first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
+    const visitor = T.viewerOf(st) === 'public';
+    const same = old?.sign === sign && (!visitor || old.first === d.items && (!st.refreshParts || old.confirmed === st));
+    if (same) old.first = d.items;
+    if (same && (old.done || old.busy)) return;
+    const job = same ? old : { sign, audience, viewer: T.viewerOf(st), confirmed: st, first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
       visible: old?.audience === audience && (old.visible || (old.rows.length ? old : null)) };
     backPages.set(id, job);
     if (job.done) return;
@@ -184,7 +186,7 @@
             });
             break;
           }
-          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || s.meta.at !== st.meta.at) break;
+          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || !visitor && s.meta.at !== st.meta.at) break;
           job.rows.push(...s.data.items);
           job.next = s.data.next;
           if (job.next == null || past(s.data.items)) { job.done = true; break; }
@@ -700,6 +702,7 @@
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
   const categoryGap = () => state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
   function switchCell(c, offline) {
+    if (state?.meta?.source === 'previous') return U.waitCell(U.waitWord, '开关');
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”
     const [setting, old] = categoryReading(c, 'setting', mode(c) && c.setting);
     const m = setting?.mode, until = setting?.until_at, paused = esc(pausedText(until) || '暂停中');
@@ -722,6 +725,8 @@
   }
   // “现在”那格（照第一屏图）：灯＋一句话，下面一行小字。先后：停等（登录过期、额度用完）＞出毛病＞正在跑＞关着＞暂停到＞空着等下次
   function nowCell(d, c, v) {
+    if (state?.meta?.source === 'previous') return U.waitCell(U.waitWord, '正在办的事') +
+      (c.schedule_text ? '<small>' + F(c.schedule_text, '排期说明') + '</small>' : '');
     const p = pauseOf(d, c.id), pr = c.problem, st = c.state || {}, m = mode(c);
     const live = v.live.find(x => x.category === c.id)?.run;
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
@@ -768,14 +773,17 @@
     }
     return `<div class="au-now" data-tone="${tone}"><span class="au-now__dot" aria-hidden="true"></span><p><b>${wordsIn(dotNext(main))}</b>${sub ? `<small>${wordsIn(dotNext(sub))}</small>` : ''}</p></div>`;
   }
-  // AI 约好的事先写今天的读数，再写上一次结果。
+  function usageDay(d) {
+    const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
+    return date && date !== today() ? date.slice(5) + ' ' : '今天';
+  }
+  const spentMinutes = s => s > 0 && s < 60 ? '不到 1 分钟' : `${int(s / 60)} 分钟`;
   function todayText(c) {
-    if (c.id !== 'ai-commitments') return '';
-    const n = c.result_today?.count, s = c.ai_usage?.today_seconds;
-    const date = T.dayKey(c.result_today?.from || c.result_today?.at || state.data.at || state.shownAt);
-    const label = date && date !== today() ? date.slice(5) + ' ' : '今天';
-    // 每一截整块不折行（窄栏里“用了 12 分钟”的“钟”会单独掉到下一行）
-    return [known(n) ? `${label}做完 ${int(n)} 件` : '', known(s) ? `用了 ${s > 0 ? minutes(s) : '0 分钟'}` : ''].filter(Boolean).map(x => `<span class="au-nobr">${x}</span>`).join('，');
+    const d = state.data, label = usageDay(d), s = c.ai_usage?.today_seconds;
+    const n = c.id === 'ai-commitments' ? c.result_today?.count : null;
+    const time = known(s) && d.ai_usage?.q !== 'unknown' ? `已用 ${spentMinutes(s)}` : '用时没查全';
+    return [known(n) ? `${label}做完 ${int(n)} 件` : '', (known(n) ? '' : label) + time]
+      .filter(Boolean).map(x => `<span class="au-nobr">${x}</span>`).join('，');
   }
   const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
@@ -799,11 +807,11 @@
   function lastCell(d, c, problem) {
     const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
-    if (!r) return [`${today ? `<small>${today}</small>` : ''}<span class="tp-muted">${r === false ? '最近没有运行记录' : categoryGap()}</span>`, ''];
+    if (!r) return [`<small class="au-today">${today}</small><span class="tp-muted">${r === false ? '最近没有运行记录' : categoryGap()}</span>`, ''];
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id && nowSaysWhy(d, c, problem, r)) {
       const at = clock(r.started_at || r.at);
-      return [`${today ? `<small class="au-today">${today}</small>` : ''}<span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`, ''];
+      return [`<small class="au-today">${today}</small><span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`, ''];
     }
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
@@ -821,10 +829,10 @@
     const summary = text ? `<span class="au-last-summary" id="${id}">${preview
       ? `<span data-last-preview>${wordsIn(keepDates(preview))}</span><span data-last-full>${wordsIn(text)}</span>` : wordsIn(text)}</span>
       <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id} ${id}-full" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
-    const foot = detail ? `<small${today ? ' class="au-today"' : ''}>${detail}</small>` : duplicate ? '—' : '';
+    const foot = `<small class="au-today">${detail}</small>`;
     // 窄窗（页面宽不到 1440）点开时格子里留预览，全文放这一行，横跨整张表；平时和宽窗都不显示，切换只靠 board.css 按宽度判
     const full = text ? `<tr class="au-fullrow" id="${id}-full"><td colspan="7"><div class="au-full">${detail ? `<small>${detail}</small>` : ''}<p>${wordsIn(text)}</p></div></td></tr>` : '';
-    return [today ? foot + summary : summary + foot, full];
+    return [c.id === 'ai-commitments' ? foot + summary : summary + foot, full];
   }
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
   function trendCell(c) {
@@ -977,6 +985,18 @@
     const text = Live.automaticResult?.(row, {failure: '没更新'})?.inline;
     return text ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(text)}</span>` : '';
   }
+  function callSummary(d) {
+    const u = d.ai_usage || {}, total = u.total || {}, day = usageDay(d);
+    const count = (calls, seconds) => u.q === 'unknown' || !known(calls) ? '调用没查全'
+      : `叫了 AI ${int(calls)} 次，${known(seconds) ? '已用 ' + spentMinutes(seconds) : '用时没查全'}`;
+    const missing = u.unregistered_today;
+    const check = known(missing) && missing > 0 ? `${day}有 ${int(missing)} 次 AI 调用没登记${u.unregistered_q === 'ok' ? '' : '，还没查全'}`
+      : u.unregistered_q === 'ok' && missing === 0 ? `${day}没发现漏登的 AI 调用` : `${day}有没有漏登的 AI 调用还没查全`;
+    const doubled = list(u.doubled).map(id => F(cn(list(d.categories).find(c => c.id === id)?.title || R.catName(id, viewer), id)));
+    const alert = doubled.length ? `<p><strong class="au-warn">${wordsIn(`${day}${doubled.join('、')}的 AI 用时已超过前 7 天日均的两倍`)}</strong></p>` : '';
+    const week = day === '今天' ? '近 7 天' : `截至 ${day}的 7 天`;
+    return `<p>${wordsIn(`${day}${count(total.today_calls, total.today_seconds)} · ${week}${count(total.seven_day_calls, total.seven_day_seconds)} · ${check}`)}</p>${alert}`;
+  }
   function heading(d) {
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
     const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && (T.stamp(state?.meta?.visitorAt) ?? Date.now()) - stamp >= interval * 1000);
@@ -996,7 +1016,7 @@
       : readingSide ? `<p class="tp-head__side">${readingSide}</p>` : '';
     return `<div class="tp-head"><div><h1>自动任务</h1><p>${wordsIn(`后台 AI 替${you()}干的${kinds(d)}活。在干什么、刚干完什么、几点跑、用谁、开没开。`)}</p>
       <p class="au-crosslinks">也看：${link('/live/chats/', 'AI 对话 ›')} · ${link('/live/agents/', '智能体 ›')}</p></div>
-      ${right}</div>`;
+      ${d ? callSummary(d) : ''}${right}</div>`;
   }
   function draw() {
     const d = state?.data;
@@ -1022,7 +1042,10 @@
       all ? measureResults : null, '.tp-head p, .tp-note, .au-now p, .au-last-summary, .au-full p, .au-name > span, .au-foot, .au-win__tail, .au-sched .tp-sub > small');
     drawn = true;
     // 快讯用这次绘制已经整理好的全部轮次，不跟着下方列表的筛选走。
-    const news = R.ticker(d, v.legacy ? null : v.rows, viewer);
+    const previous = state.meta?.source === 'previous';
+    const news = previous ? list(d.priorNews) : R.ticker(d, v.legacy ? null : v.rows, viewer);
+    if (!previous && state.meta?.source === 'net' && viewer === 'owner') Live.rememberTicker(news);
+    if (previous && !news.length) news.push({ html: U.waitLine(U.waitWord, '快讯') });
     page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(v) });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }

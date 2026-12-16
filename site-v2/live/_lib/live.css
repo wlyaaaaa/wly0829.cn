@@ -442,6 +442,24 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .topbar .live-at:empty { pointer-events: none; }
 .topbar .live-at:empty::before { content: '正在读'; display: grid; place-items: center; }
 .topbar .live-at:empty::after { content: '正在读'; margin: 0; }
+.topbar .live-at.has-previous::before { background: #e4f9ea; box-shadow: inset 0 0 0 1px rgb(0 166 80 / .22); }
+.topbar .live-at.has-previous { color: #141413; font-weight: 750; }
+.topbar .live-at.has-previous strong, .live-at.has-previous .live-refresh-icon { color: #007c3e; font-weight: 750; }
+.live-at.has-previous .live-refresh-icon svg { animation: live-previous-turn 1.25s linear infinite; }
+@keyframes live-previous-turn { to { transform: rotate(360deg); } }
+.live-previous .live-conn__row[data-stage="loading"], .live-previous .live-conn:not(:has(#notices > li:not([hidden]), .live-conn__row:not([data-stage="loading"]))) { display: none; }
+.live-recheck #stage { visibility: hidden; }
+.live-previous .board .card[style*="--previous-height"], .live-previous #stage > .live-conn[style*="--previous-height"] {
+  height: var(--previous-height);
+  min-height: 0 !important;
+  overflow: clip;
+}
+.live-previous .board #needs.is-fogged { --wait-h: var(--previous-height, 160px); }
+.live-previous .board #chats [data-part="active"] > li { min-height: 72px; display: flex; align-items: center; }
+.live-previous #stage > .live-conn[style*="--previous-height"]:not(:has(#notices > li:not([hidden]))) {
+  display: block !important;
+  visibility: hidden;
+}
 .topbar .live-at:hover { background: transparent; box-shadow: none; color: #141413; }
 .topbar .live-at:hover::before { background: rgb(255 255 255 / .94); }
 .live-refresh-icon { position: absolute; left: var(--live-at-icon-inset, 15px); top: calc(50% - 8px); display: block; width: 16px; height: 16px; transition: left var(--live-at-t) var(--live-at-ease); }

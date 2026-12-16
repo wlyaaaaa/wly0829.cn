@@ -194,6 +194,14 @@
     const result = reason ? `${reason}；${retained[2]}。` : body;
     return project ? `${withoutStop(result)} · ${project}` : result;
   }
+  function excerptDelivery(d, c) {
+    const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
+    const day = date && date !== today() ? date.slice(5) + ' ' : '今天';
+    const failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
+    const result = known(failed) && d.ai_usage?.q !== 'unknown' ? `有 ${int(failed)} 次没写成摘要` : '没写成的次数没查全';
+    const phone = known(delay) ? `手机通知平均晚 ${T.dec(delay)} 秒` : '还没记到手机通知的送达时间';
+    return `<p class="ak-hero__what">${wordsIn(`${day}${result}，${phone}。`)}</p>`;
+  }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
     const [receipt, receiptAt] = reading('receipt', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
@@ -221,6 +229,7 @@
         <div class="ak-hero__title"><h1>${title}</h1>${model ? (family ? `<a class="ak-pill" href="${esc(T.path(family))}">${model}</a>` : `<span class="ak-pill">${model}</span>`) : ''}</div>
         <p class="ak-hero__state">${lastText}${lastText ? '<span class="ak-sep">·</span>' : ''}现在：<span class="ak-dot" data-tone="${tone}"></span><b data-tone="${tone}">${status}</b></p>
         ${resultBody || promises ? `<p class="ak-hero__last">${resultBody ? `${result}${receiptRun ? ' ' : '：'}${wordsIn(resultBody)}${P.readingNote(receiptAt)}` : ''}${resultBody && promises ? ' · ' : ''}${promises}</p>` : ''}
+        ${id === 'excerpt' ? excerptDelivery(d, c) : ''}
         <p class="ak-hero__what">${wordsIn(description)}</p>
         <div class="ak-hero__ctl au-switchcell">${switchCell(c)}<a class="ak-how" href="${esc(T.path('/live/automation/how/', { type: id }))}">怎么干 <span aria-hidden="true">›</span></a></div>
       </div>${heroArt}</section>`;
@@ -438,7 +447,8 @@
   }
 
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
-  const runPageKey = st => `${T.viewerOf(st)}|${st?.data?.items?.[0]?.run_id || ''}`;
+  // 访客的续页可能已换，即使首条仍是同一轮。
+  const runPageKey = st => T.viewerOf(st) === 'public' ? st?.data?.items : st?.data?.items?.[0]?.run_id;
   async function loadMore() {
     const info = allRuns();
     if (shown + STEP <= info.rows.length || !info.more) { shown += STEP; draw(); return; }
@@ -449,7 +459,7 @@
     const s = await Live.get('automation/runs', { category: id, cursor: next }).catch(() => null);
     paging = false;
     if (first !== runPageKey(runs)) { draw(); return; }
-    if (Array.isArray(s?.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && s.meta.at === runs.meta.at) {
+    if (Array.isArray(s?.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && (T.viewerOf(runs) === 'public' || s.meta.at === runs.meta.at)) {
       more.push(...s.data.items); cursor = s.data.next ?? null; shown += STEP;
     } else if (P.retrying(s) && s.again) {
       pageRetry = s;
@@ -459,7 +469,7 @@
   }
   async function refreshRuns(st) {
     const same = U.listAudience(st.meta) === U.listAudience(runs?.meta) && !st.publicPaused && !st.meta.withdrawn && !st.meta.publicationRevoked;
-    if (!same || runPageKey(st) !== runPageKey(runs)) {
+    if (!same || runPageKey(st) !== runPageKey(runs) || T.viewerOf(st) === 'public' && st.refreshParts) {
       if (same && more.length && st.data?.next) {
         if (pendingRuns === st.data) return;
         pendingRuns = st.data;
@@ -469,6 +479,7 @@
       } else { more = []; cursor = undefined; }
       pageFailed = false; pageRetry = null;
     }
+    if (pendingRuns && pendingRuns !== st.data && same && st.data === runs?.data) return;
     pendingRuns = null; runs = st; schedule();
   }
 
