@@ -87,7 +87,7 @@
     user_stopped: { col: 'stopped', tone: 'violet', label: '你叫停的', verb: '停下' },
     ai_stopped: { col: 'stopped', tone: 'violet', label: 'AI 叫停的', verb: '停下' },
     program_stopped: { col: 'stopped', tone: 'violet', label: '程序停下的', verb: '停下' },
-    interrupted: { col: 'stopped', tone: 'violet', label: '被中断 · 没记下是谁', verb: '停下' },
+    interrupted: { col: 'stopped', tone: 'violet', label: '被停下了 · 没记下是谁停的', verb: '停下' },
     replied: { col: 'stopped', tone: 'slate', label: '回完了 · 没归档', verb: '停下' },
     unknown: { col: 'stopped', tone: 'gray', label: '进展待确认', verb: '最后记录' },
     side_done: { col: 'archived', tone: 'lilac', label: '做完了', verb: '最后记录' },
@@ -133,6 +133,7 @@
     }
     if (k === 'quota_exhausted' && (Object.hasOwn(d, 'quota_reset_at') || !given))
       return [`${quotaWindow(d.quota_window) || '额度'}用完了`, quotaRecovery(d.quota_reset_at)].filter(Boolean).join('，');
+    if (k === 'interrupted' && given === '被中断 · 没记下是谁') return KINDS[k].label;
     const label = KINDS[k]?.label || '';
     return given && given !== label ? given : ownerWords(label, kind);
   }

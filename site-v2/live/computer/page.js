@@ -108,12 +108,13 @@
         if (stabilityWatch) return;
         U.html(el, U.waitCell(U.waitWord));
         // 电脑连不上又没存下来：卡顶那行已经写了“这块没存下来”，下面不再写第二遍（r83 返修）
-        const read = U.reading(el, { ghost: U.ghost.rows(3), name: '台式机稳不稳' });
+        const read = U.reading(el, { ghost: U.ghost.rows(3), name: '台式机稳不稳', startedAt: null });
         // 先占位再订阅：浏览器里存过这份数时 Live.watch 会当场回调 data，data 里又 renderStability → set()，不占位会重复订阅、无限递归
         stabilityWatch = true;
         startStability = () => {
           if (stabilityWatch !== true) return;
           const href = computer?.stability?.href || 'computer/stability';
+          read.set({ phase: 'idle', startedAt: Date.now() });
           stabilityWatch = window.Live.watch(href.replace(/^.*\/live\/v1\//, '').replace(/^\/__live\//, ''), null, {
           phase(st) {
             if (!st.data && !st.offline && !st.readFailed) read.set(st);
@@ -1961,10 +1962,12 @@
       .replace(/^暂时不能确认重启/, '当时没能确认重启').replace(/^现在重启可能打断正在进行的工作/, '当时重启可能会打断工作')
       .replace(/^现在重启，?(?=(?:至少)?会打断)/, limited ? '当时若名单上的工作都没结束，重启' : '当时若重启，')
       .replace(/^现在重启/, '当时若重启').replace('正在进行的工作', '当时在进行的工作')
+      .replace(/^有些工作没读到，说不准重启/, '当时有些工作没读到，说不准重启')
       .replace(/^当时/, at ? `当时（${at}）` : '当时（判断时间不详）')
       : impact.replace(/^现在重启，?(?=(?:至少)?会打断)/, judgment + (limited ? '若名单上的工作都没结束，重启' : '重启'))
         .replace(/^现在重启不会打断工作/, judgment + (limited ? '当时重启不会打断工作，当前影响未确认' : '重启不会打断工作'))
-        .replace(/^现在重启，?/, judgment + '重启').replace(/^暂时不能确认重启/, judgment + '未能确认重启');
+        .replace(/^现在重启，?/, judgment + '重启').replace(/^暂时不能确认重启/, judgment + '未能确认重启')
+        .replace(/^有些工作没读到，说不准重启/, judgment + '$&');
     const jobs = it?.items || [];
     const hasChats = jobs.some(x => x.open?.conversation || x.live === true);
     const chatLink = hasChats ? `<a class="hero__item" href="${esc(route('/live/chats/'))}">${old ? '看 AI 对话' : '看正在进行的 AI 对话'} <span class="more__chev">›</span></a>` : '';
@@ -1979,6 +1982,7 @@
       });
       gapText = gapText.replace('运行名单最新一次运行读数停在', '运行名单只读到');
       if (old) gapText = gapText.replace(/[，,]\s*实况会自动重读[。.]?\s*$/, '。')
+        .replace(/。下一轮再读。?$/, '。').replace(/^正在跑的工作没读全/, '当时在跑的工作没读全').replace('一直开着的程序这次没读到', '一直开着的程序当时没读到')
         .replace('对话采集 本轮还在读取', '保存时还没读完对话记录').replaceAll('部分记录暂时读不到', '部分记录当时读不到')
         .replace('任务清单本次读取超时', '当时读取任务清单超时').replace('部分常驻程序的最新运行状态未确认', '部分常驻程序当时的运行状态未确认')
         .replace('这次可能少列', '这份记录可能少列了').replace('正在运行的工作', '当时在运行的工作');
@@ -2053,7 +2057,7 @@
         renderTags();
       }));
     }
-    requestAnimationFrame(() => { if (!scrollY && stabilityHost.getBoundingClientRect().top < innerHeight) startStability?.(); });
+    requestAnimationFrame(() => { if (stabilityHost.getBoundingClientRect().top < (scrollY ? 2 : 1) * innerHeight) startStability?.(); });
     if (previousGroups !== activeGroups().map(g => g.group).join('\n')) watchCharts();
     else {
       if (charts) paintCharts(false);

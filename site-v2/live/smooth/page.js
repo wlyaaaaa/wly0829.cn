@@ -80,6 +80,8 @@
     return `近 24 小时玩过${title}` +
       (h.seconds > 0 ? `，${h.complete ? '共' : '已记录'} ${hours(h.seconds)}` : '');
   }
+  const foregroundGap = () => `当时开着哪个程序、${U.you(window.Live.viewerKind())}在不在用，都没记到`;
+  const gapWords = text => text.replaceAll(/前台程序和用机记录都没采到|当时开着哪个程序、(?:你|本人)在不在用，都没记到/g, foregroundGap);
   function gameHistoryGap(h) {
     const summary = data?.summary;
     const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds, unknown = summary?.game_unrecognized_seconds;
@@ -95,10 +97,9 @@
     const count = single ? '一段' : ` ${spans.length} 段`;
     const detail = single ? `${range}${length}`
       : `合计 ${duration(uncovered)}，${range ? '最长一段' : '最长'} ${range}${length}`;
-    return `${lead ? `${lead}，另有` : '近 24 小时有'}${count}时间（${detail}）${summary.game_uncovered_reason || '没采到'}`;
+    return `${lead ? `${lead}，另有` : '近 24 小时有'}${count}时间（${detail}）${gapWords(summary.game_uncovered_reason || '没采到')}`;
   }
   const gapReasons = new Map(Object.entries({
-    foreground_recording_missing: '前台程序和用机记录都没采到',
     foreground_identity_unconfirmed: '有用机记录但无法确认是不是游戏',
     foreground_evidence_discontinuous: '前台记录不连续',
     foreground_recording_pending: '前台记录正在写入',
@@ -116,20 +117,21 @@
     const { start, end, reason } = gaps.reduce((longest, row) =>
       row.end - row.start > longest.end - longest.start ? row : longest);
     const when = range({ start: iso(start), end: iso(end) });
-    const why = gapReasons.get(reason);
+    const why = reason === 'foreground_recording_missing'
+      ? foregroundGap() : gapReasons.get(reason);
     return `${label}有 ${gaps.length} 段计数不全（${gaps.length > 1 ? '最长一段 ' : ''}${when}${why ? '，' + why : ''}）`;
   }
   // 按分类窗算一次。硬件每次报来前台程序时，不再遍历两路历史缺段。
   let countInfo;
   function classifyCounts(summary) {
     const values = eventCounts(summary), readings = {}, gaps = [];
-    const window = classifiedWindow(), sampledAt = seconds(summary?.program_sampled_at);
+    const span = classifiedWindow(), sampledAt = seconds(summary?.program_sampled_at);
     const notes = summary?.count_notes;
     let full = true;
     for (const { id, label } of eventKinds) {
       const missing = summary?.[`${id}_event_gaps`], value = values[id];
       const complete = summary?.[`${id}_complete`] === true && (missing === undefined || Array.isArray(missing) && !missing.length);
-      const sampled = id === 'hang' && Array.isArray(missing) && seconds(window?.from) <= sampledAt && sampledAt <= seconds(window?.to);
+      const sampled = id === 'hang' && Array.isArray(missing) && seconds(span?.from) <= sampledAt && sampledAt <= seconds(span?.to);
       full &&= complete && finite(value);
       if (finite(value) && (value > 0 || complete || sampled)) readings[id] = `${complete ? ' ' : '已记录 '}${value} 次`;
       if (Array.isArray(notes)) continue;
@@ -137,7 +139,7 @@
       else if (summary?.[`${id}_complete`] === false) gaps.push(label + '计数不全');
     }
     const total = full && finite(summary.classified_total) ? summary.classified_total : null;
-    if (Array.isArray(notes)) gaps.push(notes.join(''));
+    if (Array.isArray(notes)) gaps.push(gapWords(notes.join('')));
     return { values, readings, gaps, total };
   }
   function renderHero() {

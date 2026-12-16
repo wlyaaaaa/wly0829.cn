@@ -2459,19 +2459,32 @@
   function near(node, start, afterScroll = false) {
     if (!node) return;
     if (typeof IntersectionObserver !== 'function') { start(); return; }
-    let observer;
-    const observe = () => {
+    let observer, extended = false, done = false;
+    function finish() {
+      if (done) return;
+      done = true;
       observer?.disconnect();
+      window.removeEventListener('scroll', check);
+      if (node.isConnected) start();
+    }
+    function check() {
+      if (done || !scrollY) return;
+      // 从卡片上方一下跳到下方时，前后两帧都不相交，浏览器不会报告经过。
+      const box = node.getBoundingClientRect();
+      if (!node.isConnected || box.height && box.top < 2 * innerHeight) finish();
+      else if (!extended) observe();
+    }
+    function observe() {
+      observer?.disconnect();
+      extended = scrollY > 0;
       observer = new IntersectionObserver(entries => {
-        if (!entries.some(({ isIntersecting, intersectionRect }) => isIntersecting && intersectionRect.height > 0)) return;
-        observer.disconnect();
-        window.removeEventListener('scroll', observe);
-        start();
+        if (entries.some(e => e.isIntersecting && e.intersectionRect.height > 0)) finish();
       }, { rootMargin: `0px 0px ${scrollY ? innerHeight : 0}px 0px` });
       observer.observe(node);
-    };
-    if (!scrollY) window.addEventListener('scroll', observe, { once: true, passive: true });
-    if (scrollY || !afterScroll) observe();
+    }
+    window.addEventListener('scroll', check, { passive: true });
+    if (scrollY) requestAnimationFrame(check);
+    else if (!afterScroll) observe();
   }
   let lampOffset = 0;
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&

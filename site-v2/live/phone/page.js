@@ -946,12 +946,13 @@
     return `<div class="phone-battery-alert"><dt>低电量提醒</dt><dd>${clauses.map(text => `<span>${esc(text)}</span>`).join('<wbr>')}</dd></div>`;
   }
   function packageGap(g) {
-    const reason = typeof g.text === 'string' && !marked(g.text)
-      ? g.text.match(/^系统中断了这轮装机清单；(.+?)(?:；后轮已完成)?$/)?.[1] : null;
+    const text = typeof g.text === 'string' && !marked(g.text) ? g.text : '';
+    const stoppedNote = text.match(/^(?:(\d\d-\d\d \d\d:\d\d:\d\d) 那次)?读软件清单被手机系统停了，(.+?)(?:，后来又读成了)?[。]?$/);
+    const reason = stoppedNote?.[2] ?? text.match(/^系统中断了这轮装机清单；(.+?)(?:；后轮已完成)?$/)?.[1];
     const stopNote = reason?.match(/^手机系统(?:在 (\d{2}-\d{2} \d{2}:\d{2}:\d{2}) )?记为/);
     const detail = stopNote ? reason.slice(stopNote[0].length) : reason ?? g.text;
     const roundTime = at => Number.isFinite(Date.parse(at)) ? `${stamp(at)}:${String(new Date(at).getUTCSeconds()).padStart(2, '0')}` : '';
-    const started = roundTime(g.from), stopped = roundTime(g.stopped_at) || stopNote?.[1];
+    const started = roundTime(g.from), stopped = roundTime(g.stopped_at) || stoppedNote?.[1] || stopNote?.[1];
     const recoveredBy = roundTime(g.recovered_by), nextRun = roundTime(g.recovery_started_at) || roundTime(g.to);
     const recovery = g.recovered === true
       ? recoveredBy ? `到 ${recoveredBy} 已补齐` : nextRun ? `${nextRun} 那轮补齐` : '已补齐，时间没记下'

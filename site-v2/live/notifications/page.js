@@ -579,9 +579,9 @@
     const oldReading=stale&&!failed&&['gray','off'].includes(d.level)&&Number.isFinite(parse(sourceAt));
     const staleLine=oldReading?`数据截至 ${stamp(sourceAt)}`:'';
     // 后台的 why 是第一条没到的结果类别（“结果未知”这类），首屏那句已经说清，不再重复。
-    // 后台汇总句“通知尚未确认送达等 N 项”“通知发送失败等 N 项”和上面逐条点名的是同一组数，有那一行时不再说第二遍（M278）
-    const ownWhy=issues.length&&typeof d.why==='string'?d.why.split('；').filter(s=>!/^有\s*\d+\s*件事要留意$/.test(U.sp(s))).join('；'):d.why;
-    const why=oldReading&&cutoffOnly(ownWhy)||/^(?:结果未确认|结果未知|失败|未开始)$/.test(U.sp(ownWhy||''))||issues.length&&/^通知(?:尚未确认送达|发送失败)/.test(U.sp(ownWhy||''))?'':ownWhy;
+    // 新旧汇总句和上面逐条点名的是同一组数，有那一行时不再说第二遍（M278）
+    const ownWhy=issues.length&&typeof d.why==='string'?d.why.split('；').filter(s=>!/^(?:有\s*\d+\s*件事要留意|(?:通知尚未确认送达|通知发送失败|这次通知还不知道发没发出去)(?:等\s*\d+\s*项)?[。]?)$/.test(U.sp(s))).join('；'):d.why;
+    const why=oldReading&&cutoffOnly(ownWhy)||/^(?:结果未确认|结果未知|失败|未开始)$/.test(U.sp(ownWhy||''))?'':ownWhy;
     const missingNames={...gapNames,at:'发完的时刻',queue_seconds:'排队用时',send_seconds:'发送用时',delivery24:'近 24 小时的统计',delivery7:'近 7 天的统计',attention_rows:'没到的清单',...d.missing_names};
     // 没到的那几条上一行已经逐条点名，这里不再另写“N 项要处理”
     const header=U.status({...d,gray_count:undefined,attention_count:issues.length?0:d.attention_count,why:why||(!failed&&['gray','off'].includes(d.level)&&!oldReading?'通知记录没有更新':undefined),

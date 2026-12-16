@@ -244,12 +244,15 @@
           : day.state === 'skipped' || day.outcome?.state === 'skipped' ? 'skipped' : day.state === 'none' && !sawRun ? 'none' : 'unknown';
       const started = day.started || sawRun || state === 'skipped';
       const reason = !started && ['none', 'unknown'].includes(state) ? dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : '') : '';
-      // 当天有运行记录但没有明确结果时，格子写“跑过，结果未确认”。
+      if (day.runs > 0 && ['none', 'unknown'].includes(state)) return { ...day, state: 'started', name: '跑过，没记下成没成', started: true };
       const shown = reason ? 'none' : state === 'unknown' && started ? 'started' : state;
       return { ...day, state: shown, name: reason || weekLabel[shown], started };
     });
     if (!cells.some(day => day.state !== 'unknown' || day.started)) return unavailable;
-    const marks = cells.map(({ date, state, name, counts = '' }) => `<li title="${esc(date)} ${name}${counts}">${dayMark(state)}<time datetime="${esc(date)}" aria-label="${esc(date)} ${name}${counts}">${esc(date.slice(5))}</time></li>`).join('');
+    const marks = cells.map(day => {
+      const label = esc(day.date + ' ' + (window.LiveBoard.taskDayRuns(day) || day.name + (day.counts || '')));
+      return `<li title="${label}">${dayMark(day.state)}<time datetime="${esc(day.date)}" aria-label="${label}">${esc(day.date.slice(5))}</time></li>`;
+    }).join('');
     const legend = [...new Map(cells.map(day => [day.name, day])).values()].map(day => `<span>${dayMark(day.state, true)}${day.name}</span>`).join('');
     return `<div class="task-week">${head}<ol aria-label="最近七天每天的结果">${marks}</ol><div class="task-week__key">${legend}${quiet && quiet !== quietMissing ? `<span>${quiet}</span>` : ''}</div></div>`;
   }
@@ -362,7 +365,7 @@
     const start = dayStart(now) - 6 * DAY;
     const days = Array.isArray(d.days7) ? d.days7 : [], last = time(d.windows_last_start);
     if (kind !== 'plan' || !d.scheduler || d.runs_summary?.total > 0 || runs.some(r => runTime(r) >= start || r.end >= start)
-      || days.some(day => day.started || day.reason === 'run_result_unknown' || ['ok', 'failed', 'warn', 'skipped'].includes(day.state) || day.outcome?.state === 'skipped')
+      || days.some(day => day.runs > 0 || day.started || day.reason === 'run_result_unknown' || ['ok', 'failed', 'warn', 'skipped'].includes(day.state) || day.outcome?.state === 'skipped')
       || (d.source_readable === true && last >= start && last <= now)) return '';
     const readDays = new Set(days.filter(day => {
       const at = time(`${day.date}T00:00:00+08:00`);
@@ -440,7 +443,8 @@
     write($('task-meta'), info.filter(Boolean).map(v => field(v, '任务说明')).join(' · '));
     write($('task-purpose'), purpose(d, kind));
     const dayRuns = kind === 'plan' && pageOf(d) && d.days7?.length && olderRuns.size ? runsOf(d).runs : runs;
-    write($('task-week'), kind === 'plan' ? week(d.days7, dayRuns, quiet) : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
+    const gap = kind === 'plan' && d.days7_gap ? `<small class="task-status__note">${field(d.days7_gap, '近 7 天的运行记录')}</small>` : '';
+    write($('task-week'), kind === 'plan' ? week(d.days7, dayRuns, quiet) + gap : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
     // 后台给了这条任务能做的事（actions）就照它画，空的就不画；老包没有这个字段时照原来两个按钮，停用的不画“问停法”
     const off = d.state === 'disabled' || d.enabled === false;
     const acts = U.actions(d, Array.isArray(d.actions) ? d.actions
