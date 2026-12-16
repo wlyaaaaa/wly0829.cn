@@ -1,4 +1,4 @@
-// 实况取数只在打开的页面里留一份，按设备、受众和筛选分开。
+// 实况正文只在打开的页面里留一份，按设备、受众和筛选分开。
 (() => {
   'use strict';
   // 正式站（wly0829.cn 和 www）连正式接口；本机、局域网预览和扫描走自己的 /__live/ 代理
@@ -193,6 +193,7 @@
       let view;
       try { view = window.sessionStorage?.getItem('wly-live-view'); } catch { /* 没有可核对的选择。 */ }
       if ((view === 'owner' || view === 'public') && (view === 'public') !== publicView) return reloadPage();
+      if (document.documentElement.classList.contains('live-recheck')) return reloadPage();
       if (pageSent) send('page/' + page);
       refresh('resume');
     });
@@ -1032,6 +1033,229 @@
   const itemPage = e => liveRoute === '/live/item' && itemDetail(e);
   const missingItem = (e, status, data) => itemPage(e) &&
     (status === 404 || status === 200 && data && !Object.keys(data).length);
+  // 只给显示层的一份上次读数。请求、重试、读完时刻都只看这次网络回包。
+  // 只留读数页。事项、操作回执、对话名单与正文、运行详情都不落盘。
+  const previousMain = ({
+    '/live': 'home', '/live/computer': 'computer', '/live/storage': 'computer/storage',
+    '/live/agents': 'agents', '/live/agents/opening': 'agents/startup',
+    '/live/automation': 'automation', '/live/automation/category': 'automation', '/live/automation/how': 'automation',
+    '/live/laptop': 'computer', '/live/traffic': 'computer/traffic', '/live/usage': 'computer/usage',
+    '/live/power': 'computer/power', '/live/security': 'computer/security', '/live/apps': 'computer/apps',
+    '/live/phone': 'phone', '/live/phone/apps': 'phone/apps', '/live/smooth': 'computer/smooth',
+    '/live/backups': 'backups', '/live/backup': 'backups', '/live/projects': 'projects',
+    '/live/tasks': 'tasks', '/live/environment': 'software', '/live/startup': 'startup_summary'
+  })[liveRoute];
+  const previousPage = fixture === null && previousMain && !publicView;
+  const previousChannel = fixture === null && 'BroadcastChannel' in window ? new BroadcastChannel('wly-live-readings') : null;
+  const previousRows = new Map();
+  let previousStore, previousAt, previousViewer, lastHiddenRead = 0, previousEpoch = 0;
+  function localReadings() {
+    return previousStore ||= new Promise(resolve => {
+      const open = indexedDB.open('wly-live-readings', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('pages').createIndex('expires', 'expires');
+      open.onerror = () => resolve(null);
+      open.onsuccess = () => resolve(open.result);
+    }).catch(() => null);
+  }
+  const recordKey = e => {
+    const query = new URLSearchParams(e.query);
+    if (query.has('cursor') || query.has('q') || query.has('audit')) return;
+    if (!fallbackPanels) {
+      if (e.resource === 'projects/pcconfig/records') return query.get('section') === previousMain ? previousMain : undefined;
+      if (e.resource === 'projects' && query.get('state') === 'frozen') return 'frozen';
+      if (e.resource === 'tasks' && query.get('scope') !== 'scheduled') return;
+      if (e.resource === 'computer/smooth' && (query.get('range') === '7d' || liveRoute === '/live/power')) return;
+      if (e.resource === previousMain) return previousMain;
+      return;
+    }
+    if (liveHome) {
+      if (overview(e)) return 'home';
+      if (e.resource === 'ai-messages') return 'ai-messages';
+      if (e.resource === 'tasks' && new URLSearchParams(e.query).get('scope') === 'scheduled') return 'tasks';
+    } else if (e.resource === 'computer/charts') return 'chart:' + new URLSearchParams(e.query).get('group');
+    else if (['computer', 'computer/exits', 'computer/stability', 'computer/responsiveness',
+      'computer/displays/recovery', 'projects/sunshine-remote-streaming'].includes(e.resource)) return e.resource;
+  };
+  const lifetime = 7 * 86400000;
+  const pick = (obj, keys) => Object.fromEntries(keys.filter(key => obj?.[key] != null).map(key => [key, obj[key]]));
+  function homeReadings(data) {
+    const d = pick(data, ['at', 'q', 'published', 'network', 'automation', 'tasks', 'backups', 'projects',
+      'agents', 'computer', 'phone', 'refresh_seconds', 'stale_after']);
+    d.needs = { q: 'warming', items: [] };
+    d.ledger = pick(data.ledger, ['at', 'q', 'open', 'oldest_days', 'due_today', 'opened_7d', 'closed_7d',
+      'days_7', 'avg_close_days_7', 'average_days_to_close', 'window', 'opened_href', 'closed_href']);
+    const chat = data.chats;
+    d.chats = pick(chat, ['at', 'source_at', 'q', 'running', 'done72', 'window', 'running_sample']);
+    if (chat?.board?.columns) {
+      const board = d.chats.board = pick(chat.board, ['as_of', 'quota_exhausted']);
+      board.columns = Object.fromEntries(Object.entries(chat.board.columns).filter(([name]) => name !== 'waiting').map(([name, column]) =>
+        [name, pick(column, ['total', 'q'])]));
+    }
+    return d;
+  }
+  function displayCopy(key, raw) {
+    let data = key === 'home' ? homeReadings(raw) : raw;
+    if (key.startsWith('chart:') || key === 'ai-messages') return data;
+    if (key === 'automation') {
+      // 只展示汇总、排期、计数和已结束的结果，不留正在办的轮次或开关。
+      const summary = pick(data, ['at', 'q', 'dispatch', 'usage', 'ai_usage', 'totals', 'stats', 'window', 'updated_at', 'types', 'native_schedules', 'scheduled']);
+      summary.categories = (data.categories || []).map(c => {
+        const { setting, state, running, pending, switches, actions, waiting_for, current, runs, ...row } = c;
+        return { ...row, state: pick(state, ['next_at']) };
+      });
+      data = summary;
+    }
+    return JSON.parse(JSON.stringify(data, (k, v) => {
+      if (k === 'messages' && Number.isInteger(v)) return v;
+      // 工时里的 conversation 是普通对话分钟数和统计，不含对话文字。
+      if (k === 'conversation' && (typeof v === 'number' || v && typeof v === 'object' && 'actual_minutes' in v)) return v;
+      if (key === 'automation' && /^(recent_runs|run_state|active_run|current_run|running_runs|pending|waiting_for|work_items|chat|chat_id|chat_href|chat_url|chat_summary)$/.test(k)) return;
+      if (/^(needs|needs_count|waiting_count|item_actions?|receipts?|actions?|switches|setting|settings|controls|toggle|enabled|can_toggle|intent|handling|issue_summary|recovery_reviews|focus|conversation|chat_title|chat_body|chat_text|chats_list|messages|prompts?|replies|transcript)$/.test(k)) return;
+      if (k === 'interrupt') return pick(v, ['q', 'at', 'chats', 'tasks', 'text']);
+      if (k === 'href' && typeof v === 'string' && /^\/live\/(item|chat)\//.test(v)) return;
+      return v;
+    }));
+  }
+  function setPreviousAt(at) {
+    if (at === previousAt) return;
+    previousAt = at;
+    document.documentElement.classList.toggle('live-previous', !!at);
+    window.dispatchEvent(new Event('live-previous'));
+  }
+  function dropPrevious() {
+    previousEpoch++;
+    previousViewer = null;
+    tickerText = '';
+    previousRows.clear();
+    if (!previousAt) return;
+    setPreviousAt(null);
+    for (const item of entries.values()) if (item.previous) {
+      delete item.previous;
+      emit(item);
+    }
+  }
+  const sizeKey = 'wly-live-last-layout';
+  function rememberLayout() {
+    if (!liveHome || !previousViewer || previousAt || viewerKind !== 'owner' || window.LiveView?.isPublic?.()) return;
+    const sizes = {};
+    for (const card of document.querySelectorAll('.board .card[id], #stage > .live-conn')) {
+      if (card.offsetHeight) sizes[card.id || 'notice'] = card.offsetHeight;
+    }
+    if (sizes.chats && sizes.computer) try {
+      localStorage.setItem(sizeKey, JSON.stringify({ sizes, width: innerWidth, at: Date.now() }));
+    } catch {}
+  }
+  function restoreLayout() {
+    if (!liveHome) return;
+    let layout;
+    try { layout = JSON.parse(localStorage.getItem(sizeKey)); } catch { return; }
+    if (!layout || Math.abs(innerWidth - layout.width) > 60 || Date.now() - layout.at > lifetime) return;
+    for (const card of document.querySelectorAll('.board .card[id], #stage > .live-conn')) {
+      const height = layout.sizes[card.id || 'notice'];
+      if (height) card.style.setProperty('--previous-height', height + 'px');
+      else card.style.removeProperty('--previous-height');
+    }
+  }
+  function clearPrevious() {
+    try { localStorage.removeItem(sizeKey); } catch {}
+    dropPrevious();
+    previousChannel?.postMessage('clear');
+    localReadings().then(db => db?.transaction('pages', 'readwrite').objectStore('pages').clear()).catch(() => {});
+  }
+  if (previousChannel) previousChannel.onmessage = dropPrevious;
+  function attachPrevious(e) {
+    if (!previousViewer || !previousAt || e.data || e.withdrawn || e.publicationRevoked || e.token !== device()) return;
+    const row = previousRows.get(recordKey(e));
+    if (!row || row.identity !== e.identity || row.path !== e.path && e.resource !== 'computer/charts') return;
+    if (e.resource === 'computer/charts' && new URLSearchParams(e.query).get('range') !== new URLSearchParams(row.query).get('range')) return;
+    e.previous = row;
+  }
+  const previousDb = previousPage && device() && localReadings();
+  const previousOpen = previousDb && previousDb.then(db => new Promise(resolve => {
+    if (!db) return resolve();
+    const pages = db.transaction('pages', 'readwrite').objectStore('pages');
+    const expired = pages.index('expires').openKeyCursor(IDBKeyRange.upperBound(Date.now()));
+    expired.onsuccess = () => {
+      const cursor = expired.result;
+      if (cursor) { pages.delete(cursor.primaryKey); cursor.continue(); }
+    };
+    const read = pages.openCursor(IDBKeyRange.bound(liveRoute + ':', liveRoute + ':\uffff'));
+    const epoch = previousEpoch;
+    read.onsuccess = () => {
+      const cursor = read.result;
+      if (!cursor || epoch !== previousEpoch) return resolve();
+      const row = cursor.value;
+      if (!(Date.now() - Date.parse(row.at) <= lifetime)) cursor.delete();
+      else if (row.page === liveRoute) previousRows.set(row.key, row);
+      cursor.continue();
+    };
+    read.onerror = () => resolve();
+  })).catch(() => {});
+  // 单读口页面也能先确认身份。只有本页真有旧数才并行取轻量页眉，已有订阅就复用。
+  if (previousOpen && !fallbackPanels) previousOpen.then(() => {
+    if (previousRows.has(previousMain) && !previousViewer && !document.hidden &&
+        !connectionEntries().some(e => e.path === 'home?view=header')) get('home', { view: 'header' });
+  });
+  function usePrevious(e, viewer) {
+    if (!previousOpen || !e.token || e.readId <= lastHiddenRead || document.hidden || viewer?.kind !== 'owner' ||
+        viewer.device !== 'ok' || previousViewer || window.LiveView?.isPublic?.()) return;
+    const epoch = previousEpoch;
+    previousOpen.then(() => {
+      if (previousViewer || epoch !== previousEpoch || document.hidden || e.readId <= lastHiddenRead ||
+          e.token !== device() || viewerKind !== 'owner' || offline() || publicPaused || window.LiveView?.isPublic?.()) return;
+      previousViewer = viewer;
+      const main = connectionEntries().find(item => item.listeners.size && recordKey(item) === previousMain);
+      const saved = previousRows.get(previousMain);
+      if (!main || !saved || saved.identity !== e.identity || saved.path !== main.path || main.withdrawn) return;
+      if (main.data && !connectionEntries().some(item => item.listeners.size && !item.data && previousRows.has(recordKey(item)))) return;
+      restoreLayout();
+      setPreviousAt(saved.at);
+      for (const item of connectionEntries()) if (item.listeners.size) attachPrevious(item);
+      if (!connectionEntries().some(item => item.previous)) return setPreviousAt(null);
+      for (const item of connectionEntries()) if (item.previous && item.listeners.size) emit(item);
+    });
+  }
+  // 快讯来自后续分批到达的运行列表。只留上次滚动的文字，重新显示时仍走转义。
+  let tickerText = '';
+  function rememberTicker(rows) {
+    if (!previousDb || !rows.length || liveRoute !== '/live/automation' || previousAt) return;
+    const e = connectionEntries().find(item => item.resource === 'automation' && item.listeners.size);
+    if (!e?.data || e.viewer?.kind !== 'owner') return;
+    const text = document.createElement('template');
+    const news = rows.map(({ at, actor, html, tone, href }) => {
+      text.innerHTML = html;
+      return { at, actor, tone, href, text: text.content.textContent };
+    });
+    const signature = JSON.stringify(news);
+    if (signature === tickerText) return;
+    tickerText = signature;
+    keepReading(e, e.viewer);
+  }
+  function keepReading(e, viewer) {
+    if (!previousDb || !e.listeners.size || !e.token || viewer?.kind !== 'owner' || viewer.device !== 'ok' || e.readId <= lastHiddenRead ||
+        window.LiveView?.isPublic?.() || !e.data || e.data.withdrawn || e.warming || e.withdrawn || !Date.parse(e.at)) return;
+    const key = recordKey(e);
+    if (!key || Date.now() - Date.parse(e.at) >= lifetime) return;
+    const epoch = previousEpoch;
+    const row = { page: liveRoute, key, path: e.path, query: e.query, at: e.at, expires: Date.parse(e.at) + lifetime,
+      identity: e.identity, data: displayCopy(key, e.data) };
+    if (key === 'automation' && tickerText) row.data.priorNews = JSON.parse(tickerText);
+    previousDb.then(db => {
+      if (epoch === previousEpoch && db && e.token === device()) db.transaction('pages', 'readwrite').objectStore('pages').put(row, liveRoute + ':' + key);
+    }).catch(() => {});
+    if (key !== previousMain) previousRows.delete(key);
+    delete e.previous;
+    if (previousAt && !connectionEntries().some(item => item.listeners.size && item.previous && !item.data)) setPreviousAt(null);
+  }
+  if (fixture === null && (publicView || livePage && !device())) clearPrevious();
+  function coverPrevious() {
+    rememberLayout();
+    lastHiddenRead = readSequence;
+    if (!previousAt) return;
+    document.documentElement.classList.add('live-recheck');
+    dropPrevious();
+  }
+  window.addEventListener?.('pagehide', coverPrevious);
   function storedViewer(identity, value) {
     const key = prefix + 'viewer:' + identity;
     try {
@@ -1062,6 +1286,7 @@
       body = await response.json().catch(() => null);
     } catch { return unsure; }
     if (response.ok && body?.status === 'pass' && /^[A-Za-z0-9_-]{43}$/.test(body.token || '')) {
+      clearPrevious();
       try { localStorage.setItem('wly-cockpit-device', body.token); } catch {}
       if (device() === body.token) return '这台设备已设为本人设备，私人事项会直接显示';
       // 电脑已经同意、链接也用掉了，是这个浏览器存不下（无痕窗口、禁了网站存储这类）
@@ -1303,6 +1528,13 @@
     const usingBackup = !!backupAllowed();
     if (usingBackup) loadFallback();
     const state = present(e);
+    if (previousAt && (state.offline || state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked)) dropPrevious();
+    // 只替换交给画面的副本，订阅仍然在等首份网络数据。
+    if (previousAt && e.previous && !state.data && !state.offline && !state.publicPaused) {
+      const { data, at } = e.previous;
+      Object.assign(state, { data, viewer: previousViewer, shownAt: at, now: at });
+      Object.assign(state.meta, { source: 'previous', at, viewer: previousViewer, rev: 'previous', status: 0 });
+    }
     if (homeChats && !state.offline && !state.publicPaused && state.meta.source === 'net') state.homeChats = homeChats;
     // 只有本次真正收到正文或确认未变，才通知页面补读；连接状态改变也会触发 emit。
     if (confirmed && e.listeners.size) state.refreshParts = [];
@@ -1325,7 +1557,7 @@
         (!viewSection || new URLSearchParams(e.query).get('section') === viewSection)) {
       const list = listPage && listBeforeHeader(e, connectionEntries());
       if (list) state.viewer = list.viewer; // 顶栏跟已显示的本人名单，不改页眉读口的回执或权限。
-      const kind = list ? 'owner' : shownVersion(e, state), done = !!list || state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase);
+      const kind = list || previousAt ? 'owner' : shownVersion(e, state), done = !!list || state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase);
       // 对话页可从三份数据选名单，由页面在画出后定版。没名单时仍用这个读口的结果。
       if (chatList) state.listView = { kind, done };
       else window.LiveView?.shown?.(kind, done);
@@ -1374,6 +1606,7 @@
     // 设备刚被拒绝时，先前已发出的读数也不能把本人份画回来。
     if (viewer.device === 'invalid' && e.token && rejectedToken !== e.token) { rejectedToken = e.token; publicationVersion++; }
     if (viewer.kind === 'owner' && rejectedToken === e.token) rejectedToken = '';
+    if (viewer.device === 'invalid' || e.token && viewer.kind === 'public' && !publicView) clearPrevious();
     window.LiveView?.owner(viewer);
     const ownerConfirmed = viewer.kind === 'owner' && (viewerToken !== e.token || viewerKind !== 'owner');
     viewerToken = e.token; viewerKind = viewer.kind;
@@ -2337,6 +2570,10 @@
         if (waitingOnData) markOld(e, true);
         else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
+        if (renewed && !visitor && !hostOff && response.status === 200) {
+          keepReading(e, viewer);
+          usePrevious(e, viewer);
+        }
         // 页眉先失败、清单后成功，也按清单先到时的同一套规则判断。已判断连仍由主读口恢复。
         if (renewed && fallbackFile?.last && !fallbackFile.wait && ownerList(e) && keepListReads(fallbackFile)) fallbackFile.wait = true;
         // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。
@@ -2530,7 +2767,8 @@
     e.stopped = false;
     e.listeners.add(listener);
     if (!document.hidden && !publicPaused) read(e, true);
-    if (publicPaused || e.data !== null) emit(e);
+    attachPrevious(e);
+    if (publicPaused || e.data !== null || e.previous) emit(e);
     startPolling();
     return { stop() {
       const e = listener.entry;
@@ -2543,7 +2781,13 @@
     } };
   }
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden) return coverPrevious();
+    // 页签回来时，让第一笔新发的轻读口重新确认。藏页前在路上的那笔不能叫出存下的数。
+    if (document.documentElement.classList.contains('live-recheck')) return reloadPage();
+    if (previousDb && !previousViewer && device()) {
+      const check = connectionEntries().find(e => e.path === 'computer/hardware' || e.path === 'home?view=header');
+      if (check && check.readId <= lastHiddenRead) read(check, false, undefined, true);
+    }
     const catchUp = refreshOnShow;
     refreshOnShow = 'resume';
     if (mainResource === ACCESS) return refreshPath(ACCESS, !currentEntries().some(e => e.path === ACCESS && e.pending));
@@ -2551,7 +2795,7 @@
   });
   window.addEventListener?.('online', () => refresh('online'));
   window.addEventListener?.('storage', event => {
-    if (event.key === 'wly-cockpit-device' || event.key === null) refresh('resume');
+    if (event.key === 'wly-cockpit-device' || event.key === null) { clearPrevious(); refresh('resume'); }
   });
   function get(resource, query, card, fresh = false) {
     if (pairing) return pairing.then(() => get(resource, query, card, fresh));
@@ -2755,7 +2999,7 @@
   }
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮；重连按钮和授权写完走内部的 true。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
-  window.Live = { release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { rememberTicker, previousAt: () => previousAt, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
     screenHistory,

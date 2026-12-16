@@ -2266,6 +2266,7 @@
     refresh();
     renderTags();
   }
+  const priorCharts = new Set();
   function watchCharts(rangeChange = false) {
     cancelAnimationFrame(chartFrame);
     chartFrame = 0;
@@ -2328,7 +2329,8 @@
       }),
       data: (d, meta) => keepWeavePosition(() => {
         // 带点数的读口撤回后会改读原查询，收到空数据时先清这组再等下一次读数。
-        if (!d) { if (publicationRevoked(meta)) revokeChart(g.group, { phase: 'none', meta, nextAt: meta.nextAt }); return; }
+        if (!d) { if (publicationRevoked(meta) || priorCharts.delete(g.group)) revokeChart(g.group, { phase: 'none', meta, nextAt: meta.nextAt }); return; }
+        if (meta.source === 'previous') priorCharts.add(g.group); else priorCharts.delete(g.group);
         chartStates.delete(g.group);
         chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
         if (meta.source === 'fallback' && readSavedCharts()) return;
@@ -2367,8 +2369,9 @@
     exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
     drawExits();
   };
+  probeExits();
+  document.querySelector('.live-at')?.addEventListener('click', probeExits);
   U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
-    probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
     // 每行只在几十秒到三分钟内有效，停着不动也隔一会儿再读。
     let tick = 0;
     setInterval(() => {

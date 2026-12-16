@@ -66,6 +66,7 @@
         const reloadPending = Boolean(nextView);
         nextView = (nextView || now) === 'public' ? 'owner' : 'public';
         sessionStorage.setItem(key, nextView);
+        if (nextView === 'public') window.Live?.clearPrevious?.();
         if (reloadPending) return;
         clearTimeout(stopping);
         const clicked = Date.now(); // 再点从本次算交接时限，原来的起转时刻只用来接上角度。
@@ -110,7 +111,7 @@
   }
   window.LiveView = {
     switched,
-    isPublic: () => publicView,
+    isPublic: () => publicView || nextView === 'public',
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),
     // 读口回包核过这台设备：只改点下去怎么办，不改右上角的字
