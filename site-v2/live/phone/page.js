@@ -265,9 +265,7 @@
     if (id === 'collect-timeline') {
       const lanes = [['usage', '使用记录'], ['location', '定位'], ['packages', '装机清单'], ['runs', '采集执行情况']];
       const notes = lanes.filter(([key]) => key !== 'runs').map(([key, name]) => { const note = data?.rows?.[key]?.note; return typeof note === 'string' && note.trim() ? `${name}：${sp(note).replace(/[。.]?$/, '。')}` : ''; }).filter(Boolean);
-      const runs = data?.runGaps;
-      const runNote = runs ? `有 ${runs} 段不知道采集跑没跑（没收到回执）。` : '';
-      return [cutoffText(data, lanes, { clock: t => stamp(iso(t)), tail: false }), runNote, ...notes].filter(Boolean).join(' ');
+      return [cutoffText(data, lanes, { clock: t => stamp(iso(t)), tail: false }), ...notes].filter(Boolean).join(' ');
     }
     if (id === 'network-timeline') {
       const totals = stateTotals(data)?.day, gap = data?.states?.findIndex(s => s.id === 'unrecorded');
@@ -311,14 +309,7 @@
       const rows = Object.fromEntries(Object.entries(data.rows).map(([key, row]) => [key, { ...row, recorded_to: Number.isFinite(recordedTo(row)) ? iso(recordedTo(row)) : null, spans: markSpans(row, states.length, states.length + 1, since, omitted, s.id === 'collect-timeline' ? recordedTo(data.rows?.runs) : NaN) }]));
       const hasUnrecorded = key => rows[key]?.spans.some(([, state]) => state === states.length);
       const unrecordedLabel = usage ? unrecordedDevices(hasUnrecorded('phone'), hasUnrecorded('computer')) : s.id === 'network-timeline' ? '手机没记录到' : '电脑没记录到';
-      // 窄版的 30 天图按日汇总，短缺口和留白几乎看不见。按原时段数缺口，不把末尾待采算进去。
-      const runs = rows.runs, runsRaw = data.rows.runs, gap = states.findIndex(state => state.id === 'gap');
-      const runGaps = runs?.spans.reduce(([count, wasGap], [t, v], i) => {
-        const inside = Math.min(runs.spans[i + 1]?.[0] ?? Infinity, seconds(runs.to)) > Math.max(t, seconds(runs.from));
-        const missing = inside && (v === states.length || gap >= 0 && v === gap || omitted >= 0 && runsRaw.spans[i][1] === omitted);
-        return [count + Number(missing && !wasGap), missing];
-      }, [0, false])[0];
-      return { ...data, sinceStart, runGaps, rows, states: [...states, { id: 'unrecorded', label: unrecordedLabel, hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }] };
+      return { ...data, sinceStart, rows, states: [...states, { id: 'unrecorded', label: unrecordedLabel, hue: 'stone' }, { id: 'pending', label: pendingLabel, hue: 'teal', pattern: 'hatch' }] };
     }
     if (!s?.points?.length) return null;
     const states = Object.entries(s.states || {}).map(([id, label]) => ({ id, label, hue: V.stateHues[id] || 'teal' }));

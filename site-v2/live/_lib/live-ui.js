@@ -2455,23 +2455,26 @@
     // 一个数
     value: () => blur('正在读'),
   };
-  // 首开只读视口内；页面开始滚动后，才提前一屏读。已经开始的订阅由页面照原来节奏更新。
-  function near(node, start, afterScroll = false) {
+  // 默认首开只读视口内，滚动后提前一屏。传了距离就沿用该页的距离。返回值只撤销尚未开始的观察。
+  function near(node, start, afterScroll = false, margin) {
     if (!node) return;
     if (typeof IntersectionObserver !== 'function') { start(); return; }
     let observer, extended = false, done = false;
-    function finish() {
-      if (done) return;
+    function cancel() {
       done = true;
       observer?.disconnect();
       window.removeEventListener('scroll', check);
+    }
+    function finish() {
+      if (done) return;
+      cancel();
       if (node.isConnected) start();
     }
     function check() {
       if (done || !scrollY) return;
       // 从卡片上方一下跳到下方时，前后两帧都不相交，浏览器不会报告经过。
       const box = node.getBoundingClientRect();
-      if (!node.isConnected || box.height && box.top < 2 * innerHeight) finish();
+      if (!node.isConnected || box.height && box.top < innerHeight + (margin ?? innerHeight)) finish();
       else if (!extended) observe();
     }
     function observe() {
@@ -2479,12 +2482,13 @@
       extended = scrollY > 0;
       observer = new IntersectionObserver(entries => {
         if (entries.some(e => e.isIntersecting && e.intersectionRect.height > 0)) finish();
-      }, { rootMargin: `0px 0px ${scrollY ? innerHeight : 0}px 0px` });
+      }, { rootMargin: `0px 0px ${margin ?? (scrollY ? innerHeight : 0)}px 0px` });
       observer.observe(node);
     }
     window.addEventListener('scroll', check, { passive: true });
     if (scrollY) requestAnimationFrame(check);
     else if (!afterScroll) observe();
+    return cancel;
   }
   let lampOffset = 0;
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&

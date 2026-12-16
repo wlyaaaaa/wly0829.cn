@@ -2,7 +2,7 @@
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, V = window.LiveViz, $ = id => document.getElementById(id), { esc, sp } = U;
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
-  const params = new URLSearchParams(location.search), data = {}, phases = {}, clocks = {}, links = {};
+  const params = new URLSearchParams(location.search), data = {}, phases = {}, clocks = {}, links = {}, started = {};
   let header = null, softwareViewer = 'public';
   const offline = () => !!U.offline?.();
   const missing = (key, reason = '') => offline() ? U.offlineCardText() : U.waitMissing(links[key]?.nextAt, reason, links[key]?.readFailed);
@@ -275,7 +275,7 @@
     const runtimeValue = v => (s => s === '命令环境' + U.waitWord ? U.waitWord : s)(value(v, 'runtime'));
     return { set() {
       const r = runtime(data.runtime);
-      if (!r) { U.html(el, `<p class="env-note">${!data.runtime && !['none', 'gone'].includes(phases.runtime) && !links.runtime?.readFailed ? U.waitLine(U.waitWord, names.runtime) : esc(missing('runtime', data.runtime?.gap))}</p>`); return; }
+      if (!r) { U.html(el, `<p class="env-note">${!data.runtime && !['none', 'gone'].includes(phases.runtime) && !links.runtime?.readFailed ? (started.runtime ? U.waitLine(U.waitWord, names.runtime) : U.waitCell()) : esc(missing('runtime', data.runtime?.gap))}</p>`); return; }
       const w = r.windows;
       U.html(el, `<p class="env-note">${window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells') ? ` · ${esc(window.ComputerStat.gap(data.runtime, 'risk') || window.ComputerStat.gap(data.runtime, 'shells'))}` : ''}</p><ul class="env-differences">${commandRows(r).map(x => `<li>${x.lamp}<span>${keepWords(esc(x.text), /UTF-8）/g)}</span></li>`).join('')}${ubuntuReading()}</ul><details class="env-details"${foldAttrs('runtime-details')}><summary>版本、来源和编码明细</summary><p class="env-note">Windows 语言 ${cultures[w?.culture] ? esc(cultures[w.culture]) : value(w?.culture, 'runtime')} · ANSI 代码页 ${value(w?.ansi_code_page, 'runtime')} · OEM 代码页 ${value(w?.oem_code_page, 'runtime')}</p><div class="env-runtime">${[['powershell_core', 'PowerShell 7'], ['windows_powershell', 'Windows PowerShell']].map(([key, name]) => {
         const p = r[key];
@@ -381,7 +381,7 @@
       figures = [{ ...figures[0], text: count(enabled, '项', d, 'enabled') }, { ...figures[1], text: count(disabled, '项', d, 'disabled') }];
     }
     if (!d && !waiting) figures = [];
-    return { ...d, key, name: names[key], pic: pictures[key], wait: waiting, level: d?.level, reason: '', line: sp(line), palette: ['apricot', 'pink'], figures, build: el => { const chapter = chapters[key](el); return { set() { chapter.set(); moreRecords(el, key); } }; } };
+    return { ...d, key, name: names[key], pic: pictures[key], wait: waiting, readStartedAt: started[key] ?? null, level: d?.level, reason: '', line: sp(line), palette: ['apricot', 'pink'], figures, build: el => { const chapter = chapters[key](el); return { set() { chapter.set(); moreRecords(el, key); } }; } };
   }
   // 开机启动的全部明细在自启动页：块标题后面带 ›，点了去那页（ENVBOOTLINK1126）。点标题以外的卡头照旧展开收起。
   const startupHref = '/live/startup/' + (params.has('fixture') ? `?fixture=${encodeURIComponent(params.get('fixture'))}` : '');
@@ -451,10 +451,9 @@
   window.EnvironmentDraw10?.mount();
   window.addEventListener('hashchange', () => { linkedSection = null; repaint(); });
   readingRows();
-  const queuedSections = new Set();
   const watchSection = (key, resource) => {
-    if (queuedSections.has(key)) return;
-    queuedSections.add(key);
+    if (started[key]) return;
+    started[key] = Date.now();
     const refresh = U.refreshList(cursor => window.Live.get(recordResource(key, cursor), { section: resource, cursor }), (d, meta) => {
       if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public';
       links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed };
@@ -464,7 +463,7 @@
     phase(s) {
       const wasSettled = softwareSettled();
       links[key] = s;
-      phases[key] = s.phase; boards[key].phase(s); readingRows();
+      phases[key] = s.phase; boards[key].phase({ ...s, startedAt: started[key] }); readingRows();
       if (!s.data && key === 'software') heroRead.set(s);
       // 软件读完仍没有名单，就用原来的页名，不等后面的卡。
       const sectionEmpty = !s.data && ['none', 'gone'].includes(s.phase);

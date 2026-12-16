@@ -1000,8 +1000,10 @@
     const count = (calls, seconds) => u.q === 'unknown' || !known(calls) ? '调用没查全'
       : `叫了 AI ${int(calls)} 次，${known(seconds) ? '已用 ' + spentMinutes(seconds) : '用时没查全'}`;
     const missing = u.unregistered_today;
-    const check = known(missing) && missing > 0 ? `${day}有 ${int(missing)} 次 AI 调用没登记${u.unregistered_q === 'ok' ? '' : '，还没查全'}`
-      : u.unregistered_q === 'ok' && missing === 0 ? `${day}没发现漏登的 AI 调用` : `${day}有没有漏登的 AI 调用还没查全`;
+    const checked = T.stamp(u.unregistered_at) != null ? `${day}截至 ${clock(u.unregistered_at)} ` : day;
+    const gap = u.unregistered_q !== 'ok' && u.unregistered_gap && F(u.unregistered_gap, '漏登核对');
+    const check = known(missing) && missing > 0 ? `${checked}有 ${int(missing)} 次 AI 调用没登记${u.unregistered_q === 'ok' ? '' : '，' + (gap || '还没查全')}`
+      : u.unregistered_q === 'ok' && missing === 0 ? `${checked}没发现漏登的 AI 调用` : gap || `${day}有没有漏登的 AI 调用还没查全`;
     const doubled = list(u.doubled).map(id => F(cn(list(d.categories).find(c => c.id === id)?.title || R.catName(id, viewer), id)));
     const alert = doubled.length ? `<p><strong class="au-warn">${wordsIn(`${day}${doubled.join('、')}的 AI 用时已超过前 7 天日均的两倍`)}</strong></p>` : '';
     const week = day === '今天' ? '近 7 天' : `截至 ${day}的 7 天`;

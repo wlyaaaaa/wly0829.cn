@@ -364,7 +364,7 @@
             : '旧读数只含部分日期。');
           const yearState = usage?.deferred?.year && usage.blocks?.year?.state;
           const yearFailed = yearState === 'unavailable' || (!U.offline?.() && usage?.blocks?.year?.state === 'unavailable');
-          const unread = yearState === 'computing' ? U.waitWord : yearFailed ? U.againWord : usage?.year ? '近一年缺可用的使用记录' : missing();
+          const unread = yearState === 'computing' ? (usage.blocks.year.readStartedAt === null ? U.waitCell() : U.waitWord) : yearFailed ? U.againWord : usage?.year ? '近一年缺可用的使用记录' : missing();
           U.html(el.querySelector('[data-x="total"]'), k.total != null ? `${k.lower ? '<b>至少</b> ' : ''}<span class="year-sum__amount"><b>${Math.round(k.total / 3600)}</b> <small>小时</small></span>` : `<span class="vz-none">${unread}</span>`);
           U.html(el.querySelector('[data-x="best"]'), k.best ? `最长的一天 <span class="live-unit">${k.lower ? '至少 ' : ''}${U.fieldHtml(dur(k.best.value))}</span> · ${U.nowrap(k.best.day)}` : '');
         } };
@@ -936,20 +936,17 @@
     focus: ['track-wrap', 'focus'], titles: ['titles', 'where'],
   };
   const waitingUsageBlock = (meta) => ['computing', 'unavailable'].includes(meta?.state);
-  const blockObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
-    const state = deferredUsage;
-    for (const { target, isIntersecting } of entries) {
-      const job = state?.jobs.find(job => job.target === target);
-      if (!job || !isIntersecting || U.offline?.()) continue;
-      blockObserver.unobserve(target);
-      loadUsageBlock(state, job);
+  function stopWatchingBlocks() {
+    for (const job of deferredUsage?.jobs || []) {
+      job.cancel?.();
+      job.cancel = null;
     }
-  }, { rootMargin: '160px 0px' }) : null;
+  }
   function clearDeferredUsage() {
     if (deferredUsage) {
       deferredUsage.controller.abort();
       cancelAnimationFrame(deferredUsage.frame);
-      blockObserver?.disconnect();
+      stopWatchingBlocks();
     }
     deferredUsage = null;
   }
@@ -960,7 +957,7 @@
         data[job.block] = job.value;
         if (job.block === 'focus' && job.focusRule) data.focus_rule ??= job.focusRule;
         if (waitingUsageBlock(data.blocks[job.block])) delete data.blocks[job.block];
-      } else data.blocks[job.block] = { state: job.failed ? 'unavailable' : 'computing' };
+      } else data.blocks[job.block] = { state: job.failed ? 'unavailable' : 'computing', readStartedAt: job.startedAt ?? null };
     }
     return data;
   }
@@ -991,6 +988,7 @@
       deferredUsage = { key, viewer, jobs: [], controller: new AbortController(), changed: new Set(), frame: 0 };
     }
     const state = deferredUsage;
+    stopWatchingBlocks();
     state.head = raw;
     state.jobs = jobs.map(job => state.jobs.find(old => old.query.toString() === job.query.toString()) || job);
     return mergeDeferredUsage(state);
@@ -1002,19 +1000,34 @@
       if (recovery.finished) recovery = null;
     }
     const state = deferredUsage;
-    if (link.offline) { blockObserver?.disconnect(); return; }
+    if (link.offline) { stopWatchingBlocks(); return; }
     if (link.meta.source !== 'net' || ![200, 304].includes(link.meta.status)) return;
     if (!isRecovery) recoveryUsed = false;
     for (const job of state?.jobs || []) {
       if (job.pending || Object.hasOwn(job, 'value')) continue;
       if (job.failed && isRecovery) continue;
-      if (job.failed || !blockObserver || !job.target) loadUsageBlock(state, job);
-      else blockObserver.observe(job.target);
+      if (job.failed || !job.target) loadUsageBlock(state, job);
+      else job.cancel ??= U.near(job.target, () => loadUsageBlock(state, job), false, 160);
     }
+  }
+  function redrawUsageBlock(state, job) {
+    for (const key of deferredBlocks[job.block].slice(1)) state.changed.add(key);
+    state.frame ||= requestAnimationFrame(() => {
+      state.frame = 0;
+      rawUsage = mergeDeferredUsage(state);
+      usage = usageForView(V.blockData(rawUsage, !!U.offline?.()));
+      renderHero(usage);
+      renderOdd(usage);
+      renderBoard(state.changed);
+      state.changed.clear();
+    });
   }
   async function loadUsageBlock(state, job) {
     if (job.pending || Object.hasOwn(job, 'value')) return;
     job.pending = true;
+    job.failed = false;
+    job.startedAt = Date.now();
+    redrawUsageBlock(state, job);
     let invalidSnapshot = false;
     try {
       const { response, packet } = await fetchUsagePart(job.query, state.controller.signal);
@@ -1031,16 +1044,7 @@
     } catch { job.failed = true; }
     job.pending = false;
     if (state !== deferredUsage || !state.jobs.includes(job)) return;
-    for (const key of deferredBlocks[job.block].slice(1)) state.changed.add(key);
-    state.frame ||= requestAnimationFrame(() => {
-      state.frame = 0;
-      rawUsage = mergeDeferredUsage(state);
-      usage = usageForView(V.blockData(rawUsage, !!U.offline?.()));
-      renderHero(usage);
-      renderOdd(usage);
-      renderBoard(state.changed);
-      state.changed.clear();
-    });
+    redrawUsageBlock(state, job);
     if (invalidSnapshot && !recoveryUsed) {
       recoveryUsed = true;
       const attempt = recovery = { answered: false, finished: false };
