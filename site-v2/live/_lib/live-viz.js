@@ -1193,7 +1193,7 @@
           host.innerHTML = list.map((c) => `<button class="vz-chip-cell" type="button" data-key="${esc(c.key)}"><span class="vz-chip-cell__k" title="${esc(sp(c.label))}">${field(c.label, '读数', 'label')}</span><span class="vz-chip-cell__v"></span><span class="vz-chip-cell__spark"></span></button>${field(c.label, '读数', 'label') !== esc(sp(c.label)) ? `<span class="vz-chip-cell__note">${field(c.label, '读数', 'body', true)}</span>` : ''}`).join('');
           for (const c of list) {
             const b = host.querySelector(`[data-key="${CSS.escape(c.key)}"]`);
-            const lines = (c.lines || []).map((l, i) => ({ id: l.id ?? l, label: l.label ?? '', hue: l.hue }));
+            const lines = (c.lines || []).map((l, i) => ({ id: l.id ?? l, label: l.label ?? '', hue: l.hue, primary: l.primary }));
             const cell = { b, v: b.querySelector('.vz-chip-cell__v'), chart: null, item: c };
             if (lines.length && window.LiveChart) cell.chart = window.LiveChart.create(b.querySelector('.vz-chip-cell__spark'), { size: 'spark', lines, palette: c.palette || opts.palette, sync: opts.sync, ceil: c.ceil, floor: c.floor ?? 'auto',
               onRead: (values, t) => {
@@ -1420,6 +1420,7 @@
         it.toggle.addEventListener('click', () => api.open(g.key, !it.open));
         it.head.addEventListener('click', e => { if (!e.target.closest('button,a,input,select,textarea,summary,[role="button"]')) it.toggle.click(); });
       }
+      if (g.chips?.length) it.deferred = opts.deferCharts?.(card, items.size);
       it.lineRead = fog(it, card.querySelector('.grp__line'), PEND_NOTE, !items.size);   // 读得慢时只让第一组说“这块要多读一会儿”
       window.LiveLight?.add(card);
       return it;
@@ -1448,6 +1449,7 @@
     // 章：首次拿到这组时搭出大图、小格和页面自己的东西。
     function build(it) {
       const g = it.g;
+      if (it.deferred?.()) return;
       if (!it.built && pend(g) && g.readHeight) {
         if (!it.chapterRead) it.chapterRead = fog(it, it.card.querySelector('.grp__chapter'), CHAPTER_GHOST);
         return;
@@ -1458,7 +1460,7 @@
         if (cl.length) {
           it.card.querySelector('.grp__main').hidden = false;
           const lines = [], seen = new Set();
-          for (const c of cl) for (const l of c.lines || []) { const id = l.id ?? l; if (!seen.has(id)) { seen.add(id); lines.push({ id, label: l.label ?? '', hue: l.hue }); } }
+          for (const c of cl) for (const l of c.lines || []) { const id = l.id ?? l; if (!seen.has(id)) { seen.add(id); lines.push({ id, label: l.label ?? '', hue: l.hue, primary: l.primary }); } }
           it.pick = (cl.find(c => c.key === g.hero && !c.liveOnly) || cl.find(c => !c.liveOnly) || cl[0]).key;
           const first = cl.find((c) => c.key === it.pick);
           const hero = it.card.querySelector('.grp__hero');
@@ -1539,7 +1541,8 @@
     // 页头三四个大数字，各带一条走势小线（数从曲线最后一分钟取，给了 value/text 就用给的）
     function figures(it) {
       const g = it.g, box = it.card.querySelector('.grp__figs'), figs = g.figures || [];
-      const keys = opts.reading ? JSON.stringify(figs.map(f => [f.key, f.line, f.lines])) : figs.map(f => f.key).join();
+      const deferred = it.deferred?.();
+      const keys = (deferred ? 'pending:' : '') + (opts.reading ? JSON.stringify(figs.map(f => [f.key, f.line, f.lines])) : figs.map(f => f.key).join());
       if (box.dataset.keys !== keys) {
         box.dataset.keys = keys;
         for (const fig of it.figs.values()) fig.chart?.destroy();
@@ -1548,7 +1551,7 @@
         figs.forEach((f, i) => {
           const el = box.querySelector(`[data-key="${CSS.escape(f.key)}"]`), v = el.querySelector('.grp__fv');
           const lineIds = [].concat(f.line || f.lines || []);
-          const chart = lineIds.length && window.LiveChart ? window.LiveChart.create(el.querySelector('.grp__spark'), {
+          const chart = !deferred && lineIds.length && window.LiveChart ? window.LiveChart.create(el.querySelector('.grp__spark'), {
             size: 'spark', lines: lineIds.map((id, j) => ({ id, hue: f.hue || (g.palette || [])[(i + j) % Math.max((g.palette || []).length, 1)] })), floor: f.floor ?? 'auto', ceil: f.ceil, sync: opts.sync,
             // 指着走势线：大数字换成那一分钟的
             onRead: (vals, t) => {

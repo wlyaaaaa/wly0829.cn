@@ -336,7 +336,7 @@
     return `<span class="cl-rulebar" role="img" aria-label="${esc(list.map(r => `${name(r)} ${K.size(r.freed_bytes)}`).join('，'))}">${list.map((r, i) => `<i style="width:${(r.freed_bytes / sum * 100).toFixed(2)}%;background:${RULE_HUES[Math.min(i, RULE_HUES.length - 1)]}"></i>`).join('')}</span><ul class="cl-rules">${list.slice(0, shown).map(row).join('')}</ul>${more}${withheld ? `<p class="cl-sub">${esc(withheld)}</p>` : ''}`;
   }
 
-  // —— 各盘空闲走势：同一坐标，自己画一张 SVG（几条线、还没开始记、缺测斜线、清理那一下的绿点） ——
+  // —— 各盘空闲走势：共用曲线，按北京自然日标注（几条线、还没开始记、缺测斜线、清理那一下的绿点） ——
   // 横轴是含今天的 30 个北京自然日。开头缺的在图外写“还没开始记”，中间和末尾缺的画斜线写“没记录”，
   // 这两处都是图上各盘全都没有读数的地方；哪块盘比别的盘晚开始记，标题行写明它从哪天起才有记录（M1336）。
   const dayStart = t => Date.parse(`${K.dayId(t)}T00:00:00+08:00`);
@@ -398,8 +398,9 @@
     const whose = data.series.length === 1 ? `${data.series[0].id} 盘` : '各盘都';
     const W = Math.max(320, host.clientWidth || 720), H = 236, L = 64, R = 34, T = 30, B = 26;
     const x = t => L + (t - data.from) / (data.to - data.from) * (W - L - R);
-    const max = Math.max(...data.series.flatMap(s => s.pts.map(p => p[1] ?? 0)));
-    const ax = ticks(max * 1.04), y = n => T + (1 - n / ax.top) * (H - T - B);
+    const C = window.LiveChart, peaks = [];
+    const bounds = C.limits(data.series.map(s => s.pts.map(p => p[1]).filter(Number.isFinite)));
+    const ax = ticks(bounds.max * 1.04), y = n => T + (1 - Math.min(n / ax.top, 1)) * (H - T - B);
     const svg = [`<svg class="cl-trend__svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="各盘空闲走势">`,
       '<defs><pattern id="cl-hatch" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="7" height="7" fill="rgb(140 140 150 / .06)"/><line x1="0" y1="0" x2="0" y2="7" stroke="rgb(140 140 150 / .28)" stroke-width="2"/></pattern></defs>'];
     for (const tk of ax.list) svg.push(`<line class="cl-grid" x1="${L}" x2="${W - R}" y1="${y(tk.n).toFixed(1)}" y2="${y(tk.n).toFixed(1)}"/><text class="cl-ytxt" x="${L - 10}" y="${(y(tk.n) + 4).toFixed(1)}" text-anchor="end">${esc(tk.text)}</text>`);
@@ -407,11 +408,15 @@
       const x0 = x(data.before[0]), x1 = x(data.before[1]);
       svg.push(`<rect class="cl-before" x="${x0.toFixed(1)}" y="${T}" width="${(x1 - x0).toFixed(1)}" height="${H - T - B}"/><line class="cl-start" x1="${x1.toFixed(1)}" x2="${x1.toFixed(1)}" y1="${T}" y2="${H - B}"/>`);
     }
+    let namedGap = false;
     for (const [a, b] of data.gaps) {
       const x0 = x(a), x1 = x(b);
       svg.push(`<rect x="${x0.toFixed(1)}" y="${T}" width="${(x1 - x0).toFixed(1)}" height="${H - T - B}" fill="url(#cl-hatch)"/>`);
       const label = `${whose}没记录`;
-      if (x1 - x0 > label.length * 13 + 8) svg.push(`<text class="cl-gaptxt" x="${((x0 + x1) / 2).toFixed(1)}" y="${T - 8}" text-anchor="middle">${esc(label)}</text>`);
+      if (!namedGap && x1 - x0 > label.length * 13 + 8) {
+        namedGap = true;
+        svg.push(`<text class="cl-gaptxt" x="${((x0 + x1) / 2).toFixed(1)}" y="${T - 8}" text-anchor="middle">${esc(label)}</text>`);
+      }
     }
     const n = Math.max(2, Math.min(5, Math.floor((W - L - R) / 130)));
     for (let i = 0; i < n; i++) { const t = data.from + (data.to - data.from) * i / (n - 1); svg.push(`<text class="cl-xtxt" x="${x(t).toFixed(1)}" y="${H - 6}" text-anchor="${i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'}">${esc(i === n - 1 ? '今天' : K.dayKey(t))}</text>`); }
@@ -425,18 +430,22 @@
         const [t0, v0] = real[0];
         fresh.push({ s, x: x(t0) - 8, y: y(v0) });
       } else {
-        let path = '', segmentStart = 0;
-        for (const [i, [t, v]] of real.entries()) {
-          path += `${i === segmentStart ? 'M' : 'L'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`;
-          const next = real[i + 1];
-          if (next && dayStart(next[0]) - dayStart(t) <= DAY) continue;
-          if (i === segmentStart) dot([t, v]);
-          segmentStart = i + 1;
+        const runs = [];
+        for (const p of real) {
+          const prev = runs.at(-1);
+          if (prev && dayStart(p[0]) - dayStart(prev.at(-1)[0]) <= DAY) prev.push(p);
+          else runs.push([p]);
         }
-        if (path.includes('L')) svg.push(`<path class="cl-line" d="${path}" stroke="${s.color}"><title>${esc(`${K.volName(s.v)} ${K.dayKey(lastAt)} 空闲 ${K.size(lastFree)}`)}</title></path>`);
+        const t = C.trace(runs, x, y, { min: 0, max: ax.top }, { color: s.color, straight: true, marks: peaks });
+        s.bins = t.bins;
+        for (const run of runs) if (run.length === 1) dot(run[0]);
+        if (t.band) svg.push(`<path d="${t.band}" fill="${s.color}" opacity=".14"/>`);
+        const style = data.series.indexOf(s) > 1 ? ' style="stroke-width:1.6;opacity:.72"' : '';
+        if (t.line) svg.push(`<path class="cl-line" d="${t.line}" stroke="${s.color}"${style}><title>${esc(`${K.volName(s.v)} ${K.dayKey(lastAt)} 空闲 ${K.size(lastFree)}`)}</title></path>`);
       }
       if (!s.short) ends.push({ s, y: y(lastFree), x: x(lastAt) });
     }
+    svg.push(C.extremes(peaks, L, W - R, T, H - B, v => K.size(v)));
     // 几个盘同一时候刚开始记、空闲又差不多时，“X 盘刚开始记”会叠在一起：横向挨着的往下错开一行，到底了整体往上收（M937）。
     fresh.sort((a, b) => a.y - b.y);
     fresh.forEach((f, i) => { for (const g of fresh.slice(0, i)) if (Math.abs(g.x - f.x) < 110) f.y = Math.max(f.y, g.y + 17); });
@@ -486,7 +495,9 @@
       tip.innerHTML = `<b>${esc(K.dayKey(t))}</b>` + displayed.map(({ series, point: [ts, value] }) => {
         const time = U.time(new Date(ts).toISOString());
         const recorded = previous ? `${K.dayKey(ts)}（${time} 的数）` : time;
-        return `<span>${esc(K.volName(series.v))} 还剩 ${esc(K.size(value))} · ${esc(recorded)}</span>`;
+        const range = !previous && series.bins && C.rangeAt(series.bins, ts);
+        const extra = range && range[0] < range[1] ? ' · ' + range.map(v => K.size(v)).join(' – ') : '';
+        return `<span>${esc(K.volName(series.v))} 还剩 ${esc(K.size(value))} · ${esc(recorded + extra)}</span>`;
       }).join('');
       tip.hidden = false;
       tip.style.left = `${Math.max(0, Math.min(host.clientWidth - tip.offsetWidth, pos + 12))}px`;

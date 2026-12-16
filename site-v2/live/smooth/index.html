@@ -75,8 +75,6 @@
 .page--smooth [data-key="fps"].fps-empty .grp__main { display: none; }
 .page--smooth [data-key="fps"].fps-single { --frame-chart: 100%; }
 .frame-sync { width: var(--frame-chart); }
-.smooth-gap { font: inherit; color: inherit; border: 0; padding: 0; background: none; cursor: pointer; }
-.smooth-gap:not(:hover,:focus) span { display: none; }
 /* 触屏不弹浏览器的悬停提示，点灰块时在图里显示同一份时段说明。 */
 @media (hover: none) {
   [data-key="fps"] .grp__hero.is-pointing .chart__plot[title]:not([title=""])::after {
@@ -96,12 +94,9 @@
 .smooth-frame-point { inset: 0 0 auto; }
 .smooth-term { white-space: nowrap; }
 .smooth-frame-sources span[data-game] { color: #00A650; font-weight: 700; }
-.page--smooth .grp__hero .chart__curves:has(:is([fill$="-current)"],[fill$="-average)"],[fill$="-low)"])) :is(.chart__band, .chart__area:not([fill$="-current)"])) { display: none; }
+.page--smooth .grp__hero .chart__curves:has(:is([fill$="-current)"],[fill$="-average)"],[fill$="-low)"])) .chart__area:not([fill$="-current)"]) { display: none; }
 .page--smooth .grp__hero .chart__curves:has([fill$="-current)"]) .chart__line:has(.chart__area:not([fill$="-current)"])) .chart__now { display: none; }
 .page--smooth .grp__hero .chart__area[fill$="-current)"] { opacity: .62; }
-.page--smooth .chart__line:has(.smooth-spark) > :not(.smooth-spark) { display: none; }
-.page--smooth .chart__svg:has(.smooth-spark) .chart__cursor circle { display: none; }
-.smooth-spark circle { fill: var(--c); stroke: #fff; stroke-width: 1; }
 .frame-sync .vz-tl__plot > canvas { opacity: 0; }
 .smooth-foreground-spans { position: absolute; inset: 1px 0; overflow: hidden; border-radius: 8px; pointer-events: none; background: #eae7ec; }
 .smooth-foreground-spans i { position: absolute; inset-block: 0; background: var(--fill); }

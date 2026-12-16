@@ -140,28 +140,33 @@
       <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central">${esc(text)}</text></svg>`;
   }
   // 折线：series [{color, name, values:[number|null]}]，labels 是横轴每一格的字
-  function line({ series, labels, width = 520, height = 210, max = 1, fmt = pct, draw = true, unit = '' }) {
-    const pad = { l: 40, r: 46, t: 12, b: 26 }, w = width - pad.l - pad.r, h = height - pad.t - pad.b, n = labels.length;
+  function line({ series, labels, width = 520, height = 210, max, fmt = pct, draw = true, unit = '' }) {
+    const C = window.LiveChart, marks = [];
+    const sc = C.limits(series.map(s => s.values.filter(known)), { ceil: max });
+    const fixed = max != null;
+    max ??= niceMax(Math.max(1, sc.max));
+    const pad = { l: 40, r: 46, t: sc.upper ? 19 : 12, b: 26 }, w = width - pad.l - pad.r, h = height - pad.t - pad.b, n = labels.length;
     const x = i => pad.l + (n <= 1 ? w / 2 : i * w / (n - 1)), y = v => pad.t + h - Math.max(0, Math.min(1, v / max)) * h;
-    const ticks = [0, .25, .5, .75, 1].map(f => f * max);
+    const ticks = (fixed || max % 4 === 0 ? [0, .25, .5, .75, 1] : [0, .5, 1]).map(f => f * max);
     let out = ticks.map(v => `<line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`).join('');
     out += labels.map((label, i) => `<text x="${x(i)}" y="${height - 6}" text-anchor="middle">${esc(label)}</text>`).join('');
     const ends = [];
-    for (const s of series) {
-      const pts = s.values.map((v, i) => known(v) ? [x(i), y(v), v] : null);
-      const segs = []; let cur = [];
-      for (const p of pts) { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } }
-      if (cur.length) segs.push(cur);
-      for (const seg of segs) {
-        if (seg.length > 1) out += `<path class="tp-series${draw ? ' tp-draw' : ''}" pathLength="1" stroke="${s.color}" d="M${seg.map(p => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('L')}"/>`;
-        out += seg.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3" fill="#fff" stroke="${s.color}" stroke-width="2"/>`).join('');
-      }
-      const lastPoint = [...pts].reverse().find(Boolean);
+    for (const [index, s] of series.entries()) {
+      const t = C.discrete(s.values, x, y, { min: 0, max }, { marks, color: s.color });
+      if (t.band) out += `<path d="${t.band}" fill="${s.color}" opacity=".12"/>`;
+      if (t.line) out += `<path class="tp-series${draw ? ' tp-draw' : ''}" pathLength="1" stroke="${s.color}" d="${t.line}"${index > 1 ? ' style="opacity:.62;stroke-width:1.5"' : ''}/>`;
+      let lastPoint;
+      s.values.forEach((v, i) => {
+        if (!known(v)) return;
+        lastPoint = [x(i), y(v), v];
+        if (!t.dense) out += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#fff" stroke="${s.color}" stroke-width="2"><title>${esc(labels[i])} · ${esc(fmt(v))}${unit}</title></circle>`;
+      });
       if (lastPoint) {
         out += `<circle class="tp-pulse" cx="${lastPoint[0]}" cy="${lastPoint[1]}" r="4" fill="${s.color}"/><circle cx="${lastPoint[0]}" cy="${lastPoint[1]}" r="4" fill="${s.color}"/>`;
         ends.push({ y: lastPoint[1], v: lastPoint[2], color: s.color });
       }
     }
+    out += C.extremes(marks, pad.l, pad.l + w, pad.t, pad.t + h, fmt);
     // 线末端的数，挤在一起时上下错开
     ends.sort((a, b) => a.y - b.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;

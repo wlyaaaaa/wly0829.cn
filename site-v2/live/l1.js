@@ -1280,7 +1280,7 @@
     const stoppedLabel = board && `停下没归档 ${boardCount('stopped')}`;
     const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
     const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
-      addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
+      source !== 'previous' && addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
     const pendingText = (text, name) => text === U.waitWord ? readStateText(d, true, name) : `${name}：${text}`;
     const reply = board && (boardReply || pendingText(U.collectionText('', history), '近 72 小时已回复数'));
     const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
@@ -1322,6 +1322,15 @@
     const lockedNote = viewer === 'public' && previewChats.some(c => c.content_locked) ? '计划、思考摘要和回复仅本人可见' : '';
     const notes = [note, lockedNote].filter(Boolean).map(text => `<span class="row__sub chat-count-note">${text}</span>`).join('');
     paintChatHead(heading + notes + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(readStateText(d, true, missing.join('、')))}</span>` : ''));
+    if (source === 'previous') {
+      for (const key of ['active', 'done', 'recent-rest']) p[key].replaceChildren();
+      p['done-label'].hidden = p['recent-more'].hidden = p.more.hidden = true;
+      const space = parseFloat(cards.chats.style.getPropertyValue('--previous-height')) || 225;
+      p.active.innerHTML = '<li class="row">' + U.waitCell(U.waitWord, '对话') + '</li>';
+      p.active.innerHTML = p.active.innerHTML.repeat(Math.max(1, Math.floor((space - 125) / 72)));
+      return;
+    }
+    p['done-label'].hidden = false;
     const preview = chatPreviewRows(previewChats);
     for (const id of expandedReplies) if (!preview.some(row => row.key === id)) expandedReplies.delete(id);
     const activeEnd = activePreview.length, focus = document.activeElement;
@@ -1812,7 +1821,7 @@
   function paintTaskCard(state = scheduledState) {
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
     const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
-    const primary = !revoked && home?.tasks?.q !== 'warming' && home?.tasks?.card && home.tasks;
+    const primary = !revoked && !(source === 'previous' && state?.data && state.meta.source === 'net') && home?.tasks?.q !== 'warming' && home?.tasks?.card && home.tasks;
     const alternate = !revoked && (sameViewer || scheduledFallback) && state?.data;
     const d = primary || alternate, p = parts.tasks, card = cards.tasks;
     const config = primary ? { ...lastState, now: sameViewer && timed(state?.now) &&
@@ -2343,7 +2352,7 @@
     } else if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
     }
-    if (project) {
+    if (project && source !== 'previous') {
       const f = home?.filter || { name: home?.projects.items.find(it => it.id === project)?.name || project, count: home?.needs.items.filter(it => it.project === project && ['choose', 'do'].includes(it.kind)).length };
       rows.push({ key: 'filter', cls: 'notice glass notice--filter', enter: false, html: `<span>只看：${U.fieldHtml(f.name, { name: '项目', place: 'label', kind: viewer })}${f.count == null ? '' : ` · ${f.count} 件`}</span><button class="btn btn--sm notice__x" type="button" data-clear-project aria-label="不只看这个项目">×</button>` });
     }
@@ -2848,7 +2857,7 @@
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at),
         ...(meta.source !== 'fallback' && missing.includes(id) && { read_error: true }),
         items: Array.isArray(d[id]?.items) ? d[id].items : [] };
-      if (meta.source !== 'fallback' && kind === viewer && home && homeProject === project) {
+      if (meta.source !== 'fallback' && source !== 'previous' && kind === viewer && home && homeProject === project) {
         // 访客成品和电脑现给的轮着来：整份新了、里面某一块反而更旧时，留着页面上那块；电脑卡下面逐个读数比（M1968）。
         const prior = pendingChats ? { ...home, chats: pendingChats } : home;
         if (prior.chats.withdrawn && meta.seq < chatSeq && Date.parse(meta.at) <= Date.parse(at)) d.chats = prior.chats;
@@ -2929,11 +2938,20 @@
       paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}#website-status`))}">${keepWord(published + ' ›')}</a>` : published);
       for (const card of Object.values(cards)) labelCard(card);
       readingTitles(document);
-      seen.done(at);
-      for (const mark of newMarks.values()) mark.done(at);
+      if (meta.source !== 'previous') {
+        seen.done(at);
+        for (const mark of newMarks.values()) mark.done(at);
+      }
       if (lastState) renderNotices(lastState);
       // 出雾：回第一层恢复位置、从通知或 #needs 这类落点进来时不做动画（位置要一次到位，落点自己有先糊后清）
       for (const id of HOME_IDS) {
+        if (id === 'needs' && meta.source === 'previous' && !hasCardData(id, d.needs)) {
+          if (!paintEarly(id)) {
+            emptyCard(id, null, '');
+            reads[id].set({ phase: 'wait' });
+          }
+          continue;
+        }
         if (absent.includes(id)) {
           emptyCard(id, d[id], U.offlineCardText());
           reads[id].done(false);
@@ -2941,7 +2959,7 @@
         if (meta.source !== 'fallback' && !hasCardData(id, d[id])) paintEarly(id);
       }
       };
-      checkHome = checkReadings(meta, IDS);
+      checkHome = meta.source === 'previous' ? null : checkReadings(meta, IDS);
       const fade = entered && restoreY == null && !direct() && !d.focus;
       keepReader();
       if (!home) setTimeout(endArrival, 2000);
@@ -2951,7 +2969,7 @@
       if (meta.status) netPainted = true;
       // 让共享客户端先完成首页订阅和打开计数的登记，再订阅详情。
       queueMicrotask(() => {
-        if (home !== d) return;
+        if (home !== d || meta.source === 'previous') return;
         watchNotice(d);
         if (meta.source === 'fallback') return;
         for (const [id, read] of earlyReads) {
@@ -3128,7 +3146,7 @@
         const check = checkReadings(read.meta, [id === 'header' ? 'needs' : id]);
         if (!home && !lastState?.offline && !lastState?.publicPaused &&
             (lastState?.conn?.homePublication || ['computer', 'needs', 'ledger'].some(earlyState))) paintHomeSection();
-        else if (home && id !== 'header' && !hasCardData(id, home[id])) paintEarly(id);
+        else if (home && id !== 'header' && (source === 'previous' || !hasCardData(id, home[id]))) paintEarly(id);
         check?.(read);
       } }));
     }

@@ -279,7 +279,9 @@
     const rawName = t.name && !hidden && t.name !== name && (viewer === 'owner' || typeof name === 'string' && name.trim() && !/(?:仅本人可见|可信设备可见|正在换说法)$/.test(name.trim()));
     const facts = [rawName && `原名称：${field(t.name, '原名称')}`, plan && `原调度：${plan}`, t.at && `明细采集：${stamp(t.at)}`, t.duration && taskDuration(t.duration)].filter(Boolean);
     const future = next && Date.parse(next) > (Date.parse(now) || Date.now());
-    const nextText = next ? future ? esc(nextAt(next)) : '—' : nextField ? field(nextField, '下次运行') : reason || MODE[t.mode] || esc(missingTree());
+    const nextText = future ? esc(nextAt(next)) : !next && nextField ? field(nextField, '下次运行')
+      : reason === '停用' ? reason : MODE[t.mode] || (t.trigger_text && field(t.trigger_text, '触发方式'))
+        || plan || esc(triggerWhen(t, nextField) || reason || missingTree('下次运行时间没读到'));
     const nextNote = future && retainedAt ? `<small>${retainedNote(retainedAt)}</small>` : '';
     return { key: t.id, cls: `row row--flat lb-row${attention(t) ? ' is-attention' : ''}`, html: `<span class="lb-row__lamp">${status.lamp}</span><div class="lb-cell lb-cell--name"><p class="lb-clip">${taskTitle(title, detail, false)}</p>${projectCell ? `<p class="lb-sub">${projectCell}</p>` : ''}</div><p class="lb-cell lb-clip"${typeof text === 'string' && !privateField(t.text) ? ` title="${esc(text)}"` : ''}>${description.join(' ')}</p><div class="lb-cell lb-cell--time">${lastCell.filter(Boolean).join('')}</div><div class="lb-cell lb-cell--time">${nextText ? `<span>${nextText}</span>${nextNote}` : ''}</div><div class="row__acts">${U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }])}</div>${extra ? `<p class="lb-row__extra row__sub">${extra}</p>` : ''}${facts.length ? `<details class="lb-row__extra"><summary class="lb-link">运行详情</summary><p>${facts.join(' · ')}</p></details>` : ''}` };
   }

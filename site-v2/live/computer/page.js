@@ -1119,8 +1119,20 @@
 
   // ================= 组：拼给 LiveViz.board =================
   const boardHost = $('board');
+  const chartCards = new WeakSet();
+  let paintNear = 0, weaveNear = false;
+  function drawNear(card) {
+    if (!card.isConnected || chartCards.has(card)) return;
+    chartCards.add(card);
+    if (!paintNear) paintNear = requestAnimationFrame(() => { paintNear = 0; refresh(); });
+  }
   const board = V.board(boardHost, {
     key: 'computer',
+    deferCharts(card, index) {
+      if (index < 2) chartCards.add(card);
+      else U.near(card, () => drawNear(card));
+      return () => !chartCards.has(card);
+    },
     sync, reading, keepChips: true, edgeDotLines: ['net-loss'],
     onCount: renderCount,
   });
@@ -1365,6 +1377,7 @@
   function paintWeave(view) {
     cancelAnimationFrame(weaveFrame);
     weaveFrame = 0;
+    if (!weaveNear) return;
     if (view?.fromFallback && view === savedWeaveView && computer === savedWeaveComputer) return;
     savedWeaveView = view;
     savedWeaveComputer = computer;
@@ -2149,7 +2162,10 @@
     const bucketSeconds = s.bucket_seconds ?? s.step_seconds ?? (daily ? DAY : pack.bucket_seconds ?? pack.step_seconds ?? 0);
     const gaps = s.group === '长期' && !s.id.endsWith('-eff-90d') ? longGaps(s, pack) : null;
     const chart_window = { from, to, bucket_seconds: bucketSeconds, bucket_offset_seconds: daily ? -BEIJING_OFFSET : 0,
-      missing_intervals: gaps?.length ? gaps : s.missing_intervals ?? pack.missing_intervals ?? gaps, off_spans: daily || bucketSeconds >= DAY ? [] : pack.off_spans };
+      missing_intervals: gaps?.length ? gaps : s.missing_intervals ?? pack.missing_intervals ?? gaps,
+      off_spans: daily || bucketSeconds >= DAY ? [] : pack.off_spans,
+      ...(!daily && bucketSeconds < DAY && pack.pre_login_spans?.length && {
+        pre_login_spans: pack.pre_login_spans, confirmed_off_spans: pack.confirmed_off_spans, sleep_spans: pack.sleep_spans }) };
     return { state: pack.state, reason: pack.reason, aggregation: pack.aggregation, ...s, from, to, chart_window,
       ...(!hasSamples(s) && s.gap ? { reason: s.gap } : {}) };
   }
@@ -2266,6 +2282,7 @@
     refresh();
     renderTags();
   }
+  const priorCharts = new Set();
   function watchCharts(rangeChange = false) {
     cancelAnimationFrame(chartFrame);
     chartFrame = 0;
@@ -2328,7 +2345,8 @@
       }),
       data: (d, meta) => keepWeavePosition(() => {
         // 带点数的读口撤回后会改读原查询，收到空数据时先清这组再等下一次读数。
-        if (!d) { if (publicationRevoked(meta)) revokeChart(g.group, { phase: 'none', meta, nextAt: meta.nextAt }); return; }
+        if (!d) { if (publicationRevoked(meta) || priorCharts.delete(g.group)) revokeChart(g.group, { phase: 'none', meta, nextAt: meta.nextAt }); return; }
+        if (meta.source === 'previous') priorCharts.add(g.group); else priorCharts.delete(g.group);
         chartStates.delete(g.group);
         chartDone.add(g.group); chartGroups.set(g.group, d); chartReadAt.set(d, meta.visitorAt);
         if (meta.source === 'fallback' && readSavedCharts()) return;
@@ -2367,8 +2385,9 @@
     exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
     drawExits();
   };
+  probeExits();
+  document.querySelector('.live-at')?.addEventListener('click', probeExits);
   U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
-    probeExits(); document.querySelector('.live-at')?.addEventListener('click', probeExits);
     // 每行只在几十秒到三分钟内有效，停着不动也隔一会儿再读。
     let tick = 0;
     setInterval(() => {
@@ -2432,6 +2451,13 @@
   new ResizeObserver(pinLanding).observe($('stage'));
   for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) window.addEventListener(event, () => { landKey = ''; }, { passive: true });
   new ResizeObserver(() => { if (computer) renderTags(); }).observe(hero);
+  U.near(weaveCard, () => { weaveNear = true; paintWeave(charts); updateChartTargets(); });
+  window.addEventListener('beforeprint', () => {
+    for (const card of board.cards()) chartCards.add(card);
+    weaveNear = true;
+    refresh();
+    paintWeave(charts);
+  });
   window.addEventListener('hashchange', showAnchor); showAnchor();
 
   // 每组的卡带一个锚点（页头标签、要留意那几行点过来）

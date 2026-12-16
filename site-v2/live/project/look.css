@@ -164,7 +164,7 @@ body.page--project.pj-frozen::before { filter: saturate(.75); }   /* 冻结的�
 .pj-strip .pj-cell:has(> .pj-cell__v.is-scale) > .pj-cell__sub { width: 0; min-width: 100%; white-space: normal; text-wrap: wrap; }
 .pj-change-field { white-space: nowrap; }
 .pj-spark { flex: none; width: 76px; height: 26px; overflow: visible; }
-.pj-spark polyline { fill: none; stroke: var(--pj-spark); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.pj-spark__line { fill: none; stroke: var(--pj-spark); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
 .pj-spark circle { fill: var(--pj-spark); }
 /* “近 30 天提交”：小折线放在数字右边（900 宽一格 120 像素也放得下，最窄缩到 24 像素），再窄才折到数字下面 */
 .pj-cell--spark .pj-cell__row { flex-wrap: wrap; gap: 0 6px; }
