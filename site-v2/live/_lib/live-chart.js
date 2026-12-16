@@ -26,7 +26,7 @@
 //   });
 //   c.set({ from, to, series, missing_intervals, confirmed_off_spans, bucket_seconds })   每分钟重读后再调一次。
 //                                     missing_intervals 可省；[from, to, 原因文字?] 使用 Unix 秒，左闭右开；[] 表示没有缺测。
-//                                     confirmed_off_spans 是已证实关机区间，sleep_spans 是睡眠区间，均为 Unix 秒。
+//                                     confirmed_off_spans 是已证实关机区间，sleep_spans 是睡眠区间，pre_login_spans 只解释已有缺段，均为 Unix 秒。
 //                                     bucket_seconds 可省；点读只用所在桶的样本，首桶可从图窗起点截断。
 //                                     exact_buckets 为真时，两端不足一个像素的格子仍能指读。
 //                                     series.chart_window 可单独给 from/to、bucket_seconds、bucket_offset_seconds、missing_intervals。
@@ -55,7 +55,8 @@
   let uid = 0;
 
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const shutdownText = ([from, to, , kind], step) => `${kind === 'sleep' ? '睡眠' : '关机'} ${gapRange(from, to, step)}`;
+  const spanLabel = kind => kind === 'pre_login' ? '还没登录' : kind === 'sleep' ? '睡眠' : '关机';
+  const spanText = ([from, to, , kind], step) => spanLabel(kind) + ' ' + gapRange(from, to, step);
   const dayKey = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
   const spaced = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2').replace(/([0-9A-Za-z%℃])([一-鿿])/g, '$1 $2');
   const esc = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -215,6 +216,17 @@
         if (b < right) gaps.push([b, right, ...detail]);
       }
       gaps.push([a, b, why, kind]);
+    }
+    // 登录前有些项目已经开始采样。只切本条线原有的空段，实测（含 0）、关机和睡眠照旧。
+    for (const [a, b] of time.preLoginSpans || []) {
+      for (let i = gaps.length - 1; i >= 0; i--) {
+        const [left, right, why, kind] = gaps[i];
+        const from = Math.max(left, a, t0), to = Math.min(right, b, t1);
+        if (kind || !(from < to)) continue;
+        gaps.splice(i, 1, [from, to, '', 'pre_login']);
+        if (left < from) gaps.push([left, from, why]);
+        if (to < right) gaps.push([to, right, why]);
+      }
     }
     return gaps.filter(([a, b]) => b > t0 && a < t1 && a < b).sort(([a], [b]) => a - b);
   }
@@ -685,10 +697,10 @@
         const a = x(from), b = x(to), width = b - a, common = rows.length === on.length;
         const laneHeight = common ? height : Math.min(18, height / on.length);
         const step = on[rows[0]].time.bucketSeconds;
-        const label = kind ? shutdownText(gap, step) : reason || GAP_LABEL;
+        const label = kind ? spanText(gap, step) : reason || GAP_LABEL;
         const prefix = common ? '' : rows.map(i => on[i].label).join('、') + '：';
         const detail = prefix + (kind ? label : `${gapRange(from, to, step)} ${label}`);
-        if (!session) gapHints.push({ a, b, detail });
+        if (!session) gapHints.push({ a, b, detail, kind });
         let fits = false;
         for (const i of common ? [0] : rows) {
           const top = pad.top + i * laneHeight;
@@ -698,7 +710,7 @@
           svg.append(group);
           if (tiny || width <= 38 || !common || (namedGap && label.includes(GAP_LABEL))) continue;
           const text = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (session ? 0 : 4), fill: '#837f78', 'font-size': width < 50 ? 10 : 12, 'text-anchor': 'middle' });
-          text.textContent = kind ? (kind === 'sleep' ? '睡眠' : '关机') : label;
+          text.textContent = kind ? spanLabel(kind) : label;
           group.append(text);
           fits = text.getComputedTextLength() + 12 <= width;
           if (!fits) text.remove();
@@ -855,7 +867,10 @@
         const v = p && p[1] != null && Number.isFinite(p[1]) ? p[1] : null;
         const unavailable = window.LiveUI.fieldText(l.series.gap || l.series.reason);
         const gap = t != null && v == null && gapAt(l, t);
-        const reason = t != null && v == null && (gap?.[3] ? shutdownText(gap, l.time.bucketSeconds) : gap?.[2] ||
+        // 指读用原始点，缩过的线只管画图。原始格缺数时也按指到的时刻判断。
+        const beforeLogin = t != null && v == null && (gap ? gap[3] === 'pre_login' :
+          l.time.t0 <= t && t < l.time.t1 && l.time.preLoginSpans?.some(([a, b]) => a <= t && t < b));
+        const reason = beforeLogin ? spanLabel('pre_login') : t != null && v == null && (gap?.[3] ? spanText(gap, l.time.bucketSeconds) : gap?.[2] ||
           (gap && l.time.bucketSeconds && Number.isFinite(sampleAt(l.series.points, t, l.time.bucketSeconds, l.time.offset)?.[1]) && '这段没记录') ||
           (unavailable && !l.series.points.some(([, value]) => Number.isFinite(value)) && unavailable));
         const missing = l.time.bucketSeconds >= 86400 ? '这一天没采到' : l.time.bucketSeconds >= 3600 ? '这一小时没采到' : l.time.bucketSeconds === 180 ? '这 3 分钟没采到' : '这一分钟没采到';
@@ -888,7 +903,7 @@
       }
       const xx = Math.round(x(t)) + .5;
       const pos = x(t);
-      const hint = gapHints.filter(g => g.a - 1 <= pos && pos <= g.b + 1)
+      const hint = gapHints.filter(g => g.kind === 'pre_login' ? g.a <= pos && pos < g.b : g.a - 1 <= pos && pos <= g.b + 1)
         .map(g => g.a <= pos && pos < g.b ? g.detail : '附近空档 · ' + g.detail).join('\n');
       if (plot.title !== hint) plot.title = hint;
       const rule = cursor.firstElementChild;
@@ -1095,6 +1110,7 @@
       const readWindow = (frame, timing) => ({ t0: Date.parse(frame.from) / 1000, t1: Date.parse(frame.to) / 1000,
         bucketSeconds: Number.isFinite(timing.bucket_seconds) && timing.bucket_seconds > 0 ? timing.bucket_seconds : 0,
         offset: timing.bucket_offset_seconds ?? 0, missingIntervals: Array.isArray(timing.missing_intervals) ? timing.missing_intervals : [],
+        preLoginSpans: timing.pre_login_spans,
         offSpans: [...(timing.confirmed_off_spans ?? []).map(([a, b]) => [a, b, '', 'off']),
           ...(timing.sleep_spans ?? []).map(([a, b]) => [a, b, '', 'sleep'])] });
       data = { ...readWindow(span, payload), hasValues };
