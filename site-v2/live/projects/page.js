@@ -182,7 +182,8 @@
   function renderHead() {
     const roster = key => { const state = states.get(key); return state?.viewer?.kind === viewer ? state.data : null; };
     const activeRoster = roster('active'), frozenRoster = roster('frozen');
-    const matchingHome = homeViewer === viewer ? home : null;
+    const matchingHome = homeViewer === viewer && (states.get('home')?.meta.manualReading ||
+      !window.Live.olderBlock(home, activeRoster)) ? home : null;
     const source = frozenOnly ? frozenRoster : matchingHome || activeRoster || frozenRoster;
     L.tone(hero, source);
     const active = matchingHome?.active ?? activeRoster?.total, frozen = matchingHome?.frozen ?? frozenRoster?.total;
@@ -190,15 +191,15 @@
       ?? (Number.isFinite(active) && Number.isFinite(frozen) ? active + frozen : null);
     const privateSummary = matchingHome?.text && typeof matchingHome.text === 'object';
     const summary = privateSummary ? '' : sp(matchingHome?.text).split(' · ').filter(s => !/^数据截止\s/.test(s)).join(' · ');
-    const size = activeRoster?.code_size || matchingHome?.code_size;
+    const size = matchingHome?.code_size || activeRoster?.code_size;
     const inUse = Number.isFinite(size?.active) ? size.active : active, cold = Number.isFinite(size?.frozen) ? size.frozen : frozen;
-    renderSummary(activeRoster?.summary || matchingHome?.summary, size,
+    renderSummary(matchingHome?.summary || activeRoster?.summary, size,
       frozenRoster?.frozen_code_size || activeRoster?.frozen_code_size || matchingHome?.frozen_code_size);
     const counts = [Number.isFinite(inUse) && `共 ${inUse} 个在用项目`, Number.isFinite(cold) && cold > 0 && `另有 ${cold} 个冻结，不算在内`].filter(Boolean).join(' · ');
     const text = frozenOnly ? Number.isFinite(frozenRoster?.total) ? `共 ${frozenRoster.total} 个冻结项目` : '冻结的项目'
       : Number.isFinite(inUse) ? counts : [Number.isFinite(total) && `共 ${total} 个项目`, summary].filter(Boolean).map(sp).join(' · ');
     const sourceAt = frozenOnly ? frozenRoster?.source_at ?? frozenRoster?.at : matchingHome?.source_at ?? matchingHome?.at
-      ?? activeRoster?.at ?? frozenRoster?.at;
+      ?? activeRoster?.source_at ?? activeRoster?.at;
     const at = sourceAt && stamp(sourceAt), sameRoster = at && Date.parse(matchingHome?.at) === Date.parse(activeRoster?.at);
     const cutoff = at ? ` <span class="row__meta">${U.isStale(source) ? '上次项目汇总' : '项目汇总截至'} ${esc(at)}${sameRoster ? '（含在用名册）' : ''}</span>` : '';
     // 页头已写“项目汇总截至／上次项目汇总 …”时，状态说明里同一时刻的“最近一次记录于／数据截止 …”不再说第二遍（M746）
