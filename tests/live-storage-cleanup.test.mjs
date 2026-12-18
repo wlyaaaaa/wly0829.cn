@@ -122,9 +122,15 @@ test('自动清理逐轮明细保留历史失败的开始时间和原因', () =>
   const elements = new Map(['cleanup-card', 'cleanup-total', 'cleanup-trend'].map(id => [id, { querySelectorAll: () => [] }]));
   const w = load({ getElementById: id => elements.get(id) });
   w.LiveUI.nowrap = text => text;
-  const runs = [run(1), run(7, { id: 'midnight', result: 'error', error: '自动清理在每周扫描时中断' })];
+  w.LiveUI.offline = w.LiveUI.isStale = () => false;
+  const quarantine = { bytes: 5 * GiB, moved_bytes: GiB, moved_count: 1 };
+  const runs = [run(1, { quarantine, removed_entries: 0, removed_logical_bytes: 0, removal_totals_complete: true }), run(7, { id: 'midnight', result: 'error', error: '自动清理在每周扫描时中断' })];
   for (const viewer of ['owner', 'public']) {
-    w.StorageCleanup.render({ cleanup: { interval_hours: 6, runs } }, viewer);
+    w.StorageCleanup.render({ cleanup: { interval_hours: 6, runs, quarantine: { bytes: quarantine.bytes, at: runs[0].finished_at } } }, viewer);
+    const html = elements.get('cleanup-total').innerHTML;
+    assert.match(html, /待删区占用 5 GB/);
+    assert.match(html, /挪进待删区 1 项，1 GB/);
+    assert.match(html, /实际删除 0 B/);
     const detail = elements.get('cleanup-total').innerHTML.match(/data-key="cleanup-midnight"[^]*?<\/details>/)?.[0];
     assert.match(detail, /出错/);
     assert.match(detail, /开始/);
