@@ -15,10 +15,16 @@
       const purpose = field(value, helper, parent, key);
       const words = U.fieldText(purpose, viewer).trim();
       if (!words || placeholder.test(words)) continue;
-      if (/\p{Script=Han}/u.test(words)) return { purpose, limit };
-      if (key === 'title' && value === helper.title && /[a-z]/i.test(words)) original = { purpose, limit };
+      if (/\p{Script=Han}/u.test(words)) return { purpose, limit, key };
+      if (key === 'title' && value === helper.title && /[a-z]/i.test(words)) original = { purpose, limit, key };
     }
     return original;
+  };
+  U.helperNameTag = (helper, parent, viewer, value, key) => {
+    const type = U.visitorFieldKind(helper, ['$', key]) || U.visitorFieldKind(value, ['$', 'text', 'value']);
+    if (type === 'hidden' || value.hidden || value.visibility === 'owner' || U.visitorWholeHidden(parent, '$'))
+      return U.visitorHiddenTag('帮手名', helper.visitor_hidden_why, viewer);
+    return type === 'rewritten' || value.visibility === 'rewritten' ? U.visitorRewrittenTag('帮手名', '', viewer) : '';
   };
   U.chatHelperPurpose.placeholder = placeholder;
 })();
