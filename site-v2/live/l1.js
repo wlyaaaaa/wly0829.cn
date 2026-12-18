@@ -916,12 +916,7 @@
       const first = valid(n) ? `有 ${n} 件可接` : '可接，没注明几件';
       pickup = (scheduled === n ? '' : known) + `最早 ${at} ${first}，一轮最多接 1 件`;
     } else if (known) pickup = known + '没注明最早几点可接';
-    else {
-      const reason = queue.items?.map(item => U.fieldText(item.text, viewer).trim())
-        .filter(text => text && !/\d[:：]\d/.test(text)).sort((a, b) => a.length - b.length)[0];
-      pickup = (scheduled === 0 ? '还没定几点能接' : '没注明几点能接')
-        + (!reason ? '，点开看每件' : queue.count > 1 ? `，如“${esc(reason)}”` : `，${esc(reason)}`);
-    }
+    else pickup = scheduled === 0 ? '还没定几点能接' : '没注明几点能接';
     const pending = new Map((reviews?.items || []).map(item => [item.id, { ...item, review: true }]));
     const broken = [];
     for (const [key, label] of ISSUE_SECTIONS) {
@@ -937,10 +932,12 @@
       if (!items.length) return '';
       const names = items.map(item => {
         const field = item.short_title ? 'short_title' : item.title ? 'title' : 'text';
-        return U.fieldHtml(item[field], { name: '事项名', kind: viewer, place: 'label' }) + U.visitorLabel(item, ['$', field], '事项名', viewer);
+        const name = U.fieldHtml(item[field], { name: '事项名', kind: viewer, place: 'label' });
+        return name.replaceAll('、', '和') + U.visitorLabel(item, ['$', field], '事项名', viewer);
       }).join('、');
+      const unattended = items.filter(item => item.label === '没人接手').length;
       const lead = review ? `修过 ${items.length} 样，等它自己再跑一遍看好没好`
-        : `坏着 ${items.length} 样` + (items.every(item => item.handling?.state === 'none') ? '，还没人修' : '');
+        : `坏着 ${items.length} 样` + (unattended === items.length ? '，还没人修' : unattended ? `，${unattended} 样没人修` : '');
       return `<span class="issue-group"><button class="more" type="button" data-issues="${key}" aria-controls="needs-issues-${key}"><b>${lead}：</b></button>${names}<span class="more__chev" aria-hidden="true">›</span></span>`;
     });
     if (!groups.broken.length && !groups.reviews.length) rows.push('还没修好的 ' + d.total + ' 件');
@@ -976,7 +973,11 @@
         const html = words ? wrapPhrases([line, link(href ? U.withChevron(words, true) : words)]) : line;
         return { key: item.id, cls: 'row row--preview-note', html: `${lamp || '<span></span>'}<div class="row__sub">${html}</div>` };
       });
-      if (items.some(item => item.label === '排着')) rows.push({ key: 'pickup', cls: 'row row--preview-note', html: `<span></span><div class="row__sub">排着的 ${queue.count} 件：${pickup}</div>` });
+      const queued = items.filter(item => item.label === '排着').length;
+      if (queued) {
+        const total = queued === queue.count ? '' : `，两组合计 ${queue.count} 件`;
+        rows.push({ key: 'pickup', cls: 'row row--preview-note', html: `<span></span><div class="row__sub">这里有 ${queued} 件排着${total}。所有排着的事，${pickup}</div>` });
+      }
       paintList(box.firstElementChild, rows, { animate: false });
     }
   }
@@ -1541,15 +1542,17 @@
     const occupants = key => {
       const rows = (d.apps_now?.[key] || []).filter(row => Number.isFinite(row.value) && (row.display_label || row.name));
       if (!rows.length) return '';
-      const names = rows.slice(0, 2).map(row => {
+      const apps = rows.slice(0, 2).map(row => {
         const name = U.fieldHtml(row.display_label || row.name, { kind: viewer, name: '程序名', place: 'label' });
         const n = key === 'cpu' ? Math.round(row.value) + '%' : U.gb(row.value);
-        return `<span class="kv-app">${name} <span class="live-unit">${esc(n)}</span></span>`;
+        return `${name} <span class="live-unit">${esc(n)}</span>`;
       });
       const at = rows[0].at;
       const stamp = timed(at) && Math.abs(Date.parse(at) - Date.parse(sampleAt(m[key]))) >= 60000
         ? ` <span class="kv-at">${esc(recordStamp(at))}</span>` : '';
-      return `<span class="kv-occupants"><b>谁占着</b> ${names.join(' · ')}${stamp}</span>`;
+      apps[apps.length - 1] += stamp;
+      const names = apps.map(app => `<span class="kv-app">${app}</span>`);
+      return `<span class="kv-occupants"><b>谁占着</b><span class="kv-apps">${names.join('')}</span></span>`;
     };
     const diskHot = ['amber', 'red'].includes(U.status(diskFree).tone) || ['yellow', 'red'].includes(d.groups?.find(g => g.key === 'disk')?.level);
     const cells = [

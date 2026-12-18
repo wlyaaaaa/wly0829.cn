@@ -40,6 +40,7 @@
 .issue-group b { font-weight: 700; color: var(--ink); }
 .issue-group > button::before { content: ''; position: absolute; left: 0; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: #ef8a13; }
 .issue-group > button[data-issues="reviews"]::before { background: #9eb2c5; }
+.page--live #needs [data-part="issues"]:not([hidden]) ~ [data-part="main"]:not(:empty) { padding-top: 10px; }
 /* 没好的、AI 约好再核展开后的那几件：不撑最小行高，各件上下等距，跟下面“要你做”同一个节奏（M1786） */
 .page--live #needs [data-part="issue-fold"] .row--preview-note { min-height: 0; padding-block: 8px; }
 .page--live #needs [data-part="issue-fold"] .row--preview-note:first-child { padding-top: 6px; }
@@ -96,9 +97,11 @@
 .page--live .kv .kv-cell .kv-main--sm + small { margin-top: 2px; }
 .page--live .kv .kv-cell small:has(> .kv-at) { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
 .page--live .kv .kv-cell small:has(.kv-occupants) { white-space: normal; overflow: visible; }
-.kv-app { display: inline-block; max-width: 100%; }
-.kv-occupants { font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
-.kv-occupants b { color: var(--green-deep, #126439); margin-right: 8px; }
+.kv-occupants { display: grid; grid-template-columns: auto minmax(0,1fr); gap: 8px; font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.kv-occupants b { color: var(--green-deep, #126439); white-space: nowrap; }
+.kv-apps { display: flex; flex-wrap: wrap; column-gap: 12px; overflow: clip; }
+.kv-app { position: relative; max-width: 100%; }
+.kv-app + .kv-app::before { content: "·"; position: absolute; right: 100%; width: 12px; text-align: center; }
 .kv-cell small > .home-phrases { flex: 1; min-width: 0; }
 .kv-memory-spec { flex: 1; min-width: 0; font-size: 12px; word-break: keep-all; text-wrap: wrap; }
 .kv-memory-spec > span { display: inline-block; max-inline-size: 100%; }
@@ -158,6 +161,8 @@
 .page--live .board .row.is-expanded > .row__text > .helpers { display: none; }
 .page--live #chats .row--chat > .row__text { display: contents; }
 .page--live #chats .row--chat .row__main { grid-column: 2; grid-row: 1; }
+.page--live #chats .row__main > .live-mark:first-child { margin-inline-start: 0; }
+.page--live #chats .row--chat:has(.row__main > [data-privacy-link]) > .row__acts { padding-right: 6px; }
 .page--live #chats .row--chat > .row__acts { grid-row: 1; }
 .page--live #chats .row--chat > .row__text > :is(.row__line,.row__sub,.helpers,.row__detail) { grid-column: 2 / -1; }
 .page--live .l1-helper { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
