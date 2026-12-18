@@ -17,7 +17,7 @@
   const emptyRemoval = (run, row = run) => removalComplete(run) && run.result === 'ok' && row?.removed_entries === 0;
   function removalText(run, row = run) {
     const bytes = removalBytes(row), entries = row === run ? num(row.removed_entries) : null;
-    if (emptyRemoval(run, row)) return '没有到期的';
+    if (emptyRemoval(run, row)) return run.quarantine ? '实际删除 0 B' : '没有到期的';
     if (bytes == null && entries == null) return row === run && interrupted(run) ? '删除量没有记录' : '';
     const amount = [entries != null && `${entries} 项`, bytes != null && K.size(bytes)].filter(Boolean).join('，');
     if (!removalComplete(run) && !entries && !bytes) return `已记录 ${amount}，总量不详`;
@@ -129,6 +129,12 @@
     return visible.map(render).concat(withheld || []).join('<br>') || (Array.isArray(source) ? '没有记录项' : '');
   }
 
+  function movedText(q) {
+    if (num(q?.moved_bytes) == null) return '';
+    const count = num(q.moved_count) == null ? '' : `${q.moved_count} 项，`;
+    return `挪进待删区 ${count}${K.size(q.moved_bytes)}`;
+  }
+
   function receipts(g, viewer) {
     if (!g.week.length) return '';
     const amount = (value, label) => readAmount(value, label, viewer);
@@ -137,7 +143,9 @@
       const summary = [interrupted(run) ? `中断 · ${lastProgress(run)}` : `${when(run.finished_at)} · ${result}`, removalText(run)].filter(Boolean).join(' · ');
       const shownStart = when(run.started_at);
       const reason = run.result === 'error' || run.result === 'warn' ? K.field(run.error, '运行说明', viewer) : '';
-      const timing = [shownStart && `开始 ${shownStart}`, reason, run.removal_note && K.field(run.removal_note, '删除量说明', viewer),
+      const q = run.quarantine;
+      const timing = [shownStart && `开始 ${shownStart}`, movedText(q),
+        q?.purged_bytes > 0 && `删除量中有 ${K.size(q.purged_bytes)} 来自待删区`, reason, run.removal_note && K.field(run.removal_note, '删除量说明', viewer),
         interrupted(run) && run.recovered_at && `下轮补记 ${when(run.recovered_at)}`,
         interrupted(run) && '这轮没记录净腾出多少空间'].filter(Boolean);
       const receiptNote = timing.length ? `<p class="cl-sub">${timing.map(esc).join('<br>')}</p>` : '';
@@ -147,9 +155,9 @@
         return esc([K.volName(v, viewer), free, removalText(run, diskRemoval(run, v) || {})].filter(Boolean).join(' · '));
       });
       const rules = receiptRows(run.rules, viewer, '清理规则记录', '规则名称和清理量', r => {
-        const size = r.bytes_basis === 'removed_logical_bytes' && removalBytes(run) != null && r.freed_bytes != null
-          ? `移除文件大小 ${amount(r.freed_bytes, '规则清理量')}` : '';
-        return esc([ruleLabel(r, viewer), size].filter(Boolean).join(' · '));
+        const moved = r.quarantined_bytes > 0 && `挪入 ${K.size(r.quarantined_bytes)}`;
+        const size = ruleRemoved(r);
+        return esc([ruleLabel(r, viewer), moved, size != null && `删除 ${K.size(size)}`].filter(Boolean).join(' · '));
       });
       return `<details class="st-detail" data-key="${esc('cleanup-' + (run.id || run.finished_at))}"><summary class="live-disclosure">${esc(summary)}</summary>${receiptNote}<p class="cl-sub">各盘<br>${disks}</p><p class="cl-sub">各规则<br>${rules}</p></details>`;
     });
@@ -171,13 +179,19 @@
     const bars = g.days.map((x, i) => x.bytes == null
       ? `<li data-missing title="${esc(x.key)} 没记录"><span>${esc(x.key)}</span>${missingLabels.has(i) ? '<em>没记录</em>' : ''}</li>`
       : `<li${i === 6 ? ' class="is-today"' : ''}><b style="--h:${x.bytes ? Math.max(4, Math.round(x.bytes / max * 66)) : 2}px" title="${esc(`${x.key} ${daily(x)} · ${x.runs} 轮`)}"></b><span>${esc(x.key)}</span>${i === 6 || x.bytes === max && x.bytes ? `<em>${esc(`${x.partial && !g.c.removal_note ? x.bytes ? '至少 ' : '已记 ' : ''}${K.size(x.bytes)}`)}</em>` : ''}</li>`).join('');
-    const last = [`最近一轮${interrupted(g.last) ? '中断 · ' + lastProgress(g.last) : ' ' + when(g.last.finished_at)}`, removalText(g.last), g.last.removal_note].filter(Boolean).join(' · ');
+    const last = [`最近一轮${interrupted(g.last) ? '中断 · ' + lastProgress(g.last) : ' ' + when(g.last.finished_at)}`, movedText(g.last.quarantine), removalText(g.last), g.last.removal_note].filter(Boolean).join(' · ');
     const measured = g.total != null;
     const note = g.c.removal_note || '';
     const label = !g.partial || note ? '共删除' : g.total ? '至少删除' : '删除记录不全';
+    const moved = g.week.map(r => num(r.quarantine?.moved_bytes)).filter(n => n != null);
+    const held = g.c.quarantine;
+    const summary = [
+      moved.length && `近 7 天${moved.length === g.week.length ? '' : '已记录'}挪入待删区 ${K.size(moved.reduce((a, b) => a + b, 0))}`,
+      num(held?.bytes) != null && `待删区占用 ${K.size(held.bytes)}（${when(held.at)}）`,
+    ].filter(Boolean).map(esc).join('<br>');
     const heading = measured ? `近 7 天${label} · ${g.week.length} 轮` : '近 7 天';
     const other = g.last.removal_note ? note.replace(g.last.removal_note, '') : note;
-    return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p>${other ? `<p class="cl-sub">${esc(other)}</p>` : ''}<p class="cl-sub">${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天删除">${bars}</ol>` : ''}${receipts(g, viewer)}`;
+    return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p>${other ? `<p class="cl-sub">${esc(other)}</p>` : ''}<p class="cl-sub">${summary ? summary + '<br>' : ''}${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天删除">${bars}</ol>` : ''}${receipts(g, viewer)}`;
   }
 
   // 绿段来自删除回执，盘面前后的空闲变化不能当成删掉的字节。
@@ -245,7 +259,7 @@
     const step = ({ checking: '正在检查', candidate: '检查到待清项目', deleting: '正在删除', removed: '已移除', skipped: '已跳过' })[event] ||
       (K.isPlaceholder(event) ? event : rule && '正在处理');
     const entries = K.field(p?.removed_entries, '移除项数', viewer);
-    const counts = [entries && (K.isPlaceholder(entries) ? entries : `移除 ${entries} 项`),
+    const counts = [num(p?.quarantined_bytes) != null && `挪入待删区 ${K.size(p.quarantined_bytes)}`, entries && (K.isPlaceholder(entries) ? entries : `移除 ${entries} 项`),
       p?.removed_logical_bytes != null && `文件大小 ${readAmount(p.removed_logical_bytes, '移除文件大小', viewer)}`].filter(Boolean).join(' · ');
     const name = ruleName(rule, g, viewer);
     const title = rule && !name ? `${step}（这条规则还没有中文名）` : [step, name].filter(Boolean).join(' ');
@@ -324,18 +338,24 @@
     return `<ul class="cl-tiles">${firstTile}${secondTile}${third}</ul>${kept ? `<p class="cl-foot"><b>${kept} 个</b>原话没存完的对话先留着，存完再清</p>` : ''}`;
   }
 
+  const ruleRemoved = r => removalBytes(r) ?? (r.bytes_basis === 'removed_logical_bytes' && !r.removal_gap ? num(r.freed_bytes) : null);
   function rules(g, viewer, status) {
     const { visible, hidden } = K.splitRows(g?.last?.rules, viewer);
     const withheld = K.hiddenRows(hidden, '清理规则记录', '规则名称和删除量');
-    const list = visible.filter(r => r.bytes_basis === 'removed_logical_bytes' && num(r.freed_bytes) > 0).sort((a, b) => b.freed_bytes - a.freed_bytes);
+    const list = visible.map(r => ({ ...r, removed: ruleRemoved(r) })).filter(r => r.removed > 0 || r.quarantined_bytes > 0)
+      .sort((a, b) => b.removed - a.removed || b.quarantined_bytes - a.quarantined_bytes);
     if (!g?.last) return `<p class="cl-sub">${status}</p>`;
-    if (!list.length) return `<p class="cl-sub">${esc(withheld || (emptyRemoval(g.last) ? '最近一轮没有到期要删的。' : '最近一轮没有按规则确认的删除量。'))}</p>`;
-    const sum = list.reduce((n, r) => n + r.freed_bytes, 0), name = r => ruleLabel(r, viewer);
-    const row = (r, i) => `<li><i style="background:${RULE_HUES[Math.min(i, RULE_HUES.length - 1)]}"></i><span>${cleanupWords(name(r))}</span><b>${esc(K.size(r.freed_bytes))}</b></li>`;
+    if (!list.length) return `<p class="cl-sub">${esc(withheld || (emptyRemoval(g.last) && !g.last.quarantine ? '最近一轮没有到期要删的。' : '最近一轮没有按规则确认的删除量。'))}</p>`;
+    const sum = list.reduce((n, r) => n + r.removed, 0), name = r => ruleLabel(r, viewer);
+    const row = (r, i) => {
+      const amounts = [r.removed > 0 && `删除 ${K.size(r.removed)}`, r.quarantined_bytes > 0 && `挪入 ${K.size(r.quarantined_bytes)}`];
+      return `<li><i style="background:${RULE_HUES[Math.min(i, RULE_HUES.length - 1)]}"></i><span>${cleanupWords(name(r))}</span><b>${amounts.filter(Boolean).map(esc).join('<br>')}</b></li>`;
+    };
     // 规则多时先列腾出最多的 5 条，其余收进“展开”，免得这一栏比右边的走势图长出一大截、右边空着（M503）
     const shown = list.length > 6 ? 5 : list.length, rest = list.slice(shown);
     const more = rest.length ? `<details class="cl-rules-more" data-fold-count="${rest.length}" data-key="rules-more"><summary class="more live-disclosure"><span class="disclosure-closed">展开（还有 ${rest.length} 条）</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary><ul class="cl-rules">${rest.map((r, i) => row(r, i + shown)).join('')}</ul></details>` : '';
-    return `<span class="cl-rulebar" role="img" aria-label="${esc(list.map(r => `${name(r)} ${K.size(r.freed_bytes)}`).join('，'))}">${list.map((r, i) => `<i style="width:${(r.freed_bytes / sum * 100).toFixed(2)}%;background:${RULE_HUES[Math.min(i, RULE_HUES.length - 1)]}"></i>`).join('')}</span><ul class="cl-rules">${list.slice(0, shown).map(row).join('')}</ul>${more}${withheld ? `<p class="cl-sub">${esc(withheld)}</p>` : ''}`;
+    const bar = sum ? `<span class="cl-rulebar" role="img" aria-label="${esc(list.filter(r => r.removed).map(r => `${name(r)} 删除 ${K.size(r.removed)}`).join('，'))}">${list.map((r, i) => `<i style="width:${(r.removed / sum * 100).toFixed(2)}%;background:${RULE_HUES[Math.min(i, RULE_HUES.length - 1)]}"></i>`).join('')}</span>` : '';
+    return `${bar}<ul class="cl-rules">${list.slice(0, shown).map(row).join('')}</ul>${more}${withheld ? `<p class="cl-sub">${esc(withheld)}</p>` : ''}`;
   }
 
   // —— 各盘空闲走势：共用曲线，按北京自然日标注（几条线、还没开始记、缺测斜线、清理那一下的绿点） ——
@@ -546,8 +566,15 @@
     const status = withheld ? esc(withheld) : Array.isArray(g?.c?.runs) ? '还没有已完成的清理记录' : K.waitMissing(nextAt, current?.c, 'runs', viewer);
     K.put(document.getElementById('cleanup-pill'), (g ? pill(g) : '') + (old ? `（${hm(old)} 的数） · ${K.waitMissing(nextAt, current?.c, 'runs', viewer)}`
       : !g && !withheld ? K.waitMissing(nextAt, d?.cleanup, 'runs', viewer) : ''));
-    // 按需更新快核（M928）核法：E:/PCConfig/registries/automatic_cleanup.json 的 rules[].days、protection、conversation_cleanup.main_body_days，现常见网站和 AI 临时目录 1 天、主对话正文 45 天。
-    // 直删和回收站分别对照 automatic_cleanup.py 与 Invoke-RecycleBinCleanup.ps1。
+    K.put(document.getElementById('cleanup-policy'), g?.c.quarantine || g?.last?.quarantine
+      ? '临时文件等先挪到同盘待删区，通常留 30 天。挪走不腾空间，刚开始实际删除量会少。可重建的缓存直接删。'
+      : '按各自的保留期处理缓存、临时目录和旧 AI 对话。');
+    const bin = d?.recycle_bin;
+    K.put(document.getElementById('recycle-policy'), bin?.retention_days === 30 && bin.ai_retention_hours === 720
+      ? '回收站每小时检查，可重建的缓存随查随清，其余留 30 天。空间紧张时会提前清理，D 盘不动。'
+      : bin?.retention_days === 7 && bin.ai_retention_hours === 0
+        ? '按上次回收站记录，每小时检查一次，登记的 AI 产物可立即清理，其他留 7 天。D 盘不动。'
+        : '回收站另算，每小时检查一次。D 盘不动。');
     K.put(document.getElementById('cleanup-withheld'), withheld ? ` · ${esc(withheld)}` : '');
     K.put(document.getElementById('cleanup-total'), total(g, viewer, status));
     const hasDiskRemoval = Object.values(g?.last?.removed_by_volume || {}).some(row => removalBytes(row) != null);
