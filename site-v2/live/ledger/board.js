@@ -737,7 +737,7 @@
 
   // —— 快讯 ——
   function feed(d) {
-    if (Array.isArray(d.feed)) return d.feed.map(r => ({ at: r.at, actor: U.fieldText(r.actor, viewer), text: U.fieldText(r.text, viewer), href: r.href, tone: r.tone }));
+    if (Array.isArray(d.feed)) return d.feed.map(r => ({ at: r.at, actor: U.fieldText(r.actor, viewer), text: U.fieldText(r.text, viewer), mark: U.visitorLabel(r, 'text', '这条快讯', viewer), href: r.href, tone: r.tone }));
     const rows = [], short = v => { const t = U.fieldText(v, viewer); return t.length > 34 ? t.slice(0, 33) + '…' : t; };
     for (const e of list(d.history)) {
       const out = outcomeOf(e);

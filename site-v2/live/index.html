@@ -251,6 +251,11 @@
 .page--live #needs [data-part="status"]:not([hidden]) + .rows:has(> .notice-target:first-child) { margin-top: 5px; }
 .page--live #notices .l1-unit { white-space: nowrap; }
 /* 等你的事卡三行依次排标题、按钮和小字，按钮窄时照常折行。 */
+.page--live #needs [data-part="messages"]:not([hidden]) { margin-top: 12px; }
+.page--live #needs .message-full { border: 0; background: transparent; margin-left: 8px; padding: 0; color: #197445; font: inherit; font-weight: 650; cursor: pointer; }
+.page--live #needs .message-full::before { content: "▸ "; }
+.page--live #needs .message-full[aria-expanded="true"]::before { content: "▾ "; }
+.page--live #needs .row__text > .message-text { white-space: pre-line; overflow-wrap: anywhere; color: inherit; }
 .page--live #needs [data-part="main"] > .row { grid-template-columns: minmax(0, 1fr); row-gap: 6px; align-items: start; position: relative; padding-left: var(--gut); }
 .page--live #needs [data-part="main"] > .row:has(> .lamp) { padding-left: max(var(--gut), 25px); }
 .page--live #needs [data-part="main"] > .row > .lamp { position: absolute; grid-column: auto; left: 2px; top: 14px; margin: 0; }
