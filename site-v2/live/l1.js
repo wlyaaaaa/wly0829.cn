@@ -448,6 +448,7 @@
       <p class="row__sub" style="margin-left:var(--gut)" data-part="issues" hidden></p>
       <div data-part="issue-fold" hidden>${['broken', 'reviews'].map(key => `<div class="fold" id="needs-issues-${key}" inert aria-hidden="true"><ul class="rows"></ul></div>`).join('')}</div>
       <ul class="rows" data-part="main"></ul>
+      <ul class="rows" data-part="messages" hidden></ul>
       <p class="row__sub needs-summary" data-part="summary"></p>
       <button class="more" type="button" data-part="more" hidden></button>
       <div class="card__foot" data-part="foot">
@@ -796,7 +797,7 @@
     return heading + (note ? `<span class="row__meta">${note}</span>` : '');
   }
   let home = null, at = null, source = null, seen = null, lastState = null, laptopState, homeProject;
-  let aiMessages = null;   // 首页的 AI 留言（ai-messages 读口），画在页顶那张卡里
+  const messageBodies = new Map();
   const newMarks = new Map();
   const fresh = (scope, born, readAt = at, readSource = source) => {
     if (!newMarks.has(scope)) newMarks.set(scope, U.seen(scope, readSource));
@@ -871,20 +872,22 @@
       const from = it.act_from || it.due;
       sub = [from ? `${U.date(from)} 起办` : '有空再办', it.minutes && `约 ${it.minutes} 分钟`];
     }
-    if (it.kind === 'know') sub = [elapsed(it.episode_at || it.born)];
+    const message = it.is_ai_message === true;
+    if (it.kind === 'know') sub = [message ? recordStamp(it.episode_at || it.born) : elapsed(it.episode_at || it.born)];
     if (it.rewrite === 'pending' && it.at) sub.push(`${U.date(it.at)} ${U.time(it.at)}`);
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760）
     const origin = U.itemOrigin(it, viewer);
     sub.push(U.itemOriginHtml({ ...origin, mark: origin.mark ? `<span class="head__rewrite">${origin.mark}</span>` : '' }));
-    const description = viewer === 'public' && it.visibility === 'owner' ? '' : wrapPhrases(sub.filter(Boolean).map((text, i, parts) =>
+    const description = viewer === 'public' && it.visibility === 'owner' ? '' : message ? sub.filter(Boolean).join(' · ') : wrapPhrases(sub.filter(Boolean).map((text, i, parts) =>
       i < parts.length - 1 ? String(text).replace(/。((?:<\/[a-z]+>)*)$/, '$1') : String(text)));
-    const fresh = seen.isNew(it.episode_at || it.born, at) ? tags([['新', 'tag--new']]) : '';
+    const fresh = !message && seen.isNew(it.episode_at || it.born, at) ? tags([['新', 'tag--new']]) : '';
     // 本人版给完整版，不挂“仅你可见”；访客版整件藏掉的，本人版挂“访客看不到”（M648）。
     // M684：后台在 visitor_labels 里标了这件事（'$'、text、title）的，照它挂两种签之一；没标的照旧。
     const reworded = it.visibility === 'rewritten' || it.public === 'rewrite';
     const marks = viewer !== 'owner' && !reworded && U.visitorFieldKind(it, ['$', 'text', 'title']) !== 'rewritten' ? '' :
       U.visitorHiddenMark(it, '这件事', viewer, { keys: ['$', 'text', 'title'], rewrittenWhat: '这件事的说法' }) || (viewer === 'owner' || reworded ? U.visibilityNote(it, viewer) : '');
-    const heading = title(it, U.capText(it.text, Infinity, true), 'items');
+    const label = message && typeof it.text === 'string' ? it.text.replace(/^AI\s*留言\s*[｜|:：]\s*/u, '') : it.text;
+    const heading = title(it, U.capText(label, Infinity, true), 'items');
     const headingWords = heading.replace(/(?:Chrome 打开|副号|\d{1,2} 月 \d{1,2} 日)(?![^<>]*>)/g,
       word => viewer === 'owner' || word === 'Chrome 打开' ? keepWord(word) : word);
     const linkTag = viewer === 'owner' && it.visitor_labels?.href === 'hidden'
@@ -893,12 +896,45 @@
     return {
       key: it.id,
       cls: 'row',
-      html: `${lamp({ ...it, level: it.light })}<div class="row__text">
+      html: `${message ? '' : lamp({ ...it, level: it.light })}<div class="row__text">
           <p class="row__main"><span class="row__kind">${addressed(KIND[it.kind])}</span>${headingWords}${linkTag}${fresh}${marks ? `<span class="head__rewrite">${marks}</span>` : ''}</p>
-          ${description ? `<p class="row__sub">${description}</p>` : ''}${detail}
+          ${message ? messageDetail(it, description) : description ? `<p class="row__sub">${description}</p>` : ''}${detail}
         </div>${buttons ? `<div class="row__acts">${buttons}</div>` : ''}`,
     };
   }
+
+  function messageDetail(it, description) {
+    if (viewer !== 'owner' && U.visitorWholeHidden(it)) return '';
+    const state = messageBodies.get(it.id);
+    const body = `<p class="row__sub message-text"${state?.open ? '' : ' hidden'}>${state?.open ? state.text : ''}</p>`;
+    return `<div class="row__sub">${description} <button type="button" class="message-full" aria-expanded="${!!state?.open}">全文</button></div>${body}`;
+  }
+  parts.needs.messages.addEventListener('click', async event => {
+    const button = event.target.closest('.message-full');
+    if (!button) return;
+    const row = button.closest('[data-key]'), id = row.dataset.key;
+    const state = messageBodies.get(id);
+    if (!state) return;
+    state.open = !state.open;
+    const paint = () => {
+      button.setAttribute('aria-expanded', String(state.open));
+      const p = row.querySelector('.message-text');
+      p.hidden = !state.open;
+      p.innerHTML = state.text;
+      balanceHome();
+    };
+    state.text = state.open ? U.waitLine(U.waitWord, '留言') : '';
+    paint();
+    if (!state.open) return;
+    const read = await window.Live.get(`items/${encodeURIComponent(id)}`, null, null, true).catch(() => null);
+    if (state !== messageBodies.get(id) || !state.open || state.kind !== viewer) return;
+    const data = read?.data;
+    const text = !read?.meta?.publicationRevoked && (!read?.viewer?.kind || read.viewer.kind === viewer) &&
+      (viewer === 'owner' || !U.visitorWholeHidden(data)) && data?.explanation?.why?.text;
+    state.text = text ? U.fieldHtml(text, { name: 'AI 留言', kind: viewer }) : '没有读到正文，收起再点全文重试。';
+    if (row.isConnected && button.isConnected) paint();
+    else if (home) redrawNeeds();
+  });
 
   const savedNeed = item => viewer === 'owner' && U.justSaved(item);
   function renderIssueSummary(d, reviews) {
@@ -999,14 +1035,22 @@
     const newest = (a, b) => Date.parse(b.episode_at || b.born) - Date.parse(a.episode_at || a.born);
     // 刚在本页点过、已经办成的，后台读数跟上前先不显示
     const all = [...by('choose').sort(newest), ...by('do').sort(newest)];
+    const messages = by('know').filter(it => it.is_ai_message === true).sort(newest);
+    for (const id of messageBodies.keys()) if (!messages.some(it => it.id === id)) messageBodies.delete(id);
+    for (const it of messages) {
+      const old = messageBodies.get(it.id), version = it.item_version || it.changed;
+      if (!old || old.version !== version || old.kind !== viewer) messageBodies.set(it.id, { version, kind: viewer });
+    }
+    p.messages.hidden = !messages.length;
+    paintList(p.messages, messages.map(it => needRow(it)), { animate: false });
     const detail = focus ? noticeDetail(focus.detail, focus.id, focus.detailRevoked) : '';
     const rows = needsPreview(all).map(it => needRow(it, it.id === focus?.id ? detail : '', end));
     const closed = focus && closedNoticeRow(focus), targetIndex = rows.findIndex(row => row.key === focus?.id);
-    const focusedRow = closed || (targetIndex < 0 && focus?.item?.kind && !focus.closed && needRow(focus.item, detail, end));
+    const focusedRow = closed || (targetIndex < 0 && focus?.item?.kind && !messages.some(it => it.id === focus.id) && !focus.closed && needRow(focus.item, detail, end));
     if (focusedRow) rows.splice(Math.max(0, targetIndex), targetIndex < 0 ? 0 : 1, focusedRow);
     // 新私事规则（本人 11-24 02:56）：访客版不再按件藏，也不再写“另有 N 件……只有本人看得到”。
     const hidden = 0;
-    if (!rows.length && count != null) {
+    if (!rows.length && count != null && (count || !messages.length)) {
       const note = count === 0 ? '没有在等的事' : wrapPhrases([exact && `有 ${count} 件`, '电脑开机后自动补上是哪几件']);
       rows.push({ key: 'empty', cls: 'row row--flat row--preview-note', html: `<span></span><p class="row__sub">${note}</p>` });
     }
@@ -2408,15 +2452,6 @@
       const item = { id: 'phone', text: viewer === 'public' && typeof home.needs.phone.text === 'string' ? addressed(home.needs.phone.text) : home.needs.phone.text, actions: [{ kind: 'copy', label: '问情况', intent: 'ask' }] };
       rows.push({ key: 'phone', cls: 'notice glass', html: `${lamp('red')}<a class="head__tail--link" href="${esc(route('/live/notifications/'))}">${U.fieldHtml(item.text, { name: '提醒', kind: viewer })} <span class="more__chev">›</span></a>${U.actions(item, item.actions)}` });
     }
-    // AI 留言（选了“实况”的那几条，后台 ai-messages 读口）：一条一行，标题、时刻，正文点“全文”展开；到期后台自己撤
-    for (const m of aiMessages || []) {
-      const plainText = v => U.fieldText(v, viewer).trim().replace(/^AI\s*留言\s*[｜|:：]\s*/u, ''), titleText = plainText(m.title), bodyText = plainText(m.body);
-      const words = titleText || bodyText;
-      if (!words && !m.title?.hidden && m.title?.visibility !== 'owner') continue;
-      const opened = notices.querySelector(`[data-key="${CSS.escape(`msg-${m.id}`)}"] details`)?.open;
-      const body = bodyText && bodyText !== titleText ? `<details class="notice-message__body"${opened ? ' open' : ''}><summary>全文</summary><p>${U.fieldHtml(m.body, { name: 'AI 留言', kind: viewer })}</p></details>` : '';
-      rows.push({ key: `msg-${m.id}`, cls: 'notice glass notice--message', html: `${lamp('blue')}<span><b>AI 留言</b>：${titleText ? esc(titleText) : U.fieldHtml(m.title ?? m.body, { name: 'AI 留言', kind: viewer })}${timed(m.created_at) ? ` <span class="notice-message__at">· ${esc(recordStamp(m.created_at))}</span>` : ''}</span>${body}` });
-    }
     paintList(notices, rows, revoked ? { animate: false } : undefined);
   }
 
@@ -3198,12 +3233,6 @@
   if (!returning && !direct()) awaitArrival();
   paintHomeSection();
   subscribe();
-  // AI 留言不随“只看某个项目”变，单独订一份；有变化就重画页顶那张卡
-  window.Live.watch('ai-messages', null, { data(d, meta) {
-    aiMessages = Array.isArray(d?.items) ? d.items : null;
-    if (!home && d && viewerKind(meta) === window.Live.viewerKind()) setViewer(meta);
-    renderNotices(lastState || { meta });
-  } });
   // 只并硬件小包自己的五项。过期的真值可续作历史，缺值不盖最后一次成功读数。
   function mergeHomeHardware(computer, state, stage = 'update') {
     const revoked = computerRevoked(state);

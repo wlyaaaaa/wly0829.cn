@@ -92,6 +92,10 @@
       const cls = `tp-ticker__item${fresh ? ' is-new' : ''}`, tone = row.tone ? ` data-tone="${esc(row.tone)}"` : '';
       const href = path(row.href);
       if (href && body.includes('data-trust-view="private"')) return `<span class="${cls}"${tone}>${body} <a href="${esc(href)}" aria-label="看这一轮">›</a></span>`;
+      if (row.mark) {
+        const link = href ? `<a href="${esc(href)}" style="display:contents;color:inherit;text-decoration:none">${body}</a>` : body;
+        return `<span class="${cls}"${tone}>${link}${row.mark}</span>`;
+      }
       return href ? `<a class="${cls}"${tone} href="${esc(href)}">${body}</a>` : `<span class="${cls}"${tone}>${body}</span>`;
     }
     return {
@@ -101,7 +105,7 @@
         if (bar.dataset.state !== mode) bar.dataset.state = mode;
         const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!state?.readFailed;
         const offline = waiting && !!(state?.offline || state?.hostOff), terminal = waiting && terminalNote(state), missing = waiting && !failed && state?.phase === 'none';
-        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.tone, r.href])]);
+        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.mark, r.tone, r.href])]);
         const nextAt = state?.nextAt, note = !offline && !terminal && (failed || missing);
         if (sign === last) {
           if (note && retryAt !== nextAt) track.querySelectorAll('[data-tp-retry]').forEach(el => { el.innerHTML = retryLine(nextAt, missing); });
