@@ -61,7 +61,7 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| index.html:24 | 自动清理说明后半句：“回收站另算：每小时看一次，一般的东西留 7 天（G、H 盘也是 7 天），登记过的 AI 产物可以马上清，D 盘不动。” | 回收站多久清一次、留几天、哪个盘不动 | PCConfig `docs/runtime/recycle-bin-cleanup.md`（每小时检查、其余条目留七天、D 盘排除）和自动清理登记里回收站那一项；前半句“每 6 小时和开机时各清一轮”在 `cleanup-schedule` 里由页面按回包改写，不在这里核 |
+| cleanup.js、index.html | 自动清理按回执显示待删区保留 30 天和可重建缓存直删。回收站每小时检查，可重建缓存即清，其余通常留 30 天。D 盘不动。 | 保留期、检查频率、提前清理条件和排除盘 | PCConfig `docs/runtime/automatic-cleanup.md` 和 `docs/runtime/recycle-bin-cleanup.md`。排程沿用回包。 |
 
 ## 项目详情的说明和图注（`site-v2/live/project/`）
 
