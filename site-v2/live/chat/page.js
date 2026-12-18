@@ -195,8 +195,7 @@
       opened.get(key).add(summary.textContent);
     }
     U.list(list, shown.map((helper, index) => row(helper, index, opened)), { animate: !first });
-    const kinds = new Set(shown.map(h => helperWords(h).mark).filter(Boolean));
-    const words = [!order.length && !contentLocked(chat, viewer) && esc(detailGap('helpers')), marks(kinds, '帮手名')].filter(Boolean).join('<span class="route-note__sep">·</span>');
+    const words = !order.length && !contentLocked(chat, viewer) ? esc(detailGap('helpers')) : '';
     note.hidden = !words; U.html(note, words);
     U.html($('helpers-more'), b.html);
   }

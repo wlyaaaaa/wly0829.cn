@@ -34,6 +34,12 @@
 .page--live #needs .row__main > .detail-toggle { display: inline; }
 .page--live #needs .head__rewrite { display: inline-block; margin-left: 8px; white-space: nowrap; }
 .page--live #needs .row__main > .tag { display: inline-block; padding-block: 4px; vertical-align: middle; }
+.issue-group { display: block; cursor: pointer; font-size: 15px; line-height: 1.55; overflow-wrap: anywhere; color: var(--ink-soft); margin-top: 6px; padding-left: 19px; position: relative; }
+.page--live #needs .issue-group > .more { display: inline; position: static; height: auto; margin: 0; padding: 0; translate: none; text-align: left; font: inherit; white-space: normal; }
+.issue-group > button[aria-expanded="true"] ~ .more__chev { rotate: 90deg; }
+.issue-group b { font-weight: 700; color: var(--ink); }
+.issue-group > button::before { content: ''; position: absolute; left: 0; top: 7px; width: 9px; height: 9px; border-radius: 50%; background: #ef8a13; }
+.issue-group > button[data-issues="reviews"]::before { background: #9eb2c5; }
 /* 没好的、AI 约好再核展开后的那几件：不撑最小行高，各件上下等距，跟下面“要你做”同一个节奏（M1786） */
 .page--live #needs [data-part="issue-fold"] .row--preview-note { min-height: 0; padding-block: 8px; }
 .page--live #needs [data-part="issue-fold"] .row--preview-note:first-child { padding-top: 6px; }
@@ -89,6 +95,10 @@
 .page--live .kv .kv-cell small { margin-top: 6px; letter-spacing: 0; color: var(--ink-soft); overflow-wrap: anywhere; text-wrap: pretty; }
 .page--live .kv .kv-cell .kv-main--sm + small { margin-top: 2px; }
 .page--live .kv .kv-cell small:has(> .kv-at) { display: flex; align-items: baseline; gap: 8px; font-size: 12.5px; }
+.page--live .kv .kv-cell small:has(.kv-occupants) { white-space: normal; overflow: visible; }
+.kv-app { display: inline-block; max-width: 100%; }
+.kv-occupants { font-size: 12.5px; line-height: 1.6; overflow-wrap: anywhere; }
+.kv-occupants b { color: var(--green-deep, #126439); margin-right: 8px; }
 .kv-cell small > .home-phrases { flex: 1; min-width: 0; }
 .kv-memory-spec { flex: 1; min-width: 0; font-size: 12px; word-break: keep-all; text-wrap: wrap; }
 .kv-memory-spec > span { display: inline-block; max-inline-size: 100%; }

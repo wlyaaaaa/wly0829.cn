@@ -94,7 +94,10 @@
   function helperTitle(h, parent) {
     if (contentLocked(h, viewer) || contentLocked(parent, viewer)) return '';
     const task = U.chatHelperPurpose(h, parent, viewer);
-    if (task) return U.chatFields.helperUnits(chatCell(task.purpose, '帮手名', parent, task.limit, true));
+    if (task) {
+      const name = U.chatFields.helperUnits(chatCell(task.purpose, '帮手名', parent, task.limit, true));
+      return !name || name.includes('live-mark') ? name : name + U.helperNameTag(h, parent, viewer, task.purpose, task.key);
+    }
     const name = field(h.title, h, parent);
     return viewer === 'public' && (name.hidden || name.hidden_block || name.visibility === 'owner')
       ? chatCell(name, '帮手名', parent) : '没有派单题目';
@@ -244,7 +247,7 @@
     const timingHtml = timingParts.length > 1 ? phrases(timingParts) : timingParts[0] ? `<span class="live-unit">${timingParts[0]}</span>` : '';
     const { name, marked, title, href, privateTitle } = chatTitle(c, column === 'waiting', completed);
     // “访客看不到”小签只挂在标题那一行（同实况首页的事项、单场对话页），模型那一行不再重复挂一个（M692）
-    const titleMark = privateTitle || locked || U.visitorHiddenMark(c, '这场对话', viewer) ? '' : (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
+    const titleMark = privateTitle || locked ? '' : U.visitorHiddenMark(c, '这场对话', viewer) || (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
     const waitLabel = !column && c.state === 'waiting' && stateText(c);
     const raw = locked ? null : U.chatProgressText(c.text ?? c.doing, c, viewer) ?? c.latest_reply;
     const status = statusKind(c);
@@ -282,7 +285,7 @@
     const attribution = [U.chatFields.appTag(c), who(c, 'body', true), source].filter(Boolean).join(' ');
     const modelLine = attribution ? `<span class="chat-model">${attribution}</span>` : '';
     // 在干、等你的每场第二行：哪家、型号、历时、状态，用细竖线隔开（同对话详情的页头）
-    const facts = [modelLine, titleMark, ...timingParts, ...(column ? reasonParts(c) : [])].filter(Boolean);
+    const facts = [modelLine, ...timingParts, ...(column ? reasonParts(c) : [])].filter(Boolean);
     const context = facts.length ? `<p class="row__sub chat-meta" data-steady>${facts.map(html => `<span>${html}</span>`).join('')}</p>` : '';
     const runningPreview = !Array.isArray(c.helpers) && !Array.isArray(c.helpers?.items);
     const groupedPreview = runningPreview && helpers.length === 1 && helpers[0].private_count;
@@ -292,7 +295,7 @@
       const recordedQuota = completed && U.chatFields.pastHelperQuota(h, viewer);
       if (h.private_count) return `<li class="helper helper--sum">${U.visibilityNote({ visibility: 'owner', hidden_what: `其中 ${h.private_count} 个${groupedPreview ? '在干的' : ''}帮手` }, viewer)}</li>`;
       if (h.q === 'warming') return '<li class="helper">正在准备</li>';
-      return `<li class="helper" data-helper-id="${esc(h.id ?? h.key ?? '')}"><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}${U.visitorWholeHidden(c) ? '' : U.visitorHiddenMark(h, '这个帮手', viewer)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer, c) || ''}</div><span class="helper__at${U.chatFields.isRunning(h) ? ' is-now' : ''}">${esc(recordedQuota?.label || stateText(h))}</span></li>`;
+      return `<li class="helper" data-helper-id="${esc(h.id ?? h.key ?? '')}"><div>${phrases([`<span class="helper__who" style="display:inline-flex;align-items:center;gap:8px">${lamp(h)}<span class="chat-tag">帮手</span>${who(h)}</span>`, helperTitle(h, c), helperTime(h, at, recordedQuota)])}${U.draw10?.helperDetailHtml?.(h, viewer, c) || ''}</div><span class="helper__at${U.chatFields.isRunning(h) ? ' is-now' : ''}">${esc(recordedQuota?.label || stateText(h))}</span></li>`;
     }) : '';
     const waitBadge = waitLabel ? `<span class="chat-pill">${esc(waitLabel)}</span>` : '';
     const detailAction = href ? `<a class="btn btn--sm chat-detail-link" href="${href}" data-mo-press>${locked ? '看对话详情' : '看完整对话'} <span aria-hidden="true">›</span></a>` : '';
@@ -304,8 +307,8 @@
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
     const folds = (completed ? '' : latest) + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
     const when = column ? whenCell(c) : lamp(c), acts = `<div class="row__acts">${rowActions}${detailAction}</div>`;
-    const main = `<p class="row__main">${column ? statusPill(c) : ''}${title}${waitBadge}${progress}${completed ? steps : ''}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}${U.visitorHiddenMark(c, '这场对话', viewer)}</p>`;
-    const rest = completed && (modelLine || titleMark) ? `<p class="row__sub chat-who__meta">${modelLine}${titleMark ? `<span class="chat-who__mark">${titleMark}</span>` : ''}</p>` : '';
+    const main = `<p class="row__main">${column ? statusPill(c) : ''}${title}${titleMark}${waitBadge}${progress}${completed ? steps : ''}${helperCount ? `<span class="chat-pill">${greenNum(helperCount)}</span>` : ''}${U.draw10?.badge(c) || ''}</p>`;
+    const rest = completed && modelLine ? `<p class="row__sub chat-who__meta">${modelLine}</p>` : '';
     const spanFacts = (timing ? `<p class="row__sub" data-steady>${timingHtml}</p>` : '')
       + (column ? statusReason(c, startNote ? [startNote] : []) : '') + meta;
     // 停下的、已归档的每场对齐成几列：时刻｜名字、型号｜历时、原因｜几个“点开看”｜按钮

@@ -149,7 +149,7 @@
     const wholeOwner = () => chat?.visibility === 'owner' || chat?.public === 'owner';
     const chatState = d => (U.offline?.() && ACTIVE.includes(d.state) ? '断开前' : '') + rowState(d, viewer);
     const stepWord = s => (U.offline?.() && ACTIVE.includes(s) ? '断开前' : '') + knownStepWord(s);
-    // 一行里名字的标记：整页只写一次“帮手名仅本人可见”或“换了说法”，不在每一行重复；先认结构标记（hidden、visibility）。
+    // 帮手名和原名各认自己的标记，计划的说明仍按步骤汇总。
     const markOf = (value, item) => { const v = field(value, item, chat, value === item?.title ? 'title' : 'text'); return v.hidden || v.visibility === 'owner' ? 'owner' : v.visibility === 'rewritten' ? 'rewritten' : ''; };
     const plainName = (value, item, label) => { const v = field(value, item, chat), mark = markOf(value, item), raw = text(v); if (mark === 'owner' && viewer === 'public') return ''; if (mark) return raw == null || raw === '' ? '' : U.fieldHtml(raw, { name: label, kind: viewer }); return chatCell(v, label, chat, 0, true); };
     const marks = (kinds, label) => [kinds.has('owner') && viewer !== 'owner' && U.fieldHtml(viewer === 'owner' ? { text: label, visibility: 'owner' } : { text: null, visibility: 'owner', hidden_what: label }, { name: label, kind: viewer }), kinds.has('rewritten') && U.fieldHtml({ text: label, visibility: 'rewritten' }, { name: label, kind: viewer })].filter(Boolean).join('<span class="route-note__sep">·</span>');
@@ -164,14 +164,16 @@
     function helperWords(h, full = false) {
       if (contentLocked(chat, viewer) || contentLocked(h, viewer)) return { name: '', detail: '', mark: '' };
       const task = U.chatHelperPurpose(h, chat, viewer, field);
+      const tag = (value, key) => U.helperNameTag(h, chat, viewer, value, key);
       const mark = markOf(task?.purpose || h.title, h);
       const name = task ? chatCell(task.purpose, '帮手名', chat, full ? 0 : task.limit, true)
         : viewer === 'public' && mark === 'owner' ? '' : '没有派单题目';
       // 派活时的原名（多是内部代号）收在“帮手原名”里，点开能看；两版同一套（本人禁令 11-24 14:16），后台藏了的照后台
       const raw = field(h.title, h, chat, 'title'), words = visibleText(raw);
       const original = words && !U.chatHelperPurpose.placeholder.test(words) && words !== visibleText(task?.purpose) && chatCell(raw, '帮手名', chat, 0, true);
-      const detail = original ? `<details class="row__sub"><summary class="more">帮手原名</summary><p style="overflow-wrap:anywhere">${original}</p></details>` : '';
-      return { name, detail, mark };
+      const detail = original ? `<details class="row__sub"><summary class="more">帮手原名</summary><p style="overflow-wrap:anywhere">${withTag(original, tag(raw, 'title'))}</p></details>` : '';
+      const tagged = task && withTag(name, tag(task.purpose, task.key));
+      return { name: tagged || name, detail, mark };
     }
     // 什么时候：同一天只写钟点，前一天写“昨天”，再早写日子。
     const validTime = t => typeof t === 'string' && Number.isFinite(Date.parse(t));

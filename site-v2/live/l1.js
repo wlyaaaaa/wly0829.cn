@@ -446,7 +446,7 @@
   const SHELL = {
     needs: `<p class="card__head" data-part="head"></p>
       <p class="row__sub" style="margin-left:var(--gut)" data-part="issues" hidden></p>
-      <div data-part="issue-fold" hidden>${[...ISSUE_SECTIONS.map(([key]) => key), 'reviews'].map(key => `<div class="fold" id="needs-issues-${key}" inert aria-hidden="true"><ul class="rows"></ul></div>`).join('')}</div>
+      <div data-part="issue-fold" hidden>${['broken', 'reviews'].map(key => `<div class="fold" id="needs-issues-${key}" inert aria-hidden="true"><ul class="rows"></ul></div>`).join('')}</div>
       <ul class="rows" data-part="main"></ul>
       <p class="row__sub needs-summary" data-part="summary"></p>
       <button class="more" type="button" data-part="more" hidden></button>
@@ -922,35 +922,62 @@
       pickup = (scheduled === 0 ? '还没定几点能接' : '没注明几点能接')
         + (!reason ? '，点开看每件' : queue.count > 1 ? `，如“${esc(reason)}”` : `，${esc(reason)}`);
     }
-    const button = (key, line, hidden = false) => `<button${hidden ? ' hidden' : ''} class="more" type="button" style="font:inherit;height:auto;margin:0;padding:0;translate:none;color:var(--ink-soft)" data-issues="${key}" aria-controls="needs-issues-${key}">${line}<span class="more__chev" aria-hidden="true">›</span></button>`;
-    const total = ISSUE_SECTIONS.map(([key, label], i) => {
-      const count = d[key].count, line = `${label} ${count}${key === 'queued' && count > 0 ? `（${pickup}）` : ''}`;
-      const html = `<span${count > 0 ? ' hidden' : ''}>${line}</span>${button(key, line, !(count > 0))}`;
-      return { html: (i ? '' : `还没修好的 ${d.total} 件：`) + html };
+    const pending = new Map((reviews?.items || []).map(item => [item.id, { ...item, review: true }]));
+    const broken = [];
+    for (const [key, label] of ISSUE_SECTIONS) {
+      for (const item of d[key].items || []) {
+        if (item.awaiting_review) {
+          pending.set(item.id, { ...item, ...pending.get(item.id), label });
+        } else broken.push({ ...item, label });
+      }
+    }
+    const groups = { broken: broken.filter(item => !pending.has(item.id)), reviews: [...pending.values()] };
+    const rows = Object.entries(groups).map(([key, items]) => {
+      const review = key === 'reviews';
+      if (!items.length) return '';
+      const names = items.map(item => {
+        const field = item.short_title ? 'short_title' : item.title ? 'title' : 'text';
+        return U.fieldHtml(item[field], { name: '事项名', kind: viewer, place: 'label' }) + U.visitorLabel(item, ['$', field], '事项名', viewer);
+      }).join('、');
+      const lead = review ? `修过 ${items.length} 样，等它自己再跑一遍看好没好`
+        : `坏着 ${items.length} 样` + (items.every(item => item.handling?.state === 'none') ? '，还没人修' : '');
+      return `<span class="issue-group"><button class="more" type="button" data-issues="${key}" aria-controls="needs-issues-${key}"><b>${lead}：</b></button>${names}<span class="more__chev" aria-hidden="true">›</span></span>`;
     });
-    if (reviews?.count > 0) total.push({ html: button('reviews', `AI 约好再核 ${reviews.count} 件`), separator: false });
-    else p.issues.querySelector('[data-issues="reviews"][aria-expanded="true"]')?.click();
-    paintHTML(p.issues, wrapPhrases(total), false);
+    if (!groups.broken.length && !groups.reviews.length) rows.push('还没修好的 ' + d.total + ' 件');
+    const previous = p.issues.querySelector('[data-issues][aria-expanded="true"]');
+    const open = previous?.dataset.issues;
+    const html = rows.join('');
+    if (open && !groups[open].length) previous.click();
+    paintHTML(p.issues, html, false);
     const buttons = [...p.issues.querySelectorAll('[data-issues]')];
     for (const btn of buttons) {
-      const review = btn.dataset.issues === 'reviews';
-      const { count, items } = review ? reviews : d[btn.dataset.issues], box = $(btn.getAttribute('aria-controls'));
+      const items = groups[btn.dataset.issues], box = $(btn.getAttribute('aria-controls'));
       if (!btn.hasAttribute('aria-expanded')) {
         U.fold(btn, box, null, true);
+        btn.parentElement.onclick = event => {
+          if (!event.target.closest('button, a')) btn.click();
+        };
         btn.addEventListener('click', () => {
           if (btn.getAttribute('aria-expanded') === 'true') buttons.find(other => other !== btn && other.getAttribute('aria-expanded') === 'true')?.click();
         });
       }
-      if (!count && btn.getAttribute('aria-expanded') === 'true') btn.click();
-      paintList(box.firstElementChild, (items || []).map(item => {
-        const name = U.fieldHtml(review ? item.text : item.title, { name: review ? '再核事项' : '待处理事项', kind: viewer, place: 'label' });
-        const stamp = review && recordStamp(item.next_at);
-        const { words, lamp } = review ? { words: stamp && `${esc(stamp)} 再核` } : U.issueHandling(item.handling, item.text);
+      if (open === btn.dataset.issues && btn.getAttribute('aria-expanded') !== 'true') btn.click();
+      const rows = items.map(item => {
+        const review = item.review && !item.handling;
+        const field = review ? 'text' : 'title';
+        const name = U.fieldHtml(item[field], { name: review ? '再核事项' : '待处理事项', kind: viewer, place: 'label' });
+        const mark = U.visitorLabel(item, ['$', field], '事项名', viewer);
+        const stamp = item.review && recordStamp(item.next_at);
+        const { words: handling, lamp } = review ? {} : U.issueHandling(item.handling, item.text);
+        const words = [handling, stamp && `${esc(stamp)} 再核`].filter(Boolean).join(' · ');
         const href = typeof item.href === 'string' && /^\/live\//.test(item.href) ? route(item.href) : '';
-        const line = words ? wrapPhrases([name, href ? U.withChevron(words, true) : words]) : href ? U.withChevron(name, true) : name;
-        const html = href ? `<a class="head__tail--link"${review ? ' style="display:block"' : ''} href="${esc(href)}">${line}</a>` : line;
+        const link = text => href ? `<a class="head__tail--link" href="${esc(href)}">${text}</a>` : text;
+        const line = link(href && !words ? U.withChevron(name, true) : name) + mark;
+        const html = words ? wrapPhrases([line, link(href ? U.withChevron(words, true) : words)]) : line;
         return { key: item.id, cls: 'row row--preview-note', html: `${lamp || '<span></span>'}<div class="row__sub">${html}</div>` };
-      }), { animate: false });
+      });
+      if (items.some(item => item.label === '排着')) rows.push({ key: 'pickup', cls: 'row row--preview-note', html: `<span></span><div class="row__sub">排着的 ${queue.count} 件：${pickup}</div>` });
+      paintList(box.firstElementChild, rows, { animate: false });
     }
   }
   function renderNeeds(d, target, end = d.at, preview = false) {
@@ -1070,7 +1097,8 @@
       const words = untitled ? '无标题' : U.fieldHtml(field, { name: 'AI 对话', place: 'title', kind: viewer });
       return U.visitorPrivateText(words, viewer, '这场对话的标题') || `<span class="row__title">${words}</span><span class="row__meta">${U.fieldHtml(field, { name: '对话名', kind: viewer })}</span>`;
     }
-    const note = field.visibility === 'rewritten' || field.public === 'rewrite' ? U.fieldHtml({ visibility: 'rewritten' }, { kind: viewer }) : '';
+    const note = U.visitorHiddenMark(c, '这场对话', viewer) ||
+      (field.visibility === 'rewritten' || field.public === 'rewrite' ? U.visitorRewrittenTag('对话名', '', viewer) : '');
     if (c.detail === false) return `<span class="row__title">${U.fieldHtml(label, { kind: viewer, place: 'title', name: '对话' })}</span>${note}`;
     return `${title(c, label, 'chats')}${note ? ` <span class="head__rewrite">${note}</span>` : ''}`;
   }
@@ -1143,11 +1171,6 @@
         return typeof model === 'string' && model.trim() && [`帮手 ${model.trim()}`, effort].filter(Boolean).join(' · ');
       }))].filter(Boolean).map(esc) : [];
     const metaParts = [[U.chatFields.appTag(c), who(c)].filter(Boolean).join(' '), state, hint && esc(hint), helperText && esc((lastState?.offline ? '离线前' : '') + helperText), ...lockedMeta].filter(Boolean);
-    const visibilityMark = U.visitorHiddenMark(c, '这场对话', viewer);
-    if (visibilityMark) {
-      const previous = metaParts.pop() || '';
-      metaParts.push(previous ? `<span class="live-unit">${previous} ${visibilityMark}</span>` : visibilityMark);
-    }
     const meta = metaParts.map(part => `<span class="chat-meta-part">${part}</span>`).join(' ');
     return { key: c.id, cls: 'row row--chat row--compact', html: `${lamp(c)}<div class="row__text"><p class="row__main">${chatTitle(c, heading)}<span class="row__meta">${meta}</span></p>${preview}${timing ? `<p class="row__sub chat-progress-line">${timing}</p>` : ''}${detail}</div><div class="row__acts">${chatActions(c)}</div>` };
   }
@@ -1326,8 +1349,10 @@
       for (const key of ['active', 'done', 'recent-rest']) p[key].replaceChildren();
       p['done-label'].hidden = p['recent-more'].hidden = p.more.hidden = true;
       const space = parseFloat(cards.chats.style.getPropertyValue('--previous-height')) || 225;
-      p.active.innerHTML = '<li class="row">' + U.waitCell(U.waitWord, '对话') + '</li>';
-      p.active.innerHTML = p.active.innerHTML.repeat(Math.max(1, Math.floor((space - 125) / 72)));
+      // 等新名单时只留高度。占位行也交给同一份列表管理，新行到了就一起撤下。
+      const html = U.waitCell(U.waitWord, '对话');
+      paintList(p.active, Array.from({ length: Math.max(1, Math.floor((space - 125) / 72)) },
+        (_, i) => ({ key: 'waiting-' + i, cls: 'row row--preview-note', html })), { animate: false });
       return;
     }
     p['done-label'].hidden = false;
@@ -1513,15 +1538,28 @@
     const specGroups = spec.length > 1 && /^(同步|异步)$/.test(spec.at(-1))
       ? [...spec.slice(0, -2), spec.slice(-2).join(' · ')] : spec;
     const specLine = specGroups.map((part, i) => `<span>${i ? '· ' : ''}${esc(sp(part))}</span>`).join(' ');
+    const occupants = key => {
+      const rows = (d.apps_now?.[key] || []).filter(row => Number.isFinite(row.value) && (row.display_label || row.name));
+      if (!rows.length) return '';
+      const names = rows.slice(0, 2).map(row => {
+        const name = U.fieldHtml(row.display_label || row.name, { kind: viewer, name: '程序名', place: 'label' });
+        const n = key === 'cpu' ? Math.round(row.value) + '%' : U.gb(row.value);
+        return `<span class="kv-app">${name} <span class="live-unit">${esc(n)}</span></span>`;
+      });
+      const at = rows[0].at;
+      const stamp = timed(at) && Math.abs(Date.parse(at) - Date.parse(sampleAt(m[key]))) >= 60000
+        ? ` <span class="kv-at">${esc(recordStamp(at))}</span>` : '';
+      return `<span class="kv-occupants"><b>谁占着</b> ${names.join(' · ')}${stamp}</span>`;
+    };
     const diskHot = ['amber', 'red'].includes(U.status(diskFree).tone) || ['yellow', 'red'].includes(d.groups?.find(g => g.key === 'disk')?.level);
     const cells = [
-      { ...load('CPU', m.cpu, cpu), lamp: lamp(m.cpu) },
+      { ...load('CPU', m.cpu, cpu), lamp: lamp(m.cpu), notes: [occupants('cpu')] },
       load('显卡', m.gpu, m['gpu-temp']),
       { label: '内存', link: route('/live/computer/#grp-memory'), at: mark(['已用', m.memory], ['总量', m['memory-total']]),
         main: [val(m.memory, x => `<span class="kv-lead">用了</span> ${bigNumber(quantity(x, 'value', U.gb))}`) || miss('已用', m.memory),
           val(m['memory-total'], x => `<span class="kv-total">共 ${quantity(x, 'value', U.gb)}</span>`) || miss('总容量', m['memory-total'])].filter(Boolean).join(' '),
         bar: val(m.memory, x => val(m['memory-total'], all => meter(x.value, all.value, 'violet'))),
-        notes: [spec.length && `<span class="kv-memory-spec">${specLine}</span>${specAt ? ` <span class="kv-at">${specAt}</span>` : ''}`] },
+        notes: [spec.length && `<span class="kv-memory-spec">${specLine}</span>${specAt ? ` <span class="kv-at">${specAt}</span>` : ''}`, occupants('memory')] },
       { label: '最紧的盘', link: route(diskHref), lamp: lamp(diskFree), at: mark(['', diskFree]), row: diskFree,
         main: val(diskFree, x => { const label = x.note || (x.drive ? sp(x.drive).replace(/([A-Za-z]):?\s*(?:盘)?/g, '$1 盘') : x.label === '最紧的盘' ? '' : typeof x.label === 'string' ? x.label.replace(/剩余$/, '') : x.label) || ''; return `<span class="kv-lead"><span class="disk-note">${U.fieldHtml(label, { name: '磁盘', kind: viewer })}</span>还剩</span> ${bigNumber(quantity(x, 'value', U.gb), diskHot)}`; }),
         bar: val(diskFree, x => meter(x.used ?? x.total - x.value, x.total, diskHot ? 'hot' : 'blue')),
