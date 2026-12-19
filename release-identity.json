@@ -1,6 +1,6 @@
 {
-  "release_id": "4a945b6291fc096c260aaefff1d6f0109d65aa817084e10f1e1ee42133917207",
-  "manifest_sha256": "f52d1dd1991dc1c68bd81f35a0fec443053bc2fd843ce9aa718a1f5eedd2586e",
+  "release_id": "ceab46d2cdae188e5da42b835e39ff6f19136a05b67be17bdac3d76a91802eb2",
+  "manifest_sha256": "5a827f4382200dd6022e3b7542a29f26905f2b3ca5b6a01ebd83ebb6642bc2e1",
   "source_commit": "3db663d8aae3d02b11ae96dd4962bd22efe97dea",
   "live_fallback": {
     "path": "/live/_fallback.json",

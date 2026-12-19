@@ -47,7 +47,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E616" data-rule-page="topic-execution-coordination">
+<main class="rules-page" data-rule-release="E627" data-rule-page="topic-execution-coordination">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="分工与并行施工">分工与并行施工</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#本人定的分工和型号规矩原约法-l22l23"><span class="toc-number">01</span><span class="toc-label">分工和选型号的规矩</span></a></li>
@@ -63,7 +63,7 @@
     <article class="rules-body" id="rules-body">
 <p class="doc-owner">owner: <code>E:\.agents</code></p>
 <h2 id="本人定的分工和型号规矩原约法-l22l23">本人定的分工和型号规矩（原约法 L22、L23）</h2>
-<p>别的规则写“约法 L22”“约法 L23”，指的就是这一节。这里的分工所有主持共用（Claude、Codex、Antigravity 和任意未登记的宿主）；各家自己做的小事边界见各自入口结尾“容易错的”那段，本家子代理怎么派见各自适配专题，没有专属入口和适配专题的照约法、本节和模型清单办。</p>
+<p>别的规则写“约法 L22”“约法 L23”，指的就是这一节。这里的分工所有主持共用（Claude、Codex、Antigravity 和任意未登记的宿主）；半小时小事边界见约法和本专题“派子代理的原则”第 1 条（Fable 例外见 Claude 入口结尾），本家子代理怎么派见各自适配专题，没有专属入口和适配专题的照约法、本节和模型清单办。</p>
 <p id="l22-想和做分开按成品的要求选人质量优先一次做对少返工"><strong>L22 想和做分开，按成品的要求选人；质量优先，一次做对、少返工。</strong></p>
 <ul>
 <li>主持的 AI 对想和把关负责：战略、头脑风暴、定查什么、裁决查出来的问题里关系产品和取舍的那些，找出做事的 AI 没想到的地方，最后以人的角度看一次整体，最该花时间的是把几份单看都说得通的结果拼起来，判断合起来能不能办成本人要的那件事（本人 2026-12-15）；具体毛病（坏了、数不对、读不到这类）由做事的那条线在已有授权内修到已定的结果和用法。缺的只是另一条线手里的情况，先带证据直接问那条线，问不到再请主持转问。结果或范围拿不准，修法要改本人定过的样子、口径、用法，或要定一条选错会推倒重来的路线、超出框架的，交主持。主持先按约法“本机的程序都是给 AI 用的”和“我来定”判断归谁做、归谁定。该本人定的带后果和建议出题，问法和等不等照约法及 design-with-owner 技能；不改意思的标点错字或已定且前提未变的事，照已有授权和分工办理。负责不等于只靠自己想：方案、设计、规则改法这类有真选项要想的，主持按模型清单请没看过主持想法的子代理独立想（可以是别家的型号），主持比较后定；同一个被本人纠正好几次的，照约法“做事”那条改由本人给方向；几句话、简单的事不头脑风暴，主持自己定。具体的活派出去做，做完把结果送回来看。文档、图文这类成品的查错派新子代理：比如要查 50 张网页截图，按模型清单派别的 AI 截好、分批查错，主持的看被标出的和几张整体；半小时左右以内能做完的小事主持自己直接做（条件见下文“按本专题上文……分工”那条）。</li>
@@ -231,7 +231,7 @@
 <h2 id="原生派发与原线程接续">原生派发与原线程接续</h2>
 <p>这里是共用执行规则；Codex 的入口差异和命令见<a href="topic-codex-adapter.html#%E7%BB%8F%E5%85%B1%E7%94%A8%E5%8C%85%E8%A3%85%E5%99%A8%E6%B4%BE%E5%8F%91">Codex 适配</a>，Claude 的默认调用见<a href="topic-claude-adapter.html#%E6%B4%BE-gpt">Claude 适配</a>，Antigravity 的见<a href="topic-antigravity-adapter.html#%E6%B4%BE%E5%88%AB%E5%AE%B6%E5%85%B1%E7%94%A8%E5%8C%85%E8%A3%85%E5%99%A8">Antigravity 适配</a>。</p>
 <ul>
-<li><strong>派本家的型号走原生入口（禁令，本人 2026-12-02 21:30）。</strong> 根会话和子代理都一样：Claude 派 Claude 用 Agent 工具，不经包装器或命令行 Claude；Antigravity 派 Gemini 用原生子代理，不经包装器；Codex 派 GPT 用原生子代理，根会话按禁令派 Astra max 也一样。派别家的型号经共用包装器，不算例外。模型清单没写明本家原生映射的宿主（含未登记的第四家），不凭当前模型品牌认本家，清单里的型号都经共用包装器派并传真实宿主名；授权、派发深度、独立复核和 Astra max 禁令照旧，包装器缺哪项能力就照实交回那一步。</li>
+<li><strong>派本家的型号走原生入口（禁令，本人 2026-12-02 21:30）。</strong> 根会话和子代理都一样：Claude 派 Claude 用 Agent 工具，不经包装器或命令行 Claude；Antigravity 派 Gemini 用原生子代理，不经包装器；Codex 派 GPT 用原生子代理，根会话按禁令派 Astra max 也一样。派别家的型号经共用包装器，不算例外。台式机跨家派模型清单 <code>routing.model_families.gemini_hydrogen.current_model</code> 指定的型号先用共用包装器的笔记本入口，走不通按回执改派台式机同型号同档位。笔记本上的主持不用这个远程入口。无人值守自动任务不走这条路，仍按自动任务的原入口派。模型清单没写明本家原生映射的宿主（含未登记的第四家），不凭当前模型品牌认本家，清单里的型号都经共用包装器派并传真实宿主名；授权、派发深度、独立复核和 Astra max 禁令照旧，包装器缺哪项能力就照实交回那一步。</li>
 <li><strong>什么时候可以换通道。</strong> 只有原生入口做不到，或本人点名要别的通道时才换。省钱、换环境、换工作目录、避开自动带上的规矩都不算。现有例外和以后符合这条的新例外都记在这里：
 <ul>
 <li>原生入口没有所需能力：Codex 要操作网页、渲染或截网页图时，自带浏览器工具（<code>node_repl.js</code>、<code>cua_repl</code>）接不上本人 Chrome，钩子按工具名拦直接调用，经包装器派 GPT 用本人 Chrome。公开只读搜索、读取及不操作页面的只读站内搜索直接做；具体照 <code>browser-control-continuity</code> 技能。</li>
@@ -240,7 +240,7 @@
 </ul>
 </li>
 <li><strong>原生入口失败先看原因。</strong> 宿主明确报并发上限时，按实际可用槽位分批派，有空位再派剩余任务。鉴权、参数、上下文、网络或能力限制等失败按实际原因处理。派发回执不明时先查代理列表、任务状态或宿主回执，已经启动就接回原任务，避免重复执行。</li>
-<li><strong>包装器派发沿用原范围。</strong> 经包装器派出的仍是当前根对话管理的后台子任务，不建立顶层替身；显式选现有可派型号和档位，不扩大父任务的型号许可、业务范围、授权或期限。包装器保存 <code>ParentHarness</code>、完整 <code>SessionId</code> 和 <code>ContinueOnQuota</code>，后续 Resume 沿用。</li>
+<li><strong>包装器派发沿用原范围。</strong> 经包装器派出的仍是当前根对话管理的后台子任务，不建立顶层替身；显式选现有可派型号和档位，不扩大父任务的型号许可、业务范围、授权或期限。笔记本入口只接一次性只读单，主持同步取回结果，结束即清理。纠偏、停止与断线处理见派单说明。其余包装器任务保存 <code>ParentHarness</code>、完整 <code>SessionId</code> 和 <code>ContinueOnQuota</code>，后续 Resume 沿用。</li>
 <li><strong>包装器名额满了。</strong> 要紧的活先问本人等不等名额，问的同时做不依赖它的；不要紧的照模型清单换一个能胜任的接着做。</li>
 <li><strong>同额度子代理单独报耗尽时立即原线程续作。</strong> 仅同一 Codex 额度下根会话仍可正常调用、子代理报额度耗尽时适用，不等额度恢复。原生 GPT 子代理用原代理的 followup（续作）入口，其他公司模型主持的原生 GPT 子代理用原 <code>openai_child</code>；包装器任务启用 <code>-ContinueOnQuota</code> 后立即在同一线程续作，后续失败短暂退避再试，并持续受本轮时限约束。不得用 Start、新代理或新顶层对话替代旧任务。根会话也调不动、真正共同耗尽时，照模型清单 <code>model_unavailable</code> 办；Claude 默认不启用该开关。登录、参数或上下文出错时，修好真实原因后接回原任务，不乱换型号。</li>
 <li><strong>一直有人管理到交付，停止与收单由根负责。</strong> 后台等候、原线程恢复、停止回读和收单按 <code>dispatch-work</code> 技能，不因入口改变省略。</li>
@@ -257,8 +257,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E616</dd></div>
-        <div><dt>发布</dt><dd>2026-12-16 20:25 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E627</dd></div>
+        <div><dt>发布</dt><dd>2026-12-19 08:14 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅适用于 Codex、Claude、Antigravity</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -272,7 +272,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 18,158 字<br>分工与并行施工 22,648 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 19,700 字<br>分工与并行施工 22,991 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
