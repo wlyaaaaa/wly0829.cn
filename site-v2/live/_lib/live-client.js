@@ -293,10 +293,14 @@
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
   const mainGroup = { name: directGroup, keys: groupKeys };
+  const boardSummary = 'automation?view=summary';
+  const boardGroup = liveRoute === '/live/automation' && { name: 'automation', keys: new Set([boardSummary,
+    'automation/runs?scope=board&status=running', 'automation/runs?scope=board&status=finished']) };
+  const boardRoute = e => boardGroup && boardGroup.keys.has(e.path);
   const smoothWeekKey = smoothKey && 'computer/smooth?range=7d';
   const smoothWeekGroup = smoothKey && { name: 'smooth7d', keys: new Set([smoothWeekKey]) };
   // 两个时段可能同时刷新，各自只共用本组在途的状态和正文。
-  const readingGroup = e => e.path === smoothWeekKey ? smoothWeekGroup : mainGroup;
+  const readingGroup = e => boardRoute(e) ? boardGroup : e.path === smoothWeekKey ? smoothWeekGroup : mainGroup;
   let groupSeen = false, groupRetryAt = 0;
   function groupRoute(e) {
     if (!directGroup || performance.now() < groupRetryAt) return false;
@@ -447,7 +451,7 @@
     for (const held of currentEntries()) {
       if (!held.detailRules || held.detailRules === rules || readingGroup(held) !== group) continue;
       forgetData(held);
-      if (tableGroup || smoothKey) Object.assign(held, { status: 503, withdrawn: true, publicationRevoked: true });
+      if (tableGroup || smoothKey || group === boardGroup) Object.assign(held, { status: 503, withdrawn: true, publicationRevoked: true });
       emit(held);
     }
   }
@@ -480,7 +484,7 @@
           response: new Response(null, { status: 503, headers }) } });
       }
       if (value.state !== 'ready') throw Error('group-closed');
-      if (detailGroup && validAudience(value.rules)) clearChangedGroup(value.rules, group);
+      if ((detailGroup || group === boardGroup) && validAudience(value.rules)) clearChangedGroup(value.rules, group);
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
           !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
           value.valid_until * 1000 - directAge <= Date.parse(confirmedHostOff?.offSince))
@@ -544,6 +548,23 @@
     return at && at === projectMetric(routes['projects/pcconfig'].data, 'blackbox_retained_span')?.at &&
       days.at && days.at === projectMetric(project, 'days')?.at && Array.isArray(days.items) && !days.next;
   }
+  function completeBoard(value) {
+    const whole = value.routes?.automation;
+    if (Object.keys(value.routes || {}).length !== 1 || !publicReading(whole) || whole.viewer.device !== 'none' ||
+        whole.link?.state !== 'online' || !Array.isArray(whole.data.categories) || whole.data.at !== whole.at ||
+        whole.data.audience && whole.data.audience !== 'public' ||
+        Object.keys(value.board || {}).length !== boardGroup.keys.size) return false;
+    for (const key of boardGroup.keys) {
+      const packet = value.board[key], data = packet?.data;
+      if (packet?.viewer?.device !== 'none' || packet.at !== whole.at || packet.seq !== whole.seq ||
+          data.at !== whole.at || sourceTime(data) !== whole.at || data.audience && data.audience !== 'public' ||
+          ![undefined, null, 'ok', 'empty'].includes(data.q) || data.stale ||
+          (Array.isArray(data.partial) ? data.partial.length : data.partial)) return false;
+      if (key === boardSummary ? !Array.isArray(data.categories)
+          : !Array.isArray(data.items) || data.items.length !== data.total || data.next !== null) return false;
+    }
+    return true;
+  }
   async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup) {
     const first = await (screenHistory ? groupState(signal, screenHistory, group) : startGroup(signal, group));
     const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
@@ -557,12 +578,12 @@
     const previous = screenHistory === 'last' && fallbackFile?.groups?.get(group)?.value;
     const value = previous?.generation === id && previous.rules === rules ? previous
       : packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
-    const routes = value?.routes;
+    const routes = group === boardGroup ? value?.board : value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== group.name ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
         ![...group.keys].every(key => !Object.hasOwn(routes || {}, key) ? key === projectKey :
           publicReading(routes[key]) && routes[key].link?.state === 'online' && (!detailGroup || routes[key].viewer.device === 'none')) ||
-        detailGroup && !completeDetail(routes)) throw Error('group-body');
+        (group === boardGroup ? !completeBoard(value) : detailGroup && !completeDetail(routes))) throw Error('group-body');
     const last = await groupState(signal, screenHistory, group);
     const confirmed = last.reading || last.value;
     if (confirmed.generation !== id || confirmed.rules !== rules || last.value.state !== first.value.state ||
@@ -699,6 +720,55 @@
       unchanged, unchanged ? null : routes[e.path]);
     Object.assign(packet, { detailRules: last.value.rules, pairOlder });
     return packet;
+  }
+  const boardUnavailable = () => ({ response: new Response(null, { status: 503 }), body: { error: 'live_source_unavailable' } });
+  // 首屏先订摘要、再订两表。只合并这一轮正在看的三份，切到按日或老服务时仍用原来的查询。
+  async function readBoard(e) {
+    if (!boardGroup.pending) {
+      const reads = new Map();
+      boardGroup.reads = reads;
+      boardGroup.pending = Promise.resolve().then(async () => {
+        const rows = currentEntries().filter(row => boardRoute(row) && row.listeners.size && directVisitor(row));
+        if (rows.length !== boardGroup.keys.size) return;
+        for (const row of rows) if (!row.pending) read(row);
+        const current = () => rows.every(row => !row.stopped && row.readId === reads.get(row) &&
+          row.requestVersion === publicationVersion && row.token === device() && directVisitor(row));
+        if (!current()) return;
+        let result;
+        try { result = await groupObject(AbortSignal.timeout(directBudget), false, null, boardGroup); }
+        catch (error) {
+          if (current() && (error.message === 'group-closed' || error.message === 'group-state' && error.status === 404))
+            clearChangedGroup(null, boardGroup);
+          return error.hostOff;
+        }
+        if (!current()) return;
+        const { routes, version } = result;
+        if (!routes) return result;
+        // 有一项比正在看的还早就不交半组。撤回或改了可见范围仍按新许可处理。
+        let older = false, priority = false;
+        for (const row of rows) {
+          const packet = routes[row.path], backup = row.publicFallback;
+          const held = backup ? { ...row, ...backup } : row;
+          if (held.data && (earlierReading(held, packet) || Date.parse(packet.at) < Date.parse(held.at) ||
+              row.instance === version.id && packet.seq < row.seq)) {
+            older = true;
+            if (takesPriority(packet.data, held.data)) priority = true;
+          }
+          if (row.path === boardSummary && !held.data && Date.parse(packet.at) < sampleClock(row.path) &&
+              !restricted(packet.data) && !packet.data.hidden) return;
+        }
+        if (older && !priority) return boardUnavailable();
+        return { ...result, priority };
+      }).finally(() => { boardGroup.pending = boardGroup.reads = null; });
+    }
+    boardGroup.reads.set(e, e.readId);
+    const result = await boardGroup.pending;
+    if (!result?.version) return result;
+    const { last, version, routes } = result;
+    const unchanged = !routes;
+    const packet = directPacket(last, { ...version, at: unchanged ? e.visitorAt : version.at }, version.etag,
+      unchanged, routes?.[e.path]);
+    return { ...packet, detailRules: last.value.rules, priority: result.priority };
   }
   function usableOriginal(packet) {
     if (!packet) return false;
@@ -1840,7 +1910,7 @@
   // 外层指定网页读数间隔。只有来源间隔时跟上快读数，慢采样不压慢原来查新一版的节奏。
   function pollEvery(e) {
     if (e.path === ACCESS) return TICK_SECONDS;
-    if (!screenGroup && !smoothKey && mainGroup.ready && e.etag?.startsWith(groupTag)) return 2 * TICK_SECONDS;
+    if (!screenGroup && !smoothKey && (mainGroup.ready || boardRoute(e)) && e.etag?.startsWith(groupTag)) return 2 * TICK_SECONDS;
     if (e.refresh_seconds > 0) return e.refresh_seconds;
     if (e.path === HARDWARE) return TICK_SECONDS;
     const seconds = e.data?.refresh_seconds;
@@ -2358,7 +2428,7 @@
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
-      let response, body, detailRules, pairOlder, directLan = false, retriedGeneration = false, receivedReadingAt = null;
+      let response, body, detailRules, pairOlder, boardPriority, directLan = false, retriedGeneration = false, receivedReadingAt = null;
       const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
         ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
       let transportAt;
@@ -2530,7 +2600,11 @@
           const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
           try {
             const bundled = isInitial && !replace && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
-            if (!generation && !target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace)) {
+            const tryBoard = boardRoute(e) && !card && directOverride !== false && directVisitor(e) && e.listeners.size;
+            const board = tryBoard && await readBoard(e);
+            if (tryBoard && (obsolete() || e.stopped)) return discarded();
+            if (board) ({ response, body, detailRules, priority: boardPriority } = board);
+            else if (!generation && !target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace)) {
               const original = async cancel => {
                 const part = await (bundled || isInitial && !replace && firstHomePart(e));
                 if (obsolete() || e.stopped) return null;
@@ -2545,7 +2619,7 @@
               const part = bundled && await bundled;
               if (bundled && (obsolete() || e.stopped)) return discarded();
               if (part && !publicPaused && !offline()) ({ response, body } = part);
-              else await fetchOnce(url, bundled ? Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)) : READ_WAIT_MS);
+              else await fetchOnce(url, bundled || tryBoard ? Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)) : READ_WAIT_MS);
             }
             const legacy = !e.variantBase && variantBase(e.path);
             if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
@@ -2554,18 +2628,25 @@
               e.variantBase = legacy;
               await fetchOnce(readRequest(legacy, e.token).url, READ_WAIT_MS);
             }
-            // 读到上次打开之前的版本，先找现有目录核同一读口。撤下、收紧、手点和身份切换照常交付。
-            const lagging = () => response.status === 200 && publicReading(body) && !e.data && !manual &&
-              e.manualRead !== id && Date.parse(readingAt({ ...e, data: body.data, at: body.at })) < sampleClock(e.path) &&
+            // 普通目录可能仍是前几分钟的数。手点也要真读，但这份旧答复不能把刚核过的整批倒拨。
+            if (tryBoard && !board && e.detailRules && e.data && response.status === 200 && publicReading(body) &&
+                body.viewer.device === e.viewer.device && (earlierReading(e, body) || Date.parse(body.at) < Date.parse(e.at)) &&
+                !takesPriority(body.data, e.data)) ({ response, body } = boardUnavailable());
+            // 读到上次打开之前的版本，先找现有目录核同一读口。撤下、收紧和身份切换照常交付。
+            const lagging = () => response.status === 200 && publicReading(body) && !e.data &&
+              (tryBoard && !board || !manual && e.manualRead !== id) &&
+              Date.parse(readingAt({ ...e, data: body.data, at: body.at })) < sampleClock(e.path) &&
               !restricted(body.data) && !body.data.hidden && !offline() && directVisitor(e);
-            if (lagging() && !takesPriority(body.data)) {
+            // 重开总览只记了采时，没有上次正文。常见的改写标记本身不能证明刚收紧了范围。
+            if (lagging() && (boardRoute(e) || !takesPriority(body.data))) {
               if (!groupRoute(e)) {
                 const signal = AbortSignal.timeout(Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)));
                 const latest = (await directDirectory(signal)).value?.generations?.[0];
                 if (!obsolete() && latest?.routes?.[e.path] && /^[a-f0-9]{32}$/.test(latest.id))
                   ({ response, body } = await fetchPacket(base + e.path, signal, latest.id, null));
               }
-              if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');
+              if (lagging() && boardRoute(e)) ({ response, body } = boardUnavailable());
+              else if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');
             }
           } finally { quiet.forEach(clearTimeout); }
         }
@@ -2617,7 +2698,7 @@
         pausedEntry = null;
         startPolling();
         // 恢复公开只靠普通口确认。摘要与明细仍要一起重读，不能先把探测的那一份画出来。
-        if (timePair && groupRoute(e) && directVisitor(e) && directOverride !== false) return { probeOnly: true };
+        if ((timePair && groupRoute(e) || boardRoute(e)) && directVisitor(e) && directOverride !== false) return { probeOnly: true };
       }
       const responseNow = !oss && !(screenGroup && visitor) && Number.isFinite(Date.parse(body?.now)) ? body.now : response.headers.get('Date');
       if (Number.isFinite(Date.parse(responseNow))) e.now = new Date(responseNow).toISOString();
@@ -2689,7 +2770,7 @@
           !(detailRules && (backup?.rules || e.detailRules) && detailRules !== (backup?.rules || e.detailRules));
         const backward = pairOlder || smoothOlder || held && ((!switched && body?.seq < e.seq) ||
           !screenSource && (Date.parse(body?.at) < Date.parse(held.at) || livePage && earlierReading(held, body)));
-        const older = livePage ? comparable && backward && !takesPriority(body.data, held.data)
+        const older = livePage ? comparable && backward && !boardPriority && !takesPriority(body.data, held.data)
           : backward || !switched && !(body.seq >= e.seq);
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
