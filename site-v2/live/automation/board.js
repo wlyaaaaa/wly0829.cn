@@ -535,7 +535,16 @@
     const reading = affected(v.waiting) || affected(v.paging) || loading && !cards.length;
     const missing = affected(v.missing) || affected(v.pageFailed);
     const stamps = [...new Set(sources.filter(([, st]) => Array.isArray(st?.data?.items))
-      .map(([key, st]) => P.staleAt(st) || (backPages.get(key)?.retrying ? st.meta?.at : '')).filter(T.stamp))];
+      .map(([key, st]) => {
+        const page = backPages.get(key);
+        if (v.board && st.meta?.viewer?.kind === 'public' && st.meta.viewer.device === 'none') {
+          // 旧服务各自交付。续页未齐时，列表里可能还摆着上一批已展开的轮次。
+          const shown = page && !page.done && page.visible?.viewer === viewer ? page.visible.confirmed : st;
+          const at = shown?.readingAt || shown?.meta?.at;
+          if (at && when(at) !== when(state?.readingAt || d.at)) return at;
+        }
+        return P.staleAt(st) || (page?.retrying ? st.meta?.at : '');
+      }).filter(T.stamp))];
     if (!stamps.length && loading && v.legacy && cards.length && T.stamp(state?.meta?.at || d.at)) stamps.push(state?.meta?.at || d.at);
     const datedRead = stamps.length ? `<p class="tp-note" data-tone="off">${stamps.length > 1 ? '其中有 ' : ''}${stamps.map(at => esc(when(at))).join('、')} 的数。</p>` : '';
     const hardMissing = sources.filter(([key, st]) => {
