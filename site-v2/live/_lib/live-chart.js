@@ -17,6 +17,7 @@
 //     stack: true,                                   几条叠起来画（功耗分项这类），头上每条写自己的数
 //     band: true,                                    密集时的波动带（默认开）
 //     glow: true,                                    线本身发一层光（默认不发）
+//     series.chart_window.calendar_days 按北京时间自然日显示，首尾各占一格，日读数放在格子中间。
 //     series.break_before: [t, ...]，时段在这些秒重新开始，保留当时的实测值，不与上一段相连。
 //     head: false,                                   不要头上那行名字和数（spark 默认不要）
 //     intervalStarts: true,                          每点是这一格的真实起点，按小数秒读到下一格之前（游戏时段）
@@ -321,17 +322,10 @@
     return b && b[8] <= t ? [b[4], b[5]] : null;
   }
 
-  // 普通图的带边直连格内实测高低，卡顿页保持原有带宽和过渡。
-  function ribbon(rows, x, y, framePlot) {
-    if (!framePlot) return polyline(rows.map(b => [x(b[0]), y(b[3])])) +
+  // 帧率图用格内常见范围，普通图用高低值。边界直连，缺口两边不互借读数。
+  function ribbon(rows, x, y) {
+    return polyline(rows.map(b => [x(b[0]), y(b[3])])) +
       polyline(rows.map(b => [x(b[0]), y(b[2])]).reverse(), false) + 'Z';
-    const points = rows.map(b => [x(b[0]), y(b[1]), y(b[2]), y(b[3])]);
-    const edge = j => points.map(([at, median], i) => {
-      const get = k => points[Math.max(0, Math.min(points.length - 1, i + k))][j];
-      const v = (get(-2) + 4 * get(-1) + 6 * get(0) + 4 * get(1) + get(2)) / 16;
-      return [at, j === 2 ? Math.max(median, v) : Math.min(median, v)];
-    });
-    return curve(edge(3)) + curve(edge(2).reverse(), false) + 'Z';
   }
 
   // 同图各线共用格宽，单独画时间轴的图也按这套判断。
@@ -375,8 +369,8 @@
     const dots = [];
     // 轴内最高点独占一格，避免被邻点的中位数吞掉。越界峰值另在真实时刻标数。
     let peak;
-    if (!framePlot && !keepDetail) {
-      for (const seg of runs) for (const p of seg) if (!peak || p[1] > peak[1]) peak = p;
+    if (!keepDetail) {
+      for (const seg of runs) for (const p of seg) if ((!peak || p[1] > peak[1]) && (!framePlot || p[1] <= sc.max)) peak = p;
       if (peak?.[1] > sc.max) peak = null;
     }
     for (const seg of runs) {
@@ -396,12 +390,12 @@
         const a = seg[0][0], b = seg.at(-1)[0];
         if (a < rows[0][0]) rows.unshift([a, ...rows[0].slice(1)]);
         if (b > rows.at(-1)[0]) rows.push([b, ...rows.at(-1).slice(1)]);
-        if (rows.some(r => r[2] < r[3])) band += ribbon(rows, x, y, framePlot);
+        if (rows.some(r => r[2] < r[3])) band += ribbon(rows, x, y);
       }
       for (const [t, v] of rows) points.push([x(t), y(v)]);
       if (points.length === 1) { dots.push(points[0]); continue; }
       // 分过格的常规曲线一律直连。小时流量等稀疏原始点保留原图线形。
-      const smooth = framePlot ? !straight || tight : !straight && width > 3 * (seg.length - 1);
+      const smooth = !framePlot && !straight && width > 3 * (seg.length - 1);
       const connect = smooth ? curve : polyline;
       const d = connect(points);
       line += d;
@@ -487,7 +481,7 @@
   }
   function when(t, data) {
     const d = new Date(t * 1000), text = clock.format(d), span = data.t1 - data.t0;
-    if (span > 20 * 86400) return md(d);
+    if (data.daily || span > 20 * 86400) return md(d);
     if (span > 36 * 3600) return `${md(d)} ${text}`;
     return dayKey.format(d) !== dayKey.format(new Date(data.t1 * 1000)) ? `${md(d)} ${text}` : text;
   }
@@ -609,7 +603,8 @@
     let gapNotes, drawnMode, gapHints = [], touching = false;
     const modeAt = t => window.LiveUI?.offline?.() ? 0 : Math.abs(Date.now() / 1000 - t) < 90 ? 2 : 1;
     let W = 0, H = 0, sc = null, unit = view.unit || '', hover = null, cursor = null, marked = null, markText = '', markEl = null;
-    const x = (t) => pad.left + ((t - data.t0) / (data.t1 - data.t0)) * (W - pad.left);
+    // 自然日图用每一天的中心放读数，边界放缺段。首尾两天也各占一整格。
+    const x = (t) => pad.left + (t - data.t0 + (data.daily ? 43200 : 0)) / (data.t1 - data.t0 + (data.daily ? 86400 : 0)) * (W - pad.left);
     const y = (v) => {
       const top = pad.top + (sc.upper ? (tiny ? 10 : 17) : 0);
       const bottom = H - pad.bottom - (sc.lower ? (tiny ? 10 : 17) : 0);
@@ -657,7 +652,8 @@
       svg.setAttribute('height', H);
       const defs = el('defs');
       const clip = el('clipPath', { id: `${id}-plot` });
-      clip.append(el('rect', { x: pad.left, y: pad.top, width: W - pad.left, height: H - pad.bottom - pad.top })); defs.append(clip);
+      const extra = data.daily ? 4 : 0;
+      clip.append(el('rect', { x: pad.left, y: pad.top - extra, width: W - pad.left, height: H - pad.bottom - pad.top + 2 * extra })); defs.append(clip);
       svg.append(defs);
       const layers = view.stack ? stacked() : on.map((l) => ({ l, pts: l.series.points, base: null }));
       const parts = layers.map(({ l, pts }) => segments(pts, l));
@@ -694,12 +690,13 @@
         const [start, end, why, kind] = gap, reason = typeof why === 'string' ? why.trim() : '';
         const from = Math.max(start, data.t0), to = Math.min(end, data.t1);
         if (!(from < to)) continue;
-        const a = x(from), b = x(to), width = b - a, common = rows.length === on.length;
+        const shift = data.daily ? 43200 : 0, a = x(from-shift), b = x(to-shift), width = b - a, common = rows.length === on.length;
         const laneHeight = common ? height : Math.min(18, height / on.length);
         const step = on[rows[0]].time.bucketSeconds;
         const label = kind ? spanText(gap, step) : reason || GAP_LABEL;
         const prefix = common ? '' : rows.map(i => on[i].label).join('、') + '：';
-        const detail = prefix + (kind ? label : `${gapRange(from, to, step)} ${label}`);
+        const range = data.daily ? [when(from, data), ...(to - from > 86400 ? [when(to - 1, data)] : [])].join(' 至 ') : gapRange(from, to, step);
+        const detail = prefix + (kind ? label : `${range} ${label}`);
         if (!session) gapHints.push({ a, b, detail, kind });
         let fits = false;
         for (const i of common ? [0] : rows) {
@@ -743,14 +740,16 @@
           grid.append(el('line', { x1: pad.left, x2: W, y1: yy, y2: yy, class: v === sc.ticks[0] ? 'is-base' : '' }));
         }
         if (data.hasValues) for (const v of [...new Set(ys)]) labels.push(`<span class="chart__y" style="top:${y(v).toFixed(1)}px;width:${pad.left - 10}px">${esc(view.axisUnit === '' ? trim(v, 2) : v === 0 && unit !== 'GB' ? '0' : formatValue(v, unit))}</span>`);
-        const freshEnd = drawnMode === 2;
+        const freshEnd = !data.daily && drawnMode === 2;
         const endText = freshEnd && on.some((l) => !l.series.stale && l.series.state !== 'stale' && l.series.points.at(-1)?.[1] != null && Math.abs(l.series.points.at(-1)[0] - data.t1) < 60) ? '现在' : when(data.t1, data);
         const endWidth = [...endText].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0) + 14;
-        const startText = opts.showStartDate && data.t1 - data.t0 > 36 * 3600 ? md(new Date(data.t0 * 1000)) : '';
+        const startText = (data.daily || opts.showStartDate) && data.t1 - data.t0 > 36 * 3600 ? md(new Date(data.t0 * 1000)) : '';
         const startWidth = startText ? startText.length * 7 + 10 : 6;
+        const first = data.daily ? Math.max(pad.left, x(data.t0) - startWidth / 2) : pad.left;
+        const last = data.daily ? Math.max(0, W - x(data.t1) - endWidth / 2) : 0;
         let ticks = timeTicks(data.t0, data.t1).filter(([t, text]) => {
           const xx = x(t), half = [...text].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0) / 2;
-          return xx - half >= pad.left + startWidth && xx + half <= W - (kind === 'hero' ? endWidth : 6);
+          return xx - half >= first + startWidth && xx + half <= W - last - (kind === 'hero' ? endWidth : 6);
         });
         if (kind === 'hero' && ticks.length > 4) ticks = ticks.filter((_, i) => i % Math.ceil(ticks.length / 4) === 0);
         for (const [t, text] of ticks) {
@@ -758,8 +757,8 @@
           grid.append(el('line', { x1: xx, x2: xx, y1: pad.top - 4, y2: H - pad.bottom, class: 'is-time' }));
           labels.push(`<span class="chart__x" style="left:${xx}px">${esc(text)}</span>`);
         }
-        if (startText) labels.push(`<span class="chart__x is-now" style="left:${pad.left}px">${esc(startText)}</span>`);
-        if (kind === 'hero') labels.push(`<span class="chart__x is-now" style="right:0">${esc(endText)}</span>`);
+        if (startText) labels.push(`<span class="chart__x is-now" style="left:${first}px">${esc(startText)}</span>`);
+        if (kind === 'hero') labels.push(`<span class="chart__x is-now" style="right:${last}px">${esc(endText)}</span>`);
       }
       axis.innerHTML = labels.join('');
       markEl = el('g', { class: 'chart__mark' });
@@ -891,6 +890,7 @@
     }
 
     function point(t) {
+      if (data?.daily && t != null) t = Math.floor((t + 28800) / 86400) * 86400 - 28800;
       hover = t;
       const off = !cursor || !data || t == null || t < data.t0 || t > data.t1;
       host.classList.toggle('is-pointing', !off);
@@ -1000,6 +1000,7 @@
         const px = Math.min(Math.max(local - pad.left, 0), W - pad.left);
         if (payload.exact_buckets && px >= W - pad.left - 1) return data.t1;
         if (payload.exact_buckets && px <= 1) return data.t0;
+        if (data.daily) return Math.min(data.t1, data.t0 + Math.floor(px / (W - pad.left) * data.days) * 86400);
         const at = data.t0 + (px / (W - pad.left)) * (data.t1 - data.t0);
         return opts.intervalStarts ? at : Math.round(at);
       });
@@ -1121,6 +1122,8 @@
       });
       const durations = on.filter(l => l.series.from && l.series.chart_window).map(l => l.time);
       if (durations.length) { data.t0 = Math.min(...durations.map(t => t.t0)); data.t1 = Math.max(...durations.map(t => t.t1)); }
+      data.daily = next.every(l => l.series.chart_window?.calendar_days);
+      if (data.daily) data.days = (data.t1 - data.t0) / 86400 + 1;
       const total = byId.get('total');
       if (total?.points && data.bucketSeconds === 3600 && unit === '批' && view.ceil == null && !view.stack) {
         const totalSpan = total.from ? total : payload;

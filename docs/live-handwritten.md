@@ -79,13 +79,20 @@
 |---|---|---|---|
 | page.js:432 | 页顶程序身份筛查灰字里“多是开发工具、桌面小工具和网络工具这类” | 没签名或路径不常见的程序大多是哪几类（数从回包 `security_screening.programs` 取，类别是手写的） | 安全页「程序身份筛查」卡里实际列出的程序；后台 PCConfig 程序身份筛查的结果（`/computer/security` 的 `audits.impersonation` 明细）。后台只按签名、路径、父程序这些判据筛，没有按用途分的类，“多是哪几类”是页内说明定了要写、只能人核的：核时把这一轮的名单过一遍，看占多数的是不是还是这几类，不是就改成实际占多数的几类。12-08 13:03 那轮按名单核过：223 个里开发工具 68、桌面小工具 54、网络工具 23，三类合计 145 个；游戏、网盘各 4 个。按每个程序的主要用途归类，以程序个数计。 |
 
+## 游戏帧率与能效（`site-v2/live/smooth/`、`site-v2/live/power/`）
+
+| 文件及位置 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| smooth/page.js 的 `methodChapter`、`renderHero` | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按分钟或三分钟取末次、平均和最低 1% | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
+| power/page.js 的 `dayGap` 和游戏能效卡 | 每千焦帧数及缺算原因 | 用同段游戏帧数和 CPU、显卡的用电量配对。日均只按有读数的天算 | TimeAudit 的 `smooth_history_reader.py`，PCConfig 的 `computer_semantics.py` 中 `project_efficiency` 和 `day_coverage` |
+
 ## 使用时间（`site-v2/live/usage/`）
 
 每轮按本轮工作副本里的使用时间页面源码和 TimeAudit 仓库（`E:/Projects/Tools/TimeAudit`）现役采集脚本核对。门槛时长从回包 `computer/usage` 的 `idle_threshold_seconds` 取（后台读 `TimeAudit.ahk` 的 `maxIdleTime`），不在这张表里。
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| usage/page.js:230、smooth/page.js:590、603 | 使用时间的关机图例和卡顿页的“什么时候不记” | 关机到开机算关机，睡眠到唤醒算睡眠。蓝屏要有同一次故障和重启的证据，只有重启时刻仍算缺记录 | 两页一起核 TimeAudit `live_usage.py` 的 `read_power`、`apply_power`，再核 PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage` 和 `semantic`。卡顿页分读 `confirmed_off_spans` 和 `sleep_spans`。两版曲线已有缺段落在 `pre_login_spans` 时写“还没登录”，不覆盖实测、关机或睡眠 |
+| usage/page.js:230、smooth/page.js 的 `methodChapter` | 使用时间的关机图例和卡顿页的“什么时候不记” | 关机到开机算关机，睡眠到唤醒算睡眠。蓝屏要有同一次故障和重启的证据，只有重启时刻仍算缺记录 | 两页一起核 TimeAudit `live_usage.py` 的 `read_power`、`apply_power`，再核 PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage` 和 `semantic`。卡顿页分读 `confirmed_off_spans` 和 `sleep_spans`。两版曲线已有缺段落在 `pre_login_spans` 时写“还没登录”，不覆盖实测、关机或睡眠 |
 | page.js:232 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
 | page.js:406 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage()` 排行和回包 `computer/usage` 的 `apps` 块：只加 TimeAudit 的前台使用记录，键鼠静止、别的系统状态和缺测时段不计入（顶层 `note` 有时是空的，别拿它核） |
 

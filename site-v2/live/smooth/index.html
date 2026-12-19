@@ -148,14 +148,14 @@
 .score-header:not([hidden]) { display: grid; }
 .score-header .session-scores { grid-area: 1 / 1; align-content: center; }
 .score-header.at-point .session-scores:first-child, .score-header:not(.at-point) .score-now { visibility: hidden; }
-.score-now { min-height: 88px; grid-template-columns: 1.13fr 1fr 1fr; padding: 5px 10px; row-gap: 4px; font-variant-numeric: tabular-nums; }
-.score-now time { font-size: 23px; font-weight: 700; letter-spacing: .015em; margin-right: 6px; }
-.score-now div > span { padding-right: 6px; }
-.score-now div > b { font-size: 31px; }
-.score-now div > small { margin-right: 8px; }
-.score-now div:nth-child(2) em { font-size: 13px; margin-left: 0; }
-.score-now div:nth-child(3) { display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-content: center; justify-items: end; }
-.score-now div:nth-child(3) strong { justify-self: start; font-size: 18px; margin-right: 10px; white-space: nowrap; }
+.score-now { min-height: 90px; grid-template-columns: 1.45fr 1fr 1fr 1fr; padding: 5px 10px; row-gap: 4px; font-variant-numeric: tabular-nums; }
+.score-now time { font-size: 21px; font-weight: 700; color: var(--ink); margin-right: clamp(5px,1.25vw,24px); }
+.score-now div > span { padding-right: 5px; }
+.score-now div > b { font-size: clamp(22px,1.7vw,29px); }
+.score-now div:first-child b { font-size: clamp(31px,2.4vw,42px); }
+.score-now div:first-child > span { color: #00783d; font-size: 19px; font-weight: 700; }
+.score-now div:nth-child(4) { display: grid; grid-template-columns: auto auto; gap: 2px 8px; align-content: center; justify-items: end; }
+.score-now div:nth-child(4) strong { justify-self: start; font-size: 17px; white-space: nowrap; }
 .score-now aside { text-wrap: balance; grid-column: 1/-1; text-align: center; font-weight: 550; color: #56645b; font-size: 14px; line-height: 24px; border-top: 1px solid #2848311a; padding-top: 2px; }
 .score-now aside span:last-child { display: none; }
 @container (max-width: 1150px) {
@@ -163,9 +163,10 @@
   .score-now aside span:last-child { display: inline; }
   .score-now div { padding-inline: 4px; gap: 3px; }
   .score-now div > b, .score-now time { font-size: 20px; }
-  .score-now div:nth-child(3) strong { margin: 0; font-size: 16px; }
-  .score-now div:first-child { display: grid; grid-template-columns: auto auto; justify-items: center; }
-  .score-now :is(time, div:first-child > span) { grid-column: 1/-1; }
+  .score-now div:nth-child(4) strong { font-size: 15px; }
+  .score-now div:first-child { display: grid; grid-template-columns: auto auto auto; justify-items: center; }
+  .score-now time { grid-column: 1/-1; margin: 0; }
+  .score-now div:first-child b { font-size: 25px; }
 }
 .page--smooth .grp[data-key="session"] .grp__body { container-type: inline-size; }
 .session-title button { padding: 7px 15px; border: 1px solid #00a65077; border-radius: 60px; background: #fffb; color: #00753e; font: inherit; font-weight: 600; cursor: pointer; }
@@ -221,9 +222,10 @@
 .game-plots .game-band { pointer-events: none; }
 .game-plots .game-peak { filter: drop-shadow(0 2px 3px #10472c13); }
 .game-plots .game-peak[data-mark] { pointer-events: auto; }
-.game-plots .chart__cursor line { shape-rendering: geometricPrecision; stroke: #132f2066; }
-.game-plots .chart__tip { left: var(--x); bottom: 11px; translate: clamp(calc(2px - var(--x)), -50%, calc(var(--room) - 100%)) 0; background: #fff; }
-.is-total .game-plots .chart__tip { bottom: 20px; }
+.game-plots .chart__cursor line { shape-rendering: geometricPrecision; stroke: #133d2baa; stroke-dasharray: 4 3; stroke-width: 1.35; }
+.game-plots .chart__cursor circle { filter: none; stroke-width: 2; }
+.game-plots .chart__tip { left: var(--x); top: 346px; bottom: auto; width: max-content; translate: clamp(calc(2px - var(--x)), -50%, calc(var(--room) - 100%)) 0; background: #155339; color: white; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; border-radius: 6px; max-width: calc(100% - 4px); white-space: normal; height: auto; text-align: center; }
+.is-total .game-plots .chart__tip { top: 372px; }
 
 .session-plot { position: relative; --chart-h: clamp(124px,8vw,146px); }
 .session-plot .chart__area { opacity: .52; }

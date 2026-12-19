@@ -165,20 +165,75 @@
     return [state, b?.gap && window.LiveUI.sp(b.gap)].filter(Boolean).join(' · ');
   }
   const gameFailed = (b) => read.readFailed || b?.read_error || failed(b?.state === 'unavailable' ? { ...b, state: '' } : b);
-  const gameGap = (b) => U.sp(b?.gap).match(/[^。]+。?/g)?.filter(s => !/没读到|读不到|没记录|说不准/.test(s)) ?? [];
-  function gameExplanation(state) {
-    const notes = gameGap(state);
-    const paired = (s) => /同(?:次|一时刻).*缺.*功率|缺同(?:次|一时刻).*功率/.test(s);
-    const gaps = notes.filter(paired);
-    if (!gaps.length) return notes.join('');
-    const session = gameViewer === powerViewer && gameSession;
-    const { start, end, game_name } = session || {};
-    const from = dayOf(start), to = dayOf(end), dates = gaps.join('').match(/\d{2}-\d{2}/g);
-    const sameDay = !dates?.length || (!from && !to) || dates.some(d => d === from.slice(5) || d === to.slice(5));
-    const when = from && to ? `${stamp(start, '')}–${stamp(end, from)}` : stamp(start, '') || stamp(end, '');
-    const name = U.sp(game_name).trim();
-    const played = sameDay && [when, name && `玩了《${name}》`].filter(Boolean).join(' ');
-    return [played && `${played}，`, '同一局的功率数据不全，算不出能效。', ...notes.filter(s => !paired(s))].filter(Boolean).join('');
+  const gameDay = t => {
+    const day = beijing(t * 1000);
+    return `${+day.slice(5, 7)} 月 ${+day.slice(8, 10)} 日`;
+  };
+  const gameReasons = {
+    hardware_not_recorded: '没有电脑硬件采样，无法对照帧数和功率',
+    no_qualified_frames: '缺少可用的出帧记录',
+    no_attributed_game_frames: '有出帧记录，但无法确认来自这款游戏',
+    no_game_frame_counts: '记录里缺少游戏实际送出的帧数',
+    frame_power_not_read: '这次没取到游戏和功率记录',
+  };
+  function dayGap(day) {
+    const f = day?.frame_power, state = day?.game_state;
+    if (!f || state === 'not_read' || day.state === 'not_read') return gameReasons.frame_power_not_read;
+    if (state === 'no_game') {
+      const partial = instant(day.at) < (day.day_start + 86400) * 1000 - 1;
+      return partial ? `截至 ${U.time(day.at)} 没打游戏` : '没打游戏';
+    }
+    if (state === 'played' || f.game_seconds > 0) {
+      const names = f.game_names || [], session = gameViewer === powerViewer && gameSession;
+      const date = beijing(day.day_start * 1000).slice(0, 10);
+      const match = session && [dayOf(session.start), dayOf(session.end)].includes(date);
+      const titles = names.length ? names.join('、') : match && session.game_name;
+      const title = titles ? `玩了${U.sp(titles)}` : '打过游戏';
+      if (['no_same_sample_power', 'no_paired_game_power'].includes(f.reason)) {
+        const when = match && (!names.length || names.includes(session.game_name))
+          ? [stamp(session.start, date), stamp(session.end, date)].filter(Boolean).join('–') : '';
+        return `${when ? when + ' ' : ''}${title}，缺同一时刻的 CPU 或显卡功率，算不出能效`;
+      }
+      return `${title}，${gameReasons[f.reason] || '没有能同时核对的游戏帧数和用电量'}`;
+    }
+    if (state === 'pending' || !state && f.game_recording_pending_spans?.length)
+      return '前台记录还在写入，写完才能确认是否玩过游戏';
+    if (f.game_unrecognized_seconds > 0) return '有些时段认不出前台程序，无法确认是否玩过游戏';
+    if (!state && day.state === 'read' && f.game_seconds === 0 && f.game_recording_basis === 'foreground_or_usage'
+      && !f.game_uncovered_spans?.length) return '没打游戏';
+    return '前台和用机记录不全，无法确认是否玩过游戏';
+  }
+  function gameGaps(coverage, points) {
+    const days = new Map((coverage || []).map(d => [d.day_start, d]));
+    for (const [t] of points) if (!days.has(t)) days.set(t, null);
+    const known = new Set(points.filter(([, v]) => Number.isFinite(v)).map(([t]) => t));
+    const grouped = new Map();
+    for (const [t, day] of days) {
+      if (known.has(t)) continue;
+      const reason = dayGap(day);
+      if (!grouped.has(reason)) grouped.set(reason, []);
+      const spans = grouped.get(reason), tail = spans.at(-1);
+      if (tail && tail[1] + 86400 === t) tail[1] = t;
+      else spans.push([t, t]);
+    }
+    return [...grouped].map(([reason, spans]) => {
+      const dates = spans.map(([a, b]) => {
+        if (a === b) return gameDay(a);
+        const end = a + 86400 === b ? '、' : ' 至 ';
+        return gameDay(a) + end + gameDay(b);
+      });
+      return `<div><dt>${dates.join('、')}</dt><dd>${U.esc(reason)}</dd></div>`;
+    }).join('');
+  }
+  function gameBars(points) {
+    const top = Math.max(...points.map(([, v]) => v));
+    const scale = 10 ** Math.floor(Math.log10(top || 1));
+    const limit = Math.ceil(top / scale) * scale || 1;
+    const avg = points.reduce((sum, [, v]) => sum + v, 0) / points.length;
+    const value = v => v > 0 && v < .1 ? '不到 0.1' : v.toFixed(1);
+    return `<div class="efficiency-bars"><div><strong>每用 1 千焦能画多少帧</strong>
+      ${points.length > 1 ? `<span>两天平均 ${value(avg)} 帧</span>` : ''}</div>
+      ${points.map(([t, v]) => `<div><span>${gameDay(t)}</span><i aria-hidden="true"><i style="width:${100 * v / limit}%;${v ? '' : 'min-width:0'}"></i></i><b>${value(v)}</b></div>`).join('')}</div>`;
   }
   function carbonMonth(d) {
     const month = dayOf(cutoff(blockMeta(d, 'carbon'))).slice(0, 7);
@@ -350,8 +405,8 @@
         build: (el) => ranks(el, [{ key: 'apps', title: '按程序在前台时的用电量排序', mark: false, show: 5, rows: () => data?.apps?.slice().sort((a, b) => (b.kwh ?? -1) - (a.kwh ?? -1)).map(appRow) ?? null }], appsNote),
       }, !!d?.apps),
       group({ key: 'efficiency', name: '游戏能效', pic: '/live/img/grp-cpu.webp', palette: ['violet', 'pink'],
-        line: '只算确认在前台的游戏。用同批帧数和 CPU、显卡用电量估算每千焦耳能画多少帧，越高越省电。缺一项就跳过这批。平均只算有读数的日子，每天权重相同。', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
-        say: () => game?.maxAt == null ? '' : `最高 ${unit(game.max, '帧/千焦耳')}（${stamp(new Date(game.maxAt * 1000).toISOString(), '')}），平均 ${unit(game.avg, '帧/千焦耳')}`,
+        line: '只算前台游戏。用同一段的帧数和 CPU、显卡用电量估算，每千焦耳画的帧越多越省电。缺一项就跳过这段。平均只算有数的日子，每天权重相同。', figures: game?.last == null ? [] : [gameFigure('efficiency', '最近能效', game.last), gameFigure('game-average', '平均能效', game.avg), gameFigure('game-peak', '最高能效', game.max)],
+        say: () => game?.maxAt == null ? '' : `最高 ${unit(game.max, '帧/千焦耳')}（${gameDay(game.maxAt)}），平均 ${unit(game.avg, '帧/千焦耳')}`,
         chips: [{ key: 'efficiency', label: '游戏能效', lines: [L('efficiency', '游戏能效')], unit: '帧/千焦耳', axisUnit: '', floor: 0 }],
         build(el) {
           const card = el.closest('.grp');
@@ -359,17 +414,24 @@
           retry.className = 'grp__cutoff power-efficiency-retry';
           card.querySelector('.grp__line').append(retry);
           renderGame = () => {
-            const s = data?.efficiency?.series?.find((s) => s.id === 'efficiency'), few = !s || s.points.filter(([, v]) => v != null && Number.isFinite(v)).length < 2;
-            const value = C.sum(s)?.last, state = data?.blocks?.efficiency;
-            const missing = few && value == null && !gameFailed(state) && !off();
-            const timing = { ...state, ...(gameFailed(state) && { error: true }), gap: value == null ? '' : gameGap(state).join('') };
-            const status = missing ? '' : value == null && gameFailed(state) ? '游戏能效更新失败' : readingNote(timing, '游戏能效', value != null);
-            const reading = few && (value != null ? `游戏能效 ${unit(value, '帧/千焦耳')}` : off() ? U.offlineCardText()
-              : missing ? !data || state?.state === 'computing' ? U.waitWord : gameExplanation(state) || '游戏能效暂无数据' : '');
-            card.querySelector('.grp__main').hidden = few; el.classList.toggle('vz-note', !few || off()); el.hidden = !few && !status;
-            el.classList.toggle('power-efficiency-empty', few && /没认出玩过游戏/.test(reading || status));
-            U.html(retry, missing && !U.isWait(reading) ? U.againMark(read.nextAt, ' · ') : '', false);
-            U.html(el, U.waitText([reading, status].filter(Boolean).join(' · '), { name: '游戏能效', block: true }));
+            const series = data?.efficiency?.series?.find(s => s.id === 'efficiency'), state = data?.blocks?.efficiency;
+            const points = series?.points || [], measured = points.filter(([, v]) => Number.isFinite(v));
+            const few = measured.length <= 2, has = measured.length > 0;
+            const coverage = state?.day_coverage || data?.efficiency?.day_coverage;
+            const gaps = coverage?.length ? gameGaps(coverage, points) : '';
+            const failed = gameFailed(state);
+            const status = failed ? (has ? readingNote({ ...state, error: true, gap: '' }, '游戏能效', true) : '这次更新游戏能效失败') : '';
+            const why = coverage?.length ? '' : U.sp(state?.gap) || (!has && !failed ?
+              off() ? U.offlineCardText() : !data || state?.state === 'computing' ? U.waitWord : '这份记录没有逐日的游戏帧数和功率，无法判断缺了哪一项' : '');
+            const note = [why, status].filter(Boolean).join(' · ');
+            card.querySelector('.grp__main').hidden = few;
+            el.hidden = !(few && has || gaps || note);
+            el.classList.toggle('power-efficiency-empty', !has && !gaps && /没认出玩过游戏/.test(note));
+            const cutoffShown = card.querySelector('.grp__cutoff:not(.power-efficiency-retry)')?.textContent.trim();
+            U.html(retry, !off() && (failed || !has && !U.isWait(note) || coverage?.some(d => d.state !== 'read' || d.game_state === 'pending'))
+              ? U.againMark(read.nextAt, cutoffShown ? ' · ' : '') : '', false);
+            U.html(el, (few && has ? gameBars(measured) : '') + (gaps ? `<dl class="efficiency-gaps">${gaps}</dl>` : '') +
+              (note ? `<p class="vz-note">${U.waitText(note, { name: '游戏能效', block: true })}</p>` : ''), 'opacity');
           };
           return { set: renderGame };
         },
@@ -392,13 +454,13 @@
   }
   window.LiveUI.onBeijingDayChange(() => { if (data) board.set(groups()); });
   D.mount({ resource: 'computer/power', board: { ...board, blocks(d, map, offline) {
-    // 游戏能效的缺数说明在卡片正文取 blocks.efficiency.gap。
+    // 即使所有日期都没有能效，依然要显示逐日的游戏、帧数和功率记录情况。
     const groups = d?.groups?.map(g => g.key === 'efficiency' ? { ...g, reason: '' } : g);
     board.blocks(groups ? { ...d, groups } : d, d?.blocks?.efficiency?.state === 'unavailable' && !offline ? { ...map, efficiency: [] } : map, offline);
   } },
     merge(d) { const pack = D.merge({ ...d, efficiency: gameRange(d?.efficiency) }, ['power', 'efficiency']); return { ...pack, series: pack.series.map((s) => ({
       ...s, label: ({ cpu: 'CPU', gpu: '显卡', platform: '主板和外设估算' })[s.id] || s.label,
-      ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, off_spans: [], pre_login_spans: [], confirmed_off_spans: [], sleep_spans: [] } }
+      ...(s.id === 'efficiency' ? { chart_window: { ...s.chart_window, calendar_days: true, bucket_seconds: 86400, bucket_offset_seconds: -28800, off_spans: [], pre_login_spans: [], confirmed_off_spans: [], sleep_spans: [] } }
         : ['cpu', 'gpu', 'platform', 'total'].includes(s.id) ? { chart_window: { bucket_seconds: 60, ...s.chart_window } } : {}),
     })) }; },
     render(d, meta) {
