@@ -207,7 +207,7 @@
           `<div class="b2-disk-total">${line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份')}</div></div>`, metric('conversations')),
         card('growth', '比上一份多收的', (scope ? `<p class="b2-lead b2-growth-window"><span>上一份 ${esc(scope[2].trim())}</span> → <span>这一份 ${esc(scope[1].trim())}</span></p>`
           : paragraph(Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '')) +
-          bar('上一份对话', previous, dropped, `这一份比上一份少了 ${read(dropped, '份')}对话`, false) + bar('这一份对话', total, gained, `新收 ${read(gained, '份')}`, true) +
+          bar('上一份对话', previous, dropped, `这次未再收录 ${read(dropped, '份')}`, false) + bar('这一份对话', total, gained, `新收 ${read(gained, '份')}`, true) +
           stats(stat('新收的对话', read(gained, '份')), stat('上一份备份有、这一份没有的对话', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
           line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份备份有、这一份没有的对话”。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
