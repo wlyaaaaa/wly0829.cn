@@ -3,14 +3,22 @@ import hashlib
 import json
 import re
 import subprocess
+from functools import cache
+from html import unescape
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 ASSET = re.compile(rb'https://[a-zA-Z0-9.-]+/releases/[^"\'\s<>?#]+')
 FONT = re.compile(r'(公用/(?:fonts|assets/fonts)/.+)-[a-f0-9]{16}(\.(?:css|woff2))')
 PROJECT_DATA = re.compile(r'([a-z0-9][a-z0-9-]*)/content\.js')
 HTML_PAGE = re.compile(rb'<body\b[^>]*\bdata-page="([^"]+)"')
 HTML_ASSET = re.compile(rb"""(<(?:script|link)\b[^<>]*?\s(?:src|href)\s*=\s*["'])([^"']+)(["'])""", re.I)
+BEACON, COVERS = "_site/visitor-beacon.js", "live/project/cover-links.json"
+STATIC_JS = {"header/topbar.js", "motion/motion.js", "_site/footer-email-copy.js",
+             "公用/page.js", "公用/button-art.js", "rules/rules.js", "principles/viz.js",
+             "wall/wall.js", "live/_lib/live-view-switch.js", "trust-modal/trust-modal.js"}
+STATIC_STYLE = re.compile(rb"(?:^//[^\r\n]*\r?\n)?document\.head\.append\(Object\.assign\(document\.createElement"
+                          rb"\('style'\), \{ textContent: `[^`$]*` \}\)\);", re.M)
 CLIENT = "live/_lib/live-client.js"
 # These entry scripts load the live client themselves. Paths are relative to site-v2.
 ENTRIES = {
@@ -126,6 +134,87 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
 
         return HTML_ASSET.sub(compare_link, body)
 
+    @cache
+    def added_ids(url):
+        pinned = url != old_objects[BEACON]["url"].encode()
+        if pinned and any(old_objects[p][k] != new_objects[p][k] for p in (BEACON, COVERS) for k in ("key", "sha256")):
+            return ()
+        before, after = versions(Path("scripts/visitor-beacon.js"))
+        if not before or before != after or not (pinned or BEACON in selected_assets):
+            return ()
+        maps = versions(Path("site-v2") / COVERS)
+        for objects, data in zip((old_objects, new_objects), maps):
+            script, table = objects[BEACON], objects[COVERS]
+            if not data or any(hashlib.sha256(raw).hexdigest() != row.get("source", {}).get("sha256")
+                               for raw, row in ((before, script), (data, table))):
+                return ()
+            rendered = before.replace(b"/live/project/cover-links.json", table["url"].encode())
+            if table["source"]["sha256"] != table["sha256"] or hashlib.sha256(rendered).hexdigest() != script["sha256"]:
+                return ()
+        raw = read_previous_asset(BEACON, url.decode())
+        refs = [ref for ref in ASSET.findall(raw) if old_index.get(ref) == COVERS]
+        if len(refs) != 1 or before.replace(b"/live/project/cover-links.json", refs[0]) != raw:
+            return ()
+        if (dist / COVERS).read_bytes() != maps[1] or (dist / BEACON).read_bytes() != rendered:
+            return ()
+        original, current = json.loads(read_previous_asset(COVERS, refs[0].decode())), json.loads(maps[1])
+        added = current.keys() - original.keys()
+        if not original.items() < current.items():
+            return ()
+        if not pinned and not {f"{slug}/project.html" for slug in added} <= allowed & source["files"].keys():
+            return ()
+        ids = added | {current[slug] for slug in added}
+        return ids if ids.isdisjoint(original.keys() | set(original.values())) else ()
+
+    @cache
+    def static_script(url):
+        asset = old_index.get(url, "")
+        old, new = old_objects.get(asset), new_objects.get(asset)
+        if not old or not new or old["url"].encode() != url:
+            return None
+        if any(old[k] != new[k] for k in ("key", "url", "sha256", "source")):
+            return None
+        if asset not in STATIC_JS and not PROJECT_DATA.fullmatch(asset):
+            return None
+        raw = read_previous_asset(asset, url.decode())
+        if PROJECT_DATA.fullmatch(asset):
+            # Only literal project data and static style blocks. Custom code needs review.
+            data = STATIC_STYLE.sub(b"", raw)
+            parts = re.fullmatch(rb"window\.PROJECT_CONFIG = (.*?);\s*window\.PAGE_DATA = (.*?);\s*", data, re.S)
+            try:
+                if not parts or not all(isinstance(json.loads(v), dict) for v in parts.groups()):
+                    return None
+            except ValueError:
+                return None
+        return raw if raw == (dist / asset).read_bytes() else None
+
+    check_beacon = read_previous_asset and {BEACON, COVERS} <= old_objects.keys() & new_objects.keys()
+
+    def compare_beacon(page, body):
+        if not check_beacon or page.startswith("live/") or page in ENTRIES:
+            return body
+        tag = re.search(rb'<script data-site-visitors src="([^"]+)"></script>', body)
+        if not tag or old_index.get(tag[1]) != BEACON or tag[1] == new_objects[BEACON]["url"].encode():
+            return body
+        ids = added_ids(tag[1])
+        if not ids or re.search(rb"<[^>]*\son\w+\s*=|javascript:", body, re.I):
+            return body
+        sources = [body, page.encode()]
+        for attrs, inline in re.findall(rb'<script\b([^>]*)>(.*?)</script>', body, re.I | re.S):
+            if not attrs and inline and versions(WEB / "公用/page-loader.js") == [inline, inline]:
+                continue
+            match = re.search(rb'\s(?:data-)?src="([^"]+)"', attrs)
+            if inline or not match:
+                return body
+            if match[1] != tag[1]:
+                sources.append(static_script(match[1]))
+        if not all(sources):
+            return body
+        text = unquote(unescape(b"\n".join(sources).decode()))
+        if any(identity in text for identity in ids):
+            return body
+        return body[:tag.start(1)] + new_objects[BEACON]["url"].encode() + body[tag.end(1):]
+
     def normalize(body, index, techniques, old_page=""):
         if old_page.startswith("live/") or old_page in ENTRIES:
             body = compare_links(old_page, body)
@@ -151,7 +240,8 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
         if hashlib.sha256(before).hexdigest() != previous["files"][rel]["sha256"]:
             raise ValueError("上一成功版本页面的字节与清单不符：" + rel)
         techniques = set()
-        if normalize(before, old_index, techniques, rel) != normalize(after, new_index, techniques):
+        compared = compare_beacon(rel, before)
+        if normalize(compared, old_index, techniques, rel) != normalize(after, new_index, techniques):
             continue
         # A generated project script holds separate arrays for each page.
         # Compare the unselected page's own source data before retaining its old script.
