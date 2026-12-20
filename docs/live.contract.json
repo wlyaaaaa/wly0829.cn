@@ -4,8 +4,8 @@
   "name": "个人网站",
   "about": "我的个人网站：对外介绍项目和技能，也是我看实况的入口。",
   "headline": "visitors",
-  "tasks": ["task-39cc36cf1a3ae6ff7d200ae6", "task-e2fd7a2c6cc095f7c6c9cf8d", "task-06e17d9f6cd897c8e09b063e"],
-  "skills": [],
+  "tasks": ["task-39cc36cf1a3ae6ff7d200ae6", "task-018da3c714850c5029f7bdc1", "task-e2fd7a2c6cc095f7c6c9cf8d", "task-06e17d9f6cd897c8e09b063e"],
+  "skills": ["cockpit","web-compat-check"],
   "bindings_complete": true,
   "metrics": [
     {"id":"visitors","label":"近 7 天来访的人（按浏览器算）","source":"website.public","pointer":"/metrics/visitors","time":"/times/visitors","scope":"/scopes/visitors","mode":"static","unit":"个","public":"same"},
