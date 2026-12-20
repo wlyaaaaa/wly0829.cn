@@ -204,7 +204,52 @@ def convert(state, folder):
         selected_project.save_image(report_image, data)
     for path, raw in grouped.items():
         atomic_write_bytes(path, raw.encode("utf-8"))
+    if grouped:
+        # 提前提示，完整的公开检查仍在正式组装时执行。
+        try:
+            policy = selected_project.load("site_public_words", ROOT / "scripts/site_public_words.py")
+            report = policy.legal_review_report(ROOT / selected_project.WEB)
+            routes = {row["route"] for row in selected.values()}
+            for route in sorted(routes & {item["page"] for item in report["pending"]}):
+                print(f"讲解页词句待核对 {route}", file=sys.stderr)
+            incomplete = bool(report["errors"])
+        except Exception:
+            incomplete = True
+        if incomplete:
+            print("讲解页词句提示未扫完，组装时再核对", file=sys.stderr)
     return evidence
+
+
+def rename_drafts(drafts):
+    """主稿和已并入的补页优先用单页稿。整稿只取转页时属于本页的图节和按钮。"""
+    converter = None
+    for config in sorted((ROOT / selected_project.WEB).glob("*/project.json")):
+        project = config.parent.name
+        directory = drafts / project
+        bases = [directory] + [p.parent for p in sorted(directory.glob("只补技能页/*/已并入.txt"))]
+        whole = directory / "内容稿.md"
+        parsed = None
+        for name, section in read_json(config)["sections"].items():
+            route = f"/{project}/{section.get('file', section['slug'] + '.html')}"
+            candidates = (base / "稿" / (name + ".md") for base in bases)
+            source = next((p for p in candidates if p.is_file()), None)
+            if source:
+                yield route, source, source.read_text("utf-8-sig")
+                continue
+            if not whole.is_file():
+                continue
+            if parsed is None:
+                if converter is None:
+                    converter, _ = selected_project.dependencies(companion_root(ROOT))
+                parsed = converter.parse_draft(whole.read_text("utf-8-sig"))
+            layers, buttons, sections = parsed
+            if name not in layers:
+                continue
+            parts = [name]
+            for number in range(1, layers[name] + 1):
+                parts.extend(sections[f"{name}-{number:02}"])
+                parts.append(buttons.get(f"{section.get('buttonPrefix', name)}-{number:02}", ""))
+            yield route, whole, "\n".join(parts)
 
 
 def renames(state, folder):
@@ -215,30 +260,29 @@ def renames(state, folder):
     if not terms:
         write_json(output, {})
         return str(output)
-    inputs = [(row["route"], Path(row["path"])) for row in state.get("rename_inputs", [])]
-    drafts = Path(state["drafts_dir"]) if "drafts_dir" in state else None
-    for project in sorted((ROOT / selected_project.WEB).iterdir()):
-        config = project / "project.json"
-        if drafts is None or not config.is_file():
-            continue
-        for name, section in read_json(config)["sections"].items():
-            source = drafts / project.name / "稿" / (name + ".md")
-            if source.is_file():
-                route = f"/{project.name}/{section.get('file', section['slug'] + '.html')}"
-                inputs.append((route, source))
+    found = {}
+
+    def search(route, source, data):
+        hits = [term for term in terms if term["old"] in data]
+        if hits:
+            found.setdefault(route, []).append({"file": str(source), "renames": hits})
+
+    for row in state.get("rename_inputs", []):
+        source = Path(row["path"])
+        search(row["route"], source, source.read_text("utf-8-sig"))
+    if "drafts_dir" in state:
+        for route, source, data in rename_drafts(Path(state["drafts_dir"])):
+            search(route, source, data)
     layer = ROOT / "site-v2/first-layer"
     sources = {"connect-auth/demo": ("/computer-access/",), "list-pages/demo": ("/projects/", "/skills/"),
                "rules-page/demo": ("/rules/",),
                "header/demo": ("共用导航",), "trust-modal": ("设备验证弹窗",)}
     for relative, routes in sources.items():
-        inputs.extend((route, file) for file in sorted((layer / relative).glob("*"))
-                      if file.suffix in {".md", ".html", ".js"} for route in routes)
-    found = {}
-    for route, source in inputs:
-        data = source.read_text("utf-8-sig")
-        hits = [term for term in terms if term["old"] in data]
-        if hits:
-            found.setdefault(route, []).append({"file": str(source), "renames": hits})
+        for source in sorted((layer / relative).glob("*")):
+            if source.suffix in {".md", ".html", ".js"}:
+                data = source.read_text("utf-8-sig")
+                for route in routes:
+                    search(route, source, data)
     write_json(output, found)
     return str(output)
 

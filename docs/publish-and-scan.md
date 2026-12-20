@@ -76,7 +76,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 活动规则换版不等网站，网站也按组装冻结的规则版本发布，规则页在下次组装时跟上。成品保留规则文件和「对外公开的边界」一节的 SHA-256，发布时用现行边界对比冻结摘要。若边界有变化，先按新边界重新组装；发布不需要旧规则目录或临时副本。
 
-发布用的 `<dist>` 必须带实况随站备用文件 `live/_fallback.json`。将 `$env:WLY_LIVE_PCCONFIG_ROOT` 设为这次发布对应的 PCConfig 工作树，`$env:WLY_LIVE_FALLBACK_CMD` 指向同一工作树的导出器，然后 `npm run build`。下例用 `E:\PCConfig`：
+发布用的 `<dist>` 必须带实况随站备用文件 `live/_fallback.json`。实况刚换版、有已知异常或上次报 `visitor_snapshot_publication_unavailable` 时，先看后台对最新正式落盘的完整访客包的核对结果。对上序号、通过公开许可且符合现行规则，就用下面的命令严格导出。未通过时先做不依赖实况的工作，等下一份合格，不反复试导或沿用旧许可。
+
+将 `$env:WLY_LIVE_PCCONFIG_ROOT` 设为这次发布对应的 PCConfig 工作树，`$env:WLY_LIVE_FALLBACK_CMD` 指向同一工作树的导出器，然后 `npm run build`。下例用 `E:\PCConfig`：
 
 ```powershell
 $env:WLY_LIVE_PCCONFIG_ROOT = 'E:\PCConfig'
@@ -103,8 +105,9 @@ npm run build
 
 - **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。`dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录。先核 `dist_root/release-identity.json` 的 `release_id` 与回执的 `manifest.release_id`。同版可用完整构建。选页发布后两者可能不同，这时在本轮旧版目录用 `site_dist.root` 的正式文件覆盖构建副本，包括 `release-manifest.json` 和 `release-identity.json`，只按正式清单取页面和资源。
   本地文件缺失时，按成功回执的 `site_dist.commit`（即 `commit`）从本机成品仓或远端 `site-dist` 分支历史取回该次提交的 Pages 文件。源码仓未必有这个提交，不能用 `main`、分支最新版本或不同版的完整构建替代。按正式清单从 OSS 补齐缺少的资源，核对版号、路径和 SHA-256。仍缺的记清版本、路径和缺什么，保留原证据，只暂停受影响的比对和发布。
-- **待发版。** [批次预演](update.md#十三本轮清单怎么跑)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面，回放工具会同时从旧版和候选目录取两版清单里的 OSS 资源。保留原 `dist` 给批次发布器。
-- **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十五节「私有输入」](update.md#十五东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 传这个目录，试跑传本轮的副本。里面的 `public.json` 按请求网址保存访客回包，`clock.json` 固定回放的时间。两版拍完第一轮后，工具对缺的实况读口按网址各取一次，只接受公网访客接口正常返回的访客数据，不带本人版配对。补进 `public.json` 后，两版用同一份回包只重拍补到了数据的页面和宽高；回执分别记补取时间和仍缺的网址。补取晚于原回包，`clock.json` 保持原样。累计缺 20 个网址时建议发版人整份重拍，由发版人更新时钟。发版人将补齐或重拍的版本与更新后的清单哈希一起提交到私有配套。纯离线回放可加 `--no-fill`。
+- **待发版。** [批次预演](update.md#十三本轮清单怎么跑)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面。保留原 `dist` 给批次发布器。
+- **回放资源。** `shift_compare.py` 从两版成品取清单里的 OSS 资源。保留页还引用了两版清单常规资源之外的旧版文件时，按浏览器实际请求的完整对象键查发布登记，先找本地副本，缺了才从本站公开 OSS 补取。补找的文件只用 SHA-256 与登记相符的版本，同名也不能混用。来源或缺失原因记在本次证据目录的 `assets.json`。
+- **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十五节「私有输入」](update.md#十五东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 传这个目录，试跑传本轮的副本。里面的 `public.json` 按请求网址保存访客回包，`clock.json` 固定回放的时间。两版拍完第一轮后，工具对缺的实况读口按网址各取一次，只接受公网访客接口正常返回的访客数据，不带本人版配对。补进 `public.json` 后，两版用同一份回包只重拍补到了数据的页面和宽高；回执分别记补取时间和仍缺的网址。补取晚于原回包，`clock.json` 保持原样。累计缺 20 个网址时建议发版人整份重拍，由发版人更新时钟。发版人将补齐或重拍的版本与更新后的清单哈希一起提交到私有配套。加 `--no-fill` 纯离线回放，实况回包和 OSS 资源都不联网补取。
 
 ```powershell
 python -B -X utf8 tools/shift_compare.py --old <前版成品> --new <本次成品> --fixture <固定回包目录> --pages '@受影响页面.txt' --out <本次新证据目录>
