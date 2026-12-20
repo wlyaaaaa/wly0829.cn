@@ -172,6 +172,9 @@ h1 .task-provider { margin-left: .6em; }
 .task-prompt dl > div { grid-template-columns: 142px minmax(0, 1fr); align-items: baseline; padding-block: 9px; }
 .task-prompt__text { padding: 10px 14px; border-radius: 10px; background: #edf0f2; white-space: pre-wrap; text-wrap: wrap; }
 .task-prompt__source { color: #545b67; }
+.task-card a.task-model { color: #00813f; font-weight: 600; text-decoration: none; }
+.task-card a.task-model:hover { text-decoration: underline; text-underline-offset: 3px; }
+.task-run-model { display: block; color: #545b67; font-size: 13px; word-break: normal; }
 .task-card .task-reading { margin: 7px 0 0; color: #545b67; font-size: 13px; }
 .task-card .task-run-extra { padding: 1px 4px 7px; margin: 0; }
 .task-card .task-run-extra p { margin: 4px 0; }

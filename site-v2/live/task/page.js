@@ -387,6 +387,12 @@
     return valid(at) && at < now && !(Number(d.next_plan?.period_seconds) > 0) ? at : NaN;
   }
   function overdueStart(d, kind, last) {
+    if (kind === 'schedule' && d.execution_state === 'waiting') {
+      const nominal = time(d.next_nominal_at), checked = time(d.at || d.source_at || packetAt);
+      const due = nominal <= now ? `原定 ${stamp(nominal, true)}，` : '';
+      const until = valid(checked) ? `（截至 ${stamp(checked, true)}）` : '';
+      return due + (text(d.status_text) || '等原对话空下来，这次还没跑') + until;
+    }
     if (kind !== 'schedule' || d.scheduler !== 'codex' || d.source_readable !== true || d.enabled !== true
       || d.scheduled_again !== true || ['disabled', 'paused', 'not_started'].includes(d.state)) return '';
     const due = time(d.next_nominal_at), checked = Math.min(time(d.at), time(d.runs_at));
@@ -412,7 +418,8 @@
     const receipt = kind === 'plan' && showLast && (showWeekly ? last.reason : monitorReason(last));
     const reason = skippedReason || partial || (receipt && marked(field(receipt, '运行说明'), last, 'reason', '运行说明'));
     const stateHtml = result(state, kind, showLast ? last : null) + (reason ? ` · ${reason}` : '');
-    const textLast = showLast ? `${state === 'not_started' ? '原定' : kind === 'pickup' ? '最近' : '上次'} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null && last.due == null ? ' 结束' : ''} ` : '';
+    const prefix = state === 'not_started' ? '原定' : kind === 'pickup' ? '最近' : kind === 'schedule' && state === 'running' ? '本次' : '上次';
+    const textLast = showLast ? `${prefix} ${esc(stamp(runTime(last), state !== 'skipped'))}${last.start == null && last.due == null ? ' 结束' : ''} ` : '';
     const original = valid(time(d.next_plan?.original_at)) ? time(d.next_plan.original_at) : kind === 'plan' ? pastNext(d) : NaN;
     const estimatedDue = due === time(d.next_estimated_at) && due !== time(d.next_nominal_at);
     const pending = kind === 'plan' && text(d.next_plan?.pending_text);
@@ -434,7 +441,9 @@
     const warning = failed && `<span class="task-result" data-state="warn"><i class="task-dot" data-state="warn" aria-hidden="true"></i>上次${valid(failedAt) ? ` ${esc(stamp(failedAt))} ` : ''}出错</span>`;
     const why = failed && field(d.problem_reason ?? d.last.reason ?? d.why, '出错原因');
     const summary = failed ? d.state === 'running' && result('running', kind) : showLast || !planStatus ? textLast + stateHtml : '';
-    write($('task-status'), [warning, why, summary, showLast && valid(oldRead) && runTime(last) <= oldRead && `数据截至 ${esc(U.time(oldRead))}`, esc(planStatus), todayCount && `今天 ${todayCount}`].filter(Boolean).join(' · '));
+    const checking = kind === 'schedule' && d.execution_state === 'unknown' && !stopped && !overdue &&
+      (!showLast || text(d.status_text) !== scheduleResult(state, last) && !failureResult(state) && state !== 'not_started');
+    write($('task-status'), [warning, why, summary, showLast && valid(oldRead) && runTime(last) <= oldRead && `数据截至 ${esc(U.time(oldRead))}`, checking && field(d.status_text, '执行情况'), overdue && valid(due) && esc(overdue), esc(planStatus), todayCount && `今天 ${todayCount}`].filter(Boolean).join(' · '));
     // Windows 名册记“还没运行过”、日志里却有运行的（任务后来重新登记过），说一句，免得和列表的“没跑过”对不上
     if (kind === 'plan' && d.state === 'never' && showLast) U.html($('task-status'), `${$('task-status').innerHTML}<small class="task-status__note">Windows 名册记的是“还没运行过”（列表照这个写“没跑过”），上面是 Windows 日志里读到的运行</small>`, false);
     const group = GROUP[d.group], mode = stopped ? '' : d.schedule ?? (kind === 'plan' && !resident && triggerLine(d) || MODE[d.mode]);
@@ -465,24 +474,41 @@
     }
     return [...new Set([next, ...known].map(time).map(roll).filter(t => valid(t) && (offline || t >= now)))].sort((a, b) => a - b).slice(0, 3);
   }
-  function schedulePrompt(d, kind) {
+  function actualModel(d, run) {
+    // 只读本轮的实际字段。当前设置可在执行后修改，不补到历史上。
+    const model = field(run.actual_model, '型号'), effort = field(run.actual_effort, '档位');
+    if (!model) return effort ? `这轮没记下型号 · ${effort}` : run.result === 'running' || run.execution_state === 'running' ? '这轮还没有型号记录' : '这轮没记下型号和档位';
+    const family = text(d.scheduler).toLowerCase();
+    const label = model + (effort ? ` · ${effort}` : '');
+    const href = route('/live/agents/#hours', { hours: 'today', family });
+    return (Object.hasOwn(PROVIDERS, family) ? `<a class="task-model" href="${esc(href)}">${label}&nbsp;›</a>` : label)
+      + (effort ? '' : ' · 这轮没记下档位');
+  }
+  function schedulePrompt(d, kind, runs) {
     $('scheduled-prompt').hidden = kind !== 'schedule';
     const facts = $('task-prompt-facts');
     if (kind !== 'schedule') { U.html(facts, '', false); return; }
-    const { text: raw, delivery, model } = d.scheduled_prompt || {};
+    const prompt = d.scheduled_prompt || {}, { text: raw, model } = prompt;
+    const delivery = d.delivery || prompt.delivery;
     const source = PROVIDERS[text(d.scheduler).toLowerCase()];
-    const displayModel = model === 'gemini-4-hydrogen-low' ? 'Gemini 4 Hydrogen（low）' : esc(model);
     const send = { wake: '叫醒原来那场对话，不新开', new: '新开一场对话' };
+    const thread = d.configuration_source === 'thread' || delivery === 'wake';
+    const old = delivery === 'new' && !Object.hasOwn(d, 'configured_model') && model;
+    const configured = [field(d.configured_model, '设置的型号'), field(d.configured_effort, '设置的档位')].filter(Boolean).join(' · ')
+      || (old === 'gemini-4-hydrogen-low' ? 'Gemini 4 Hydrogen（low）' : old && field(old, '设置的型号'));
+    const setting = thread ? '跟随原对话的设置' : d.configuration_source === 'timer' || delivery === 'new' ? '按定时任务的设置' : '';
+    const running = d.execution_state === 'running';
+    const last = runs.find(r => r.start != null && (!running || r.result === 'running'));
+    const actual = last || (running || d.execution_state === 'ran' ? d : null);
     const rows = [
-      ['发给 AI 的原话', '<div class="task-prompt__text"></div>'],
+      ['发给 AI 的原话', `<div class="task-prompt__text">${marked(typeof raw === 'string' ? esc(raw) : field(raw, '原话'), prompt, 'text', '原话') || esc(miss('原话'))}</div>`],
       Object.hasOwn(send, delivery) && ['怎么发', send[delivery]],
-      delivery === 'wake' && ['型号', '用原来那场对话的型号，这条定时自己不指定'],
-      delivery === 'new' && ['型号', displayModel || esc(miss())],
+      (setting || configured) && ['型号设置', [setting, configured].filter(Boolean).join(' · ')],
+      [running ? '这次正在用' : '上次实际使用', actual ? actualModel(d, actual) +
+        (last ? ` · ${esc(stamp(last.start))} 开始` : '') : '暂无执行记录'],
       raw && typeof source === 'string' && ['改了会怎样', `<span class="task-prompt__source">原话从 ${source} 的定时定义里直接读，改了定时，这里下一次刷新就跟着变</span>`],
     ];
     U.html(facts, rows.filter(Boolean).map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join(''), false);
-    const prompt = facts.querySelector('.task-prompt__text');
-    U.html(prompt, esc(raw || miss('原话')), false);
   }
   function facts(d, kind) {
     const link = (url, value) => value ? `<a href="${esc(url)}">${value} ›</a>` : '';
@@ -575,7 +601,9 @@
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}`
         : kind === 'plan' && r.end != null && r.result !== 'skipped' ? '用时没读到' : '—';
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) ? '' : esc(miss('成果'))) : trigger || '触发方式还没读到'}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
+      const model = kind === 'schedule' && r.start != null ? `<small class="task-run-model">${actualModel(d, r)}</small>` : '';
+      const description = kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) || r.result === 'running' ? '' : esc(miss('成果'))) : trigger || '触发方式还没读到';
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${model}${description}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
@@ -652,7 +680,7 @@
     const { runs, duplicates } = runsOf(page ? { ...d, runs: [...d.runs, ...olderRuns.values()] } : d);
     const overdue = overdueStart(d, kind, runs[0]);
     // Codex 到点后仍未启动时，预计时刻只是下一次检查。
-    const upcoming = nextRuns(d, kind).filter(t => !overdue || t !== time(d.next_estimated_at));
+    const upcoming = nextRuns(d, kind).filter(t => !overdue || t !== time(d.next_estimated_at) || time(d.next_nominal_at) > now);
     const cursor = page ? deepCursor !== undefined ? deepCursor : page.next_cursor ?? null : null;
     const cutoff = dayStart(now) - 6 * DAY;
     const observed = duplicates.size && cursor && runTime(runs.at(-1)) > cutoff;
@@ -665,7 +693,7 @@
     const { rows, covered, outcome } = kind === 'schedule' ? {} : metrics(stats, runs, kind);
     const quiet = quietWeek(d, runs, kind, covered) || (neverRan(d, kind) ? '还没跑过' : '');
     crumbs(d, kind); renderHero(stats, kind, { due: upcoming[0], overdue }, kind === 'pickup' && rows[0][2], runs, quiet);
-    schedulePrompt(d, kind);
+    schedulePrompt(d, kind, runs);
     // 统计格用同一批次的结果；旧包按格里使用的次数分档。
     $('task-stats').dataset.outcome = kind === 'plan' ? outcome : '';
     // “已读部分没有”要和格名连着读：合成一整句（“已读部分没有出错”）写在一行，格名不再另起一行（主控 11-26 看 07a、07b：原来拆成“已读部分没有／出错”两行）。出错单元按已读范围写「读到的那几次都没出错」。
@@ -710,7 +738,7 @@
         : future?.state === 'complete' || !future && upcoming.length === 3 ? ''
         : future?.state === 'none' ? reason || '没有排下一次' : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || esc(miss())}`;
       const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
-      write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), gap].filter(Boolean).join(' · '));
+      write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), overdue && upcoming.length > 0 && esc(overdue), gap].filter(Boolean).join(' · '));
     }
     facts(d, kind);
     stopChecks();
