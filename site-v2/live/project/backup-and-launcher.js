@@ -170,14 +170,19 @@
         : archive.same_generation === false ? '两份不同代' : missing();
       const recoverable = archive.hot_readback_verified === true ? hot : '';
       const total = v('conversations'), gained = v('new_conversations'), dropped = v('previous_only_conversations');
+      const comparison = v('comparison_window') || '';
+      const noPrior = comparison === '没有可比较的上一份成功存档；增量为空。' && Number.isFinite(total)
+        && [gained, dropped, v('net_conversations'), v('new_images')].every(value => value == null);
+      const unavailable = () => noPrior ? '—' : missing();
+      const amount = (value, unit = '份') => read(value, unit) || unavailable();
       const previous = Number.isFinite(total) && Number.isFinite(v('net_conversations')) ? total - v('net_conversations') : null;
       const scale = Number.isFinite(previous) && Number.isFinite(total) ? Math.max(previous, total) : 0;
       const bar = (label, count, change, text, positive) => {
         const percent = scale > 0 ? Math.max(0, count / scale * 100) : 0;
-        return `<div class="b2-bar"><span>${label}</span><b>${esc(read(count, '份') || missing())}</b><span class="b2-bar__track" aria-hidden="true">
-          <span class="${positive ? 'is-current' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text : missing())}</small></div>`;
+        return `<div class="b2-bar"><span>${label}</span><b>${esc(amount(count))}</b><span class="b2-bar__track" aria-hidden="true">
+          <span class="${positive ? 'is-current' : ''}" style="width:${percent}%"></span></span><small>${esc(Number.isFinite(change) ? text : unavailable())}</small></div>`;
       };
-      const scope = (v('comparison_window') || '').match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
+      const scope = comparison.match(/当前存档 ([\d\s:-]+)；上一份 ([\d\s:-]+)/);
       const hotNext = next('codex_conversations', 'g'), coldNext = next('codex_conversations', 'h');
       const ledgerProgress = v('ledger_progress') || {};
       const ledger = (name, key) => {
@@ -207,10 +212,10 @@
           line('生成图片', join(read(v('images'), '张'), bytes(v('image_bytes')))) +
           `<div class="b2-disk-total">${line('G 盘存档目录合计', bytes(v('store_bytes')), '含前一份')}</div></div>`, metric('conversations')),
         card('growth', '比上一份多收的', (scope ? `<p class="b2-lead b2-growth-window"><span>上一份 ${esc(scope[2].trim())}</span> → <span>这一份 ${esc(scope[1].trim())}</span></p>`
-          : paragraph(Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '')) +
+          : paragraph(noPrior ? '还没有同范围的上一份备份，下一份完成后再比较。' : '')) +
           bar('上一份对话', previous, dropped, `这次未再收录 ${read(dropped, '份')}`, false) + bar('这一份对话', total, gained, `新收 ${read(gained, '份')}`, true) +
-          stats(stat('新收的对话', read(gained, '份')), stat('上一份备份有、这一份没有的对话', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
-          line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '只比较同一范围的主对话。转入找回区的，算在上一份有、这一份没有的对话里。'),
+          stats(stat('新收的对话', amount(gained)), stat('上一份备份有、这一份没有的对话', amount(dropped)), stat('净多', amount(v('net_conversations')))) +
+          line('新收的图', amount(v('new_images'), '张')), metric(noPrior ? 'conversations' : 'new_conversations'), '只比较同一范围的主对话。转入找回区的，算在上一份有、这一份没有的对话里。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
           ledger('Codex', 'codex') + ledger('Claude', 'claude') +
           `<div class="b2-foot"><span>${hotNext ? `下一轮日备 ${hotNext} 接着记` : '下一轮日备时间没读到'}</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
