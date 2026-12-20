@@ -656,7 +656,8 @@
       : s === item?.project && typeof item?.project_name === 'string' ? item.project_name : internalCode(s) ? '' : s).filter(Boolean).join(' · ');
     const name = restricted ? label.endsWith('仅本人可见') ? label : subject + '仅本人可见' : plain(o.title) || label || legacy;
     const title = model && name.endsWith(' · ' + model) ? name.slice(0, -model.length - 3) : name;
-    const mark = restricted ? '' : visitorLabel(o, keys, subject, kind) || (whole ? visitorHiddenTag(subject, '', kind) : '');
+    const key = plain(o.title) ? 'title' : label ? 'label' : o.text ? 'text' : 'name';
+    const mark = restricted ? '' : itemAmountTag(o, key, kind) + (visitorLabel(o, ['$', key], subject, kind) || (whole ? visitorHiddenTag(subject, '', kind) : ''));
     const href = publicView && (whole || visitorFieldKind(o, ['$', 'href']) === 'hidden') ? '' : o.href;
     return { title: esc(title), model: model === title ? '' : esc(model), mark, href };
   }
@@ -933,9 +934,21 @@
   const addressed = (text, kind = viewer) => kind === 'owner' ? text : text.replaceAll('你', '本人');
   const publicationNote = (name, meta) => meta?.publicationRevoked ? `${name}正在更新访客版，稍后自动补上。` : '';
   // 只标实际显示的那一行。句中少了金额不代表整件事隐藏，也不替代同句其它内容的改写签。
-  function itemAmountTag(item, key, kind) {
-    if (![].concat(key).some(k => item?.visitor_hidden_fields?.[k] === '金额' && fieldText(item[k], kind).trim())
-        || visitorWholeHidden(item, '$') || visitorFieldKind(item, key) === 'hidden') return '';
+  function fieldSignal(item, key, signal) {
+    const value = item?.[key], inner = value?.value != null ? 'value' : value?.text != null ? 'text' : 'label';
+    return item?.[signal]?.[key] ?? value?.[signal]?.[inner];
+  }
+  function previewIncludes(item, key, kind, signal) {
+    const raw = [...fieldText(item[key], kind)], start = fieldSignal(item, key, signal);
+    return Number.isInteger(start) && start >= 0 && start < raw.length &&
+      [...capText(raw.slice(0, start + 1).join(''), Infinity, true)].length <= 60;
+  }
+  function itemAmountTag(item, key, kind, clipped = false) {
+    if (visitorWholeHidden(item, '$') || visitorFieldKind(item, key) === 'hidden') return '';
+    if (![].concat(key).some(k => {
+      if (fieldSignal(item, k, 'visitor_hidden_fields') !== '金额' || !fieldText(item[k], kind).trim()) return false;
+      return !clipped || kind !== 'owner' || previewIncludes(item, k, kind, 'visitor_hidden_start');
+    })) return '';
     return hiddenReadingTag('金额', kind, '这句话里的金额只有本人能看到。', '访客看不到金额');
   }
   function itemTitleMark(item, kind, fallback) {
@@ -946,18 +959,27 @@
   }
   function itemExplanation(item, keys, html, kind, preview = false) {
     if (!html?.trim() || !keys.length || visitorWholeHidden(item, '$')) return html;
-    // 副行只显示前 60 字。全句信号不能证明前半句改过；金额还得同时看到本字段的标记和访客占位。
-    const clipped = preview && [...capText(fieldText(item.now, kind), Infinity, true)].length > 60;
-    const mark = !clipped && !html.includes('live-mark') && visitorLabel(item, keys, '这件事的说明', kind);
-    const amount = !html.includes('data-trust-view="private"') && itemAmountTag(item, keys, kind);
+    // 截短副行只认本版本实际露出的改写起点、本人金额起点或访客明确的金额占位。
+    const full = preview && capText(fieldText(item.now, kind), Infinity, true);
+    const clipped = preview && [...full].length > 60;
+    const showRewrite = !clipped || previewIncludes(item, 'now', kind, 'visitor_rewrite_start');
+    const mark = showRewrite && !html.includes('live-mark') && visitorLabel(item, keys, '这件事的说明', kind);
+    const amount = !html.includes('data-trust-view="private"') && itemAmountTag(item, keys, kind, clipped);
     // 只有原字段和眼前说明都只有一个明确占位时才原位替换。可点标题不在这里处理。
-    const single = text => text.split('（一个金额）').length === 2;
+    const token = '（一个金额）', single = text => text.split(token).length === 2;
+    if (amount && clipped && kind === 'public') {
+      const parts = full.split(token);
+      if (parts.length > 2 && html.split(token).length === parts.length) return [html, amount, mark].filter(Boolean).join(' ');
+      const n = 60 - [...parts[0]].length, tail = token.slice(0, n) + '…';
+      if (parts.length === 2 && n > 0 && n < token.length && html.endsWith(tail))
+        return [html.slice(0, -tail.length).trimEnd() + amount + '…', mark].filter(Boolean).join(' ');
+    }
     if (amount && kind === 'public' && single(html) && [].concat(keys).some(k =>
-      item.visitor_hidden_fields?.[k] === '金额' && single(fieldText(item[k], kind)))) {
+      fieldSignal(item, k, 'visitor_hidden_fields') === '金额' && single(fieldText(item[k], kind)))) {
       const inline = html.replace(/<[^>]*>|[ \u00a0]*（一个金额）/g, part => part.startsWith('<') ? part : amount);
       if (inline !== html) return [inline, mark].filter(Boolean).join(' ');
     }
-    return [html, !clipped && amount, mark].filter(Boolean).join(' ');
+    return [html, (!clipped || kind === 'owner') && amount, mark].filter(Boolean).join(' ');
   }
   const itemTitleField = item => item.text && typeof item.text === 'object' ? { ...item, ...item.text } : item.text == null && item.title != null ? { ...item, text: item.title } : item;
   function itemReceipt(head = '正在保存…', detail = '') {

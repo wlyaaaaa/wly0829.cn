@@ -153,7 +153,7 @@
     const checked = num(r.checked_messages) ?? num(r.messages);
     const emptyCheck = status === 'completed' && r.check_only === true && r.outcome === 'no_new' && (checked == null || checked === 0);
     const subject = r.subject && (r.subject.id || r.subject.title) ? {
-      id: r.subject.id || r.subject.title, title: r.subject.title, visitor_labels: r.subject.visitor_labels, href: T.path(r.subject.href),
+      id: r.subject.id || r.subject.title, title: r.subject.title, visitor_labels: r.subject.visitor_labels, visitor_hidden_fields: r.subject.visitor_hidden_fields, href: T.path(r.subject.href),
       round: num(r.subject.round), installProgress: r.subject.install_progress_label,
     } : null;
     return {
@@ -166,7 +166,7 @@
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,
       // M684：本人读口给的访客差异标记（conversation 标的是这轮所挂的对话），原样带着给页面挂签
-      labels: r.visitor_labels && typeof r.visitor_labels === 'object' ? r.visitor_labels : null,
+      labels: r.visitor_labels && typeof r.visitor_labels === 'object' ? r.visitor_labels : null, visitor_hidden_fields: r.visitor_hidden_fields,
       // 整轮对访客藏着（对话标了 private，或 visitor_labels 标了对话 hidden）；hiddenWhy 是后台写的哪一种情况（本人版才有原因）
       hidden: r.conversation?.unavailable_reason === 'private' || r.visitor_labels?.conversation === 'hidden', hiddenWhy: str(r.conversation?.hidden_why),
       href: runPath(category, r.run_id),
@@ -284,6 +284,7 @@
     const title = id => U.fieldText(catName(id, viewer, cats.find(c => c.id === id)?.title), viewer);
     const text = v => U.fieldText(v, viewer) || '';
     const say = v => U.visitorPrivateText(v, viewer, '这一轮的描述') || U.esc(v);
+    const fieldMark = (item, key) => text(item[key]).trim() && (U.itemAmountTag(item, key, viewer) + U.visitorLabel(item, key, '这条快讯', viewer));
     const startBody = (body, actor) => {
       const words = asOwner(body, viewer).trim().replace(/[。.]$/u, ''), name = asOwner(actor, viewer).trim();
       return name && (words === name || words === `${name}正在进行`) ? '' : body;
@@ -300,16 +301,16 @@
     if (rows?.length) {
       for (const r of rows) {
         if (r.category === 'excerpt' || r.legacy) continue;
-        const mark = key => U.visitorLabel({ visitor_labels: r.labels }, key, '这条快讯', viewer);
+        const mark = key => fieldMark({ [key]: r[key], visitor_labels: r.labels, visitor_hidden_fields: r.visitor_hidden_fields }, key);
         const actor = title(r.category), what = r.subject ? `${text(r.subject.title)}${r.subject.round ? ` 第 ${r.subject.round} 轮` : ''}` : text(r.summary);
-        if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, mark: startBody(what, actor) && (r.subject ? U.visitorLabel(r.subject, 'title', '这条快讯', viewer) : mark('summary')), html: `<span><em>开始</em>：${say(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
+        if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, mark: startBody(what, actor) && (r.subject ? fieldMark(r.subject, 'title') : mark('summary')), html: `<span><em>开始</em>：${say(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
         if (r.status === 'completed' && !r.deferred && T.stamp(r.finishedAt)) {
           const empty = r.category === 'translator' && r.emptyCheck;
           const label = empty ? '空查' : '跑完', summary = text(r.summary) || (empty ? '查过，没有新消息' : '跑完了');
           out.push({ at: r.finishedAt, actor, mark: mark('summary'), html: `<span><em>${label}</em>：${say(summary)}</span>`, href: r.href, tone: empty ? 'info' : 'ok' });
         }
         if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('summary'), html: `<span><em>暂时不修</em>：${say(text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查')}</span>`, href: r.href, tone: 'info' });
-        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark(r.reason ? 'reason' : 'summary'), html: `<span><em>没查</em>：${say(text(r.reason) || text(r.summary) || '笔记本这周没连上')}</span>`, href: r.href, tone: 'info' });
+        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark(text(r.reason) ? 'reason' : 'summary'), html: `<span><em>没查</em>：${say(text(r.reason) || text(r.summary) || '笔记本这周没连上')}</span>`, href: r.href, tone: 'info' });
         else if (r.status === 'incomplete' && T.stamp(r.finishedAt || r.lastAt)) {
           const reason = text(r.reason) || '没做成';
           out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('reason'), html: `<span><em>停了</em>：${say(r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason)}</span>`, href: r.href, tone: 'bad' });
@@ -324,8 +325,10 @@
         const word = /start/.test(r.kind) ? '开始' : /done|finish/.test(r.kind) ? '跑完' : '停了';
         if (word === '开始' && !active.has(`${actor}|${T.stamp(r.at)}`)) continue;
         let body = text(r.text).replace(/^(正在跑|已经?跑完|停了)[：:]\s*/, '');
-        if (word === '停了' && actor === title('translator')) body = stoppedBody(text(r.reason) || body, num(r.previous_version));
-        out.push({ at: r.at, actor, mark: U.visitorLabel(r, word === '停了' && actor === title('translator') && r.reason ? 'reason' : 'text', '这条快讯', viewer), html: `<span><em>${word}</em>：${say(word === '开始' ? startBody(body, actor) : body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
+        const stopped = word === '停了' && actor === title('translator');
+        if (stopped) body = stoppedBody(text(r.reason) || body, num(r.previous_version));
+        if (word === '开始') body = startBody(body, actor);
+        out.push({ at: r.at, actor, mark: body && fieldMark(r, stopped && text(r.reason) ? 'reason' : 'text'), html: `<span><em>${word}</em>：${say(body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
       }
     }
     for (const p of list(d?.provider_pauses)) out.push({ at: p.started_at, actor: list(p.categories).map(title).join('、'), html: `<span><em>停了</em>：${p.reason === 'login' ? '登录过期' : '额度用完'}</span>`, tone: 'bad' });
