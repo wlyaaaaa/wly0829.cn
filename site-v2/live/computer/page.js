@@ -533,6 +533,9 @@
   const latestStutter = () => [...(computer?.stutters || [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] || null;
 
   // ================= 两组不是曲线：卡顿（竖的小时间线）、谁在占（此刻各前三） =================
+  // 起止差是采样区间，不能当成画面连续停住的时长。
+  const intervalSeconds = n => n < .005 ? '不到 0.01' : n.toFixed(2).replace(/\.00$/, '');
+  const stutterLabel = seconds => Number.isFinite(seconds) && seconds > 0 ? `这 ${intervalSeconds(seconds)} 秒里卡过` : '卡过';
   function stutterGroup() {
     const list = computer?.stutters;
     const last = latestStutter();
@@ -542,7 +545,7 @@
       line: list == null ? '' : `近 24 小时卡过 ${Stat.text(list.length, '次', computer?.blocks?.stutters)}`,
       figures: list == null ? [] : [
         { key: 'n', label: `近 24 小时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
-        { key: 'long', label: '最长', text: longest ? `${longest} 秒` : '—' },
+        { key: 'long', label: '最长区间', text: longest ? `${intervalSeconds(longest)} 秒` : '—' },
         { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : '—' },
       ],
       grafana: range(grafana?.dashboards?.find((d) => /流畅/.test(d.title))?.url || grafana?.stutters),
@@ -553,7 +556,8 @@
   let picked = null;
   function stutterCards(list) {
     const cards = list => [...list].map((s) => { const id = stutterId(s), note = U.fieldHtml(s.text, { name: '卡顿说明' }); return `<div><button class="stut__card${picked === id ? ' is-picked' : ''}" style="width:100%" type="button" data-stutter="${esc(id)}" aria-pressed="${picked === id}">
-          <span class="stut__t"><small>${esc(U.date(s.at))}</small>${esc(U.time(s.at))}</span><span class="stut__s">${s.seconds != null ? `卡了 ${U.fieldHtml(s.seconds, { name: '持续时间', place: 'label' })} 秒` : '卡过'}</span><span class="stut__w">${U.fieldHtml(s.text, { name: '卡顿说明', place: 'button' })}</span></button>${note.includes('live-mark') ? `<span class="row__sub">${note}</span>` : ''}</div>`; }).join('');
+          <span class="stut__t"><small>${esc(U.date(s.at))}</small>${esc(U.time(s.at))}</span><span class="stut__s">${stutterLabel(s.seconds).replace(' 秒', '&nbsp;秒')}</span>
+          <span class="stut__w">${U.fieldHtml(s.text, { name: '卡顿说明', place: 'button' })}</span></button>${note.includes('live-mark') ? `<span class="row__sub">${note}</span>` : ''}</div>`; }).join('');
     const types = s => s.micro === true ? '微卡顿' : s.micro === false ? '卡顿' : '没分出轻重';
     return [...new Set(list.map(types))].map(kind => {
       const rows = list.filter(s => types(s) === kind).sort((a,b) => Date.parse(b.at) - Date.parse(a.at));
@@ -577,7 +581,7 @@
       if (!b) return;
       picked = picked === b.dataset.stutter ? null : b.dataset.stutter;
       const s = selection();
-      sync.mark(s ? Date.parse(s.at) / 1000 : null, s ? `卡了 ${s.seconds} 秒` : '');
+      sync.mark(s ? Date.parse(s.at) / 1000 : null, s ? stutterLabel(s.seconds) : '');
       showLink(s);
       box.querySelectorAll('[data-stutter]').forEach(node => { const on = picked === node.dataset.stutter; node.classList.toggle('is-picked', on); node.setAttribute('aria-pressed', String(on)); });
     });
@@ -1454,7 +1458,7 @@
   }
   const weaveMarks = data => {
     const start = Date.parse(data?.from) / 1000, end = Date.parse(data?.to) / 1000;
-    return (computer?.stutters || []).map(s => ({ t: Date.parse(s.at) / 1000, seconds: s.seconds })).filter(m => m.t >= start && m.t <= end);
+    return (computer?.stutters || []).map(s => ({ t: Date.parse(s.at) / 1000, text: stutterLabel(s.seconds) })).filter(m => m.t >= start && m.t <= end);
   };
 
   // ================= 页头：一句总的话、几组要留意、原因、重启会打断什么、设备 =================
