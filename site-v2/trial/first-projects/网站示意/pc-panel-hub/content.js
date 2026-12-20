@@ -360,21 +360,22 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-07",
-      "title": "壁纸真坏了才修",
-      "image": "assets/总览-07-v3.webp",
+      "title": "壁纸关了，小屏上的卡片还在",
+      "image": "assets/总览-07-v4.webp",
       "width": 1774,
       "height": 887,
       "detail": [
-        "切换屏幕或恢复桌面：等布局稳定，给正在运行的壁纸软件发一次“接着播”。不先停再播，不换壁纸，不改设置。普通切屏不触发重启。",
-        "卡死或错位持续 60 秒才修。进程消失也要等满 60 秒，再查到异常退出的记录才重开。泡泡屏保运行时先不计错位，退出后重新计时。两次恢复至少间隔 15 分钟。",
-        "显卡驱动恢复：同一条绘图线程先丢失设备、初始化失败再报恢复，还要有 Windows 在前后 10 秒内重启 NVIDIA 设备的记录。恢复满 15 秒，窗口正常、布局稳定后才重开一次，保留原来的颜色和壁纸设置。",
+        "曲面屏的卡片单独运行。关掉动态壁纸，时钟和消息仍会显示在 Windows 的桌面背景上。",
+        "不管是我关掉壁纸、结束进程，还是软件崩溃，小屏只记下它停了。卡住、停播或错位也只记状态。下次开机是否自启，归 Wallpaper Engine 自己管。",
+        "壁纸程序或屏幕布局有变化，稳定 2 秒后，才给还在运行的那一个壁纸程序发一次“接着播”。普通切屏、切换 HDR 都不会让它重开。",
+        "显卡驱动恢复：同一条绘图线程先丢失设备、初始化失败再报恢复，还要有 Windows 在前后 10 秒内重启 NVIDIA 设备的记录。恢复满 15 秒，窗口正常、布局稳定，才重开仍在运行的那一个壁纸程序。已经退出就跳过。两次重开至少隔 15 分钟，原来的颜色和壁纸设置都保留。",
         "只认一个：当前登录的账户里，壁纸软件正好开着一份、认得出是它，才发命令；开着两份或认不出就不动。",
         "怎么算对齐：每块屏上该正好有一块壁纸画面，四条边差不过 2 个像素。",
         "还有后手：专门盯壁纸的那个后台小程序万一没在跑，总管也会接手让壁纸接着播，只是更慢、次数更少。",
         "怎么重开：通过桌面以普通权限静默启动 Wallpaper Engine。本机已关闭它的“防止崩溃”选项，异常退出后也不会停在确认框上。",
         "修完再看：记下重启原因和检查结果。若窗口仍然错位或没有响应，这次守护程序运行期间就不再重启壁纸。",
-        "另有一次登录检查：〔电脑心电图〕的 RTSS（帧率监测工具）就绪时，主屏右下角单独提示 5 秒。只有壁纸没接上监测，才把壁纸重开一次，桌面可能闪一下。等到时限工具仍未就绪，就保留原来的壁纸。",
-        "出处：`tools/turzx_side_screen/Invoke-HS2StartupWindowGuard.ps1`、`HS2ActiveRecoveryPolicy.ps1`、`StartSideScreenWatchdog.ps1`、`docs/hs2-crystal-overlay.md` 的壁纸保活说明；〔电脑大本营〕的 `docs/governance/scheduled_task_purpose_catalog.md`、`docs/recovery/known_issues.md` 中的 `TimeAudit_WallpaperAfterRTSS`。"
+        "另有一次登录检查：〔电脑心电图〕的 RTSS（帧率监测工具）就绪时，主屏右下角单独提示 5 秒。只有还在播放的壁纸没接上监测，才把壁纸重开一次，桌面可能闪一下。壁纸已暂停、已退出，或等到时限监测工具仍未就绪，都不重开。",
+        "出处：`tools/turzx_side_screen/Invoke-HS2StartupWindowGuard.ps1`、`HS2ActiveRecoveryPolicy.ps1`、`StartSideScreenWatchdog.ps1`、`docs/hs2-crystal-overlay.md` 的切屏续播与显卡驱动恢复说明；〔电脑大本营〕的 `docs/governance/scheduled_task_purpose_catalog.md`、`docs/recovery/known_issues.md` 中的 `TimeAudit_WallpaperAfterRTSS`，〔电脑心电图〕的 `DIAGNOSTICS_OPERATIONS.md`。"
       ],
       "buttons": [
         {
@@ -382,7 +383,7 @@ window.PAGE_DATA = {
           "href": "/emerald-veil/project.html"
         }
       ],
-      "imageText": "壁纸卡住自己修，我关掉的就让它关着\nWallpaper Engine 的动态壁纸卡死、错位，或意外退出，一直没恢复才重开。要是我从右下角的小图标正常退出，它就不再启动。\n有一种故障，画面还在动，颜色却发灰。程序会对照壁纸软件和 Windows 的记录，确认显卡驱动重启、壁纸也刚恢复过，等画面稳定再重开一次。\n修完再看软件有没有响应、画面有没有对齐。没修好就停手。颜色回没回来，还得我看一眼。屏保和我另做的壁纸在〔翠幕屏保〕。"
+      "imageText": "壁纸关了，小屏上的卡片还在\nWallpaper Engine 退出或崩溃后，小屏不会把它重新打开。壁纸卡住或错位，也只记下情况。\n有一种故障，画面还在动，颜色却发灰。程序会对照壁纸软件和 Windows 的记录，确认显卡驱动重启、壁纸也刚恢复过，等画面稳定再重开一次。\n修完再看软件有没有响应、画面有没有对齐。没修好就停手。颜色回没回来，还得我看一眼。屏保和我另做的壁纸在〔翠幕屏保〕。"
     }
   ],
   "竖屏仪表盘": [
