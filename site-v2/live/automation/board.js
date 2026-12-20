@@ -159,14 +159,25 @@
     const edge = query.scope || query.date ? -Infinity : Date.now() - 72 * 3600000;
     const past = items => items.length > 0 && (lastAtOf(items.at(-1)) ?? Infinity) < edge;
     const audience = U.listAudience(st.meta), sign = `${audience}|${d.items[0]?.run_id}|${d.items.length}|${d.next ?? ''}`;
-    // 访客的第一页和续页可能分开更新。首批重新确认后重取续页，collect 里按类别和轮号去重。
+    // 即时首批与上海续页可能相差几轮；按位置拼两批会把新插入位置之后的轮次挤掉。
     const old = backPages.get(id);
     const visitor = T.viewerOf(st) === 'public';
-    const same = old?.sign === sign && (!visitor || old.first === d.items && (!st.refreshParts || old.confirmed === st));
+    const publicBoard = visitor && query.scope === 'board';
+    const sameBatch = s => s.meta.at === st.meta.at && s.meta.seq === st.meta.seq &&
+      s.meta.visitorAt === st.meta.visitorAt && s.data.at === d.at && s.data.total === d.total;
+    if (publicBoard && d.next && old?.done && old.audience === audience && sameBatch(old.confirmed) &&
+        old.confirmed.meta.rev === st.meta.rev && old.first.length + old.rows.length === d.total &&
+        (old.first === d.items || JSON.stringify(d.items) === JSON.stringify(old.first.slice(0, d.items.length)))) {
+      if (old.first.length > d.items.length) old.rows = old.first.slice(d.items.length).concat(old.rows);
+      old.first = d.items; old.confirmed = st;
+      return;
+    }
+    const same = old?.sign === sign && (!visitor || old.first === d.items && (!publicBoard || sameBatch(old.confirmed)) &&
+      (!st.refreshParts || old.confirmed === st));
     if (same) old.first = d.items;
-    if (same && (old.done || old.busy)) return;
+    if (same && (old.done || old.busy || old.mismatch)) return;
     const job = same ? old : { sign, audience, viewer: T.viewerOf(st), confirmed: st, first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
-      visible: old?.audience === audience && (old.visible || (old.rows.length ? old : null)) };
+      reread: old?.checkingHead, visible: !publicBoard && old?.audience === audience && (old.visible || (old.rows.length ? old : null)) };
     backPages.set(id, job);
     if (job.done) return;
     job.busy = true;
@@ -187,6 +198,20 @@
             break;
           }
           if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || !visitor && s.meta.at !== st.meta.at) break;
+          if (publicBoard) {
+            const all = s.data.next == null && [...d.items, ...job.rows, ...s.data.items];
+            if (!sameBatch(s) || all && (all.length !== d.total ||
+                new Set(all.map(row => row.category + ':' + row.run_id)).size !== d.total)) {
+              // 首批走原订阅重新确认一次，有整组就整组换；仍错批则保留新首批和缺读提示，等正常刷新。
+              job.mismatch = true;
+              if (!job.reread && st.meta.source === 'net' && !st.offline) {
+                job.checkingHead = true;
+                try { await Live.get('automation/runs', query).catch(() => null); }
+                finally { job.checkingHead = false; }
+              }
+              break;
+            }
+          }
           job.rows.push(...s.data.items);
           job.next = s.data.next;
           if (job.next == null || past(s.data.items)) { job.done = true; break; }
