@@ -2086,7 +2086,7 @@
     if (row?.read_error || unread?.read_error) {
       if (last) return [unit(`卡顿上次有效帧 ${recordStamp(last)}`)];
     } else if (noStutterFrames(row, unread)) {
-      const reason = '<span class="l1-unit stutter-frame-note">卡顿判不了：这段前台程序没出合格的帧</span>';
+      const reason = '<span class="stutter-frame-note">卡顿判不了：<wbr>这段前台程序<wbr>没出合格的帧</span>';
       return until ? [reason, unit(`数据到 ${U.time(until)}`)] : [];
     } else if (last || until) return [];
     return ['卡顿', row?.read_error || unread?.read_error ? U.againWord : U.waitWord];

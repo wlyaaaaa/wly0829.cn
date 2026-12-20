@@ -245,6 +245,7 @@
 .page--computer .grp[data-key="stutter"] .grp__fv, .page--computer .grp[data-key="apps"] .grp__fv { min-height:30px; line-height:30px; }
 .page--computer .grp[data-key="power"] .grp__fk { white-space:normal; overflow:visible; line-height:20px; }
 .page--computer .grp[data-key="power"] .grp__fig { grid-template-rows:40px 30px 30px; }
+.page--computer .stut__s { white-space: normal; text-wrap: pretty; }
 .page--computer .stut-group { grid-column:1 / -1; min-width:0; }
 
 @media (min-width: 721px) {
