@@ -108,6 +108,18 @@
 .page--live :is(#computer,#phone) .kv .row__sub { white-space: normal; }
 .page--live :is(#computer,#phone) .kv-cell dd > .btn { position: relative; z-index: 1; margin: 8px 0 0; }
 .page--live :is(#computer,#phone) .kv-cell .kv__link > .live-mark--rewritten { margin-inline-start: 0; }
+#computer .kv-cell:has(.kv-growth), #computer .kv-restart { position: relative; isolation: isolate; overflow-wrap: anywhere; }
+#computer :is(.kv-cell:has(.kv-growth),.kv-restart)::before { content: ""; position: absolute; z-index: -1; inset: -6px -8px -6px -12px; background: rgb(197 242 182 / 34%); border-radius: 10px; pointer-events: none; }
+#computer :is(.kv-cell:has(.kv-growth),.kv-restart)::after { content: ""; position: absolute; inset: -2px auto -2px -8px; width: 3px; border-radius: 3px; background: #00A650; pointer-events: none; }
+.kv-growth, .kv-restart strong { color: #0a532b; font-size: 18px; line-height: 1.4; }
+.kv-growth { display: flex; gap: 0 10px; align-items: baseline; flex-wrap: wrap; }
+#computer .kv-cell:has(.kv-growth) small { white-space: normal; }
+.kv-restart { margin: 20px 0 8px; padding-left: 5px; color: var(--ink-soft); font-size: 14px; line-height: 1.6; }
+.kv-restart strong { display: block; }
+.kv-restart details { display: inline; }
+.kv-restart .more { margin: 0; padding-inline: 4px; height: auto; translate: none; color: inherit; }
+.kv-restart details[open] .more__chev { rotate: 90deg; }
+.kv-restart details a { color: var(--ink); text-underline-offset: .2em; }
 .page--live #computer .kv--lines { grid-template-columns: minmax(0, 1fr); gap: 7px; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--hair); }
 .page--live #computer .kv-line { display: grid; grid-template-columns: 54px minmax(0, 1fr); }
 .page--live .kv-line :is(dt, dd) { grid-column: auto; }
@@ -828,6 +840,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 <script src="/live/chats/draw10.js"></script>
 <script src="/live/_lib/live-runs.js"></script>
 <script src="/live/batch-home.js"></script>
+<script src="/live/_lib/live-restart.js"></script>
 <script src="/live/l1.js"></script>
 </body>
 </html>
