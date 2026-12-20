@@ -1942,59 +1942,16 @@
     return since ? `装好了 · ${since} 起等重启` : hostText('os-update', m);
   }
 
-  function interruptItem(item) {
-    if (typeof item.href !== 'string' || !item.href) return '';
-    return `<a class="hero__item" href="${esc(route(item.href))}">${U.fieldHtml(item.text || item.name, { name: '正在运行的任务', place: 'label' })} <span class="more__chev">›</span></a>`;
-  }
-
   function renderHero(d) {
     U.html(part('head'), U.status(d).lamp + U.head(headText(d), { lamp: false }));
-    const it = d.interrupt, old = offline() || !!savedComputerAt;
-    const summary = it?.text || (it?.q === 'ok' && it.chats === 0 && it.tasks === 0 ? '现在重启不打断什么' : '');
-    const at = U.archiveStamp(it?.at);
-    const incomplete = it?.q === 'partial' || it?.partial?.length || Object.values(it?.field_gaps || {}).some(Boolean);
-    const limited = !at || U.isStale(it) || incomplete;
-    const when = at ? `按 ${at} 的${U.isStale(it) ? '旧' : ''}判断` : '判断时间不详';
-    const judgment = when + (incomplete ? '（名单不全），' : '，');
-    const impact = summary && U.fieldHtml(summary, { name: '重启影响' })
-      .replace(/^现在重启不打断(?:正在做的工作|正在进行的工作|什么)/, '现在重启不会打断工作');
-    const said = old ? impact.replace(/^现在重启不会打断工作/, '当时重启不会打断工作')
-      .replace(/^暂时不能确认重启/, '当时没能确认重启').replace(/^现在重启可能打断正在进行的工作/, '当时重启可能会打断工作')
-      .replace(/^现在重启，?(?=(?:至少)?会打断)/, limited ? '当时若名单上的工作都没结束，重启' : '当时若重启，')
-      .replace(/^现在重启/, '当时若重启').replace('正在进行的工作', '当时在进行的工作')
-      .replace(/^有些工作没读到，说不准重启/, '当时有些工作没读到，说不准重启')
-      .replace(/^当时/, at ? `当时（${at}）` : '当时（判断时间不详）')
-      : impact.replace(/^现在重启，?(?=(?:至少)?会打断)/, judgment + (limited ? '若名单上的工作都没结束，重启' : '重启'))
-        .replace(/^现在重启不会打断工作/, judgment + (limited ? '当时重启不会打断工作，当前影响未确认' : '重启不会打断工作'))
-        .replace(/^现在重启，?/, judgment + '重启').replace(/^暂时不能确认重启/, judgment + '未能确认重启')
-        .replace(/^有些工作没读到，说不准重启/, judgment + '$&');
-    const jobs = it?.items || [];
-    const hasChats = jobs.some(x => x.open?.conversation || x.live === true);
-    const chatLink = hasChats ? `<a class="hero__item" href="${esc(route('/live/chats/'))}">${old ? '看 AI 对话' : '看正在进行的 AI 对话'} <span class="more__chev">›</span></a>` : '';
-    const taskLinks = jobs.filter(x => !x.open?.conversation && x.live !== true).map(interruptItem).join('');
-    const links = chatLink + taskLinks;
-    let gapText = it?.gap;
-    if (typeof gapText === 'string') {
-      // 同一来源的两种状态说明只说一次，保留不同来源各自的缺口。
-      gapText = gapText.replace(/（([^（）]*部分对话[^（）]*)）/g, (_, reasons) => {
-        const list = reasons.replace(/部分对话(?:没有可确认的本轮状态|当前状态未确认)/g, old ? '部分对话当时的状态未确认' : '部分对话当前状态未确认');
-        return '（' + [...new Set(list.split('，'))].join('，') + '）';
-      });
-      gapText = gapText.replace('运行名单最新一次运行读数停在', '运行名单只读到');
-      if (old) gapText = gapText.replace(/[，,]\s*实况会自动重读[。.]?\s*$/, '。')
-        .replace(/。下一轮再读。?$/, '。').replace(/^正在跑的工作没读全/, '当时在跑的工作没读全').replace('一直开着的程序这次没读到', '一直开着的程序当时没读到')
-        .replace('对话采集 本轮还在读取', '保存时还没读完对话记录').replaceAll('部分记录暂时读不到', '部分记录当时读不到')
-        .replace('任务清单本次读取超时', '当时读取任务清单超时').replace('部分常驻程序的最新运行状态未确认', '部分常驻程序当时的运行状态未确认')
-        .replace('这次可能少列', '这份记录可能少列了').replace('正在运行的工作', '当时在运行的工作');
-    }
-    const gap = gapText ? `<small class="row__sub">${U.fieldHtml(gapText, { name: '重启前可参考的信息' })}</small>` : '';
+    window.showRestart(part('restart'), d.interrupt, netViewer, route, offline() || !!savedComputerAt);
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
     const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);
     const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false, showHandling: !handled }).note;
     const hardwareNote = computer && !offline() && publicationRevoked(hardware?.meta) ? U.waitCell(U.againWord, '硬件读数', true, hardware.nextAt) : '';
-    part('note').hidden = !(said || note || links || hardwareNote);
-    U.html(part('note'), keepHeroWords(note + (said ? `<span>${said}</span>` : '') + gap) + links + hardwareNote);
+    part('note').hidden = !(note || hardwareNote);
+    U.html(part('note'), keepHeroWords(note) + hardwareNote);
     renderGrafana();
     renderDevices(d);
     renderTags();
