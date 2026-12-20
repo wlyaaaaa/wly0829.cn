@@ -386,7 +386,11 @@
       .finally(() => { directFirst = null; }));
     if (directSwitch === false) throw Error('direct-disabled');
     signal.throwIfAborted();
-    if (!Object.hasOwn(first.value?.generations?.[0]?.routes || {}, e.path)) throw Error('route-not-listed');
+    const row = first.value?.generations?.[0];
+    if (!Object.hasOwn(row?.routes || {}, e.path)) throw Error('route-not-listed');
+    // 在线目录已过期就直接回源。仍在有效期内的读口照旧在正文前后核准。
+    if (first.clock.upper + performance.now() - Date.parse(row.published_at ?? row.at) >= directAge)
+      throw Error('publication-time');
     // 共用同一份起始目录的读口也共用它后面的首次在线核对。
     const before = await (first.proof ||= directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata')
       .then(packet => directOnline(packet.value)));
