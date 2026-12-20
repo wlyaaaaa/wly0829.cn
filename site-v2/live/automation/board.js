@@ -919,20 +919,21 @@
       : !date ? '' : m[2] === '月' ? `每${n ? `${n}个月的 ` : '月 '}${date.replace(/^\d+ 月 /, '')}` : `每年 ${date}`;
     return cycle ? `${cycle} ${at}${about}` : '';
   }
-  function timerNext(r) {
+  function timerNext(r, current) {
     const waiting = r.execution_state === 'waiting';
     const due = r.next_nominal_at || (!waiting && r.next_at);
     const nominal = T.stamp(r.next_nominal_at), est = T.stamp(r.next_estimated_at);
     const past = nominal != null && nominal < T.stamp(r.source_at);
     const pending = waiting || (past && r.producer === 'Codex' && est > nominal && T.stamp(r.at) < nominal);
-    const note = r.execution_state === 'running' ? '' : F(r.state_text) || (waiting ? '等原对话空下来，这次还没跑' : '');
+    const note = current && !r.paused ? '' : F(r.state_text) || (waiting ? '等原对话空下来，这次还没跑' : '');
     if (r.paused) return note || '已暂停';
     const date = zhAt(due);
     // 两个钟点都只显示到分，跨过午夜也按显示的分钟数相减。
     const off = est != null && nominal != null ? Math.floor(est / 60000) - Math.floor(nominal / 60000) : 0;
     const shift = !off || Math.abs(off) >= 180 ? '' : `${off < 0 ? '早' : '晚'} ${Math.abs(off)} 分钟，`;
     const late = pending && est != null && est > nominal ? `预计 ${zhAt(r.next_estimated_at)} 再检查` : !off ? '' : `这次预计${shift}${zhAt(r.next_estimated_at)}`;
-    const notes = [note !== '等下次' || !date ? note : '', late].filter(Boolean);
+    const notice = F(r.notice);
+    const notes = [note !== '等下次' || !date ? note : '', notice !== note && notice, late].filter(Boolean);
     return (date ? `<b>${past ? '原定 ' : ''}${date}</b><small>北京时间</small>` : '') +
       notes.map(n => `<small>${n}</small>`).join('') || '暂无下次安排';
   }
@@ -944,25 +945,33 @@
     const label = `<span class="au-nobr">${actual}</span>${effort ? ` <wbr><span class="au-nobr">${T.lineDot}${effort}&nbsp;›</span>` : '&nbsp;›'}`;
     return link(family, label) + (effort ? '' : ' · 这轮没记下档位');
   }
-  function timerNow(r) {
-    if (r.execution_state !== 'running') return '';
-    const run = list(r.recent_runs).find(t => t.chat_state === 'running');
-    const at = zhAt(run?.at);
-    return `<small class="au-model">${F(r.state_text) || '正在跑'} · ${timerModel(r, run || r, true)}${at ? ` · ${at} 开始` : ''}</small>`;
+  // 型号能证明开过工，不能证明结束。状态暂时读不到时仍把本轮和上次分开。
+  const timerEnded = t => T.stamp(t.end_at) != null && (['done', 'ok', 'warn'].includes(t.status) ||
+    ['failed', 'stopped'].includes(t.status) && (t.actual_source || t.model_executed));
+  function timerRounds(r) {
+    if (Object.hasOwn(r, 'current_run')) return [r.current_run, r.previous_run];
+    const runs = list(r.recent_runs).filter(t => !t.launch_only);
+    const latest = runs[0];
+    const current = runs.find(t => t.chat_state === 'running' && !t.end_at)
+      || (r.execution_state !== 'waiting' && latest?.at && !latest.end_at && (latest.actual_source || latest.run_id) && latest);
+    return [current, runs.find(timerEnded)];
   }
-  function timerActual(r) {
-    // 正在跑的那轮显示在任务下，右栏和气泡始终指向上一次。
-    const running = r.execution_state === 'running';
-    const run = list(r.recent_runs).find(t => t.chat_state !== 'running' && (!running || t.end_at || ['done', 'ok', 'warn', 'failed', 'stopped'].includes(t.status)));
-    const w = run || (!running && r.last_wake);
-    const at = w?.at || (!running && r.at);
-    const evidence = run || (!running && r.execution_state !== 'waiting' && r);
-    const model = evidence && (at || evidence.actual_source) ? timerModel(r, evidence) : running ? '暂无上次记录' : '暂无执行记录';
-    const started = zhAt(at);
-    const timeText = started && (w || r.execution_state === 'ran' ? `${started} 开始` : `上次记录 ${started}`);
-    const title = F(w?.chat_title, '那一场对话'), href = T.path(w?.chat_href);
+  function timerNow(r, run) {
+    if (!run) return '';
+    const at = zhAt(run.at);
+    const status = run.chat_state === 'running' || r.execution_state === 'running' ? '正在跑' : '本次还没确认结束';
+    return `<small class="au-model">${status} · ${timerModel(r, run, true)}${at ? ` · ${at} 开始` : ''}</small>`;
+  }
+  function timerActual(r, w, current) {
+    if (!w) return current ? '暂无上次记录' : '暂无执行记录';
+    const model = timerModel(r, w);
+    const started = zhAt(w.at);
+    const timeText = started && `${started} 开始`;
+    const same = t => t?.at && T.stamp(t.at) === T.stamp(w.at);
+    const wake = same(r.last_wake) ? r.last_wake : list(r.recent_runs).find(same) || w;
+    const title = F(wake?.chat_title, '那一场对话'), href = T.path(wake?.chat_href);
     const chat = !href ? title : (title.includes('data-trust-view="private"') ? title : '') +
-      link(href, `${chatIcon}<span title="${esc(U.fieldText(w.chat_title, viewer))}">看上次对话&nbsp;›</span>`, 'tp-link au-sched-link');
+      link(href, `${chatIcon}<span title="${esc(U.fieldText(wake.chat_title, viewer))}">看上次对话&nbsp;›</span>`, 'tp-link au-sched-link');
     return model + [timeText, chat]
       .filter(Boolean).map(t => `<small>${t}</small>`).join('');
   }
@@ -976,8 +985,9 @@
       const line = [wordsIn(esc(plan(r))) || F(r.period), send].filter(Boolean).join(' · ');
       const name = P.keepWords(F(r.label, '这个定时'));
       const task = T.path(r.href) ? link(r.href, `${alarmIcon}<span>${name}</span>`, 'tp-link au-sched-link') : name;
-      return `<td>${task}<small>${line}</small>${timerNow(r)}</td>
-        <td>${timerNext(r)}</td><td class="au-model">${timerActual(r)}</td>`;
+      const [current, last] = timerRounds(r);
+      return `<td>${task}<small>${line}</small>${timerNow(r, current)}</td>
+        <td>${timerNext(r, current)}</td><td class="au-model">${timerActual(r, last, current)}</td>`;
     };
     const body = hosts.map(h => {
       const mine = rows.filter(r => r.producer === h).sort((a, b) => T.stamp(b.next_at || b.at) - T.stamp(a.next_at || a.at));
