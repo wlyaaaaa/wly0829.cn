@@ -367,7 +367,7 @@ window.PAGE_DATA = {
     {
       "id": "personal-finance-02",
       "title": "它替我办成哪几样",
-      "image": "assets/对账报数-02-v4.webp",
+      "image": "assets/对账报数-02-v5.webp",
       "width": 1983,
       "height": 793,
       "detail": [

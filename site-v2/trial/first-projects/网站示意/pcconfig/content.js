@@ -1528,7 +1528,7 @@ window.PAGE_DATA = {
         "副屏：我机箱里的小屏显示同一份手机电量和提醒，那是〔机箱小屏〕（我机箱里那两块小屏，网站上另有一页）；手机走私人网络时一分钟才读一次电量，小屏就不显示电量，免得一闪一闪。",
         "能单独停：手机桥、半小时收资料、新录音复制、笔记本那头的文字同步，各有各的开关，停哪一个影响什么都写清；比如只停收资料，手机照常记，通知照常到。",
         "修好的手机应用排队装：AI 修好我们自己已装在手机上的应用（〔密码中心〕、个人采集、实况）后，电脑可以排队覆盖安装：等手机连上、亮屏解锁，我又没在用那个应用和安装器时才装；能认准的单个安装确认由电脑代点，额外的身份验证留给我；核签名、保留数据，装完回读版本和签名，不打开应用抢屏，不自动卸载；满一天还没核成才交 AI 复核。这件事跟着手机桥跑，停桥就暂停，重开接着来。",
-        "出处：`docs/recovery/phone-link.md`；`tools/phone_bridge.py`、`phone_bridge_notifications.py`、`phone_bridge_calls.py`、`clip_sync.py`、`clip_peer.py`、`phone_personalos_pull.py`、`phone_bridge_apps.py`、`phone_bridge_health.py`、`Start-PhoneScreen.ps1`、`Manage-PhonePersonalOSPull.ps1`；收资料走哪条路、出门收什么、一小时 12 MB 见 `docs/runtime/phone-direct.md`、`docs/runtime/phone-direct.md`、`tools/secondary-laptop-access/README.md`"
+        "出处：`docs/recovery/phone-link.md`；`tools/phone_bridge.py`、`phone_bridge_notifications.py`、`phone_bridge_calls.py`、`clip_sync.py`、`clip_peer.py`、`phone_personalos_pull.py`、`phone_bridge_apps.py`、`phone_bridge_health.py`、`Start-PhoneScreen.ps1`、`Manage-PhonePersonalOSPull.ps1`；收资料走哪条路、出门收什么、一小时 12 MB 见 `docs/runtime/phone-direct.md`、`tools/secondary-laptop-access/README.md`"
       ],
       "buttons": [],
       "imageText": "每天用得上的几样\n\n手机上的通知变成台式机上的弹窗；同一条更新了就替换，手机上清掉，电脑上也跟着没了。\n点弹窗，在手机上打开那个应用；点“在电脑上看”，电脑上同时打开手机画面，已经开着就用原来那个窗口。\n电脑上的手机画面，能用鼠标操作，用电脑键盘打字。\n来电时，电脑上弹出接听、拒接，接起来还是用手机说话。\n手机、台式机、笔记本任何一处复制的文字，另外两处直接粘贴；手机不在线，两台电脑照样互通；断了自己重连，不把断线前的旧文字补发过去，也不在几处之间来回传个不停。\n在家连着 Wi-Fi 或插着线时，每半小时把手机上记下的资料收回电脑，一个个文件核对；电脑上旧的那份被换掉前，先另存一份。\n手机没在充电时，电量往下掉，分几档提醒我。\n跟 AI 说一声屏蔽哪个应用的通知，马上生效，弹出的确认上能撤销；弹窗上故意不放“不再提示”，免得误点。\n在家时记下手机上装了、更新了哪些应用，尽量用中文名。\n手机空间不多了、资料好久没收回来，登记到实况提醒我；恢复了自己撤掉。"
