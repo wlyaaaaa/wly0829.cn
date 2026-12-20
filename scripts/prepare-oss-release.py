@@ -161,7 +161,10 @@ class FinalizeCache:
     def save(self):
         inventory(self.dist)
         rows = {key: value for key, value in self.hashes.items() if Path(key).is_relative_to(self.dist) and Path(key).is_file()}
-        self.path.parent.mkdir(parents=True, exist_ok=True); write(self.path, {'identity': self.identity, 'hashes': rows, 'rewrites': self.kept or self.rewrites})
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = {'identity': self.identity, 'hashes': rows, 'rewrites': self.kept or self.rewrites}
+        # A single non-BMP character would widen the entire Base64-heavy JSON string in memory.
+        atomic_write_text(self.path, json.dumps(payload, ensure_ascii=True, separators=(',', ':')), encoding='utf8')
         self.timings.update(hashed_files=self.hashed, reused_hashes=self.reused,
                             rewritten_files=self.rewritten, replayed_rewrites=self.replayed)
 
