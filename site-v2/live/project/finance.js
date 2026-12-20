@@ -29,11 +29,11 @@
   const TAGS = {
     spend: ['消费金额', '月份、柱子的高低和各类占比', '具体金额'],
     month: ['当月各类金额', '月份和各类消费占比', '每一类的金额'],
-    balance: ['余额和欠款', '账户名称、截止日期和推算依据', '余额和欠款'],
+    balance: ['余额和欠款', '账户类别和截止日期，有公开依据时也能查看', '余额和欠款'],
   };
   const tag = (key, viewer) => {
     const [what, visible, hidden] = TAGS[key];
-    return U.hiddenReadingTag(what, viewer, `访客能看到${visible}，${hidden}只给${viewer === 'owner' ? '你' : '本人'}看。`, '访客看不到' + what);
+    return U.hiddenReadingTag(what, viewer, `访客能看到${visible}${key === 'balance' ? '。' : '，'}${hidden}只给${viewer === 'owner' ? '你' : '本人'}看。`, '访客看不到' + what);
   };
 
   // —— 类别颜色：彩色但柔和；同一类在每根柱子、图例、面板里一个颜色；“没分清”灰色、总在最上面 ——
