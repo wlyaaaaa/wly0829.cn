@@ -21,10 +21,14 @@
   // 点 = [{at, kind, href, tip}]，kind：ok 做成（绿）、bad 没做成（橙）、late 到点没看（橙实点）、next 还没到（空心圈）。比今天早的点压在 0 点那头。
   const DAY_MS = 86400000;
   const dayStart = now => { const t = Date.parse(now) || Date.now(); return Math.floor((t + 8 * 3600000) / DAY_MS) * DAY_MS - 8 * 3600000; };
-  function timebar(points, now, route, label, offline) {
+  function timebar(points, now, route, label, offline, width) {
     const start = dayStart(now), t = Date.parse(now) || Date.now();
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
-    let lastFailed = -Infinity, staggered = false;
+    const dots = width ? runDots(points, route, x, width) : ledgerDots(points, route, x);
+    return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
+      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
+  }
+  function ledgerDots(points, route, x) {
     // 0 点附近粘在一起的点上下错开，横向仍对准实际时刻。其余点沿用相邻点之间平分点击范围的做法。
     // --gl、--gr 是到左右相邻点一半的距离，按时间条宽的百分数给，样式里换成像素；同一位置的几个点算一处，最边上的点不限
     const placed = points.map(p => Number(x(Date.parse(p.at)).toFixed(2)));
@@ -40,19 +44,110 @@
       (startLanes.get(index) ?? 0) === dy))].sort((a, b) => a - b)]));
     const reach = (position, lane) => { const spots = spotsByLane.get(lane ?? 0), i = spots.indexOf(position);
       return `;--gl:${i > 0 ? ((position - spots[i - 1]) / 2).toFixed(3) : 100};--gr:${i < spots.length - 1 ? ((spots[i + 1] - position) / 2).toFixed(3) : 100}`; };
-    const dots = points.map((p, index) => {
+    return points.map((p, index) => {
       const position = placed[index], linked = typeof p.href === 'string' && p.href.startsWith('/live/');
-      if (p.kind === 'bad') {
-        staggered = Math.abs(position - lastFailed) < 2 && !staggered;
-        lastFailed = position;
-      }
       const lane = startLanes.get(index);
-      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position, lane) : ''}${lane == null ? '' : `;--dy:${lane}px`}"${lane == null ? '' : ` data-start-lane="${lane}"`}${p.kind === 'bad' && staggered ? ' data-closely-spaced' : ''}`;
+      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position, lane) : ''}${lane == null ? '' : `;--dy:${lane}px`}"${lane == null ? '' : ` data-start-lane="${lane}"`}`;
       const tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
       return linked ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
     }).join('');
-    return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
-      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
+  }
+
+  // 按实宽合并会碰到的相邻点。数字落在这几轮的时间跨度正中，预告不计入轮数。
+  function runDots(points, route, x, width) {
+    const groups = [], next = points.find(p => p.kind === 'next');
+    const radius = g => g.rows.length === 1 ? 5.5 : 11;
+    const at = row => x(Date.parse(row.at));
+    const attrs = (pos, kind, reach = '') => `class="b6-tb__dot" data-kind="${kind}" style="left:${pos}%${reach}"`;
+    const link = (p, body, extra = '') => homeSafe(p.href)
+      ? `<a ${extra} href="${esc(route(p.href))}">${body}</a>` : `<span ${extra}>${body}</span>`;
+    for (const row of points.filter(p => p !== next).sort((a, b) => at(a) - at(b))) {
+      const group = { pos: at(row), rows: [row] };
+      while (groups.length) {
+        const prev = groups.at(-1);
+        if ((group.pos - prev.pos) * width / 100 >= radius(group) + radius(prev)) break;
+        group.rows.unshift(...groups.pop().rows);
+        group.pos = (at(group.rows[0]) + at(row)) / 2;
+      }
+      groups.push(group);
+    }
+    const dots = groups.map(({ rows, pos }, i) => {
+      const p = rows[0], failed = rows.filter(r => r.kind === 'bad').length, id = `run-list-${i}`;
+      if (rows.length === 1) {
+        const reach = `;--gl:${(pos - (groups[i-1]?.pos ?? -100)) / 2};--gr:${((groups[i+1]?.pos ?? 200) - pos) / 2}`;
+        return link(p, '', `${attrs(pos, p.kind, reach)} title="${esc(p.tip)}" aria-label="${esc(p.tip)}"`);
+      }
+      const label = `${rows.length} 轮，${failed ? failed + ' 轮没做成' : '都做成了'}，选一轮`;
+      const choices = rows.map(r => {
+        const same = rows.filter(o => o.clock === r.clock && o.name === r.name);
+        const suffix = same.length > 1 ? `（同秒第 ${same.indexOf(r) + 1} 条）` : '';
+        return link(r, `<time>${r.clock}</time><span>${esc(r.name)}${suffix}</span><b>${r.kind === 'bad' ? '没做成' : '做成了'}</b>`, `data-kind="${r.kind}"`);
+      });
+      return `<button type="button" ${attrs(pos, failed ? 'bad' : 'ok')} popovertarget="${id}" aria-label="${label}" title="${label}">${rows.length}</button>`
+        + `<div popover id="${id}" class="b6-choices" role="group" aria-label="选一轮"><div>${choices.join('')}</div></div>`;
+    });
+    if (next) {
+      const near = groups.some(g => Math.abs(at(next) - g.pos) * width / 100 < radius(g) + 7);
+      dots.push(link(next, '', `${attrs(at(next), 'next')} title="${esc(next.tip)}" aria-label="${esc(next.tip)}"${near ? ' data-near' : ''}`));
+    }
+    return dots.join('');
+  }
+  function positionChoices(panel) {
+    const r = panel.previousElementSibling.getBoundingClientRect(), center = r.left + r.width / 2;
+    const width = Math.min(316, innerWidth - 24), left = Math.max(12, Math.min(innerWidth - width - 12, center - width / 2));
+    const above = innerHeight - r.bottom < Math.min(340, panel.firstChild.childElementCount * 46 + 28) && r.top > innerHeight / 2;
+    panel.toggleAttribute('data-above', above);
+    panel.style.cssText = `width:${width}px;left:${left}px;--tip:${center - left}px;${above ? 'bottom' : 'top'}:${(above ? innerHeight - r.top : r.bottom) + 12}px`;
+  }
+  let runWidth;
+  function paintRuns(el, view, viewer) {
+    runWidth?.disconnect();
+    if (!view.timeline) return U.html(el, view.lead, false);
+    if (!runWidth) {
+      let press;
+      const target = e => e.target.closest('.b6-tb__line a');
+      el.addEventListener('pointerdown', e => { press = target(e) && { href: target(e).href, viewer: el._runViewer }; });
+      el.addEventListener('pointercancel', () => { press = null; });
+      el.addEventListener('click', e => {
+        const old = press;
+        press = null;
+        if (!old || !e.detail || old.viewer === el._runViewer && old.href === target(e)?.href) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+      }, true);
+    }
+    const draw = width => {
+      const html = view.timeline(width);
+      if (html === el._html && el._runViewer === viewer) return;
+      // 普通更新按节点位置复用。这里认链接，原轮次消失或切版时不把焦点留给另一轮。
+      const open = el.querySelector('.b6-choices:popover-open'), focus = document.activeElement;
+      const button = focus.matches('button.b6-tb__dot') && el.contains(focus);
+      const selected = el._runViewer === viewer && (button ? focus.nextElementSibling.querySelector('a')?.href :
+        el.querySelector('.b6-tb__line')?.contains(focus) && focus.href);
+      const first = open && el._runViewer === viewer && open.querySelector('a')?.href;
+      const scroll = open?.firstChild.scrollTop;
+      el._runViewer = viewer;
+      U.html(el, html, false);
+      const links = [...el.querySelectorAll('.b6-tb__line a')], active = links.find(a => a.href === selected);
+      const panel = first && (active || links.find(a => a.href === first))?.closest('.b6-choices');
+      if (open && open !== panel && open.matches(':popover-open')) open.hidePopover();
+      for (const popup of el.querySelectorAll('.b6-choices')) {
+        popup.onbeforetoggle = e => { if (e.newState === 'open') positionChoices(popup); };
+        popup.onclick = e => { if (!e.target.closest('a')) e.stopPropagation(); };
+      }
+      if (panel) {
+        if (!panel.matches(':popover-open')) panel.showPopover({ source: panel.previousElementSibling });
+        positionChoices(panel);
+        panel.firstChild.scrollTop = scroll;
+      }
+      const target = (button || !panel) && active?.closest('.b6-choices')?.previousElementSibling || active;
+      if (target) target.focus({ preventScroll: true });
+      else if (el.contains(focus) && focus.closest('.b6-tb__line')) focus.blur();
+    };
+    const width = Math.max(el.clientWidth - 8, 1);
+    draw(width);
+    runWidth = new ResizeObserver(([entry]) => { if (entry.contentRect.width) draw(entry.contentRect.width); });
+    runWidth.observe(el.querySelector('.b6-tb__line'));
   }
   const spent = s => { const m = Math.round(s / 60); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`; };
   const automationHref = row => R.runHref(/^\/live\/chat(?:\/|\?|$)/.test(row.href || '') ? { ...row, href: '' } : row);
@@ -570,8 +665,13 @@
     const repairPlan = (row, clock) => row.id === 'auto-repair' && clock
       ? ({ pickup: `最早 ${timeInDay(row.next_at, now)} 可接`, review: `${clock} 再核`, retry: `${clock} 重试` }[row.next_kind] || `${clock}（没注明做什么）`) : '';
     const planned = next && dayStart(next.next_at) === dayStart(now) ? next : null;
-    const points = v.runs?.map(row => ({ at: row.at, kind: row.ok === false ? 'bad' : 'ok', href: automationHref(row),
-      tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', ui.text(row.title)].filter(Boolean).join(' · ') }));
+    const points = v.runs?.filter(row => !homePrivate(row, viewer)).map(row => {
+      const href = automationHref(row), category = row.category || new URLSearchParams(href.split('?')[1]).get('type');
+      const name = ui.name(byId.get(category) || {}) || R.categoryName(category, viewer) || ui.text(row.title);
+      const clock = U.time(row.at) + ':' + String(new Date(row.at).getUTCSeconds()).padStart(2, '0');
+      return { at: row.at, kind: row.ok === false ? 'bad' : 'ok', href, name, clock,
+        tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', name].filter(Boolean).join(' · ') };
+    });
     if (points && planned && !oldRuns) {
       const clock = homeClock(planned.next_at, options);
       points.push({ at: planned.next_at, kind: 'next', href: planned.href, tip: (repairPlan(planned, clock) || clock) + ' ' + ui.name(planned) });
@@ -583,9 +683,9 @@
     const failed = `${v.finished == null ? '' : '其中 '}${v.failed} 轮没做成`;
     const fail = v.failed == null ? '' : `<p class="b6-fail">${v.failed > 0
       ? ui.link(R.listHref({ date: queryDay, status: 'incomplete' }), `${failed} ›`, 'b6-go') : failed}${priorNumber(old.failed_runs)}</p>`;
-    let bar = '';
+    let bar = '', timeline;
     if (points?.length) {
-      bar = timebar(points, runsAt, route, `${stamp || ''}每一轮`, offline || oldRuns);
+      timeline = width => title + fail + timebar(points, runsAt, route, `${stamp || ''}每一轮`, offline || oldRuns, width);
     } else if (points) {
       const when = offline || oldRuns || oldData(d) || oldData(d.results_today || {}) ? '当时' : '今天';
       const clock = next && timeInDay(next.next_at, now);
@@ -639,7 +739,7 @@
     const week = v.week?.repaired;
     const footer = wrapPhrases([v.aiSeconds != null && `${stamp || ''} AI 干了 ${esc(spent(v.aiSeconds))}${priorNumber(old.ai_seconds)}`,
       count(week) && ui.link('/live/automation/?type=auto-repair', `近 7 天修好 ${week} 件 ›`, 'b6-go') + priorNumber(v.week.retained_fields?.repaired)]);
-    return { tone: orange ? 'owner' : healthy ? 'ok' : 'off', lead: title + fail + bar, lines, flexible: waiting, waitingNames, footer };
+    return { tone: orange ? 'owner' : healthy ? 'ok' : 'off', lead: title + fail + bar, timeline, lines, flexible: waiting, waitingNames, footer };
   }
   function homeCard(id, data, options) {
     const ui = homeMarkup(options), card = { backups: homeBackups, tasks: homeTasks, automation: homeAutomation }[id](data || {}, options, ui);
@@ -806,5 +906,5 @@
     const n = Number.isInteger(d.running_total) ? d.running_total : Array.isArray(d.running) ? d.running.length : null;
     return n == null ? null : { n, href: R.listHref() };
   }
-  window.LiveBatchHome = { render, homeCard, backgroundRunning, wrapPhrases, soonText };
+  window.LiveBatchHome = { render, homeCard, paintRuns, backgroundRunning, wrapPhrases, soonText };
 })();

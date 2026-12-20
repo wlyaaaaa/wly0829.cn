@@ -1864,7 +1864,8 @@
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
     p.lead.hidden = !view.lead;
     // 图格的标题、ARIA 标签和链接不分词，行内显示的文字按现有规则保词。
-    U.html(p.lead, view.lead, false);
+    if (id === 'automation') window.LiveBatchHome.paintRuns(p.lead, view, audience);
+    else U.html(p.lead, view.lead, false);
     for (const [el, rows] of [[p.fixed, view.lines || []], [p.main, view.flexible]]) {
       el.hidden = !rows.length;
       paintList(el, rows, { animate: false });
