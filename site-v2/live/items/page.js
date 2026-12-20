@@ -331,7 +331,7 @@
     return `<button class="lbp-stat" type="button" data-kind="${key}" aria-controls="groups" aria-pressed="${pressed}">${window.LiveBoard.icon('check')}<b${value > 0 ? ' class="is-some"' : ''}>${shown}</b><small>${addressed(label, viewer)}</small></button>`;
   }
   function reportStatValue() {
-    if (reportCount != null) return String(reportCount);
+    if (reportCount != null) return reportsData?.next != null ? `已读 ${reportCount}` : String(reportCount);
     if (U.offline?.()) return '—';
     return reportStatNote ? U.fieldHtml(reportStatNote, { kind: viewer }) : U.waitMissingHtml(states.get('reports')?.nextAt);
   }
@@ -347,11 +347,13 @@
       button.setAttribute('aria-pressed', String(status !== 'closed' && button.dataset.kind === picked));
     });
     for (const [kind, c] of cards) {
-      c.el.hidden = kind === 'closed' && status === 'closed' ? picked === 'reports' :
-        (kind === 'reports' && !reportsUnavailable && (reportCount == null && readers.reports[0].phase === 'ready' || reportCount === 0 && picked !== 'reports')) || !!picked && picked !== kind || !!status && (status === 'closed' ? kind !== 'closed' : kind === 'closed');
+      // 退出记录在另一张卡里，按原类型筛行；“全部状态”同时保留当前和退出两张卡。
+      if (kind === 'closed') c.el.hidden = status === 'pending' || picked === 'reports';
+      else c.el.hidden = status === 'closed' || !!picked && picked !== kind ||
+        kind === 'reports' && !reportsUnavailable && (reportCount == null && readers.reports[0].phase === 'ready' || reportCount === 0 && picked !== 'reports');
     }
     redrawClosed();
-    board.only(picked && picked !== 'closed' && status !== 'closed' ? picked : null);
+    board.only(picked && !cards.get(picked).el.hidden && closedCard.el.hidden ? picked : null);
     $('board-empty').hidden = [...cards].some(([, c]) => !c.el.hidden); showOpenMore(); balanceBoard();
   }
   $('kind-pick').addEventListener('change', filterBoard); $('state-pick').addEventListener('change', filterBoard);
@@ -1083,22 +1085,82 @@
       if (!reportsData) missingReports(U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error));
       return;
     }
-    reportsData = d; reportsUnavailable = showCutoff('reports', d);
+    reportsData = d; reportsUnavailable = showCutoff('reports', d) || d.next != null;
     const gone = closedAt();
     const rows = d.items.filter(it => !hiddenByWrite(it) && !U.justSaved(it) && (!query || matchesQuery(it)) && !closedSince(gone, it.id, it.opened) && !closedSince(gone, it.owner_item || it.item_id || it.item, it.opened) && !pendingItems.has(it.owner_item || it.item_id || it.item || it.id) && !(it.actions || []).some(a => a.href && pendingItems.has(new URL(a.href, location.origin).searchParams.get('id')))).map(reportActions);
     const drawn = rows.length ? rows.map(it => ({ key: it.id, cls: 'row row--flat lb-item', html: `${['green', 'ok'].includes(it.light) ? '' : U.status({ ...it, level: it.light }, { small: true }).lamp}<div class="row__text"><p class="row__main"><span class="row__title">${U.fieldHtml(it.text && typeof it.text === 'object' ? { ...it, ...it.text } : it, { name: '待答汇报', place: 'title', kind: viewer })}</span></p><p class="row__sub">${[it.unanswered != null ? `${sp(it.unanswered)} 题没答` : !U.offline?.() && U.waitMissingHtml(meta.nextAt), it.opened && `${U.date(it.opened)} ${U.time(it.opened)} 弹出`].filter(Boolean).join(' · ')}</p></div><div class="row__acts">${actions(it)}${checkbox(it)}</div>` })) : wait(d.items.length ? '汇报里的待答问题已列在前面的事里' : '没有两小时没答的汇报');
     reportCount = rows.length; reportStatNote = ''; drawReportStat(); filterBoard();
-    U.html(cards.get('reports').title, `${addressed(labels.reports, viewer)}<span class="lb-count">（${reportCount > 0 ? `<b class="lb-count__n">${reportCount}</b>` : reportCount} 件）</span>`);
-    const limit = Infinity;   // 两版同一套：两版都列全
-    const shown = U.shouldFold(drawn.length - limit) ? limit : drawn.length;
-    U.list($('reports-rest'), drawn.slice(shown)); $('reports-more').hidden = drawn.length <= shown; U.html($('reports-more'), `展开（还有 ${drawn.length - shown} 条） ›`); U.list($('reports-list'), drawn.slice(0, shown)); renderSelection();
+    U.html(cards.get('reports').title, `${addressed(labels.reports, viewer)}<span class="lb-count">（${d.next != null ? '已读 ' : ''}${reportCount > 0 ? `<b class="lb-count__n">${reportCount}</b>` : reportCount} 件）</span>`);
+    U.list($('reports-list'), !rows.length && (query || d.next != null) ? wait(d.next != null ? '已读部分没有匹配的汇报' : '没有匹配的汇报') : drawn);
+    renderSelection();
   }
+  const reportMore = $('reports-next');
+  cards.get('reports').box.after(reportMore);
+  let reportRead;
+  function resetReports() {
+    reportRead?.follow?.stop();
+    reportRead = null;
+    reportMore.hidden = true;
+    retryNote(reportMore, false);
+  }
+  // 两版的汇报卡都列全。沿首包的项目和原采时逐页读，搜索、去重、件数都用同一份清单。
+  function readReports() {
+    const page = reportRead, cursor = page?.data.next;
+    if (cursor == null || page.follow) return;
+    const { data, meta } = page;
+    reportMore.hidden = false; reportMore.disabled = true;
+    retryNote(reportMore, false);
+    U.html(reportMore, U.waitCell(U.waitWord, '后续汇报'), false);
+    let finished = false, exhausted = false;
+    page.follow = window.Live.watch('reports', { project, cursor }, { retrying(waiting, done, nextAt) {
+      finished = !waiting; exhausted = done;
+      if (waiting) U.html(reportMore, U.waitCell(U.againWord, '后续汇报', false, nextAt), false);
+    }, link(s) {
+      if (page !== reportRead || !finished && !s.publicPaused && !s.meta.publicationRevoked) return;
+      finished = false;
+      queueMicrotask(() => {
+        if (page !== reportRead || page.data.next !== cursor) return;
+        page.follow.stop(); page.follow = null;
+        const ok = Array.isArray(s.data?.items) && s.meta.status >= 200 && s.meta.status < 400 && !s.readFailed && !s.warming;
+        const switched = ok && (s.viewer.kind !== meta.viewer.kind || viewer !== meta.viewer.kind);
+        if (s.meta.publicationRevoked || s.meta.withdrawn || s.publicPaused || s.meta.status === 403 || switched) {
+          missingReports(readGap(s.meta, '待答汇报'));
+          if (switched) window.Live.get('reports', { project }, null, true);
+          return;
+        }
+        const same = ok && U.listAudience(s.meta) === U.listAudience(meta) && s.meta.at === meta.at &&
+          s.data.total === data.total && s.data.source_rev === data.source_rev;
+        if (!same || s.data.next === cursor) {
+          reportMore.disabled = false;
+          U.html(reportMore, '重试后续汇报 ›', false);
+          retryNote(reportMore, exhausted);
+          if (ok && !same) window.Live.get('reports', { project }, null, true);
+          return;
+        }
+        page.data = { ...data, items: [...data.items, ...s.data.items], next: s.data.next };
+        if (page.data.next == null || !page.keep) U.anchor(() => renderReports(page.data, meta));
+        if (page.data.next != null) readReports(); else resetReports();
+      });
+    } });
+  }
+  reportMore.addEventListener('click', readReports);
   function missingReports(text) {
+    resetReports();
     showCutoff('reports');
     reportsData = reportCount = null; reportsUnavailable = true; reportStatNote = text; drawReportStat(); filterBoard();
     U.html(cards.get('reports').title, addressed(labels.reports, viewer)); U.list($('reports-list'), wait(text), { animate: false });
     U.list($('reports-rest'), [], { animate: false }); $('reports-more').hidden = true;
   }
-  watch('reports', renderReports, missingReports);
+  watch('reports', (d, meta) => {
+    resetReports();
+    // 本人版重读时补齐后再换，保住后页勾选。换受众、撤回或公开范围变化时不沿用旧行。
+    const keep = meta.viewer.kind === 'owner' && !meta.withdrawn && !meta.publicationRevoked &&
+      reportsData?.items.length > d.items?.length && d.next != null;
+    if (!keep) renderReports(d, meta);
+    if (Array.isArray(d.items) && d.next != null) {
+      reportRead = { data: d, meta, keep };
+      readReports();
+    }
+  }, missingReports);
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

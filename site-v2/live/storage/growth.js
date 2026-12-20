@@ -57,18 +57,29 @@
     if (!host) return;
     const daily = dailyGrowth(growth7, kind, readings);
     const note = categoryNote ? `<p class="pj-note">${U.esc(K.field(categoryNote, '分类增长说明', kind))}</p>` : '';
-    K.put(document.getElementById('growth-table'), daily ? daily + note : '');
-    if (daily) {
-      K.put(host, '<details class="st-detail" data-key="growth"><summary class="live-disclosure" aria-controls="growth-box">近 7 天增长 · 查看各盘每日净增</summary></details>');
-      return;
-    }
-    const measured = (categories || []).filter(c => typeof c.growth === 'number' && Number.isFinite(c.growth));
+    K.put(document.getElementById('growth-table'), daily);
+    const dailyLink = daily ? '<details class="st-detail" data-key="growth"><summary class="live-disclosure" aria-controls="growth-box">近 7 天增长 · 查看各盘每日净增</summary></details>' : '';
+    const comparable = (categories || []).filter(c => !c.growth_excluded);
+    const measured = comparable.filter(c => Number.isFinite(c.growth)).sort((a, b) => b.growth - a.growth);
+    const top = measured[0], missing = comparable.length - measured.length;
+    const name = c => U.esc(K.field(c.name || c.label, '分类名称', kind));
+    const span = c => c.growth_from && c.growth_to ? `${U.date(c.growth_from)} 至 ${U.date(c.growth_to)}` : '';
     const group = (label, sign) => {
-      const rows = measured.filter(c => c.growth * sign > 0).sort((a, b) => sign * (b.growth - a.growth)).slice(0, 3);
-      return `<p class="row__sub">${label}</p><ul class="rows">${rows.map(c => `<li class="row row--flat"><p class="row__main"><a href="#cleanup-${encodeURIComponent(c.id)}">${U.esc(K.field(c.name || c.label, '分类名称', kind))}</a><span class="row__meta">${sign > 0 ? '+' : ''}${U.esc(size(c.growth))}</span></p></li>`).join('')}</ul>${rows.length ? '' : '<p class="pj-note">没有测到</p>'}`;
+      const rows = measured.filter(c => c.growth * sign > 0);
+      if (!rows.length) return '';
+      if (sign < 0) rows.reverse();
+      return `<p class="row__sub">${label}</p><ul class="rows">${rows.slice(0, 3).map(c => `<li class="row row--flat">
+        <p class="row__main"><a href="#cleanup-${encodeURIComponent(c.id)}">${name(c)}</a>
+        <span class="row__meta">${sign > 0 ? '+' : ''}${U.trafficBytes(c.growth)}</span></p>
+        <p class="row__sub">${span(c)}</p></li>`).join('')}</ul>`;
     };
-    const missing = (categories || []).length - measured.length;
-    K.put(host, measured.length || note ? `<details class="st-detail" data-key="growth"><summary class="live-disclosure">近 7 天增长</summary>${measured.length ? group('增加最多', 1) + group('减少最多', -1) : ''}${note || (missing ? `<p class="pj-note">另有 ${missing} 类还没测增长</p>` : '')}</details>` : '');
+    const groups = group('增加最多', 1) + group('减少最多', -1);
+    const result = !top ? '' : top.growth > 0 ? `${name(top)} 多占 ${U.trafficBytes(top.growth)}，在已比较的类别中最多`
+      : measured.some(c => c.growth < 0) ? '已比较的类别都没有增加' : '已比较的类别占用都没变';
+    const heading = top ? `近 7 天 · ${result}（${span(top) || '没有记录对比日期'}）` : '';
+    const overview = groups ? `<details class="st-detail" data-key="growth-rank"><summary class="live-disclosure">${heading}</summary>${groups}</details>`
+      : heading ? `<p class="pj-note">${heading}</p>` : '';
+    K.put(host, overview + (note || (missing ? `<p class="pj-note">近 7 天还缺 ${missing} 类的对比读数</p>` : '')) + dailyLink);
   }
   document.getElementById('category-growth').addEventListener('click', e => {
     const link = e.target.closest('a[href^="#cleanup-"]');

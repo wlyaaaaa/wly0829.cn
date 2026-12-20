@@ -134,7 +134,8 @@
   const isPartial = (item, key) => item?.lower_bound === true || item?.at_least === true || item?.q === 'partial' && (item.partial === undefined || item.partial.includes(key));
   const bytes = (n, item, key) => { const text = n == null ? U.offline?.() ? '' : U.collectionText(item?.label || '', item) : K.size(n); return `${n != null && (item?.at_least || isPartial(item, key) || item?.complete === false && key === 'bytes') ? '至少 ' : ''}${text}`; };
   const volumeName = K.volName;
-  const growth = c => fieldValue(c.growth, '分类增长', n => `${n < 0 ? '这周减少' : '这周增长'} ${bytes(Math.abs(n), c, 'growth')}`);
+  const growth = c => fieldValue(c.growth, '分类增长', n => n === 0 ? '近 7 天占用没变'
+    : `近 7 天${n < 0 ? '减少' : '增加'} ${U.trafficBytes(Math.abs(n))}`);
   const categoryNote = c => c.gap || (c.bytes != null && isPartial(c, 'bytes') ? '只测到一部分' : '');
   const byteBasis = basis => ({ logical: '按文件大小', allocated: '按磁盘实际占用' })[basis] || '';
   const categoryScope = scope => scope === 'whole_volume' ? '整块盘' : '按登记的目录统计';
@@ -387,7 +388,7 @@
     const maxUsage = Math.max(1, ...categories.map(usageBytes));
     categoryRows(categories, c => {
       const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && !c.at && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量的数据`].filter(Boolean).join(' · ');
-      const change = c.growth == null ? '' : [growth(c), byteBasis(c.growth_basis), c.growth_from && `基准 ${when(c.growth_from)}`, c.growth_to && `截至 ${when(c.growth_to)}`].filter(Boolean).join(' · ');
+      const change = c.growth == null ? field(c.growth_gap, '分类增长说明') : [growth(c), byteBasis(c.growth_basis), c.growth_from && `基准 ${when(c.growth_from)}`, c.growth_to && `截至 ${when(c.growth_to)}`].filter(Boolean).join(' · ');
       const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;

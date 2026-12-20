@@ -465,6 +465,7 @@
     computer: `<p class="card__head" data-part="head" data-steady></p>
       <dl class="kv" data-part="kv"></dl>
       <dl class="kv kv--lines" data-part="lines"></dl>
+      <div class="kv-restart" data-part="restart" hidden></div>
       <p class="row__sub" data-part="why" hidden></p>`,
     phone: `<p class="card__head" data-part="head"></p><dl class="kv" data-part="kv"></dl><p class="card__note" data-part="note"></p>`,
     ...Object.fromEntries(['backups', 'tasks', 'automation'].map(id => [id,
@@ -1544,11 +1545,13 @@
     const fileGrowth = value => U.fieldHtml(value, { name: '分类占用', kind: viewer });
     const growthHidden = viewer === 'public' && U.privateField(growthTop);
     const grown = !growthHidden && Number.isFinite(growthTop?.bytes);
-    const growthScope = grown && growthTop.gap && fileGrowth(growthTop.gap);
-    const withGrowthScope = text => growthScope && !text.includes(growthScope) ? [text, growthScope].filter(Boolean).join(' · ') : text;
+    const growthGap = !growthHidden && (d.storage_growth_gap || growthTop?.gap);
+    const growthSpan = grown && timed(growthTop.growth_from) && timed(growthTop.at)
+      && `${U.date(growthTop.growth_from)} 至 ${U.date(growthTop.at)}`;
     const growthReading = growthHidden ? fileGrowth(growthTop)
-      : !grown ? `<span class="row__sub">${fileGrowth(d.storage_growth_gap || U.collectionText('分类对比'))}</span>`
-      : growthTop.bytes > 0 ? `<span class="kv-lead">多占</span> ${bigNumber(U.gb(growthTop.bytes))}` : withGrowthScope('已测类别都没有增加');
+      : !grown ? '还不能比较' : growthTop.bytes > 0
+        ? `<strong>${fileGrowth(growthTop.name)}</strong> ${bigNumber('+' + U.trafficBytes(growthTop.bytes))}`
+        : '已比较的类别都没有增加';
     // 读数不是今天的（离线旧页过了半夜）写日期，不叫“今天”（M062）
     const trafficAt = traffic?.from || traffic?.to, trafficDay = timed(trafficAt) && day(trafficAt) !== day(!lastState?.offline && lastState?.now || Date.now()) ? U.date(trafficAt) : '今天';
     const trafficReading = traffic?.upload != null && traffic?.download != null
@@ -1612,12 +1615,13 @@
         bar: val(diskFree, x => meter(x.used ?? x.total - x.value, x.total, diskHot ? 'hot' : 'blue')),
         notes: [val(diskFree, x => esc(diskGrowth(x)))] },
       { label: '近 7 天占空间涨得最多', link: route('/live/storage/#category-growth'), at: grown ? sampleMark([['', growthTop.at]], newest) : '', size: 'sm',
-        main: growthReading, notes: [grown && growthTop.bytes > 0 && withGrowthScope(fileGrowth(growthTop.name))] },
+        main: `<span class="kv-growth">${growthReading}</span>`,
+        notes: [growthSpan, growthGap ? fileGrowth(growthGap) : !growthHidden && !grown && '缺少分类占用的起止读数'] },
       { label: '海外流量', link: route('/live/traffic/'), at: trafficReading ? sampleMark([['', trafficTo]], newest) : '', size: 'sm', main: traffic ? trafficReading : null,
         notes: [traffic?.hour_bytes != null && `${trafficHour} ${U.nowrap(quantity(traffic, 'hour_bytes', trafficBytes))}`, ...trafficNotes.map(note => U.fieldHtml(note, { name: '流量说明', kind: viewer }))] },
     ].filter(c => !offline || c.main).map(c => ({ ...c, main: c.main ? U.itemTextUnits(c.main) : unread(c.label, c.row) }));
     paintHTML(p.kv, readingCells(cells));
-    // 底下两行：设备，开机多久和重启影响的判断时刻
+    // 开机时长和重启判断分别用自己的采时。
     const deviceLine = devices.filter(x => x.id !== 'main').map(x => {
         if (x.id === 'phone') {
           const text = phone || '手机连接线路未记录';
@@ -1649,24 +1653,13 @@
         }
         return `<span class="kv-device-state">${esc(name + status)}</span>`;
       }).join('');
-    const it = d.interrupt, restartAt = U.archiveStamp(it?.at);
-    const impact = offline ? '' : it?.text || (it?.q === 'ok' && it.chats === 0 && it.tasks === 0 ? '现在重启不会打断工作' : '');
-    const incomplete = it?.q === 'partial' || it?.partial?.length || Object.values(it?.field_gaps || {}).some(Boolean);
-    const limited = !restartAt || U.isStale(it) || incomplete;
-    const when = restartAt ? `按 ${keepWord(restartAt)} 的${U.isStale(it) ? '旧' : ''}判断` : '判断时间不详';
-    const judgment = when + (incomplete ? '（名单不全），' : '，');
-    const restart = impact && U.fieldHtml(impact, { name: '运行情况', kind: viewer })
-      .replace(/^现在重启不打断(?:正在做的工作|正在进行的工作|什么)/, '现在重启不会打断工作')
-      .replace(/^现在重启，?(?=(?:至少)?会打断)/, judgment + (limited ? '若名单上的工作都没结束，' : '') + keepWord('重启'))
-      .replace(/^现在重启不会打断工作/, judgment + (limited ? '当时重启不会打断工作，当前影响未确认' : '重启不会打断工作'))
-      .replace(/^现在重启，?/, judgment + '重启').replace(/^暂时不能确认重启/, judgment + '未能确认重启')
-      .replace(/^有些工作没读到，说不准重启/, judgment + '$&');
-    const bootLine = wrapPhrases([boot && esc(boot.replace(/^(?:开机|台式机开了)\s*/, '')), restart]);
+    const bootLine = boot && esc(boot.replace(/^(?:开机|台式机开了)\s*/, ''));
     const line = (label, html, at = '') => html ? `<div class="kv__row kv-line"><dt>${label}</dt><dd><span class="kv-line__v">${html}</span>${at}</dd></div>` : '';
     const lines = line(`<a href="${esc(route('/live/computer/'))}">设备 ›</a>`, deviceLine && U.itemTextUnits(deviceLine))
       + line('开机', bootLine, boot ? sampleMark([['', bootAt]], newest) : '');
     p.lines.hidden = !lines;
     paintHTML(p.lines, lines);
+    window.showRestart(p.restart, d.interrupt, viewer, route, offline || source === 'fallback');
     computerStability(p.why, d.stability_note);
     readingTitles(cards.computer);
   }
@@ -1871,7 +1864,8 @@
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
     p.lead.hidden = !view.lead;
     // 图格的标题、ARIA 标签和链接不分词，行内显示的文字按现有规则保词。
-    U.html(p.lead, view.lead, false);
+    if (id === 'automation') window.LiveBatchHome.paintRuns(p.lead, view, audience);
+    else U.html(p.lead, view.lead, false);
     for (const [el, rows] of [[p.fixed, view.lines || []], [p.main, view.flexible]]) {
       el.hidden = !rows.length;
       paintList(el, rows, { animate: false });
@@ -2093,7 +2087,7 @@
     if (row?.read_error || unread?.read_error) {
       if (last) return [unit(`卡顿上次有效帧 ${recordStamp(last)}`)];
     } else if (noStutterFrames(row, unread)) {
-      const reason = '<span class="l1-unit stutter-frame-note">卡顿判不了：这段前台程序没出合格的帧</span>';
+      const reason = '<span class="stutter-frame-note">卡顿判不了：<wbr>这段前台程序<wbr>没出合格的帧</span>';
       return until ? [reason, unit(`数据到 ${U.time(until)}`)] : [];
     } else if (last || until) return [];
     return ['卡顿', row?.read_error || unread?.read_error ? U.againWord : U.waitWord];
@@ -2865,7 +2859,7 @@
   function checkReadings(meta, ids) {
     if (meta.source !== 'net' || viewerKind(meta) !== viewer || meta.withdrawn || meta.publicationRevoked ||
         !document.querySelector('.live-at[aria-busy="true"]')) return;
-    const fields = ids.flatMap(id => ['head', 'issues', 'lead', 'kv', 'batch', 'background', 'summary']
+    const fields = ids.flatMap(id => ['head', 'issues', 'lead', 'kv', 'restart', 'batch', 'background', 'summary']
       .map(key => parts[id][key]).filter(Boolean));
     const rows = () => ids.flatMap(id => [...cards[id].querySelectorAll('.row__title,.row__kind,.hc-row-name,.hc-rounds,.hc-say,.hc-name')]
       .filter(el => !el.closest('[hidden],[inert],details:not([open])')).map(el => el.textContent)).join('\n');

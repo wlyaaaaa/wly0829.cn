@@ -1183,7 +1183,8 @@
       shownReading = listWithdrawal ? { at: null } : b && dayClock(b.as_of) && (baseBoard || U.chatFields.hasChatList(b) || activeListState?.readFailed)
         ? { at: new Date(b.as_of).toISOString(), path: b === baseBoard ? 'chats' : b === fullBoard ? 'home' : 'home?view=header' } : undefined;
       setBar();
-      if (pinData && !listWithdrawal) drawPins(Array.isArray(b?.pinned) ? b : baseBoard, pinData);
+      if (b === fullBoard && Array.isArray(b?.pinned)) drawPins(b, fullBoardStatus);
+      else if (pinData && !listWithdrawal) drawPins(Array.isArray(b?.pinned) ? b : baseBoard, pinData);
       const restore = rememberOpenRows();
       render(homeChats, at); renderRecent(); restore();
       if (returning?.watch) alignReturn(returning);
@@ -1243,6 +1244,9 @@
     readViewer(meta);
     activeListState = meta;
     if (meta.withdrawn || meta.publicationRevoked || !acceptsList(d) || olderBoard(d?.board, baseBoard)) return;
+    // 首页全文可能先给齐在干和等待两栏。专口追上这份名单的时刻才接手，只有计数的摘要不挡明细。
+    const current = boardOf();
+    if (U.chatFields.hasChatList(current) && olderBoard(d?.board, current)) return;
     if (d && !U.offline?.() && U.chatFields.hasChatList(baseBoard) &&
         (d.read_error || d.q === 'warming' || !U.chatFields.hasChatList(d.board))) return;
     if (d && d.q !== 'warming') activeIdleSeconds = idleSeconds(d);
@@ -1265,7 +1269,9 @@
     reportList(s, baseBoard);
     if (listWithdrawal) { renderRecent(); return; }
     drawReadingStatus(headingReading);
-    if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
+    if (fullBoard && boardOf() === fullBoard && Array.isArray(fullBoard.pinned)) {
+      if (s.offline !== pinsOffline) drawPins(fullBoard, fullBoardStatus);
+    } else if (!s.data && (s.offline || s.meta?.status >= 400 || ['none', 'gone'].includes(s.phase))) drawPins(null, null, loadingPhase(s));
     else if (!$('chat-pins').hidden && s.offline !== pinsOffline) drawPins(baseBoard, s.data, loadingPhase(s));
     pinsOffline = s.offline;
     sourceNote($('active'), s);
