@@ -49,6 +49,7 @@
   const covers = fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
   const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
   const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
+    : ['29235cca', '24291b7f'].includes(projectLookKey(id)) ? ['/live/project/frost.js', '/live/project/frost.css']
     : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
     : id === 'pc-panel-hub' ? ['/live/project/pc-panel-hub.js', '/live/project/pc-panel-hub.css']
     : id === 'video-scaffold' ? ['/live/project/film-project.js', '/live/project/film-project.css']
@@ -157,7 +158,7 @@
   // 有多大：一万以上写“万”（154 万字、9.7 万行），以下照写（3,200 字）
   function big(n, unit) {
     if (n == null) return '';
-    if (n < 1e4) return `${num(n)} ${unit}`;
+    if (n < 1e4 || custom?.exactSize) return `${num(n)} ${unit}`;
     const v = n / 1e4;
     return `${num(v >= 100 ? Math.round(v) : +v.toFixed(1))} 万${unit}`;
   }
@@ -400,7 +401,7 @@
     const repeatsProject = projectName && typeof caption === 'string' && sp(caption).startsWith(projectName);
     const compactTitle = custom?.artifactTitles && typeof title === 'string' ? title.replace(/\b([a-f0-9]{8})[a-f0-9]{52}([a-f0-9]{4})(?=\.)/gi, '$1…$2') : title;
     const name = nameHidden ? U.visitorPrivateTag('成品名称仅本人可见', projectViewer) : titleVisible
-      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && !repeatsProject && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · '))
+      ? (typeof custom?.artifactTitle === 'function' && custom.artifactTitle(it, field, text)) || (custom?.artifactTitles ? text(compactTitle) : [!canShorten && !shortTitle && !repeatsProject && proj?.name && text(proj.name), text(shortTitle ? trim(caption) : caption)].filter(Boolean).join(' · '))
       : '';
     // M684：本人版成品名称旁按后台 visitor_labels.title 挂签；后台还没标、但访客版另有名字（public_title 和本人版的名字不一样）的，就是成品改了名字，挂第二种签。
     const ownerTitle = custom?.artifactTitles ? it.title : it.recent_title || it.title;
@@ -673,7 +674,7 @@
     U.html(b.head, `${label ? `<b>${headingIcon}${U.fieldHtml(label, { name: '项目资料', place: 'label' })}</b>` : ''}${about ? `<span${headingIcon ? ' class="pj-part__about"' : ''}>${keepWords(U.fieldHtml(about))}</span>` : ''}`);
     const rowCount = rows.length;
     if (b.kind === 'rows') {
-      b.groupSrc = rows; b.groupPreview = b.changes ? b.preview : b.artifacts && id === 'work-delivery-copilot' ? 6 : SHOW.rows;
+      b.groupSrc = rows; b.groupPreview = b.changes ? b.preview : b.artifacts ? custom?.artifactPreview ?? (id === 'work-delivery-copilot' ? 6 : SHOW.rows) : SHOW.rows;
       b.groupMore = (b.changes || b.artifacts) ? () => !!b.hasNext : null; b.reveal ??= new Map();
       if (rows.length) rows = groupedRows(rows, b.groupPreview, b.reveal, b.groupMore, b.stepLabel, b.changes);
     }
@@ -992,7 +993,7 @@
     const scope = changeLog && '只列归这个项目的改动；同一天说法相同的并成一条；快照、机器人和合并提交不列。';
     const impact = proj?.changes7;
     const different = changeRange === '7d' && shownChangeRange === changeRange && Number.isFinite(total) && Number.isFinite(impact) && total !== impact;
-    const difference = different && '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。';
+    const difference = different && (custom?.changeDifference || '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。');
     if (custom?.compactChangeNotes) {
       const summary = [esc(previousRange || ''), Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && U.nowrap(`截至 ${historyStamp(cutoff)}`)].filter(Boolean);
       b.note.hidden = !summary.length && !status;
@@ -1005,7 +1006,8 @@
     const summary = [esc(count), cutoff && U.nowrap(`数据截至 ${historyStamp(cutoff)}`)].filter(Boolean).join(' · ');
     U.html(b.note, [summary, scope, difference, status && readingHtml(status, v => U.fieldHtml(v, { name: '改动记录', kind: projectViewer }))].filter(Boolean).join('<br>'), false);
   }
-  const artifactCutoff = () => arts?.checked_at || arts?.source_at || arts?.at;
+  const artifactCutoff = () => arts?.checked_at || arts?.source_at || arts?.at ||
+    (custom?.artifactCount && arts && artifactSample?.data === arts && artifactSample.meta.at);
   function showArtifactCutoff(b) {
     if (!b || !artsState) return;
     if (!artifactVersion && artifactCutoff()) return U.blockNote(b.el, { fallbackNote: '' });
@@ -1033,7 +1035,7 @@
       <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
-  const countFromArtifacts = id === 'agents' || id === 'wly0829.cn';
+  const countFromArtifacts = id === 'agents' || id === 'wly0829.cn' || !!custom?.artifactCount;
   function showArtifacts(data) {
     const update = () => {
       const changedTotal = countFromArtifacts && arts?.total !== data.total;
@@ -1458,10 +1460,14 @@
           : arts?.hidden || proj.artifacts?.hidden ? '' : missingArts ? artStatus : versionMore ? U.waitWord
           : artifactVersion ? b.versionFailed || '这版没有改动记录' : artifactRange === 'all' ? '还没有产物' : recentEmpty;
         const emptyHtml = beyondCutoff && empty === recentEmpty ? esc(empty) : empty && readingHtml(empty, v => U.fieldHtml(metricText(v)));
-        const label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
+        let label = artifactVersion ? `${artifactVersion} 规则改动` : (custom?.artifactLabel ?? (typeof custom?.artifactTitle === 'string' ? custom.artifactTitle : '成品'));
         const total = beyondCutoff && artifactRange !== 'all' ? null : reportedTotal ??
           (Array.isArray(arts?.items) && !arts.next && (projectViewer === 'public' || complete) ? loadedItems.length : null);
         const rangeLabel = artifactRange === 'all' ? '' : historyRanges.find(([range]) => range === artifactRange)[1];
+        if (custom?.artifactCount) {
+          if (Number.isFinite(total)) label += ` ${lower(arts, 'total') ? '至少 ' : ''}${num(total)} 份`;
+          b.stepLabel = left => `再看 ${num(Math.min(left, b.step))} 份`;
+        }
         const lastPage = !pageSize || (b.artifactPage + 1) * pageSize >= loadedItems.length;
         const scope = artifactRange === 'all' && !arts?.next && lastPage ? arts?.text : '';
         const note = artifactVersion ? arts?.text : custom?.artifactTitles ? [
@@ -1472,7 +1478,7 @@
         if (pageSize) b.preview = pageSize;
         fill(b, { label, about: sharedAt ? (custom?.artifactTitles ? stamp : historyStamp)(items[0].at, items[0].at_precision) : '', rows: items.map((it, i) => artifactRow(it, i + (b.artifactPage || 0) * (pageSize || 0), sharedAt)), note, hidden: !artifactVersion && projectViewer === 'public' ? arts?.hidden || proj.artifacts?.hidden : 0, hiddenWhat: arts?.hidden_what || proj.artifacts?.hidden_what, empty, emptyHtml, headOnly: !pagingPending && b.hasNext && !loadedItems.length && !beyondCutoff }, animate);
         if (!artifactVersion && !custom?.artifactCompactRow && !custom?.artifactTitles) {
-          const summary = [Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
+          const summary = [!custom?.artifactCount && Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
             cutoff && `<span class="pj-nb">数据截至 ${esc(historyStamp(cutoff, arts?.checked_at ? undefined : arts?.at_precision))}</span>`, arts?.text && esc(metricText(arts.text))].filter(Boolean).join(' · ');
           b.note.hidden = !summary;
           U.html(b.note, summary, false);
@@ -1643,7 +1649,7 @@
     return v ? `${sp(m.label || '')} ${v}${id === 'agents' && m.id === 'release' && m.at ? ` · ${stamp(m.at)} 生效` : ''}` : '';
   }
   // 页头下那一条里点得过去的几格：名下任务、技能、AI 手上、等你的、最近产物；有才摆，0 不摆入口。格子的 title 是一整句（“名下自动任务 7 个”）
-  function links(d) {
+  function links(d, notes) {
     const c = d.counts || {};
     const out = [];
     const partial = key => c.q === 'partial' && lower(c, key);
@@ -1666,10 +1672,10 @@
     const artifactPartial = listedTotal ? lower(arts, 'total') : lower(d.artifacts, 'count');
     if (artifactCount || artifactCount === 0 && artifactPartial) out.push(cell(artifactLabel, artifactCount, '份', '#artifacts',
       `${artifactLabel} ${artifactPartial ? '至少 ' : ''}${artifactCount} 份`, artifactPartial));
-    if (c.q === 'partial' && c.gap) out.push(`<small class="pj-strip-note pj-count-gap">${esc(c.gap)}</small>`);
+    if (c.q === 'partial' && c.gap) (notes || out).push(`<small class="pj-strip-note pj-count-gap">${esc(c.gap)}</small>`);
     // 冻结的项目不再采名下任务、技能，不写“还在采集”
     const missing = ['tasks', 'skills'].filter(k => k in c && c[k] == null);
-    if (missing.length && !U.offline?.() && d.phase !== 'archived' && d.state !== 'frozen') out.push(`<small class="pj-strip-note pj-links-note">${esc(window.ProjectAdditions.missing(missing.length === 2 ? '名下任务、技能待补读数' : `名下${missing[0] === 'tasks' ? '任务' : '技能'}待补读数`))}</small>`);
+    if (!notes && missing.length && !U.offline?.() && d.phase !== 'archived' && d.state !== 'frozen') out.push(`<small class="pj-strip-note pj-links-note">${esc(window.ProjectAdditions.missing(missing.length === 2 ? '名下任务、技能待补读数' : `名下${missing[0] === 'tasks' ? '任务' : '技能'}待补读数`))}</small>`);
     return out.join('');
   }
   // 那一条里不点的几格：代表数、近 7 天影响改动；有多大放在最后
@@ -1714,8 +1720,9 @@
       const cutoff = d.changes7_stale && d.changes7_at && esc(`上次记录截至 ${dayStamp(d.changes7_at)}`);
       head.push(cell('近 7 天影响改动', `<b>${esc(num(d.changes7))}</b><small>次</small>`, { title: `近 7 天影响改动 ${num(d.changes7)} 次`, sub: cutoff || '' }));
     }
-    const spark = commitsCell(cell);
-    if (spark) head.push(spark);
+    const trend = custom?.readingCards && Array.isArray(d.activity?.commits) ? { ...d.activity, old: isStale(d) || isStale(d.activity) } : activity;
+    const spark = label => commitsCell(cell, trend, label);
+    if (!custom?.readingCards) head.push(spark());
     const size = d.size, bigCell = (n, unit) => { const t = big(n, unit), hit = /^([\d.,]+)\s*(.*)$/.exec(t); return hit ? `<b>${esc(hit[1])}</b><small>${esc(hit[2])}</small>` : esc(t); };
     const structuredSize = [size?.docs_chars, size?.code_chars, size?.code_lines].some(Number.isFinite);
     if (size?.text && (!structuredSize || restricted(size))) tail.push(cell('有多大', esc(size.text), { kind: 'text' }));
@@ -1744,11 +1751,10 @@
     // “旧了”签挂在格名“规模 截止”旁边（设计图在右上角），不压在日期下面
     if (sizeDay && (size.text || size.docs_chars != null || size.code_lines != null || Number.isFinite(size.code_chars))) tail.push(cell(old ? '规模数据截至<span class="pj-old">旧了</span>' : '规模数据截至', sizeDay.split(' ').map(t => `<span class="pj-no-split">${esc(t)}</span>`).join(' '),
       { kind: 'scale', sub: halves.map((t, i) => `<span class="pj-no-split">${esc(t)}${i < halves.length - 1 ? '，' : ''}</span>`).join(''), title: `文档、代码的数据截至 ${sizeDay}${old ? '，旧了' : ''}${plan ? `；${plan}` : ''}` }));
-    return { head, tail };
+    return { head, tail, spark, trend };
   }
   // 近 30 天提交：总数＋一条小折线（后端 projects 的 activity，按天，缺少计数的日子不画，总数写“至少”）
-  function commitsCell(cell) {
-    const a = activity;
+  function commitsCell(cell, a, label = '近 30 天提交') {
     const note = text => `<small class="pj-strip-note">${text}</small>`;
     if (a === undefined) return note(readingHtml());
     if (a === false) return custom?.quietCommitRetry && projectViewer === 'public' ? '' : note(readingHtml(retryStatus(activityRetryAt)));
@@ -1773,11 +1779,12 @@
     const svg = `<svg class="pj-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true" preserveAspectRatio="none">${line}</svg>`;
     const title = `近 30 天提交 ${unknown ? '至少 ' : ''}${num(total)} 次${from && to ? `（${shortDate(from)}～${shortDate(to)}）` : ''}`;
     // 小折线放得下就在数字右边，格子太窄才折到数字下面（look.css 的 .pj-cell--spark）
-    return cell('近 30 天提交', `${unknown ? '<small class="pj-atleast">至少</small>' : ''}<b>${esc(num(total))}</b><small>次</small>`, { title })
+    return cell(label, `${unknown ? '<small class="pj-atleast">至少</small>' : ''}<b>${esc(num(total))}</b><small>次</small>`, { title })
       .replace(/(<span class="pj-cell__v[^"]*">[\s\S]*<\/span>)<\/div>$/, `<span class="pj-cell__row">$1${svg}</span></div>`).replace('class="pj-cell"', 'class="pj-cell pj-cell--spark"') + cutoff;
   }
   // 一排最多 10 格、每格至少 106 像素（同 look.css），窄到一排放不下两格也排两列（不一格占一整行）；一排放不下时按排数均分，不让最后一格单独占一排、右边空一大片
   function fitStrip() {
+    if (custom?.readingCards) return;
     const strip = part('links'), n = +strip.dataset.units || 0, css = getComputedStyle(strip);
     const min = parseFloat(css.getPropertyValue('--pj-cell-min'));
     const room = Math.min(10, Math.max(2, Math.floor((strip.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight)) / min)));
@@ -1797,7 +1804,9 @@
     names.forEach((k, i) => { const h = k && tallest.get(cells[i].offsetTop); if (h > k.offsetHeight) k.style.minHeight = `${h}px`; });
   }
   function renderStrip(d) {
-    const strip = part('links'), { head, tail } = heroCells(d), html = (custom?.strip?.(d, projectViewer) || '') + head.join('') + links(d) + tail.join('');
+    const strip = part('links'), { head, tail, spark, trend } = heroCells(d);
+    if (custom?.readingCards) return custom.readingCards(d, { hero, strip, links, spark, tail, activity: trend, graphBlock, dayStamp: historyStamp, value, lower, projectViewer });
+    const html = (custom?.strip?.(d, projectViewer) || '') + head.join('') + links(d) + tail.join('');
     const n = (html.match(/class="pj-cell[ "]/g) || []).length + (html.match(/class="pj-cell pj-cell--wide"/g) || []).length;
     strip.hidden = !html; strip.dataset.units = n;
     U.html(strip, keepWords(html.replace(/数据截止(?=\s+\d)/g, '数据截至'))); fitStrip();
@@ -2035,6 +2044,7 @@
       projectViewer = viewer;
       if (raw) applyLook?.();
       visitorAt = meta.visitorAt;
+      if (raw && custom?.readingCards && !raw.at) raw = { ...raw, at: meta.at };
       if (raw && custom?.adapt) raw = custom.adapt(raw, meta);
       if (raw && !raw.name) raw = { ...raw, name: raw.label || raw.title || raw.id || id };
       // M1002：“AI 记着的认识 95 项”读着像 AI 只记得这么多；这个数是说明书里整理成主题卡的认识张数（各类明细加起来），照实说。数照回包。
