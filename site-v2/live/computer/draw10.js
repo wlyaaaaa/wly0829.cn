@@ -98,9 +98,11 @@
     const level = low ? 'red' : current && row.low_balance === false ? 'ok' : 'gray';
     const limit = Number.isFinite(threshold) ? `${name}低于 ${threshold} 元` : '';
     const amount = known && low && Number(value.toFixed(2)) >= threshold ? `${value} 元` : known && yuan(value);
-    const remaining = known ? `${current ? '' : '上次'}剩 ${amount}` : '';
+    const remaining = known ? `${current ? '' : '上次'}${value < 0 ? '余额' : '剩'} ${amount}` : '';
     const costs = row?.costs, days = costs?.days_remaining_rounded ?? costs?.days_remaining;
-    const spends = dotted(Number.isFinite(days) && `${current && !U.isStale(costs) ? '够用约' : '上次估计可用'} ${Math.round(days)} 天`,
+    const daysText = known && value > 0 && Number.isFinite(days) && days >= 0
+      ? `${current && !U.isStale(costs) ? '够用' : '上次估计可用'}${Math.round(days) ? `约 ${Math.round(days)} 天` : '不到 1 天'}` : '';
+    const spends = dotted(daysText,
       Number.isFinite(costs?.month_spend_yuan) && `${U.isStale(costs) ? '账期花费' : '本月花了'} ${yuan(costs.month_spend_yuan)}`);
     const extra = dotted(low && limit && `低于提醒线 ${threshold} 元`, spends);
     const recovered = level === 'ok' && checkTime(row.recovered_at);
