@@ -78,12 +78,15 @@ class OfflineNetworks:
                     temporary.unlink(missing_ok=True)
             if not path.exists():
                 raise ValueError("离线网络库未缓存；先联网运行一次或指定已有 --cache-dir")
+        checksums = {}
         for version in (4, 6):
-            data = (self.root / f"ip2region_v{version}.xdb").read_bytes()
+            name = f"ip2region_v{version}.xdb"
+            data = (self.root / name).read_bytes()
             if len(data) < 524544 or struct.unpack_from("<H", data)[0] != 3 or struct.unpack_from("<HH", data, 16) != (version, 4):
                 raise ValueError("ip2region 离线库格式不兼容")
             self.xdb[version] = data
-        self.metadata = {"status": "ready", **{name: {"source": url, "sha256": digest(self.root / name),
+            checksums[name] = hashlib.sha256(data).hexdigest()
+        self.metadata = {"status": "ready", **{name: {"source": url, "sha256": checksums.get(name) or digest(self.root / name),
                               "cached_at": datetime.fromtimestamp((self.root / name).stat().st_mtime, TZ)} for name, url in urls.items()}}
 
     def prepare(self, addresses):
