@@ -95,9 +95,13 @@
   function positionChoices(panel) {
     const r = panel.previousElementSibling.getBoundingClientRect(), center = r.left + r.width / 2;
     const width = Math.min(316, innerWidth - 24), left = Math.max(12, Math.min(innerWidth - width - 12, center - width / 2));
-    const above = innerHeight - r.bottom < Math.min(340, panel.firstChild.childElementCount * 46 + 28) && r.top > innerHeight / 2;
+    const above = innerHeight - r.bottom < Math.min(440, panel.firstChild.childElementCount * 46 + 44) && r.top > innerHeight / 2;
     panel.toggleAttribute('data-above', above);
-    panel.style.cssText = `width:${width}px;left:${left}px;--tip:${center - left}px;${above ? 'bottom' : 'top'}:${(above ? innerHeight - r.top : r.bottom) + 12}px`;
+    const bar = panel.closest('.b6-tb'), edge = bar.getBoundingClientRect();
+    const fits = left > bar.querySelector('.b6-tb__from').getBoundingClientRect().right
+      && left + width < bar.querySelector('.b6-tb__to').getBoundingClientRect().left;
+    const offset = above ? innerHeight - edge.top + 9 : fits ? r.bottom + 12 : edge.bottom + 9;
+    panel.style.cssText = `width:${width}px;left:${left}px;--tip:${center - left}px;${above ? 'bottom' : 'top'}:${offset}px`;
   }
   let runWidth;
   function paintRuns(el, view, viewer) {
