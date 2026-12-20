@@ -2,7 +2,7 @@
 // 本人 11-27 22:42 选的甲：通栏“日记本：每天收到了什么”（左边四种记录各一行，右边每天一列格子，一次 14 天、往前翻）；
 // 左下照旧“最近改动”（page.js 画，先露 3 条）；右下“去实况里看”四行跳转（实况“手机”页按 #grp- 停在那一组）。
 // 跟实况“手机”重复的（定位、用机新到，采集运行，App 版本，变化清单时间，非系统软件数，流量）这页不再画，接口照给，跳过去看。
-// 访客版同一套页面、同一份接口：这页都是条数、日期、几点收到这类技术数，两版一样；以后接口给了访客看不到的值，原位“••••”并挂全站同一个紫色“访客看不到”。
+// 访客版同一套页面、同一份接口：这页都是条数、日期、几点收到这类技术数，两版一样；以后接口给了访客看不到的值，原位“••••”并按当前版本挂紫签。
 // 每个日期、“截止”都照接口给的字段写，字段没给的那块不画（本人 11-27 14:41 禁令：不显示没人维护的标识）。
 (() => {
   'use strict';
@@ -35,7 +35,7 @@
 
   // —— 访客看不到的值（这页现在没有；以后接口真给了就照全站写法原位占位挂签，两版都挂）——
   const locked = (m, viewer) => !!m && (m.hidden || m.hidden_block || m.value?.hidden || viewer !== 'owner' && (m.visibility === 'owner' || m.public === 'owner') && m.value == null);
-  const hiddenHtml = what => `${DOTS}${U.visitorHiddenTag(what, '', 'owner')}`;
+  const hiddenHtml = (what, viewer) => `${DOTS}${U.hiddenReadingTag(what, viewer)}`;
 
   // —— 数据：sections 里各项按 id 取（后台加的 step_coverage、package_coverage 不管落在哪一节都认）——
   function read(raw) {
@@ -86,7 +86,7 @@
   const stale = (m, visitorAt) => !!m && (m.stale === true || m.q === 'stale' || (finite(m.stale_after) && zoned(m.value) && (Date.parse(visitorAt) || Date.now()) - Date.parse(m.value) > m.stale_after * 1000));
   function kindRow(key, name, unit, m, subParts, viewer, extra = '') {
     if (!m) return '';
-    const n = locked(m, viewer) ? hiddenHtml(`${name}的条数`) : finite(m.value) ? `<b>${esc(int(m.value))}</b><small>${esc(unit)}</small>` : esc(window.ProjectAdditions.missing(U.fieldText(m.unknown_text || m.gap, viewer)));
+    const n = locked(m, viewer) ? hiddenHtml(`${name}的条数`, viewer) : finite(m.value) ? `<b>${esc(int(m.value))}</b><small>${esc(unit)}</small>` : esc(window.ProjectAdditions.missing(U.fieldText(m.unknown_text || m.gap, viewer)));
     const sub = subParts.filter(Boolean).map(wrapShort).join(' · ');
     return `<li class="ph-kind" data-kind="${key}">${icon(key)}<div class="ph-kind__main"><p class="ph-kind__top"><b class="ph-kind__name">${esc(name)}</b><span class="ph-kind__n">${n}</span></p>${sub || extra ? `<p class="ph-kind__sub">${sub}${extra}</p>` : ''}</div></li>`;
   }

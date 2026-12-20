@@ -52,9 +52,9 @@
     const sec = id => sections.find(s => s?.id === id) || null;
     return { m, sec, automatic: raw.automatic_results };
   }
-  // 访客看不到的字段（value 为 null、标了 owner）：原位占位，两版都挂全站同一个紫色“访客看不到”签
+  // 访客看不到的字段（value 为 null、标了 owner）：原位占位，两版都挂紫签，按当前版本说明
   const hidden = m => !!m && m.value == null && (m.visibility === 'owner' || m.public === 'owner' || !!m.hidden);
-  const ownerTag = (m, what) => m && (m.visibility === 'owner' || m.public === 'owner' || m.hidden) ? U.visitorHiddenTag(m.hidden_what || what, '', 'owner') : '';
+  const readingTag = (m, what) => U.hiddenReadingTag(m.hidden_what || what, viewing);
   const DOTS = '<span class="ta-dots">••••</span>';
   const v = m => m && m.value && typeof m.value === 'object' ? m.value : {};
   const n = (m, key) => key ? (finite(v(m)[key]) ? v(m)[key] : null) : finite(m?.value) ? m.value : finite(m?.value?.count) ? m.value.count : null;
@@ -106,7 +106,7 @@
     if (finite(val.collection_gap_seconds)) parts.push(`采集中断 ${int(val.collection_gap_seconds)} 秒`);
     if (finite(val.uncovered_seconds)) parts.push(`没有测量记录 ${int(val.uncovered_seconds)} 秒`);
     const inner = !parts.length && typeof val.text === 'string' ? (/（(.+)）/.exec(val.text)?.[1] || '') : '';
-    const head = hidden(m) ? big(DOTS, '') + ownerTag(m, '近 24 小时没记上多久') : finite(sec) ? big(esc(one(sec / 60)), '分钟') : m?.text ? `<p class="ta-line">${esc(m.text)}</p>` : '';
+    const head = hidden(m) ? big(DOTS, '') + readingTag(m, '近 24 小时漏记时长') : finite(sec) ? big(esc(one(sec / 60)), '分钟') : m?.text ? `<p class="ta-line">${esc(m.text)}</p>` : '';
     const line = parts.length || inner ? `<p class="ta-line">近 24 小时没记上：${esc(parts.length ? parts.join(' + ') : inner)}</p>` : '';
     const taskTimes = ['21', '24'].map(id => {
       const row = p.automatic?.[id];
@@ -187,7 +187,7 @@
   const COUNT_ROWS = [['hardware', '电脑状态测量'], ['lifecycle', '程序启动和退出'], ['registry', '程序开过多少回'], ['activity', '活动记录'], ['context', '前台窗口']];
   function retainedCard(p, clip) {
     const rows = COUNT_ROWS.map(([id, name]) => ({ id, name, m: p.m(id) })).filter(r => r.m && (finite(r.m.value) || hidden(r.m)));
-    const lines = rows.map(r => `<li><span>${esc(r.name)}</span><b>${hidden(r.m) ? DOTS + ownerTag(r.m, r.name) : esc(int(r.m.value))}</b><small>${esc(r.m.unit || '')}</small></li>`).join('');
+    const lines = rows.map(r => `<li><span>${esc(r.name)}</span><b>${hidden(r.m) ? DOTS + readingTag(r.m, r.name) : esc(int(r.m.value))}</b><small>${esc(r.m.unit || '')}</small></li>`).join('');
     const table = rows.length ? `<div class="ta-counts"><ul>${lines}</ul>${groupCut(rows.map(r => ({ name: r.name, at: r.m.at })), '项')}</div>` : '';
     const tl = timeline(p, clip);
     if (!table && !tl) return '';
@@ -269,7 +269,7 @@
     // 只多一项就直接摆出来，不出“展开（还有 1 项）”（M1190）
     const single = more.length === 1;
     const fold = more.length ? `${foldOpen || single ? `<ul class="ta-more">${more.map(x => `<li><span>${esc(x.k)}</span><b>${esc(x.text)}</b></li>`).join('')}</ul>` : ''}${single ? '' : `<button type="button" class="more ta-go ta-fold" data-ta-fold aria-expanded="${foldOpen}">${foldOpen ? '收起' : `展开（还有 ${more.length} 项）`} <span class="more__chev">›</span></button>`}` : '';
-    const body = (tiles.length ? `<ul class="ta-tiles">${tiles.map(t => `<li><span>${esc(t.k)}</span><b>${hidden(t.m) ? DOTS + ownerTag(t.m, t.k) : esc(t.m.id === 'max_gap' ? one(t.m.value) : int(t.m.value))}</b><small>${esc(t.m.unit || '')}</small></li>`).join('')}</ul>` : '') + fold;
+    const body = (tiles.length ? `<ul class="ta-tiles">${tiles.map(t => `<li><span>${esc(t.k)}</span><b>${hidden(t.m) ? DOTS + readingTag(t.m, t.k) : esc(t.m.id === 'max_gap' ? one(t.m.value) : int(t.m.value))}</b><small>${esc(t.m.unit || '')}</small></li>`).join('')}</ul>` : '') + fold;
     return card('samples', 'pulse', '近 24 小时整机测量', body, { note: notes(...tiles.map(t => metricNotes(t.m, t.m.label || t.k)), ...more.map(x => metricNotes(x.m, x.k))), at: (tiles[0] || more[0]).m.at });
   }
 

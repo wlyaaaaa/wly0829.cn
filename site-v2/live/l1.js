@@ -718,7 +718,7 @@
   }
   function newProjectLabel(it) { return it.new === true ? '<span class="tag tag--new">新项目</span>' : ''; }
   function projectTile(it) {
-    const changed = it.changed?.at, h = it.headline, value = headline(it);
+    const changed = it.changed?.at, h = it.headline, amount = U.projectAmount(it, viewer), value = headline(it);
     // 代表数的时刻是“这件事最后一次发生”的（账本最后整理、片子最后变动……）：写那一句，不拿它当整张卡的“数据截至”（M769）
     const moment = window.LiveProjectMoments?.headline(it, true) || '';
     const cutoff = !moment && (h?.at || h?.source_at) && recordStamp(blockAt(h), h?.at_precision);
@@ -728,14 +728,19 @@
     const hiddenName = viewer === 'public' && !!n && (U.privateField(n) || n.visibility === 'pending' || n.rewrite === 'pending' && n.value == null && n.text == null);
     const nameNote = !hiddenName && viewer === 'public' && n ? U.fieldHtml({ ...n, text: null, value: null }, { name: '项目名', kind: viewer }) : '';
     // M767：本人版里后台标了 visitor_labels.name 的项目（hidden／rewritten），格子里项目名下面挂同一种小签；访客版只挂其中的“对外换了说法”（M930），没标的不挂
-    const nameTag = nameNote || hiddenName ? '' : U.visitorLabel(it, ['$', 'name'], '这个项目', viewer);
+    const nameTag = nameNote || hiddenName ? '' : U.projectNameTag(it, viewer);
     const look = typeof projectLooks === 'undefined' || projectLooks === null ? null : window.LiveProjectLook?.of(it.id, projectLooks);
     const style = look && !look.known ? ` style="background:linear-gradient(135deg,${look.glow[0]},${look.glow[1]})"` : '';
     // AI 百工谱这格的读数是现役规则版本号（E 加数字）：点了去规则页，绿字带箭头（本人 11-24 13:00）
     const rule = it.id === 'agents' && h?.id === 'release' && typeof value === 'string' && /^E\d+$/.test(String(h.value ?? h.text ?? ''));
     const formats = h?.id === 'capability' && h.scope ? '<br>' + (typeof h.scope === 'string'
       ? textPhrases(h.scope.split(' · ')) : U.fieldHtml(h.scope, { name: '输出格式', kind: viewer })) : '';
-    const reading = rule ? '' : (value && typeof value === 'string' ? esc(sp(value)) : U.fieldHtml(value, { name: '项目读数', kind: viewer })) + formats;
+    const quiet = viewer === 'owner' && U.visitorWholeHidden(it, '$');
+    const plain = quiet || (amount && viewer === 'owner') ? U.fieldText(value, viewer) : amount?.text ?? value;
+    let reading = rule ? '' : (typeof plain === 'string' ? esc(sp(plain)) : U.fieldHtml(plain, { name: '项目读数', kind: viewer })) + formats;
+    if (reading && !quiet && !reading.includes('live-mark')) {
+      reading += amount?.tag || U.visitorLabel(h, ['$', 'text', 'value', 'label'], '项目读数', viewer);
+    }
     const projectHref = esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`));
     const link = hiddenName ? `<div class="home-project-hidden">${projectIcon(it)}${newProjectLabel(it)}${U.visitorPrivateTag('仅本人可见', viewer, '项目名称')}<a class="home-detail-link" href="${projectHref}" aria-label="看项目详情"><span aria-hidden="true">›</span></a></div>`
       : `<a class="home-detail-link" href="${projectHref}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>`;
@@ -2340,7 +2345,7 @@
   };
   function projectName(id) { return (home?.projects?.items || []).find(p => p.id === id)?.name || id; }
   // M767：本人版里访客看不到的项目（名册这一行标 visitor_labels.name=hidden），项目变化行的项目名后挂“访客看不到”
-  function projectTag(id) { const tag = U.visitorLabel((home?.projects?.items || []).find(p => p.id === id), ['$', 'name'], '这个项目', viewer); return tag ? ` <span class="head__rewrite">${tag}</span>` : ''; }
+  function projectTag(id) { const tag = U.projectNameTag((home?.projects?.items || []).find(p => p.id === id), viewer); return tag ? ` <span class="head__rewrite">${tag}</span>` : ''; }
   const changeName = c => [projectName(c.project), typeof c.text === 'string' ? c.text.trimEnd().replace(/。$/, '') : c.text];
   const changeTime = at => [U.date(at), U.time(at)].filter(Boolean).join(' ');
   let changesPage;
