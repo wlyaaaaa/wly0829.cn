@@ -3,7 +3,9 @@
   "theme": {"p": "#22385F", "soft": "#E5E4DE", "accent": "#DF7D59"},
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
-  "buttonArt": {"看本项目实况": ["cover-live-v1.webp", "11rem"]},
+  "repository": "wlyaaaaa/RamdiskGuardian",
+  "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "11rem"],"看本项目实况": ["cover-live-v1.webp", "11rem"]},
   "sections": {
     "总览": {
       "slug": "project", "file": "project.html", "title": "内存盘守夜人",

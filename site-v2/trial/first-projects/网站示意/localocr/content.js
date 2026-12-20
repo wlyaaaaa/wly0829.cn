@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.jpg",
   "projectNav": "project",
   "skillNav": "skill",
+  "repository": "wlyaaaaa/LocalOCR",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "14rem"],
     "看本项目实况": ["cover-live-v1.webp", "14rem"],
     "去〔看图识字〕技能页": [
       "go-skill-v1.compressed.webp",

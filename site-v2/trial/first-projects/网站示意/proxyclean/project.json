@@ -8,7 +8,9 @@
   "background": "assets/background.jpg",
   "projectNav": "project",
   "skillNav": "skill",
+  "repository": "wlyaaaaa/ProxyClean",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "12rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔网络看护〕技能页": [
       "go-skill-v3.compressed.webp",

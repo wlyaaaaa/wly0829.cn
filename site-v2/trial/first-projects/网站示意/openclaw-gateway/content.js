@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.jpg",
   "projectNav": "project",
   "skillNav": null,
+  "repository": "wlyaaaaa/OpenClawGateway",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "8.8rem"],
     "分块页实况牌匾": ["live-project-v3.compressed.webp", "11.9963rem"],
     "看本项目实况": ["cover-live-v1.webp", "8.8rem"],
     "去〔电脑大本营〕项目页": [
@@ -179,7 +181,7 @@ window.PAGE_DATA = {
       "buttonArea": [
         3.3,
         4.7,
-        48
+        63
       ],
       "title": "封面",
       "image": "assets/总览-01-v2.webp",

@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
   "skillNav": "vault-workflow",
+  "repository": "wlyaaaaa/vault-tool",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "10.4rem"],
     "看实况 · 能做什么": ["live-capabilities-v3.compressed.webp", "13.1808rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.4rem"],
     "去〔双层密码〕": [

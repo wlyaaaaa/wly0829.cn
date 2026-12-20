@@ -8,9 +8,8 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.webp",
   "projectNav": "project",
   "repository": "wlyaaaaa/FrostCity-AI",
-  "listCover": "assets/list-v1.webp",
-  "coverJump": "探索项目",
   "buttonArt": {
+    "看源码": ["cover-source-v2.webp", "12.8rem"],
     "看本项目实况": [
       "cover-live-v1.webp",
       "17rem"
@@ -176,13 +175,13 @@ window.PAGE_DATA = {
     {
       "id": "project-01",
       "title": "封面",
-      "image": "assets/总览-01-v1.webp",
-      "width": 1671,
-      "height": 941,
+      "image": "assets/总览-01-v2.webp",
+      "width": 1983,
+      "height": 793,
       "detail": [
         "**从哪儿开始**",
         "《冰汽时代 2》里，市长要在冰天雪地中给市民找住处、保供暖、备粮食。FrostCity 让能操作电脑的本地 AI 在后台玩“理想国建设者”。玩家可以定目标，也能把地图、难度和打法都交给 AI。让它独立执政时，默认只给本局任务和起始资料。它可以查操作和规则，攻略和往届复盘留到赛后再看。",
-        "新开一局，或给 AI 一份 `.sav` 存档副本。点封面的“GitHub 源码”就能拿到项目地址。最后一张图的“细节”里有一段话可以直接复制。",
+        "新开一局，或给 AI 一份 `.sav` 存档副本。点封面的“看源码”就能拿到项目地址。最后一张图的“细节”里有一段话可以直接复制。",
         "想先看它怎么算，看第三张图的住房和诊所。用仓库自带的例子，不用安装游戏。",
         "**和两位 AI 市长比一比**",
         "点本栏底部“源码”旁的链接，打开 v0.3.0 的项目说明，选“下载四档接力包”。挑一座城的第 151 周存档，先猜 50 周后食物能剩多少、住房够不够。再看 GPT-6.3 Astra 与 Claude Opus 5.5 的选择，或用副本另走一条路。",

@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.compressed.webp",
   "projectNav": "project",
   "skillNav": "cockpit",
+  "repository": "wlyaaaaa/wly0829.cn",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "7.6rem"],
     "去〔AI 百工谱〕项目页": [
       "to-agents-v1.webp",
       "12.93rem"

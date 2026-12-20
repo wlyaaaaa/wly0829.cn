@@ -646,11 +646,13 @@ def list_thumbnails(card):
     return result
 
 
-def repository_link(repository, pid):
-    return (f'<a class="project-repo" href="https://github.com/{html.escape(repository)}" '
-            f'target="_blank" rel="noopener" aria-label="{html.escape(repository)} 的 GitHub 源码">'
-            f'<img src="/{html.escape(pid)}/assets/github-mark.svg" width="22" height="22" alt="">'
-            '<span>GitHub 源码</span></a>')
+def repository_link(card):
+    e = html.escape
+    file, _, width, height = card['source_button']
+    return (f'<a class="project-repo" href="https://github.com/{e(card["repository"])}" '
+            f'target="_blank" rel="noopener" aria-label="{e(card["名字"])}，看源码">'
+            f'<img loading="lazy" src="/{e(card["ID"])}/assets/buttons/{e(file)}" '
+            f'width="{width}" height="{height}" alt="看源码"></a>')
 
 
 def piece(card, ident, group=''):
@@ -670,7 +672,7 @@ def piece(card, ident, group=''):
         if card.get('repository'):
             # 两个入口并列，保留整卡原来的点击和过场。
             open_tag = '<div class="piece-open">' + open_tag
-            close_tag += repository_link(card['repository'], card['ID']) + '</div>'
+            close_tag += repository_link(card) + '</div>'
     return (f'    {open_tag}\n'
             f'      <img loading="lazy" class="piece__glow" data-src="{card["光晕"]}" alt="" aria-hidden="true">\n'
             f'      <span class="piece__frame"><img loading="lazy" class="piece__art" crossorigin="anonymous" data-variants=\'{variants}\' data-src="{card["图"]}" width="{w}" height="{h}" alt="{e(card["名字"])}">{tag}</span>\n'
@@ -759,23 +761,21 @@ def write_skills_page(path, cards, mode):
     return len(chosen)
 
 
-def build_lists(projects, skills):
+def build_lists(projects, skills, real_pages):
     sample = SETTINGS.get('示意图', {})
-    project_cards, skill_cards, real_pages = [], [], {}
+    project_cards, skill_cards = [], []
     core = set(SETTINGS['大卡片'])                     # 列表页上用大卡片的那几个
     for row in projects:
         pid = row['项目ID']
-        pages = project_pages(pid)
-        real_pages[pid] = pages
+        pages = real_pages[pid]
         main = next((p for p in pages if p['种类'] == '主页'), None)
         is_core = pid in core
         card = {'ID': pid, '名字': row['中文名'], '核心': is_core, '真': bool(main)}
         if main:
-            config = json.loads((WEB / pid / 'project.json').read_text(encoding='utf-8-sig'))
-            cover = WEB / pid / config['listCover'] if config.get('listCover') else main['封面文件']
-            src, glow_src, size = make_art(cover, pid, 2000 if is_core else 1300, 2.5, pid)
+            config = json.loads((SITE / pid / 'project.json').read_text(encoding='utf-8'))
+            src, glow_src, size = make_art(main['封面文件'], pid, 2000 if is_core else 1300, 2.5, pid)
             if config.get('repository'):
-                card['repository'] = config['repository']
+                card.update(repository=config['repository'], source_button=config['buttonArt']['看源码'])
             card.update(名字=main['名字'] or row['中文名'], 地址=main['地址'], 图=src, 光晕=glow_src, 尺寸=size)
         key = sample.get(pid)
         if key and (WALL_SRC / 'img' / f'{key}.jpg').exists():
@@ -805,7 +805,7 @@ def build_lists(projects, skills):
         for m in PLACEHOLDER_MODES:
             write_projects_page(SITE / '_样子' / f'项目-{m}.html', project_cards, m)
             write_skills_page(SITE / '_样子' / f'技能-{m}.html', skill_cards, m)
-    return project_cards, skill_cards, real_pages, n_p, n_s
+    return project_cards, skill_cards, n_p, n_s
 
 
 def sample_art(key, address):
@@ -1195,18 +1195,11 @@ def build_project_pages(real_pages, hidden=None):
             first = data[slug][0]
             title = first['title'] if first['title'] != '封面' else config['pages'][slug].get('title') or config['title']
             e = html.escape
-            links = ''
-            if slug == 'project' and config.get('repository'):
-                links = repository_link(config['repository'], pid)
-                if config.get('coverJump'):
-                    links += (f'<a class="cover-jump" href="#{e(data[slug][1]["id"])}" '
-                              f'aria-label="{e(config["coverJump"])}"></a>')
-                text = text.replace('</head>', '<link rel="stylesheet" href="cover.css"></head>', 1)
             entry = (f'<section class="picture" id="{e(first["id"])}" data-initial-cover>'
                      f'<img crossorigin="anonymous" src="{e(first["image"])}" data-cover-pending width="{first["width"]}" height="{first["height"]}" '
                      f'alt="{e(first["title"])}" fetchpriority="high"><h2 class="picture-title-fallback">{e(title)}</h2>'
                      '<p class="picture-cover-error" role="status">封面图暂时没加载出来。'
-                     f'<br>{e(descriptions[f.name])}</p>{links}</section>')
+                     f'<br>{e(descriptions[f.name])}</p></section>')
             text = re.sub(r'(<main id="pictures"[^>]*>)', lambda m: m[0] + entry, text, count=1)
             text = text.replace('</head>', '<link rel="expect" href="#pictures" blocking="render"></head>', 1)
             text = scripts.sub(r'<script type="application/x-project-script" data-src="\1"></script>', text)
@@ -1740,8 +1733,10 @@ def assemble(rule_pages, previews, editor, fixed, hidden):
     step(build_access_pages, fixed)
     step(build_wall_assets)
     shutil.copytree(WEB / '公用' / 'motion', SITE / 'motion', ignore=shutil.ignore_patterns('*.md'))
-    pcards, scards, real_pages, n_p, n_s = step(build_lists, projects, skills)
+    # 先定讲解页的按钮图片，项目墙直接用同一份缩图和尺寸。
+    real_pages = {p['项目ID']: project_pages(p['项目ID']) for p in projects}
     n_html = step(build_project_pages, real_pages, hidden)
+    pcards, scards, n_p, n_s = step(build_lists, projects, skills, real_pages)
     step(build_principles)
     step(build_not_found)
     step(build_live, previews, editor)

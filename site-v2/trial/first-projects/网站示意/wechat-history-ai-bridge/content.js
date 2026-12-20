@@ -7,7 +7,9 @@ window.PROJECT_CONFIG = {
   },
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
+  "repository": "wlyaaaaa/wechat-history-ai-bridge",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "12rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔微信收发室〕项目页": [
       "go-wechat-v1.compressed.webp",

@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/background-v1.webp",
   "projectNav": "project",
   "skillNav": "chinese-asr",
+  "repository": "wlyaaaaa/ChineseASR",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "8.6rem"],
     "看实况 · 转完整了吗": ["live-receipts-v3.compressed.webp", "13.0147rem"],
     "看实况 · 现在能用吗": ["live-ready-v3.compressed.webp", "12.7772rem"],
     "看本项目实况": ["cover-live-v1.webp", "8.6rem"],
@@ -224,7 +226,7 @@ window.PROJECT_CONFIG = {
 };
 // 纸条上的牌匾按同排可见高度排；画内并排的牌匾在该图节单独对齐。
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
-  #project-01.buttons-below .picture-actions > .pill--art:nth-child(2) { --paper-plaque-height: 3.3rem; }
+  #project-01.buttons-below .picture-actions > .pill--art:nth-child(n+2) { --paper-plaque-height: 3.3rem; }
   .buttons-below .picture-actions > a[href="/chinese-asr/chinese-asr.html"] { --paper-plaque-height: 3.12rem; }
   #project-08.buttons-below .picture-actions > a[href="/personal-media/media-person-self.html"] { --paper-plaque-height: 3.27rem; }
   #project-11.buttons-below .picture-actions > .pill--art { --paper-plaque-height: 3.37rem; }

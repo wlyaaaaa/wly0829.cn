@@ -211,6 +211,10 @@ def connect_cockpit(dist):
                 button = {'label': cover_label, 'href': '/live/project/?id=' + cover_id}
                 cover_buttons.append(button)
                 buttons.append(button)
+            if config.get('repository') and not any(b['label'] == '看源码' for b in cover_buttons):
+                button = {'label': '看源码', 'href': 'https://github.com/' + config['repository']}
+                cover_buttons.append(button)
+                buttons.append(button)
         if buttons:
             path.write_text(raw[:start] + json.dumps(data, ensure_ascii=False, indent=2) + raw[start + end:], encoding='utf-8', newline='')
             count += len(buttons)

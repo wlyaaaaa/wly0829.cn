@@ -247,10 +247,11 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   required professional content or moving narratives back into shared JS.
 - Use official brand marks from a maintained icon library for external social
   links. Do not approximate brand logos with generic UI icons.
-- A project whose Registry visibility is PUBLIC exposes one explicit GitHub
-  repository button on its card and detail header, using the official GitHub
-  mark and opening the registered repository. PRIVATE projects show status only
-  and never receive a guessed or inaccessible repository link.
+- Each PUBLIC project uses the same cover art and illustrated “看源码” button
+  on the project wall and the first page of its guide. The button opens the
+  registered GitHub repository. Keep the card link to the guide separate.
+  Skills and PRIVATE projects have no such button. Never guess a repository
+  address or link to an inaccessible repository.
 - ChineseASR is a real dashboard entry, not a model showcase. Keep source,
   unit-test, dependency, runtime-smoke, benchmark and human-review evidence
   separate. Never publish private recordings, transcripts, voice vectors,

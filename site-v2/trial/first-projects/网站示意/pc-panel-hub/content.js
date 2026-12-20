@@ -7,7 +7,9 @@ window.PROJECT_CONFIG = {
   },
   "background": "assets/background.webp",
   "projectNav": "project",
+  "repository": "wlyaaaaa/PC-Panel-Hub",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "9.8rem"],
     "看实况 · 机箱竖屏": ["live-turzx-v2.compressed.webp", "12.6588rem"],
     "看实况 · 曲面屏": ["live-hs2-v2.compressed.webp", "12.5554rem"],
     "看本项目实况": ["cover-live-v1.webp", "9.8rem"],

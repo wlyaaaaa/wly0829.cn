@@ -4,7 +4,9 @@
   "background": "assets/背景-v1.compressed.webp",
   "projectNav": "project",
   "skillNav": "cockpit",
+  "repository": "wlyaaaaa/wly0829.cn",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "7.6rem"],
     "去〔AI 百工谱〕项目页": ["to-agents-v1.webp", "12.93rem"],
     "去〔一页说清〕技能页": ["to-report-v1.webp", "10.13rem"],
     "去〔个人网站〕项目页": ["to-project-v1.webp", "9.72rem"],

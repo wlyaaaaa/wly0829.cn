@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.webp",
   "projectNav": "project",
   "skillNav": null,
-  "buttonArt": {"看本项目实况": ["cover-live-v1.webp", "11.5rem"]},
+  "repository": "wlyaaaaa/typora-theme-pack",
+  "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "11.5rem"],"看本项目实况": ["cover-live-v1.webp", "11.5rem"]},
   "detailArt": [
     "detail-v1.compressed.webp",
     "4rem"

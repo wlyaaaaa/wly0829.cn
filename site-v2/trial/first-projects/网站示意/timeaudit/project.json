@@ -8,7 +8,9 @@
   "background": "assets/background.webp",
   "projectNav": "project",
   "skillNav": null,
+  "repository": "wlyaaaaa/TimeAudit",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "14rem"],
     "去〔记录不断线〕": [
       "button-01-v1.compressed.webp",
       "12rem"

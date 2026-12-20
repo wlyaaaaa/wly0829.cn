@@ -7,7 +7,9 @@
   },
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
+  "repository": "wlyaaaaa/steam-millennium-config-backup",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "11.5rem"],
     "看本项目实况": ["cover-live-v1.webp", "11.5rem"],
     "去〔备份与恢复〕": [
       "go-backup-v2.compressed.webp",

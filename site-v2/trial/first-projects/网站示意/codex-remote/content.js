@@ -7,7 +7,9 @@ window.PROJECT_CONFIG = {
   },
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
+  "repository": "wlyaaaaa/codex-local-remote",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "12rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔随身桌面〕项目页": [
       "go-desktop-v1.compressed.webp",

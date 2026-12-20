@@ -7,7 +7,9 @@ window.PROJECT_CONFIG = {
   },
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
+  "repository": "wlyaaaaa/devconfig-backup",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "10.6rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.6rem"],
     "去〔备份与恢复〕": [
       "go-backup-v3.compressed.webp",

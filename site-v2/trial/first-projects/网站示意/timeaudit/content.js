@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.webp",
   "projectNav": "project",
   "skillNav": null,
+  "repository": "wlyaaaaa/TimeAudit",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "14rem"],
     "看实况 · 记全了吗": ["live-coverage-v3.compressed.webp", "13.0467rem"],
     "看实况 · CPU 和显卡": ["live-cpu-gpu-v2.compressed.webp", "15.9968rem"],
     "看实况 · 谁在占": ["live-apps-v3.compressed.webp", "12.6572rem"],
@@ -218,6 +220,7 @@ window.PAGE_DATA = {
   "project": [
     {
       "id": "project-01",
+      "buttonArea": [4, 4.7, 31],
       "title": "封面",
       "image": "assets/总览-01-v1.webp",
       "width": 1983,
@@ -1199,6 +1202,6 @@ if (document.body.dataset.page === "project") {
   const art = window.PROJECT_CONFIG.buttonArt;
   art["看实况"] = art["封面实况牌匾"];
   document.head.append(Object.assign(document.createElement('style'), { textContent:
-    '#project-01 .picture-actions { gap: 1.8rem; }'
+    '#project-01 .picture-actions { column-gap: 1.8rem; }'
   }));
 }

@@ -8,7 +8,9 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.webp",
   "projectNav": "project",
   "skillNav": "wechat-direct",
+  "repository": "wlyaaaaa/WeChatDirect",
   "buttonArt": {
+    "看源码": ["cover-source-v1.webp", "12rem"],
     "看实况 · 消息备料": ["live-prep-v3.compressed.webp", "12.8488rem"],
     "看实况 · 存过档的聊天": ["live-archives-v2.compressed.webp", "16.3124rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
@@ -209,6 +211,7 @@ window.PAGE_DATA = {
   "project": [
     {
       "id": "project-01",
+      "buttonArea": [4, 4.7, 31],
       "title": "封面",
       "image": "assets/总览-01-v3.webp",
       "width": 1983,
