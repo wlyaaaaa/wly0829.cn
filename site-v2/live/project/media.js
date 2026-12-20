@@ -117,9 +117,10 @@
     const total = ranked.reduce((sum, [, n]) => sum + n, 0);
     const row = ([name, n], i) => {
       const privateRow = name === 'private_category', unit = privateRow && privateCount.unit;
-      const label = esc(privateRow ? privateCount.display_label : name);
-      const tag = privateRow ? U.visitorLabel(privateCount, 'display_label', '这一类的名称', viewer) : '';
-      return `<li><span><i style="--segment:${inks[i % inks.length]}"></i>${label}</span><b>${num(n)}${unit ? ` ${esc(unit)}` : ''} <small>${total ? (n * 100 / total).toFixed(1) : 0}%</small></b>${tag}${name === '旧标签' && old ? `<small>（${old}）</small>` : ''}</li>`;
+      // private_category 只藏类名，旧包误标成改写。短表与全部分类共用这一行，件数和占比照常显示。
+      const label = privateRow ? (viewer === 'owner' ? esc(privateCount.display_label) : '') : esc(name);
+      const tag = privateRow ? U.hiddenReadingTag('类名', viewer, '访客能看到这一类的件数和占比，只有本人能看到类名。') : '';
+      return `<li><span><i style="--segment:${inks[i % inks.length]}"></i>${label}${tag}</span><b>${num(n)}${unit ? ` ${esc(unit)}` : ''} <small>${total ? (n * 100 / total).toFixed(1) : 0}%</small></b>${name === '旧标签' && old ? `<small>（${old}）</small>` : ''}</li>`;
     };
     const counts = ranked.slice(0, 7).map(([, n], i) => [n, inks[i]]);
     if (ranked.length > 7) counts.push([total - counts.reduce((sum, [n]) => sum + n, 0), inks.at(-1)]);
