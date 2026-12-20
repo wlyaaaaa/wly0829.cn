@@ -492,10 +492,18 @@ def preserve_unselected(args, source, previous, saved, batch, reconciliation):
             raise FileNotFoundError(rel)
         return retention.public_read(oss.quote(rel, safe='/'))
 
+    def read_previous_asset(rel, url):
+        key = unquote(urlsplit(url).path.lstrip('/'))
+        row = previous['oss']['objects'][rel]
+        if row['key'] != key:
+            row = previous_objects(previous['oss']).get(key, {})
+        return verified_old_asset(args, saved, rel, key, url, row.get('sha256'))
+
     changed = reconciliation['pages'] + reconciliation['site_files']
     allowed = selected_publish.routes(batch, runtime.nav.route_file)
     try:
-        return selected_publish.preserve_html(args.dist, source, previous, changed, allowed, read_previous, ROOT)
+        return selected_publish.preserve_html(args.dist, source, previous, changed, allowed, read_previous, ROOT,
+                                              read_previous_asset)
     except FileNotFoundError:
         if not args.dry_run:
             raise
