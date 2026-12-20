@@ -33,8 +33,8 @@
   const sourcesOf = r => Array.isArray(r?.sources) && r.sources.length ? r.sources : [{ source: r?.source, trigger: r?.trigger, enabled: r?.enabled, launch_text: r?.launch_text, launch_at: r?.launch_at }];
   const enabledAny = r => r.enabled === 'enabled' || sourcesOf(r).some(s => s.enabled === 'enabled');
   const failed = r => r.launch_state === 'failed' || r.attention === true;
-  const unconfirmed = r => !failed(r) && r.launch_state !== 'observed' && enabledAny(r);
-  const rank = r => failed(r) ? 0 : unconfirmed(r) ? 1 : 2;
+  const unconfirmed = r => !failed(r) && r.launch_state !== 'not_run' && r.launch_state !== 'observed' && enabledAny(r);
+  const rank = r => failed(r) ? 0 : unconfirmed(r) || r.launch_state === 'not_run' ? 1 : 2;
   // 名字照后台分组列表的排法（不分大小写、按字符），和下面三组的顺序一致
   const nameKey = r => sp(r.name || r.raw_name || '').toLowerCase();
   const byName = (a, b) => rank(a) - rank(b) || (nameKey(a) < nameKey(b) ? -1 : nameKey(a) > nameKey(b) ? 1 : 0);
@@ -67,6 +67,7 @@
       const word = EVIDENCE.find(([re]) => re.test(proof?.launch_text || r.launch_text || ''))?.[1] || '起来了';
       return { tone: 'green', cls: 'ok', clock: clock(r.launch_at), word, title: said.join('；') };
     }
+    if (r.launch_state === 'not_run') return { tone: '', cls: 'none', clock: '', word: '这次没启动', title: said.join('；') };
     if (enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
     return { tone: '', cls: 'none', clock: '', word: '—', title: '设成停用，这次不该自己启动' };
   }
@@ -79,7 +80,7 @@
       (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${[n.clock, n.word].filter(Boolean).map(keep).join(' ')}</span></span>` : '') + '</div>';
   }
   // “这次开机”那一列几种说法是什么意思（本人要页面上讲清机制，M928）：后台按哪种证据认的照实写
-  const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“见到在跑”“服务在跑”“驱动已载入”只说明这次开机后它在跑；“这次没确认”是设了启用、这次没找到它启动过的证据；“启动失败”是这次开机或登录时系统去启动它、结果报了错。</p>';
+  const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“见到在跑”“服务在跑”“驱动已载入”只说明这次开机后它在跑；“这次没启动”是系统确认没跑，“这次没确认”是证据不足；“启动失败”是这次开机或登录时系统去启动它、结果报了错。</p>';
   const cols = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span><span>这次开机</span></div>';
   // “这次没确认”的名单：这一列全是同一句，上面那行已经说了这次开机没见它启动，所以不摆这一列
   const UNC_COLS = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span></div>';
@@ -125,9 +126,9 @@
     U.html($('checked'), ['每天零点后查一次', miss && `<span class="su-old">${miss.tried ? `${esc(stamp(miss.tried))} 这一轮没查完` : '最近这一轮没查完'}</span>`, done,
       miss?.next && `下次 ${esc(miss.next)}`, '当天开机会当场补查'].filter(Boolean).map(x => `<span class="su-seg">${x}</span>`).join(''));
     $('checked').hidden = false;
-    const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${v}</b><small>项</small>` : `<small>${esc(missing())}</small>`}</dd></div>`;
-    // 启动失败单列一格、红字，只在后台给的 failed 大于 0 时出；这时“这次没确认”已不含失败的，四格加起来等于总数
-    U.html($('figs'), fig('observed', '这次起来了', s.observed) + fig('disabled', '停用', s.disabled) + fig('unconfirmed', '这次没确认', num(s.unconfirmed) ? s.unconfirmed : s.enabled_unconfirmed)
+    const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${key === 'unconfirmed' && s.not_run > 0 ? s.not_run + ' / ' : ''}${v}</b><small>项</small>` : `<small>${esc(missing())}</small>`}</dd></div>`;
+    // 启动失败单列一格、红字，只在后台给的 failed 大于 0 时出；确认没启动的项和还没确认的项分开写
+    U.html($('figs'), fig('observed', '这次起来了', s.observed) + fig('disabled', '停用', s.disabled) + fig('unconfirmed', s.not_run > 0 ? '没启动 / 没确认' : '这次没确认', num(s.unconfirmed) ? s.unconfirmed : s.enabled_unconfirmed)
       + (num(s.failed) && s.failed > 0 ? fig('failed', '启动失败', s.failed) : ''));
     $('figs').hidden = false;
   }
@@ -209,7 +210,7 @@
       if (el.parentElement !== wrap) wrap.append(el);
       el.querySelector('.su-bar__n').textContent = num(g.total) ? ` · ${g.total} 项` : '';
       const state = num(g.attention) && g.attention > 0 ? `<span class="su-bad">${g.attention} 项启动失败</span>`
-        : g.enabled_unconfirmed === 0 ? '都正常' : '';
+        : g.enabled_unconfirmed === 0 ? '没有启动失败' : '';
       U.html(el.querySelector('.su-bar__state'), state, false);
       paintList(key);
       readNear(key, el);
@@ -237,7 +238,7 @@
     const foot = more || less ? `<div class="su-foot">${more}${less}</div>` : '';
     const open = !!uncOpen[key], uncWait = open && unc.length < uncN && !!d.next;
     const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false, key)).join('') : ''}${uncWait && groupFailed[key] ? say(`${U.waitMissing(null, '', true)}，点上面那行重试。`) : ''}</div>` : '';
-    const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机没见它启动（多半是用到时才起）</span>${uncWait && busy ? U.busyHtml() : ''}<span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
+    const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机是否启动还没确认</span>${uncWait && busy ? U.busyHtml() : ''}<span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
     // “另有 N 项”那一行放在这组的表上方，点开的名单也在表上方
     U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at, true, key)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
     list.querySelector('[data-unc]')?.setAttribute('aria-expanded', String(open));

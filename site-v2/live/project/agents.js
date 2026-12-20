@@ -155,7 +155,10 @@
       <div class="ab-tiles">${tile('文档', `${num(repo.doc_files)} 份`)}${tile('代码', `${num(repo.code_files)} 份`)}${tile('配置', `${num(repo.config_files)} 份`)}</div>
       ${footer(repoNotes && `<details><summary class="live-disclosure">说明 <span class="disclosure-chev">›</span></summary><p>${esc(repoNotes)}</p></details>`,
         cutoff(atOf(composition) || d.size?.at, composition || d.size, '数据截至'))}`);
-    U.html(make('usage-screenshots', '').head, '<b>10 月 8 日那时的用量截图</b>');
+    U.html(make('usage-screenshots', '').head, `
+      <b>累计至少 <strong>6,421</strong> 亿 token</b>
+      <span>Codex 5,115.1 亿　Claude 1,306 亿</span>
+      <small>2026 年 12 月 19 日整理 · 含缓存</small>`);
     const destinations = [
       [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况', 'versions'],
       [route(AGENTS + '#hooks'), '钩子表', '后台提醒程序跑多久、有没有出错', 'hooks'],

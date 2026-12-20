@@ -576,7 +576,10 @@ def main():
             note = owner_only and doc["output"] == "index.html"
             public_mark = ('<p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span>'
                            + ('<span class="rules-public-mark__note">个别内容仅本人可见</span>' if note else '') + '</p>')
-            page = template.substitute(title=title, kicker=kicker, header=header, charter=charter, public_mark=public_mark,
+            scope = {"topic-codex-adapter.html": "仅 Codex",
+                     "topic-claude-adapter.html": "仅 Claude 桌面版",
+                     "topic-antigravity-adapter.html": "仅 Antigravity 桌面版"}.get(doc["output"], "所有 AI 主持")
+            page = template.substitute(title=title, scope=scope, kicker=kicker, header=header, charter=charter, public_mark=public_mark,
                                        common=common if doc["output"] == "index.html" else "",
                                        common_motion='<link rel="stylesheet" href="/live/_lib/live-motion.css">' if doc["output"] == "index.html" else "",
                                        version=escape(version), date=date.strftime("%Y-%m-%d %H:%M"),

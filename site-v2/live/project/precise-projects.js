@@ -113,13 +113,13 @@
     const lifetime = cell(m, 'delivery_series') || {};
     const last = cell(m, 'last_success');
     const chartDays = cell(m, 'days30');
-    add('usage', '替程序递了多少密码', '接口实时 · 有取用就记',
+    add('usage', '密码取用了多少次', '只算账本里记下的成功取用',
       `<div class="pp-usage"><div><span>近 30 天取用</span><strong class="pp-big">${valueUnit(cell(m, 'successful30'), '次')}</strong>
         <p>${U.dottedParts([noBreak(`交给程序 <b>${n('delivered30')}</b>`), noBreak(`${self} <b>${n('copied30')}</b>`)])}</p>
         <p>${U.dottedParts([noBreak(`近 7 天：交给程序 <b>${n('delivered7')}</b>`), noBreak(`${self} <b>${n('copied7')}</b>`)])}</p>
         <p>最近一次取用 ${safe(date(last, stamp))}</p>
-        <p>累计 ${valueUnit(lifetime.total, '次')}${lifetime.since ? '（' + esc(stamp(lifetime.since)) + '起）' : ''}</p></div>
-        <div><b>近 30 天每天取用</b>${Number.isFinite(chartDays) ? '（有取用 ' + fmt(chartDays) + ' 天）' : ''}
+        <p>累计交给程序 ${valueUnit(lifetime.total, '次')}${lifetime.since ? '（' + esc(stamp(lifetime.since)) + '起）' : ''}</p></div>
+        <div><b>近 30 天每天交给程序</b>${Number.isFinite(chartDays) ? '（有取用的天数含本人复制，共 ' + fmt(chartDays) + ' 天）' : ''}
         ${chart(lifetime)}${link(records('caller_hosts'), '明细')}</div></div>`, cut(last || m.successful30?.at, stamp),
       '柱子按账本中成功交付给程序的记录统计。累计从现存账本最早一天起算。');
     add('interface', '界面', '更新网页时换图', '');

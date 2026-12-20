@@ -159,10 +159,9 @@
     grid: ['restore', 'stored', 'growth', 'repo', 'changes', 'ledger', 'b2-go'],
     headline(m) {
       const count = m?.value ?? m?.count;
-      if (Number.isFinite(count)) return { label: '备好的未归档对话', value: count, unit: '份' };
+      if (Number.isFinite(count)) return { label: '本次备份的主对话', value: count, unit: '份' };
     },
-    adapt: p => (p.sections || []).some(s => s.metrics?.some(m => m.id === 'antigravity_conversations' && Number.isFinite(m.value))) ?
-      { ...p, about: '每天把我还没归档的 Codex、Claude 和 Antigravity 桌面对话备份到硬盘。' } : p,
+    adapt: p => ({ ...p, about: '每天备份 Codex、Claude 和 Antigravity 未归档和近 30 天归档的主对话。' }),
     board(proj, viewer, graph, board, h) {
       const { metric, value: v, date, link, jump, card, next } = common(proj, graph, board, h);
       const archive = v('archive_copies') || {}, hot = date(archive.hot_completed_at), cold = date(archive.cold_completed_at);
@@ -196,10 +195,12 @@
             archive.coverage_complete === true ? '覆盖完整' : archive.coverage_complete === false ? '覆盖不完整' : '')}
           <div class="b2-schedule"><span>${hotNext ? `下一次热备 ${hotNext}` : '下一次热备时间没读到'}</span><span>${coldNext ? `下一次冷备 ${coldNext}` : '下一次冷备时间没读到'}</span>
           ${link(backup('codex_conversations'), '每个副本的详情 · 备份页')}</div></div>`, metric('archive_copies')),
-        card('stored', '存了什么', paragraph('只备还没归档的对话。') +
+        card('stored', '存了什么', paragraph(metric('conversations').scope || '本次主对话总数不含找回区。') +
           `<div class="b2-stored-total"><strong>${esc(n(total) || missing())}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing())}</b></span></div>` +
           '<div class="b2-stored-lines">' +
           (Number.isFinite(v('antigravity_conversations')) ? line('其中 Antigravity 桌面对话', read(v('antigravity_conversations'), '份')) : '') +
+          (Number.isFinite(v('desktop_recovery_files')) ? line('找回区 · Codex 和 Claude 正文文件', read(v('desktop_recovery_files'), '个')) : '') +
+          (Number.isFinite(v('antigravity_recovery_conversations')) ? line('找回区 · Antigravity 对话库', read(v('antigravity_recovery_conversations'), '份')) : '') +
           line('对话记录文件', bytes(v('conversation_bytes')), '含压缩') +
           line('其中 Codex 压缩保存的对话文件', read(v('compressed_conversations'), '个')) +
           line('全部文件', read(v('files'), '个')) +
@@ -209,7 +210,7 @@
           : paragraph(Number.isFinite(v('antigravity_conversations')) ? '下一份同范围的备份完成后可比较。' : '')) +
           bar('上一份对话', previous, dropped, `这一份比上一份少了 ${read(dropped, '份')}对话`, false) + bar('这一份对话', total, gained, `新收 ${read(gained, '份')}`, true) +
           stats(stat('新收的对话', read(gained, '份')), stat('上一份备份有、这一份没有的对话', read(dropped, '份')), stat('净多', read(v('net_conversations'), '份'))) +
-          line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '两次备份间归档的对话，也算进“上一份备份有、这一份没有的对话”。'),
+          line('新收的图', read(v('new_images'), '张')), metric('new_conversations'), '只比较同一范围的主对话。转入找回区的，算在上一份有、这一份没有的对话里。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
           ledger('Codex', 'codex') + ledger('Claude', 'claude') +
           `<div class="b2-foot"><span>${hotNext ? `下一轮日备 ${hotNext} 接着记` : '下一轮日备时间没读到'}</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,

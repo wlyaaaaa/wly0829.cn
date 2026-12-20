@@ -1,41 +1,79 @@
 {
   "week": {
-    "from": "2026-12-06",
-    "to": "2026-12-12"
+    "from": "2026-12-14",
+    "to": "2026-12-20"
   },
   "items": [
     {
-      "skill": "file-download",
-      "change": "大文件断了能续传，下载后核对文件",
-      "say": "把这份安装包接着下完，核对官网给的校验值。",
-      "href": "/agents/file-download.html"
-    },
-    {
       "skill": "report-page",
-      "change": "汇报页能对照改前改后，标出改动",
-      "say": "把这段话改前改后并排放，标出改了哪几个字。",
-      "href": "/agents/report-page.html"
+      "change": "AI 正忙也能马上收到汇报页答复",
+      "say": "这道题我刚答完，先照这个决定往下做。",
+      "href": "/agents/report-page.html#report-page-02"
     },
     {
-      "skill": "report-page",
-      "change": "交过的答复能在汇报页直接复制",
-      "say": "我想把上次答过的那几句转到另一页，帮我找到原来的答复。",
-      "href": "/agents/report-page.html"
+      "skill": "news-quickcheck",
+      "change": "登录后接着查上次没查完的内容",
+      "say": "我登好了，按刚才的条件把漏掉的帖子查完。",
+      "href": "/agents/news-quickcheck.html#news-quickcheck-09"
     },
     {
-      "skill": "report-page",
-      "change": "汇报页开着也能看到新版《他要什么》",
-      "say": "我把要求补充了，让原来开着的汇报页跟着显示新说法。",
-      "href": "/agents/report-page.html"
+      "skill": "reply-as-me",
+      "change": "代写回复时保留我说话的轻重",
+      "say": "照着我刚改的那句话写，别把商量写成催促。",
+      "href": "/agents/reply-as-me.html#reply-as-me-03"
     },
     {
-      "skill": "phone-direct",
-      "change": "自用手机应用修好后能接着装到手机",
-      "say": "这个应用修好了，趁我手机解着锁帮我装上。",
-      "href": "/pcconfig/phone-direct.html"
+      "skill": "browser-control-continuity",
+      "change": "网页点了没反应，先查有没有办成",
+      "say": "刚才点提交没反应，先查对方收到没有，别交两遍。",
+      "href": "/agents/browser-control-continuity.html#browser-control-continuity-06"
+    },
+    {
+      "skill": "timeaudit-diagnostics",
+      "change": "查蓝屏时自动限制读多少数据",
+      "say": "看看上次蓝屏是怎么回事，先读最要紧的线索。",
+      "href": "/pcconfig/timeaudit-diagnostics.html#timeaudit-diagnostics-03"
     }
   ],
   "history": [
+    {
+      "week": {
+        "from": "2026-12-06",
+        "to": "2026-12-12"
+      },
+      "items": [
+        {
+          "skill": "file-download",
+          "change": "大文件断了能续传，下载后核对文件",
+          "say": "把这份安装包接着下完，核对官网给的校验值。",
+          "href": "/agents/file-download.html"
+        },
+        {
+          "skill": "report-page",
+          "change": "汇报页能对照改前改后，标出改动",
+          "say": "把这段话改前改后并排放，标出改了哪几个字。",
+          "href": "/agents/report-page.html"
+        },
+        {
+          "skill": "report-page",
+          "change": "交过的答复能在汇报页直接复制",
+          "say": "我想把上次答过的那几句转到另一页，帮我找到原来的答复。",
+          "href": "/agents/report-page.html"
+        },
+        {
+          "skill": "report-page",
+          "change": "汇报页开着也能看到新版《他要什么》",
+          "say": "我把要求补充了，让原来开着的汇报页跟着显示新说法。",
+          "href": "/agents/report-page.html"
+        },
+        {
+          "skill": "phone-direct",
+          "change": "自用手机应用修好后能接着装到手机",
+          "say": "这个应用修好了，趁我手机解着锁帮我装上。",
+          "href": "/pcconfig/phone-direct.html"
+        }
+      ]
+    },
     {
       "week": {
         "from": "2026-11-26",

@@ -254,14 +254,14 @@ window.PAGE_DATA = {
     {
       "id": "project-03",
       "title": "原版 Codex 桌面版里选得到别家模型",
-      "image": "assets/总览-03-v4.webp",
+      "image": "assets/总览-03-v5.webp",
       "width": 1983,
       "height": 793,
       "detail": [
         "子页讲什么：〔桌面换模型〕讲四件事：菜单怎么合进来、同一个任务不暗中换一家、别家模型的进度怎么显示，以及装上去之前要过的一道关：文件得和〔电脑大本营〕事先登记的那一版逐个对上，发射台不能给自己开绿灯。",
-        "本地 AI 从哪来：菜单里的本地 AI，跟着这一页后面讲的那份本地 AI 清单走。",
+        "本地 AI 跟着这一页后面讲的清单走。平时用上次算好的启动计划打开，后台准备下一份。自己增减模型后，下次打开先按新配置重算，不必再关一次。",
         "桌面里出错了：服务繁忙、限流这类过一阵就好的错，桌面这一层等 10 分钟，确认原来那一轮后面没有新动作，就让原任务重试一次，不转去别家；和后面“长任务断了接回原处”那一张讲的，是两个各管各的入口。",
-        "出处：`docs/maintainer/项目设计与实施归档.md`、`src/AiCliProfileManager/Support/DesktopBridge/LiveModelCatalog.cs`、`src/AiCliProfileManager/Support/ResolveDesktopEngine.ps1`"
+        "出处：`docs/user/Codex 桌面本地模型.md`、`docs/maintainer/项目设计与实施归档.md`、`src/AiCliProfileManager/Support/DesktopBridge/LiveModelCatalog.cs`、`src/AiCliProfileManager/Support/ResolveDesktopEngine.ps1`。"
       ],
       "buttons": [
         {
@@ -269,7 +269,7 @@ window.PAGE_DATA = {
           "href": "/ai-cli-profile-manager/桌面换模型.html"
         }
       ],
-      "imageText": "原版 Codex 桌面版里，也选得到别家模型和本地 AI\nCodex 桌面版是 OpenAI 出的 AI 编程助手，模型菜单里列的是 OpenAI 自家的模型。\n发射台不改桌面版本身，而是在它和背后干活的官方程序之间接上一层：官方模型旁边，直接多出已经配好的别家模型和电脑上的本地 AI，点一下就用。用的仍是原版：界面、以前的对话、各种工具、官方模型一样不少，不是另做一个长得像的。\n官方上了新模型，打开菜单就跟着有；桌面版自己升级以后，也会重新找到新版的官方程序接着用。\n换模型时怎么不把旧对话悄悄送去别家、别家模型边干边说的进度怎么显示，都在〔桌面换模型〕。"
+      "imageText": "原版 Codex 桌面版里，也选得到别家模型和本地 AI\nCodex 桌面版是 OpenAI 出的 AI 编程助手，模型菜单里列的是 OpenAI 自家的模型。\n发射台不改桌面版本身，而是在它和背后干活的官方程序之间接上一层：官方模型旁边，直接多出已经配好的别家模型和电脑上的本地 AI，点一下就用。用的仍是原版：界面、以前的对话、各种工具、官方模型一样不少，不是另做一个长得像的。\nCodex 开着时，官方模型菜单也能更新。新模型出现在菜单后，重开一次桌面版，就能完整用上它的工具。\n换模型时怎么不把旧对话悄悄送去别家、别家模型边干边说的进度怎么显示，都在〔桌面换模型〕。"
     },
     {
       "id": "project-04",
@@ -517,20 +517,21 @@ window.PAGE_DATA = {
     },
     {
       "id": "桌面换模型-03",
-      "title": "官方怎么更新都跟得上",
-      "image": "assets/桌面换模型-03-v3.webp",
+      "title": "菜单能随时更新，什么时候要重开",
+      "image": "assets/桌面换模型-03-v4.webp",
       "width": 1774,
       "height": 887,
       "detail": [
         "菜单不会两版混着：模型多时，桌面版是分几批取菜单的；中途官方清单刚好更新了，后面几批仍按第一批那一版给，不会前半截旧、后半截新。隔得太久接不上了，就请桌面版从头再取一遍。",
-        "不认识就交还：桌面版要菜单时带了中间层不认识的新要求，就整个交给官方引擎去办，不猜它的意思。",
-        "不拿出厂清单充数：官方引擎联网更新清单失败时，可能拿出厂自带的旧清单顶上；中间层不信这份，只认官方刚从网上取回、完整存好的那份。最多试三次，都不成就明说这次没查到，菜单照旧用上一份已经核过的，也就是图上说的“上一份菜单”。",
-        "版本当场报：每份引擎的版本号都是当场让它自己报出来的，不按文件夹名字或改动时间去猜；版本一样的几份，优先用完整安装包里的那份。",
+        "不认识就交还。桌面版要菜单时带了中间层不认识的新要求，就整个交给官方引擎去办。菜单刷新慢时先给现有列表，后台继续取，下次打开菜单再看结果。",
+        "上次的启动计划里记着引擎、官方模型清单和加进来的模型。改了配置档案、模型集合、目录或设置，启动时先重算。平时后台没算完就关掉桌面版，下次还能用上次成功的那份。",
+        "联网取不到清单时，先试上次存好的在线清单。当前引擎加载不了，才用它自带的清单。网络恢复后，菜单会自动更新。重新算启动计划失败或超时，也会先试上次成功的完整计划。",
+        "重新选引擎时，先核对 OpenAI 的签名，再让引擎自己报版本。只在不低于当前安装包版本的合格引擎里挑最新版，同一版优先用正在用的完整包。桌面版升级后，新引擎要能加载合并后的模型清单才能直接打开，否则先重算计划。",
         "旧引擎清得掉也不误删：换上新引擎以后，旧的副本会清掉；只删整套认得出、文件不多不少、确认是 OpenAI 发的、而且没有程序在用的。有一个文件正被占着，整套留到下次，不按放了多久删。",
-        "出处：`src/AiCliProfileManager/Support/DesktopBridge/LiveModelCatalog.cs`、`src/AiCliProfileManager/Support/DesktopBridge/RpcTransport.cs`、`src/AiCliProfileManager/Support/GetDesktopModelPlan.ps1`、`src/AiCliProfileManager/Support/ResolveDesktopEngine.ps1`、`AGENTS.md`、`docs/maintainer/项目设计与实施归档.md`。"
+        "出处：`docs/user/Codex 桌面本地模型.md`、`src/AiCliProfileManager/Support/DesktopBridge/LiveModelCatalog.cs`、`src/AiCliProfileManager/Support/DesktopBridge/RpcTransport.cs`、`src/AiCliProfileManager/Support/GetDesktopModelPlan.ps1`、`src/AiCliProfileManager/Support/ResolveDesktopEngine.ps1`、`AGENTS.md`、`docs/maintainer/项目设计与实施归档.md`。"
       ],
       "buttons": [],
-      "imageText": "官方上了新模型、出了新版，不用等发射台跟着改\n中间层不把官方哪一版写死。桌面要模型菜单时，会重新问一遍官方引擎有哪些模型。只换官方那一部分，用户加进来的别家模型和本地 AI 原样留着，正在跑的引擎和任务照常跑，不用重开桌面版；刷新菜单用的还是这一次开着的引擎，不是在换引擎。查不成就照旧用上一份菜单。\n桌面版自己升级了也认得出。每次重开桌面版，中间层才重新挑一遍：电脑上装着的几份官方引擎里，挑核对过 OpenAI 签名（证明确实是 OpenAI 发的那个标记）、版本最高的那一份，同一版优先用完整安装包里的。OpenAI 有时不动安装包、只单独把引擎换新，这一份也认得出、用得上。\n从应用商店装的桌面版也接得上：引擎没法在原处启动时，就原样复制一份出来用，出了新版就复制新的，绝不拿旧引擎凑合。\n原版以后新加的功能，中间层就算不认识，也照原样转给官方引擎，不拿一张照版本写死的名单挡着官方升级。"
+      "imageText": "官方上了新模型，什么时候要重开？\n看菜单不用关掉 Codex。桌面版开着时，官方模型清单能自动更新，别家模型和本地 AI 都留着，手里的任务也照常跑。\n新模型出现在菜单里，配套的工具说明却要在启动时载入。等清单更新后，重开一次桌面版就能完整用上。\n平时直接用上次选好的引擎和模型清单打开，后台再替下次备好一份。自己增减了模型，或换了新版中间层，启动时就先重算，重开一次就够。\n桌面版自己升级后，第一次打开会先用新安装包里的官方引擎。"
     },
     {
       "id": "桌面换模型-04",
