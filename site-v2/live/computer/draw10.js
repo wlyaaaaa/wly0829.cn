@@ -59,18 +59,91 @@
     const same = x.status === x.last_confirmed_status && Date.parse(x.checked_at) === Date.parse(x.last_confirmed_at);
     return word && at && !same ? `最近确认${word} ${at}` : '';
   };
-  function logins(d, viewer = 'public') {
-    const items = allowed(d?.site_logins, viewer) ? (d.site_logins.items || []).filter(x => allowed(x, viewer) && (loginText(x) || confirmedText(x))) : [];
+  const checkTime = at => U.archiveStamp(at) || stamp(at);
+  const lamp = level => U.status({ level: U.offline() ? 'gray' : level }, { small: true }).lamp;
+  function timeTag(at) {
+    const text = checkTime(at);
+    return text ? `<time datetime="${E(at)}">${E(text)}</time>` : '';
+  }
+  function interval(seconds) {
+    if (!Number.isFinite(seconds) || seconds <= 0) return '';
+    const [n, unit] = [[604800, '周'], [86400, '天'], [3600, '小时'], [60, '分钟'], [1, '秒']].find(([n]) => !(seconds % n));
+    return `每${seconds === n && n >= 86400 ? '' : ` ${seconds / n} `}${unit}查一次`;
+  }
+  function loginPill(x, viewer) {
+    const level = x.status === 'expired' ? 'red' : x.status === 'authenticated' ? 'ok' : x.status ? 'yellow' : 'gray';
+    const statement = loginText(x) || (x.checked_at ? '登录这次没查出结果' : '尚无检查记录');
+    const issue = allowed(x.search_issue, viewer) && x.search_issue;
+    const confirmed = confirmedText(x);
+    return `<li class="account-pill" data-level="${level}">${lamp(level)}<b>${field(x.name, '网站名称', viewer)}</b>
+      <span>${E(statement)}</span>${timeTag(x.checked_at)}
+      ${confirmed ? `<small>${E(confirmed)}</small>` : ''}
+      ${issue?.text ? `<small class="account-search">${field(issue.text, '搜索情况', viewer)} ${E(checkTime(issue.checked_at))}</small>` : ''}</li>`;
+  }
+  function loginSummary(items) {
     if (!items.length) return '';
-    const rows = items.map(x => {
-      const status = loginText(x);
-      const shown = x.id === 'muse' ? E(status).replace(/状态$/, '<span class="computer-login-term">状态</span>') : E(status);
-      const confirmed = confirmedText(x);
-      return `<li class="row__sub">${U.dottedParts([`<b>${field(x.name, '网站名称', viewer)}</b>`, shown, stamp(x.checked_at) && `<span class="live-parts__keep">${E(stamp(x.checked_at))}</span>`, confirmed && `<span class="live-parts__keep">${E(confirmed)}</span>`])}</li>`;
-    });
-    // 隔多久查一次照后台给的写（现在一周一次）：不写的话，几天前的日期看着像停了（M1474）
-    const every = { 604800: '每周查一次', 86400: '每天查一次' }[d.site_logins.refresh_seconds];
-    return `<h3 class="grp-split__k computer-logins-heading">电脑登录<small>${dotted(every, '各站上次检查结果')}</small></h3><ul class="rows computer-logins">${rows.join('')}</ul>`;
+    const total = items.length, expired = items.filter(x => x.status === 'expired').length;
+    const ok = items.filter(x => x.status === 'authenticated').length, unknown = total - ok - expired;
+    const blocked = items.filter(x => x.search_issue?.text).length;
+    return dotted(ok === total ? `${total} 个站都登着` : `${ok} 个站已登录`, expired && `${expired} 个已过期`,
+      unknown && `${unknown} 个还未确认`, blocked && `${blocked} 个站搜索受阻`);
+  }
+  const yuan = n => `${n.toFixed(2)} 元`;
+  function balanceState(name, row) {
+    const value = row?.balance_yuan, threshold = row?.threshold_yuan;
+    const known = Number.isFinite(value);
+    const current = known && row.q === 'ok' && Number.isFinite(Date.parse(row.at)) &&
+      !(row.stale_after > 0 && Date.parse(window.Live.clock()) - Date.parse(row.at) > row.stale_after * 1000);
+    const low = current && row.low_balance === true;
+    const level = low ? 'red' : current && row.low_balance === false ? 'ok' : 'gray';
+    const limit = Number.isFinite(threshold) ? `${name}低于 ${threshold} 元` : '';
+    const amount = known && low && Number(value.toFixed(2)) >= threshold ? `${value} 元` : known && yuan(value);
+    const remaining = known ? `${current ? '' : '上次'}剩 ${amount}` : '';
+    const costs = row?.costs, days = costs?.days_remaining_rounded ?? costs?.days_remaining;
+    const spends = dotted(Number.isFinite(days) && `${current && !U.isStale(costs) ? '够用约' : '上次估计可用'} ${Math.round(days)} 天`,
+      Number.isFinite(costs?.month_spend_yuan) && `${U.isStale(costs) ? '账期花费' : '本月花了'} ${yuan(costs.month_spend_yuan)}`);
+    const extra = dotted(low && limit && `低于提醒线 ${threshold} 元`, spends);
+    const recovered = level === 'ok' && checkTime(row.recovered_at);
+    const note = dotted(!current && (row?.gap || (known ? '余额待更新' : U.waitMissing(null, `${name}余额待补读数`))),
+      recovered && `${recovered} 余额已恢复`, spends && costs.at && `花费按${U.isStale(costs) ? '上次' : ''} ${checkTime(costs.at)} 的数`, costs?.gap);
+    return { name, level, limit, every: interval(row?.refresh_seconds), note,
+      html: `<span class="account-pill" data-level="${level}">${lamp(level)}<b>${name}</b>
+        ${remaining && `<span>${E(remaining)}</span>`}${extra && `<span>${E(extra)}</span>`}${timeTag(row?.at)}</span>` };
+  }
+  function balances(d, href) {
+    const rows = [balanceState('阿里云', d?.aliyun), balanceState('DeepSeek', d?.deepseek)];
+    const names = level => rows.filter(b => b.level === level).map(b => b.name).join('、');
+    const low = names('red'), missing = names('gray');
+    const line = dotted(low && `${low} 余额不够，要你充值`, missing && `${missing} 余额待更新`) || '余额都够';
+    const action = `<a class="more" href="${E(href)}">要你做 ›</a>`;
+    const pills = rows.map(b => `<div>${b.html}${b.level === 'red' ? action : ''}</div>`).join('');
+    const notes = rows.filter(b => b.note).map(b => `${b.name} · ${E(b.note)}`).join('　');
+    const pace = rows[0].every && rows[0].every === rows[1].every ? `余额${rows[0].every}` :
+      rows.filter(b => b.every).map(b => `${b.name} ${b.every}`).join('，');
+    const limits = rows.map(b => b.limit).filter(Boolean);
+    const reminder = [pace, limits.length && `${limits.join('、')}时提醒充值，充到各自的提醒线后自动撤下`].filter(Boolean).join('。');
+    return { line, low, missing, reminder, html: `<div class="account-balances"><strong>余额</strong>${pills}
+      ${U.visitorHiddenTag('余额和充值提醒', '', 'owner')}</div>${notes && `<p class="account-note">${notes}</p>`}` };
+  }
+  function accounts(d, viewer, href, missing) {
+    const source = allowed(d?.site_logins, viewer) && d.site_logins;
+    const items = (source?.items || []).filter(x => allowed(x, viewer));
+    const latest = items.reduce((at, x) => Date.parse(x.checked_at) > (Date.parse(at) || 0) ? x.checked_at : at, null);
+    const every = interval(source?.refresh_seconds);
+    const owner = viewer === 'owner', money = owner && d && balances(d.balances, href);
+    const check = [`AI 用${U.you(viewer)}的账号去这些站搜东西`, every, latest && `最近检查 ${stamp(latest)}`].filter(Boolean).join(' · ');
+    const names = items.length ? `<ul class="computer-logins">${items.map(x => loginPill(x, viewer)).join('')}</ul>` :
+      `<p>${E(missing)}</p>`;
+    const instructions = U.addressed('需要你扫码或验证时，才会列入「等你的事」，登录后自动撤下。', viewer);
+    const content = `<p class="account-note">${E(check)}</p>${names}${money?.html || ''}
+      <div class="account-notes"><p>按需补搜，不在定期检查里。<b>百度网页</b> 不用登录 · <b>Gemini</b> 走 Antigravity</p>
+      <p>查出登录过期，AI 先尝试重新登录。${instructions}</p>
+      ${money?.reminder ? `<p>${E(U.sp(money.reminder))}。</p>` : ''}</div>`;
+    const red = money?.low || items.some(x => x.status === 'expired');
+    const warn = !items.length || money?.missing || items.some(x => x.status !== 'authenticated' || x.search_issue?.text);
+    return { key: 'accounts', name: owner ? '账号和余额' : '账号登录', pic: '/live/img/route-flowers.webp', palette: ['pink', 'apricot'],
+      line: dotted(loginSummary(items), money?.line), level: !d ? 'none' : red ? 'red' : warn ? 'yellow' : 'ok', content,
+      build: el => ({ set: group => U.html(el, group.content) }) };
   }
   function screenReading(s, render, withHz = false) {
     const numbers = [s?.width, s?.height], dimensions = numbers.every(Number.isFinite) ? render(numbers.join('×'), '分辨率')
@@ -119,5 +192,5 @@
     if (!known.length && !note) return '';
     return `<details class="vz-more"><summary class="more">最近一次串流</summary>${known.map(([k, v]) => `<p class="row__sub">${E(k)} · ${v}</p>`).join('')}${note ? `<p class="row__sub">${note}</p>` : ''}</details>`;
   }
-  window.ComputerDraw10 = { network: (d, viewer, visitorAt) => official(d, viewer, visitorAt) + logins(d, viewer), official, logins, streaming, screenReading };
+  window.ComputerDraw10 = { network: official, official, accounts, streaming, screenReading };
 })();

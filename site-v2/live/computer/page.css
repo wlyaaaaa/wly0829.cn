@@ -69,14 +69,49 @@
 .page--computer .computer-official .vz-more > .more { margin: 0; padding-inline-start: 0; translate: none; }
 .page--computer .computer-official .vz-more[open] > .more { margin-bottom: 4px; }
 .page--computer .computer-net-cutoff { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.page--computer .computer-logins-heading { margin-top: 16px; color: var(--ink-soft); font-weight: 600; }
-.page--computer .computer-logins-heading small { margin-left: 8px; font-size: inherit; font-weight: 400; }
 .page--computer .computer-display { display: block; }
 .page--computer .display-recovery { margin-top: 3px; font-size: 13.5px; line-height: 20px; color: var(--muted); }
 .page--computer .display-recovery summary { font: inherit; }
 .page--computer .vz-chip-cell[data-key="loss"] .vz-reading__value:has(+ .vz-reading__caption time):not(:has(> b)) { font-size: 22px; font-weight: 600; letter-spacing: .01em; }
-.page--computer .computer-logins { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px clamp(28px, 4vw, 68px); width: fit-content; max-width: 100%; margin: 0; padding: 0; list-style: none; }
-.page--computer .computer-logins > li { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+/* 网络下一张，同一份电脑读数。插画只在右侧，状态和时刻各自连着。 */
+.page--computer .grp[data-key="accounts"] .card__pic { opacity: .52; --pic-x: 88%; }
+.page--computer .grp[data-key="accounts"] .card__glass { background-color: rgb(255 238 238 / .32); }
+.page--computer .grp[data-key="accounts"].is-open .grp__head { min-height: 0; padding-block: 19px 9px; column-gap: 12px; }
+.page--computer .grp[data-key="accounts"] .grp__title { grid-column: 2 / -1; flex-direction: row; align-items: center; gap: 5px 20px; }
+.page--computer .grp[data-key="accounts"] .grp__line { width: auto; font-size: 16px; padding-left: 20px; border-left: 1px solid rgb(44 31 29 / .18); }
+.page--computer .grp[data-key="accounts"] .grp__acts { display: none; }
+.page--computer .grp[data-key="accounts"] .grp__extra { color: var(--ink-soft); font-size: 15px; line-height: 1.55; }
+.page--computer .computer-logins {
+  display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 7px clamp(12px, 1.5vw, 25px);
+  padding: 0; margin: 10px 0 0; list-style: none; align-items: start;
+}
+@container computer-chapter (max-width: 1130px) {
+  .page--computer .computer-logins { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@container computer-chapter (max-width: 845px) {
+  .page--computer .computer-logins { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.account-pill {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 2px 13px; min-width: 0; max-width: 100%;
+  padding: 5px 16px; border: 1px solid rgb(255 255 255 / .85); border-radius: 20px;
+  background: linear-gradient(165deg, rgb(255 255 255 / .82), rgb(255 255 255 / .34));
+  box-shadow: 0 2px 6px rgb(67 47 38 / .08); font-variant-numeric: tabular-nums;
+}
+.account-pill b { font: 700 16px/24px var(--black); color: var(--ink); }
+.account-pill > span { word-break: keep-all; overflow-wrap: anywhere; }
+.account-pill time { white-space: nowrap; padding-left: 12px; border-left: 1px solid rgb(44 31 29 / .17); line-height: 1.1; }
+.account-pill small { flex-basis: 100%; padding-left: 21px; color: var(--muted); font-size: 14px; }
+.account-pill[data-level="red"] { border-color: rgb(206 55 62 / .21); background: rgb(255 239 238 / .8); color: #ad1e28; }
+.account-pill[data-level="red"] b { color: inherit; }
+.account-pill[data-level="yellow"] { background: #fff8eb; }
+.account-pill[data-level="yellow"], .account-pill .account-search { color: #955308; }
+.account-balances, .account-balances > div { display: flex; align-items: center; flex-wrap: wrap; min-width: 0; gap: 7px 14px; }
+.account-balances { margin-top: 12px; }
+.account-balances .more { margin: 0; translate: none; padding: 0 2px; color: #007539; font-size: inherit; font-weight: 700; white-space: nowrap; }
+.account-note { margin: 0; }
+.account-balances + .account-note { margin-top: 6px; font-size: 14px; color: var(--muted); }
+.account-notes { margin-top: 14px; padding-top: 9px; border-top: 1px solid rgb(44 31 29 / .1); }
+.account-notes p { margin: 0; line-height: 1.65; }
 .page--computer #weave { --wn: 230px; --wv: 156px; }
 .page--computer #weave .vz-weave__hit { min-height: 42px; height: auto; }
 .page--computer #weave .vz-weave__name { white-space: normal; overflow-wrap: anywhere; line-height: 19px; }
@@ -262,7 +297,7 @@
   .page--computer .grp__say { word-break: keep-all; }
   .page--computer .hero__devs .dev-pill { white-space: normal; overflow-wrap: anywhere; }
   .page--computer .hero__devs .row__sub { overflow-wrap: anywhere; }
-  .page--computer :is(.computer-login-term, .hero__devs .dev-spec summary.more, .hero__devs [data-remote$="-mcp"] a.more,
+  .page--computer :is(.hero__devs .dev-spec summary.more, .hero__devs [data-remote$="-mcp"] a.more,
     .computer-events__weeks > span, .grp:is([data-key="network"], [data-key="disk"]) .vz-chip-cell__v .vz-reading__value small) { white-space: nowrap; }
   .page--computer .vz-chip-cell[data-key="ccd"] .vz-chip-cell__v { line-break: strict; overflow-wrap: normal; }
   .page--computer .grp[data-key="cpu"] .vz-chip-cell[data-key="use"] .vz-chip-cell__k { word-break: normal; text-wrap: balance; }
@@ -277,7 +312,7 @@
   .page--computer .chart__head:has(.vz-reading__caption) { display: block; }
   .page--computer .chart__vals:has(.vz-reading) { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(135px,100%),1fr)); }
   .page--computer .chart__val:has(.vz-reading) { flex-wrap: nowrap; }
-  .page--computer .grp[data-key="machine"] .rows, .page--computer .computer-logins { grid-template-columns: minmax(0, 1fr); }
+  .page--computer .grp[data-key="machine"] .rows { grid-template-columns: minmax(0, 1fr); }
   .page--computer .grp[data-pic] .card__body { padding-inline: 0; }
   .page--computer .grp .grp__chapter { padding-inline: 20px; }
   .page--computer [data-traffic-separate] { margin-inline: 20px; }
