@@ -23,7 +23,7 @@
   const asOf = d => esc([d?.at, d?.as_of, state?.meta?.at].map(when).find(Boolean) || '');
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '修好', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
-  const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修' };
+  const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
   const TONE = { fixed: 'ok', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
   const EVENT = { Add: '登记', Reopen: '又出现', Review: '看了一次', attempt: '处理了一轮', Close: '了结', Claim: '接手', ReleaseClaim: '放手，等人接', Handoff: '交接', Defer: '改期', Snooze: '改期', Check: '看了一次' };
   const ROUND = { not_fixed: '这一轮没修好', not_done: '没办成', deferred: '先放一放', superseded: '并进了别的一件' };
@@ -300,11 +300,14 @@
   function settled(d) {
     const rows = settledRows(d), shown = rows.filter(r => !filter || r.settled === filter);
     const fixed7 = d.counts?.outcomes7?.fixed, why7 = basis(d.outcomes7_basis ?? d.counts?.outcomes7_basis);
-    const counts = Object.fromEntries(Object.keys(HISTORY_OUTCOMES).map(k => [k, rows.filter(r => r.settled === k).length]));
     const next = older.length ? olderNext : d.next;
+    // 旧版账本没有全量分项，没翻完时只在底下报已读件数。
+    const counts = d.history_counts || (!next && !(d.history_total > rows.length) &&
+      Object.fromEntries(Object.keys(HISTORY_OUTCOMES).map(k => [k, rows.filter(r => r.settled === k).length])));
+    const count = key => counts ? ' ' + int(key ? counts[key] ?? 0 : Object.values(counts).reduce((sum, n) => sum + n, 0)) : '';
     return `<section class="tp-panel lg-done" id="history"><div class="tp-panel__head"><h2>最近了结的</h2></div>
-      <div class="tp-seg" role="group" aria-label="按结果看" aria-describedby="lg-settled-basis"><button type="button" data-filter="" aria-pressed="${!filter}">全部 ${int(rows.length)}</button>${Object.keys(HISTORY_OUTCOMES).map(k =>
-        `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${settledLabel(k)} ${int(counts[k])}</button>`).join('')}</div>
+      <div class="tp-seg" role="group" aria-label="按结果看" aria-describedby="lg-settled-basis"><button type="button" data-filter="" aria-pressed="${!filter}">全部${count()}</button>${Object.keys(HISTORY_OUTCOMES).map(k =>
+        `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${settledLabel(k)}${count(k)}</button>`).join('')}</div>
       <p class="tp-small lg-basis" id="lg-settled-basis">每件按最后的结局算一次。转交只算原单了结，问题是否解决要看接手记录。</p>
       ${why7 && known(fixed7) ? `<p class="tp-small lg-basis">近 7 天修好 ${int(fixed7)} 次：${why7}</p>` : ''}
       <ul class="lg-settled">${groupRows(shown).map(({ rows: [r, ...rest] }) => `<li class="${[r, ...rest].some(x => x.id === up.id) ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
@@ -834,11 +837,13 @@
   async function readOlder() {
     const d = state?.data, cursor = older.length ? olderNext : d?.next;
     if (!cursor || olderBusy) return;
-    olderBusy = true; draw();
+    const read = olderBusy = { audience: T.viewerOf(state) };
+    draw();
     const s = await Live.get('ledger', { project, cursor }).catch(() => null);
+    if (olderBusy !== read) return;
     olderBusy = false;
     // 新一轮读数来了也不清已翻到的更早记录；同一件按最新一条只算一次
-    if (Array.isArray(s?.data?.history)) { older = older.concat(s.data.history); olderNext = s.data.next; }
+    if (Array.isArray(s?.data?.history) && T.viewerOf(s) === read.audience) { older = older.concat(s.data.history); olderNext = s.data.next; }
     T.keep(page.root, '[data-older], .lg-done__foot', draw);
   }
 
@@ -847,7 +852,10 @@
     ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
     onState(next) {
       const reconnected = state?.offline && !next.offline;
-      if (T.viewerOf(next) !== T.viewerOf(state) || next.meta?.publicationRevoked) readings.clear();
+      if (T.viewerOf(next) !== T.viewerOf(state) || next.meta?.publicationRevoked || next.meta?.withdrawn || next.publicPaused) {
+        readings.clear();
+        older = []; olderNext = undefined; olderBusy = false;
+      }
       state = next;
       const d = next.data;
       const stale = (slot, id) => slot.read?.audience !== T.viewerOf(next) || slot.read.key !== detailKey(d, id) || reconnected && slot.state?.failed;
