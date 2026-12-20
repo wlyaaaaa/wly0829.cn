@@ -36,7 +36,8 @@ function connection() {
 // 项目摘要还在暖机、刚好连不上、页面在后台，都只影响什么时候去读，不把卡整块收起。
 // slot：有专门卡位的文档在等数时留细条；别的项目页读到了才放。
 function owner(state) {
-  return state?.data != null && state.meta.source === 'net' && state.viewer.kind === 'owner' && !window.LiveView?.isPublic();
+  return state?.data != null && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
+    !state.meta.withdrawn && !state.meta.publicationRevoked && state.viewer.device !== 'invalid' && !window.LiveView?.isPublic();
 }
 
 // 同一份列表或明细原地补数。来访人按详情地址、第几次来访按序号认，前面插入一行不借用原来的行。
@@ -90,13 +91,20 @@ function refresh(frame, source, editing) {
 export function mount(project, anchor, state, slot = false) {
   let frame, size, route, list, current, waiting, timer, note, loadedAt, absent = false;
   let rendered, editing, requested, due = 0;
-  function schedule(url) {
-    due = Date.now() + 60000;
-    timer = setTimeout(() => read(url), 60000);
+  let failures = 0, manual;
+  function schedule(url, failed = false) {
+    const delay = failed && slot ? [2000, 4000][failures++] ?? 10000 : 60000;
+    due = Date.now() + delay;
+    timer = setTimeout(() => read(url), delay);
+    if (failed && !frame) {
+      const { readingHtml, retryStatus } = window.ProjectAdditions;
+      showNote(readingHtml(retryStatus(new Date(due).toISOString())));
+    }
   }
   function clear() {
     clearTimeout(timer);
     due = 0;
+    failures = 0; manual = null;
     waiting?.abort();
     size?.disconnect();
     frame?.remove();
@@ -205,54 +213,68 @@ export function mount(project, anchor, state, slot = false) {
     if (!target) return clear();
     waiting?.abort();
     const request = waiting = new AbortController();
+    request.report = { missed: true };
+    const valid = () => request === waiting && active() && target.token === connection()?.token;
     clearTimeout(timer); timer = null; due = 0;
     if (slot && !absent && !frame) showNote(window.ProjectAdditions.readingHtml());
     try {
+      let reconnected = false;
       const fetchDoc = async raw => {
+        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(window.Live.readWait)]);
         const headers = target.token ? { 'X-Cockpit-Device': target.token } : {};
-        const result = await fetch(address(raw, target), {
-          method: 'GET', headers, cache: 'no-store', credentials: 'omit',
-          redirect: 'error', referrerPolicy: 'no-referrer',
-          signal: AbortSignal.any([request.signal, AbortSignal.timeout(window.Live.readWait)])
-        });
-        if (!result.ok && result.status !== 400) throw Object.assign(new Error('Document unavailable'), { status: result.status });
-        return result.json();
+        const endpoint = address(raw, target);
+        const get = async () => {
+          const result = await fetch(endpoint, { headers, cache: 'no-store', credentials: 'omit',
+            redirect: 'error', referrerPolicy: 'no-referrer', signal });
+          if (!result.ok && result.status !== 400) throw Object.assign(new Error('Document unavailable'), { status: result.status });
+          return result.json();
+        };
+        try { return await get(); }
+        catch (error) {
+          // 文档不走 Live.get。首次断流沿用原地址、配对和截止时间串行补一笔。
+          if (!slot || failures || reconnected || error?.name !== 'TypeError' || signal.aborted || !valid()) throw error;
+          reconnected = true;
+          return get();
+        }
       };
       if (!url) {
         const { url: found } = await fetchDoc(prefix + '?' + new URLSearchParams({ project }));
-        if (request !== waiting || !active()) return;
+        if (!valid()) return;
         address(found, target);
         if (found !== route) current = list = requested = null;
         route = found;
         url = requested || current || route;
       }
       const { html, scan_through_at, latest_visit_at } = await fetchDoc(url);
-      if (request === waiting && active() && target.token === connection()?.token) {
+      if (valid()) {
         if (typeof html !== 'string') throw new Error('Invalid document');
         note?.remove(); note = null; absent = false;
+        const before = rendered;
         show(project === 'wly0829.cn' ? visitCutoff(html, scan_through_at, latest_visit_at) : html, url);
+        Object.assign(request.report, { missed: false, changed: rendered !== before });
+        failures = 0;
         requested = null;
       }
     } catch (error) {
-      if (request === waiting && frame && active() && target.token === connection()?.token &&
+      if (valid() && (frame || slot) &&
           (error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
-        showNote(loadedNote());
+        if (frame) showNote(loadedNote());
         waiting = null;
-        schedule(url);
+        schedule(url, true);
       } else if (request === waiting) {
+        const denied = [401, 403, 404].includes(error?.status);
+        const retry = !denied && valid() && error?.name !== 'AbortError';
+        if (denied) request.report.missed = false;
         clear();
         // 后台说这个项目没有这份文档：收起，之后重读也不再留位。
         absent = error?.status === 404;
-        if (error?.status !== 404 && error?.name !== 'AbortError' && active()) {
-          const { readingHtml, retryStatus } = window.ProjectAdditions;
-          showNote(readingHtml(retryStatus(new Date(Date.now() + 60000).toISOString())));
-          schedule();
-        }
+        if (retry) schedule(null, true);
       }
     } finally {
       if (request === waiting) {
         waiting = null;
-        if (active() && route) schedule();
+        if (!shown() || target.token !== connection()?.token) clear();
+        else if (active() && route) schedule();
       }
     }
   }
@@ -271,8 +293,19 @@ export function mount(project, anchor, state, slot = false) {
   addEventListener('offline', update);
   addEventListener('online', update);
   addEventListener('storage', (event) => {
-    if (event.key === 'wly-cockpit-device') clear();
+    if (event.key === 'wly-cockpit-device' || event.key === null) clear();
   });
+  // 跟主读数同时取，已在读就等原笔。主包即便是 304，也在本次停转时合计这份结果。
+  if (slot) document.querySelector('.live-at')?.addEventListener('click', event => {
+    if (!active() || event.currentTarget.hasAttribute('aria-busy')) return;
+    failures = 0;
+    if (!waiting) void read(requested || current || route);
+    manual = waiting?.report;
+  }, true);
   update();
-  return update;
+  return () => {
+    update();
+    const parts = state().refreshParts;
+    if (manual && parts) { parts.push(manual); manual = null; }
+  };
 }
