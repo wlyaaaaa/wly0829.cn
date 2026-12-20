@@ -698,7 +698,7 @@
       const subject = problem && homeSubject(row, ui, viewer);
       const namedFailure = row.id === 'ai-commitments' && !(row.consecutive_failures >= 2) && subject;
       const failure = row.consecutive_failures >= 2 ? `连着 ${row.consecutive_failures} ${unit}没${verb}` :
-        namedFailure ? [clock, `${esc(subject)}没做成`].filter(Boolean).join(' ') :
+        namedFailure ? [clock, `没做成：${esc(subject)}`].filter(Boolean).join(' ') :
           clock ? `${clock} 那${unit}没${verb}` : `有一${unit}没${verb}`;
       const counting = problem && (row.id === 'excerpt' ? '摘一句不计入上方轮数' :
         row.counts_as_round === false && '还没叫 AI，不算一轮');
