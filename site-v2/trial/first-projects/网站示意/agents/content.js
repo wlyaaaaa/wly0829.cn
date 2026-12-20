@@ -13,6 +13,22 @@ window.PROJECT_CONFIG = {
       "live-rule-history-v2.compressed.webp",
       "14.3505rem"
     ],
+    "看实况 · 工期准不准": [
+      "live-estimate-v1.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 原话存档": [
+      "live-quotes-v1.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 钩子清单": [
+      "live-hooks-v1.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 派单统计": [
+      "live-work-v1.webp",
+      "14.3505rem"
+    ],
     "看本项目实况": [
       "cover-live-v1.webp",
       "13.5rem"
@@ -1181,10 +1197,19 @@ window.PAGE_DATA = {
         "属于哪里：这一套是〔AI 百工谱〕（我各家 AI 共用的一本规矩和一套手艺）的一部分；Claude、Codex 各装一套，守的是同一本规矩。",
         "出处：`docs/operations/context-hooks.md`（“程序现在对模型做什么”）、`tools/Invoke-ClaudeRootHooks.ps1`、`tools/codex_context_install.py`"
       ],
+      "buttonArea": [
+        4,
+        4.7,
+        52
+      ],
       "buttons": [
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看实况 · 钩子清单",
+          "href": "/live/agents/#hooks"
         },
         {
           "label": "去〔规则页〕",
@@ -1476,6 +1501,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看实况 · 派单统计",
+          "href": "/live/agents/#work"
         }
       ],
       "imageText": "派出去的活\n主持的 AI 把活派给别的 AI：半路能改方向，断了在原处接上，交回来按证据验过才算数。"
@@ -1711,6 +1740,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看实况 · 原话存档",
+          "href": "/live/project/?id=agents#quotes"
         }
       ],
       "imageText": "原话存档\n我在 Claude、Codex、Antigravity 里亲手打的每句话，和在汇报页上交的每份答复，都一字不改地存着一份；平时 AI 不翻这些旧话，只在要核实、要原样转出去、要我点头时，才按编号取出来。"
@@ -1913,6 +1946,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看实况 · 工期准不准",
+          "href": "/live/agents/#estimate"
         }
       ],
       "imageText": "工期账本\nAI 接下长一点的活，开工先报一个施工时间；账上一直留着原来报的数、我后来加的和实际干了多久，交付后拿实际用时校正下一次的估算。"
