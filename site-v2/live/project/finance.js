@@ -2,7 +2,7 @@
 // 第一格“〈最近整月〉花了”；通栏“每月花多少、花在哪”（整月堆叠柱、暂计月和本月虚线柱，点柱子看这个月）；
 // 左下“钱现在有多少”（三个大数、五行账户、长期分期、对账）；右下照旧“最近改动”（page.js 画）。原来“各部分新到哪天”“账上管着什么”“更多数据”三张卡不画。
 // 来源不同、新到日子不一样的数，每个都写“截止 X月X日”。访客版同一套页面、同一份接口：后台给访客的金额是 null，这里在原位画“••••”（柱顶金额也是，本人 11-27 22:55；纵轴照旧不写数）；
-// 三处挂全站同一个紫色“访客看不到”小签（本人版、访客版都挂）。
+// 三处沿用原位紫签，分别说明对方看不到哪项金额。
 // 数在哪：项目详情 sections 里 id="spending" 那一节的 spending、headline 两项的 value；id="balance" 那一节的 balance 一项的 value（字段见单子）。
 (() => {
   'use strict';
@@ -27,11 +27,14 @@
 
   // —— 访客看不到：用全站那个紫色小签；访客版也挂（本人 11-27 05:43），说明里写清藏的是什么 ——
   const TAGS = {
-    spend: ['每月花了多少钱的具体金额', '钱数只给本人看；柱子高低和各类占比访客照样看得到'],
-    month: ['这个月各类花了多少钱', '钱数只给本人看；各类占比访客照样看得到'],
-    balance: ['钱现在有多少的具体金额', '余额和欠款只给本人看；账户名、截止日期和依据访客照样看得到'],
+    spend: ['消费金额', '月份、柱子的高低和各类占比', '具体金额'],
+    month: ['当月各类金额', '月份和各类消费占比', '每一类的金额'],
+    balance: ['余额和欠款', '账户类别和截止日期，有公开依据时也能查看', '余额和欠款'],
   };
-  const tag = key => U.visitorHiddenTag(TAGS[key][0], TAGS[key][1], 'owner');
+  const tag = (key, viewer) => {
+    const [what, visible, hidden] = TAGS[key];
+    return U.hiddenReadingTag(what, viewer, `访客能看到${visible}${key === 'balance' ? '。' : '，'}${hidden}只给${viewer === 'owner' ? '你' : '本人'}看。`, '访客看不到' + what);
+  };
 
   // —— 类别颜色：彩色但柔和；同一类在每根柱子、图例、面板里一个颜色；“没分清”灰色、总在最上面 ——
   const ORDER = ['餐饮', '交通', '休闲娱乐', '旅行住宿', '购物', 'AI 订阅和海外', '医疗', '分期每月还的'];
@@ -80,7 +83,7 @@
     const label = h?.label || `${monthNo(last.month)}月花了`;
     const amount = finite(h?.amount) ? h.amount : h ? null : last.total;
     const v = viewer === 'owner' && finite(amount) ? `<b>${esc(yuan(amount))}</b>` : money(null, viewer);
-    return `<div class="pj-cell fin-cell" title="${esc(label)}"><span class="pj-cell__k">${esc(label)}${tag('spend')}</span><span class="pj-cell__v">${v}</span></div>`;
+    return `<div class="pj-cell fin-cell" title="${esc(label)}"><span class="pj-cell__k">${esc(label)}${viewer === 'owner' && !finite(amount) ? '' : tag('spend', viewer)}</span><span class="pj-cell__v">${v}</span></div>`;
   }
 
   // —— 本月各处新到哪天：同一天、同一依据的合成一句；本月一笔都没算进去的那处（through 早于本月 1 号）照后台那句原样写 ——
@@ -230,7 +233,7 @@
       : `和前 3 个月平均差不多${top ? `，变化最大的是 ${top}` : ''}。`;
     const unsure = m.unsure && finite(m.unsure.count) && m.unsure.count > 0 ? `另有 ${m.unsure.count} 笔 ${money(m.unsure.amount, viewer)} 认不清是不是重复，没算进去。` : '';
     return `${sources.length ? `<ul class="fin-src">${sources.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      <p class="fin-panel__head"><span class="fin-panel__month">${esc(name)}</span><span class="fin-panel__total">${total}</span>${tag('month')}</p>
+      <p class="fin-panel__head"><span class="fin-panel__month">${esc(name)}</span><span class="fin-panel__total">${total}</span>${tag('month', viewer)}</p>
       ${rows ? `<ul class="fin-rows">${rows}</ul>` : `<p class="fin-empty">${m.category_gap ? esc(gapText(m.category_gap)) : pending || isCur ? '暂时没有可按类列出的人民币消费。' : '这个月没有记到人民币消费。'}</p>`}
       ${cmp ? `<p class="fin-cmp">${cmp}</p>` : ''}${unsure ? `<p class="fin-unsure">${unsure}</p>` : ''}`;
   }
@@ -283,8 +286,11 @@
     spending(d, viewer, boardEl);
     const b = graphBlock('finance-balance', '钱现在有多少');
     b.group = 'finance-balance';
-    // 小签直接插在卡名后面：graphBlock 每次写的卡名不变，就不会再去动它
-    if (!b.head.querySelector('.live-mark')) b.head.insertAdjacentHTML('beforeend', tag('balance'));
+    // 卡名不会随版本重画，切换时同步换签。没有读到余额卡时不把缺数当成受限。
+    const mark = b.head.querySelector('.live-mark');
+    if (!d.finance?.balance) mark?.remove();
+    else if (!mark) b.head.insertAdjacentHTML('beforeend', tag('balance', viewer));
+    else if ((mark.dataset.trustView === 'private') !== (viewer === 'public')) mark.outerHTML = tag('balance', viewer);
     U.html(b.viz, balanceHtml(d.finance?.balance, viewer), false);
     return [b];
   }

@@ -217,8 +217,8 @@
   }
   // 一个数：大号的数和小号的单位分开；接口给了现成的文字（“一般 0.4 秒、慢时 2.1 秒”）就照写
   function rawValue(m) {
-    // 项目页访客版照页内说明 VT1：只把具体的数换成 ••••，原地挂紫色“访客看不到”（M1790 照说明改回；本人版本来就给原数）
-    if (isPrivate(m) && projectViewer === 'public') return { html: `<span class="pj-dots">••••</span>${U.visitorHiddenTag(m.hidden_what || '这项读数', '', 'owner')}`, plain: '••••', long: false };
+    // 项目页访客版照 VT1 保留 ••••，原位紫签写明哪项读数仅本人可见。
+    if (isPrivate(m) && projectViewer === 'public') return { html: `<span class="pj-dots">••••</span>${U.hiddenReadingTag(m.hidden_what || m.value?.hidden_what || U.fieldText(m.label, projectViewer) || '这项读数', projectViewer)}`, plain: '••••', long: false };
     if (isPrivate(m)) return { html: `<span class="pj-none">${marker({ visibility: 'owner' }, projectViewer, m.hidden_what || '这项读数')}</span>`, plain: '', long: false };
     if (id === 'daily-preferences' && m.id === 'cards-notice' && !restricted(m) &&
         (m.text ?? m.value) === '逐项认识可展开查看') {
@@ -1845,7 +1845,7 @@
     const heading = titleText(d.name || (anonymous ? '项目名称仅本人可见' : d.id), anonymous ? '项目名称仅本人可见' : '项目');
     // M767：本人版里访客看不到的项目（后台标 visitor_labels.name=hidden），标题旁挂“访客看不到”
     const privateTitle = U.visitorPrivateText(heading, projectViewer);
-    const visitorTag = privateTitle ? '' : U.visitorLabel(d, ['$', 'name'], '这个项目', projectViewer);
+    const visitorTag = privateTitle ? '' : U.projectNameTag(d, projectViewer);
     U.html(part('head'), status.lamp + (privateTitle || U.head(heading, { lamp: false })) + tag + (visitorTag ? `<span class="head__rewrite">${visitorTag}</span>` : ''));
     document.title = `${heading} · 实况`;
     renderHeroActs(d);

@@ -563,11 +563,36 @@
     if (kind !== 'owner') return explanationButton('reworded', '对外换了说法', what, reason || `${what}对外换了说法，本人版是原文。`);
     return explanationButton('reworded', '对外换了说法', what, `访客版看到的${what}是换过的说法，本人这边是原文。${reason}`);
   }
-  function visitorPrivateTag(label, kind = viewer, subject = '这项内容', href) {
+  // 只在明确隐藏的字段旁用。本人看原值，访客保留能公开的说明和原来的圆点。
+  function hiddenReadingTag(what, kind, why = '', ownerTitle = '访客看不到') {
+    if (kind === 'owner') return why ? explanationButton('rewritten', ownerTitle, what, why) : visitorHiddenTag(what, '', kind);
+    const subject = fieldText(what, kind).replace(/仅本人可见$/, '') || '这项读数';
+    return visitorPrivateTag(subject + '仅本人可见', kind, subject, '', why || `只有本人能看到${subject}。`);
+  }
+  function projectNameTag(item, kind) {
+    if (item?.visibility === 'owner' || item?.public === 'owner' || visitorFieldKind(item, '$') === 'hidden')
+      return visitorHiddenTag('这个项目', item.visitor_hidden_why, kind);
+    return visitorLabel(item, ['$', 'name'], '这个项目的名称', kind) || visitorRewrittenField(item, 'name', '这个项目的名称', kind);
+  }
+  function projectAmount(item, kind) {
+    const h = item.headline;
+    if (item.id !== 'personal-finance' || h?.id !== 'headline' || privateField(h) || pendingField(h)) return null;
+    // 旧整月读数把遮金额标成了改写。仅认已记录、按两版明确给了金额或空金额的旧结构。
+    const old = !h.hidden_what && h.q === 'ok' && (h.public === 'rewrite' || h.visibility === 'rewritten') &&
+      (kind === 'owner' ? Number.isFinite(h.value?.amount) : h.value?.amount === null);
+    if (!old && h.hidden_what !== '金额') return null;
+    // 取同一笔账的月份，不能拿页面刷新或采集时刻推算。
+    const month = /^((?:1[0-2]|0?[1-9])\s*月)/.exec(h.value?.label)?.[1];
+    const label = kind === 'owner' ? (month ? month + '花销' : h.label) : '';
+    const text = old && kind === 'public' ? (month || '') + '花销已记下' : h.value?.text || h.text;
+    const why = '访客可以看到记账月份和记录状态，只有本人能在项目详情里看到具体金额。';
+    return text ? { label, text, tag: hiddenReadingTag('金额', kind, why, '访客看不到金额') } : null;
+  }
+  function visitorPrivateTag(label, kind = viewer, subject = '这项内容', href, explanation = '') {
     if (kind !== 'public' || !label) return '';
     if (href) return `<a class="trust-note live-mark live-mark--rewritten" data-privacy-link href="${esc(href)}" title="看对话详情"><span class="live-mark__label">${esc(label)}</span></a>`;
     const what = label.replace(/仅本人可见$/, '') || subject || '这项内容';
-    return explanationButton('rewritten', label, what, `访客版看不到${what}。本人版能看到原文。`, false, 'private');
+    return explanationButton('rewritten', label, what, explanation || `访客版看不到${what}。本人版能看到原文。`, false, 'private');
   }
   // 只认单独出现的旧占位字，不从一句说明里摘词。
   const visitorPrivateText = (text, kind = viewer, subject) => kind === 'public' && typeof text === 'string' &&
@@ -907,6 +932,33 @@
   // 固定模板按受众取字，正文和引用走回包字段。
   const addressed = (text, kind = viewer) => kind === 'owner' ? text : text.replaceAll('你', '本人');
   const publicationNote = (name, meta) => meta?.publicationRevoked ? `${name}正在更新访客版，稍后自动补上。` : '';
+  // 只标实际显示的那一行。句中少了金额不代表整件事隐藏，也不替代同句其它内容的改写签。
+  function itemAmountTag(item, key, kind) {
+    if (![].concat(key).some(k => item?.visitor_hidden_fields?.[k] === '金额' && fieldText(item[k], kind).trim())
+        || visitorWholeHidden(item, '$') || visitorFieldKind(item, key) === 'hidden') return '';
+    return hiddenReadingTag('金额', kind, '这句话里的金额只有本人能看到。', '访客看不到金额');
+  }
+  function itemTitleMark(item, kind, fallback) {
+    const key = item.text == null ? 'title' : 'text';
+    const mark = visitorHiddenMark(item, '这件事', kind, { keys: ['$', key], rewrittenWhat: '这件事的说法' });
+    const scoped = visitorFieldKind(item, ['now', 'detail_text']) || item.visitor_hidden_fields?.now || item.visitor_hidden_fields?.detail_text;
+    return itemAmountTag(item, key, kind) + (mark || (scoped && !visitorWholeHidden(item, '$') ? '' : fallback));
+  }
+  function itemExplanation(item, keys, html, kind, preview = false) {
+    if (!html?.trim() || !keys.length || visitorWholeHidden(item, '$')) return html;
+    // 副行只显示前 60 字。全句信号不能证明前半句改过；金额还得同时看到本字段的标记和访客占位。
+    const clipped = preview && [...capText(fieldText(item.now, kind), Infinity, true)].length > 60;
+    const mark = !clipped && !html.includes('live-mark') && visitorLabel(item, keys, '这件事的说明', kind);
+    const amount = !html.includes('data-trust-view="private"') && itemAmountTag(item, keys, kind);
+    // 只有原字段和眼前说明都只有一个明确占位时才原位替换。可点标题不在这里处理。
+    const single = text => text.split('（一个金额）').length === 2;
+    if (amount && kind === 'public' && single(html) && [].concat(keys).some(k =>
+      item.visitor_hidden_fields?.[k] === '金额' && single(fieldText(item[k], kind)))) {
+      const inline = html.replace(/<[^>]*>|[ \u00a0]*（一个金额）/g, part => part.startsWith('<') ? part : amount);
+      if (inline !== html) return [inline, mark].filter(Boolean).join(' ');
+    }
+    return [html, !clipped && amount, mark].filter(Boolean).join(' ');
+  }
   const itemTitleField = item => item.text && typeof item.text === 'object' ? { ...item, ...item.text } : item.text == null && item.title != null ? { ...item, text: item.title } : item;
   function itemReceipt(head = '正在保存…', detail = '') {
     const receipt = window.SiteNotice(head, detail, 'item-action-receipts');
@@ -2737,5 +2789,5 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

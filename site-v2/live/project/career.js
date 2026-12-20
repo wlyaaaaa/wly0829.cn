@@ -43,7 +43,7 @@
     const next = viewer === 'owner' && line?.next_first_step;
     const preview = next?.text?.match(/^.{30,48}(?=[，。；？！])/)?.[0] || next?.text?.slice(0, 48);
     const nextCard = preview ? `<aside class="career-next"><b>⊙ 下一步${next.minutes ? ` · 约 ${esc(next.minutes)} 分钟` : ''}</b>${U.visitorHiddenTag('下一步', '', viewer)}<details><summary aria-label="下一步全文"><span>${esc(preview)}${preview.length < next.text.length ? '……' : ''}</span></summary><p>${esc(next.text)}</p></details></aside>`
-      : viewer === 'public' && line?.next_step_hidden ? `<aside class="career-next"><b>⊙ 下一步</b><div class="career-next-mask">•••• ${U.visitorHiddenTag('下一步', '', 'owner')}</div></aside>` : '';
+      : viewer === 'public' && line?.next_step_hidden ? `<aside class="career-next"><b>⊙ 下一步</b><div class="career-next-mask">•••• ${U.hiddenReadingTag('下一步', viewer)}</div></aside>` : '';
     const read = (key, label, tail) => tile(label, count(value(m(key)), m(key)?.unit), tail);
     const missingDates = line?.missing_minutes_dates?.map(at => date(at)).filter(Boolean) || [];
     const missing = missingDates.map(at => `<span class="pj-no-split">${esc(at)}</span>`).join('、<wbr>');

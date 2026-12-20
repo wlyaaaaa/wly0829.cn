@@ -6,7 +6,7 @@
 // 本人 11-26 00:00 定的（OPENING1125 选 A）：照两张样图，每家上面一排“开法”（无项目／网站项目／agents 项目，默认无项目），
 // 下面一份文件一行，写实际路径、大小、计数，标清“看到的”还是“按加载规则推算”；Antigravity 写离 2 万还剩多少。?mode= 直接落在那种开法。
 // 后台还没给 opening_modes 时，入口原文仍逐份写收到的路径和字数。
-// 访客版和本人版一样，只过全站禁词过滤（后台做）；这页不另藏东西。
+// 后台按公开范围给正文或用途说明，网页保留原文件统计，照正文标记显示。
 (() => {
   'use strict';
   const T = window.LiveTape, U = window.LiveUI, { esc } = U;
@@ -46,8 +46,10 @@
       const a = Math.max(1, Math.round(p.first_line)), b = Math.min(lines.length, Math.round(p.last_line));
       for (let i = a; i <= b; i++) marks[i] = { kind: String(p.kind || ''), shared: list(p.shared_with) };
     }
+    const textMark = U.visitorFieldKind(f, 'text') ? U.visitorLabel(f, 'text', '这份文件的正文', viewer)
+      : f?.visitor_text_rewritten === true ? U.visitorRewrittenTag('这一份', '', viewer) : '';
     return { name: plain(f?.name), path: plain(f?.path) || plain(f?.resolved_path) || null, characters: characters(f), tokens: num(f?.tokens),
-      readable: text != null, blocks: blocks(lines, marks, h), rewritten: f?.visitor_text_rewritten === true };
+      readable: text != null, blocks: blocks(lines, marks, h), textMark };
   }
   // 三种开法：data.opening_modes.{no_project|website|agents} = { project_path, hosts:{Claude|Codex|Antigravity:{available, files:[{name,path,
   //   resolved_path,bytes,characters,tokens,scope,file_evidence,load_evidence,imported_by,counted_bytes,excluded_header_bytes}],
@@ -336,10 +338,11 @@
     const many = files.length > 1;
     const one = (f, i, key) => {
       // 每份写实际路径，有开法时与上面“读哪几份”的编号对齐。
-      // 访客版这一份换了说法的，本人版在抬头挂全站同一个“对外换了说法”小签
+      // 正文不公开时，访客只看给定的用途说明；空白或未读到的文件不挂签。
+      const mark = f.readable && f.blocks.length ? f.textMark : '';
       const file = f.path || f.name || '没写文件名';
       const path = pathParts(esc(file));
-      const top = many || on || f.path ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${f.rewritten ? U.visitorRewrittenTag('这一份', '', viewer) : ''}${[words(f.characters),
+      const top = many || on || f.path ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${mark}${[words(f.characters),
         on && known(f.tokens) && `${int(f.tokens)} token`].filter(Boolean).join(' · ')}</span></p>` : '';
       if (!f.readable) return `${top}<p class="tp-empty">这一份的原文暂时不可用。</p>`;
       if (!f.blocks.length) return `${top}<p class="tp-empty">这一份是空的。</p>`;
