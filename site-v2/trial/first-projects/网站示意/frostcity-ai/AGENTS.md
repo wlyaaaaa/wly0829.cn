@@ -9,8 +9,8 @@
 - 项目墙用横幅，封面用雪地里回望能源塔的背影。沿用本人选定的《冰汽时代 2》画风和原创画面。四幅图依次是封面、议事厅、工地和档案交接。
 - “探索项目”点进议事厅，右栏“细节”给出能复制给 AI 的说法和来源。项目卡的 GitHub 入口和讲解页的“GitHub 源码”都直达公开仓库。实况链接只指向同一公开项目。
 - 住房和诊所的算例使用 `planner/example.json` 的虚构数字。更新时要同时核对两种预制件净增量和第 35 周的住房缺口。
-- 只写实际验证到的游戏版本、能做的事和限制。开源包的实测范围、原局用过的专门工具、源码包和接力存档包分开讲。源码为 [v0.2.0](https://github.com/wlyaaaaa/FrostCity-AI/releases/tag/v0.2.0)，四份原局存档仍取 [v0.1.0 的接力包](https://github.com/wlyaaaaa/FrostCity-AI/releases/download/v0.1.0/FrostCity-Relay-v0.1.0.zip)。[表决复盘](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.2.0/lab/relay-review.md)来自另一次接力。
-- 接手前后的同步设置由玩家按[安装指南](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.2.0/pilot/SETUP.zh-CN.md)暂停和恢复。[从自己的游戏建库](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.2.0/catalog/README.zh-CN.md)用于查规则，开局无需预建数据库。
+- 只写实际验证到的游戏版本、能做的事和限制。开源包的实测范围、原局用过的专门工具、源码包和接力存档包分开讲。第一张图的右栏源码链接打开 [v0.3.0 的项目说明](https://github.com/wlyaaaaa/FrostCity-AI/tree/v0.3.0)，第四张图的右栏源码链接直达 [v0.3.0 源码包](https://github.com/wlyaaaaa/FrostCity-AI/releases/download/v0.3.0/FrostCity-AI-v0.3.0.zip)。见[发布页](https://github.com/wlyaaaaa/FrostCity-AI/releases/tag/v0.3.0)，四份原局存档仍取 [v0.1.0 的接力包](https://github.com/wlyaaaaa/FrostCity-AI/releases/download/v0.1.0/FrostCity-Relay-v0.1.0.zip)。[表决复盘](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.3.0/lab/relay-review.md)来自另一次接力。
+- 接手前后的同步设置由玩家按[安装指南](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.3.0/pilot/SETUP.zh-CN.md)暂停和恢复。[从自己的游戏建库](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.3.0/catalog/README.zh-CN.md)用于查规则，开局无需预建数据库。独立执政默认从本局材料开始，攻略和往届记录留到赛后。第二张图的[本局核算](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.3.0/catalog/RUNTIME.zh-CN.md)和[八成人手开应急班次](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.3.0/docs/mechanics/field-checks.md)讲的是接力城同一暂停时刻的读数。
 
 ## 不许做
 
