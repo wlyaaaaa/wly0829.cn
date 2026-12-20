@@ -22,3 +22,28 @@
 }
 
 .wall-archive .hang { margin-top: 0; }
+
+/* 开源项目右下角的仓库链接与讲解卡并列。 */
+.piece-open { position: relative; }
+.piece-open .project-repo {
+  position: absolute;
+  right: 3%;
+  bottom: 6%;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  gap: .32rem;
+  padding: .28rem .64rem;
+  border: 1px solid #ffffff80;
+  border-radius: .5rem;
+  color: white;
+  background: #11191ee6;
+  font-size: clamp(12px, .85vw, 15px);
+  text-decoration: none;
+  opacity: 0;
+  transition: opacity .4s, transform .4s;
+}
+.piece-open .project-repo img { filter: invert(1); }
+.piece-open .piece.is-in + .project-repo, .piece-open .project-repo:focus-visible { opacity: 1; }
+.piece-open:hover .project-repo { transform: translateY(-6px); }
+.piece-open .project-repo:is(:hover,:focus-visible) { outline: 2px solid #00A650; }

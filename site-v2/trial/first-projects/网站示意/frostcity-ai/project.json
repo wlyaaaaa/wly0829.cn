@@ -1,0 +1,33 @@
+{
+  "title": "FrostCity · 让 AI 当市长",
+  "theme": {
+    "p": "#233746",
+    "soft": "#DFE8EC",
+    "accent": "#00A650"
+  },
+  "background": "assets/background.webp",
+  "projectNav": "project",
+  "repository": "wlyaaaaa/FrostCity-AI",
+  "listCover": "assets/list-v1.webp",
+  "coverJump": "探索项目",
+  "buttonArt": {
+    "看本项目实况": [
+      "cover-live-v1.webp",
+      "17rem"
+    ]
+  },
+  "detailArt": [
+    "detail-v1.webp",
+    "4rem"
+  ],
+  "sections": {
+    "总览": {
+      "slug": "project",
+      "file": "project.html",
+      "title": "FrostCity · 让 AI 当市长",
+      "meta": "AI 市长实验室 · 总览",
+      "imagePrefix": "总览",
+      "nav": "项目"
+    }
+  }
+}
