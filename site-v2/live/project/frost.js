@@ -9,6 +9,16 @@ const missing = reason => esc(window.ProjectAdditions.missing(reason));
 
 function readings(d, { hero, strip, links, spark, tail, activity, graphBlock, dayStamp, value, lower, projectViewer }) {
   const notes = [], actions = links(d, notes);
+  const edition = d.links?.find(link => link.id === 'edition' && link.href);
+  if (projectViewer === 'owner' && d.visibility === 'owner' && edition?.label === '发行版') {
+    const tag = hero.querySelector('[data-part="head"] .head__rewrite .live-mark--rewritten');
+    if (tag) {
+      tag.querySelector('.live-mark__label').textContent = '开发版仅本人可见';
+      tag.title = '开发版仅本人可见 · 点开看说明';
+      tag.dataset.trustContext = '开发版';
+      tag.dataset.trustExplanation = '开发版的记录仅本人可见。访客看到的是发行版。';
+    }
+  }
   if (!hero.contains(strip)) {
     strip.className = 'fc-links';
     hero.querySelector('.card__body').append(strip);
