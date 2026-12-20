@@ -360,7 +360,7 @@
       const hasText = !!(text || marked);
       const valueField = marked && short ? { ...marked, value: text, text } : marked || text;
       const valueHtml = marked || remote ? dateHtml(U.fieldHtml(valueField, { name: '项目读数', kind: viewer })) : rosterStat(text);
-      let label = amount && viewer === 'public' ? '' : h?.label, scope = h?.scope;
+      let label = amount?.label ?? h?.label, scope = h?.scope;
       if (typeof scope === 'string') scope = dateWords(scope);
       const observed = typeof h?.at === 'string' && stamp(h.at), through = h?.data_through && stamp(h.data_through);
       if (through && !marked && !mentionsTime(through) && (!scope || typeof scope === 'string' && !scope.includes(through))) scope = [`截至 ${through}`, scope].filter(Boolean).join(' · ');
@@ -380,7 +380,7 @@
       const scopeHtml = scope ? `<small class="pj-fig__sub pj-fig__scope" title="${esc(typeof scope === 'string' ? scope : '')}">${dateHtml(scopeText)}${scopeTag ? ` ${scopeTag}` : ''}</small>` : '';
       // 代表数的时刻是“这件事最后一次发生”的：写那一句，不写“读取于”（M769）
       const moment = !marked && window.LiveProjectMoments?.headline(it);
-      const readAt = amount && observed ? `<small class="pj-fig__sub">截至 ${esc(observed)}</small>` : moment ? `<small class="pj-fig__sub">${dateHtml(esc(moment))}</small>`
+      const readAt = amount && h.at_kind === 'event' && observed && observed !== through ? `<small class="pj-fig__sub">截至 ${esc(observed)}</small>` : moment ? `<small class="pj-fig__sub">${dateHtml(esc(moment))}</small>`
         : observed && observed !== through && !marked && !mentionsTime(observed) && !(typeof scope === 'string' && scope.includes(observed)) ? `<small class="pj-fig__sub">读取于 ${esc(observed)}</small>` : '';
       const labelHidden = viewer === 'public' && /live-mark--owner|data-trust-view="private"/.test(labelBody) && (label?.hidden || label?.visibility === 'owner' || label?.public === 'owner' || /^〔?[^〔〕<>]*(?:仅本人可见|可信设备可见)〕?$/.test(labelHtml.trim()));
       // AI 百工谱的读数是现役规则版本号（E 加数字）：读数名和版本号点了去规则页，名字后带箭头，和项目页能点的读数一个样子（本人 11-24 13:00）

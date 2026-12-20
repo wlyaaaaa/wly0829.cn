@@ -581,10 +581,12 @@
     const old = !h.hidden_what && h.q === 'ok' && (h.public === 'rewrite' || h.visibility === 'rewritten') &&
       (kind === 'owner' ? Number.isFinite(h.value?.amount) : h.value?.amount === null);
     if (!old && h.hidden_what !== '金额') return null;
-    const month = old && kind === 'public' && /^\d{4}-(\d\d)-/.exec(h.at);
-    const text = month ? `${Number(month[1])}月花销已记下` : h.value?.text || h.text;
+    // 取同一笔账的月份，不能拿页面刷新或采集时刻推算。
+    const month = /^((?:1[0-2]|0?[1-9])\s*月)/.exec(h.value?.label)?.[1];
+    const label = kind === 'owner' ? (month ? month + '花销' : h.label) : '';
+    const text = old && kind === 'public' ? (month || '') + '花销已记下' : h.value?.text || h.text;
     const why = '访客可以看到记账月份和记录状态，只有本人能在项目详情里看到具体金额。';
-    return text ? { text, tag: kind === 'owner' ? explanationButton('rewritten', '访客看不到金额', '金额', why) : hiddenReadingTag('金额', kind, why) } : null;
+    return text ? { label, text, tag: kind === 'owner' ? explanationButton('rewritten', '访客看不到金额', '金额', why) : hiddenReadingTag('金额', kind, why) } : null;
   }
   function visitorPrivateTag(label, kind = viewer, subject = '这项内容', href, explanation = '') {
     if (kind !== 'public' || !label) return '';

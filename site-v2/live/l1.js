@@ -718,7 +718,8 @@
   }
   function newProjectLabel(it) { return it.new === true ? '<span class="tag tag--new">新项目</span>' : ''; }
   function projectTile(it) {
-    const changed = it.changed?.at, h = it.headline, amount = U.projectAmount(it, viewer), value = headline(it);
+    const changed = it.changed?.at, h = it.headline, amount = U.projectAmount(it, viewer);
+    const value = headline(it, amount?.label);
     // 代表数的时刻是“这件事最后一次发生”的（账本最后整理、片子最后变动……）：写那一句，不拿它当整张卡的“数据截至”（M769）
     const moment = window.LiveProjectMoments?.headline(it, true) || '';
     const cutoff = !moment && (h?.at || h?.source_at) && recordStamp(blockAt(h), h?.at_precision);
@@ -2327,17 +2328,17 @@
     p.status.hidden = !statusHtml; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
     Light.tone(cards[id], cardTone(id, data, state));
   }
-  const headline = (it, withLabel = true) => {
+  const headline = (it, readingLabel) => {
     const h = it.headline;
     if (!h || typeof h !== 'object') return h ?? '';
     const protectedField = v => v && typeof v === 'object' && (v.hidden || v.hidden_block || v.visibility && v.visibility !== 'public' || v.public === 'owner' || v.public === 'rewrite' || v.rewrite);
     if (protectedField(h.value) || protectedField(h.text) || protectedField(h.label)) return [h.value, h.text, h.label].find(protectedField);
-    const label = h.id === 'release' || h.label === '现役版本、几时生效' ? '现役版本' : h.id === 'menus' || h.label === '上次核对接好的导出菜单' ? '导出菜单接好' : h.label;
+    const label = h.id === 'release' || h.label === '现役版本、几时生效' ? '现役版本' : h.id === 'menus' || h.label === '上次核对接好的导出菜单' ? '导出菜单接好' : readingLabel ?? h.label;
     const value = h.value != null && typeof h.value === 'object' ? h.value.text ?? h.text ?? h.value.value : h.value ?? h.text;
     if (value == null || typeof value === 'object' || !label && !h.unit && h.text == null && value !== 0 || /^[a-z]+_[a-z0-9_]+$/.test(String(value))) return protectedField(h) ? h : '';
     const raw = String(value), isDate = /^\d{4}-\d\d-\d\d(?:$|T)/.test(raw) && Number.isFinite(Date.parse(raw));
     const words = isDate ? [U.date(raw), U.time(raw, h.at_precision)].filter(Boolean).join(' ') : raw.replace(/(\d{1,2})\s*月\s*(\d{1,2})\s*日/g, (_, m, d) => m.padStart(2, '0') + '-' + d.padStart(2, '0'));
-    const labelNeeded = withLabel && label && !['现在在干什么', '做什么'].includes(label) && !words.startsWith(sp(label)) && h.id !== 'remote' && (h.value != null || /^\d/.test(words));
+    const labelNeeded = label && !['现在在干什么', '做什么'].includes(label) && !words.startsWith(sp(label)) && h.id !== 'remote' && (h.value != null || /^\d/.test(words));
     const unit = h.value != null && !isDate && h.unit && !words.includes(sp(h.unit)) && !U.isMissingText(words) ? h.unit : '';
     const through = h.data_through && Number.isFinite(Date.parse(h.data_through)) && h.value != null ? `（图上数据到 ${U.date(h.data_through)}）` : '';
     const text = [labelNeeded && label, words, unit].filter(Boolean).map(sp).join(' ') + through;
