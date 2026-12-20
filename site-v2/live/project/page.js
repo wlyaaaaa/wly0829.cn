@@ -217,7 +217,7 @@
   }
   // 一个数：大号的数和小号的单位分开；接口给了现成的文字（“一般 0.4 秒、慢时 2.1 秒”）就照写
   function rawValue(m) {
-    // 项目页访客版照页内说明 VT1：只把具体的数换成 ••••，原地挂紫色“访客看不到”（M1790 照说明改回；本人版本来就给原数）
+    // 项目页访客版照 VT1 保留 ••••，原位紫签写明哪项读数仅本人可见。
     if (isPrivate(m) && projectViewer === 'public') return { html: `<span class="pj-dots">••••</span>${U.hiddenReadingTag(m.hidden_what || m.value?.hidden_what || U.fieldText(m.label, projectViewer) || '这项读数', projectViewer)}`, plain: '••••', long: false };
     if (isPrivate(m)) return { html: `<span class="pj-none">${marker({ visibility: 'owner' }, projectViewer, m.hidden_what || '这项读数')}</span>`, plain: '', long: false };
     if (id === 'daily-preferences' && m.id === 'cards-notice' && !restricted(m) &&

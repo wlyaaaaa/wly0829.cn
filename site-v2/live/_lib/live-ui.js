@@ -564,8 +564,8 @@
     return explanationButton('reworded', '对外换了说法', what, `访客版看到的${what}是换过的说法，本人这边是原文。${reason}`);
   }
   // 只在明确隐藏的字段旁用。本人看原值，访客保留能公开的说明和原来的圆点。
-  function hiddenReadingTag(what, kind, why = '') {
-    if (kind === 'owner') return visitorHiddenTag(what, why, kind);
+  function hiddenReadingTag(what, kind, why = '', ownerTitle = '访客看不到') {
+    if (kind === 'owner') return why ? explanationButton('rewritten', ownerTitle, what, why) : visitorHiddenTag(what, '', kind);
     const subject = fieldText(what, kind).replace(/仅本人可见$/, '') || '这项读数';
     return visitorPrivateTag(subject + '仅本人可见', kind, subject, '', why || `只有本人能看到${subject}。`);
   }
@@ -586,7 +586,7 @@
     const label = kind === 'owner' ? (month ? month + '花销' : h.label) : '';
     const text = old && kind === 'public' ? (month || '') + '花销已记下' : h.value?.text || h.text;
     const why = '访客可以看到记账月份和记录状态，只有本人能在项目详情里看到具体金额。';
-    return text ? { label, text, tag: kind === 'owner' ? explanationButton('rewritten', '访客看不到金额', '金额', why) : hiddenReadingTag('金额', kind, why) } : null;
+    return text ? { label, text, tag: hiddenReadingTag('金额', kind, why, '访客看不到金额') } : null;
   }
   function visitorPrivateTag(label, kind = viewer, subject = '这项内容', href, explanation = '') {
     if (kind !== 'public' || !label) return '';

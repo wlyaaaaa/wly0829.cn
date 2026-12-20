@@ -27,11 +27,14 @@
 
   // —— 访客看不到：用全站那个紫色小签；访客版也挂（本人 11-27 05:43），说明里写清藏的是什么 ——
   const TAGS = {
-    spend: ['消费金额', '钱数只给本人看；柱子高低和各类占比访客照样看得到'],
-    month: ['当月各类金额', '钱数只给本人看；各类占比访客照样看得到'],
-    balance: ['余额和欠款', '余额和欠款只给本人看；账户名、截止日期和依据访客照样看得到'],
+    spend: ['消费金额', '月份、柱子的高低和各类占比', '具体金额'],
+    month: ['当月各类金额', '月份和各类消费占比', '每一类的金额'],
+    balance: ['余额和欠款', '账户名称、截止日期和推算依据', '余额和欠款'],
   };
-  const tag = (key, viewer) => U.hiddenReadingTag(TAGS[key][0], viewer, TAGS[key][1]);
+  const tag = (key, viewer) => {
+    const [what, visible, hidden] = TAGS[key];
+    return U.hiddenReadingTag(what, viewer, `访客能看到${visible}，${hidden}只给${viewer === 'owner' ? '你' : '本人'}看。`, '访客看不到' + what);
+  };
 
   // —— 类别颜色：彩色但柔和；同一类在每根柱子、图例、面板里一个颜色；“没分清”灰色、总在最上面 ——
   const ORDER = ['餐饮', '交通', '休闲娱乐', '旅行住宿', '购物', 'AI 订阅和海外', '医疗', '分期每月还的'];
@@ -80,7 +83,7 @@
     const label = h?.label || `${monthNo(last.month)}月花了`;
     const amount = finite(h?.amount) ? h.amount : h ? null : last.total;
     const v = viewer === 'owner' && finite(amount) ? `<b>${esc(yuan(amount))}</b>` : money(null, viewer);
-    return `<div class="pj-cell fin-cell" title="${esc(label)}"><span class="pj-cell__k">${esc(label)}${tag('spend', viewer)}</span><span class="pj-cell__v">${v}</span></div>`;
+    return `<div class="pj-cell fin-cell" title="${esc(label)}"><span class="pj-cell__k">${esc(label)}${viewer === 'owner' && !finite(amount) ? '' : tag('spend', viewer)}</span><span class="pj-cell__v">${v}</span></div>`;
   }
 
   // —— 本月各处新到哪天：同一天、同一依据的合成一句；本月一笔都没算进去的那处（through 早于本月 1 号）照后台那句原样写 ——
