@@ -232,12 +232,14 @@
         || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t, nextField) || missingTree()));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
-      const shown = !issue && t.source_readable === false && !retainedResult(t) ? 'unread' : issue === 'warn' ? 'warn' : lastState;
+      const unread = t.source_readable === false || (lastState === 'unknown' && t.lamp_q === 'unknown' && t.status_text === '暂未读到当前状态');
+      const shown = !issue && unread && !retainedResult(t) ? 'unread' : issue === 'warn' ? 'warn' : lastState;
       // 上次那一轮只做完一部分（last.result=warn，M381）写“部分完成”，黄点照旧
       // 手机没连上的那一轮不叫“部分完成”（PCConfig dashboard-api-contract 920）
       const phoneWait = lastState === 'warn' && last?.reason_code === 'phone_not_connected';
       const lastWord = shown === 'unread' ? missingTree('上次运行结果这次没读到', true) : shown === 'warn' ? lastState === 'warn' ? phoneWait ? '未连上手机，等待下次收取' : '部分完成' : shortStatus.warn
         : shown === 'failed' && !failed ? '上次没跑成'
+        : last?.result === 'unknown' && t.status_text === '没记下成没成' ? t.status_text
         : lastState === 'unknown' ? ended(last) ? '已结束，结果未确认' : state === 'disabled' ? '停用前最后一次结果没记录' : unknownWhy(t) || missingTree() : shortStatus[lastState] || missingTree();
       const monitor = last?.result === 'unknown' && last.reason_code === 'cockpit_monitor_receipt';
       const receipt = monitor && !hidden && shown !== 'unread' && typeof last.reason === 'string'
