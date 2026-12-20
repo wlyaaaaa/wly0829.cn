@@ -957,7 +957,7 @@
     const scoped = visitorFieldKind(item, ['now', 'detail_text']) || item.visitor_hidden_fields?.now || item.visitor_hidden_fields?.detail_text;
     return itemAmountTag(item, key, kind) + (mark || (scoped && !visitorWholeHidden(item, '$') ? '' : fallback));
   }
-  function itemExplanation(item, keys, html, kind, preview = false) {
+  function itemExplanation(item, keys, html, kind, preview = false, kept = null) {
     if (!html?.trim() || !keys.length || visitorWholeHidden(item, '$')) return html;
     // 截短副行只认本版本实际露出的改写起点、本人金额起点或访客明确的金额占位。
     const full = preview && capText(fieldText(item.now, kind), Infinity, true);
@@ -965,21 +965,26 @@
     const showRewrite = !clipped || previewIncludes(item, 'now', kind, 'visitor_rewrite_start');
     const mark = showRewrite && !html.includes('live-mark') && visitorLabel(item, keys, '这件事的说明', kind);
     const amount = !html.includes('data-trust-view="private"') && itemAmountTag(item, keys, kind, clipped);
-    // 只有原字段和眼前说明都只有一个明确占位时才原位替换。可点标题不在这里处理。
-    const token = '（一个金额）', single = text => text.split(token).length === 2;
-    if (amount && clipped && kind === 'public') {
-      const parts = full.split(token);
-      if (parts.length > 2 && html.split(token).length === parts.length) return [html, amount, mark].filter(Boolean).join(' ');
-      const n = 60 - [...parts[0]].length, tail = token.slice(0, n) + '…';
-      if (parts.length === 2 && n > 0 && n < token.length && html.endsWith(tail))
-        return [html.slice(0, -tail.length).trimEnd() + amount + '…', mark].filter(Boolean).join(' ');
+    // 访客的位置按自己的公开串给。先定位真实遮盖的占位，再按出现次序对应已排版的文字，绕开标签。
+    if (amount && kind === 'public') {
+      const key = [].concat(keys).find(k => fieldSignal(item, k, 'visitor_hidden_fields') === '金额');
+      const raw = fieldText(item[key], kind), starts = fieldSignal(item, key, 'visitor_hidden_start');
+      const tokens = [...raw.matchAll(/（一个金额）/gu)];
+      const covered = tokens.map(m => Array.isArray(starts) ? starts.includes([...raw.slice(0, m.index)].length) : tokens.length === 1)
+        .filter((_, i) => !kept || kept[i]);
+      const last = clipped ? [...full].slice(0, 60).join('').lastIndexOf('（') : -1;
+      let index = 0, shown = 0;
+      const inline = html.replace(/<[^>]*>|(?:金额)?[ \u00a0]*（(?:一个金额）|[一个金额]{0,4}(?=…$))/gu, part => {
+        if (part.startsWith('<')) return part;
+        if (!part.endsWith('）') && (last < 0 || !full.startsWith('（一个金额）', last))) return part;
+        if (!covered[index++]) return part;
+        return shown++ ? '<span class="live-mark live-mark--rewritten"><span class="live-mark__label">金额</span></span>' : amount;
+      });
+      if (shown) return [inline, mark].filter(Boolean).join(' ');
+      // 无位置的旧包，多个占位全部露出才确认这段里有金额，不对字面占位下判断。
+      if (Array.isArray(starts) || (clipped || kept) && index < tokens.length) return [html, mark].filter(Boolean).join(' ');
     }
-    if (amount && kind === 'public' && single(html) && [].concat(keys).some(k =>
-      fieldSignal(item, k, 'visitor_hidden_fields') === '金额' && single(fieldText(item[k], kind)))) {
-      const inline = html.replace(/<[^>]*>|[ \u00a0]*（一个金额）/g, part => part.startsWith('<') ? part : amount);
-      if (inline !== html) return [inline, mark].filter(Boolean).join(' ');
-    }
-    return [html, (!clipped || kind === 'owner') && amount, mark].filter(Boolean).join(' ');
+    return [html, amount, mark].filter(Boolean).join(' ');
   }
   const itemTitleField = item => item.text && typeof item.text === 'object' ? { ...item, ...item.text } : item.text == null && item.title != null ? { ...item, text: item.title } : item;
   function itemReceipt(head = '正在保存…', detail = '') {
