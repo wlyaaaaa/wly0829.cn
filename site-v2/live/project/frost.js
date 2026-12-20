@@ -70,6 +70,10 @@ pages[id] = {
   changeDifference: '开发活动按提交次数统计。近 7 天只算写明有变化的提交，包含合并。近 30 天不算合并，但写明没有变化的实质提交也计入。',
   adapt(d) {
     document.body.classList.add('pj-frost');
+    if (d.links?.length && d.visibility !== 'owner') {
+      return { ...d, links: d.links.map(link => link.id === 'edition' && link.label === '开发版' && link.href
+        ? { ...link, label: '开发版（仅本人）' } : link) };
+    }
     return d.visibility === 'owner'
       ? { ...d, visitor_labels: { ...d.visitor_labels, $: 'hidden' } } : d;
   },
