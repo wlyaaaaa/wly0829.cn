@@ -52,7 +52,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 扫描依赖 Playwright、Pillow 和 urllib3。电脑用 1536×860 的桌面上下文，手机用 390×844 的移动设备上下文（支持触摸、识别页面视口）；本站 `width=1440` 的页面在手机上按整页等比缩小，不按 390 宽重新排版。复用同一扫描输出目录可复用其中的 `oss-cache`；`proxy_stats`、`proxy_requests` 和 `attempts` 保存传输、缓存与重试证据。仅扫描静态稳定画面，不录屏。
 
-同一 `/live/` 页面先扫完一个视口再开另一个，各自实取，其他页面照常并行。检查实时接口失败时，看各场的 `live_unavailable`。代理返回错误时，`observed_at_beijing` 是浏览器收到响应的北京时间，`proxy_seconds` 包含代理排队和重试时间。`EmptyPoolError` 表示本机代理没等到可用连接，不能把这笔 502 算成源站返回的错误。按网址汇总的 `proxy_requests` 只保留最后一次结果。
+扫描实况页、旧 `/cockpit/` 跳转页、根首页、授权与状态、连接电脑时，一次只开一页的一个视口。不同入口也可能跳到同一页。各场独立取数，页内仍按原样并发请求，静态页照常并行。检查实时接口失败时，看各场的 `live_unavailable`。代理返回错误时，`observed_at_beijing` 是浏览器收到响应的北京时间，`proxy_seconds` 包含代理排队和重试时间。`EmptyPoolError` 表示本机代理没等到可用连接，不能把这笔 502 算成源站返回的错误。按网址汇总的 `proxy_requests` 只保留最后一次结果。
 
 用 `python -B -X utf8 scripts/check-visible-text.py <预览地址> --details` 扫两版的可见文字。输出按页面和版本列出 `issues`；其中“拼行残留列表符”标出疑似在句末拼入的列表符及附近原文。
 

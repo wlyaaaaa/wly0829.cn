@@ -275,7 +275,7 @@ def scan_context(chromium, profile, chrome, width, height):
         is_mobile=width == 390, has_touch=width == 390, reduced_motion="reduce", service_workers="block")
 
 
-def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_results=None, live_locks=None):
+def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_results=None, live_lock=None):
     from playwright.sync_api import sync_playwright
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -283,9 +283,9 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
     with sync_playwright() as pw, ExitStack() as active_route:
         contexts = {}
         for route, width, height in jobs:
-            # 同页两个视口会同时打出相同的一组请求，挤满本机预览代理的连接池。
-            if live_locks and route in live_locks:
-                active_route.enter_context(live_locks[route])
+            # 不同入口也会跳到同一页，或同时向同一个实况连接池取数。
+            if live_lock and (route in ("/", "/computer-access/", "/mcp/") or route.startswith(("/live/", "/cockpit/"))):
+                active_route.enter_context(live_lock)
             if (width, height) not in contexts:
                 context = scan_context(pw.chromium, scratch / f"chrome-{worker}-{width}", args.chrome, width, height)
                 context.set_default_timeout(30000)
@@ -426,10 +426,10 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             jobs = [(route, w, h) for route in selected if route not in missing for w, h in VIEWPORTS]
-            live_locks = {route: threading.Lock() for route in selected if route.startswith("/live/")}
+            live_lock = threading.Lock()
             with ThreadPoolExecutor(max_workers=4) as pool:
                 futures = [pool.submit(scan_worker, i, jobs[i::4], args, server.base, scratch, config, links,
-                                       server.proxy_results, live_locks) for i in range(4) if jobs[i::4]]
+                                       server.proxy_results, live_lock) for i in range(4) if jobs[i::4]]
                 for i, future in enumerate(futures):
                     try: rows.extend(future.result())
                     except Exception as error:
