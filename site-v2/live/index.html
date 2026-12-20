@@ -543,13 +543,11 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
 .b6-tb__dot[data-kind="bad"], .b6-tb__dot[data-kind="late"], .b6-dot[data-kind="late"] { background: #ef8f16; }
 .b6-tb__dot[data-kind="bad"] { z-index: 1; }
 .b6-tb__dot[data-kind="next"] { border: 2px solid #6c7370; background: #fff; }
-.b6-tb:has(.b6-tb__dot[data-start-lane="-10"]) .b6-tb__from { top: -3px; }
 /* 点挨得近时各点能点到的范围只到和左右相邻点的一半（M1202）：--gl、--gr 由 batch-home.js 按时间条宽的百分数给，1cqw 是时间条宽的 1%；
    点本身不接点击，只认这圈范围，所以点哪个点的中心就进哪个点；离得远的点照旧是点外 7 像素一圈，样子不变 */
 .b6-tb__line { container-type: inline-size; }
 a.b6-tb__dot { pointer-events: none; }
 a.b6-tb__dot::after { content: ""; position: absolute; inset: -7px; left: calc(50% - min(50% + 7px, var(--gl, 100) * 1cqw)); right: calc(50% - min(50% + 7px, var(--gr, 100) * 1cqw)); border-radius: 50%; pointer-events: auto; }
-a.b6-tb__dot[data-start-lane]::after { inset-block: -.5px; }
 a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166 80 / .2); outline: none; }
 .b6-tb__now { position: absolute; z-index: 2; top: 50%; width: 2px; height: 26px; translate: -50% -50%; border-radius: 2px; background: #00A650; pointer-events: none; }
 .b6-tb__now small {
@@ -562,16 +560,16 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 #automation .b6-tb__now { top: 50%; height: 21px; translate: -50% -72%; }
 #automation .b6-tb__now small { top: auto; bottom: 100%; color: #08743f; }
 #automation .b6-tb__dot { z-index: 3; }
-#automation button.b6-tb__dot { z-index: 4; }
+:is(#automation,#ledger) button.b6-tb__dot { z-index: 4; }
 #automation .b6-tb__dot[data-near] { --dy: 14px; z-index: 4; }
 #automation a.b6-tb__dot[data-near]::after { inset-block: -1px -5px; }
-#automation button.b6-tb__dot {
+:is(#automation,#ledger) button.b6-tb__dot {
   width: 21px; height: 21px; padding: 0; border: 1px solid white; color: white; font: 750 13px/1 var(--black);
   cursor: pointer; box-shadow: 0 2px 6px #00542638;
 }
-#automation button.b6-tb__dot[data-kind="bad"] { background: #d26b06; }
-#automation button.b6-tb__dot:is(:hover,:focus-visible,:has(+ :popover-open)) { outline: 2px solid #00A650; outline-offset: 1px; }
-#automation .b6-choices {
+:is(#automation,#ledger) button.b6-tb__dot[data-kind="bad"] { background: #d26b06; }
+:is(#automation,#ledger) button.b6-tb__dot:is(:hover,:focus-visible,:has(+ :popover-open)) { outline: 2px solid #00A650; outline-offset: 1px; }
+:is(#automation,#ledger) .b6-choices {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box; padding: 4px; overflow: visible;
   border: 1.5px solid #00A650; border-radius: 13px; background: white; box-shadow: 0 5px 20px #183e2e30;
 }
@@ -581,11 +579,18 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 }
 .b6-choices[data-above]::before { top: auto; bottom: -7px; rotate: 225deg; }
 .b6-choices > div { position: relative; max-height: min(42vh, 400px); overflow-y: auto; }
-#automation .b6-choices > div > :is(a,span) {
+:is(#automation,#ledger) .b6-choices > div > :is(a,span) {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 42px;
   padding: 3px 12px; border-radius: 9px; text-decoration: none; color: #3a4642; font-size: 16px; line-height: 1.35;
 }
-#automation .b6-choices a:is(:focus-visible,:hover,:active) { background: #d5f9df; outline-offset: -2px; }
+:is(#automation,#ledger) .b6-choices a:is(:focus-visible,:hover,:active) { background: #d5f9df; outline-offset: -2px; }
+/* 账本行整行进入详情。可见范围小签仍是独立按钮。 */
+#ledger .b6-choices > div > span { position: relative; }
+#ledger .b6-choices > div > span + span { border-top: 1px solid #23333020; }
+#ledger .b6-choices a::after { content: ""; position: absolute; inset: 0; }
+#ledger .b6-choices .trust-note { position: relative; z-index: 1; }
+#ledger .b6-choices [data-kind="late"] time { color: #bc5d00; }
+#ledger .b6-choices > div > span:has(a:is(:hover,:focus-visible,:active)) { background: #d5f9df; }
 .b6-choices time { font-weight: 700; font-variant-numeric: tabular-nums; color: #151e19; }
 .b6-choices span { overflow-wrap: anywhere; }
 .b6-choices b { color: #00833e; }

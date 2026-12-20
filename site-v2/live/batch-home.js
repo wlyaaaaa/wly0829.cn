@@ -21,41 +21,16 @@
   // 点 = [{at, kind, href, tip}]，kind：ok 做成（绿）、bad 没做成（橙）、late 到点没看（橙实点）、next 还没到（空心圈）。比今天早的点压在 0 点那头。
   const DAY_MS = 86400000;
   const dayStart = now => { const t = Date.parse(now) || Date.now(); return Math.floor((t + 8 * 3600000) / DAY_MS) * DAY_MS - 8 * 3600000; };
-  function timebar(points, now, route, label, offline, width) {
+  function timebar(points, now, route, label, offline, width, ledger = false) {
     const start = dayStart(now), t = Date.parse(now) || Date.now();
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
-    const dots = width ? runDots(points, route, x, width) : ledgerDots(points, route, x);
+    const dots = groupedDots(points, route, x, width, ledger);
     return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
       <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
   }
-  function ledgerDots(points, route, x) {
-    // 0 点附近粘在一起的点上下错开，横向仍对准实际时刻。其余点沿用相邻点之间平分点击范围的做法。
-    // --gl、--gr 是到左右相邻点一半的距离，按时间条宽的百分数给，样式里换成像素；同一位置的几个点算一处，最边上的点不限
-    const placed = points.map(p => Number(x(Date.parse(p.at)).toFixed(2)));
-    const starts = placed.map((position, index) => ({ position, index })).filter(p => p.position < 6).sort((a, b) => a.position - b.position);
-    const startLanes = new Map(), lastInLane = [0, 10, -10].map(dy => ({ dy, position: -Infinity }));
-    for (const [i, point] of starts.entries()) {
-      if (!(point.position - starts[i - 1]?.position < 3 || starts[i + 1]?.position - point.position < 3)) continue;
-      const lane = lastInLane.find(row => point.position - row.position >= 3) || lastInLane[0];
-      lane.position = point.position;
-      startLanes.set(point.index, lane.dy);
-    }
-    const spotsByLane = new Map(lastInLane.map(({ dy }) => [dy, [...new Set(placed.filter((_, index) =>
-      (startLanes.get(index) ?? 0) === dy))].sort((a, b) => a - b)]));
-    const reach = (position, lane) => { const spots = spotsByLane.get(lane ?? 0), i = spots.indexOf(position);
-      return `;--gl:${i > 0 ? ((position - spots[i - 1]) / 2).toFixed(3) : 100};--gr:${i < spots.length - 1 ? ((spots[i + 1] - position) / 2).toFixed(3) : 100}`; };
-    return points.map((p, index) => {
-      const position = placed[index], linked = typeof p.href === 'string' && p.href.startsWith('/live/');
-      const lane = startLanes.get(index);
-      const attrs = `class="b6-tb__dot" data-kind="${p.kind}" style="left:${position.toFixed(2)}%${linked ? reach(position, lane) : ''}${lane == null ? '' : `;--dy:${lane}px`}"${lane == null ? '' : ` data-start-lane="${lane}"`}`;
-      const tip = p.tip ? ` title="${esc(p.tip)}" aria-label="${esc(p.tip)}"` : ' aria-hidden="true"';
-      return linked ? `<a ${attrs} href="${esc(route(p.href))}"${tip}></a>` : `<i ${attrs}${tip}></i>`;
-    }).join('');
-  }
-
-  // 按实宽合并会碰到的相邻点。数字落在这几轮的时间跨度正中，预告不计入轮数。
-  function runDots(points, route, x, width) {
-    const groups = [], next = points.find(p => p.kind === 'next');
+  // 按实宽合并挤在一起的点。数字落在这些点的时间跨度正中，只有自动任务卡的预告不计入。
+  function groupedDots(points, route, x, width, ledger) {
+    const groups = [], next = !ledger && points.find(p => p.kind === 'next');
     const radius = g => g.rows.length === 1 ? 5.5 : 11;
     const at = row => x(Date.parse(row.at));
     const attrs = (pos, kind, reach = '') => `class="b6-tb__dot" data-kind="${kind}" style="left:${pos}%${reach}"`;
@@ -65,26 +40,35 @@
       const group = { pos: at(row), rows: [row] };
       while (groups.length) {
         const prev = groups.at(-1);
-        if ((group.pos - prev.pos) * width / 100 >= radius(group) + radius(prev)) break;
+        // 账本的单点只贴着件数时上下错开，保留原时刻和直达入口。
+        const spacing = ledger && (group.rows.length === 1 || prev.rows.length === 1) ? 11 : radius(group) + radius(prev);
+        if ((group.pos - prev.pos) * width / 100 >= spacing) break;
         group.rows.unshift(...groups.pop().rows);
         group.pos = (at(group.rows[0]) + at(row)) / 2;
       }
       groups.push(group);
     }
     const dots = groups.map(({ rows, pos }, i) => {
-      const p = rows[0], failed = rows.filter(r => r.kind === 'bad').length, id = `run-list-${i}`;
+      const p = rows[0], failed = rows.filter(r => r.kind === (ledger ? 'late' : 'bad')).length;
+      const id = `${ledger ? 'ledger' : 'run'}-list-${i}`;
       if (rows.length === 1) {
-        const reach = `;--gl:${(pos - (groups[i-1]?.pos ?? -100)) / 2};--gr:${((groups[i+1]?.pos ?? 200) - pos) / 2}`;
+        const near = ledger && [groups[i-1], groups[i+1]].some(g => g?.rows.length > 1 && Math.abs(g.pos - pos) * width / 100 < 17);
+        const reach = `${near ? ';--dy:11px' : ''};--gl:${(pos - (groups[i-1]?.pos ?? -100)) / 2};--gr:${((groups[i+1]?.pos ?? 200) - pos) / 2}`;
         return link(p, '', `${attrs(pos, p.kind, reach)} title="${esc(p.tip)}" aria-label="${esc(p.tip)}"`);
       }
-      const label = `${rows.length} 轮，${failed ? failed + ' 轮没做成' : '都做成了'}，选一轮`;
+      const action = ledger ? '选一件' : '选一轮';
+      const label = ledger ? `${rows.length} 件，${failed ? failed + ' 件到点未核，' : ''}${action}` : `${rows.length} 轮，${failed ? failed + ' 轮没做成' : '都做成了'}，选一轮`;
       const choices = rows.map(r => {
         const same = rows.filter(o => o.clock === r.clock && o.name === r.name);
-        const suffix = same.length > 1 ? `（同秒第 ${same.indexOf(r) + 1} 条）` : '';
+        const suffix = same.length > 1 ? `（${ledger ? '同名' : '同秒'}第 ${same.indexOf(r) + 1} 条）` : '';
+        if (ledger) {
+          const when = link(r, `<time>${esc(r.clock)}</time>`, `aria-label="${esc(r.tip)}${suffix}"`);
+          return `<span data-kind="${r.kind}">${when}<span>${r.title}${suffix}</span><b>${homeSafe(r.href) ? '›' : ''}</b></span>`;
+        }
         return link(r, `<time>${r.clock}</time><span>${esc(r.name)}${suffix}</span><b>${r.kind === 'bad' ? '没做成' : '做成了'}</b>`, `data-kind="${r.kind}"`);
       });
       return `<button type="button" ${attrs(pos, failed ? 'bad' : 'ok')} popovertarget="${id}" aria-label="${label}" title="${label}">${rows.length}</button>`
-        + `<div popover id="${id}" class="b6-choices" role="group" aria-label="选一轮"><div>${choices.join('')}</div></div>`;
+        + `<div popover id="${id}" class="b6-choices" role="group" aria-label="${action}"><div>${choices.join('')}</div></div>`;
     });
     if (next) {
       const near = groups.some(g => Math.abs(at(next) - g.pos) * width / 100 < radius(g) + 7);
@@ -103,11 +87,10 @@
     const offset = above ? innerHeight - edge.top + 9 : fits ? r.bottom + 12 : edge.bottom + 9;
     panel.style.cssText = `width:${width}px;left:${left}px;--tip:${center - left}px;${above ? 'bottom' : 'top'}:${offset}px`;
   }
-  let runWidth;
-  function paintRuns(el, view, viewer) {
-    runWidth?.disconnect();
-    if (!view.timeline) return U.html(el, view.lead, false);
-    if (!runWidth) {
+  function paintTimeline(el, view, viewer, ledger = false) {
+    el._runWidth?.disconnect();
+    if (!view.timeline) return U.html(el, ledger ? view.body : view.lead, ledger);
+    if (!el._runWidth) {
       let press;
       const target = e => e.target.closest('.b6-tb__line a');
       el.addEventListener('pointerdown', e => { press = target(e) && { href: target(e).href, viewer: el._runViewer }; });
@@ -131,13 +114,13 @@
       const first = open && el._runViewer === viewer && open.querySelector('a')?.href;
       const scroll = open?.firstChild.scrollTop;
       el._runViewer = viewer;
-      U.html(el, html, false);
+      U.html(el, html, ledger);
       const links = [...el.querySelectorAll('.b6-tb__line a')], active = links.find(a => a.href === selected);
       const panel = first && (active || links.find(a => a.href === first))?.closest('.b6-choices');
       if (open && open !== panel && open.matches(':popover-open')) open.hidePopover();
       for (const popup of el.querySelectorAll('.b6-choices')) {
         popup.onbeforetoggle = e => { if (e.newState === 'open') positionChoices(popup); };
-        popup.onclick = e => { if (!e.target.closest('a')) e.stopPropagation(); };
+        popup.onclick = e => { if (!e.target.closest('a,button')) e.stopPropagation(); };
       }
       if (panel) {
         if (!panel.matches(':popover-open')) panel.showPopover({ source: panel.previousElementSibling });
@@ -148,10 +131,10 @@
       if (target) target.focus({ preventScroll: true });
       else if (el.contains(focus) && focus.closest('.b6-tb__line')) focus.blur();
     };
-    const width = Math.max(el.clientWidth - 8, 1);
+    const width = Math.max(el.clientWidth - (ledger ? 0 : 8), 1);
     draw(width);
-    runWidth = new ResizeObserver(([entry]) => { if (entry.contentRect.width) draw(entry.contentRect.width); });
-    runWidth.observe(el.querySelector('.b6-tb__line'));
+    el._runWidth = new ResizeObserver(([entry]) => { if (entry.contentRect.width) draw(entry.contentRect.width); });
+    el._runWidth.observe(el.querySelector('.b6-tb__line'));
   }
   const spent = s => { const m = Math.round(s / 60); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`; };
   const automationHref = row => R.runHref(/^\/live\/chat(?:\/|\?|$)/.test(row.href || '') ? { ...row, href: '' } : row);
@@ -892,8 +875,6 @@
     const dueStatus = r => c.late(r) ? `过了原定 ${clock(r.next_at)} 还没核` : `${clock(r.next_at)} 看`;
     const noDue = wrapPhrases([`${historical ? '当时' : '今天'}没有要看的`, c.after && go(c.after.href, `下一件 ${esc(time(c.after.next_at))}`)]);
     if (emptyBar) return { tone, head, body: publicHtml(`${top}${emptyTimebar(noDue)}${foot}`, viewer) };
-    const bar = timebar(c.today.map(r => ({ at: r.next_at, kind: c.late(r) ? 'late' : 'next', href: r.href,
-      tip: `${U.fieldText(r.title, viewer)} · ${dueStatus(r)}` })), ledgerNow, route, historical ? '当时要看的' : '今天要看的', historical);
     // 这件对外换了说法的，标题后面挂“对外换了说法”（两版都挂，M930；本人版访客看不到的另挂“访客看不到”）
     const titleTag = r => { const t = U.visitorLabel(r, ['$', 'title', 'plain_title'], '这件事的说法', viewer); return t ? ` ${t}` : ''; };
     const keepWords = html => html.replace(/(<[^>]+>)|处理|证据|事务/g, (word, tag) => tag || `<span class="live-unit">${word}</span>`);
@@ -901,7 +882,18 @@
       + `<small class="b6-muted">${esc(dueStatus(r))}</small></div>`;
     const list = c.today.length ? c.today.slice(0, 3).map(dueItem).join('')
       : `<p class="b6-muted b6-lg-none">${noDue}</p>`;
-    return { tone, head, body: publicHtml(`${top}${bar}<div class="b6-lg-list">${list}</div>${foot}`, viewer) };
+    const points = c.today.map(r => {
+      const name = U.fieldText(r.title, viewer), tag = titleTag(r);
+      const seconds = new Date(r.next_at).getUTCSeconds();
+      return { at: r.next_at, kind: c.late(r) ? 'late' : 'next', href: r.href, name,
+        clock: clock(r.next_at) + (seconds ? ':' + String(seconds).padStart(2, '0') : ''),
+        title: U.fieldHtml(r.title, { name: '事项标题', kind: viewer, tag: !tag }) + tag, tip: `${name} · ${dueStatus(r)}` };
+    });
+    const timeline = width => {
+      const bar = timebar(points, ledgerNow, route, historical ? '当时要看的' : '今天要看的', historical, width, true);
+      return publicHtml(`${top}${bar}<div class="b6-lg-list">${list}</div>${foot}`, viewer);
+    };
+    return { tone, head, timeline };
   }
   // AI 对话卡和 AI 对话页顶上那一行“后台另有 N 个在跑 ›”：数自动任务这会儿在跑的轮数（AI 对话不列后台的对话，本人定的）。
   function backgroundRunning(automation) {
@@ -910,5 +902,5 @@
     const n = Number.isInteger(d.running_total) ? d.running_total : Array.isArray(d.running) ? d.running.length : null;
     return n == null ? null : { n, href: R.listHref() };
   }
-  window.LiveBatchHome = { render, homeCard, paintRuns, backgroundRunning, wrapPhrases, soonText };
+  window.LiveBatchHome = { render, homeCard, paintTimeline, backgroundRunning, wrapPhrases, soonText };
 })();

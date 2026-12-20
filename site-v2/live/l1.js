@@ -1841,7 +1841,8 @@
       const view = window.LiveBatchHome.render(id, ready ? block : null, { viewer, route, href: href(id), offline: !!lastState?.offline,
         now: lastState?.offline ? lastState.now || data.at : window.Live.clock(), nextAt: lastState?.nextAt, failed: block?.read_error || lastState?.readFailed });
       U.html(p.head, view.head);
-      U.html(p.batch, view.body);
+      if (id === 'ledger') window.LiveBatchHome.paintTimeline(p.batch, view, viewer, true);
+      else U.html(p.batch, view.body);
       p.batch.hidden = false;
       Light.tone(card, view.tone === 'repair' ? 'blue' : view.tone === 'owner' ? 'amber' : view.tone === 'ok' ? 'green' : 'off');
     }
@@ -1869,7 +1870,7 @@
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
     p.lead.hidden = !view.lead;
     // 图格的标题、ARIA 标签和链接不分词，行内显示的文字按现有规则保词。
-    if (id === 'automation') window.LiveBatchHome.paintRuns(p.lead, view, audience);
+    if (id === 'automation') window.LiveBatchHome.paintTimeline(p.lead, view, audience);
     else U.html(p.lead, view.lead, false);
     for (const [el, rows] of [[p.fixed, view.lines || []], [p.main, view.flexible]]) {
       el.hidden = !rows.length;
