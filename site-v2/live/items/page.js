@@ -458,7 +458,7 @@
             const openLink = href ? `<a class="more item-open" href="${esc(href)}">看这件的详情 ›</a>` : '';
             const source = U.itemOrigin(d, viewer);
             const sourceLine = source.href ? U.itemOriginHtml({ ...source, title: source.title || '打开来源' }, title => `<a class="more" href="${esc(route(source.href))}">${title} ›</a>`) : U.itemOriginHtml(source);
-            let content = (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(d.detail_text, { kind: viewer })}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer })} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.fieldHtml(h.text, { kind: viewer })}</p>`).join('');
+            let content = (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.itemExplanation(d, 'detail_text', U.fieldHtml(d.detail_text, { kind: viewer }), viewer)}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer })} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.fieldHtml(h.text, { kind: viewer })}</p>`).join('');
             if (d.rewrite === 'pending' && itemText(d) != null && itemText(d) !== '') content = `<p class="row__line">${U.fieldHtml(U.itemTitleField(d), { kind: viewer })}${d.at ? ` · ${U.date(d.at)} ${U.time(d.at)}` : ''}</p>` + content;
             if (sourceLine) content += `<p class="row__sub">${source.href ? '' : '来源：'}${sourceLine}</p>`;
             if (!row.querySelector('.item-source')) content += runSource(d);
@@ -648,7 +648,7 @@
     return html;   // 两版同一套（本人禁令 11-24 14:16）：两版都给全文，访客版不再先收成一句
     }
     const field = U.itemTitleField(it);
-    const mark = U.visitorHiddenMark(it, '这件事', viewer, { keys: ['$', 'text', 'title'], rewrittenWhat: '这件事的说法' }) || U.visibilityNote(field, viewer, '这件事的内容');
+    const mark = U.itemTitleMark(it, viewer, U.visibilityNote(field, viewer, '这件事的内容'));
     const monthly = monthlyDay(it);
     const deadline = monthly ? [it.act_from && `${U.date(it.act_from)} 起办`, monthly].filter(Boolean).join(' · ')
       : it.act_from ? `${U.date(it.act_from)} 起该办了` : it._landed && it.kind === 'later' ? '提醒时间还没确认' : it.due ? `${U.date(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}` : '';
@@ -659,7 +659,8 @@
     const endedLabel = endedAt ? [U.date(endedAt), U.time(endedAt)].filter(Boolean).join(' ') : it._landed && '时刻还没确认';
     const age = closed || it.kind === 'later' ? '' : (it.waiting_at ? '' : itemAge(it))
       || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it));
-    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [U.capText(it.now, 60, true), it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', age, deadline];
+    const now = !closed && U.capText(it.now, 60, true);
+    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [now, it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', age, deadline];
     if (closed && KIND[it.kind]) sub.unshift('原分类：' + (addressed(KIND[it.kind], viewer)));
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760，同 M690：字数上限是给写的人的，不是显示时省略）
     const titleField = U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer });
@@ -677,6 +678,7 @@
     const sourceText = closed ? '' : U.itemOriginHtml(U.itemOrigin(it, viewer));
     const subtitle = sub.filter(s => s && !(/正在换说法|仅本人可见/.test(sp(s)) && sp(s) === itemText(it)) && !(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(sp(s)))).map((s, i, all) => {
       let html = U.itemTextUnits(U.fieldHtml(s, { kind: viewer }));
+      if (!closed && i === 0 && s === now) html = U.itemExplanation(it, 'now', html, viewer, true);
       if (s === closing) html = html.replace(/(?:自动任务页|跟进(?=[。<]|$))(?![^<]*>)/g, '<span class="live-unit">$&</span>');
       if (i < all.length - 1 || sourceText) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
       return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;

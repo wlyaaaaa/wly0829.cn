@@ -872,7 +872,7 @@
     let sub = [];
     if (loud) {
       const age = waitDays(it, end);
-      sub = [age != null && (age ? `等了 ${waitText(age)}` : '等了不到 1 天'), it.minutes != null && `约 ${it.minutes} 分钟`, it.due && `${U.date(it.due)} 前`, value(U.capText(it.now, 60, true), '为什么'), value(it.mobile, '在哪办', v => MOBILE[v])].filter(Boolean);
+      sub = [age != null && (age ? `等了 ${waitText(age)}` : '等了不到 1 天'), it.minutes != null && `约 ${it.minutes} 分钟`, it.due && `${U.date(it.due)} 前`, U.itemExplanation(it, 'now', value(U.capText(it.now, 60, true), '为什么'), viewer, true), value(it.mobile, '在哪办', v => MOBILE[v])].filter(Boolean);
       if (!sub.length && !lastState?.offline) sub = [U.collectionText('等待时间、用时和办理说明')];
     }
     if (it.kind === 'later') {
@@ -891,8 +891,7 @@
     // 本人版给完整版，不挂“仅你可见”；访客版整件藏掉的，本人版挂“访客看不到”（M648）。
     // M684：后台在 visitor_labels 里标了这件事（'$'、text、title）的，照它挂两种签之一；没标的照旧。
     const reworded = it.visibility === 'rewritten' || it.public === 'rewrite';
-    const marks = viewer !== 'owner' && !reworded && U.visitorFieldKind(it, ['$', 'text', 'title']) !== 'rewritten' ? '' :
-      U.visitorHiddenMark(it, '这件事', viewer, { keys: ['$', 'text', 'title'], rewrittenWhat: '这件事的说法' }) || (viewer === 'owner' || reworded ? U.visibilityNote(it, viewer) : '');
+    const marks = U.itemTitleMark(it, viewer, viewer === 'owner' || reworded ? U.visibilityNote(it, viewer) : '');
     const label = message && typeof it.text === 'string' ? it.text.replace(/^AI\s*留言\s*[｜|:：]\s*/u, '') : it.text;
     const heading = title(it, U.capText(label, Infinity, true), 'items');
     const headingWords = heading.replace(/(?:Chrome 打开|副号|\d{1,2} 月 \d{1,2} 日)(?![^<>]*>)/g,
@@ -1103,7 +1102,7 @@
   // 展开后的事项详情整段照原文显示，不按字数截（M690）；卡面收起时那一行摘要的字数限制不动
   function noticeDetail(item, id, revoked) {
     if (!revoked && (!item?.detail_text || viewer === 'public' && (item.visibility === 'owner' || item.public === 'owner'))) return '';
-    const detail = revoked ? '这件事正在更新访客版，<span class="l1-unit">稍后</span>自动补上。' : U.fieldHtml(U.capText(item.detail_text, Infinity), { name: '事项详情', kind: viewer });
+    const detail = revoked ? '这件事正在更新访客版，<span class="l1-unit">稍后</span>自动补上。' : U.itemExplanation(item, 'detail_text', U.fieldHtml(U.capText(item.detail_text, Infinity), { name: '事项详情', kind: viewer }), viewer);
     const opened = parts.needs.main.querySelector(`[data-key="${CSS.escape(id)}"] .notice-detail`)?.open;
     // 展开里最后一行“看这件的详情 ›”，进这件事自己的详情页（和等你的事页卡展开后那行同一处；本人 SHIP10 选 A）
     const open = revoked ? '' : `<a class="more item-open" href="${esc(route('/live/item/?id=' + encodeURIComponent(id)))}">看这件的详情 ›</a>`;

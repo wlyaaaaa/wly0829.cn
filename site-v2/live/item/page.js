@@ -58,12 +58,12 @@
     const seen = new Set(shown.filter(s => typeof s === 'string').flatMap(s => sentences(s).map(contentKey)));
     // 带可见性标记的那段（不是纯文字）也记进写过的句子，后面同一句不再重复写一遍
     values.filter(s => s && typeof s === 'object').forEach(s => sentences(U.fieldText(s, viewer) || '').forEach(line => { const key = contentKey(line); if (key) seen.add(key); }));
-    return values.filter(Boolean).map(s => typeof s !== 'string' ? s : sentences(s).filter(line => {
+    return values.map(s => typeof s !== 'string' ? s : sentences(s).filter(line => {
       const key = contentKey(line);
       if (!key || seen.has(key)) return false;
       seen.add(key);
       return true;
-    }).map(line => line.trim()).join('\n')).filter(Boolean);
+    }).map(line => line.trim()).join('\n'));
   };
 
   function render() {
@@ -98,7 +98,8 @@
     document.title = `${cut.rest ? sp(cut.title) : hasDistinctShort ? title : text(d)} · 实况`;
     const head = part('head');
     // M688：本人版标题旁挂签，按后台给在这件事上的 visitor_labels（标题键 text，'$' 是整件）；没有差异键的普通原文不挂
-    const visitorMark = !issue ? U.visitorLabel(d, ['$', 'text'], '这件事的说法', viewer) : '';
+    const titleKey = d.text == null ? 'title' : 'text';
+    const visitorMark = !issue ? U.itemAmountTag(d, titleKey, viewer) + U.visitorLabel(d, ['$', titleKey], '这件事的说法', viewer) : '';
     U.html(head, (dossier ? '' : status.lamp) + itemUnits(U.head(cut.title, { name: issue ? '账本事项' : '事项', lamp: false })) + (visitorMark ? `<span class="head__rewrite">${visitorMark}</span>` : ''));
     issueReadings?.breakHeading(head.querySelector('.head__lead'));
     if (dossier) {
@@ -139,11 +140,16 @@
     const explanation = d.explanation?.why || (d.explanation?.visibility ? d.explanation : now);
     const bodyValues = [explanation?.visibility || explanation?.rewrite ? explanation : explanation?.text ?? explanation, lead.rest, d.detail_text], bodyShown = [cut.title, lead.head, ...historyRows.map(e => e.text)];
     const bodyFields = !issue && newBody(bodyValues, bodyShown);
-    // M688：展开说明里真写出了 detail_text（排在最后一段）的，后台标了 detail_text 就在说明后挂签；和标题的签各在各处，一处只挂一个
-    const detailTag = !issue && d.detail_text && bodyFields.length > newBody(bodyValues.slice(0, 2), bodyShown).length ? U.visitorLabel(d, 'detail_text', '这件事的说明', viewer) : '';
+    // 保留去重前的字段位置。进展与说明是同一句时，两个信号只在留下的那一句合并一次。
+    const bodyLine = (value, index) => {
+      if (!value) return '';
+      const keys = index === 2 ? ['detail_text'] : index === 0 && explanation === now ? ['now'] : [];
+      if (index === 0 && !bodyFields[2] && d.detail_text && contentKey(U.fieldText(bodyValues[0], viewer)) === contentKey(U.fieldText(d.detail_text, viewer))) keys.push('detail_text');
+      return U.itemExplanation(d, keys, itemUnits(say(value)).replace(/\n/g, '<br>'), viewer);
+    };
     const issueSay = value => issueReadings ? issueReadings.conclusion(say(value)) : say(value);
     const sayHead = issue ? (summary ? (reason.rest ? `<details class="dossier-text"><summary>${issueSay(reason.head)}</summary><p>${issueSay(reason.rest)}</p></details>` : issueSay(summary)) : '')
-      : bodyFields.map(value => itemUnits(say(value)).replace(/\n/g, '<br>')).join('<br>') + (detailTag ? ` ${detailTag}` : '');
+      : bodyFields.map(bodyLine).filter(Boolean).join('<br>');
     if (body) {
       body.hidden = !sayHead && !(notes && !note);
       U.html(body, (issue && summary && !d.outcome_text ? `<small>${description ? '问题说明' : '当前进展'}</small>` : '') + sayHead + (note ? '' : notes));
