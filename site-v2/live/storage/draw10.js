@@ -38,18 +38,6 @@
     const note = [total && used, when(g.at || g.observed_at), text && K.field(text, '云盘说明', viewer)].filter(Boolean).join(' · ');
     return { facts: [...sizes, g.q === 'stale' && '旧读数'], note };
   }
-  const billingDays = (b, viewer) => {
-    const value = b?.days_remaining_rounded ?? b?.days_remaining, text = K.field(value, '阿里云余额可用天数', viewer);
-    const days = K.raw(value);
-    return K.isPlaceholder(text) ? text : Number.isFinite(days) ? Math.round(days) : null;
-  };
-  function billing(b, viewer) {
-    if (!b || hidden(b, viewer)) return '';
-    const days = billingDays(b, viewer);
-    return [typeof days === 'number' && `按近 7 天的日均花费，阿里云账户可用余额估计还能用 ${days} 天`,
-      b.recent_days_from && b.recent_days_to && `日均按 ${U.date(b.recent_days_from)} 至 ${U.date(b.recent_days_to)} 的账单算`,
-      readingAt(b) && `花费 ${when(readingAt(b))} 的数`, K.field(b.gap, '花费说明', viewer)].filter(Boolean).join(' · ');
-  }
   const readingAt = row => [row?.source_at, row?.at].find(at => Number.isFinite(Date.parse(at)));
   function cloudLine(name, facts, viewer, label = name) {
     const items = facts.filter(Boolean).map((fact, i) => {
@@ -58,26 +46,20 @@
     });
     return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}</b><p>${items.join(' ')}</p></section>`;
   }
-  function aliyun(a, b, viewer, nextAt) {
-    const used = hidden(a, viewer) ? '阿里云已用空间仅本人可见' : capacity(a?.used_bytes, '已用', viewer);
-    const days = hidden(b, viewer) ? null : billingDays(b, viewer);
-    const month = hidden(b, viewer) ? '阿里云花费和余额估计仅本人可见' : K.field(b?.month_spend_yuan, '本月花费', viewer);
-    const amount = K.raw(b?.month_spend_yuan);
-    const spend = K.isPlaceholder(month) ? month : Number.isFinite(amount) ? `本月 ${Number(amount.toFixed(2))} 元` : '';
-    const note = [!hidden(a, viewer) && readingAt(a) && `空间 ${when(readingAt(a))} 的数`, billing(b, viewer)].filter(Boolean).join(' · ');
+  function aliyun(a, viewer, nextAt) {
+    if (hidden(a, viewer)) return { facts: ['阿里云已用空间仅本人可见'] };
+    const used = capacity(a?.used_bytes, '已用', viewer);
+    const at = readingAt(a), note = at && `空间 ${when(at)} 的数`;
     const gap = K.field(a?.gap, '阿里云用量缺因', viewer);
     // 这次没读到、后台留着上次容量并给了说明（如“这次没读到网站素材桶的容量”）：容量旁照写原句，统计时刻照旧（M434）
-    const old = (row, label) => !hidden(row, viewer) && row?.q === 'stale' && (readingAt(row)
-      ? `${label} ${when(readingAt(row))} 的数` : `${label}原读数时刻没记下`);
+    const old = a?.q === 'stale' && (note || '空间原读数时刻没记下');
     const awaiting = U.offline?.() ? gap || '阿里云已用空间待更新'
       : U.waitMissing?.(nextAt, gap || '阿里云已用空间待补读数', a?.missing_reason === 'read_failed') || gap || '阿里云已用空间待补读数';
-    const facts = [used || awaiting, !hidden(a, viewer) && used && gap, spend,
-      typeof days === 'number' ? `余额按近 7 天日均可用 ${days} 天` : days, old(a, '空间'), old(b, '花费')];
-    return { facts, note };
+    return { facts: [used || awaiting, used && gap, old], note };
   }
   function cloud(d, viewer, nextAt) {
     if (!d) return '';
-    const google = drive(d.google_drive, viewer), ali = aliyun(d.aliyun_oss, d.aliyun_billing, viewer, nextAt);
+    const google = drive(d.google_drive, viewer), ali = aliyun(d.aliyun_oss, viewer, nextAt);
     const notes = [google?.note && ['Google 云盘', google.note], ali.note && ['阿里云', ali.note]].filter(Boolean);
     return (google ? cloudLine('Google 云盘', google.facts, viewer) : '') + cloudLine('阿里云', ali.facts, viewer, '阿里云对象存储') +
       (notes.length ? `<details class="st-detail" data-key="cloud"><summary class="live-disclosure">读数说明</summary>${notes.map(([name, note]) => `<p class="pj-note">${E(name)} · ${E(note)}</p>`).join('')}</details>` : '');
@@ -86,5 +68,5 @@
     const host = document.getElementById('cloud-draw10');
     const html = cloud(d, viewer, nextAt); host.hidden = !html; K.put(host, html);
   }
-  window.StorageDraw10 = { render, cloud, sampleNote, sampleSeconds, sampleCount, drive, billing };
+  window.StorageDraw10 = { render, cloud, sampleNote, sampleSeconds, sampleCount, drive };
 })();
