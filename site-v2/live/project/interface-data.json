@@ -44,12 +44,13 @@
     ["/live/project/interfaces/wly0829.cn/03-thumb.webp", "/live/project/interfaces/wly0829.cn/03.webp", "实况里的项目总览（11月26日 公网）"]
   ],
   "agents": [
-    ["/live/project/interfaces/agents/2026-10-08-codex-1-thumb.webp", "/live/project/interfaces/agents/2026-10-08-codex-1.png", "Codex 累计 614.2 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Codex 累计 614.2 亿 Token"],
-    ["/live/project/interfaces/agents/2026-10-08-codex-2-thumb.webp", "/live/project/interfaces/agents/2026-10-08-codex-2.jpg", "Codex 累计 405.5 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Codex 累计 405.5 亿 Token"],
-    ["/live/project/interfaces/agents/2026-10-08-codex-3-thumb.webp", "/live/project/interfaces/agents/2026-10-08-codex-3.jpg", "Codex 累计 520.1 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Codex 累计 520.1 亿 Token"],
-    ["/live/project/interfaces/agents/2026-10-08-codex-4-thumb.webp", "/live/project/interfaces/agents/2026-10-08-codex-4.jpg", "Codex 累计 408 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Codex 累计 408 亿 Token"],
-    ["/live/project/interfaces/agents/2026-10-08-codex-5-thumb.webp", "/live/project/interfaces/agents/2026-10-08-codex-5.jpg", "Codex 累计 324.7 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Codex 累计 324.7 亿 Token"],
-    ["/live/project/interfaces/agents/2026-10-08-claude-thumb.webp", "/live/project/interfaces/agents/2026-10-08-claude.png", "Claude 累计 846 亿 Token（10 月 8 日这批，统计截至 10 月 7 日）", false, "Claude 累计 846 亿 Token"]
+    [null, "/live/project/interfaces/agents/2026-12-18-codex-1.png", "Codex 累计 1,770.3 亿 token（12 月 18 日截图）", false, "Codex 1,770.3 亿 token"],
+    [null, "/live/project/interfaces/agents/2026-12-18-codex-2.jpg", "Codex 累计 431.6 亿 token（12 月 18 日截图）", false, "Codex 431.6 亿 token"],
+    [null, "/live/project/interfaces/agents/2026-10-08-codex-3.jpg", "Codex 累计 520.1 亿 token（统计截至 10 月 7 日）", false, "Codex 520.1 亿 token"],
+    [null, "/live/project/interfaces/agents/2026-12-18-codex-4.jpg", "Codex 累计 996.3 亿 token（12 月 18 日截图）", false, "Codex 996.3 亿 token"],
+    [null, "/live/project/interfaces/agents/2026-12-19-codex-5.jpg", "Codex 累计 1,396.8 亿 token（12 月 19 日截图）", false, "Codex 1,396.8 亿 token"],
+    [null, "/live/project/interfaces/agents/2026-10-08-claude.png", "Claude 累计 846 亿 token（统计截至 10 月 7 日）", false, "Claude 846 亿 token"],
+    [null, "/live/project/interfaces/agents/2026-12-18-claude.png", "Claude 11 月 5 日起累计 460 亿 token（12 月 18 日截图）", false, "Claude 460 亿 token"]
   ],
   "chineseasr": [
     ["/live/project/interfaces/chineseasr/01-thumb.webp", "/live/project/interfaces/chineseasr/01.webp", "按 Win+H 弹出听写小胶囊（下方），说的话识别成字，直接打进正在用的输入框。图里打进的是汇报页的答题框，这张汇报页是 AI 用“一页说清”技能做的网页（11月26日）"]

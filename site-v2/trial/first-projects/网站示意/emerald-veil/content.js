@@ -211,20 +211,20 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-04",
-      "title": "身后垫的是另一块屏上的动态壁纸",
-      "image": "assets/总览-04-v3.webp",
+      "title": "桌面换了壁纸，泡泡身后的桥和船还在",
+      "image": "assets/总览-04-v4.webp",
       "width": 1774,
       "height": 887,
       "detail": [
         "只关自己开的：另开的那份窗口，名字里带着本次专属的记号；关的时候先撤画面，再按这个记号请壁纸软件关掉它，补关之前还核对那扇窗口确实是自己的。",
         "不碰别人的：程序每次启动时，只清理以前自己留下、开它的那次程序已经不在的副本，桌面上别的壁纸窗口一律不动。",
-        "换了壁纸才重拍：每秒看一眼那块屏换没换壁纸，真换了才重新开场；没换就一直用这一张，不会每次检查都重启泡泡。",
-        "背景看得到来路：状态里写明这次用的是壁纸软件的副本，还是退回了 Windows 壁纸，退回的原因也记着。",
-        "> 泡泡底下是开场那一刻的画面，不是一直跟着动的透明层；拍的是另开的那一份，它和原来那份各放各的，播放进度不对齐。",
-        "出处：`src/EmeraldVeil.App/VddBackgroundSource.cs`；`src/EmeraldVeil.App/WallpaperEngineBackground.cs`；`src/EmeraldVeil.App/VeilWindow.cs`；`src/EmeraldVeil.Core/WallpaperSelection.cs`；`docs/product-design.md`“Rendering and lifetime”一节"
+        "怎么认出灰屏？开场时在屏幕上取样，四分之三以上的点几乎是同一种灰色，哪怕已经飘着几颗彩色泡泡，也算背景还没画出来。等了 1.2 秒还这样，就换用存好的画面。",
+        "看状态就知道这次实际用了哪个背景文件，为什么换成了备用画面。",
+        "> 台式机和笔记本的静止画面分别按 3840 × 2160 和 2880 × 1800 渲染，沿用同一套色彩设置。单屏笔记本没有虚拟显示器时，即使开着壁纸软件，也优先用存好的那张图。",
+        "出处：`README.md`、`docs/product-design.md`“Rendering and lifetime”一节、`src/EmeraldVeil.App/EntryFrame.cs`、`src/EmeraldVeil.App/VddBackgroundSource.cs`、`src/EmeraldVeil.App/WallpaperEngineBackground.cs`、`src/EmeraldVeil.App/VeilWindow.cs`。"
       ],
       "buttons": [],
-      "imageText": "泡泡身后，是另一块屏上正在放的那张动态壁纸\n电脑上有一块虚拟显示器（远程看电脑桌面时用的一块假屏幕，电脑当它真接了一块屏），上面用 Wallpaper Engine（一款动态壁纸软件）放着选好的动态壁纸。泡泡开场时拍下的，就是这张壁纸那一刻的样子。\n先认准是哪一张：壁纸软件可以给每块屏各放一张，所以先认出那块虚拟显示器，再找出正好盖在它上面的壁纸窗口；然后从壁纸软件自己的设置里，查出这块屏放的是哪一张、配了什么设置。\n再借来用：照这块屏上的设置另开一份同样的壁纸，放在看不见的屏幕外面，只把它的画面原样投到泡泡底下那一层；这一份的声音调成 0，免得同一段声音放两遍。\n原来那份一下都不碰：不停、不暂停、不改设置，另开的那份开不出来时也一样。\n动态壁纸借不来，就退回这块虚拟显示器的 Windows 壁纸；只有一块普通屏的电脑，直接垫这块屏的 Windows 壁纸。底色和摆法都照原样。"
+      "imageText": "桌面换了壁纸，泡泡身后的桥和船还在\n屏保认准了 The Green River（绿河）里的河道、桥和小船。泡泡一出场，就把身后的风景拍下来。\n台式机优先用 Wallpaper Engine（动态壁纸软件）单独打开这幅场景，关掉副本的声音。桌面上原来放着的壁纸照常放。\n要是场景打不开，或一直灰着，就换上同一幅作品预先存好的静止画面。\n单屏笔记本优先用专为 16∶10 屏幕做的那一张。画面铺满了，桥和船也都留在画里。\n这些画面都用不了，最后才用 Windows 壁纸。"
     },
     {
       "id": "project-05",

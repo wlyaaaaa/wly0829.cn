@@ -211,6 +211,7 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     if (!button) return;
     galleryPage += Number(button.dataset.pageStep);
     draw();
+    if (e.detail === 0) grid.querySelector('.pj-interface-thumb')?.focus();
   };
   if (embedded) host.append(section);
   else host.after(section);

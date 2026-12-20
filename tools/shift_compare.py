@@ -6,14 +6,17 @@ import io
 import json
 import mimetypes
 import re
+import sys
 import time
 from collections import deque
 from datetime import datetime
 from http.client import HTTPException
 from pathlib import Path
+from subprocess import CalledProcessError
 from threading import Event, Thread
+from types import SimpleNamespace
 from urllib.parse import parse_qsl, unquote, urlencode, urlsplit
-from urllib.request import HTTPRedirectHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 from zoneinfo import ZoneInfo
 
 import psutil
@@ -80,7 +83,9 @@ class Dist:
         self.root = root.resolve()
         self.identity = read(root / 'release-identity.json')
         manifest = read(root / 'release-manifest.json')
-        self.objects = {row['url']: root / rel for rel, row in manifest.get('oss', {}).get('objects', {}).items()
+        self.cloud = manifest.get('oss', {})
+        self.references = {}
+        self.objects = {row['url']: root / rel for rel, row in self.cloud.get('objects', {}).items()
                         if (root / rel).is_file()}
         self.pages = {route_name(rel) for rel in manifest['files'] if rel.endswith('.html')}
 
@@ -122,6 +127,11 @@ class Replay:
             self.missing.add('非本机页面 ' + parts.path)
             return route.abort()
         file = self.objects.get(url)
+        if not file and url in self.dist.references:
+            file = self.dist.reference_file(url, self.dist.references[url])
+            if not file:
+                self.missing.add(url)
+                return route.abort()
         if not file and (local or url.startswith((SITE + '/', 'https://www.wly0829.cn/'))):
             file = self.dist.file(req.url)
         if file and file.is_file():
@@ -204,6 +214,15 @@ def scroll_through(page):
         .every(i => i.hasAttribute('data-cover-error') || !i.getClientRects().length) &&
       [...document.querySelectorAll('#pictures :is(.pill--art, .more.art)')]
         .every(c => c.classList.contains('has-button-art') || !c.getClientRects().length)""", timeout=30000)
+    # 长页末图下载完时可能已经滚出视口。回顶前让它重新进入视口，等正文图淡入。
+    hidden = page.locator('html.mo-hide #pictures > .picture:has(> .more):not([data-initial-cover], .mo-shown)')
+    for section in hidden.element_handles():
+        section.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        page.wait_for_function("""el => {
+          const img = el.querySelector(':scope > img');
+          return el.classList.contains('mo-shown') && img?.complete && img.naturalWidth > 0 &&
+            parseFloat(getComputedStyle(img).opacity) > .999;
+        }""", arg=section, timeout=6500)
     page.evaluate('visualCompare.scroll(0)')
     page.wait_for_function("""() => scrollY <= 1 &&
       document.querySelector('#topbar')?.dataset.state !== 'compact'""", timeout=5000)
@@ -400,6 +419,60 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
+def prepare_references(dists, out, offline):
+    """Resolve preserved pages' exact object URLs only when Chrome asks for them."""
+    if not any(dist.cloud.get('reference_keys') for dist in dists):
+        return
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'site-astro/tools'))
+    from publish_site import previous_objects, retention, selected_publish, verified_old_asset
+    try:
+        registered = previous_objects({'objects': {}})
+    except (OSError, CalledProcessError, KeyError, ValueError):
+        registered = {}
+    opener = None if offline else build_opener(ProxyHandler({}), NoRedirect())
+    evidence = {}
+
+    def load(url, rel):
+        key = unquote(urlsplit(url).path.lstrip('/'))
+        path = out / key
+        if url in evidence:
+            return path if evidence[url].get('source') else None
+        sha = registered.get(key, {}).get('sha256')
+        try:
+            if not sha or not retention.GENERATED_KEY.fullmatch(key):
+                raise ValueError('缺少已登记的版本对象或内容指纹')
+            for dist in dists:
+                try:
+                    local = SimpleNamespace(previous_site_dist=dist.root, dry_run=True)
+                    raw = verified_old_asset(local, {}, rel, key, url, sha)
+                    source = dist.identity['release_id']
+                    break
+                except ValueError:
+                    continue
+            else:
+                if offline:
+                    raise ValueError('离线副本缺少匹配的版本对象')
+                with opener.open(Request(url, headers={'Accept-Encoding': 'identity'}), timeout=8) as response:
+                    raw = response.read()
+                if hashlib.sha256(raw).hexdigest() != sha:
+                    raise ValueError('内容与发布登记的 SHA-256 不符')
+                source = 'oss'
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(raw)
+            evidence[url] = dict(sha256=sha, source=source)
+            return path
+        except (OSError, HTTPException, ValueError) as error:
+            evidence[url] = dict(sha256=sha, error=str(error))
+        finally:
+            save(out / 'assets.json', evidence)
+
+    for dist in dists:
+        if retention.oss_origins.same_bucket(dist.cloud.get('asset_base_url'), retention.BASE):
+            known = selected_publish.known_addresses(dict(dist.cloud, objects={}))
+            dist.references = {url.decode(): rel for url, rel in known.items()}
+            dist.reference_file = load
+
+
 def get_public_packet(opener, url):
     request = Request(url, headers={'X-Wly-View': 'public', 'Origin': SITE, 'Accept': 'application/json'})
     try:
@@ -472,6 +545,7 @@ def main():
     clock_bytes, packet_bytes = (args.fixture / 'clock.json').read_bytes(), packet_path.read_bytes()
     packets, clock = json.loads(packet_bytes), json.loads(clock_bytes)
     args.out.mkdir(parents=True, exist_ok=False)
+    prepare_references((old, new), args.out, args.no_fill)
     before, after = args.out / 'old', args.out / 'new'
     with sync_playwright() as pw:
         browser = pw.chromium.launch(channel='chrome', headless=True,

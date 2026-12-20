@@ -1304,6 +1304,12 @@ def check_links():
         if f.suffix not in ('.html', '.js', '.css') or f.name.endswith('.b64.js'):
             continue
         text = f.read_text(encoding='utf-8-sig')
+        relative = f.relative_to(OUT).as_posix()
+        # 只排除读口用法，同一文件里真的 href 或资源仍查。
+        if relative == 'live/_lib/live-client.js':
+            text = re.sub(r"""(?:\btimeProject\s*\+|\bpath\.includes\(|\.resource\.endsWith\()\s*(['"])/records(?:\?section=(?:days)?)?\1""", ' ', text)
+        elif relative == 'live/computer/page.js':
+            text = re.sub(r"""function\s+watchDisplayRecovery\(\s*href\s*=\s*(['"])computer/displays/recovery\1""", ' ', text)
         if f.suffix == '.html':
             # 原理页由 viz.js 单独取 SVG 示意图，HTML 只留正文和图位；数据另有下一条查。
             if f.stat().st_size > 200_000: bad.append((f.relative_to(OUT).as_posix(), 'HTML 超过 200KB'))
@@ -1315,6 +1321,10 @@ def check_links():
         if f.name != 'content.js':
             # 带引号的 data URL 是一个完整 CSS 值，里面的引号不是链接边界。
             literals = re.sub(r'''url\(\s*(["'])data:.*?\1\s*\)''', '', text, flags=re.I) if f.suffix == '.css' else text
+            # 正则末尾的引号和斜杠会把后续 .test(...) 误读成绝对地址。
+            if f.suffix == '.js' and re.search(r"""['"]/\.test\(""", text):
+                literals = ''.join(' ' if kind is String.Regex and value.endswith(('"/', "'/")) else value
+                                   for _, kind, value in JavascriptLexer().get_tokens_unprocessed(text))
             refs += [ref for ref in re.findall(r'''["'`](/[^"'`\r\n<>]*)["'`]''', literals)
                      if f.suffix != '.js' or ref.strip() != '/,']
             refs += re.findall(r'''["'`]([^"'`\r\n<>]*?\.(?:png|jpe?g|webp|svg|gif|avif|css|js|json|html|woff2?|ttf|mp4|webm)(?:[?#][^"'`\r\n<>]*)?)["'`]''', literals, re.I)
@@ -1328,7 +1338,6 @@ def check_links():
         bases = {f.parent.relative_to(OUT).as_posix()} if "new URL('.', document.currentScript.src)" in text else jsbases.get(f.relative_to(OUT).as_posix(), {f.parent.relative_to(OUT).as_posix()})
         for ref in set(refs):
             ref = re.sub(r'^\s*\d+(?:\.\d+)?\s*;\s*url\s*=\s*', '', ref, flags=re.I)
-            relative = f.relative_to(OUT).as_posix()
             if ref in RUNTIME_REFS.get(relative, set()):
                 continue
             if ref.startswith(('#', '%23')) or ' + ' in ref:

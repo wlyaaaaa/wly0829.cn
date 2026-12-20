@@ -26,6 +26,13 @@
 
 说明书三条约定的原文放在 daily-preferences `docs/live.contract.json` 的 `manual.conventions`，月度更新时就地核。
 
+## 备份和取用（`site-v2/live/project/`）
+
+| 文件 | 页面上写的 | 对照哪里 |
+|---|---|---|
+| backup-and-launcher.js | AI 存档室目前备未归档和近 30 天归档的主对话。找回区单列，转入找回区不再算进主数。 | codex-memory 的 `docs/live.contract.json` 和 `tools/Update-LiveSnapshot.ps1`。每份实际范围按该份 `conversations.scope`，不往旧备份套新口径。 |
+| precise-projects.js | 密码中心只统计账本记录的成功取用，天数含本人复制，累计和柱图只算交给程序的。 | 密码中心 `tools/password_center_live.py` 的 `successful30`、`days30`、`delivery_series`。 |
+
 ## 项目列表
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
@@ -49,7 +56,7 @@
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
 | work.js:281 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改。别的已撤类的这张卡直接取回包 `how_to.description`，只有主动改进这一句是写死的（后台那几句还是现在时，直接取会读成仍在接活） |
-| work.js:203 | 网站读数一栏：“网站里自带的备用读数（每次发网站时换；关机或连不上满 20 分钟时显示）”“传到云端的关机依据（每 10 分钟查一次……）” | 备用读数什么时候顶上、关机依据多久查一次 | 按[访客直读](publish-and-scan.md#访客直读)区分读口。已接入上海的公网实况页断连时核云端准许显示的末份公开数据。本机预览和未接入上海的读口才核随站备用包，确认关机立即显示，普通断连满 20 分钟后显示。关机依据的节奏和用法见[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)。 |
+| work.js:203 | 网站读数一栏：“网站自带的备用读数（发网站时更新。本机预览或未接入云端的页面，关机时或断连满 20 分钟后显示）”“传到云端的关机依据（每 10 分钟查一次……）” | 备用读数什么时候顶上、关机依据多久查一次 | 按[访客直读](publish-and-scan.md#访客直读)区分读口。已接入上海的公网实况页断连时核云端准许显示的末份公开数据。本机预览和未接入上海的读口才核随站备用包，确认关机立即显示，普通断连满 20 分钟后显示。关机依据的节奏和用法见[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)。 |
 
 ## 电脑（`site-v2/live/computer/`）
 
@@ -61,12 +68,13 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| cleanup.js、index.html | 自动清理按回执显示待删区保留 30 天和可重建缓存直删。回收站每小时检查，可重建缓存即清，其余通常留 30 天。D 盘不动。 | 保留期、检查频率、提前清理条件和排除盘 | PCConfig `docs/runtime/automatic-cleanup.md` 和 `docs/runtime/recycle-bin-cleanup.md`。排程沿用回包。 |
+| cleanup.js、index.html | 自动清理按回执显示待删区保留 30 天和可重建缓存直删。回收站每小时检查，可重建缓存即清，其余留满 30 天。空间不足只增加清理到期项的机会，G、H 盘均留满 30 天，D 盘不动。 | 保留期、检查频率、提前清理条件和排除盘 | PCConfig `docs/runtime/automatic-cleanup.md` 和 `docs/runtime/recycle-bin-cleanup.md`。排程沿用回包。 |
 
 ## 项目详情的说明和图注（`site-v2/live/project/`）
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
+| agents.js、interface-data.json | AI 百工谱两家 token 小计、累计下限、整理日期和图注 | 截图能证实的用量，含缓存 | 按换图时采用的原图核各项，分家相加，合计取整亿下限；整理日按本批整理时间，不能当作统计截止日。见 `decided/agents.md` |
 | site-readings.js:234 | 个人网站详情外部巡检一行：“每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件” | 外部巡检的节奏和什么时候发邮件 | [发布与扫描](publish-and-scan.md) 讲关机依据和外部巡检的两段（12-12 在 210、214 行）；跟自动任务页 work.js:203 那一行一起核 |
 | equipment.js:204 | 代理清道夫“现在谁在管上网”卡副标题“计划任务 · 每 30 秒核验” | 接管状态多久核一次 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
 | equipment.js:354 | 代理清道夫界面图注：“三张图右下原有的‘维护工具’入口 11月27日已撤下，图上已去掉。” | 已撤的入口 | 页内定稿 `decided/proxyclean.md`（三张界面图去掉已撤的“维护工具”按钮、图下注明）；入口恢复或换图时才改 |
@@ -99,4 +107,4 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| page.js:428 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-08 Claude、Codex 已收到过，Antigravity 还没有） |
+| page.js:428 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-20 核三家均有送达回执） |

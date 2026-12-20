@@ -3,6 +3,7 @@ import argparse, functools, hashlib, http.server, importlib.util, json, os, re, 
 import urllib3
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import ExitStack
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
@@ -155,7 +156,8 @@ class Preview(http.server.SimpleHTTPRequestHandler):
                 raw = response.data
             except urllib3.exceptions.HTTPError as error:
                 self.server.proxy_stats["upstream_transport"] += 1
-                return 502, {"Content-Type": "text/plain", "X-Glance-Proxy-Error": type(error).__name__}, b""
+                return 502, {"Content-Type": "text/plain", "X-Glance-Proxy-Error": type(error).__name__,
+                             "X-Glance-Upstream-Seconds": str(round(time.monotonic() - started, 3))}, b""
             self.server.proxy_stats["upstream_requests"] += 1
             self.server.proxy_stats["upstream_retries"] += len(response.retries.history)
             info = {k: response.headers[k] for k in ("Content-Type", "Content-Length", "Content-Range", "Accept-Ranges") if k in response.headers}
@@ -273,14 +275,17 @@ def scan_context(chromium, profile, chrome, width, height):
         is_mobile=width == 390, has_touch=width == 390, reduced_motion="reduce", service_workers="block")
 
 
-def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_results=None):
+def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_results=None, live_locks=None):
     from playwright.sync_api import sync_playwright
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
     results = []; script = (HERE / "scan_glance_dom.js").read_text(encoding="utf-8")
-    with sync_playwright() as pw:
+    with sync_playwright() as pw, ExitStack() as active_route:
         contexts = {}
         for route, width, height in jobs:
+            # 同页两个视口会同时打出相同的一组请求，挤满本机预览代理的连接池。
+            if live_locks and route in live_locks:
+                active_route.enter_context(live_locks[route])
             if (width, height) not in contexts:
                 context = scan_context(pw.chromium, scratch / f"chrome-{worker}-{width}", args.chrome, width, height)
                 context.set_default_timeout(30000)
@@ -306,6 +311,9 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                         dest = row["live_unavailable"] if is_live(res.url) else row["failures"]
                         item = finding("读不到" if is_live(res.url) else "transport" if error else "image" if object_error else "404", f"{res.status} {res.url}")
                         item.update(exception_type=error or object_error, response_kind="proxy_transport" if error else "http")
+                        if is_live(res.url):
+                            item["observed_at_beijing"] = datetime.now(timezone(timedelta(hours=8))).isoformat()
+                            item["proxy_seconds"] = res.headers.get("x-glance-upstream-seconds")
                         dest.append(item)
                 def failed(req):
                     finished(req)
@@ -385,6 +393,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                 if attempt or not retryable_transport(row): break
             if len(attempts) > 1: row = dict(row, attempts=attempts)
             results.append(row)
+            active_route.close()
         for browser in contexts.values(): browser.close()
     return results
 def main():
@@ -417,8 +426,10 @@ def main():
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
             jobs = [(route, w, h) for route in selected if route not in missing for w, h in VIEWPORTS]
+            live_locks = {route: threading.Lock() for route in selected if route.startswith("/live/")}
             with ThreadPoolExecutor(max_workers=4) as pool:
-                futures = [pool.submit(scan_worker, i, jobs[i::4], args, server.base, scratch, config, links, server.proxy_results) for i in range(4) if jobs[i::4]]
+                futures = [pool.submit(scan_worker, i, jobs[i::4], args, server.base, scratch, config, links,
+                                       server.proxy_results, live_locks) for i in range(4) if jobs[i::4]]
                 for i, future in enumerate(futures):
                     try: rows.extend(future.result())
                     except Exception as error:
