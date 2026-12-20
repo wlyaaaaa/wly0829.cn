@@ -54,13 +54,15 @@
 
   const sentences = s => s.match(/[^\n。！？]+(?:[。！？]+[”’」』"]*)?/gu) || [];
   const contentKey = s => s.replace(/[\s。！？]+$/gu, '').trim();
-  const newBody = (values, shown) => {
+  const newBody = (values, shown, kept) => {
     const seen = new Set(shown.filter(s => typeof s === 'string').flatMap(s => sentences(s).map(contentKey)));
     // 带可见性标记的那段（不是纯文字）也记进写过的句子，后面同一句不再重复写一遍
     values.filter(s => s && typeof s === 'object').forEach(s => sentences(U.fieldText(s, viewer) || '').forEach(line => { const key = contentKey(line); if (key) seen.add(key); }));
-    return values.map(s => typeof s !== 'string' ? s : sentences(s).filter(line => {
-      const key = contentKey(line);
-      if (!key || seen.has(key)) return false;
+    return values.map((s, i) => typeof s !== 'string' ? s : sentences(s).filter(line => {
+      const key = contentKey(line), keep = !!key && !seen.has(key);
+      // 去掉重复句时同步去掉它的占位，后一句不能接错前一句的标记。
+      for (const _ of line.matchAll(/（一个金额）/gu)) (kept[i] ??= []).push(keep);
+      if (!keep) return false;
       seen.add(key);
       return true;
     }).map(line => line.trim()).join('\n'));
@@ -139,13 +141,13 @@
     const now = U.isReadingCutoff(nowText) || /^最近一次事项状态记录于\s*\d/u.test(nowText) ? null : d.now;
     const explanation = d.explanation?.why || (d.explanation?.visibility ? d.explanation : now);
     const bodyValues = [explanation?.visibility || explanation?.rewrite ? explanation : explanation?.text ?? explanation, lead.rest, d.detail_text], bodyShown = [cut.title, lead.head, ...historyRows.map(e => e.text)];
-    const bodyFields = !issue && newBody(bodyValues, bodyShown);
+    const kept = [], bodyFields = !issue && newBody(bodyValues, bodyShown, kept);
     // 保留去重前的字段位置。进展与说明是同一句时，两个信号只在留下的那一句合并一次。
     const bodyLine = (value, index) => {
       if (!value) return '';
       const keys = index === 2 ? ['detail_text'] : index === 0 && explanation === now ? ['now'] : [];
       if (index === 0 && !bodyFields[2] && d.detail_text && contentKey(U.fieldText(bodyValues[0], viewer)) === contentKey(U.fieldText(d.detail_text, viewer))) keys.push('detail_text');
-      return U.itemExplanation(d, keys, itemUnits(say(value)).replace(/\n/g, '<br>'), viewer);
+      return U.itemExplanation(d, keys, itemUnits(say(value)).replace(/\n/g, '<br>'), viewer, false, kept[index]);
     };
     const issueSay = value => issueReadings ? issueReadings.conclusion(say(value)) : say(value);
     const sayHead = issue ? (summary ? (reason.rest ? `<details class="dossier-text"><summary>${issueSay(reason.head)}</summary><p>${issueSay(reason.rest)}</p></details>` : issueSay(summary)) : '')
