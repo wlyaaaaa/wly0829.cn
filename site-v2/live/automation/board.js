@@ -902,16 +902,13 @@
   }
 
   // —— 各家自带的定时（M183、M921）：三家都列，没有就写没有。各家原生定时也可能开一场新对话，所以不再说“只用来叫醒当前对话” ——
-  // 时间只写一次（M928 第 5 处）：重复周期配上下一次的北京星期和时刻，写成“每周二 00:00（北京）”，不写外国时区名；
-  // 一次性的写日期和时分。调度器另报的预计时刻和原定不在同一分钟才补“预计 …（北京）”。
-  // 后台没给 next_beijing_* 这几个字段、或周期认不出（cron 原文、“每小时”这类）时照原来的写法。
+  // 周期随任务名显示，原定和预计归排期，实际起点只取那一轮的记录。
   const zhDate = at => { const t = T.stamp(at); if (t == null) return ''; const d = new Date(t + 8 * 3600000); return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`; };
-  const zhAt = at => `${zhDate(at)} ${clock(at)}（北京）`;
-  // 末尾的“（北京）”和前面的钟点粘在一起，不单独折到下一行（M1031）
-  const keepBj = html => html.replace(/(\d{1,2}:\d{2}(?: 左右)?（北京）)$/, '<span class="au-nobr">$1</span>');
+  const zhAt = at => T.stamp(at) == null ? '' : `<span class="au-nobr">${zhDate(at)} ${clock(at)}</span>`;
+  const alarmIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="9"/><path d="M12 7.5V13l3 2M4 8a3.3 3.3 0 1 1 5-4m6 0a3.3 3.3 0 1 1 5 4M6 20l-1 2m13-2 1 2"/></svg>';
+  const chatIcon = '<svg aria-hidden="true" viewBox="0 0 26 22"><path d="M4 16c-1.5-1.6-2-3-2-5 0-5 5-9 11-9s11 4 11 9c0 2-.8 4-2.5 5.5L23 20l-5-1.5a14 14 0 0 1-10 0L2 20z"/><path stroke-width="2" d="M8 11h.1m4.9 0h.1m4.9 0h.1"/></svg>';
   function plan(r) {
-    const p = typeof r.period === 'string' ? r.period.trim() : '', due = r.next_nominal_at || r.next_at;
-    if (p === '一次性' || p === '单次运行') return due && T.stamp(due) != null ? zhAt(due) : '';
+    const p = typeof r.period === 'string' ? r.period.trim() : '';
     const wd = typeof r.next_beijing_weekday === 'string' ? r.next_beijing_weekday.replace(/^星期/, '周') : '';
     const at = typeof r.next_beijing_time === 'string' && /^\d{2}:\d{2}$/.test(r.next_beijing_time) ? r.next_beijing_time : '';
     const m = p.match(/^每\s*(\d*)\s*(周|天|月|年)/);
@@ -920,51 +917,80 @@
     const date = zhDate(r.next_nominal_at);
     const cycle = m[2] === '周' ? (n ? `每${n}周的${wd}` : `每${wd}`) : m[2] === '天' ? `每${n || ''}天`
       : !date ? '' : m[2] === '月' ? `每${n ? `${n}个月的 ` : '月 '}${date.replace(/^\d+ 月 /, '')}` : `每年 ${date}`;
-    return cycle ? `${cycle} ${at}${about}（北京）` : '';
+    return cycle ? `${cycle} ${at}${about}` : '';
+  }
+  function timerNext(r) {
+    const waiting = r.execution_state === 'waiting';
+    const due = r.next_nominal_at || (!waiting && r.next_at);
+    const nominal = T.stamp(r.next_nominal_at), est = T.stamp(r.next_estimated_at);
+    const past = nominal != null && nominal < T.stamp(r.source_at);
+    const pending = waiting || (past && r.producer === 'Codex' && est > nominal && T.stamp(r.at) < nominal);
+    const note = r.execution_state === 'running' ? '' : F(r.state_text) || (waiting ? '等原对话空下来，这次还没跑' : '');
+    if (r.paused) return note || '已暂停';
+    const date = zhAt(due);
+    // 两个钟点都只显示到分，跨过午夜也按显示的分钟数相减。
+    const off = est != null && nominal != null ? Math.floor(est / 60000) - Math.floor(nominal / 60000) : 0;
+    const shift = !off || Math.abs(off) >= 180 ? '' : `${off < 0 ? '早' : '晚'} ${Math.abs(off)} 分钟，`;
+    const late = pending && est != null && est > nominal ? `预计 ${zhAt(r.next_estimated_at)} 再检查` : !off ? '' : `这次预计${shift}${zhAt(r.next_estimated_at)}`;
+    const notes = [note !== '等下次' || !date ? note : '', late].filter(Boolean);
+    return (date ? `<b>${past ? '原定 ' : ''}${date}</b><small>北京时间</small>` : '') +
+      notes.map(n => `<small>${n}</small>`).join('') || '暂无下次安排';
+  }
+  function timerModel(r, evidence, running = false) {
+    const actual = evidence.actual_source && F(evidence.actual_model, '型号');
+    const effort = evidence.actual_source && F(evidence.actual_effort, '档位');
+    if (!actual) return effort ? `型号没记下 · ${effort}` : running ? '这轮还没有型号记录' : '这轮没记下型号和档位';
+    const family = R.agentsPath(R.familyOf({ host: r.producer }), true);
+    const label = `<span class="au-nobr">${actual}</span>${effort ? ` <wbr><span class="au-nobr">${T.lineDot}${effort}&nbsp;›</span>` : '&nbsp;›'}`;
+    return link(family, label) + (effort ? '' : ' · 这轮没记下档位');
+  }
+  function timerNow(r) {
+    if (r.execution_state !== 'running') return '';
+    const run = list(r.recent_runs).find(t => t.chat_state === 'running');
+    const at = zhAt(run?.at);
+    return `<small class="au-model">${F(r.state_text) || '正在跑'} · ${timerModel(r, run || r, true)}${at ? ` · ${at} 开始` : ''}</small>`;
+  }
+  function timerActual(r) {
+    // 正在跑的那轮显示在任务下，右栏和气泡始终指向上一次。
+    const running = r.execution_state === 'running';
+    const run = list(r.recent_runs).find(t => t.chat_state !== 'running' && (!running || t.end_at || ['done', 'ok', 'warn', 'failed', 'stopped'].includes(t.status)));
+    const w = run || (!running && r.last_wake);
+    const at = w?.at || (!running && r.at);
+    const evidence = run || (!running && r.execution_state !== 'waiting' && r);
+    const model = evidence && (at || evidence.actual_source) ? timerModel(r, evidence) : running ? '暂无上次记录' : '暂无执行记录';
+    const started = zhAt(at);
+    const timeText = started && (w || r.execution_state === 'ran' ? `${started} 开始` : `上次记录 ${started}`);
+    const title = F(w?.chat_title, '那一场对话'), href = T.path(w?.chat_href);
+    const chat = !href ? title : (title.includes('data-trust-view="private"') ? title : '') +
+      link(href, `${chatIcon}<span title="${esc(U.fieldText(w.chat_title, viewer))}">看上次对话&nbsp;›</span>`, 'tp-link au-sched-link');
+    return model + [timeText, chat]
+      .filter(Boolean).map(t => `<small>${t}</small>`).join('');
   }
   function scheduled(d) {
     if (!Array.isArray(d.scheduled_activities)) return '';
     const rows = list(d.scheduled_activities), gaps = list(d.scheduled_gaps).map(g => U.fieldText(g, viewer)).filter(Boolean);
     const hosts = ['Claude', 'Codex', 'Antigravity'];
     for (const r of rows) if (r.producer && !hosts.includes(r.producer)) hosts.push(r.producer);
-    // 上次跑：定时唤醒的那一场对话（后台 last_wake：时刻、对话标题、对话链接），点回原对话（M921“跑完能找回原对话”）；
-    // 访客看不到的那场后台给标题“仅本人可见”、链接为空，照写
-    // 同一时刻已有一遍且能点回原对话时，只留对话链接；没有链接时仍标明这是上次跑。
-    const wake = (r, shown = '') => {
-      const w = r.last_wake, started = w?.at || r.at;
-      if (!T.stamp(started)) return '';
-      const title = F(w?.chat_title, '那一场对话'), at = when(started), href = T.path(w?.chat_href);
-      const privateTitle = title.includes('data-trust-view="private"');
-      const chat = !href ? title : privateTitle ? title + ' ' + link(href, '看对话 ›') : link(href, `${title || '那场对话'} ›`);
-      if (at === shown && href && chat) return `<small class="au-wake">上次跑的对话：${chat}</small>`;
-      return `<small class="au-wake">上次跑：${esc(at)}${chat ? ` · ${chat}` : ''}</small>`;
-    };
     const item = r => {
-      const when1 = plan(r);
-      const name = `<span class="au-schedule-name">${link(r.href, F(r.label, '这个定时'))}</span>`;
-      const left = when(r.next_at || r.at);
-      if (!when1) return `<li><b>${esc(left)}</b>${name}<small>${[F(r.period), F(r.state_text)].filter(Boolean).join(' · ')}</small>${wake(r, left)}</li>`;
-      // 后台给了估计的实际启动时刻（next_estimated_at）和排的钟点（next_nominal_at）不在同一分钟：说清这次早几分钟或晚几分钟，
-      // 不然“每周二 00:00”后面跟一句“预计 11 月 30 日 23:55”（早 5 分钟跨过半夜成了周一）读着像矛盾（复查 11-26）
-      const est = T.stamp(r.next_estimated_at), nominal = T.stamp(r.next_nominal_at);
-      // 差几分钟按显示出来的两个钟点（都截到分钟）相减，不拿带秒的差值四舍五入：预计 23:55:54、原定 00:00 写“早 5 分钟”，和后面写的 23:55 对得上
-      const off = est != null && nominal != null ? Math.floor(est / 60000) - Math.floor(nominal / 60000) : 0;
-      // 预计的日期和钟点整块不折行：名字一长，这一栏变窄，“11 月”会和“30 日”拆成两行（看图 24）
-      const estAt = `<span class="au-nobr">${esc(zhAt(r.next_estimated_at))}</span>`;
-      const late = !off ? '' : Math.abs(off) < 180 ? `这次预计${off < 0 ? '早' : '晚'} ${Math.abs(off)} 分钟，${estAt}` : `这次预计 ${estAt}`;
-      return `<li><b>${keepBj(esc(when1))}</b>${name}<small>${[F(r.state_text), late].filter(Boolean).join(' · ')}</small>${wake(r)}</li>`;
+      const send = r.delivery === 'wake' ? '接着原对话做' : r.delivery === 'new' ? '新开一场对话' : '';
+      const line = [wordsIn(esc(plan(r))) || F(r.period), send].filter(Boolean).join(' · ');
+      const name = P.keepWords(F(r.label, '这个定时'));
+      const task = T.path(r.href) ? link(r.href, `${alarmIcon}<span>${name}</span>`, 'tp-link au-sched-link') : name;
+      return `<td>${task}<small>${line}</small>${timerNow(r)}</td>
+        <td>${timerNext(r)}</td><td class="au-model">${timerActual(r)}</td>`;
     };
-    // 只接本机执行的定时（本人 11-25 22:13 定 Claude 那家，R129），claude.ai 上建的这类云端定时不接：整组标题旁写一句，不在 Claude 那行再写一遍
     const body = hosts.map(h => {
       const mine = rows.filter(r => r.producer === h).sort((a, b) => T.stamp(b.next_at || b.at) - T.stamp(a.next_at || a.at));
       const missing = gaps.filter(g => g.includes(h));
-      const notes = missing.map(g => `<small>${esc(g)}</small>`).join('');
-      const content = mine.length ? `<ul class="au-recent">${mine.map(item).join('')}</ul>` : missing.length ? '' : '没有';
-      return `<tr><th scope="row">${esc(h)}${mine.length ? `<small>${int(mine.length)} 个</small>` : ''}</th><td>${content}${notes}</td></tr>`;
+      const lines = mine.map(item);
+      if (missing.length || !mine.length) lines.push(`<td colspan="3">${missing.length ? missing.map(g => wordsIn(esc(g))).join('<br>') : '没有定时任务'}</td>`);
+      const host = `<th scope="rowgroup" rowspan="${lines.length}">${esc(h)}${mine.length > 1 ? `<small>${int(mine.length)} 个</small>` : ''}</th>`;
+      return `<tbody>${lines.map((line, i) => `<tr>${i ? '' : host}${line}</tr>`).join('')}</tbody>`;
     }).join('');
     const rest = gaps.filter(g => !hosts.some(h => g.includes(h))).map(g => `<p class="tp-small">${esc(g)}</p>`).join('');
-    return `<div class="au-extra au-sched" id="scheduled"><p class="tp-sub">各家自带的定时<small>${wordsIn(`只列在这台电脑上执行的，云端的（比如 claude.ai 上建的）不在这里；反复跑的活都在上面${kinds(d)}里`)}</small></p>
-      <table class="tp-table au-mini-table"><tbody>${body}</tbody></table>${rest}</div>`;
+    return `<div class="au-extra au-sched" id="scheduled"><h2 class="tp-sub">各家自带的定时<small>这里只列本机执行的定时</small></h2>
+      <table class="tp-table" aria-label="各家自带的定时"><thead><tr><th scope="col">平台</th><th scope="col">任务与时间</th>
+        <th scope="col">下次执行</th><th scope="col">上次实际使用</th></tr></thead>${body}</table>${rest}</div>`;
   }
 
   // —— 快讯：只放开始、跑完、停了，不放摘一句（runs.js 里拼）——

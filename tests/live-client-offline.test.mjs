@@ -277,7 +277,7 @@ test('owner originals stay in the current page, and opening the client removes o
   assert.equal((await open('?fixture=sample').get('chats/sample')).data, null);
 });
 
-test('only a validated site package paints an offline subpage, and public pause clears it', async () => {
+test('expired public directories go straight to origin, and offline previews require a validated site package', async () => {
   const at = '2026-11-26T22:00:00Z', packedAt = '2026-11-26T21:23:00Z', viewer = {kind: 'public', device: 'none'};
   const packet = {seq: 1, rev: 'one', at, data: {text: 'stored in browser'}, viewer};
   const prefix = 'wly-live-v2:net:none:public:', stored = new Map([[prefix + 'backups', JSON.stringify(packet)]]);
@@ -286,15 +286,19 @@ test('only a validated site package paints an offline subpage, and public pause 
   const audience = 'a'.repeat(64);
   let paused = false, offline = false, hostOff = false, packagedPolicy = 'policy-9', metadataOnly = true, time = Date.parse(at);
   const requested = [];
-  const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/backups/'), URLSearchParams, Intl,
+  const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
+  const sandbox = {window: {}, location: new URL('http://localhost:8829/live/backups/'), URLSearchParams, Intl,
     Date: class extends Date { static now() { return time; } }, AbortSignal, clearTimeout,
     setTimeout: () => 0, setInterval: () => 0, document: {addEventListener() {}}, localStorage,
     fetch: async url => {
       requested.push(url);
+      if (url === directory) return Response.json({
+        direct_read: true, generations: [{at: packedAt, published_at: packedAt, routes: {backups: 'b'.repeat(64)}}]
+      }, {headers: {Date: new Date(at).toUTCString(), 'Cache-Control': 'no-store'}});
       if (url.startsWith('/release-identity.json')) {
-        return Response.json({live_fallback: {origin: 'https://assets.example.test', key: packagedPolicy + '.json'}});
+        return Response.json({live_fallback: {path: '/live/' + packagedPolicy + '.json'}});
       }
-      if (url === 'https://assets.example.test/' + packagedPolicy + '.json') {
+      if (url === '/live/' + packagedPolicy + '.json') {
         return Response.json({at: packedAt, seq: 1, publication: {policy: packagedPolicy, audience}, metadata_only: metadataOnly,
           resources: {backups: {...packet, at: packedAt, data: {text: 'from site package'}}}});
       }
@@ -304,18 +308,25 @@ test('only a validated site package paints an offline subpage, and public pause 
       const marker = hostOff ? {host_off_basis: 'windows_poweroff', host_off_at: '2026-11-27T08:00:00Z'} : {host_off_at: at};
       return Response.json({...packet, ...marker, data: {text: 'from edge'}}, {status: 503, headers});
     }};
+  const site = {...sandbox, window: {}, location: new URL('https://wly0829.cn/live/backups/'), AbortController, performance};
+  vm.runInNewContext(source, site);
+  assert.equal((await site.window.Live.get('backups')).data.text, 'from computer');
+  assert.deepEqual(requested.splice(0).filter(url => !url.startsWith('/release-identity.json')),
+    [directory, 'https://live.wly0829.cn/computer-access/live/v1/backups']);
+
+  // 本地预览仍从同版随站包读取备用，独立验证原来的判旧和暂停规则。
   vm.runInNewContext(source, sandbox);
   const client = sandbox.window.Live, shown = [];
   client.watch('backups', null, {data: data => shown.push(data?.text)});
   assert.equal((await client.get('backups')).data.text, 'from computer');
-  assert.equal(requested[0], 'https://live.wly0829.cn/computer-access/live/v1/backups');
+  assert.equal(requested[0], '/__live/backups');
   assert.equal(stored.has(prefix + 'backups'), false);
   offline = true;
   sandbox.navigator = {onLine: false};
   const unverified = await client.get('backups');
   assert.equal(unverified.data.text, 'from computer');
   assert.equal(unverified.conn.say, '连不上电脑，正在重连 · 这是 06:00 的数据');
-  assert.ok(!requested.includes('https://assets.example.test/policy-9.json'));
+  assert.ok(!requested.includes('/live/policy-9.json'));
   time += 1_200_000;
   await client.get('backups');
   packagedPolicy = 'policy-11';
@@ -323,8 +334,8 @@ test('only a validated site package paints an offline subpage, and public pause 
   assert.equal(metadata.data, null);
   assert.equal(metadata.shownAt, null);
   assert.equal(metadata.conn.say, '连不上电脑，正在重连');
-  assert.ok(requested.includes('https://assets.example.test/policy-9.json'));
-  assert.ok(requested.includes('https://assets.example.test/policy-11.json'));
+  assert.ok(requested.includes('/live/policy-9.json'));
+  assert.ok(requested.includes('/live/policy-11.json'));
   delete sandbox.navigator;
   metadataOnly = false;
   const retrying = {...sandbox, window: {}, navigator: {onLine: false}};

@@ -1240,6 +1240,10 @@
     const loading = !computer && offline();
     const wait = loading || !computer && (!stateDone || mainRevoked);
     if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, readName: '卡顿记录', fallbackLoading: loading, readHeight: 108 });
+    const accountIndex = out.findIndex(g => g.key === 'network');
+    const accountViewer = offline() || savedComputerAt ? 'public' : netViewer;
+    const account = window.ComputerDraw10.accounts(mainRevoked ? null : computer, accountViewer, route('/live/items/') + '#do', missing(computer, 'site_logins'));
+    out.splice(accountIndex < 0 ? out.length : accountIndex + 1, 0, { ...account, wait: wait || mainRevoked, fallbackLoading: loading, readHeight: 320 });
     out.push({ ...appsGroup(), ...judge('apps'), wait, fallbackLoading: loading });
     return [...out.filter(g => !g.adaptive), ...out.filter(g => g.adaptive)]
       .map(g => g.why && g.why === g.reason && g.why !== g.text && g.why !== g.stale_text ? { ...g, reason: '' } : g);
@@ -1313,7 +1317,10 @@
     }
     // 沿用读完后的严重程度顺序，避免「在读」的组和读完的组交换位置。
     const priority = { red: 0, yellow: 1, ok: 2, none: 3 };
-    pendingOrder = [...list].sort((a, b) => Number(!!a.adaptive) - Number(!!b.adaptive) || (priority[a.level] ?? 2) - (priority[b.level] ?? 2));
+    // 登录和余额有自己的状态灯，跟着网络卡移动，不计入电脑硬件告警。
+    const network = list.find(g => g.key === 'network');
+    const rank = g => priority[g.key === 'accounts' && network ? network.level : g.level] ?? 2;
+    pendingOrder = [...list].sort((a, b) => Number(!!a.adaptive) - Number(!!b.adaptive) || rank(a) - rank(b));
     placeCards();
     const savedExits = window.Live.fallbackResource('computer/exits');
     const visibleExits = savedExits === undefined ? exits : savedExits;
@@ -1542,7 +1549,7 @@
       const previous = previousMcp(x);
       return { ...x, key: 'remote-' + x.id, level: previous ? 'gray' : x.level, reason: previous || x.why || x.text || '连不上' };
     });
-    const update = updateWarning(), warnings = [...c.warn, ...extra, ...(update ? [update] : []), ...remote];
+    const update = updateWarning(), warnings = [...c.warn.filter(g => g.key !== 'accounts'), ...extra, ...(update ? [update] : []), ...remote];
     const names = { cpu: 'CPU 温度', stutter: '卡顿', disk: '磁盘余量', network: '网络丢包',
       protection: '防护状态', 'audits.impersonation': '程序身份筛查' };
     const groupLevels = computer?.attention_count_basis?.group_levels, keys = Object.keys(groupLevels || names);

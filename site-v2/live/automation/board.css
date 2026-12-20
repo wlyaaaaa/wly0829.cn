@@ -203,11 +203,24 @@
 .au-state[data-mode="off"] { background: var(--tp-gray); }
 .au-state[data-mode="paused"] { background: var(--tp-amber); }
 .au-foot { margin: 12px 0 0; }
-.au-sched { margin: 18px 0 0; }
-.au-sched .au-recent small { font-size: 12.5px; color: #6c6b64; }
-.au-sched .au-wake { grid-column: 2 / -1; }
-.au-schedule-name { min-width: 0; overflow-wrap: anywhere; }
-.au-schedule-name .tp-link { white-space: normal; }
+.au-sched .tp-sub { font-size: 20px; }
+.au-sched .tp-sub small { display: block; margin: 4px 0 12px; font-size: 14px; }
+.au-sched table { table-layout: fixed; font-size: 15px; }
+.au-sched thead th:first-child { width: 15%; }
+.au-sched thead th:nth-child(2) { width: 37%; }
+.au-sched .tp-table tbody :is(th, td) { vertical-align: middle; border-bottom: 1px solid var(--tp-hair); padding-block: 12px; }
+.au-sched td { overflow-wrap: anywhere; }
+.au-sched td > small { margin-top: 3px; font-size: 13.5px; }
+.au-sched td[colspan] { color: var(--muted); }
+.tp .au-sched a.tp-link { white-space: normal; }
+.au-sched-link { display: inline-flex; max-width: 100%; align-items: center; gap: 7px; vertical-align: middle; }
+.au-sched-link svg { width: 1.45em; height: 1.45em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.au-sched small .au-sched-link svg { width: 1.7em; }
+@media (max-width: 1100px) {
+  .au-sched thead th:first-child { width: 115px; }
+  .au-sched thead th:nth-child(2) { width: 33%; }
+  .au-sched :is(th, td) { padding-inline: 7px; }
+}
 
 /* 一类的机制 */
 .au-mechrow > td { padding: 0 !important; background: #fbfbf9; }
@@ -244,10 +257,6 @@
 /* 小类开关旁那行小字（正在保存…／已保存／没存上：原因），字号颜色照主开关下面那行 */
 .au-subs small { font-size: 12.5px; color: #57564f; }
 .au-mini { margin-left: 4px; padding: 0 6px; border: 1px solid var(--tp-line); border-radius: 5px; background: #fff; font: inherit; font-size: 12px; cursor: pointer; }
-.au-mini-table { max-width: 760px; }
-.au-recent { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: minmax(90px, max-content) minmax(0, max-content) minmax(0, 1fr); gap: 4px 8px; font-size: 13.5px; }
-.au-recent > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: baseline; }
-.au-recent b { font-family: var(--mono); font-weight: 600; color: #57564f; }
 .au-more { display: grid; gap: 8px; }
 .au-why { padding: 2px 14px 12px; font-size: 13.5px; line-height: 21px; }
 .au-why p { margin: 6px 0 0; }
