@@ -59,8 +59,10 @@
     const clock = at => valid(at) ? (valid(bootAt) && U.date(at) !== U.date(bootAt) ? stamp(at) : U.time(at)) : '';
     const said = list.map(s => s.launch_text).filter(Boolean);
     if (failed(r)) {
-      const bad = list.find(s => /失败/.test(s.launch_text || '')) || r;
-      return { tone: 'red', cls: 'bad', clock: clock(bad.launch_at || r.launch_at), word: '启动失败', title: said.join('；') };
+      const bad = list.find(s => s.enabled !== 'disabled' && (r.launch_evidence ? s.launch_evidence === r.launch_evidence : ['task_started_error', 'task_error'].includes(s.launch_evidence)));
+      const evidence = r.launch_evidence || bad?.launch_evidence;
+      const word = evidence === 'task_started_error' ? '已启动，随后报错' : evidence === 'task_error' ? '启动失败' : '报错';
+      return { tone: 'red', cls: 'bad', clock: clock(r.launch_at || bad?.launch_at), word, title: said.join('；') || r.launch_text };
     }
     if (r.launch_state === 'observed') {
       const proof = list.find(s => valid(s.launch_at) && s.launch_at === r.launch_at) || list.find(s => s.launch_text && !/未取得/.test(s.launch_text));
@@ -77,10 +79,10 @@
     return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(r.name || r.raw_name || '没有名字'))}</span>` +
       // 几个来源各成一段，折行时整段换到下一行
       `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${i < parts.length - 1 ? '、' : ''}</span>`).join('') : esc(missing(key))}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
-      (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${[n.clock, n.word].filter(Boolean).map(keep).join(' ')}</span></span>` : '') + '</div>';
+      (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${n.clock ? keep(n.clock) + ' ' : ''}${n.word.split(/(?<=，)/).map(keep).join('<wbr>')}</span></span>` : '') + '</div>';
   }
   // “这次开机”那一列几种说法是什么意思（本人要页面上讲清机制，M928）：后台按哪种证据认的照实写
-  const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“见到在跑”“服务在跑”“驱动已载入”只说明这次开机后它在跑；“这次没启动”是系统确认没跑，“这次没确认”是证据不足；“启动失败”是这次开机或登录时系统去启动它、结果报了错。</p>';
+  const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“见到在跑”“服务在跑”“驱动已载入”只说明这次开机后它在跑；“这次没启动”是系统确认没跑，“这次没确认”是证据不足；“报错”包括两种：“启动失败”是没能启动，“已启动，随后报错”是启动后运行出了错。</p>';
   const cols = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span><span>这次开机</span></div>';
   // “这次没确认”的名单：这一列全是同一句，上面那行已经说了这次开机没见它启动，所以不摆这一列
   const UNC_COLS = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span></div>';
@@ -127,9 +129,9 @@
       miss?.next && `下次 ${esc(miss.next)}`, '当天开机会当场补查'].filter(Boolean).map(x => `<span class="su-seg">${x}</span>`).join(''));
     $('checked').hidden = false;
     const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${key === 'unconfirmed' && s.not_run > 0 ? s.not_run + ' / ' : ''}${v}</b><small>项</small>` : `<small>${esc(missing())}</small>`}</dd></div>`;
-    // 启动失败单列一格、红字，只在后台给的 failed 大于 0 时出；确认没启动的项和还没确认的项分开写
+    // 两类报错合计一格、红字，只在后台给的 failed 大于 0 时出；确认没启动的项和还没确认的项分开写
     U.html($('figs'), fig('observed', '这次起来了', s.observed) + fig('disabled', '停用', s.disabled) + fig('unconfirmed', s.not_run > 0 ? '没启动 / 没确认' : '这次没确认', num(s.unconfirmed) ? s.unconfirmed : s.enabled_unconfirmed)
-      + (num(s.failed) && s.failed > 0 ? fig('failed', '启动失败', s.failed) : ''));
+      + (num(s.failed) && s.failed > 0 ? fig('failed', '报错', s.failed) : ''));
     $('figs').hidden = false;
   }
 
@@ -174,7 +176,7 @@
 
   // —— 其余三组：默认各露 5 项，底下“再看 25 项（还有 M 项）”通常每次再露 25 项，末尾不到 5 项时并入前一批（本人 11-26 选 SHIP7 A；全站长列表默认露一部分、逐段打开）。
   // 设了启用、这次开机没见它启动的（“这次没确认”）不一行行列：每组在表上方只留一行“另有 N 项……点开看名单”，点开才列，名单里不再摆“这次开机”那一列（本人选 SHIP8 A）。
-  // 后台每页给 25 条，按“启动失败、这次没确认、其余按名字”排；手里的不够露就用回包的 next 往下取。
+  // 后台每页给 25 条，按“报错、这次没确认、其余按名字”排；手里的不够露就用回包的 next 往下取。
   const GROUP_FIRST = 5, GROUP_STEP = 25, GROUP_TAIL = 4;
   const groupEls = {}, groupShown = {}, uncOpen = {}, groupFailed = {};
   const groupInfo = key => (Array.isArray(summary()?.groups) ? summary().groups : []).find(g => g.id === key) || null;
@@ -209,8 +211,8 @@
       const el = groupEl(key, label);
       if (el.parentElement !== wrap) wrap.append(el);
       el.querySelector('.su-bar__n').textContent = num(g.total) ? ` · ${g.total} 项` : '';
-      const state = num(g.attention) && g.attention > 0 ? `<span class="su-bad">${g.attention} 项启动失败</span>`
-        : g.enabled_unconfirmed === 0 ? '没有启动失败' : '';
+      const state = num(g.attention) && g.attention > 0 ? `<span class="su-bad">${g.attention} 项报错</span>`
+        : g.enabled_unconfirmed === 0 ? '没有报错' : '';
       U.html(el.querySelector('.su-bar__state'), state, false);
       paintList(key);
       readNear(key, el);
