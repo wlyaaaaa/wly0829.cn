@@ -64,20 +64,23 @@
   function snapshot(at, key) {
     if (!at) return '';
     const days = Math.max(0, Math.floor((Date.parse(offline() ? referenceTime(key) || at : new Date().toISOString()) - Date.parse(at)) / 86400000));
-    return `${U.isStale(data[key]) ? '上次 ' : ''}${stamp(at)} 查的${days > 7 ? `（${days} 天前）` : ''}`;
+    const when = key === 'software' ? `上次全表核对 ${stamp(at)}` : `${U.isStale(data[key]) ? '上次 ' : ''}${stamp(at)} 查的`;
+    return when + (days > 7 ? `（${days} 天前）` : '');
   }
   const weekday = at => validAt(at) ? '日一二三四五六'[new Date(Date.parse(at) + 8 * 3600000).getUTCDay()] : '';
   const rowInterval = rows => {
     const seconds = Number(rows?.[0]?.refresh_interval_seconds);
     return Number.isFinite(seconds) && seconds > 0 && rows.every(r => Number(r.refresh_interval_seconds) === seconds) ? seconds : null;
   };
-  function schedule(seconds, next, label = '', note = '') {
+  function schedule(seconds, next, software) {
     const s = Number(seconds), w = weekday(next);
     let period = '';
-    if (s === 604800) period = w ? `每周${w} ${U.time(next)}`.trimEnd() : '每周';
+    if (s === 604800) period = software?.retry ? `每周日 ${maintenanceTime}` : w ? `每周${w} ${U.time(next)}`.trimEnd() : '每周';
     else if (s === 86400) period = '每天';
     else if (s > 0 && Number.isFinite(s)) period = s % 86400 === 0 ? `每 ${s / 86400} 天` : `每 ${Math.round(s / 3600)} 小时`;
-    return [period && `${label}${period}查一次${note}`, w && `下次\u00a0${stamp(next)}`].filter(Boolean).join(' · ');
+    const check = software ? `官网最新版${period}查一次全表${software.catchUp}` : `${period}查一次`;
+    const upcoming = !software ? '下次' : software.retry ? '周检下次重试' : '下次全表核对';
+    return [period && check, w && `${upcoming}\u00a0${stamp(next)}`].filter(Boolean).join(' · ');
   }
   // 开机启动每天零点后盘查一次。这一轮没跑完时后台照旧给上一轮、在 scope 里写“本轮盘查未完成”：写清几点没跑完、列的是哪一轮、下次几点（M993）。
   // 下次几点先用后台给的 next_run_at；没给就照“每天零点后查一次”算到试的那天的第二天零点后。
@@ -89,12 +92,16 @@
     const next = validAt(d.next_run_at) ? stamp(d.next_run_at) : tried ? `${U.date(Date.parse(tried) + 86400000).replace('-', '\u2011')}\u00a0零点后` : '';
     return { tried, next };
   }
+  const maintenanceTime = '23:30';
+  const dailyCLI = r => r.component_id === 'antigravity-cli' && Number(r.refresh_interval_seconds) === 86400;
   const softwareTiming = (d, rows) => {
     if (d?.target_schedule_enabled === false) return {};
-    return {
-      seconds: Object.hasOwn(d, 'target_refresh_interval_seconds') ? d.target_refresh_interval_seconds : rowInterval(rows),
-      next: Object.hasOwn(d, 'target_next_run_at') ? validAt(d.target_next_run_at) : rows.find(r => validAt(r.target_next_run_at))?.target_next_run_at,
-    };
+    const seconds = Object.hasOwn(d, 'target_refresh_interval_seconds') ? d.target_refresh_interval_seconds : rowInterval(rows);
+    const next = Object.hasOwn(d, 'target_next_run_at') ? validAt(d.target_next_run_at) : rows.find(r => validAt(r.target_next_run_at))?.target_next_run_at;
+    // 每日维护启用时，周检的重试仍由表头给出，不能拿重试时刻推算每周排期。
+    const dailyRow = rows.find(dailyCLI);
+    const retry = dailyRow && Number(seconds) === 604800 && next && U.time(next) !== maintenanceTime;
+    return { seconds, next, dailyRow, retry };
   };
   function encoding(cp) { return cp == null ? null : Number(cp) === 65001 ? 'UTF-8 · 65001' : Number(cp) === 936 ? 'GBK · 936' : Number(cp) === 20127 ? 'ASCII · 20127' : String(cp); }
   const fields = ['console_input_code_page', 'console_output_code_page', 'pipeline_output_code_page', 'dotnet_default_code_page'];
@@ -147,14 +154,15 @@
       { key: 'disabled', name: '已停用', rows: rows.filter(isDisabled) },
     ].filter(g => g.rows.length);
   }
-  function updateWay(r, { seconds, next }) {
+  function updateWay(r, { seconds, next, dailyRow, retry }) {
     if (isUninstalled(r)) return '—';
     if (isDisabled(r)) return '已停用';
     if (ownerManaged(r)) return `${you()}说一声，AI 来更新`;
     // 还落后的自动项顺带写下次几号再试（放这列，“现在”那列就能一行写完上次的结果）
     if (r.update_mode === 'automatic') {
-      const w = Number(seconds) === 604800 && weekday(next);
-      return `${w ? `每周${w}自动` : '自动更新'}${isBehind(r) && validAt(next) ? `，下次 ${U.date(next)}` : ''}`;
+      if (r === dailyRow) return `每天 ${maintenanceTime} 自动`;
+      const w = retry ? '日' : Number(seconds) === 604800 && weekday(next);
+      return `${w ? `每周${w}自动` : '自动更新'}${isBehind(r) && validAt(next) ? `，下次${retry ? '重试' : ''} ${U.date(next)}` : ''}`;
     }
     return fieldFallback('', r, 'update_mode');
   }
@@ -184,8 +192,8 @@
   }
   function versionRow(r, timing) {
     const now = nowState(r), way = updateWay(r, timing), checked = targetDay(r);
-    const wayText = esc(way).replace(/^(?:每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
-    // 一周才查一次，没查到就写没查到（原因在“现在”那列），不写几秒后再读（M1841）
+    const wayText = esc(way).replace(/^(?:每天 \d\d:\d\d 自动|每周[日一二三四五六]自动|(?:你|本人)说一声，)|AI 来更新/g, '<span class="env-nw">$&</span>');
+    // 按维护周期核对，没查到就写没查到（原因在“现在”那列），不写几秒后再读（M1841）
     const unread = (key, label) => offline() || !r.unknown_text ? fieldFallback(label, r, key) : `${label}没查到`;
     const current = r.installed === false ? '这台电脑没装' : esc(sp(noVersion(r.current_version) ? unread('current_version', '装的版本') : r.current_version));
     const target = inactive(r) && noVersion(r.target_version) ? '—' : esc(sp(noVersion(r.target_version) ? unread('target_version', '最新版本') : r.target_version));
@@ -357,14 +365,14 @@
     let line = waiting && !links[key]?.readFailed ? U.waitWord : missing(key, d?.gap);
     let figures = key === 'software' ? [{ key: 'total', label: '软件', unit: '个' }, { key: 'behind', label: '版本落后', unit: '个' }] : key === 'runtime' ? [{ key: 'risk', label: '可能乱码', unit: '处' }, { key: 'shells', label: '命令环境', unit: '套' }] : [{ key: 'enabled', label: '启用', unit: '项' }, { key: 'disabled', label: '停用', unit: '项' }];
     if (key === 'software' && rows) {
-      const { seconds, next } = softwareTiming(d, rows);
+      const { seconds, next, retry } = softwareTiming(d, rows);
       const legacyDaily = rows.filter(r => Number(r.current_refresh_seconds) === 86400);
       const installed = validAt(d.current_observed_at) || legacyDaily.map(r => r.current_observed_at).filter(validAt)
         .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
       const inventory = installed && `装机登记${Number(d.refresh_seconds) === 86400 || legacyDaily.length ? '每天刷新，' : ''}最近 ${stamp(installed)}`;
       const catchUp = !Object.hasOwn(d, 'target_start_when_available') || d.target_start_when_available === true
         ? '，没开机就开机后补查' : '';
-      line = [snapshot(checkedAt(key), key), schedule(seconds, next, '官网最新版', catchUp), inventory].filter(Boolean).join(' · ');
+      line = [snapshot(checkedAt(key), key), schedule(seconds, next, { catchUp, retry }), inventory].filter(Boolean).join(' · ');
       figures = [];
     }
     if (key === 'runtime' && r) {
