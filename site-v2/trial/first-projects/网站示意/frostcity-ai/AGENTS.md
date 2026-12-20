@@ -10,6 +10,7 @@
 - “探索项目”点进议事厅，右栏“细节”给出能复制给 AI 的说法和来源。项目卡的 GitHub 入口和讲解页的“GitHub 源码”都直达公开仓库。实况链接只指向同一公开项目。
 - 住房和诊所的算例使用 `planner/example.json` 的虚构数字。更新时要同时核对两种预制件净增量和第 35 周的住房缺口。
 - 只写实际验证到的游戏版本、能做的事和限制。开源包的实测范围、原局用过的专门工具、源码包和接力存档包分开讲。
+- 接手前后的同步设置由玩家按[安装指南](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.1.0/pilot/SETUP.zh-CN.md)暂停和恢复。[从自己的游戏建库](https://github.com/wlyaaaaa/FrostCity-AI/blob/v0.1.0/catalog/README.zh-CN.md)用于查规则，开局无需预建数据库。
 
 ## 不许做
 
