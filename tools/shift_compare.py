@@ -214,6 +214,15 @@ def scroll_through(page):
         .every(i => i.hasAttribute('data-cover-error') || !i.getClientRects().length) &&
       [...document.querySelectorAll('#pictures :is(.pill--art, .more.art)')]
         .every(c => c.classList.contains('has-button-art') || !c.getClientRects().length)""", timeout=30000)
+    # 长页末图下载完时可能已经滚出视口。回顶前让它重新进入视口，等正文图淡入。
+    hidden = page.locator('html.mo-hide #pictures > .picture:has(> .more):not([data-initial-cover], .mo-shown)')
+    for section in hidden.element_handles():
+        section.evaluate("el => el.scrollIntoView({block:'center', behavior:'instant'})")
+        page.wait_for_function("""el => {
+          const img = el.querySelector(':scope > img');
+          return el.classList.contains('mo-shown') && img?.complete && img.naturalWidth > 0 &&
+            parseFloat(getComputedStyle(img).opacity) > .999;
+        }""", arg=section, timeout=6500)
     page.evaluate('visualCompare.scroll(0)')
     page.wait_for_function("""() => scrollY <= 1 &&
       document.querySelector('#topbar')?.dataset.state !== 'compact'""", timeout=5000)
