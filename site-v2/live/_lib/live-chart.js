@@ -56,7 +56,9 @@
   let uid = 0;
 
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const spanLabel = kind => kind === 'pre_login' ? '还没登录' : kind === 'sleep' ? '睡眠' : '关机';
+  const spanLabel = kind => kind === 'frame_idle' ? '没检测到程序在出画面' :
+    kind === 'frame_unmeasured' ? '设备在采集，未测到帧率' :
+    kind === 'pre_login' ? '还没登录' : kind === 'sleep' ? '睡眠' : '关机';
   const spanText = ([from, to, , kind], step) => spanLabel(kind) + ' ' + gapRange(from, to, step);
   const dayKey = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
   const spaced = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2').replace(/([0-9A-Za-z%℃])([一-鿿])/g, '$1 $2');
@@ -218,15 +220,18 @@
       }
       gaps.push([a, b, why, kind]);
     }
-    // 登录前有些项目已经开始采样。只切本条线原有的空段，实测（含 0）、关机和睡眠照旧。
-    for (const [a, b] of time.preLoginSpans || []) {
-      for (let i = gaps.length - 1; i >= 0; i--) {
-        const [left, right, why, kind] = gaps[i];
-        const from = Math.max(left, a, t0), to = Math.min(right, b, t1);
-        if (kind || !(from < to)) continue;
-        gaps.splice(i, 1, [from, to, '', 'pre_login']);
-        if (left < from) gaps.push([left, from, why]);
-        if (to < right) gaps.push([to, right, why]);
+    // 只解释本条线原有的空段。整机帧率的分钟记录不能盖住实测、关机、睡眠或登录前。
+    for (const [tag, spans] of [['pre_login', time.preLoginSpans], ['frame_idle', time.frameIdleSpans],
+      ['frame_unmeasured', time.frameUnmeasuredSpans]]) {
+      for (const [a, b] of spans || []) {
+        for (let i = gaps.length - 1; i >= 0; i--) {
+          const [left, right, why, kind] = gaps[i];
+          const from = Math.max(left, a, t0), to = Math.min(right, b, t1);
+          if (kind || !(from < to) || (why && tag !== 'pre_login')) continue;
+          gaps.splice(i, 1, [from, to, '', tag]);
+          if (left < from) gaps.push([left, from, why]);
+          if (to < right) gaps.push([to, right, why]);
+        }
       }
     }
     return gaps.filter(([a, b]) => b > t0 && a < t1 && a < b).sort(([a], [b]) => a - b);
@@ -903,7 +908,7 @@
       }
       const xx = Math.round(x(t)) + .5;
       const pos = x(t);
-      const hint = gapHints.filter(g => g.kind === 'pre_login' ? g.a <= pos && pos < g.b : g.a - 1 <= pos && pos <= g.b + 1)
+      const hint = gapHints.filter(g => g.kind === 'pre_login' || g.kind === 'frame_idle' || g.kind === 'frame_unmeasured' ? g.a <= pos && pos < g.b : g.a - 1 <= pos && pos <= g.b + 1)
         .map(g => g.a <= pos && pos < g.b ? g.detail : '附近空档 · ' + g.detail).join('\n');
       if (plot.title !== hint) plot.title = hint;
       const rule = cursor.firstElementChild;
@@ -1112,6 +1117,7 @@
         bucketSeconds: Number.isFinite(timing.bucket_seconds) && timing.bucket_seconds > 0 ? timing.bucket_seconds : 0,
         offset: timing.bucket_offset_seconds ?? 0, missingIntervals: Array.isArray(timing.missing_intervals) ? timing.missing_intervals : [],
         preLoginSpans: timing.pre_login_spans,
+        frameIdleSpans: timing.frame_idle_spans, frameUnmeasuredSpans: timing.frame_unmeasured_spans,
         offSpans: [...(timing.confirmed_off_spans ?? []).map(([a, b]) => [a, b, '', 'off']),
           ...(timing.sleep_spans ?? []).map(([a, b]) => [a, b, '', 'sleep'])] });
       data = { ...readWindow(span, payload), hasValues };

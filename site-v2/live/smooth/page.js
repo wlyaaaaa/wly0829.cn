@@ -447,6 +447,7 @@
     });
     const gap = raw && missing.length ? `这份读数缺少近 7 天的${missing.join('、')}` : '';
     return { from: series[0]?.from, to: series[0]?.to, series, framePlot: true, exact_buckets: true, gap,
+      frame_idle_spans: d?.jitter?.idle_spans, frame_unmeasured_spans: d?.jitter?.unmeasured_spans,
       pre_login_spans: d?.pre_login_spans, confirmed_off_spans: d?.confirmed_off_spans, sleep_spans: d?.sleep_spans };
   }
   function frameOptions() {
@@ -1513,6 +1514,8 @@
     const reading = covers(dayPack.sleep_spans) ? '睡眠' : covers(dayPack.confirmed_off_spans) ? '关机' :
       finite(value) ? `这一分钟末次帧率 ${C.value(value, 'FPS')}` : !covered && finite(from) && finite(to) ? '这份帧率数据不覆盖这个时刻' :
       covered && covers(dayPack.pre_login_spans) ? '还没登录' :
+      covered && covers(dayPack.frame_idle_spans) ? '没检测到程序在出画面' :
+      covered && covers(dayPack.frame_unmeasured_spans) ? '设备在采集，未测到帧率' :
       sourceGap || covered && value == null && state?.state === 'ok' ? '这时没有帧率记录' :
       U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
         U.waitMissing(state.nextAt, state.gap || state.reason || '这分钟的帧率没读到', Boolean(state.read_error || state.error));
@@ -1595,6 +1598,8 @@
       dayPack = LiveDetail.merge(d, ['fps', 'frametime', 'jitter']);
       dayPack.bucket_seconds = FRAME_MINUTE_SECONDS;
       dayPack.framePlot = true;
+      dayPack.frame_idle_spans = d?.jitter?.idle_spans;
+      dayPack.frame_unmeasured_spans = d?.jitter?.unmeasured_spans;
       dayPack.exact_buckets = true;
       dayPack.confirmed_off_spans = d?.confirmed_off_spans;
       dayPack.sleep_spans = d?.sleep_spans;
