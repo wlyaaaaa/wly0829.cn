@@ -50,13 +50,16 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root)
     source_diffs = {}
     old_commit, new_commit = previous.get("source_commit"), source.get("source_commit")
 
-    def versions(rel):
-        if rel not in source_diffs:
-            path = (WEB / rel).as_posix()
-            source_diffs[rel] = [git_file(root, commit, path) for commit in (old_commit, new_commit)]
-        return source_diffs[rel]
+    def versions(path):
+        if path not in source_diffs:
+            source_diffs[path] = [git_file(root, commit, path.as_posix()) for commit in (old_commit, new_commit)]
+        return source_diffs[path]
 
-    def normalize(body, index, techniques):
+    def unchanged_live_source(rel):
+        before, after = versions(Path("site-v2") / rel)
+        return before is not None and before == after
+
+    def normalize(body, index, techniques, old_page=""):
         def normalize_asset(match):
             rel = index.get(match[0], "")
             if (font := FONT.fullmatch(rel)):
@@ -64,6 +67,15 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root)
             if PROJECT_DATA.fullmatch(rel) or rel == "公用/page.css":
                 techniques.add(rel)
                 return rel.encode("utf-8")
+            # An older selected publication can pin a script in reference_keys
+            # while other pages already use the current object at the same path.
+            if old_page.startswith("live/") and rel.startswith("live/") and rel.endswith(".js"):
+                old = previous["oss"]["objects"].get(rel)
+                new = source["oss"]["objects"].get(rel)
+                if (old and new and match[0] != old["url"].encode()
+                        and old["key"] == new["key"] and old["sha256"] == new["sha256"]
+                        and unchanged_live_source(old_page) and unchanged_live_source(rel)):
+                    return new["url"].encode()
             return match[0]
         return ASSET.sub(normalize_asset, body)
 
@@ -78,13 +90,13 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root)
         if hashlib.sha256(before).hexdigest() != previous["files"][rel]["sha256"]:
             raise ValueError("上一成功版本页面的字节与清单不符：" + rel)
         techniques = set()
-        if normalize(before, old_index, techniques) != normalize(after, new_index, techniques):
+        if normalize(before, old_index, techniques, rel) != normalize(after, new_index, techniques):
             continue
         # A generated project script holds separate arrays for each page.
         # Compare the unselected page's own source data before retaining its old script.
         same_content = True
         for asset in techniques:
-            old_raw, new_raw = versions(asset)
+            old_raw, new_raw = versions(WEB / asset)
             if old_raw is not None and old_raw == new_raw:
                 continue
             match = HTML_PAGE.search(after)
