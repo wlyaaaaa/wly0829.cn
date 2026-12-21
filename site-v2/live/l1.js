@@ -976,7 +976,7 @@
         const field = item.short_title ? 'short_title' : item.title ? 'title' : 'text';
         const name = U.fieldHtml(item[field], { name: '事项名', kind: viewer, place: 'label' });
         return name.replaceAll('、', '和') + U.visitorLabel(item, ['$', field], '事项名', viewer);
-      }).join('、');
+      }).join('、').replaceAll('。、', '、');
       const unattended = items.filter(item => item.label === '没人接手').length;
       const lead = review ? `修过 ${items.length} 样，等它自己再跑一遍看好没好`
         : `坏着 ${items.length} 样` + (unattended === items.length ? '，还没人修' : unattended ? `，${unattended} 样没人修` : '');

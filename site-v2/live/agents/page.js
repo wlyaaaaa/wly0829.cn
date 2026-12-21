@@ -296,7 +296,7 @@
       <div class="tp-grid ag-est">
         <div><p class="tp-sub">准的比例</p>${accuracyColumn(d)}</div>
         <div><p class="tp-sub">实际是估的几倍 <small>点是每档合起来的<span class="ag-keep">倍数</span>，准不准看右边</small></p>${ratioPlot(d, band, limit ? `估 ${limit}及以上的允许范围` : undefined)}<p class="tp-small">${bandNote}${shortNote}每个点是这一档的总用时除以总估时。准不准看右边，按每张单的标准算。等待时间没核清的完工单不参与统计。</p></div>
-        <div><p class="tp-sub">按周走势${weeks ? ` <small>近 ${weeks} 周</small>` : ''}</p>${trend(d)}</div>
+        <div><p class="tp-sub">按周走势${weeks ? ` <small>共列 ${weeks} 周</small>` : ''}</p>${trend(d)}</div>
       </div>
       <div class="tp-grid ag-est2"><div>${reasons(d)}</div><div>${compare(d)}</div></div></section>`;
   }
