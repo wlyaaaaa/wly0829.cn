@@ -2299,11 +2299,13 @@
     const { block, at } = saved, file = fallbackFile;
     // 断连也可能取到更早的另一份访客成品。仍在公开的同一读口沿用较新的数，断连状态照常显示。
     if (livePage && !e.token && e.viewer.kind === 'public' && block.viewer?.kind === 'public' &&
-        !e.publicationRevoked && !e.withdrawn && !e.manualReading && e.manualRead !== e.readId) {
+        !e.publicationRevoked && !e.withdrawn) {
       const previous = e.publicFallback;
       const prior = previous ? { ...e, ...previous } : e;
       const rules = previous?.rules || e.detailRules;
-      if (prior.data && (!rules || rules === fallbackRules(e)) && earlierReading(prior, block) &&
+      // 手点也只用本次在线答复换数。断连拿到同一公开范围的旧备用，仍留最后可用的读数。
+      const comparable = rules ? rules === fallbackRules(e) : !e.manualReading && e.manualRead !== e.readId;
+      if (prior.data && comparable && earlierReading(prior, block) &&
           !takesPriority(block.data, prior.data)) {
         return { ...prior, source: 'fallback', visitorAt: null, fallbackNote: '' };
       }
