@@ -53,6 +53,12 @@
 
   const method = () => data?.stutters?.method || {};
   const classifiedWindow = () => data?.stutters?.classified_window;
+  function stutterCutoff() {
+    const at = classifiedWindow()?.to, end = cutoff(at);
+    if (data?.stutters?.classified_read_error) return end ? `卡顿统计失败，保留上次 ${end} 的读数` : '卡顿统计失败';
+    if (!end) return '';
+    return seconds(window.Live.clock()) - seconds(at) >= CLOSE_AFTER ? `卡顿最后统计到 ${end}` : `卡顿统计截至 ${end}`;
+  }
   function readingLine(key, available, prefix = '', empty = '') {
     const b = block(key), end = b?.window?.to || b?.to || b?.at;
     const flag = b?.read_error || ['stale', 'unavailable'].includes(b?.state) || b?.q === 'stale';
@@ -179,8 +185,9 @@
     const notMeasured = !playing && unknown ? (unknownSaid ? '这会儿不量游戏画面卡' : '认不出是游戏的程序，不量游戏画面卡')
       : !playing && noGame ? (noGameSaid ? '不量游戏画面卡' : `${fg ? '没打游戏' : '近 24 小时没打游戏'}，不量游戏画面卡`) : '';
     const detail = [played, breakdown, notMeasured, ...gaps].filter(Boolean).join('，');
-    const end = cutoff(classifiedWindow()?.to);
-    const footer = join(end && `卡顿统计截至 ${end}`, `历史每 ${PAGE_REFRESH_MINUTES} 分钟更新`, currentFPS && '帧率每 5 秒刷新');
+    const end = stutterCutoff(), games = cutoff(h?.at);
+    const footer = join(end, games && games !== cutoff(classifiedWindow()?.to) && `游戏记录截至 ${games}`,
+      `每 ${PAGE_REFRESH_MINUTES} 分钟读取历史`, currentFPS && '帧率每 5 秒刷新');
     const head = total === null ? '卡顿和游戏帧率' : `近 24 小时记到 ${total} 次卡顿`;
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const historyGap = !U.offline?.() && gameHistoryGap(h, playing);
@@ -1553,8 +1560,8 @@
     const grafana = data?.grafana?.href;
     const use = key => ({ sourceNotes: false, grafana, wait: data ? false : undefined,
       level: key === 'stutters' ? stutterLevel(data) : 'none' });
-    const end = cutoff(classifiedWindow()?.to);
-    const stutterLine = end && `近 24 小时 · ${data.stutters.classified_read_error ? '这块最后统计到' : '截至'} ${end}`;
+    const end = stutterCutoff();
+    const stutterLine = end && `近 24 小时 · ${end}`;
     const h = data?.game_status?.history, since = seconds(h?.sessions_from), until = seconds(h?.at);
     const span = join(Array.isArray(h?.sessions) && finite(since) && `从 ${stamp(since)} 起`,
       finite(until) && `已查到 ${stamp(until)}`);

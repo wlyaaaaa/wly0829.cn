@@ -932,7 +932,10 @@
     !!row.query_error || ['warming', 'error', 'unavailable'].includes(row.q);
   const metricTime = row => row?.last_success_at ?? row?.sampled_at ?? sourceTime(row);
   const detailReadPath = /^(?:items\/(?!closed(?:\?|$))[^/?]+|ledger\/[^/?]+|tasks\/[^/?]+|automation\/runs\/[^/?]+\/[^/?]+)(?:\?|$)/;
-  function readingAt({ resource, data: d, source, at, warming }, fresh = false) {
+  // 日档的卡顿次数取分类统计窗口，前台活动和整机曲线另有采时。旧版留在本机的 sampleAt 取过前台时刻。
+  const smoothDay = path => smoothKey && path === smoothKey;
+  const savedTime = row => smoothDay(row.path) && stampOf(row.data?.stutters?.classified_window?.to) || row.sampleAt;
+  function readingAt({ resource, path, data: d, source, at, warming }, fresh = false) {
     if (!d || d.q === 'warming') return null;
     const stamp = (row, time = sourceTime(row), precision = row?.at_precision) => precision === 'date' || /^\d{4}-\d\d-\d\d$/.test(time) ||
       fresh && (missedReading(row) || row.stale || row.state === 'stale' || ['stale', 'unknown'].includes(row.q)) ? null : stampOf(time);
@@ -957,6 +960,8 @@
     }
     if (resource === 'computer/apps' && d.blocks?.top) return stamp(d.blocks.top);
     if (resource === 'computer/power' && d.summary) return stamp(d.summary);
+    if (smoothDay(path) && (d.stutters?.classified_window || d.stutters?.classified_read_error))
+      return fresh && d.stutters.classified_read_error ? null : stampOf(d.stutters.classified_window?.to);
     if (resource === 'computer/smooth' && d.summary) return stamp(d.summary, d.summary.activity_at || sourceTime(d.summary));
     if (resource === 'computer/usage') return stamp(d.blocks?.states || d, d.blocks?.states?.window?.to || d.window?.to || sourceTime(d));
     // 这个专用入口的外层 at 来自已完成的开场文件采样，跟整站发布和回包时间无关。
@@ -992,8 +997,9 @@
       || (source === 'fixture' && d.as_of));
   }
   // 批次、回包和卡片的时刻可能不同。只比较同一读口、同一筛选实际展示的采样。
-  const earlierReading = (held, next) => Date.parse(readingAt({ ...held, data: next.data, at: next.at, warming: false })) <
-    Date.parse(held.sampleAt || readingAt(held));
+  const earlierReading = (held, next) =>
+    smoothDay(held.path) && Date.parse(next.data?.summary?.activity_at) < Date.parse(held.data?.summary?.activity_at) ||
+    Date.parse(readingAt({ ...held, data: next.data, at: next.at, warming: false })) < Date.parse(savedTime(held) || readingAt(held));
   const restricted = row => row?.withdrawn || row?.restricted || row?.visibility === 'owner' || row?.public === 'owner' ||
     row?.content_locked || window.LiveUI?.visitorWholeHidden?.(row);
   function takesPriority(row, prior) {
@@ -1406,7 +1412,7 @@
       if (local) previousViewer = viewer;
       if (main.data && !connectionEntries().some(item => item.listeners.size && !item.data && previousRows.has(recordKey(item)))) return;
       restoreLayout();
-      setPreviousAt(readingAt(main) || saved.sampleAt || readingAt({ ...main, ...saved }) || saved.at);
+      setPreviousAt(readingAt(main) || savedTime(saved) || readingAt({ ...main, ...saved }) || saved.at);
       for (const item of connectionEntries()) if (item.listeners.size) attachPrevious(item);
       if (!connectionEntries().some(item => item.previous)) return setPreviousAt(null);
       for (const item of connectionEntries()) if (item.previous && item.listeners.size) emit(item);
@@ -2879,7 +2885,8 @@
   }
   function missedBlocks(reads, result) {
     const failed = s => ![403, 410].includes(s.meta.status) && !s.meta.withdrawn &&
-      (s.emptyReading || s.readFailed || s.warming || s.meta.status < 200 || s.meta.status >= 400 || missedReading(s.data));
+      (s.emptyReading || s.readFailed || s.warming || s.meta.status < 200 || s.meta.status >= 400 || missedReading(s.data) ||
+        smoothDay(s.readingPath) && s.data?.stutters?.classified_read_error);
     const home = liveHome && reads.find(([e]) => overview(e));
     if (home) {
       const [, s] = home;
