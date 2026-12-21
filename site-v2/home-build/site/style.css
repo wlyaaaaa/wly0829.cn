@@ -129,6 +129,9 @@ html.mo-on .screen-panel.still .screen-cell.hotspot:active { backdrop-filter: br
 /* 有旧读数的格子给截止时间留位。 */
 .screen-cell.has-cutoff .cell-main { top: calc(var(--u) * 34); }
 .screen-cell.has-cutoff .cell-sub { top: calc(var(--u) * 75); }
+/* 维护标题有两行。显示截止时间时向上借空，让第二行和两位数分开。 */
+.screen-cell[data-cell="maintenance"].has-cutoff .cell-title { top: calc(var(--u) * 2); }
+.screen-cell[data-cell="maintenance"].has-cutoff .cell-main { top: calc(var(--u) * 36); }
 /* 读不到实况时的提示（本人 11-23 选的 A）：两个按钮正下方，同种玻璃质感，跟着画一起缩放（单位是定稿图像素）。不能点。
    出来：从稍低一点、略小一点慢慢浮上来变清楚，1.1 秒缓出；收走：原样往下沉着淡掉，0.8 秒。中途掉头顺着当下的样子回去。
    overflow 只为换字时外框慢慢变大变小那一下把字收在框里（home.js 的 tipText）。 */
