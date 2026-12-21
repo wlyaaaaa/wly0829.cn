@@ -725,6 +725,11 @@
     Object.assign(packet, { detailRules: last.value.rules, pairOlder });
     return packet;
   }
+  function keepPublicReading(e, backup) {
+    Object.assign(e, { data: backup.data, at: backup.at, rev: backup.rev, etag: null, visitorAt: null,
+      visitorGeneration: null, instance: null, seq: -1, detailRules: backup.rules });
+    delete e.publicFallback;
+  }
   const boardUnavailable = () => ({ response: new Response(null, { status: 503 }), body: { error: 'live_source_unavailable' } });
   // 首屏先订摘要、再订两表。只合并这一轮正在看的三份，切到按日或老服务时仍用原来的查询。
   async function readBoard(e) {
@@ -747,21 +752,26 @@
         }
         if (!current()) return;
         const { routes, version } = result;
-        if (!routes) return result;
+        // 重连只确认在线组未变时，仍须与断线期间真正显示的那份比较。
+        if (!routes && !rows.some(row => row.publicFallback)) return result;
         // 有一项比正在看的还早就不交半组。撤回或改了可见范围仍按新许可处理。
-        let older = false, priority = false;
+        const incoming = row => routes?.[row.path] || row;
+        let older = false;
         for (const row of rows) {
-          const packet = routes[row.path], backup = row.publicFallback;
+          const packet = incoming(row), backup = row.publicFallback;
           const held = backup ? { ...row, ...backup } : row;
           if (held.data && (earlierReading(held, packet) || Date.parse(packet.at) < Date.parse(held.at) ||
-              row.instance === version.id && packet.seq < row.seq)) {
-            older = true;
-            if (takesPriority(packet.data, held.data)) priority = true;
-          }
+              row.instance === version.id && packet.seq < row.seq)) older = true;
           if (row.path === boardSummary && !held.data && Date.parse(packet.at) < sampleClock(row.path) &&
               !restricted(packet.data) && !packet.data.hidden) return;
         }
-        if (older && !priority) return boardUnavailable();
+        const priority = older && rows.some(row => row.publicFallback && row.publicFallback.rules !== result.last.value.rules ||
+          takesPriority(incoming(row).data, row.publicFallback?.data || row.data));
+        if (older && !priority) {
+          // 原入口会清掉断线稿。先留下本页同一许可下已核过的读数，不把旧组的标签挂在它们上面。
+          for (const row of rows) if (row.publicFallback) keepPublicReading(row, row.publicFallback);
+          return boardUnavailable();
+        }
         return { ...result, priority };
       }).finally(() => { boardGroup.pending = boardGroup.reads = null; });
     }
@@ -1354,7 +1364,7 @@
     key.onsuccess = () => {
       if (!key.result || epoch !== previousEpoch || previousViewer || pairing || document.hidden ||
           !device() || publicPaused || window.LiveView?.isPublic?.() || liveHome && pageQuery.has('project')) return;
-      const check = liveRoute === '/live/computer' ? entry('computer/hardware') : entry('home', { view: 'header' });
+      const check = liveRoute === '/live/computer' || smoothKey ? entry('computer/hardware') : entry('home', { view: 'header' });
       if (check.requestedAt != null) return;
       openingCheck = check;
       read(check);
@@ -2470,7 +2480,8 @@
           }
         };
         const receivePacket = async (requestUrl, signal, pinned, etag, onHeaders, groupFile) => {
-          if (!doubled && !groupFile) transportAt = firstBody() ? Date.now() : null;
+          // 同一份卡顿数据共用首包的起点，续包和停传补读都不重置本轮等待。
+          if (!doubled && !groupFile && (!splitSmooth || !smoothKey || transportAt == null)) transportAt = firstBody() ? Date.now() : null;
           const idle = !bounded && !openingList && !openingScreen && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
             && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
@@ -2790,11 +2801,8 @@
           return emit(e);
         }
         clearFailure(e);
-        if (older && backup) {
-          Object.assign(e, { data: backup.data, at: backup.at, rev: backup.rev, etag: null, visitorAt: null,
-            visitorGeneration: null, instance: null, seq: -1, detailRules: backup.rules });
-        }
-        if (body?.data != null) delete e.publicFallback;
+        if (older && backup) keepPublicReading(e, backup);
+        else if (body?.data != null) delete e.publicFallback;
         if (itemDetail(e) && e.viewer.device === 'invalid') {
           forgetData(e);
           e.status = 403; e.error = '这部分只对本人开放';
