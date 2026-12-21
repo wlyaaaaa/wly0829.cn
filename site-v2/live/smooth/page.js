@@ -458,10 +458,16 @@
       frame_idle_spans: d?.jitter?.idle_spans, frame_unmeasured_spans: d?.jitter?.unmeasured_spans,
       pre_login_spans: d?.pre_login_spans, confirmed_off_spans: d?.confirmed_off_spans, sleep_spans: d?.sleep_spans };
   }
+  const fpsLines = pack => chips[0].lines.filter(l => pack.series.some(s => s.id === l.id));
   function frameOptions() {
+    // 大图只剩一条线时不另列线名，小图按曲线顺序显示数值。
+    const lines = fpsLines(framePack), absent = lines.length && lines[0].id !== 'current';
+    const label = absent ? lines.map(l => l.id === 'average' ? '平均' : l.label).join('/') + '·帧率未测' : '帧率';
+    const title = absent ? join('帧率未测', lines.length === 1 && lines[0].label) : '帧率';
     const peak = C.limits(framePack.series.filter(s => s.unit === 'FPS').map(s => s.points.map(p => p[1]).filter(finite)), { framePlot: true });
     return chips.filter(c => !data && !week || c.lines.some(l => framePack.series.some(s => s.id === l.id)))
-      .map(c => c.key === 'fps' && !peak.upper && peak.max > 0 ? { ...c, ceil: Math.ceil(peak.max / 20) * 20 } : c);
+      .map(c => c.key !== 'fps' ? c : { ...c, label, title,
+        ...(!peak.upper && peak.max > 0 && { ceil: Math.ceil(peak.max / 20) * 20 }) });
   }
   let preparedWeek;
   function watchWeek() {
@@ -559,6 +565,9 @@
       }));
       card.classList.toggle('fps-empty', Boolean(data || week) && !measuredSeries.length);
       card.classList.toggle('fps-single', g.chips.length <= 1);
+      const chip = card.querySelector('.vz-chip-cell[data-key="fps"] .vz-chip-cell__k');
+      const fps = g.chips.find(c => c.key === 'fps');
+      if (chip && fps) chip.title = chip.textContent = fps.label;
       el.hidden = !week && wrap.hidden && !measuredSeries.length;
       const chart = card.querySelector('.grp__hero');
       const active = measuredSeries.find(s => s.id === chart.querySelector('[data-line]')?.dataset.line) || measuredSeries[0];
@@ -1555,15 +1564,14 @@
   }
   function frameLine() {
     const sourceAt = seconds(data?.fps?.sources_at);
-    const rates = dayPack.series.filter(rateSeries);
-    const frameSeries = rates.length ? rates : dayPack.series.filter(s => s.id === 'low');
-    const latest = Math.max(...frameSeries.map(s => s.points.findLast(([, value]) => finite(value))?.[0] ?? -Infinity));
-    const exactFrame = rates.length && sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
+    const frame = fpsLines(dayPack)[0];
+    const latest = dayPack.series.find(s => s.id === frame?.id)?.points.findLast(([, v]) => finite(v))?.[0];
+    const exactFrame = frame?.id === 'current' && sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
     const lastTime = cutoff(exactFrame ? sourceAt : latest);
-    const label = !rates.length ? '最低 1% 读到' : exactFrame ? '最后一帧于' : '帧率读到';
+    const label = exactFrame ? '最后一帧于' : frame?.id === 'low' ? '最低 1% 读到' : frame && `${frame.label}读到`;
     const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
     return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${label} ${lastTime}`,
-      !frameSeries.length && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
+      !frame && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
   }
   function groups() {
     const grafana = data?.grafana?.href;
