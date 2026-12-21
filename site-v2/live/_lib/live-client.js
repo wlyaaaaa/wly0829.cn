@@ -1368,6 +1368,8 @@
     // 先查本页有没有存过。用本来就会取的页眉或硬件读数确认配对，与读正文、加载后续脚本并行。
     const key = pages.getKey(prefix + previousMain);
     key.onsuccess = () => {
+      // 卡顿页只存日档，索引没有这份就可以直接取齐，不等空的正文查询。
+      if (smoothKey && !key.result) return resolve();
       if (!key.result || epoch !== previousEpoch || previousViewer || pairing || document.hidden ||
           !device() || publicPaused || window.LiveView?.isPublic?.() || liveHome && pageQuery.has('project')) return;
       const check = liveRoute === '/live/computer' || smoothKey ? entry('computer/hardware') : entry('home', { view: 'header' });
@@ -2352,7 +2354,7 @@
     }
     return true;
   }
-  async function readSmooth(e, first, readPart, obsolete) {
+  async function readSmooth(e, first, readPart, obsolete, signal) {
     // 换批后丢掉整批，仍用这一轮剩余时间从头取，不带上一批的 ETag 和开页计数。
     for (let attempt = 0; attempt < 2; attempt++) {
       const head = attempt ? await readPart(0) : first;
@@ -2371,7 +2373,18 @@
           viewer.kind === 'owner' && viewer.device === 'ok' && response.status === 200 && body.v === 1 &&
           response.headers.get('X-Live-Source') !== 'visitor-content' && globalThis.crypto?.subtle &&
           Array.isArray(hashes) && hashes.length === count && hashes.every(validAudience);
-        const prior = indexed && !e.withdrawn && !e.publicationRevoked && !publicPaused &&
+        const eligible = () => indexed && e.token !== rejectedToken && epoch === previousEpoch &&
+          !e.withdrawn && !e.publicationRevoked && !publicPaused && !window.LiveView?.isPublic?.();
+        // 日档和旧记录同时读。首包先到才等已发出的本机查询，半秒从发起首包算起。
+        const remaining = 500 - (Date.now() - e.requestedAt);
+        if (previousOpen && remaining > 0 && eligible() && !e.data && !e.previous && !previousRows.has(e.path)) {
+          let timer;
+          await Promise.race([previousOpen, new Promise(resolve => { timer = later(resolve, remaining); })]);
+          clearTimeout(timer);
+          if (obsolete()) throw Error('obsolete');
+          signal?.throwIfAborted();
+        }
+        const prior = eligible() &&
           (e.data ? e.viewer?.kind === 'owner' && e.viewer.device === 'ok' && e : e.previous || previousRows.get(e.path));
         const index = prior && prior.path === e.path && prior.identity === e.identity &&
           Date.now() - Date.parse(prior.at) < lifetime && (prior.data?.[smoothIndex] || prior.smoothIndex);
@@ -2605,7 +2618,7 @@
               ({ response, body } = await fetchPacket(wholeUrl, signal, null, null));
             } else {
               const readPart = (n, batch) => fetchPacket(partBase + n + (n ? '&batch=' + encodeURIComponent(batch) : ''), signal, null, null);
-              ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete));
+              ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete, signal));
             }
           }
           return { response, body };
