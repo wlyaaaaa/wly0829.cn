@@ -560,6 +560,9 @@
     });
     return { columns, rows };
   }
+  function observedSkillCount(value, unit = '') {
+    return value == null ? '没确认到读取' : `至少 ${window.ProjectAdditions.recorded(value, unit)}`;
+  }
   function skillUsageTable(data, ordered, A) {
     const columns = [
       { id: 'name', label: '技能名' }, { id: 'd7', label: '近 7 天' }, { id: 'd30', label: '近 30 天' },
@@ -570,9 +573,8 @@
       const row = bookRow(r, data, i), n = A.recorded;
       if (row.wide) return row;
       const pair = (a, b) => `<span class="rec-skill-pair"><span>${esc(a)} /</span><span>${esc(b)}</span></span>`;
-      const observed = value => value == null ? '没确认到读取' : `至少 ${n(value)}`;
       const cells = [row.nameCell ?? row.cells[0], n(r.d7), n(r.d30 ?? r.count), pair(n(r.claude_d7), n(r.claude_d30 ?? r.claude)), pair(n(r.codex_d7), n(r.codex_d30 ?? r.codex)),
-        pair(observed(r.antigravity_d7), observed(r.antigravity_d30)), row.never ? `<span class="book-never">${text('没用过')}</span>` : text(r.last_at ? humanTime(r.last_at) : '未标最后使用时刻')];
+        pair(observedSkillCount(r.antigravity_d7), observedSkillCount(r.antigravity_d30)), row.never ? `<span class="book-never">${text('没用过')}</span>` : text(r.last_at ? humanTime(r.last_at) : '未标最后使用时刻')];
       // 名字格只放名字；Claude、Codex 各自的累计和最近一次点开这一行看。摘要卡“用得最多”写近 30 天、“很久没用”写最近一次（这张表第 2、3 格不是这两样）
       return { ...row, cells, detail: row.skillMore || row.detail || '', pick: { count: cells[2], last: r.last ? text(stamp(r.last)) : cells[6] }, sort: { ...row.sort, at: Date.parse(r.last_at) } };
     });
@@ -709,9 +711,10 @@
     const hosts = [['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([k, label]) => {
       const lowerBound = k === 'antigravity';
       const d30 = lowerBound ? 'antigravity_d30' : k;
-      const n = v => `${lowerBound ? '至少 ' : ''}${Number(v).toLocaleString('zh-CN')} 次`;
-      const parts = [d30 in r && `近 30 天 ${r[d30] == null ? U.collectionText() : n(r[d30])}`, `${k}_d7` in r && `近 7 天 ${r[`${k}_d7`] == null ? U.collectionText() : n(r[`${k}_d7`])}`,
-        `${k}_total` in r && `累计 ${r[`${k}_total`] == null ? U.collectionText() : n(r[`${k}_total`])}`, `${k}_last` in r && `最近 ${r[`${k}_last`] == null ? U.collectionText() : stamp(r[`${k}_last`])}`].filter(Boolean);
+      const count = lowerBound ? observedSkillCount : window.ProjectAdditions.recorded;
+      const last = r[`${k}_last`];
+      const parts = [d30 in r && `近 30 天 ${count(r[d30], ' 次')}`, `${k}_d7` in r && `近 7 天 ${count(r[`${k}_d7`], ' 次')}`,
+        `${k}_total` in r && `累计 ${count(r[`${k}_total`], ' 次')}`, `${k}_last` in r && `最近 ${last == null ? count(null) : stamp(last)}`].filter(Boolean);
       return parts.length ? `<span class="book-detail__host"><b>${label}</b><span class="book-detail__metrics">${parts.map(s => `<span class="book-detail__metric">${text(s)}</span>`).join('')}</span></span>` : '';
     }).join('');
     const basis = r.state_text ? `<span class="book-detail__basis">${text(`按${sp(U.fieldText ? U.fieldText(r.state_text, recordViewer) : r.state_text)}算`)}</span>` : '';
