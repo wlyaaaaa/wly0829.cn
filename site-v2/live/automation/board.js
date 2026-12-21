@@ -839,17 +839,8 @@
   }
   // 回两样：格子里的字，和窄窗点开时接在这一行下面的全文那一行（没有可展开的字就是空）
   function lastCell(d, c, problem, rows) {
-    // 轮次表和汇总各自取数。两份都可见时，不能让迟到的汇总把已经显示的最新一轮换回上一轮。
-    const finished = board?.finished;
-    if (c.last_result && finished?.data && T.viewerOf(finished) === viewer && !state.meta?.manualReading &&
-        !finished.meta?.manualReading && !U.visitorWholeHidden(c) && !U.visitorWholeHidden(c.last_result)) {
-      for (const run of rows) {
-        if (run.category !== c.id || run.from !== 'finished' || run.status !== 'completed' || run.emptyCheck ||
-            !run.summary || !Live.olderBlock(c.last_result, { at: run.finishedAt })) continue;
-        c = { ...c, last_result: { at: run.finishedAt, started_at: run.startedAt, run_id: run.id, success: true, text: run.summary } };
-      }
-    }
-    const [r, old] = categoryReading(c, 'last', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
+    const resultRow = R.latestResult(c, rows, state, board?.finished);
+    const [r, old] = categoryReading(c, 'last', resultRow || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
     if (!r) return [`<small class="au-today">${today}</small><span class="tp-muted">${r === false ? '最近没有运行记录' : categoryGap()}</span>`, ''];
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;

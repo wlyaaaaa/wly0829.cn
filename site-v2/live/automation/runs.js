@@ -137,6 +137,22 @@
     return { label: asOwner(label, viewer), intro: review ? `${description}${result}。` : description, result: asOwner(result, viewer), next };
   }
 
+  // 汇总和轮次表各自刷新。只用同版已结束的结果补上较慢的汇总，链接和文字一起换。
+  function latestResult(c, rows, state, runs) {
+    let result = c.last_result;
+    if (!result || !runs?.data || T.viewerOf(runs) !== T.viewerOf(state) || runs.publicPaused ||
+        runs.meta?.withdrawn || runs.meta?.publicationRevoked ||
+        state.meta?.manualReading || runs.meta?.manualReading || U.visitorWholeHidden(c) ||
+        U.visitorWholeHidden(result) || U.visitorWholeHidden(result, ['$', 'text'])) return result;
+    for (const row of rows) {
+      if (row.category !== c.id || row.from === 'running' || !row.finishedResult || !row.summary ||
+          !window.Live.olderBlock(result, { at: row.finishedAt })) continue;
+      result = { at: row.finishedAt, started_at: row.startedAt, run_id: row.id,
+        success: row.status === 'completed', text: row.summary, counts_as_round: true };
+    }
+    return result;
+  }
+
   // 列表一行
   function run(raw, viewer) {
     const r = raw || {}, category = str(r.category), status = ['running', 'completed', 'incomplete'].includes(r.status) ? r.status : 'unknown';
@@ -160,6 +176,9 @@
       key: `${category}:${r.run_id}`, category, id: str(r.run_id), status, outcome: str(r.outcome), deferred, away, emptyCheck, trigger: r.trigger, who, family: familyOf(r.worker),
       excerptFallback: category === 'excerpt' && status === 'incomplete' && r.outcome === 'fallback',
       queuedAt: r.queued_at, startedAt: started, finishedAt: r.finished_at, lastAt: r.last_activity_at || r.finished_at || started,
+      finishedResult: !deferred && !away && !r.check_only && r.counts_as_round === true &&
+        !U.visitorWholeHidden(r) && !U.visitorWholeHidden(r, ['$', 'summary']) && (status === 'completed' && r.run_state?.kind === 'completed' ||
+          status === 'incomplete' && r.run_state?.kind === 'problem'),
       minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
       repairStep: repairStep(r, viewer),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
@@ -359,5 +378,5 @@
     : html.split(/(<!--automation-original-->[\s\S]*?<!--\/automation-original-->)/g)
       .map((part, i) => i % 2 ? part : part.replace(YOU, (_, verb) => verb ? `${verb}本人` : '本人')).join('');
 
-  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, watchDates, activeCategories, catName, familyOf, whoOf, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
+  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, watchDates, activeCategories, catName, familyOf, whoOf, latestResult, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
 })();

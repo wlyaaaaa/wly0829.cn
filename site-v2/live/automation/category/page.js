@@ -205,7 +205,8 @@
   }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
-    const [receipt, receiptAt] = reading('receipt', c.last_result || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
+    const latest = R.latestResult(c, last ? [last] : [], state, runs);
+    const [receipt, receiptAt] = reading('receipt', latest || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const lastAt = last ? last.startedAt || last.finishedAt : receipt?.started_at || receipt?.at;
     const failedOnce = last ? last.countsAsRound === false && lt.tone === 'bad' : receipt?.counts_as_round === false && receipt.success === false;
     const lastText = lastAt ? `${failedOnce ? '' : '上次 '}${esc(when(lastAt))}${lt || failedOnce ? ` <span class="ak-dot" data-tone="${lt?.tone || 'bad'}"></span><b data-tone="${lt?.tone || 'bad'}">${failedOnce ? '那次没做成' : lt.text}</b>` : ''}`
