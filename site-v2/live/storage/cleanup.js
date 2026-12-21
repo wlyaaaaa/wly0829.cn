@@ -312,7 +312,7 @@
     const hits = g.week.reduce((s, r) => s + (num(r.protected_hits) || 0), 0);
     const deleted = `<span class="live-unit">保护名单</span><wbr><span class="live-unit">${g.unknownProtected ? '至少' : ''}被删 ${g.deleted} 件</span>`;
     const second = g.deleted ? `<li data-tone="red">${ICON.shield}<div><b>${deleted}</b><span>近 7 天 · 要马上看</span></div></li>`
-      : g.unknownProtected ? `<li data-tone="gray">${ICON.shield}<div><b>保护名单</b><span>${g.unknownProtected} 轮没记录是否误删${g.unknownProtected < n ? '，其余轮次没有误删' : ''}</span></div></li>`
+      : g.unknownProtected ? `<li data-tone="gray">${ICON.shield}<div><b>保护名单</b><span>${g.unknownProtected} 轮没记删除件数${g.unknownProtected < n ? `，其余 ${n - g.unknownProtected} 轮均为 0 件` : ''}</span></div></li>`
       : `<li>${ICON.shield}<div><b>${deleted}</b><span>${cleanupWords('近 7 天一直是 0' + (hits ? ` · 碰到保护名单 ${hits} 次，都跳过了` : ''))}</span></div></li>`;
     const seconds = interrupted(g.last) ? null : num(g.last?.duration_seconds) ??
       (at(g.last?.started_at) ? (at(g.last.finished_at) - at(g.last.started_at)) / 1000 : null);
@@ -333,8 +333,9 @@
     const third = `<li${g.previous || g.estimated || !g.next ? ' data-tone="gray"' : ''}>${ICON.clock}<div><b>${esc(nextText)}</b>${!g.next && nextGap ? `<span>${nextGap}</span>` : ''}${nextNote ? `<span>${nextNote}</span>` : ''}${task}</div></li>`;
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
     const kept = num(g.last?.skipped_unsaved_conversations);
-    const firstTile = g.last ? first : `<li data-tone="gray">${ICON.ok}<div><b>出错</b><span>${status}</span></div></li>`;
-    const secondTile = g.last ? second : `<li data-tone="gray">${ICON.shield}<div><b>保护名单被删</b><span>${status}</span></div></li>`;
+    const emptyWeek = g.last ? '近 7 天没有已结束的清理记录' : status;
+    const firstTile = n ? first : `<li data-tone="gray">${ICON.ok}<div><b>出错</b><span>${emptyWeek}</span></div></li>`;
+    const secondTile = n ? second : `<li data-tone="gray">${ICON.shield}<div><b>保护名单被删</b><span>${emptyWeek}</span></div></li>`;
     return `<ul class="cl-tiles">${firstTile}${secondTile}${third}</ul>${kept ? `<p class="cl-foot"><b>${kept} 个</b>原话没存完的对话先留着，存完再清</p>` : ''}`;
   }
 
