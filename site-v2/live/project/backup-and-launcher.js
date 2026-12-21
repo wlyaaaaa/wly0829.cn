@@ -170,12 +170,13 @@
         : archive.same_generation === false ? '两份不同代' : missing();
       const recoverable = archive.hot_readback_verified === true ? hot : '';
       const total = v('conversations'), gained = v('new_conversations'), dropped = v('previous_only_conversations');
+      const net = v('net_conversations');
       const comparison = v('comparison_window') || '';
       const noPrior = comparison === '没有可比较的上一份成功存档；增量为空。' && Number.isFinite(total)
-        && [gained, dropped, v('net_conversations'), v('new_images')].every(value => value == null);
+        && [gained, dropped, net, v('new_images')].every(value => value == null);
       const unavailable = () => noPrior ? '—' : missing();
       const amount = (value, unit = '份') => read(value, unit) || unavailable();
-      const previous = Number.isFinite(total) && Number.isFinite(v('net_conversations')) ? total - v('net_conversations') : null;
+      const previous = Number.isFinite(total) && Number.isFinite(net) ? total - net : null;
       const scale = Number.isFinite(previous) && Number.isFinite(total) ? Math.max(previous, total) : 0;
       const bar = (label, count, change, text, positive) => {
         const percent = scale > 0 ? Math.max(0, count / scale * 100) : 0;
@@ -214,7 +215,8 @@
         card('growth', '比上一份多收的', (scope ? `<p class="b2-lead b2-growth-window"><span>上一份 ${esc(scope[2].trim())}</span> → <span>这一份 ${esc(scope[1].trim())}</span></p>`
           : paragraph(noPrior ? '还没有同范围的上一份备份，下一份完成后再比较。' : '')) +
           bar('上一份对话', previous, dropped, `这次未再收录 ${read(dropped, '份')}`, false) + bar('这一份对话', total, gained, `新收 ${read(gained, '份')}`, true) +
-          stats(stat('新收的对话', amount(gained)), stat('上一份备份有、这一份没有的对话', amount(dropped)), stat('净多', amount(v('net_conversations')))) +
+          stats(stat('新收的对话', amount(gained)), stat('上一份备份有、这一份没有的对话', amount(dropped)),
+            Number.isFinite(net) && net < 0 ? stat('净少', amount(-net)) : stat('净多', amount(net))) +
           line('新收的图', amount(v('new_images'), '张')), metric(noPrior ? 'conversations' : 'new_conversations'), '只比较同一范围的主对话。转入找回区的，算在上一份有、这一份没有的对话里。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
           ledger('Codex', 'codex') + ledger('Claude', 'claude') +

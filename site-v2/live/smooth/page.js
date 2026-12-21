@@ -33,6 +33,7 @@
   const clauses = text => text.split('，').map((part, i, all) =>
     `<span class="smooth-clause">${keepTerms(U.nowrap(part))}${i < all.length - 1 ? '，' : ''}</span>`).join('');
   const missingProgram = '帧源未记录';
+  const rateSeries = s => s.id === 'current' || s.id === 'average';
   const hours = total => total < 60 ? `${Math.floor(total)} 秒` :
     [total >= 3600 && `${Math.floor(total / 3600)} 小时`, `${Math.floor(total / 60) % 60} 分`].filter(Boolean).join(' ');
   const wallpaper = /^wallpaper(?:32|64)(?:\.exe)?$/i;
@@ -625,9 +626,14 @@
         }, 0);
         if (unknown > 0) ranked.push(row({ seconds: unknown }, 'source:unknown', missingProgram, 'stone', ''));
       }
-      appsHost.parentElement.hidden = !ranked.length && !hasFrames;
+      const fps = block('fps');
+      const missed = data && (!Array.isArray(data.fps?.apps) || data.stutters?.classified_read_error ||
+        fps?.read_error || fps?.error || fps?.state === 'unavailable');
+      appsHost.parentElement.hidden = !ranked.length && !hasFrames && !missed;
       if (ranked.length) apps.set(ranked.sort((a, b) => (b.value ?? -1) - (a.value ?? -1)));
-      else if (hasFrames) apps.wait(missingProgram);
+      else if (missed) apps.wait('各程序的帧率没读到');
+      else if (hasFrames) apps.wait(dayPack.series.some(rateSeries) && !data.fps.sources?.some(s => s.process_name)
+        ? missingProgram : '这段时间没有可按程序统计的帧率');
       appsHost.nextElementSibling.textContent = sources.length ? join(block('apps')?.basis,
         data?.labels?.fps_table_low && (/^低谷帧率/.test(data.labels.fps_table_low) ? data.labels.fps_table_low : `低谷帧率：${data.labels.fps_table_low}`)) : '';
       for (const small of el.querySelectorAll('.vz-rank__name small')) {
@@ -1541,19 +1547,22 @@
       covered && covers(dayPack.pre_login_spans) ? '还没登录' :
       covered && covers(dayPack.frame_idle_spans) ? '没检测到程序在出画面' :
       covered && covers(dayPack.frame_unmeasured_spans) ? '设备在采集，未测到帧率' :
-      sourceGap || covered && value == null && state?.state === 'ok' ? '这时没有帧率记录' :
+      covered && state?.state === 'ok' && !state.read_error && !state.error ?
+        (sourceGap ? '这时没有可用的末次帧率' : '这分钟没测到末次帧率') :
       U.offline?.() ? U.offlineCardText() : !state || ['warming', 'computing'].includes(state.state) ? `帧率${U.waitWord}` :
         U.waitMissing(state.nextAt, state.gap || state.reason || '这分钟的帧率没读到', Boolean(state.read_error || state.error));
     return join(`卡顿时刻 ${time}`, reading);
   }
   function frameLine() {
     const sourceAt = seconds(data?.fps?.sources_at);
-    const frameSeries = dayPack.series.filter(s => s.unit === 'FPS');
+    const rates = dayPack.series.filter(rateSeries);
+    const frameSeries = rates.length ? rates : dayPack.series.filter(s => s.id === 'low');
     const latest = Math.max(...frameSeries.map(s => s.points.findLast(([, value]) => finite(value))?.[0] ?? -Infinity));
-    const exactFrame = sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
+    const exactFrame = rates.length && sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
     const lastTime = cutoff(exactFrame ? sourceAt : latest);
+    const label = !rates.length ? '最低 1% 读到' : exactFrame ? '最后一帧于' : '帧率读到';
     const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
-    return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${exactFrame ? '最后一帧于' : '帧率读到'} ${lastTime}`,
+    return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${label} ${lastTime}`,
       !frameSeries.length && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
   }
   function groups() {
