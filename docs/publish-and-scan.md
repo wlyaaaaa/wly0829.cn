@@ -210,6 +210,8 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 电脑卡顿和图表（`computer/smooth`、`computer/charts`，含七天和分段）取到成功正文时直接转发数据流，避开[边缘函数整包读取的 1 MB 限制](https://edgeone.ai/document/52691)。浏览器接受 gzip 时沿用仍然压缩的正文，已解开的原样送出。访客成品仍在送出前核准目录，`live_body_headers` 只算到收到正文响应头。流开始送出后若中途断开，由网页按原办法重读。卡顿页有本机上次读数时，复用原有的硬件请求确认配对。首开分包是否久等从首包起算，各续包与停传补读共用这一轮时限。
 
+仅本人版卡顿日档在原读口确认同一设备、读到当前 `owner/ok` 首包后，可按 `data.split.chunk_sha256[part - 1]` 对照上一份各段。电脑给的是该续包 `data.chunks` 原始 JSON 数组的 SHA-256，包含路径、偏移和全部点。浏览器另外核对本机留存的对应段，避免用浏览器的数字写法反推电脑的原始字节。对不上就取该段；旧端没有分段核对表就照旧全取。只用本次首包的场次、统计和顺序，缺段不交付，换批仍从首包重读。
+
 正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
 
 回电脑时看同一份原始 `Server-Timing` 响应头，单位都是毫秒。`live_upstream` 从边缘发出请求算到正文读完或读取失败，没有正文时算到收到响应头。旧入口 `/computer-access/state` 和上述曲线成功正文流式转发，`live_upstream_headers` 只算到收到响应头或请求失败。电脑给出的独立数字计时项 `pcconfig_origin` 是其中处理这笔请求的时间。只有收到这个计时项才显示，两者不能相加，差值也不能直接当作纯网络耗时。没有回包时无法靠响应头定位。

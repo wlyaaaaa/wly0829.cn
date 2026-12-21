@@ -1442,6 +1442,7 @@
     const epoch = previousEpoch;
     const row = { page: liveRoute, key, path: e.path, query: e.query, at: e.at, expires: Date.parse(e.at) + lifetime,
       identity: e.identity, sampleAt: readingAt(e), data: displayCopy(key, e.data) };
+    if (smoothDay(e.path) && e.data[smoothIndex]) row.smoothIndex = e.data[smoothIndex];
     if (key === 'automation' && tickerText) row.data.priorNews = JSON.parse(tickerText);
     previousDb.then(db => {
       if (epoch === previousEpoch && db && e.token === device()) db.transaction('pages', 'readwrite').objectStore('pages').put(row, liveRoute + ':' + key);
@@ -2315,9 +2316,28 @@
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '', visitorAt: null };
   }
   // 一批先放场次、前台时段和各组摘要，功耗页只用这些。卡顿页等续包到齐才交给订阅者。
+  // 索引随读数一起换、一起过期。只存各段在这份日档里的位置，不另存一份点。
+  const smoothIndex = Symbol();
+  async function smoothCheck(hash, chunks) {
+    // 电脑核准原 JSON 字节。浏览器读成数字后的写法可能不同，另核这份点和切片位置没有变。
+    const bytes = new TextEncoder().encode(JSON.stringify([hash, chunks]));
+    const digest = await crypto.subtle.digest('SHA-256', bytes);
+    return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
+  }
+  async function smoothPiece(prior, mark) {
+    // 先让本批有变化的段发出请求。
+    await Promise.resolve();
+    try {
+      const chunks = mark.slices.map(({ path, offset, length }) => {
+        const list = path.reduce((row, key) => Object.hasOwn(row, key) ? row[key] : undefined, prior.data);
+        if (!Array.isArray(list) || offset + length > list.length) throw Error('missing-points');
+        return { path, offset, points: list.slice(offset, offset + length) };
+      });
+      if (chunks.length && await smoothCheck(mark.hash, chunks) === mark.check) return { chunks, mark };
+    } catch { /* 本机这一段已不全或核不了，按原办法取。 */ }
+  }
   function appendSmoothChunks(data, parts) {
-    for (const { body } of parts) {
-      const chunks = body.data.chunks;
+    for (const chunks of parts) {
       if (!Array.isArray(chunks) || !chunks.length) return false;
       for (const { path, offset, points } of chunks) {
         if (!Array.isArray(path) || !path.length || !Array.isArray(points)) return false;
@@ -2346,8 +2366,20 @@
           !['owner', 'public'].includes(viewer?.kind)) continue;
       if (smoothKey && count) {
         // 按请求顺序拼。某包断线也先看其它包有没有撤权，不能因先报断线而保留已失权的内容。
-        const results = await Promise.allSettled(Array.from({ length: count }, (_, i) => readPart(i + 1, batch)));
-        const parts = results.filter(r => r.status === 'fulfilled').map(r => r.value);
+        const hashes = data.split.chunk_sha256, epoch = previousEpoch;
+        const indexed = smoothDay(e.path) && e.token && e.token !== rejectedToken && !publicView &&
+          viewer.kind === 'owner' && viewer.device === 'ok' && response.status === 200 && body.v === 1 &&
+          response.headers.get('X-Live-Source') !== 'visitor-content' && globalThis.crypto?.subtle &&
+          Array.isArray(hashes) && hashes.length === count && hashes.every(validAudience);
+        const prior = indexed && !e.withdrawn && !e.publicationRevoked && !publicPaused &&
+          (e.data ? e.viewer?.kind === 'owner' && e.viewer.device === 'ok' && e : e.previous || previousRows.get(e.path));
+        const index = prior && prior.path === e.path && prior.identity === e.identity &&
+          Date.now() - Date.parse(prior.at) < lifetime && (prior.data?.[smoothIndex] || prior.smoothIndex);
+        const results = await Promise.allSettled(Array.from({ length: count }, async (_, i) => {
+          const mark = Array.isArray(index) && index.find(m => m?.hash === hashes[i]);
+          return mark && await smoothPiece(prior, mark) || readPart(i + 1, batch);
+        }));
+        const parts = results.filter(r => r.status === 'fulfilled' && !r.value.mark).map(r => r.value);
         if (obsolete()) throw Error('obsolete');
         const withdrawn = parts.find(p => [403, 410].includes(p.response.status) ||
           ['live_public_paused', 'live_publication_revoked'].includes(p.body?.error));
@@ -2361,12 +2393,26 @@
         if (parts.some(p => p.response.status === 409)) continue;
         const failed = parts.find(p => p.response.headers.get('X-Live-Source') === 'oss' || !p.response.ok);
         if (failed) return failed;
-        if (parts.length !== count) throw results.find(r => r.status === 'rejected').reason;
-        if (!parts.every(({ response, body }, i) => {
+        const missing = results.find(r => r.status === 'rejected');
+        if (missing) throw missing.reason;
+        const ordered = results.map(r => r.value);
+        if (!ordered.every(({ response, body, mark }, i) => {
+          if (mark) return epoch === previousEpoch;
           const info = body?.data?.split;
           return response.status === 200 && info?.batch === batch && info.part === i + 1 && info.count === count &&
             body.viewer?.kind === viewer.kind && body.viewer.device === viewer.device;
-        }) || !appendSmoothChunks(data, parts)) continue;
+        })) continue;
+        const chunks = ordered.map(p => p.mark ? p.chunks : p.body.data.chunks);
+        if (!appendSmoothChunks(data, chunks)) continue;
+        if (indexed) {
+          const marks = await Promise.all(ordered.map(async (p, i) => p.mark || {
+            hash: hashes[i], check: await smoothCheck(hashes[i], chunks[i]),
+            slices: chunks[i].map(({ path, offset, points }) => ({ path, offset, length: points.length }))
+          })).catch(() => null);
+          if (obsolete()) throw Error('obsolete');
+          if (epoch !== previousEpoch && parts.length < count) continue;
+          if (marks) Object.defineProperty(data, smoothIndex, { value: marks });
+        }
       }
       delete data.split;
       return head;
