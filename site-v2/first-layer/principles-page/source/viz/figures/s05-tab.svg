@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 358" width="680" height="358" role="img">
-<title>长期授权且平台和工具允许时，AI 可代办图形滑块。须本人验证时交给我们。上传后回平台查办理记录。</title>
+<title>有了长期授权，AI 通常能识别图形验证码、拖动滑块。须本人验证时交给我们。上传后回平台查办理记录。</title>
 <text x="28" y="28" class="v-t v-t--b" style="fill:var(--v-ai)">登录 · 人机验证</text>
-<text x="28" y="55" font-size="20" font-weight="600">遇到图形滑块，AI 也能帮我们滑</text>
-<text x="28" y="78" class="v-t">我们已长期授权，平台和工具也允许时，AI 可以代办。要求本人验证时，交给我们。</text>
+<text x="28" y="55" font-size="20" font-weight="600">AI 能识别图形验证码，也能拖滑块</text>
+<text x="28" y="78" class="v-t">有了长期授权，通常不用我们亲自动手。必须本人验证时，再交给我们。</text>
 <rect x="409" y="21" width="244" height="35" rx="17.5" fill="white" stroke="var(--v-rule)"/>
 <path d="M433 38.5H629" class="v-l v-l--dot" style="stroke:var(--v-faint);stroke-width:2"/>
 <circle cx="629" cy="38.5" r="13" class="v-fill-p"/>
