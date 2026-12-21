@@ -156,9 +156,9 @@
       ${footer(repoNotes && `<details><summary class="live-disclosure">说明 <span class="disclosure-chev">›</span></summary><p>${esc(repoNotes)}</p></details>`,
         cutoff(atOf(composition) || d.size?.at, composition || d.size, '数据截至'))}`);
     U.html(make('usage-screenshots', '').head, `
-      <b>累计至少 <strong>6,421</strong> 亿 token</b>
-      <span>Codex 5,115.1 亿　Claude 1,306 亿</span>
-      <small>2026 年 12 月 19 日整理 · 含缓存</small>`);
+      <b>累计至少 <strong>6,569</strong> 亿 token</b>
+      <span>Codex 5,263.4 亿　Claude 1,306 亿</span>
+      <small>统计截至 12 月 20 日</small>`);
     const destinations = [
       [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况', 'versions'],
       [route(AGENTS + '#hooks'), '钩子表', '后台提醒程序跑多久、有没有出错', 'hooks'],
