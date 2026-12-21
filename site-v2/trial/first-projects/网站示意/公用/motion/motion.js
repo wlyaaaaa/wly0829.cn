@@ -491,7 +491,12 @@
       vt.ready.then(() => roundUncover(rec)).catch(() => {});
     }
     if (rec?.home) vt.ready.then(() => {
-      homeCover?.el.remove();
+      // 冷回首页时，Chrome 在原生过场刚就绪就拆掉备用画面可能崩溃。让它保持透明，等过场结束再拆。
+      if (homeCover) {
+        const { el } = homeCover;
+        const remove = () => el.remove();
+        vt.finished.then(remove, remove);
+      }
       homeCover = null;
       flyHome(vt, rec);
     }, () => { if (rec.home === 'in' && rec.snapshot) returnHome(rec); }).catch(() => {});
