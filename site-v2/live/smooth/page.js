@@ -873,7 +873,7 @@
         <rect width="6" height="6" fill="#e6e9e8"/>${stroke('M0 6L6 0', '#b7bfbf', 1.2)}</pattern></defs>`;
       const ys = [], bins = names.map(() => []), narrow = W < 268;
       let namedGap = false;
-      let cursor = '', marks = '';
+      let cursor = '', marks = '', openingX = L + 4;
       if (fps && !big) {
         const size = W < 180 ? 11 : 12;
         svg += legend(0, 16, 1, size) + reading(1, R, 16, size, 'end');
@@ -936,7 +936,9 @@
             const end = flip ? tx + 5 : tx - 6, bend = ty - 4;
             const jump = !first && game.rounds?.find(g => g.game_event_spans?.includes(mark));
             marks += `<g data-mark="${i}"${jump ? ` data-round="${sessions.indexOf(jump)}" style="cursor:pointer"` : ''}>`;
-            const sy = first ? Y(mark[1]) : top, via = Math.max(bend, top - 6);
+            // 峰值靠近开头时，引线从图例与开头说明之间经过，竖线旁留出字距。
+            if (first && opening && x < L + 122) openingX = x + 10;
+            const sy = first ? Y(mark[1]) : top, via = Math.max(bend, top - (first && opening ? 15 : 6));
             marks += stroke(`M${x} ${sy}V${via}H${end}V${bend}`, color, 1.15) + dot(end, bend, i);
             if (first) marks += `<circle cx="${x}" cy="${Y(mark[1])}" r="4" fill="white" stroke="${hues[i]}" stroke-width="2"/>`;
             else marks += rect(x, top, X(s.position(Math.min(mark[1], s.b))) - x, h, 'transparent');
@@ -992,7 +994,7 @@
         svg += bands + lines + C.extremes(peaks, L, R, plotTop, bottom,
           i === 1 || h < 55 ? null : format, fps ? (i === 1 ? 2 : 3) : big ? 5 : 3);
         if (i === 1 && big && opening)
-          svg += text(L + 4, plotTop - 8, '开头约 ' + opening + ' FPS', 12, 'start', '#007442', 600);
+          svg += text(openingX, plotTop - 8, '开头约 ' + opening + ' FPS', 12, 'start', '#007442', 600);
       }
       const base = big ? 338 : 139;
       let before = -Infinity;
@@ -1052,8 +1054,24 @@
       });
       box.scale = { L, R, W, X, kind, bins, fields, guide: box.querySelector('.chart__cursor'),
         band: box.querySelector('.game-band'), lanes, big };
-      if (big) box.scale.ticks = [...box.querySelectorAll(`svg > text[y="${game.rounds ? 387 : base + 23}"]`)]
-        .map(node => ({ node, bounds: node.getBBox() }));
+      if (big || game.rounds) {
+        const tickY = game.rounds ? (big ? 387 : 160) : base + 23;
+        const ticks = [...box.querySelectorAll(`svg > text[y="${tickY}"]`)]
+          .map(node => ({ node, bounds: node.getBBox() }));
+        // 累计时长两端向内对齐。中间的字可偏向一边，仍要落在自己标出的时刻上。
+        if (game.rounds && ticks.length > 2) {
+          let edge = ticks[0].bounds.x + ticks[0].bounds.width;
+          const end = ticks.at(-1).bounds.x;
+          for (const { node, bounds } of ticks.slice(1, -1)) {
+            const anchor = +node.getAttribute('x');
+            const x = Math.max(edge + 6, Math.min(bounds.x, end - bounds.width - 6));
+            if (x > anchor || x + bounds.width > end - 6 || x + bounds.width < anchor) { node.remove(); continue; }
+            if (x !== bounds.x) { node.setAttribute('dx', x - bounds.x); bounds.x = x; }
+            edge = x + bounds.width;
+          }
+        }
+        if (big) box.scale.ticks = ticks.filter(t => t.node.isConnected);
+      }
       // 触摸锁定属于本次画出的图，不能让上一场的点按收起下一场的第一次指读。
       U.pointing(box.firstChild, e => point(box, e), () => read(null));
     }
