@@ -700,7 +700,7 @@
     const kept = range !== '7d' && !own.restricted && ['loading', 'missing'].includes(own.state) && (own.prev ? { range, recent: asRecent(range, own.prev) } : shown.artifacts?.viewer === viewer && shown.artifacts);
     let recent = kept ? { ...kept.recent, range: kept.range, waiting: waitingNote('artifacts', range, kept) } : asRecent(range, own);
     if (!kept && recent && !recent.state) shown.artifacts = { range, recent, viewer };
-    drawUnpushed(d?.unpushed, section, field); drawRecentArtifacts(recent && { range, ...recent }, section, field, viewer, d?.items);
+    drawUnpushed(d?.unpushed, section, field, d?.items); drawRecentArtifacts(recent && { range, ...recent }, section, field, viewer, d?.items);
   }
   async function moreArtifacts(button) {
     const range = pick.artifacts, own = ranged.artifacts[range];
@@ -714,7 +714,7 @@
       if (pick.artifacts === range) U.anchor(() => drawProjectExtras(lastOverview));
     } finally { U.waitBusy(button, false); }
   }
-  function drawUnpushed(unpushed, section, field) {
+  function drawUnpushed(unpushed, section, field, roster) {
     // 有没推提交的排前面；零值不写，只写有的。
     const items = (unpushed?.items || []).filter(it => it.commits > 0 || it.files > 0)
       .sort((a, b) => (b.commits > 0) - (a.commits > 0) || (b.commits || 0) - (a.commits || 0) || (b.files || 0) - (a.files || 0));
@@ -724,7 +724,8 @@
       const words = [it.files > 0 && `${it.files} 个文件没提交`, age && `已放 ${age}`, it.local_only === true && '按你说的只留本地', it.note && it.note !== '按你说的只留本地' && field(it.note)].filter(Boolean);
       const lead = it.commits > 0 ? `<p class="pj-mini__big"><span class="live-unit"><b>${esc(it.commits)}</b> 个</span>提交没推</p>` : '';
       const detail = words.map((word, index) => `<span>${index ? '·&nbsp;' : ''}${keepRosterUnits(word)}</span>`).join(' ');
-      return { key: it.id, cls: 'pj-mini', html: `${miniPic(it.id, it.name)}<div class="pj-mini__text"><p class="pj-mini__name">${field(it.name)}${projectTag(it) ? ` ${projectTag(it)}` : ''}</p>${lead}${words.length ? `<p class="pj-mini__sub">${detail}</p>` : ''}</div>` };
+      const tag = projectTag(roster?.find(row => it.id && row.id === it.id) || it);
+      return { key: it.id, cls: 'pj-mini', html: `${miniPic(it.id, it.name)}<div class="pj-mini__text"><p class="pj-mini__name">${field(it.name)}${tag ? ` ${tag}` : ''}</p>${lead}${words.length ? `<p class="pj-mini__sub">${detail}</p>` : ''}</div>` };
     });
     // 多了才分批，每次多露八张，四列时正好两排。
     const UNITS = 8, total = items.length;
@@ -750,7 +751,7 @@
         else paint();
       });
     }
-    box.redrawUnpushed = () => drawUnpushed(unpushed, section, field);
+    box.redrawUnpushed = () => drawUnpushed(unpushed, section, field, roster);
     box.querySelector(':scope > .pj-extra__list').after(more);
     const left = items.length - Math.max(cut, 1);
     more.setAttribute('aria-expanded', String(!left));
@@ -790,17 +791,17 @@
         else if (audience === 'owner') {
           // 整条访客看不到的成品只在名称旁挂一个“访客看不到”，“在电脑上打开”旁不再重复挂（LOOKS1126 ②，全站同一个口径）
           const whole = U.visitorWholeHidden(it, ['$']);
-          const ownerNote = whole ? '' : U.visitorLabel(it, 'open', '这份成品的正文', audience) || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, audience) : '');
+          const ownerNote = whole ? '' : U.artifactOpenTag(it, audience);
           if (ownerNote) item = { ...item, ownerNote };
           const renamed = typeof it.public_title === 'string' && it.public_title.trim() && it.public_title.trim() !== U.fieldText(raw, audience).trim();
           // 整条只给本人的成品（visibility: 'owner'，或后台标了整块 hidden）：名称后挂“访客看不到”，点开写访客版看不到这份成品的标题和内容
           const wholeTag = whole ? U.visitorHiddenMark(it, '这份成品', audience, { keys: ['$'] }) : '';
-          const nameTag = wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', audience) || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', audience) : '');
+          const nameTag = wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', audience, '名称') || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', audience, '名称对外改写') : '');
           if (nameTag) item = { ...item, nameTag };
         }
         if (audience !== 'owner') {
           // M930：访客版只挂“对外换了说法”（后台在访客回包里标了 rewritten 才有）
-          const openTag = U.visitorLabel(it, 'open', '这份成品的正文', audience), nameTag = U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', audience);
+          const openTag = U.artifactOpenTag(it, audience), nameTag = U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', audience, '名称');
           if (openTag) item = { ...item, ownerNote: openTag };
           if (nameTag) item = { ...item, nameTag };
         }
@@ -833,7 +834,7 @@
       // 本人版：整项不给访客看的项目（名册里标 visitor_labels.name=hidden 或 visibility: 'owner'），卡头项目名后挂“访客看不到”；成品行里的项目只带 id 和名字，标记到名册里找
       const listed = audience === 'owner' && !g.secret && p?.id ? [...(Array.isArray(roster) ? roster : []), ...['active', 'frozen'].flatMap(key => states.get(key)?.data?.items || [])].find(r => r?.id === p.id) || p : null;
       const headTag = listed ? projectTag(listed, audience) : '';
-      const quiet = !!listed && U.visitorWholeHidden(listed, ['$', 'name']);
+      const quiet = !!listed && U.visitorWholeHidden(listed, '$');
       const head = (g.secret ? `<span class="row__title">${name}</span>` : p?.href ? `<a class="row__title" href="${esc(route(p.href))}">${name} <span class="more__chev">›</span></a>` : `<span class="row__title">${name}</span>`) + (headTag ? ` ${headTag}` : '');
       // 卡里先 3 行，“展开（还有 N 条）”一次再露 5 行，露到底变“收起”（R97、R147；长列表表第 112 项）
       const extra = Math.max(0, g.rows.length - SHOW), reveal = Math.min(extra, reveals.artifacts.get(g.key) || 0);

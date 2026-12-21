@@ -409,10 +409,10 @@
     // 整条只给本人的成品（visibility: 'owner'，或后台标了整块 hidden）：本人版名称后挂“访客看不到”，点开写访客版看不到这份成品的标题和内容
     // 只在最外面挂一个（LOOKS1126 ②）：这个项目整个访客看不到时，页头已挂“访客看不到”，成品各行一个签都不再挂；
     // 只是这份成品整条看不到时，签挂在名称旁，“在电脑上打开”旁不再重复挂
-    const quiet = projectViewer === 'owner' && U.visitorWholeHidden(proj, ['$', 'name']);
+    const quiet = projectViewer === 'owner' && U.visitorWholeHidden(proj, '$');
     const whole = projectViewer === 'owner' && U.visitorWholeHidden(it, ['$']);
     const wholeTag = whole && !quiet ? U.visitorHiddenMark(it, '这份成品', projectViewer, { keys: ['$'] }) : '';
-    const nameTag = !name || quiet || nameHidden ? '' : wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', projectViewer) || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', projectViewer) : '');
+    const nameTag = !name || quiet || nameHidden ? '' : wholeTag || U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', projectViewer, '名称') || (renamed ? U.visitorRewrittenTag('这份成品的名称', '', projectViewer, '名称对外改写') : '');
     // 没写说明就不写这一行（原来的兜底句“这项成品已有登记，内容说明待补充。”两版读着都像没写）
     const explanation = publicRule && it.public_detail != null ? it.public_detail : titleVisible && !custom?.artifactTitles ? it.recent_detail || '' : '';
     const explanationText = U.fieldText(explanation, projectViewer).trim();
@@ -430,13 +430,13 @@
     const webOpen = versionUrl && typeof publicLink?.href === 'string' && route(publicLink.href) === versionUrl ? null : publicLink;
     const target = (!artifactVersion || projectViewer === 'owner') && U.artifactAction({ ...it, web_open: webOpen }, projectViewer,
       href => route(window.ProjectPreviewHref?.(href) || href));
-    const openTag = quiet || whole ? '' : U.visitorLabel(it, 'open', '这份成品的正文', projectViewer);
+    const openTag = quiet || whole ? '' : U.artifactOpenTag(it, projectViewer);
     const image = typeof target?.href === 'string' && /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(target.href.split(/[?#]/, 1)[0]);
     const imageLabel = image && titleVisible && !nameHidden ? U.fieldText(caption, projectViewer) : '';
     const imageAction = image ? `<button type="button" class="btn btn--sm" aria-haspopup="dialog" data-artifact-image="${esc(target.href)}" data-image-label="${esc(imageLabel)}" data-mo-press>${esc(target.label)}</button>` : '';
     const action = target ? projectViewer === 'public' && typeof target.href === 'string'
-      ? (imageAction || `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>`) + U.visitorLabel(it, 'open', '这份成品的正文', projectViewer)
-      : (imageAction || pcActions(item, [target])) + (quiet || whole || custom?.artifactTitles ? '' : openTag || (openNote ? U.visitorHiddenTag('这份成品的正文', `访客版在打开链接的位置写：${openNote}`, projectViewer) : '')) : '';
+      ? (imageAction || `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>`) + openTag
+      : (imageAction || pcActions(item, [target])) + (custom?.artifactTitles ? '' : openTag) : '';
     const noteLine = !artifactVersion && openNote && projectViewer === 'public' ? `<p class="row__sub">${esc(openNote)}</p>` : '';
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');

@@ -100,8 +100,7 @@
     document.title = `${cut.rest ? sp(cut.title) : hasDistinctShort ? title : text(d)} · 实况`;
     const head = part('head');
     // M688：本人版标题旁挂签，按后台给在这件事上的 visitor_labels（标题键 text，'$' 是整件）；没有差异键的普通原文不挂
-    const titleKey = d.text == null ? 'title' : 'text';
-    const visitorMark = !issue ? U.itemAmountTag(d, titleKey, viewer) + U.visitorLabel(d, ['$', titleKey], '这件事的说法', viewer) : '';
+    const visitorMark = !issue ? U.itemTitleMark(d, viewer, '') : '';
     U.html(head, (dossier ? '' : status.lamp) + itemUnits(U.head(cut.title, { name: issue ? '账本事项' : '事项', lamp: false })) + (visitorMark ? `<span class="head__rewrite">${visitorMark}</span>` : ''));
     issueReadings?.breakHeading(head.querySelector('.head__lead'));
     if (dossier) {

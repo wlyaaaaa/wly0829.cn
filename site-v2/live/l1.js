@@ -896,8 +896,8 @@
     const heading = title(it, U.capText(label, Infinity, true), 'items');
     const headingWords = heading.replace(/(?:Chrome 打开|副号|\d{1,2} 月 \d{1,2} 日)(?![^<>]*>)/g,
       word => viewer === 'owner' || word === 'Chrome 打开' ? keepWord(word) : word);
-    const linkTag = viewer === 'owner' && it.visitor_labels?.href === 'hidden'
-      ? ` <span class="head__rewrite">${U.visitorLabel(it, 'href', '事项链接', viewer)}</span>` : '';
+    const linkTag = viewer === 'owner' && it.visitor_labels?.href === 'hidden' && !U.visitorWholeHidden(it, '$')
+      ? ` <span class="head__rewrite">${U.visitorLabel(it, 'href', '事项链接', viewer, '链接')}</span>` : '';
     const buttons = U.goActions(it, loud && !actions.some(a => a.label === '问情况') ? [{ kind: 'copy', label: '问情况', intent: 'ask' }, ...actions] : actions);
     return {
       key: it.id,
