@@ -296,7 +296,7 @@
   const summaryWords = text => text.split(/(\d{2}:\d{2}|\d+ 轮)/).map((part, i) => i % 2 ? reasonUnit(part) : reasonWords(part)).join('');
 
   function tiles(g, viewer, taskId, status, readAt) {
-    if (!g) return `<ul class="cl-tiles is-gray">${[['ok', '出错'], ['shield', '保护名单被删'], ['clock', '下次']].map(([i, k]) => `<li>${ICON[i]}<div><b>${k}</b><span>${status}</span></div></li>`).join('')}</ul>`;
+    if (!g) return `<ul class="cl-tiles is-gray">${[['ok', '清理出错情况'], ['shield', '保护名单'], ['clock', '下次']].map(([i, k]) => `<li>${ICON[i]}<div><b>${k}</b><span>${status}</span></div></li>`).join('')}</ul>`;
     const n = g.week.length, err = g.errors.length, latestError = g.errors[0];
     // 最近出错那一轮写出原因：先露 3 条，其余收进“还有 N 项”（M328）
     const fails = failures(latestError, viewer) || [], restFails = fails.slice(3);
@@ -334,8 +334,8 @@
     // 按需更新快核（M928）核法：E:/PCConfig/tools/auto_cleanup_conversations.py 的 preserve_quotes，现 Codex、Claude 清前确认原话已存，缺时补存并回读，通过才继续；变了改下方提示
     const kept = num(g.last?.skipped_unsaved_conversations);
     const emptyWeek = g.last ? '近 7 天没有已结束的清理记录' : status;
-    const firstTile = n ? first : `<li data-tone="gray">${ICON.ok}<div><b>出错</b><span>${emptyWeek}</span></div></li>`;
-    const secondTile = n ? second : `<li data-tone="gray">${ICON.shield}<div><b>保护名单被删</b><span>${emptyWeek}</span></div></li>`;
+    const firstTile = n ? first : `<li data-tone="gray">${ICON.ok}<div><b>清理出错情况</b><span>${emptyWeek}</span></div></li>`;
+    const secondTile = n ? second : `<li data-tone="gray">${ICON.shield}<div><b>保护名单</b><span>${emptyWeek}</span></div></li>`;
     return `<ul class="cl-tiles">${firstTile}${secondTile}${third}</ul>${kept ? `<p class="cl-foot"><b>${kept} 个</b>原话没存完的对话先留着，存完再清</p>` : ''}`;
   }
 
