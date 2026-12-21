@@ -158,7 +158,8 @@
 .ag-hooktable { table-layout: fixed; }
 .ag-hooktable tr[id] { scroll-margin-top: calc(var(--bar-bottom) + 16px); }
 .ag-hooktable thead th:first-child { width: clamp(96px, 10vw, 112px); }
-.ag-heat { position: relative; padding: 0 !important; background: color-mix(in srgb, var(--host) calc(var(--heat, 0) * 100%), #fff); border-left: 2px solid #fff; }
+.ag-hooktable tbody td[data-host] { background: color-mix(in srgb, var(--host) calc(var(--heat, .18) * 100%), #fff); border-left: 2px solid #fff; }
+.ag-heat { position: relative; padding: 0 !important; }
 .ag-heat button { display: grid; grid-template-columns: minmax(0, 1fr) 40px; align-items: center; gap: 6px; width: 100%; min-height: 40px; padding: 8px 10px 8px 12px; border: 0; background: none; font: inherit; font-size: 13.5px; text-align: left; color: var(--ink); cursor: pointer; }
 /* 多行读数的格子可能比同行短，开关的边框和点击范围跟整格走。 */
 .ag-heat button::before { content: ""; position: absolute; inset: 0; transition: background .15s ease; }
@@ -173,16 +174,17 @@
 .ag-heat-no-count { white-space: normal; }
 .ag-heat-badges { display: flex; gap: 6px; }
 .ag-heat .tp-chev { grid-area: 1 / 2; align-self: start; justify-self: end; height: 1lh; line-height: inherit; }
-.ag-heat--none { background: #f6f6f3; }
+.ag-heat--none strong { color: var(--ink); font-weight: 700; }
 .ag-heat--none:not(:has(button)) { padding: 10px 12px !important; line-height: 18px; }
-.ag-heat--none, .ag-heat-note { font-size: 12.5px; color: var(--muted); }
+.ag-heat--none, .ag-heat-note { font-size: 12.5px; }
+.ag-heat--none, .ag-heat-note, .ag-heat-copy, #hooks-push .tp-muted { color: #454441; }
 .ag-heat-note { align-self: center; font-weight: 400; }
 .ag-heat-copy { grid-column: 1 / -1; padding-left: 6px; font-weight: 400; }
 #hooks-start .ag-heat-copy { text-align: left; }
 #hooks-start .ag-heat-note { text-align: left; }
 .ag-heat:has(.ag-heat-copy) button { align-content: start; }
 .ag-hooktable tr:has(.ag-heat-copy) td { vertical-align: top; }
-#hooks-push td { padding-inline: 12px; border-left: 2px solid var(--tp-hair); font-size: clamp(12px, 1.25vw, 14px); }
+#hooks-push td { padding-inline: 12px; font-size: clamp(12px, 1.25vw, 14px); }
 @media (max-width: 1024px) {
   .ag-pick, .ag-mlegend .ag-mchips { gap: 3px; }
   .ag-pick { flex-wrap: nowrap; }

@@ -468,7 +468,9 @@
     const key = `${station}/${h.id}`;
     if (!count) {
       cellsBefore.delete(key);
-      return `<td class="ag-heat ag-heat--none${dim(h.id)}">${notes.join('<br>') || '这家没设这个钩子'}</td>`;
+      if (key === 'compact/antigravity' && notes.length && known(hostData(d, h).compact_median_tokens))
+        notes[0] = `<strong>${notes[0]}</strong>`;
+      return `<td class="ag-heat ag-heat--none${dim(h.id)}" data-host="${h.id}">${notes.join('<br>') || '这家没设这个钩子'}</td>`;
     }
     const retry = count === 1 && group[0].retry_receipts;
     const all = cell && hv.from_at && d.hook_stats?.periods?.all?.cells?.[station]?.[h.id];
@@ -500,7 +502,7 @@
       known(reading.errors) && reading.errors > 0 ? `<span class="ag-badge" data-tone="bad">错 ${int(reading.errors)}</span>` : reading.errorsUnmeasured && '<span class="tp-small">未采到</span>'].filter(Boolean).join(' ');
     const markers = badges ? `<span class="ag-heat-badges">${badges}</span>` : '';
     const footer = old ? `<span>${markers}<span class="ag-heat-note">整格是 ${esc(old)} 的数，没算进合计</span></span>` : markers;
-    return `<td class="ag-heat${loading ? ' ag-heat--none' : ''}${flash}${dim(h.id)}" style="--heat:${(.05 + heat * .38).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
+    return `<td class="ag-heat${loading ? ' ag-heat--none' : ''}${flash}${dim(h.id)}" style="--heat:${(.18 + heat * heat * .25).toFixed(3)}" data-host="${h.id}"><button type="button" data-cell="${key}" aria-expanded="${expanded === key}" aria-controls="hook-detail-${station}">
       <span class="ag-heat-stats"><span>${count} 条</span> ${stats}</span>${footer}${notes.length ? `<span class="tp-small ag-heat-copy">${notes.join('<br>')}</span>` : ''}<span class="tp-chev" aria-hidden="true">${expanded === key ? '收起' : ''}</span></button></td>`;
   }
   const HOOK_FIELDS = [['为什么有', 'why'], ['什么时候跑', 'when'], ['做什么', 'what'], ['交给 AI 多少字', 'char_count'],
