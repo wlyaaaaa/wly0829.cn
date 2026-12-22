@@ -795,19 +795,25 @@
     const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
     const path = (...parts) => ['/temporary', ...parts].join('/');
     const owner = () => meta.viewer?.kind === 'owner' && window.Live.canOwnerAct();
-    let target, enabled, version = 0, timer, hint, ticker;
+    let target, enabled, version = 0, timer, hint, ticker, firstRead;
+    // 与三卡同轮取数。配对标记只用于提前发起读取，正式确认本人设备后才使用回包。
+    async function startRead() {
+      const value = await apiRequest(base, target ? path(target) : path());
+      return { ...value, receivedAt: performance.now() };
+    }
     const waiting = row => ['pending', 'verifying'].includes(row.state) || row.state === 'approved' && row.mode === 'once';
-    function reset() {
+    function reset(keepHint = false) {
       version++; clearTimeout(timer); clearInterval(ticker); ticker = null;
       for (const card of cards.values()) card.node.remove();
-      cards.clear(); hint?.remove(); hint = null;
+      cards.clear();
+      if (!keepHint) { hint?.remove(); hint = null; }
     }
     function note(text) {
       if (!hint) {
         hint = document.createElement('p'); hint.className = 'temporary glass'; hint.role = 'status';
         anchor.before(hint);
       }
-      hint.textContent = text;
+      if (hint.textContent !== text) hint.textContent = text;
     }
     function button(label, mode, click) {
       const b = document.createElement('button');
@@ -816,6 +822,17 @@
       return b;
     }
     function draw(card, mode = '') {
+      const { node } = card, height = node.offsetHeight;
+      const filled = !!node.querySelector('h2').textContent;
+      fill(card, mode);
+      if (!filled) return;
+      const next = node.offsetHeight;
+      if (height !== next) node.animate([{height: height + 'px'}, {height: next + 'px'}],
+        {duration: 440, easing: getComputedStyle(node).getPropertyValue('--ease').trim()});
+      node.querySelector('.temporary__actions').animate(
+        [{opacity: 0, translate: '0 -8px'}, {opacity: 1, translate: '0 0'}], {duration: 320, easing: 'ease-out'});
+    }
+    function fill(card, mode) {
       const { node, row } = card, id = row.request_id;
       const title = node.querySelector('h2'), detail = node.querySelector('p'), actions = node.querySelector('.temporary__actions');
       const global = row.mode === 'unrestricted', until = row.authorization_expires_at_unix;
@@ -899,12 +916,14 @@
       if (!enabled || !owner() || document.hidden) return;
       const seq = ++version;
       try {
-        const value = await apiRequest(base, target ? path(target) : path());
+        const early = firstRead; firstRead = null;
+        const value = await (early || startRead());
         if (seq !== version || !owner()) return;
         if (value.status !== 'pass' || (target && value.request_id !== target)) throw new Error();
         hint?.remove(); hint = null;
         const rows = target ? [value] : value.items;
-        for (const row of rows) update(row, value.server_time_unix);
+        const now = value.server_time_unix + (performance.now() - value.receivedAt) / 1000;
+        for (const row of rows) update(row, now);
         // 列表只含待办。另一台设备处理后，按原申请号查明结果。
         for (const [id, card] of cards) {
           if (!waiting(card.row) || rows.some(row => row.request_id === id)) continue;
@@ -965,11 +984,21 @@
       const prefix = '#temporary=', id = location.hash.startsWith(prefix) ? location.hash.slice(prefix.length) || '?' : '';
       const next = owner() && (!id || uuid.test(id));
       if (id !== target || next !== enabled || force) {
-        reset(); target = id; enabled = next;
-        if (enabled) schedule(0);
+        const opening = target === undefined;
+        if (force || id !== target) firstRead = null;
+        reset(!force && id && id === target && next); target = id; enabled = next;
+        if (enabled) read();
+        else if (opening && reading && !document.hidden && (!id || uuid.test(id))) {
+          try {
+            if (localStorage.getItem('wly-cockpit-device')) {
+              const request = firstRead = startRead();
+              request.catch(() => { if (firstRead === request) firstRead = null; });
+            }
+          } catch { /* 无本地配对信息时等正常读数 */ }
+        }
       }
       if (id && !enabled) note(!uuid.test(id) ? '临时验证链接不完整，请从原对话重新打开。'
-        : reading || disconnected ? '正在核对本人设备…' : '请在已配对的本人设备上打开临时验证链接。');
+        : reading || disconnected ? '正在读取临时验证申请…' : '请在已配对的本人设备上打开临时验证链接。');
       for (const card of cards.values()) { card.form?.defaults(); card.form?.sync(); }
     }
     addEventListener('hashchange', () => sync(true));
