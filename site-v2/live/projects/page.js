@@ -38,13 +38,14 @@
     });
   }
   let changesReadEmpty = false, visibleChanges = null;
+  const rosterAt = row => row && (Object.hasOwn(row, 'source_at') ? row.source_at : row.at);
   function updateCutoff(key, data) {
-    const section = $(key === 'changes' ? 'changes-footer' : key), at = stamp(key === 'changes' ? data?.source_at || data?.at : data?.at);
+    const section = $(key === 'changes' ? 'changes-footer' : key), at = stamp(key === 'changes' ? data?.source_at || data?.at : rosterAt(data));
     // 冻结名册的截至时刻跟着左侧入口；只看冻结的时候写在名册底下。
     const host = key === 'frozen' && !frozenOnly ? $('frozen-head') : section;
     const label = { active: '在用项目名册截止', frozen: '冻结项目名册截止', changes: '项目变化截止' }[key];
     const legacy = !at && isStale(data) && staleText(data);
-    const merged = key === 'active' && homeViewer === viewer && !hero.hidden && Date.parse(data?.at) === Date.parse(home?.at);
+    const merged = key === 'active' && homeViewer === viewer && !hero.hidden && Date.parse(rosterAt(data)) === Date.parse(rosterAt(home));
     const time = at && !merged ? `${label.replace(/截止$/, '截至')} ${at}` : legacy ? `${label.replace(/截止$/, '')} · ${dateWords(legacy)}` : '';
     const text = key === 'changes' && changesReadEmpty ? [U.waitMissing(U.offline?.() ? null : states.get(key)?.nextAt), time].filter(Boolean).join(' · ') : time;
     let note = section.querySelector('[data-source-cutoff]');
@@ -82,7 +83,8 @@
   };
   const primed = new Set(), update = (key, paint) => { if (primed.has(key)) U.anchor(paint); else paint(); primed.add(key); };
   L.add(hero);
-  const bar = U.topbar({ ask: () => `请看实况项目：${homeViewer === viewer && home?.text ? U.fieldText(home.text) : '请说明现在的情况'}。` });
+  let shownReading;
+  const bar = U.topbar({ readPrimary: kind => kind === viewer ? shownReading : undefined, ask: () => `请看实况项目：${homeViewer === viewer && home?.text ? U.fieldText(home.text) : '请说明现在的情况'}。` });
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => a.href = route(a.getAttribute('href')));
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   for (const key of ['active', 'frozen']) { U.fold($(`${key}-more`), $(`${key}-box`), null, true); $(`${key}-more`).addEventListener('click', () => foldLabel(key)); }
@@ -182,25 +184,33 @@
   function renderHead() {
     const roster = key => { const state = states.get(key); return state?.viewer?.kind === viewer ? state.data : null; };
     const activeRoster = roster('active'), frozenRoster = roster('frozen');
-    const matchingHome = homeViewer === viewer && (states.get('home')?.meta.manualReading ||
-      !window.Live.olderBlock(home, activeRoster)) ? home : null;
-    const source = frozenOnly ? frozenRoster : matchingHome || activeRoster || frozenRoster;
+    const summaryHome = homeViewer === viewer ? home : null;
+    // 手点时两路都能更新。比这两份的名册原采时，规模表的每日统计不能替代在用数。
+    const newer = (row, prior) => Number.isFinite(Date.parse(rosterAt(row))) &&
+      (!Number.isFinite(Date.parse(rosterAt(prior))) || window.Live.olderBlock(prior, row));
+    const matchingHome = newer(activeRoster, summaryHome) ? null : summaryHome;
+    const latestCount = (...choices) => choices.reduce((picked, [row, count]) =>
+      Number.isFinite(count) && (!picked || newer(row, picked.row)) ? { row, count } : picked, null);
+    const active = latestCount([summaryHome, summaryHome?.active], [activeRoster, activeRoster?.total]);
+    const source = frozenOnly ? frozenRoster : active?.row || matchingHome || activeRoster;
     L.tone(hero, source);
-    const active = matchingHome?.active ?? activeRoster?.total, frozen = matchingHome?.frozen ?? frozenRoster?.total;
-    const total = matchingHome?.total ?? activeRoster?.portfolio_total ?? frozenRoster?.portfolio_total
-      ?? (Number.isFinite(active) && Number.isFinite(frozen) ? active + frozen : null);
+    const inUse = active?.count;
+    const fromTotal = Number.isFinite(activeRoster?.portfolio_total) && Number.isFinite(activeRoster.total)
+      ? activeRoster.portfolio_total - activeRoster.total : null;
+    const cold = latestCount([summaryHome, summaryHome?.frozen], [frozenRoster, frozenRoster?.total], [activeRoster, fromTotal])?.count;
+    const total = matchingHome?.total ?? activeRoster?.portfolio_total ?? frozenRoster?.portfolio_total;
     const privateSummary = matchingHome?.text && typeof matchingHome.text === 'object';
     const summary = privateSummary ? '' : sp(matchingHome?.text).split(' · ').filter(s => !/^数据截止\s/.test(s)).join(' · ');
     const size = matchingHome?.code_size || activeRoster?.code_size;
-    const inUse = Number.isFinite(size?.active) ? size.active : active, cold = Number.isFinite(size?.frozen) ? size.frozen : frozen;
     renderSummary(matchingHome?.summary || activeRoster?.summary, size,
       frozenRoster?.frozen_code_size || activeRoster?.frozen_code_size || matchingHome?.frozen_code_size);
     const counts = [Number.isFinite(inUse) && `共 ${inUse} 个在用项目`, Number.isFinite(cold) && cold > 0 && `另有 ${cold} 个冻结，不算在内`].filter(Boolean).join(' · ');
     const text = frozenOnly ? Number.isFinite(frozenRoster?.total) ? `共 ${frozenRoster.total} 个冻结项目` : '冻结的项目'
       : Number.isFinite(inUse) ? counts : [Number.isFinite(total) && `共 ${total} 个项目`, summary].filter(Boolean).map(sp).join(' · ');
-    const sourceAt = frozenOnly ? frozenRoster?.source_at ?? frozenRoster?.at : matchingHome?.source_at ?? matchingHome?.at
-      ?? activeRoster?.source_at ?? activeRoster?.at;
-    const at = sourceAt && stamp(sourceAt), sameRoster = at && Date.parse(matchingHome?.at) === Date.parse(activeRoster?.at);
+    const sourceAt = rosterAt(source);
+    const at = sourceAt && stamp(sourceAt), sameRoster = !frozenOnly && at && Date.parse(rosterAt(summaryHome)) === Date.parse(rosterAt(activeRoster));
+    shownReading = at ? { at: new Date(sourceAt).toISOString(), path: source === summaryHome ? states.get('home')?.readingPath :
+      frozenOnly ? 'projects?state=frozen' : 'projects?state=active' } : undefined;
     const cutoff = at ? ` <span class="row__meta">${U.isStale(source) ? '上次项目汇总' : '项目汇总截至'} ${esc(at)}${sameRoster ? '（含在用名册）' : ''}</span>` : '';
     // 页头已写“项目汇总截至／上次项目汇总 …”时，状态说明里同一时刻的“最近一次记录于／数据截止 …”不再说第二遍（M746）
     const status = U.status(source, { cutoffShown: text => !!at && U.sameCutoffNote(U.fieldText(text), U.staleText({ stale: true }, sourceAt)) });
@@ -599,8 +609,10 @@
   function link(key, s) {
     const rosterChanged = ['active', 'frozen'].includes(key) && states.get(key)?.data !== s.data;
     states.set(key, s);
-    if (key === 'home') bar?.set({ ...s, cutoffAt: s.shownAt });
     if (s.data || ['none', 'gone'].includes(s.phase)) renderHead();
+    const header = states.get('home');
+    if (key === 'home' || key !== 'changes' && header?.viewer?.kind === viewer)
+      bar?.set({ ...header, conn: s.conn, cutoffAt: header.shownAt });
     if (key === 'home' || key === 'active') updateCutoff('active', states.get('active')?.data);
     else updateCutoff(key, key === 'changes' ? visibleChanges : s.data);
     if (rosterChanged && changeRows?.length) renderChanges();

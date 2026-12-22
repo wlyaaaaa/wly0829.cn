@@ -65,7 +65,8 @@
   const pageTitle = (kind = viewer) => titleParts.forEach(([el, text]) => { el.textContent = addressed(text, kind); });
   const pairedHere = (() => { try { return /^[A-Za-z0-9_-]{43}$/.test(localStorage.getItem('wly-cockpit-device') || '') && !window.LiveView?.isPublic?.(); } catch { return false; } })();
   pageTitle(pairedHere ? 'owner' : 'public');
-  const bar = U.topbar({ ask: () => `请看实况等你的事：${$('head').textContent}。请说明各项现在的情况。` });
+  let shownReading;
+  const bar = U.topbar({ readPrimary: kind => kind === viewer ? shownReading : undefined, ask: () => `请看实况等你的事：${$('head').textContent}。请说明各项现在的情况。` });
   L.add($('hero'));
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   document.querySelectorAll('a[href^="/live/"]').forEach(a => a.href = route(a.getAttribute('href')));
@@ -737,7 +738,7 @@
   }
   function showOpenMore() {
     const picked = $('kind-pick').value;
-    openMore.hidden = openRows?.cursor == null || !collections.get('do')?.partial || $('state-pick').value === 'closed' || !!picked && !Object.hasOwn(KIND, picked);
+    openMore.hidden = shownPage?.cursor == null || !collections.get('do')?.partial || $('state-pick').value === 'closed' || !!picked && !Object.hasOwn(KIND, picked);
     retryNote(openMore, !openMore.hidden && openReading.exhausted);
     if (openMore.hidden) return;
     openMore.disabled = !!openReading.loading;
@@ -811,7 +812,7 @@
       const items = Array.isArray(d?.items) ? [...new Map(d.items.map(it => [it.id, it])).values()] : null;
       openReading?.follow?.stop();
       const incomplete = ['partial', 'unknown', 'warming'].includes(d?.q) || d?.counts?.q === 'partial' || d?.partial?.includes('items');
-      openReading = { kind, items, incomplete, counts: d?.counts, version: d?.source_rev,
+      openReading = { kind, items, block: d, incomplete, counts: d?.counts, version: d?.source_rev,
         hidden: d?.hidden, hiddenCounts: d?.hidden_summary?.counts, cursor: items == null ? null : d.next, at: meta.at, sourceAt: d && sourceAt(d), depth: 1, target,
         meta };
       if (!keep || target <= 1 || openReading.cursor == null) { openRows = openReading; draw(replace); }
@@ -845,7 +846,10 @@
       }
       L.lightUp([$('hero'), $('groups'), $('closed'), $('reports'), $('notices')]); }, link(s) {
       states.set(resource, s);
-      if (resource === 'home' && !s.meta.publicationRevoked) bar?.set(s);
+      if (resource === 'home' && !s.meta.publicationRevoked) {
+        if (shownReading?.at && !shownReading.path) shownReading.path = s.readingPath;
+        bar?.set(s);
+      }
       if (resource === 'home' && s.data && s.now && s.now !== at) render(s.data, { ...s.meta, now: s.now });
       L.offline(s.offline);
       const reportsWarming = resource === 'reports' && s.warming && !s.offline && !reportsUnavailable;
@@ -875,7 +879,67 @@
     for (const [id, w] of landed) if (w.key === 'later' && !(rows || []).some(it => it.id === id && it.item_version !== w.version)) moved.later++;
     return moved;
   }
-  let lastHome = null;
+  let lastHome = null, shownPage, filling, syncedList;
+  const audience = m => U.listAudience(m) + ':' + m.viewer?.device;
+  // 收紧公开范围的标记只比较两份中都在的事项。已经退出的一件不能凭旧标记把整张旧名单留下。
+  function olderList(page, next) {
+    const ids = new Set(next.items.map(it => it.id));
+    return window.Live.olderBlock({ ...page.block, items: page.items.filter(it => ids.has(it.id)) }, next);
+  }
+  // 页眉只有件数。两路都读到了而且统计确实矛盾，才向同一项目的完整首页补这份名单。
+  function alignList(page, needs, meta) {
+    const scope = audience(meta), keys = Object.keys(KIND);
+    const online = page?.items && !page.incomplete && !meta.headerMissing && !U.offline() && !Object.hasOwn(needs, 'items') &&
+      meta.source === 'net' && scope === audience(page.meta) && !meta.withdrawn && !meta.publicationRevoked &&
+      !page.meta.withdrawn && !page.meta.publicationRevoked && !U.visitorWholeHidden(needs) && !U.visitorWholeHidden(page.block);
+    if (syncedList && (!online || scope !== audience(syncedList.meta) || !olderList(page, syncedList.block) ||
+        page.meta.manualReading && syncedList.base !== page || meta.manualReading && syncedList.header !== needs &&
+        Date.parse(sourceAt(needs)) <= Date.parse(syncedList.sourceAt))) syncedList = null;
+    if (syncedList) page = syncedList;
+    const conflict = online && Date.parse(sourceAt(needs)) > Date.parse(page.sourceAt) && !needs.read_error &&
+      !['partial', 'unknown', 'warming'].includes(needs.q) && needs.counts?.q !== 'partial' &&
+      keys.some(k => Number.isFinite(needs.counts?.[k]) && Number.isFinite(page.counts?.[k]) && needs.counts[k] !== page.counts[k]);
+    if (filling && (!conflict || filling.scope !== scope)) {
+      const prior = filling;
+      filling = null;
+      prior.read.stop();
+    }
+    if (!conflict) return page;
+    if (!filling) {
+      const request = filling = { scope };
+      request.read = window.Live.watch('home', project ? { project } : null, { link(s) {
+        if (request !== filling) return;
+        const full = s.data?.needs;
+        if (s.meta.withdrawn || s.meta.publicationRevoked || s.publicPaused || full?.withdrawn || U.visitorWholeHidden(full)) {
+          if (syncedList) {
+            syncedList = shownPage = null;
+            U.anchor(() => renderHome(...lastHome));
+          }
+          return;
+        }
+        if (s.readFailed && !shownPage?.items) {
+          request.failed = s.meta;
+          U.anchor(() => renderHome(...lastHome));
+          return;
+        }
+        // 重新订阅可同步回放旧正文，只用这次收到的正文或未变确认。
+        if (!s.refreshParts || s.warming || s.offline || s.readFailed) return;
+        if (audience(s.meta) !== scope || (s.data?.filter?.id || null) !== (project || null) ||
+            !Array.isArray(full?.items) || full.read_error || full.counts?.q === 'partial' || !['ok', 'stale'].includes(full.q) ||
+            !keys.every(k => full.counts?.[k] === full.items.filter(it => it.kind === k).length)) return;
+        const header = lastHome[0].needs;
+        const sampled = Date.parse(sourceAt(full)), expected = Date.parse(sourceAt(header));
+        if (!(sampled >= expected) || !olderList(openRows, full) ||
+            sampled === expected && keys.some(k => full.counts[k] !== header.counts[k])) return;
+        syncedList = { items: full.items, counts: full.counts, sourceAt: sourceAt(full), at: s.meta.at,
+          meta: s.meta, block: full, base: openRows, header };
+        U.anchor(() => renderHome(...lastHome));
+        openReaders.forEach(r => r.done());
+      } });
+    }
+    // 先有完整清单就成组保留；先有新件数则继续等对应的名单，不能用旧行拼上。
+    return shownPage?.items && audience(shownPage.meta) === scope ? page : null;
+  }
   watch('home', renderHome, missingHome);
   watchOpen(renderHome);
   function renderHome(d, meta) {
@@ -887,8 +951,9 @@
     const needs = d.needs; if (d.q === 'warming' || needs?.q === 'warming') { missingHome(U.waitWord, meta); return; } if (!needs) { missingHome(readGap(meta), meta); return; }
     let page = openRows?.kind === viewer || openRows?.meta.publicationRevoked ? openRows : null;
     const withdrawn = page?.meta.withdrawn || page?.meta.publicationRevoked;
-    if (!withdrawn && page?.items && !page.meta.manualReading && !meta.manualReading && Array.isArray(needs.items) &&
-        window.Live.olderBlock({ at: page.sourceAt, items: page.items }, needs)) page = null;
+    page = alignList(page, needs, meta);
+    if (!withdrawn && page?.items && Array.isArray(needs.items) && olderList(page, needs)) page = null;
+    shownPage = page;
     const embedded = !withdrawn && !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
     // 刷新仍读到旧清单时，按同一份成功回执接回刚移走的那条。
@@ -930,6 +995,13 @@
     const phone = needs.phone;
     const status = U.status({ ...needs, level: needs.header_level ?? needs.level });
     const listAt = page?.sourceAt;
+    const header = states.get('home'), headline = sourceAt(needs), priorAt = shownReading?.at;
+    const fromPage = listAt && (!headline || Date.parse(listAt) > Date.parse(headline));
+    const time = Date.parse(fromPage ? listAt : headline);
+    const resource = fromPage ? page === syncedList ? 'home' : 'items' : null;
+    shownReading = withdrawn ? { at: null } : Number.isFinite(time) ? { at: new Date(time).toISOString(),
+      path: resource ? resource + (project ? '?' + new URLSearchParams({ project }) : '') : header?.readingPath } : undefined;
+    if (shownReading?.at !== priorAt && header?.viewer?.kind === viewer && !header.meta.publicationRevoked) bar?.set(header);
     const listCutoff = page?.items && listAt && Date.parse(listAt) !== Date.parse(sourceAt(needs)) && `名单和统计截至 ${U.date(listAt)} ${U.time(listAt)}`;
     const notes = [listCutoff, waits.length ? `最久一件已等 ${duration(Math.max(...waits))}` : '', phone && U.fieldHtml(phone, { kind: viewer }), ...new Set([needs, counts].filter(x => x?.q === 'partial' && x.gap).map(x => U.fieldHtml(x.gap, { kind: viewer }))), status.note];
     const headerNotes = ` · ${normalizeNote(notes.filter(Boolean).join(' · '))} · `;
@@ -970,7 +1042,8 @@
     if (!meta.headerMissing) L.tone($('hero'), { ...needs, level: needs.header_level ?? needs.level });
     for (const key of Object.keys(KIND)) {
       const name = addressed(KIND[key], viewer);
-      const missing = U.publicationNote(name, page?.meta) || meta.blockMissing || (embedded || page ? readGap(page?.meta, name) : U.waitWord);
+      const reading = page?.meta || filling?.failed;
+      const missing = U.publicationNote(name, reading) || meta.blockMissing || (embedded || reading ? readGap(reading, name) : U.waitWord);
       const empty = rows == null ? missing : partial ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(page?.meta?.nextAt || states.get('home')?.nextAt) : `没有${name}的事`;
       list(key, rows?.filter(it => it.kind === key).sort(itemOrder), empty, it => row(it, false, shared.get(it)), !meta.firstOpen && !page?.meta?.publicationRevoked && !meta.publicationRevoked, partial);
     }
