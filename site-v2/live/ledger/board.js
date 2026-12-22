@@ -22,9 +22,9 @@
   // 截至几点：回包里这一块自己的时刻，没有就用整包读到的时刻；都没有就不写“截至”两个字（M1095：右上角只剩“截至”）
   const asOf = d => esc([d?.at, d?.as_of, state?.meta?.at].map(when).find(Boolean) || '');
   const params = new URLSearchParams(location.search), project = params.get('project');
-  const SETTLED = { fixed: '修好', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
+  const SETTLED = { fixed: '修好', repo_cleanup: '整理仓库', repo_checked: '检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
-  const TONE = { fixed: 'ok', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
+  const TONE = { fixed: 'ok', repo_cleanup: 'blue', repo_checked: 'soft', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
   const EVENT = { Add: '登记', Reopen: '又出现', Review: '看了一次', attempt: '处理了一轮', Close: '了结', Claim: '接手', ReleaseClaim: '放手，等人接', Handoff: '交接', Defer: '改期', Snooze: '改期', Check: '看了一次' };
   const ROUND = { not_fixed: '这一轮没修好', not_done: '没办成', deferred: '先放一放', superseded: '并进了别的一件' };
   const DAY = 86400000;
@@ -301,18 +301,23 @@
     return '';
   }
   function settled(d) {
-    const rows = settledRows(d), shown = rows.filter(r => !filter || r.settled === filter);
-    const fixed7 = d.counts?.outcomes7?.fixed, why7 = basis(d.outcomes7_basis ?? d.counts?.outcomes7_basis);
+    const rows = settledRows(d), shown = rows.filter(r => !filter || r.settled === filter || filter === 'fixed' && r.settled === 'repo_cleanup');
+    const week = d.counts?.outcomes7 || {}, why7 = basis(d.outcomes7_basis ?? d.counts?.outcomes7_basis);
+    const weekly = [known(week.fixed) && `${known(week.repo_cleanup) ? '修好故障' : '未分类'} ${int(week.fixed)} 次`,
+      known(week.repo_cleanup) && `整理仓库 ${int(week.repo_cleanup)} 次`].filter(Boolean).join('，');
     const next = older.length ? olderNext : d.next;
     // 旧版账本没有全量分项，没翻完时只在底下报已读件数。
     const counts = d.history_counts || (!next && !(d.history_total > rows.length) &&
       Object.fromEntries(Object.keys(HISTORY_OUTCOMES).map(k => [k, rows.filter(r => r.settled === k).length])));
     const count = key => counts ? ' ' + int(key ? counts[key] ?? 0 : Object.values(counts).reduce((sum, n) => sum + n, 0)) : '';
+    const filters = Object.keys(HISTORY_OUTCOMES).filter(k => k !== 'repo_cleanup' && k !== 'repo_checked');
+    const breakdown = counts && (known(week.repo_cleanup) || known(d.history_counts?.repo_cleanup) || counts.repo_cleanup > 0)
+      ? `全部历史中，修好故障${count('fixed')} 件，整理仓库${count('repo_cleanup')} 件。${counts.repo_checked ? `另有${count('repo_checked')} 件只检查了仓库。` : ''}` : '';
     return `<section class="tp-panel lg-done" id="history"><div class="tp-panel__head"><h2>最近了结的</h2></div>
-      <div class="tp-seg" role="group" aria-label="按结果看" aria-describedby="lg-settled-basis"><button type="button" data-filter="" aria-pressed="${!filter}">全部${count()}</button>${Object.keys(HISTORY_OUTCOMES).map(k =>
-        `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${settledLabel(k)}${count(k)}</button>`).join('')}</div>
-      <p class="tp-small lg-basis" id="lg-settled-basis">每件按最后的结局算一次。转交只算原单了结，问题是否解决要看接手记录。</p>
-      ${why7 && known(fixed7) ? `<p class="tp-small lg-basis">近 7 天修好 ${int(fixed7)} 次：${why7}</p>` : ''}
+      <div class="tp-seg" role="group" aria-label="按结果看" aria-describedby="lg-settled-basis"><button type="button" data-filter="" aria-pressed="${!filter}">全部${count()}</button>${filters.map(k =>
+        `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${k === 'fixed' ? '修好或整理' : settledLabel(k) + count(k)}</button>`).join('')}</div>
+      <p class="tp-small lg-basis" id="lg-settled-basis">每件按最后的结局算一次。${breakdown}转交只算原单了结，问题是否解决要看接手记录。</p>
+      ${weekly ? `<p class="tp-small lg-basis">近 7 天${weekly}。${known(week.repo_cleanup) ? why7 : '旧记录没有把修好故障和整理仓库分开。'}</p>` : ''}
       <ul class="lg-settled">${groupRows(shown).map(({ rows: [r, ...rest] }) => `<li class="${[r, ...rest].some(x => x.id === up.id) ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
         <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${F(titleOf(r), '事项标题')}</button>${titleMark(r)}${rest.length ? `<span class="lg-x">同样的 ${int(rest.length + 1)} 件</span>` : ''}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(rest.length ? span(rest.at(-1).at, r.at) : when(r.at))}</time></li>`).join('')
         || `<li class="tp-empty">${filter ? '已读到的记录里没有这一类。' : '已读到的记录里还没有了结的。'}</li>`}</ul>

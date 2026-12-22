@@ -252,7 +252,7 @@
       : `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}`) : '';
     const average = known(w.average_seconds) ? `平均每轮 ${minutes(w.average_seconds)}` : '';
     return `<section class="ak-stats">${cell(late ? `${esc(T.day(w.from))} 起` : '近 7 天', w.runs, '轮', average + P.readingNote(weekAt), 'plain')}
-      ${cell('做成', w.completed, '', repair ? '修好或核实已恢复' : '跑完、交出了结果', 'ok')}
+      ${cell('做成', w.completed, '', repair ? '修好、整理仓库或核实已恢复' : '跑完、交出了结果', 'ok')}
       ${cell('没做成', w.incomplete, '', '报错、超时或没交回结论', 'bad')}
       ${cell('等下次检查', w.waiting, '', '', 'plain')}</section>
       <p class="tp-small ak-basis">三格加起来就是${late ? '这几天' : '近 7 天'}的轮数。等下次检查只算实际跑过、还要等下次检查的轮次。没叫 AI 的不算一轮，比如准备阶段就停了，或碰上登录过期、额度用完、暂停。转给${you()}的那一轮，交接办完算做成。${known(w.checks) && w.checks > 0 ? `另外程序自己看了 ${int(w.checks)} 次，没叫 AI，不算一轮。` : ''}${month}${month ? P.readingNote(monthAt) : ''}${month && basis ? `：${esc(basis)}` : ''}</p>`;
@@ -299,6 +299,9 @@
     if (id !== 'auto-repair') return '';
     const days = list(d.repair_days).slice(0, 7), now = today(), at = d.at || state.shownAt;
     const count = n => known(n) ? int(n) : '没记录';
+    const split = days.some(day => known(day.repo_cleanup));
+    const week = d.results_7d || {};
+    const totals = known(week.repaired) && known(week.repo_cleanup) ? `修好故障 ${int(week.repaired)} 件，整理仓库 ${int(week.repo_cleanup)} 件。 ` : '';
     const working = n => n > 0 ? `<span class="ak-working">另有 ${int(n)} 件在修</span>` : '';
     const row = day => {
       const current = day.date === now;
@@ -306,7 +309,7 @@
       const incoming = known(day.opened) && known(day.reopened) ? day.opened + day.reopened : null;
       return `<tr${current ? ' class="is-today"' : ''}><th scope="row">${date}</th>
         <td>${count(day.waiting_before)}${working(day.working_before)}</td><td>${count(incoming)}</td>
-        <td>${count(day.repaired)}</td><td>${count(day.closed_without_repair)}</td>
+        <td>${split ? `${count(day.repaired)} / ${count(day.repo_cleanup)}` : count(day.repaired)}</td><td>${count(day.closed_without_repair)}</td>
         <td>${count(day.waiting)}${working(day.working)}</td></tr>`;
     };
     const latest = days[0], reasons = latest?.waiting_by_reason;
@@ -319,12 +322,12 @@
       return `<p class="tp-small">${esc(T.day(day.date))} 的${link(item.href, title)}，${item.delta > 0 ? '缺了去向' : '缺了来处'}（${int(Math.abs(item.delta))} 件）。</p>`;
     })).join('');
     const unknown = days.reduce((n, day) => n + (day.closed_by_reason?.unknown || 0), 0);
-    const headings = ['哪天', '前一天留下', '新进', '修好', '没修就了结', '还在等'];
+    const headings = ['哪天', '前一天留下', '新进', split ? '修好 / 整理' : '未分类', '没修就了结', '还在等'];
     return `<section class="tp-panel ak-days" id="repair-days">
-      <div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>近 7 天的修理</h2><small>按件算，往日统计到当天结束</small></div>
+      <div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">≡</span><h2>近 7 天的修理</h2><small>${totals}按件算，往日统计到当天结束</small></div>
       ${days.length ? `<table class="tp-table"><thead><tr>${headings.map(text => `<th scope="col">${text}</th>`).join('')}</tr></thead>
         <tbody>${days.map(row).join('')}</tbody></table>
-        <p class="tp-small">“新进”包括了结后又来的事。“没修就了结”包括自己好了、判定不用修、转给${you()}或交给别的 AI 处理的事${unknown ? `，还有 ${int(unknown)} 件只知道已了结，原因不明` : ''}。</p>
+        <p class="tp-small">${split ? '“修好”只算故障，“整理”只算仓库整理。' : '旧记录没有把修好故障和整理仓库分开。'}“新进”包括了结后又来的事。“没修就了结”包括自己好了、只检查了仓库、判定不用修、转给${you()}或交给别的 AI 处理的事${unknown ? `，还有 ${int(unknown)} 件只知道已了结，原因不明` : ''}。</p>
         ${waiting}${gaps}`
         : `<p class="tp-small">${U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`}</section>`;
   }

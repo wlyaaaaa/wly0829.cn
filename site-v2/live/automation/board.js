@@ -632,9 +632,12 @@
     const cell = (label, value, unit, tail, key, why) => `<div class="au-win"><p class="au-win__label">${label}</p>
       ${known(value) ? `<p class="tp-big">${big(value, 'win-' + key)}<small>${unit}</small></p>${tail ? `<p class="au-win__tail">${wordsIn(tail)}</p>` : ''}`
         : why ? `<p class="tp-big tp-fog">—</p><p class="au-win__tail">${why}</p>` : '<p class="tp-big tp-fog">—</p>'}</div>`;
+    const split = known(r.repo_cleanup);
+    const repairNote = split ? [`<b>另整理仓库 ${int(r.repo_cleanup)} 件。</b>`, basis(r.repaired_basis, true), basis(r.repo_cleanup_basis)].filter(Boolean).join(' ')
+      : '旧记录没有把修好故障和整理仓库分开。';
     const translatorWhy = F(r.translator_versions_missing ?? list(d.categories).find(c => c.id === 'translator')?.result_7d?.missing_reason, '为什么空着');
     return `<section class="tp-panel au-wins" id="results"><div class="tp-panel__head"><h2>近 7 天替${you()}做成了</h2><span class="tp-asof">截至 ${esc(when(r.at || d.at))}</span></div>
-      <div class="tp-grid au-wins__grid tp-divide">${cell('修好', r.repaired, '件', basis(r.repaired_basis), 'repaired')}${cell('记下', r.messages_logged, '件', `消息给${you()}`, 'messages')}
+      <div class="tp-grid au-wins__grid tp-divide">${cell(!split && known(r.repaired) ? '未分类' : '修好故障', r.repaired, '件', repairNote, 'repaired', split ? repairNote : '')}${cell('记下', r.messages_logged, '件', `消息给${you()}`, 'messages')}
       ${cell('规矩改好', r.rules_fixed, '处', '', 'rules')}${cell('翻译官出了', r.translator_versions, '版', '', 'translator', translatorWhy)}</div>${missingWeek(d)}</section>`;
   }
   // 后台给的口径说明 {text, from}：数下面照写一行小字（自动修理的“修好”、成和坏、账本的修好各数各的）；
@@ -649,7 +652,7 @@
   // 这周的合计后台没给时写为什么：派活记录从哪天才有
   function missingWeek(d) {
     const r = d.results_7d || {};
-    if (['repaired', 'messages_logged', 'rules_fixed', 'translator_versions'].some(k => known(r[k]))) return '';
+    if (['repaired', 'repo_cleanup', 'messages_logged', 'rules_fixed', 'translator_versions'].some(k => known(r[k]))) return '';
     const since = list(d.categories).map(c => T.stamp(c.result_7d?.recorded_since)).filter(Boolean).sort((a, b) => a - b)[0];
     const from = T.stamp(r.from);
     return `<p class="tp-small au-why-missing">${since && (!from || since > from) ? `派活记录从 ${esc(when(new Date(since).toISOString()))} 才有，不满一整周，后台先不给这周的合计。` : '这周的合计后台还没给。'}</p>`;

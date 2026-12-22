@@ -226,18 +226,20 @@
       return t > now - (7 - i) * dayMs && t <= now - (6 - i) * dayMs;
     }).length);
     const firstSeen = new Map(rows.map(row => [row.id, Date.parse(row.first_at)]));
-    const repairTimes = list(data.repaired_items_7d).flatMap(item => {
+    const cleanup = total(r.repo_cleanup);
+    const repairTimes = list(cleanup == null ? null : data.repaired_items_7d).flatMap(item => {
       const duration = Date.parse(item.at) - firstSeen.get(item.id);
       return Number.isFinite(duration) && duration >= 0 ? [duration / 1000] : [];
     });
     const average = repairTimes.length ? repairTimes.reduce((sum, seconds) => sum + seconds, 0) / repairTimes.length : null;
-    const averageText = average != null ? `平均发现到修好 ${span(average)}（${repairTimes.length} 件）`
+    const averageText = cleanup == null ? '旧记录没有把修好故障和整理仓库分开，无法计算平均修好时长。'
+      : average != null ? `从发现故障到修好平均 ${span(average)}（${repairTimes.length} 件）`
       : r.fixed === 0 ? '近 7 天还没有修好的，算不出平均修好时长' : '这份记录无法算出平均修好时长';
     const max = Math.max(1, ...days);
-    const cols = [['新进', r.new], ['修好', r.fixed], ['没修好', r.not_fixed], ['定了不修', r.wont_fix], ['暂时不修', r.deferred], [`转给${own()}`, r.to_owner]];
+    const cols = [['新进', r.new], [cleanup == null ? '未分类' : '修好', r.fixed], ['没修好', r.not_fixed], ['定了不修', r.wont_fix], ['暂时不修', r.deferred], [`转给${own()}`, r.to_owner]];
     return `<div class="aw-results"><dl>${cols.map(([label, n]) => `<div${n ? '' : ' class="is-zero"'}><dt>${label}</dt><dd>${total(n) ?? (state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`).join('')}</dl>
       <span class="aw-day-bars" title="近 7 天每天新进的件数" aria-hidden="true">${days.map(n => `<span style="--aw-bar:${Math.max(3, 46 * n / max)}px"></span>`).join('')}</span></div>
-      <p class="aw-results__avg">${averageText}</p>`;
+      <p class="aw-results__avg">${cleanup == null ? '' : `另整理仓库 ${cleanup} 件。`}${averageText}</p>`;
   }
   function settingLog(data) {
     const [rows, old] = P.reading(readings, 'setting', Array.isArray(data.setting_log) ? data.setting_log : null, state?.shownAt);
@@ -293,7 +295,9 @@
     const [description, example, off, boundary] = list(data.how_to?.description).map(guideCopy);
     const readOnly = readonly(data.id);
     const controls = readOnly ? readonlyNote : settingBar(data) + offReason(data);
-    const counters = stats([['在修', c.occupied ?? c.running, 'run'], ['等复查', c.followup, 'queue'], [`要${own()}`, c.owner, 'owner'], ['7 天修好', c.repaired, 'done']]);
+    const repairLabel = total(c.repo_cleanup) == null ? '7 天未分类'
+      : c.repo_cleanup > 0 || data.id === 'projects' ? `7 天修好故障，另整理仓库 ${c.repo_cleanup} 件` : '7 天修好故障';
+    const counters = stats([['在修', c.occupied ?? c.running, 'run'], ['等复查', c.followup, 'queue'], [`要${own()}`, c.owner, 'owner'], [repairLabel, c.repaired, 'done']]);
     const art = ART[data.id] || hero;
     const head = `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(art)}" class="aw-art">
       <div class="aw-lead"><div class="aw-type-top"><h1>${lamp(data, false)}${field(data.title, '类型名称')}</h1><div class="aw-type-settings">${controls}</div></div>
@@ -330,7 +334,7 @@
   }
   // 后台的英文代号（deferred 这类）一律换成中文；没见过的代号不照抄英文，留空
   const code = value => typeof value === 'string' && /^[a-z][a-z_]*$/.test(value) ? '' : value;
-  const verdict = value => ({ fixed: '按原条件验过', not_fixed: '没修好', waiting_verify: '等自然事件验收', deferred: '暂时不修',
+  const verdict = value => ({ repo_cleanup: '已整理仓库', repo_checked: '已检查仓库', fixed: '按原条件验过', not_fixed: '没修好', waiting_verify: '等自然事件验收', deferred: '暂时不修',
     wont_fix: '定了不修', to_owner: `转给${own()}` })[value] || code(value);
   const execution = value => ({ completed: '正常结束', failed: '失败', interrupted: '没跑完' })[value] || verdict(value);
   const facts = rows => list(rows).filter(row => row.text || row.text === 0).map(row => {
@@ -406,11 +410,12 @@
     // 第 N 次修理那一轮就是“已修 N 次”里最近的一次；第 N+1 次刚开工、还没算进次数时不指它
     const tries = list(data.rounds).filter(run => Number.isInteger(run.round) && run.round > 0), run = tries.findLast(r => r.round === row.attempts) || tries.findLast(r => r.end_at);
     if (!(row.attempts > 0)) return '';
-    if (!run) return esc(`已修 ${row.attempts} 次`);
+    const attempts = `${row.activity === 'repo_cleanup' ? '已处理' : '已修'} ${row.attempts} 次`;
+    if (!run) return esc(attempts);
     const how = finished && run.verdict === 'waiting_verify' ? ''
       : U.fieldText(roundOutcome(run, row.type_id === 'acceptance') || run.proof?.host || execution(run.execution), audience);
     const past = how && data.install_progress_label && how !== data.install_progress_label ? `那一轮${how}` : how;
-    const said = `已修 ${row.attempts} 次（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${past ? `，${past}` : ''}）`;
+    const said = `${attempts}（${row.attempts > 1 ? '最近一次 ' : ''}${[when(run.at), U.fieldText(run.actual_model || run.executor, audience)].filter(Boolean).join(' ')}${past ? `，${past}` : ''}）`;
     return link(ledgerSteps(data, row) || `#round-${run.id}`, `${esc(said)}&nbsp;›`);
   }
   function workPage(data) {

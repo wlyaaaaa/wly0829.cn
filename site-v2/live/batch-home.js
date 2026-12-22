@@ -723,9 +723,11 @@
       (idle ? waiting : lines).push(line);
       if (idle) waitingNames.push(ui.name(row));
     }
-    const week = v.week?.repaired;
+    const week = v.week || {}, split = count(week.repo_cleanup);
+    const done = [count(week.repaired) && `${split ? '修好故障' : '未分类'} ${week.repaired} 件` + priorNumber(week.retained_fields?.repaired),
+      split && `整理仓库 ${week.repo_cleanup} 件` + priorNumber(week.retained_fields?.repo_cleanup)].filter(Boolean);
     const footer = wrapPhrases([v.aiSeconds != null && `${stamp || ''} AI 干了 ${esc(spent(v.aiSeconds))}${priorNumber(old.ai_seconds)}`,
-      count(week) && ui.link('/live/automation/?type=auto-repair', `近 7 天修好 ${week} 件 ›`, 'b6-go') + priorNumber(v.week.retained_fields?.repaired)]);
+      done.length && ui.link('/live/automation/?type=auto-repair', `近 7 天${done.join('，')}&nbsp;›`, 'b6-go b6-go--wrap')]);
     return { tone: orange ? 'owner' : healthy ? 'ok' : 'off', lead: title + fail + bar, timeline, lines, flexible: waiting, waitingNames, footer };
   }
   function homeCard(id, data, options) {
@@ -867,7 +869,9 @@
     const emptyBar = !historical && !oldData(d) && !c.today.length;
     const dueTotal = c.due == null ? miss(`${dueLabel}的件数没读到`)
       : emptyBar && c.due === 0 ? '' : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`;
-    const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, c.closed == null ? miss('近 7 天了结的件数没读到') : `近 7 天了结 <b>${num(c.closed)}</b> 件`)])}</p>`;
+    const week = d.outcomes7 || d.counts?.outcomes7;
+    const breakdown = count(week?.repo_cleanup) && count(week.fixed) && `修好故障 ${num(week.fixed)} 次，整理仓库 ${num(week.repo_cleanup)} 次`;
+    const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, c.closed == null ? miss('近 7 天了结的件数没读到') : `近 7 天了结 <b>${num(c.closed)}</b> 件`), breakdown])}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
     const clock = x => timeInDay(x, ledgerNow);
     const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">${c.owed == null ? miss('欠着的件数没读到') : `欠着 <em>${num(c.owed)}</em> 件`}</a><i class="b6-lg__sep" aria-hidden="true"></i>`

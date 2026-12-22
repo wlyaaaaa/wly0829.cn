@@ -1848,7 +1848,7 @@
     }
   }
   // 后台读不到自动任务时给的兜底（今天几轮这些数全是 null、status“没数据”）不算有数，照没数那样写（M850）
-  const countedToday = r => !!r && Object.entries(r).some(([k, v]) => /^(?:finished_runs|failed_runs|runs_today|repaired)$/.test(k) && v != null);
+  const countedToday = r => !!r && Object.entries(r).some(([k, v]) => /^(?:finished_runs|failed_runs|runs_today|repaired|repo_cleanup)$/.test(k) && v != null);
   const hasAutomation = d => d && d.q !== 'warming' && (d.card?.categories || countedToday(d.results_today) || d.running || d.problems);
   function paintHomeStatusCard(id, data, config = lastState, audience = viewer, tail = '') {
     const card = cards[id], p = parts[id], offline = !!config?.offline;
@@ -2803,7 +2803,11 @@
       if (old.ai_seconds > 0 || old.ai_coverage_complete) fields.push('ai_seconds');
       current.results_today = retainCardFields(today, old, fields, blockAt(old) || blockAt(previous));
     }
-    current.results_7d = retainCardFields(current.results_7d, week, ['repaired'], blockAt(week) || blockAt(previous));
+    // 换版前的合计没有拆出仓库整理，不能和分开后的数互补。
+    if (current.results_7d?.repaired == null && current.results_7d?.repo_cleanup == null ||
+        week?.repo_cleanup != null && Object.hasOwn(current.results_7d || {}, 'repo_cleanup')) {
+      current.results_7d = retainCardFields(current.results_7d, week, ['repaired', 'repo_cleanup'], blockAt(week) || blockAt(previous));
+    }
   }
   const chatUpdates = U.chatFields.makeChatUpdates();
   let pendingChats, chatSeq;
