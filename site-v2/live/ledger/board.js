@@ -39,7 +39,7 @@
   const view = Object.hasOwn(VIEW, params.get('view') || '') ? params.get('view') : '';
   const query = { ...(project ? { project } : {}), ...(view ? { view } : {}) };
   const field = view ? 'items' : 'history';
-  let first, reading, failed = false, depth = 0;
+  let first, reading, failed = false, depth = 0, blockedHead;
   const F = (v, name) => T.field(v, viewer, name);
   const you = () => T.you(viewer);
   const publicText = text => text.replace(/“[^”]*”|你(?!们)/g, word => word === '你' ? '本人' : word);
@@ -837,7 +837,7 @@
   }
   function moreButton(next) {
     const label = failed ? U.waitMissingHtml(null, '这一页没读到', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
-    return next ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${reading ? ' disabled' : ''}>${reading ? U.busyHtml() : label}</button>` : '';
+    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${reading ? ' disabled' : ''}>${reading ? U.busyHtml() : label}</button>` : '';
   }
 
   function show(next) {
@@ -853,12 +853,31 @@
   }
 
   const cutoff = s => s?.data?.at || s?.meta?.at;
-  const withdrawn = s => s?.publicPaused || s?.meta?.withdrawn || s?.meta?.publicationRevoked || [401, 403, 404, 410].includes(s?.meta?.status);
+  const withdrawn = s => s?.publicPaused || s?.data?.withdrawn || s?.meta?.withdrawn || s?.meta?.publicationRevoked || [401, 403, 404, 410].includes(s?.meta?.status);
   const audience = s => s?.meta?.viewer?.kind || s?.viewer?.kind;
+  const invalid = (s, kind) => kind === 'owner' && s?.meta?.viewer?.device === 'invalid';
+  const totalKey = view ? 'total' : 'history_total';
+  // 新批有收紧标记时不等续读。行会移位，按事项标识比较，不能拿原位置的另一件作准。
+  function tightened(row, old) {
+    if (!row || typeof row !== 'object' || row === old) return false;
+    if (row.withdrawn || row.restricted && !old?.restricted || row.hidden && !old?.hidden ||
+        U.visitorWholeHidden(row) && !U.visitorWholeHidden(old) ||
+        Object.entries(row.visitor_labels || {}).some(([key, label]) => label && label !== old?.visitor_labels?.[key])) return true;
+    if (Array.isArray(row)) {
+      const prior = new Map(list(old).map(it => [it?.id, it]));
+      // 尚未展开的事项原本就不在画面上，它自己的标签不能使前一页消失。
+      return row.some((it, i) => it?.id == null ? tightened(it, old?.[i]) : prior.has(it.id) && tightened(it, prior.get(it.id)));
+    }
+    return Object.keys(row).some(key => tightened(row[key], old?.[key]));
+  }
+  const narrowed = s => audience(s) === 'public' && tightened(s.data, state?.data);
+  function clearDetails() {
+    readings.clear();
+    for (const slot of [up, low]) slot.read = slot.state = null;
+  }
   function sameBatch(base, s) {
     if (!audience(s) || audience(s) !== audience(base) || !cutoff(base) || cutoff(s) !== cutoff(base) || s.meta?.generationRetryFailed) return false;
-    const total = view ? 'total' : 'history_total';
-    if (known(base.data[total]) && known(s.data?.[total]) && base.data[total] !== s.data[total]) return false;
+    if (known(base.data[totalKey]) && known(s.data?.[totalKey]) && base.data[totalKey] !== s.data[totalKey]) return false;
     if (s.meta?.source === 'fallback' || base.meta?.source === 'fallback') {
       // 公开备用随包带着原请求的失败状态，按这次实际用的备用版本核对。
       return audience(s) === 'public' && s.meta?.source === base.meta?.source && s.meta.rev && s.meta.rev === base.meta.rev;
@@ -870,50 +889,69 @@
     let d = base.data;
     const read = reading = {};
     if (clicked) depth = Math.max(depth, d[field].length + 1);
-    failed = false;
-    if (clicked || state?.data?.next) draw();
+    if (clicked || failed || state?.data?.next) draw();
+    const miss = () => { reading = null; failed = true; draw(); };
     while (d.next && d[field].length < depth) {
       const cursor = d.next;
       const s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base)).catch(() => null);
       if (reading !== read) return;
-      if (s?.publicPaused || audience(base) === 'owner' && s?.meta?.viewer?.device === 'invalid') return onState({ ...s, data: null });
-      if (withdrawn(s) || !sameBatch(base, s) || (s.data?.view || '') !== view ||
+      if (withdrawn(s) || invalid(s, audience(base)) ||
+          s?.data && audience(s) && audience(s) !== audience(base)) return onState({ ...s, data: null });
+      const tighter = s?.data && narrowed(s);
+      if (!sameBatch(base, s) || (s.data?.view || '') !== view ||
           !Array.isArray(s.data?.[field]) || s.data.next === cursor) {
-        if (clicked && !withdrawn(s) && (s?.meta?.generationRetryFailed || cutoff(s) && cutoff(s) !== cutoff(base))) {
-          await Live.get('ledger', query, undefined, true).catch(() => null);
+        if (tighter) return onState({ ...s, data: null });
+        if (clicked && (s?.meta?.generationRetryFailed || cutoff(s) && cutoff(s) !== cutoff(base))) {
+          // 新首段会由订阅接手。首段仍旧时只再补一次，不能因版号相同就拼入另一采时的续页。
+          const head = await Live.get('ledger', query, undefined, true).catch(() => null);
           if (reading !== read) return;
+          if (head?.data && sameBatch(base, head)) return extend(head);
         }
-        failed = true;
-        break;
+        return miss();
       }
       d = { ...d, [field]: d[field].concat(s.data[field]), next: s.data.next };
+      if (tighter) {
+        clearDetails();
+        show({ ...base, data: d });
+      }
     }
+    if (!d.next && d[totalKey] > d[field].length) return miss();
     reading = null;
-    if (!failed && clicked) depth = d.next ? d[field].length : Infinity;
+    failed = false;
+    // 近期与更早的分界每天移动。自动补到目标时多带回的几行不累加到下次目标里。
+    if (!d.next) depth = Infinity;
+    else if (clicked || depth > state.data[field].length) depth = d[field].length;
     const apply = () => show({ ...base, data: d });
     if (clicked) T.keep(page.root, '.lg-done__foot', apply);
     else apply();
   }
 
   function onState(next) {
-    const reset = withdrawn(next) || !state?.data || audience(next) !== audience(state);
+    const denied = withdrawn(next) || invalid(next, audience(next));
+    // 续段失权后，连接提示也可能再通知一次曾经的首段。须等读口确认，不能凭提示把旧内容画回来。
+    if (!denied && blockedHead && cutoff(next) === blockedHead && !next.refreshParts) return;
+    const reset = denied || !state?.data || audience(next) !== audience(state) ||
+      next.meta?.viewer?.device !== state.meta?.viewer?.device || next.data && narrowed(next);
     if (reset || !next.data) {
+      blockedHead = denied || !next.data ? cutoff(first) || blockedHead : null;
       first = reading = null;
+      depth = 0;
       failed = false;
-      readings.clear();
-      for (const slot of [up, low]) slot.read = slot.state = null;
-      if (withdrawn(next) || !next.data) return show({ ...next, data: null });
+      clearDetails();
+      if (denied || !next.data) return show({ ...next, data: null });
       show(next);
     }
     if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&
         (next.meta?.rev ? next.meta.rev === first.meta?.rev : next.data === first.data)) {
-      if (!reading) show({ ...next, data: state.data });
+      // 失败时 state 仍是屏上整批，first 是待补首段。只在主读口真正确认后重试（含 304）。
+      if (failed && !reading && next.refreshParts) return extend(next);
+      if (!reading && !failed) show({ ...next, data: state.data });
       return;
     }
     first = next;
     reading = null;
+    if (depth && Array.isArray(next.data[field]) && next.data[field].length < depth) return extend(next);
     failed = false;
-    if (next.data.next && Array.isArray(next.data[field]) && next.data[field].length < depth) return extend(next);
     if (!reset) show(next);
   }
 
@@ -945,6 +983,9 @@
       else T.keep(page.root, selector, draw);
       return;
     }
-    if (e.target.closest('[data-older], [data-viewmore]') && state?.data?.next && !reading) extend(state, true);
+    if (e.target.closest('[data-older], [data-viewmore]') && !reading) {
+      if (failed) Live.get('ledger', query, undefined, true).catch(() => null);
+      else if (state?.data?.next) extend(state, true);
+    }
   });
 })();
