@@ -351,21 +351,26 @@
     if (!s.next.disabled) U.html(s.next, s.failed ? `${U.waitMissingHtml(s.retryAt, '', s.readFailed)} · 点这里重试 ›`
       : left > 0 ? `再看 ${Math.min(GROUP_STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›', false);
   }
-  // 续页碰到更新的名册，只催读原筛选的首包。由它的订阅按同一批次补齐，不直接拼上这几行。
-  function followBatch(r, at, kind, advance = false) {
-    if (r.meta?.viewer?.kind !== kind || !(Date.parse(r.meta?.at) > Date.parse(at))) return;
-    if (advance) requestNext = true;
-    return window.Live.get('tasks', { scope, project, q: query || null });
-  }
   function resetGroups() {
     for (const s of sections.values()) {
       s.loadedRows = s.cursor = null; s.failed = s.box._loaded = s.remote = false; s.next.hidden = true;
     }
   }
   // 翻页要等这个游标的实际答复。浏览器返回本页时，不能拿上次留下的续页先判是否同批。
-  function readPart(cursor, group) {
+  async function readPart(cursor, group, at = batchAt, kind = viewer, advance = false) {
+    const ticket = generation, filter = { scope, project, q: query || null };
     const returning = performance.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
-    return window.Live.get('tasks', { scope, project, q: query || null, cursor, group }, undefined, returning);
+    const read = () => window.Live.get('tasks', { ...filter, cursor, group }, undefined, returning, at);
+    const r = await read();
+    if (ticket !== generation || !r.data || r.meta?.viewer?.kind !== kind || r.meta.at === at) return r;
+    // 续页更早时重取一次。更晚时先核对首批；换批由订阅接手，没换才补一次原游标。
+    if (Date.parse(r.meta.at) > Date.parse(at)) {
+      if (advance) requestNext = true;
+      const head = await window.Live.get('tasks', filter);
+      if (ticket !== generation || !head.data || head.meta?.viewer?.kind !== kind ||
+          head.meta.at !== at || ![200, 304].includes(head.meta.status)) return r;
+    }
+    return read();
   }
   async function loadGroup(id, append = false) {
     const s = sections.get(id), ticket = generation;
@@ -385,7 +390,7 @@
         return false;
       }
       if (r.meta?.viewer?.kind !== viewer || !maintenance && !scheduledPacket(r.data)) return false;
-      if (r.meta?.at !== batchAt) { await followBatch(r, batchAt, viewer); return false; }
+      if (r.meta?.at !== batchAt) return false;
       U.blockNote(s.el, { fallbackNote: readingNote(r) });
       if (!Array.isArray(r.data?.items)) return false;
       s.loadedRows = [...new Map([...(append ? s.loadedRows : []), ...(taskGroups({ task_purpose_catalog: page?.task_purpose_catalog }, r.data.items).get(id) || [])].map(t => [t.id, t])).values()];
@@ -782,20 +787,17 @@
         if (!d) { refill = false; if (board) pickGroup(); pickProjects(); return; }
         // 按项目仍从一页起步。分组另读过的行可能在末页，换批才沿原游标补齐它们。
         const depthNeeded = project && !expanded ? projectPages + Number(requestNext) : 10;
-        let revoked = false, requestedFirst = false;
+        let revoked = false;
         refill = false;
         readAllTasks(d, async cursor => {
           if (ticket !== generation) return null;
-          const result = await readPart(cursor);
+          const result = await readPart(cursor, null, meta.at, kind);
           if (ticket !== generation) return null;
           if (result.meta?.publicationRevoked) { revoked = true; return null; }
           if (result.meta?.viewer?.kind !== kind) return null;
-          if (result.meta?.at === meta.at) return result;
-          requestedFirst = !!followBatch(result, meta.at, kind);
-          return null;
+          return result.meta?.at === meta.at ? result : null;
         }, depthNeeded).then(({ all, depth }) => {
-          // 已催读过首包而它仍是原批次时，等正常刷新，避免两边互相催读。
-          if (ticket !== generation || requestedFirst) return;
+          if (ticket !== generation) return;
           if (revoked) for (const s of sections.values()) clearGroupRows(s);
           // 续页缺了一批，下一次首包即使是 304，也要接着补。
           refill = !revoked && !!all?.next && depth < depthNeeded;
@@ -829,14 +831,13 @@
     const button = event.currentTarget, ticket = generation, id = loadId, label = button.textContent;
     U.waitBusy(button, true);
     try {
-      const r = await readPart(cursor);
+      const r = await readPart(cursor, null, batchAt, viewer, true);
       if (ticket !== generation) return;
       if (Array.isArray(r.data?.items) && (maintenance || scheduledPacket(r.data)) && r.meta?.at === batchAt && r.meta?.viewer?.kind === viewer) {
         projectPages++; requestNext = false; rememberView();
         U.anchor(() => render(r.data, true));
       }
       else if (r.meta?.publicationRevoked) showRevokedPage(r.nextAt);
-      else if (r.data && Date.parse(r.meta?.at) > Date.parse(batchAt)) await followBatch(r, batchAt, viewer, true);
       else U.html($('coverage'), r.warming ? U.waitLine() : r.offline ? U.fieldHtml(r.text, { name: '读取情况', place: 'body', kind: viewer }) : U.waitMissingHtml(r.nextAt, '', r.readFailed));
     } finally {
       if (id === loadId) {

@@ -3138,10 +3138,12 @@
   window.addEventListener?.('storage', event => {
     if (event.key === 'wly-cockpit-device' || event.key === null) { clearPrevious(); refresh('resume'); }
   });
-  function get(resource, query, card, fresh = false) {
-    if (pairing) return pairing.then(() => get(resource, query, card, fresh));
+  function get(resource, query, card, fresh = false, partAt) {
+    if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt));
     const e = entry(resource, query);
     if (publicPaused) return Promise.resolve(present(e));
+    // 续页只复用与指定首批配套的正文和条件标签。未接入清单的另一批也不能拿来拦截同批回包。
+    if (partAt && e.data != null && e.at !== partAt) forgetData(e);
     e.stopped = false;
     if (e.pending) opened.card(card);
     // 返回同一份页面时，已经在这份页面内存里的明细可先画；新建页面没有这份内存。
