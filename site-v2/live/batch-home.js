@@ -870,7 +870,7 @@
     const dueTotal = c.due == null ? miss(`${dueLabel}的件数没读到`)
       : emptyBar && c.due === 0 ? '' : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`;
     const week = d.outcomes7 || d.counts?.outcomes7;
-    const breakdown = count(week?.repo_cleanup) && count(week.fixed) && `修好故障 ${num(week.fixed)} 次，整理仓库 ${num(week.repo_cleanup)} 次`;
+    const breakdown = count(week?.repo_cleanup) && count(week.fixed) && `整理仓库 ${num(week.repo_cleanup)} 次，其他事项办成 ${num(week.fixed)} 次`;
     const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, c.closed == null ? miss('近 7 天了结的件数没读到') : `近 7 天了结 <b>${num(c.closed)}</b> 件`), breakdown])}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
     const clock = x => timeInDay(x, ledgerNow);

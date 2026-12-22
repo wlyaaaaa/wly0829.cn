@@ -8,7 +8,7 @@
   const U = window.LiveUI, L = window.LiveLight, R = window.LiveRuns, { esc } = U, $ = id => document.getElementById(id);
   const p = new URLSearchParams(location.search), id = p.get('id');
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`);
-  const SETTLED = { fixed: '修好了', repo_cleanup: '已整理仓库', repo_checked: '已检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你', handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
+  const SETTLED = { fixed: '已办成', repo_cleanup: '已整理仓库', repo_checked: '已检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你', handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
   function outcomeOf(row) {
     const out = row.outcome === 'recovered' ? 'recovered' : row.resolution || row.outcome;
     return out === 'not_fixed' && (row.outcome === 'not_done' || row.event === 'Close' && ['ended', 'superseded'].includes(row.to)) ? 'not_done' : out;
