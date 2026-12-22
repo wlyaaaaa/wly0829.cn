@@ -126,5 +126,24 @@
     return seen.get(key) || [null, null];
   }
   const readingNote = at => at ? `（${window.LiveUI.time(at)} 的数）` : '';
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, onDayChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote };
+  // 看实际显示的字段。工程名、原回复信息可以单独收起，剩下的文字是否改写另算。
+  function resultTag(row, key, viewer, html, what = '这一轮的结果', firstOnly = false) {
+    const U = window.LiveUI;
+    if (!html || html.includes('class="trust-note live-mark live-mark--rewritten') || U.visitorWholeHidden(row, '$')) return '';
+    // 列表和单轮标题只取首句，正好就是“发生了什么”时用这一句自己的签。
+    if (firstOnly && key === 'summary' && row.three?.happened) {
+      const sentence = s => s.trim().replace(/[。．.！!？?；;]+$/, '');
+      if (sentence(html) === sentence(U.fieldHtml(row.three.happened, { name: '发生了什么', kind: viewer }))) {
+        const mark = resultTag(row, 'three.happened', viewer, html, what);
+        if (mark) return mark;
+      }
+    }
+    const hidden = row.visitor_hidden_fields?.[key];
+    // 只摘了开头时，能确定在这里的是翻译官的工程名前缀。后文的签留在全文旁。
+    const part = hidden === '工程名' || !firstOnly && hidden === '原回复信息'
+      ? U.hiddenReadingTag(hidden, viewer, `这条结果里的${hidden}只有本人能看到。`, '访客看不到' + hidden)
+      : U.itemAmountTag(row, key, viewer, firstOnly);
+    return part + (firstOnly || html.includes('class="trust-note live-mark live-mark--reworded') ? '' : U.visitorLabel(row, key, what, viewer));
+  }
+  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, onDayChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote, resultTag };
 })();

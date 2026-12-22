@@ -98,14 +98,15 @@
   // 标题后半写的是哪一个字段，访客那边换了说法（或看不到）就在标题后挂全站同一个签；暂缓、在跑又有这件活名字的后半不取后台字段，不挂。
   // 后台的 headline 自成一句、拿来当了大标题时，看 headline 那个键
   // summary 的签说的是整段换了说法；标题只留了第一句时，换掉的可能在后半句，签挂到写全这段的“收到结论”上（主控 11-26 11:02，331 轮）
-  function titleTag(r) {
+  function titleTag(r, shown) {
     if (r.excerptFallback) return '';
     const key = ownHeadline(r) ? 'headline' : r.deferred ? '' : r.status === 'incomplete' ? 'reason' : r.status === 'running' && r.subject ? '' : 'summary';
+    let firstOnly = false;
     if (key === 'summary') {
       const whole = withoutScan(R.withoutSubject(F(r.summary, '这一轮做了什么'), r.subject ? F(r.subject.title, '这件活') : ''), r);
-      if (whole && firstSentence(whole) !== whole.replace(/。$/, '')) return '';
+      firstOnly = whole && firstSentence(whole) !== whole.replace(/。$/, '');
     }
-    return key ? U.visitorLabel({ visitor_labels: r.labels }, key, '这一轮的说法', viewer) : '';
+    return key ? P.resultTag(r, key, viewer, shown, '这一轮的标题', firstOnly) : '';
   }
   const longerThanChat = (r, d) => {
     const span = R.minutesBetween(d?.turn_started_at, r.finishedAt);
@@ -152,7 +153,10 @@
       // 大标题退回长标题时，标题就是 summary 的第一句；后台的“发生了什么”是同一句（只差标点）就不再写一遍
       return !(key === '发生了什么' && ((head && loose(words) === loose(head)) || (shown && loose(words) === shown)));
       // 访客那边这一格换了说法的（visitor_labels 的 three.happened、three.impact、three.next），这一格末尾挂全站同一个签，规则同标题、成品
-    }).map(([h, v, key]) => [h, F(v, h), U.visitorLabel({ visitor_labels: r.labels }, `three.${key}`, `“${h}”这一格`, viewer)]).filter(([, html]) => html.trim());   // 画出来是空的（本人版里没给原字的占位）不画
+    }).map(([h, v, key]) => {
+      const html = F(v, h);
+      return [h, html, P.resultTag(r, `three.${key}`, viewer, html, `“${h}”这一格`)];
+    }).filter(([, html]) => html.trim());   // 画出来是空的（本人版里没给原字的占位）不画
     return cells.length ? `<div class="ar-three" style="--cells:${cells.length}">${cells.map(([h, html, tag]) => `<section class="tp-panel ar-cell"><h2>${h}</h2><p>${withTag(html, tag)}</p></section>`).join('')}</div>` : '';
   }
 
@@ -363,7 +367,7 @@
             return words && !shown.some(line => line.includes(words));
           }).join('').trim() : r.summary;
         const text = F(summary, '这一轮的处理记录');
-        if (text) body += `<br>处理记录：${withTag(text, U.visitorLabel({ visitor_labels: r.labels }, 'summary', '这一轮的说法', viewer))}`;
+        if (text) body += `<br>处理记录：${withTag(text, P.resultTag(r, 'summary', viewer, text))}`;
       }
     } else {
       // “这次带入：……”那串明细在对话卡头写了，结论里不再写一遍
@@ -373,7 +377,7 @@
       const summary = plainSummary ? plainSummary.filter(sentence => !compared.some(words => alreadySaid(words, R.asOwner(sentence, viewer)))).join('').trim() : r.summary;
       const shown = F(summary, '这一轮做了什么');
       const result = withoutScan(R.withoutSubject(shown, r.subject ? F(r.subject.title, '这件活') : '') || shown, r);
-      const tag = U.visitorLabel({ visitor_labels: r.labels }, 'summary', '这一轮的说法', viewer);
+      const tag = P.resultTag(r, 'summary', viewer, result);
       body = result ? `收到结论：${withTag(result, tag)}` : `收到结论${lastWords ? '。' : '：跑完了'}${tag}`; tone = 'ok';
     }
     const html = say({ who: 'dispatcher', name: '派活程序', at: clockOf(r, end), body, after: original + later, tone, cls: 'ar-end' });
@@ -555,7 +559,7 @@
     const talkState = program || waitingForConversation && !c.resource && !c.meta ? '' : { running: '对话还在跑', done: '对话已结束', stopped: '对话已结束', failed: '对话出错停了',
       ended_unknown: '对话已结束', unknown: `对话${CV.STATE.unknown}` }[conversationState] || '';
     // 本人版：后台标了这份对话对访客藏着（unavailable_reason=private 或给了 hidden_why），在原位挂“访客看不到”；标 rewritten 的挂“对外换了说法”（M684）
-    const labeled = U.visitorFieldKind({ visitor_labels: r.labels }, 'conversation');
+    const labeled = U.visitorFieldKind(r, 'conversation');
     const tag = viewer !== 'owner' ? (c.reason === 'private' || c.why || labeled !== 'rewritten' ? '' : U.visitorRewrittenTag('这一轮的对话', '', viewer)) : c.reason === 'private' || c.why || labeled === 'hidden' ? U.visitorHiddenTag('这一轮的对话', c.why.replace(/^访客看不到[：:]\s*/, ''), viewer)
       : labeled === 'rewritten' ? U.visitorRewrittenTag('这一轮的对话', '', viewer) : '';
     const count = items.filter(x => x.html.startsWith('<li class="ar-msg')).length;
@@ -638,13 +642,14 @@
     // false 表示备份后来已覆盖，仍要交代这一轮实际读到了哪里。
     const scope = category === 'message-review' && typeof d.receipt?.waiting_phone_backup === 'boolean'
       ? F(r.reason, '这一轮读到的范围') : '';
-    const scopeNote = scope ? `<p class="tp-note" data-tone="off">${withTag(keepWords(scope), U.visitorLabel({ visitor_labels: r.labels }, 'reason', '这一轮读到的范围', viewer))}</p>` : '';
+    const scopeNote = scope ? `<p class="tp-note" data-tone="off">${withTag(keepWords(scope), P.resultTag(r, 'reason', viewer, scope, '这一轮读到的范围'))}</p>` : '';
     const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.repairStep.intro)}${r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
     const compactOpen = page.root.querySelector('[data-compaction] details')?.open;
     // 大标题：日期、时刻不从中间断开；访客那边换了说法的挂签，签和标题最后几个字连着换行（标题和签包在一个 span 里，不让 h1 的 flex 把它们拆成几块）
     // 访客版画之前把指本人的“你”换成“本人”（paint）
-    paint(page.root, `<div class="ar-head"><h1><i class="ar-dot" data-tone="${toneOf(r)}" aria-hidden="true"></i><span class="ar-title">${withTag(keepWords(title(r)), titleTag(r))}</span></h1><p class="ar-tags">${tags(r)}</p></div>${T.stateNote(state)}
+    const heading = title(r);
+    paint(page.root, `<div class="ar-head"><h1><i class="ar-dot" data-tone="${toneOf(r)}" aria-hidden="true"></i><span class="ar-title">${withTag(keepWords(heading), titleTag(r, heading))}</span></h1><p class="ar-tags">${tags(r)}</p></div>${T.stateNote(state)}
       ${repairIntro}${scopeNote}${three(r)}${made(r)}
       <div class="ar-grid"><div class="ar-main">${conversation(r)}</div>${side(r)}</div>`);
     const host = page.root.querySelector('.ar-talk__facts');

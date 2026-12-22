@@ -318,14 +318,18 @@
     const pause = pauseFor(data, c.id), running = c.running === true;
     const now = pause ? `停着，${pauseText(pause)}` : running ? '正在跑'
       : at(c.next_at) ? `下次 ${when(c.next_at)}` : c.waiting_for ? field(c.waiting_for, '在等什么') : '';
-    const last = c.last_result && at(c.last_result.at) ? `${when(c.last_result.at)} · ${field(c.last_result.text, '结果')}` : '';
+    const text = field(c.last_result?.text, '结果');
+    const last = c.last_result && at(c.last_result.at) ? `${when(c.last_result.at)} · ${text}${P.resultTag(c.last_result, 'text', audience, text, '上次结果')}` : '';
     const controls = c.setting ? settingBar(c) : modelText(c) ? `<p class="aw-type__model">${modelText(c)}</p>` : '';
     const head = `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(ART[c.id] || hero)}" class="aw-art">
       <div class="aw-lead"><div class="aw-type-top"><h1>${field(c.title, '类别名称')}</h1><div class="aw-type-settings">${controls}</div></div>
       <div class="aw-type-top aw-type-top--lines">${now ? `<p class="aw-covers"><b>现在：</b>${now}</p>` : '<span></span>'}${last ? `<p class="aw-off"><b>上一次：</b>${last}</p>` : ''}</div></div></section>`;
     const [recent, old] = P.reading(readings, 'recent', Array.isArray(c.recent_runs) ? c.recent_runs : null, state?.shownAt);
     const runs = !recent ? '' : !recent.length ? empty('最近还没跑过')
-      : `${old ? `<p class="row__sub">${P.readingNote(old)}</p>` : ''}<ul class="aw-log">${recent.map(run => `<li><time>${when(run.at)}</time><span>${link(route(run.ledger_href), field(run.summary, '这次做了什么'))}</span></li>`).join('')}</ul>`;
+      : `${old ? `<p class="row__sub">${P.readingNote(old)}</p>` : ''}<ul class="aw-log">${recent.map(run => {
+        const summary = field(run.summary, '这次做了什么');
+        return `<li><time>${when(run.at)}</time><span>${link(route(run.ledger_href), summary)}${P.resultTag(run, 'summary', audience, summary)}</span></li>`;
+      }).join('')}</ul>`;
     const log = settingLog(c);
     const known = new Set(list(data.types).map(t => t.id));
     const subs = list(c.subcategories).map(t => `<li>${line(known.has(t.id) ? typeHref(t.id) : '', `<b>${field(t.title, '小类')}</b><small>${({ on: '已开', off: '已关', paused: '暂停中' })[t.setting?.mode] || ''}</small>`)}</li>`).join('');
