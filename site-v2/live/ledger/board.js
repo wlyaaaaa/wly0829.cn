@@ -29,7 +29,7 @@
   const ROUND = { not_fixed: '这一轮没修好', not_done: '没办成', deferred: '先放一放', superseded: '并进了别的一件' };
   const DAY = 86400000;
   let state, viewer = 'public', filter = params.get('outcome') || '', kind = ['promised', 'repair'].includes(params.get('kind')) ? params.get('kind') : '', showAll = { owed: false, parked: false }, asked = params.get('id') || params.get('rep'), autoPick = !params.get('id'), landed = false;
-  let older = [], olderNext, olderBusy = false, projectRead;
+  let projectRead;
   // 两张“点开一件”各记各的：up 跟着欠着、放着、最近了结的（网址 ?id=），low 跟着最下面的反复出现（网址 ?rep=）。id 点开的是哪件，state 读到的经过，read 正在读的那一次
   const up = { id: params.get('id') || null, key: 'id', panel: 'detail', state: null, read: null, draw: () => draw() };
   const low = { id: params.get('rep') || null, key: 'rep', panel: 'repeat-detail', state: null, read: null, draw: () => drawRepeats() };
@@ -37,7 +37,9 @@
   // 后台返回 {view, started_at, items, total, next}，件数和卡上那个数是同一份；续页把 next 当 cursor，保留 view
   const VIEW = { open: '还没了结的', opened: '新账起进的', closed: '新账起了结的', due: '今天到日子的', overdue: '过期没看的', opened_7d: '近 7 天进的', closed_7d: '近 7 天了结的' };
   const view = Object.hasOwn(VIEW, params.get('view') || '') ? params.get('view') : '';
-  let viewMore = [], viewNext, viewBusy = false;
+  const query = { ...(project ? { project } : {}), ...(view ? { view } : {}) };
+  const field = view ? 'items' : 'history';
+  let first, reading, failed = false, depth = 0;
   const F = (v, name) => T.field(v, viewer, name);
   const you = () => T.you(viewer);
   const publicText = text => text.replace(/“[^”]*”|你(?!们)/g, word => word === '你' ? '本人' : word);
@@ -253,7 +255,7 @@
   function settledRows(d) {
     const open = new Set(owed(d).map(it => it.issue || it.id)), seen = new Set(), rows = [];
     const kept = decided(d).map(it => ({ ...it, at: it.at || it.outcome_at || it.accepted }));
-    for (const row of [...list(d.history), ...older, ...kept]) {
+    for (const row of [...list(d.history), ...kept]) {
       const key = row.issue || row.id, out = finalOf(row);
       if (row.state || !settledLabel(out) || open.has(key) || seen.has(key)) continue;
       seen.add(key); rows.push({ ...row, settled: out });
@@ -305,7 +307,7 @@
     const week = d.counts?.outcomes7 || {}, why7 = basis(d.outcomes7_basis ?? d.counts?.outcomes7_basis);
     const weekly = [known(week.fixed) && `${known(week.repo_cleanup) ? '其他事项办成' : '未分类'} ${int(week.fixed)} 次`,
       known(week.repo_cleanup) && `整理仓库 ${int(week.repo_cleanup)} 次`].filter(Boolean).join('，');
-    const next = older.length ? olderNext : d.next;
+    const next = d.next;
     // 旧版账本没有全量分项，没翻完时只在底下报已读件数。
     const counts = d.history_counts || (!next && !(d.history_total > rows.length) &&
       Object.fromEntries(Object.keys(HISTORY_OUTCOMES).map(k => [k, rows.filter(r => r.settled === k).length])));
@@ -318,10 +320,10 @@
         `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${k === 'fixed' ? '已办成' : settledLabel(k) + count(k)}</button>`).join('')}</div>
       <p class="tp-small lg-basis" id="lg-settled-basis">每件按最后的结局算一次。${breakdown}转交只算原单了结，问题是否解决要看接手记录。</p>
       ${weekly ? `<p class="tp-small lg-basis">近 7 天${weekly}。${known(week.repo_cleanup) ? why7 : '旧记录没有单列仓库整理。'}</p>` : ''}
-      <ul class="lg-settled">${groupRows(shown).map(({ rows: [r, ...rest] }) => `<li class="${[r, ...rest].some(x => x.id === up.id) ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
+      <ul class="lg-settled">${groupRows(shown).map(({ rows: [r, ...rest] }) => `<li data-key="${esc(r.id)}" class="${[r, ...rest].some(x => x.id === up.id) ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
         <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${F(titleOf(r), '事项标题')}</button>${titleMark(r)}${rest.length ? `<span class="lg-x">同样的 ${int(rest.length + 1)} 件</span>` : ''}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(rest.length ? span(rest.at(-1).at, r.at) : when(r.at))}</time></li>`).join('')
         || `<li class="tp-empty">${filter ? '已读到的记录里没有这一类。' : '已读到的记录里还没有了结的。'}</li>`}</ul>
-      <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-older${olderBusy ? ' disabled' : ''}>${olderBusy ? U.busyHtml() : '看更早的 ›'}</button>` : ''}<span class="tp-small">已读到 ${int(rows.length)} 件${next ? '，还有更早的' : ''}</span></div></section>`;
+      <div class="lg-done__foot">${moreButton(next)}<span class="tp-small">已读到 ${int(rows.length)} 件${next ? '，还有更早的' : ''}</span></div></section>`;
   }
 
   // —— 点开一件 ——
@@ -762,7 +764,7 @@
 
   // —— 首页卡点进来的那几件（?view=） ——
   function viewList(d) {
-    const rows = [...list(d.items), ...viewMore], next = viewMore.length ? viewNext : d.next;
+    const rows = list(d.items), next = d.next;
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
     const opened = view.startsWith('opened');
     const positions = view === 'open' ? rows.flatMap((it, i) => groupOf(it) === 'owed' ? [i + 1] : []) : [];
@@ -777,21 +779,12 @@
         : `<span class="tp-tag" data-tone="${over ? 'bad' : 'soft'}">${paused(it) ? '已暂停' : group}</span>`;
       const meta = done || opened ? (it.at ? `${opened ? '记下' : out === 'handed_off' ? '转交' : '了结'} ${esc(when(it.at))}` : '') : stamp(nx) ? `${over ? '原定' : nextLabel(it)} ${esc(when(nx))}` : '';
       const sub = [!done && (active(it) || paused(it)) && group, over && !active(it) && '已过期', it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it), !done && (it.wait?.text || it.wait?.kind === 'wait_claim' || it.park?.text || claimed(it)) && pendingText(it)].filter(Boolean).join(' · ');
-      return `<li>${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
+      return `<li data-key="${esc(it.id)}">${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${hint ? `<small>${hint}</small>` : ''}</h2>
         <span class="tp-asof">${since ? `新账从 ${esc(yearPrefix(since) + day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
       <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? '这一类现在一件都没有。' : U.waitMissingHtml(state?.nextAt, '清单待补读数', state?.readFailed)}</li>`}</ul>
-      <div class="lg-done__foot">${next ? `<button type="button" class="lg-more" data-viewmore${viewBusy ? ' disabled' : ''}>${viewBusy ? U.busyHtml() : '再读 50 件 ›'}</button>` : ''}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
-  }
-  async function readViewMore() {
-    const d = state?.data, cursor = viewMore.length ? viewNext : d?.next;
-    if (!cursor || viewBusy) return;
-    viewBusy = true; draw();
-    const s = await Live.get('ledger', { ...(project ? { project } : {}), view, cursor }).catch(() => null);
-    viewBusy = false;
-    if (Array.isArray(s?.data?.items)) { viewMore = viewMore.concat(s.data.items); viewNext = s.data.next; }
-    T.keep(page.root, '[data-viewmore], .lg-view .lg-done__foot', draw);
+      <div class="lg-done__foot">${moreButton(next)}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
   }
 
   let drawn = false;
@@ -842,37 +835,91 @@
     slot.draw();
     if (retrying) s.again.then(() => { if (slot.read === read) pick(id, true, slot); });
   }
-  async function readOlder() {
-    const d = state?.data, cursor = older.length ? olderNext : d?.next;
-    if (!cursor || olderBusy) return;
-    const read = olderBusy = { audience: T.viewerOf(state) };
-    draw();
-    const s = await Live.get('ledger', { project, cursor }).catch(() => null);
-    if (olderBusy !== read) return;
-    olderBusy = false;
-    // 新一轮读数来了也不清已翻到的更早记录；同一件按最新一条只算一次
-    if (Array.isArray(s?.data?.history) && T.viewerOf(s) === read.audience) { older = older.concat(s.data.history); olderNext = s.data.next; }
-    T.keep(page.root, '[data-older], .lg-done__foot', draw);
+  function moreButton(next) {
+    const label = failed ? U.waitMissingHtml(null, '这一页没读到', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
+    return next ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${reading ? ' disabled' : ''}>${reading ? U.busyHtml() : label}</button>` : '';
   }
 
-  let page;
-  page = T.boot({ resource: 'ledger', query: { ...(project ? { project } : {}), ...(view ? { view } : {}) }, back: '/live/#ledger',
-    ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
-    onState(next) {
-      const reconnected = state?.offline && !next.offline;
-      if (T.viewerOf(next) !== T.viewerOf(state) || next.meta?.publicationRevoked || next.meta?.withdrawn || next.publicPaused) {
-        readings.clear();
-        older = []; olderNext = undefined; olderBusy = false;
+  function show(next) {
+    const reconnected = state?.offline && !next.offline;
+    state = next;
+    const d = next.data;
+    const stale = (slot, id) => slot.read?.audience !== T.viewerOf(next) || slot.read.key !== detailKey(d, id) || reconnected && slot.state?.failed;
+    const want = d && !view && (autoPick ? d.summary?.oldest?.id || owed(d)[0]?.id || up.id : up.id);
+    if (want && stale(up, want)) pick(want, true);
+    else draw();
+    // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
+    if (d && !view && low.id && low.near && stale(low, low.id)) pick(low.id, true, low);
+  }
+
+  const cutoff = s => s?.data?.at || s?.meta?.at;
+  const withdrawn = s => s?.publicPaused || s?.meta?.withdrawn || s?.meta?.publicationRevoked || [401, 403, 404, 410].includes(s?.meta?.status);
+  const audience = s => s?.meta?.viewer?.kind || s?.viewer?.kind;
+  function sameBatch(base, s) {
+    if (!audience(s) || audience(s) !== audience(base) || !cutoff(base) || cutoff(s) !== cutoff(base) || s.meta?.generationRetryFailed) return false;
+    const total = view ? 'total' : 'history_total';
+    if (known(base.data[total]) && known(s.data?.[total]) && base.data[total] !== s.data[total]) return false;
+    if (s.meta?.source === 'fallback' || base.meta?.source === 'fallback') {
+      // 公开备用随包带着原请求的失败状态，按这次实际用的备用版本核对。
+      return audience(s) === 'public' && s.meta?.source === base.meta?.source && s.meta.rev && s.meta.rev === base.meta.rev;
+    }
+    return !s.readFailed && !s.meta?.readFailed && s.meta?.status >= 200 && s.meta.status < 400;
+  }
+  // 两种清单的游标都是本批里的位置。件数不变也会换行，换批后从新首段接到原深度，再一起换上。
+  async function extend(base, clicked = false) {
+    let d = base.data;
+    const read = reading = {};
+    if (clicked) depth = Math.max(depth, d[field].length + 1);
+    failed = false;
+    if (clicked || state?.data?.next) draw();
+    while (d.next && d[field].length < depth) {
+      const cursor = d.next;
+      const s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base)).catch(() => null);
+      if (reading !== read) return;
+      if (s?.publicPaused || audience(base) === 'owner' && s?.meta?.viewer?.device === 'invalid') return onState({ ...s, data: null });
+      if (withdrawn(s) || !sameBatch(base, s) || (s.data?.view || '') !== view ||
+          !Array.isArray(s.data?.[field]) || s.data.next === cursor) {
+        if (clicked && !withdrawn(s) && (s?.meta?.generationRetryFailed || cutoff(s) && cutoff(s) !== cutoff(base))) {
+          await Live.get('ledger', query, undefined, true).catch(() => null);
+          if (reading !== read) return;
+        }
+        failed = true;
+        break;
       }
-      state = next;
-      const d = next.data;
-      const stale = (slot, id) => slot.read?.audience !== T.viewerOf(next) || slot.read.key !== detailKey(d, id) || reconnected && slot.state?.failed;
-      const want = d && !view && (autoPick ? d.summary?.oldest?.id || owed(d)[0]?.id || up.id : up.id);
-      if (want && stale(up, want)) pick(want, true);
-      else draw();
-      // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
-      if (d && !view && low.id && low.near && stale(low, low.id)) pick(low.id, true, low);
-    } });
+      d = { ...d, [field]: d[field].concat(s.data[field]), next: s.data.next };
+    }
+    reading = null;
+    if (!failed && clicked) depth = d.next ? d[field].length : Infinity;
+    const apply = () => show({ ...base, data: d });
+    if (clicked) T.keep(page.root, '.lg-done__foot', apply);
+    else apply();
+  }
+
+  function onState(next) {
+    const reset = withdrawn(next) || !state?.data || audience(next) !== audience(state);
+    if (reset || !next.data) {
+      first = reading = null;
+      failed = false;
+      readings.clear();
+      for (const slot of [up, low]) slot.read = slot.state = null;
+      if (withdrawn(next) || !next.data) return show({ ...next, data: null });
+      show(next);
+    }
+    if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&
+        (next.meta?.rev ? next.meta.rev === first.meta?.rev : next.data === first.data)) {
+      if (!reading) show({ ...next, data: state.data });
+      return;
+    }
+    first = next;
+    reading = null;
+    failed = false;
+    if (next.data.next && Array.isArray(next.data[field]) && next.data[field].length < depth) return extend(next);
+    if (!reset) show(next);
+  }
+
+  const page = T.boot({ resource: 'ledger', query, back: '/live/#ledger',
+    ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
+    onState });
   if (project && !view) Live.watch(`projects/${encodeURIComponent(project)}`, null, { phase(next) {
     if (next.data === projectRead?.data && T.viewerOf(next) === T.viewerOf(projectRead)) return;
     projectRead = next;
@@ -898,7 +945,6 @@
       else T.keep(page.root, selector, draw);
       return;
     }
-    if (e.target.closest('[data-older]')) readOlder();
-    if (e.target.closest('[data-viewmore]')) readViewMore();
+    if (e.target.closest('[data-older], [data-viewmore]') && state?.data?.next && !reading) extend(state, true);
   });
 })();
