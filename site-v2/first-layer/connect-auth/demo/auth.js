@@ -529,8 +529,16 @@
   };
   const deals = {};
   for (const key of ['pd', 'ur', 'win']) {
+    deals[key] = makeDeal(key, bar.querySelector('.dealbar__deals'));
+  }
+  function makeDeal(key, container, temporary = null) {
     const frag = document.getElementById('deal-tpl').content.cloneNode(true), root = frag.querySelector('.deal');
-    root.dataset.key = key; bar.querySelector('.dealbar__deals').append(frag);
+    root.dataset.key = key; container.append(frag);
+    if (temporary) {
+      root.classList.add('is-active');
+      root.classList.toggle('is-lock', temporary.mode === 'once');
+      root.querySelector('.go__btn').textContent = temporary.mode === 'once' ? '验证并批准' : '验证并开启';
+    }
     const chips = [...root.querySelectorAll('.chip[data-h]')], own = root.querySelector('.chip--own input'), fill = root.querySelector('.chip--fill');
     const boxes = [...root.querySelectorAll('.code input')], go = root.querySelector('.go__btn');
     const ownChip = own.closest('.chip--own'); let hours = '', touched = false;
@@ -553,7 +561,7 @@
     fill.onclick = () => { const m = room(); if (m === null) return; touched = true; pick(roomHours(m)); sync(); };
     const code = () => boxes.map(b => b.value).join('');
     function sync() {
-      const p = state?.policy, retry = canRetryPending(key);
+      const p = state?.policy, retry = !temporary && canRetryPending(key);
       root.classList.toggle('is-retry', retry);
       go.classList.toggle('is-busy', busy && root.classList.contains('is-waiting'));
       // 可用不足的预设置灰；“补充到上限”和自己填的格子写明还能加几小时（本人 11-24：上限 72 小时）
@@ -570,7 +578,7 @@
       const minutes = durationMinutes(hours);
       if (key === 'win' && winUnlock) { go.disabled = busy || !!pending || disconnected || !canOfferWindowsUnlock() || !/^\d{6}$/.test(code()) || windowsUnlockCooldown > clock(); return; }
       if (root.classList.contains('is-lock')) { go.disabled = busy || !!pending || disconnected || !/^\d{6}$/.test(code()) || cooldownUntil > clock(); return; }
-      go.textContent = retry ? '重新验证' : '验证';
+      if (!temporary) go.textContent = retry ? '重新验证' : '验证';
       if (retry) { go.disabled = busy || disconnected || !/^\d{6}$/.test(code()) || cooldownUntil > clock(); return; }
       go.disabled = busy || !!pending || !fresh(key) || !/^\d{6}$/.test(code()) || minutes === null || !p?.factor?.available || cooldownUntil > clock() || minutes < p.minimum_minutes || minutes > m;
     }
@@ -597,8 +605,15 @@
       box.onpaste = e => { e.preventDefault(); const digits = codeOf(e.clipboardData?.getData('text')); if (digits) spread(i, digits); };
     });
     // 提交时把光标从码格里拿走：回车提交后格子里不留闪着的光标和黑框（本人 11-24 M800）
-    go.onclick = () => { const typed = code(); boxes.forEach(b => { b.value = ''; }); if (boxes.includes(document.activeElement)) document.activeElement.blur(); if (key === 'win' && winUnlock) unlockWindows(typed); else if (root.classList.contains('is-lock')) lock(key, typed); else submit(key, hours, typed); };
-    deals[key] = { root, sync, defaults() { if (!touched && Number.isFinite(state?.policy?.default_minutes)) pick(state.policy.default_minutes / 60); },
+    go.onclick = () => {
+      const typed = code(); boxes.forEach(b => { b.value = ''; });
+      if (boxes.includes(document.activeElement)) document.activeElement.blur();
+      if (temporary) temporary.submit(typed, hours);
+      else if (key === 'win' && winUnlock) unlockWindows(typed);
+      else if (root.classList.contains('is-lock')) lock(key, typed);
+      else submit(key, hours, typed);
+    };
+    return { root, sync, defaults() { if (!touched && Number.isFinite(state?.policy?.default_minutes)) pick(state.policy.default_minutes / 60); },
       clear() { if (!root.classList.contains('is-waiting') && !root.classList.contains('has-error')) boxes.forEach(b => { b.placeholder = ''; }); } };
   }
   // unlock：Windows 那一块开的是解锁（样子和锁屏一样只有码格，按钮写“解锁”）；不给就沿用现在开着的那种
@@ -769,10 +784,200 @@
       }
     }
     for (const d of Object.values(deals)) { d.defaults(); d.sync(); d.clear(); }
+    if (syncTemporary) syncTemporary();
   }
   window.addEventListener('focus', () => { if (openKey) refreshCooldown(); if (!local && pending && !busy) recovery.start(); });
   window.addEventListener('resize', () => { if (openKey) setOpen(openKey); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { setOpen(null); render(); } });
+  // 聊天链接只定位这一件事。普通打开时由电脑列出待办，页面不保存申请、验证码或授权结果。
+  function temporaryRequests() {
+    const cards = new Map(), anchor = document.querySelector('.cells');
+    const uuid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+    const path = (...parts) => ['/temporary', ...parts].join('/');
+    const owner = () => meta.viewer?.kind === 'owner' && window.Live.canOwnerAct();
+    let target, enabled, version = 0, timer, hint, ticker;
+    const waiting = row => ['pending', 'verifying'].includes(row.state) || row.state === 'approved' && row.mode === 'once';
+    function reset() {
+      version++; clearTimeout(timer); clearInterval(ticker); ticker = null;
+      for (const card of cards.values()) card.node.remove();
+      cards.clear(); hint?.remove(); hint = null;
+    }
+    function note(text) {
+      if (!hint) {
+        hint = document.createElement('p'); hint.className = 'temporary glass'; hint.role = 'status';
+        anchor.before(hint);
+      }
+      hint.textContent = text;
+    }
+    function button(label, mode, click) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'temporary__choice'; b.textContent = label;
+      b.dataset.mode = mode; b.dataset.moPress = ''; b.onclick = click;
+      return b;
+    }
+    function draw(card, mode = '') {
+      const { node, row } = card, id = row.request_id;
+      const title = node.querySelector('h2'), detail = node.querySelector('p'), actions = node.querySelector('.temporary__actions');
+      const global = row.mode === 'unrestricted', until = row.authorization_expires_at_unix;
+      node.querySelector('[data-left]').hidden = row.state !== 'pending';
+      card.form = null; actions.inert = false; actions.replaceChildren();
+      title.textContent = row.action;
+      detail.textContent = row.object;
+      if (row.state === 'pending') {
+        if (!mode) {
+          const validity = document.createElement('small'); validity.textContent = '申请 30 分钟内有效';
+          actions.append(button('只放行这件事', 'once', () => draw(card, 'once')),
+            button('全局限时无限制授权', 'unrestricted', () => draw(card, 'unrestricted')),
+            button('拒绝', 'reject', () => send(card, 'reject', {})), validity);
+        } else {
+          const once = mode === 'once';
+          title.textContent = once ? '只放行这件事' : '为主机开启全局限时无限制授权';
+          detail.textContent = row.action + ' · ' + row.object + '\n' + (once ? '输入六位动态码，只批准这一次。其他授权保持不变。'
+            : '授权期间，已接入的其他 AI 和对话也能使用。个人资料同时解锁，副机核实后可沿用。');
+          card.form = makeDeal('ur', actions, { mode, submit(totp, hours) {
+            send(card, mode, once ? { totp } : { totp, duration_hours: hours, state_version: state?.state_version });
+          } });
+          card.form.defaults(); card.form.sync();
+          actions.append(button('返回', 'back', () => draw(card)));
+          card.form.root.querySelector('.code input').focus();
+        }
+        tick(card);
+        return;
+      }
+      if (row.state === 'verifying') {
+        actions.textContent = '电脑正在核对这次申请…';
+        return;
+      }
+      const results = {
+        approved: global ? ['全局授权已开启', '本次授权' + untilText(until * 1000) + '。可在下方「无限制授权」里提前结束。']
+          : ['本次已批准', '只放行这件事。执行结果请看原对话。'],
+        consumed: ['本次已批准', 'AI 已领取本次放行，执行结果请看原对话。'],
+        rejected: ['已拒绝', '这次申请不会放行。其他授权保持不变。'],
+        expired: ['申请已过期', '这次申请已失效。仍要办理时，请让 AI 重新发起。'],
+        unknown: ['还没确认授权结果', '请先核对下方的授权状态，页面不会重复提交。'],
+      };
+      const result = results[row.state] || results.unknown;
+      title.textContent = result[0]; detail.textContent = result[1];
+      actions.append(button('收起', 'back', () => {
+        node.remove(); cards.delete(id);
+        if (!cards.size) { clearInterval(ticker); ticker = null; }
+        if (target === id) { history.replaceState(history.state, '', location.pathname + location.search); sync(); }
+      }));
+    }
+    function tick(card) {
+      if (card.row.state !== 'pending') return;
+      if (card.cooldown && clock() >= card.cooldown) { card.cooldown = 0; card.form?.sync(); }
+      const seconds = Math.max(0, Math.ceil((card.deadline - Date.now()) / 1000));
+      card.node.querySelector('time').textContent = Math.floor(seconds / 60) + ':' + pad(seconds % 60);
+      card.node.querySelector('.temporary__actions').inert = card.sending || !seconds;
+      if (!seconds && !card.checking) { card.checking = true; schedule(0); }
+    }
+    function update(row, now) {
+      const id = row.request_id;
+      if (!uuid.test(id) || target && target !== id) return;
+      let card = cards.get(id);
+      if (!card) {
+        const node = document.getElementById('temporary-tpl').content.firstElementChild.cloneNode(true);
+        node.querySelector('[data-origin]').textContent = [row.source, row.target, window.Live.stamp(row.issued_at_unix * 1000).slice(-5) + ' 发起'].join('　·　');
+        card = { node, sending: false }; cards.set(id, card); anchor.before(node);
+        ticker ||= setInterval(() => { for (const item of cards.values()) tick(item); }, 1000);
+      }
+      const changed = card.row?.state !== row.state;
+      if (changed) card.checking = false;
+      card.row = row;
+      card.deadline = Date.now() + (row.expires_at_unix - now) * 1000;
+      if (changed) {
+        draw(card);
+        if (row.mode === 'unrestricted' || row.state === 'unknown') refreshAccess();
+      } else tick(card);
+    }
+    function schedule(ms) {
+      clearTimeout(timer);
+      if (enabled && !document.hidden) timer = setTimeout(read, ms);
+    }
+    async function read() {
+      if (!enabled || !owner() || document.hidden) return;
+      const seq = ++version;
+      try {
+        const value = await apiRequest(base, target ? path(target) : path());
+        if (seq !== version || !owner()) return;
+        if (value.status !== 'pass' || (target && value.request_id !== target)) throw new Error();
+        hint?.remove(); hint = null;
+        const rows = target ? [value] : value.items;
+        for (const row of rows) update(row, value.server_time_unix);
+        // 列表只含待办。另一台设备处理后，按原申请号查明结果。
+        for (const [id, card] of cards) {
+          if (!waiting(card.row) || rows.some(row => row.request_id === id)) continue;
+          const result = await apiRequest(base, path(id));
+          if (seq !== version || !owner()) return;
+          if (result.status === 'pass' && result.request_id === id) update(result, result.server_time_unix);
+        }
+      } catch (error) {
+        if (seq !== version) return;
+        if (error.httpStatus === 403) {
+          reset();
+          if (target) note('请在已配对的本人设备上打开临时验证链接。');
+          return;
+        }
+        if (target && error.httpStatus === 404) { reset(); note('找不到这次申请，请让 AI 重新发起。'); return; }
+        if (target || cards.size) note('暂时连不上电脑，正在重新核对申请。');
+      }
+      if (seq !== version) return;
+      const list = [...cards.values()];
+      if (!target || list.some(card => waiting(card.row)))
+        schedule(list.some(card => card.row.state === 'verifying') ? 1000 : list.some(card => waiting(card.row)) ? 5000 : 15000);
+    }
+    async function send(card, mode, body) {
+      if (!owner() || card.sending || card.row.state !== 'pending' || Date.now() >= card.deadline) return;
+      card.form?.sync();
+      const id = card.row.request_id;
+      if (mode === 'unrestricted' && (!fresh('ur') || !ownerDeadlineGrant() || !state?.state_version)) {
+        toast(false, '请等授权状态更新后再试'); refreshAccess(); return;
+      }
+      clearTimeout(timer); version++; actionSequence++; notice?.close(); notice = null;
+      card.sending = true; tick(card);
+      card.form?.root.classList.add('is-waiting');
+      try {
+        const value = await apiRequest(base, path(id, mode), { method: 'POST', body });
+        if (cards.get(id) !== card || !owner()) return;
+        if (value.status !== 'pass' || value.request_id !== id) throw Object.assign(new Error(), { data: value });
+        update(value, value.server_time_unix);
+      } catch (error) {
+        if (cards.get(id) !== card) return;
+        if (error.httpStatus === 403) { reset(); note('请在已配对的本人设备上打开临时验证链接。'); return; }
+        const data = error.data;
+        if (data?.cooldown_until_unix) card.cooldown = cooldownUntil = data.cooldown_until_unix;
+        toast(false, errorMessages[data?.error] || data?.message || unsure, cooldownText());
+        const root = card.form?.root;
+        if (root) {
+          root.classList.add('has-error');
+          const code = root.querySelector('.code'); code.classList.remove('is-wrong'); void code.offsetWidth; code.classList.add('is-wrong');
+          root.closest('.temporary__actions').inert = false;
+          code.querySelector('input').focus();
+        }
+        if (mode === 'unrestricted') refreshAccess();
+      } finally {
+        card.sending = false; card.form?.root.classList.remove('is-waiting'); card.form?.sync(); tick(card);
+        if (cards.get(id) === card) schedule(card.row.state === 'verifying' ? 1000 : 0);
+      }
+    }
+    function sync(force = false) {
+      const prefix = '#temporary=', id = location.hash.startsWith(prefix) ? location.hash.slice(prefix.length) || '?' : '';
+      const next = owner() && (!id || uuid.test(id));
+      if (id !== target || next !== enabled || force) {
+        reset(); target = id; enabled = next;
+        if (enabled) schedule(0);
+      }
+      if (id && !enabled) note(!uuid.test(id) ? '临时验证链接不完整，请从原对话重新打开。'
+        : reading || disconnected ? '正在核对本人设备…' : '请在已配对的本人设备上打开临时验证链接。');
+      for (const card of cards.values()) { card.form?.defaults(); card.form?.sync(); }
+    }
+    addEventListener('hashchange', () => sync(true));
+    addEventListener('storage', e => { if (e.key === 'wly-cockpit-device' || e.key === null) sync(true); });
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule(0); });
+    return sync;
+  }
+  const syncTemporary = !local && temporaryRequests();
   function renderLink(s) {
     accessRead = s;
     meta = s.meta;
