@@ -3,12 +3,14 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
+const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
 
 test('after an access write, only a new access read can update subscribers and the ETag', async () => {
   const at = new Date().toISOString(), viewer = {kind: 'owner', device: 'ok'}, token = 'a'.repeat(43);
   const requests = [], replies = [], events = {}, shown = [];
   let tick, time = Date.parse(at);
-  const document = {hidden: false, addEventListener(event, fn) { events[event] = fn; }};
+  const document = {hidden: false, documentElement: {classList: {toggle() {}, contains: () => false}},
+    addEventListener(event, fn) { events[event] = fn; }};
   const packet = (state, seq, audience = viewer) => Response.json({at, now: at, seq, rev: String(seq), viewer: audience,
     data: {personal_data: {state}}}, {headers: {ETag: `"${state}"`}});
   const window = {};
@@ -136,7 +138,7 @@ test('live home waits twenty minutes for the site package and honors confirmed s
           }});
       }
       if (mode === 'online') return Response.json(packet('实时内容', 2));
-      if (mode === 'recovered') return Response.json(packet('新内容', 3));
+      if (mode === 'recovered') return Response.json({...packet('新内容', 3), at: now});
       if (mode === 'confirmed') return Response.json({host_off_basis: 'external_dual_probe', host_off_at: now},
         {status: 503, headers: {'X-Live-Connection': 'host-off'}});
       failures++;
@@ -286,7 +288,6 @@ test('expired public directories go straight to origin, and offline previews req
   const audience = 'a'.repeat(64);
   let paused = false, offline = false, hostOff = false, packagedPolicy = 'policy-9', metadataOnly = true, time = Date.parse(at);
   const requested = [];
-  const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const sandbox = {window: {}, location: new URL('http://localhost:8829/live/backups/'), URLSearchParams, Intl,
     Date: class extends Date { static now() { return time; } }, AbortSignal, clearTimeout,
     setTimeout: () => 0, setInterval: () => 0, document: {addEventListener() {}}, localStorage,
@@ -375,7 +376,7 @@ test('authority clears a withdrawn detail and never fills it from a saved public
   const publicPacket = {at, now: at, seq: 8, rev: 'open', viewer: {kind: 'public'}, data: {title: 'synthetic title'}};
   let response = () => Response.json(publicPacket), requested = [];
   const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/chat/?id=example'),
-    localStorage, document: {addEventListener() {}}, URLSearchParams, Intl, Date, AbortSignal,
+    localStorage, document: {addEventListener() {}}, URLSearchParams, Intl, Date, AbortSignal, AbortController, performance,
     setTimeout: () => 0, clearTimeout() {}, setInterval: () => 0, fetch: async url => {requested.push(url); return response();}};
   vm.runInNewContext(source, sandbox);
   const client = sandbox.window.Live, shown = [];
@@ -404,7 +405,9 @@ test('authority clears a withdrawn detail and never fills it from a saved public
   assert.equal(revoked.data, null);
   assert.equal(revoked.text, '这块正在更新访客版，稍后自动补上。');
   assert.deepEqual(shown, ['synthetic title', null, 'synthetic title']);
-  assert.equal(requested.filter(url => !url.startsWith('/release-identity.json')).every(url => url.startsWith('https://live.wly0829.cn/')), true);
+  const api = 'https://live.wly0829.cn/computer-access/live/v1/';
+  assert.deepEqual(requested.filter(url => !url.startsWith('/release-identity.json')),
+    [...Array(4).fill(api + 'chats/example'), directory, api + 'home']);
 });
 
 test('an offline public preview cannot paint previous task names or conversation text', async () => {
@@ -444,7 +447,7 @@ test('an offline public preview cannot paint previous task names or conversation
 
 test('a public pause supersedes a project reading received before its artwork is ready', async () => {
   const at = new Date().toISOString();
-  const sandbox = {window: {}, location: new URL('https://example.test/live/projects/'), URLSearchParams, Intl, Date,
+  const sandbox = {window: {}, location: new URL('https://example.test/live/projects/'), URLSearchParams, Intl, Date, performance,
     AbortSignal, setTimeout, clearTimeout, setInterval: () => 1, clearInterval() {},
     document: {addEventListener() {}}, localStorage: {getItem() {return null;}, setItem() {}, removeItem() {}},
     fetch: async url => {
