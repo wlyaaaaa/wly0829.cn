@@ -143,7 +143,12 @@
     const part = hidden === '工程名' || !firstOnly && hidden === '原回复信息'
       ? U.hiddenReadingTag(hidden, viewer, `这条结果里的${hidden}只有本人能看到。`, '访客看不到' + hidden)
       : U.itemAmountTag(row, key, viewer, firstOnly);
-    return part + (firstOnly || html.includes('class="trust-note live-mark live-mark--reworded') ? '' : U.visitorLabel(row, key, what, viewer));
+    // 列表只露出结果开头，若结果和首句都已确认改写，签说明这一轮的结果，不断言哪些字改了。
+    const preview = firstOnly && key === 'summary' && !row.subject?.title &&
+      U.visitorFieldKind(row, key) === 'rewritten' && U.visitorFieldKind(row, 'three.happened') === 'rewritten' &&
+      U.fieldHtml(row.summary, { kind: viewer }).startsWith(html.replace(/…$/u, ''));
+    if (firstOnly && !preview || html.includes('class="trust-note live-mark live-mark--reworded')) return part;
+    return part + U.visitorLabel(row, key, preview ? '这一轮的结果' : what, viewer);
   }
   window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, onDayChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote, resultTag };
 })();
