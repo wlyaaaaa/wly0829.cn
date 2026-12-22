@@ -76,7 +76,8 @@
     const groups = group('增加最多', 1) + group('减少最多', -1);
     const result = !top ? '' : top.growth > 0 ? `${name(top)} 多占 ${U.trafficBytes(top.growth)}，在已比较的类别中最多`
       : measured.some(c => c.growth < 0) ? '已比较的类别都没有增加' : '已比较的类别占用都没变';
-    const heading = top ? `近 7 天 · ${result}（${span(top) || '没有记录对比日期'}）` : '';
+    const cutoff = top?.growth > 0 && U.time(top.growth_to);
+    const heading = top ? `近 7 天 · ${result}（${span(top) || '没有记录对比日期'}${cutoff ? `，截至 ${cutoff}` : ''}）` : '';
     const overview = groups ? `<details class="st-detail" data-key="growth-rank"><summary class="live-disclosure">${heading}</summary>${groups}</details>`
       : heading ? `<p class="pj-note">${heading}</p>` : '';
     K.put(host, overview + (note || (missing ? `<p class="pj-note">近 7 天还缺 ${missing} 类的对比读数</p>` : '')) + dailyLink);

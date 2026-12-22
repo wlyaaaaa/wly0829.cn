@@ -579,7 +579,7 @@
         step.textContent = join(interval && (interval === 3600 ? '每小时一格' : `每 ${interval / 60} 分钟一格`), stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
         U.html(dates, active ? Array.from({ length: 8 }, (_, i) =>
           `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
-        U.html(note, active ? join('斜线时段没有记录', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
+        U.html(note, active ? join('斜线表示这项没有读数，指向图中可看说明', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
       } else if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
       renderFpsContext(card.querySelector('.grp__say'));
     } };

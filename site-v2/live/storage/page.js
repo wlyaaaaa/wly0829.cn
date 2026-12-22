@@ -326,9 +326,10 @@
   document.querySelectorAll('[data-storage-period]').forEach(b => b.addEventListener('click', () => { storagePeriod = b.dataset.storagePeriod; renderTotals(storage); }));
   function measurement(d) {
     const next = d?.next_measure, at = Date.parse(next);
-    const schedule = Number.isFinite(at) && (at >= Date.now() ? `下次 ${U.date(next) === U.date(d.measured) ? U.time(next) : when(next)}`
+    const schedule = Number.isFinite(at) && (at >= Date.now() ? `下次预计 ${U.date(next) === U.date(d.measured) ? U.time(next) : when(next)}`
       : (!d.measured || d.category_read_error === true && at > Date.parse(d.measured)) && `原定 ${when(next)} 补测，等待结果`);
-    return [d?.measured && `${when(d.measured)} 量的数据`, schedule].filter(Boolean).join(' · ');
+    const sweep = [d?.measured && when(d.measured), schedule].filter(Boolean).join(' · ');
+    return sweep ? `清扫测量 ${sweep} · 各类盘点时间见明细` : '';
   }
   function link(state) {
     bar?.set({ ...state, cutoffAt: null }); Light.offline(state.offline);
