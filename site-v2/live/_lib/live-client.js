@@ -997,8 +997,25 @@
       || (source === 'fixture' && d.as_of));
   }
   // 批次、回包和卡片的时刻可能不同。只比较同一读口、同一筛选实际展示的采样。
+  // 日档、七天分别整份交接。首包核准的续段位置只适用于这一批，不能逐块掺入上一次的点。
+  const smoothRange = path => smoothKey && (path === smoothKey || path === smoothWeekKey);
+  function earlierSmooth(path, held, next) {
+    if (!held || !next) return false;
+    const earlier = (a, b) => Date.parse(a) < Date.parse(b);
+    // 通用页会把这些块逐个留在新包里。卡顿页的摘要、时段和图要同批。
+    const older = (a, b) => Object.keys(a || {}).some(key =>
+      earlier(a[key]?.at, b?.[key]?.at) || earlier(a[key]?.source_at, b?.[key]?.source_at));
+    if (older(next, held) || older(next.blocks, held.blocks)) return true;
+    if (path === smoothWeekKey) return ['fps', 'frametime', 'jitter'].some(key => {
+      const a = next[key] || next.blocks?.[key], b = held[key] || held.blocks?.[key];
+      return earlier(a?.window?.to, b?.window?.to) || earlier(a?.at, b?.at);
+    });
+    return earlier(next.summary?.activity_at, held.summary?.activity_at) ||
+      earlier(next.game_status?.history?.at, held.game_status?.history?.at) ||
+      earlier(next.stutters?.classified_window?.to, held.stutters?.classified_window?.to);
+  }
   const earlierReading = (held, next) =>
-    smoothDay(held.path) && Date.parse(next.data?.summary?.activity_at) < Date.parse(held.data?.summary?.activity_at) ||
+    smoothRange(held.path) && earlierSmooth(held.path, held.data, next.data) ||
     Date.parse(readingAt({ ...held, data: next.data, at: next.at, warming: false })) < Date.parse(savedTime(held) || readingAt(held));
   const restricted = row => row?.withdrawn || row?.restricted || row?.visibility === 'owner' || row?.public === 'owner' ||
     row?.content_locked || window.LiveUI?.visitorWholeHidden?.(row);
@@ -2834,23 +2851,12 @@
         const screenSource = screenGroup && e.path === 'screen' && !e.token && (visitor || e.visitorAt);
         // 副屏换读口时由页面按各格的原采样时刻换数。
         const switched = instance && instance !== e.instance || screenSource && visitor !== Boolean(e.visitorAt);
-        // 游戏历史、卡顿统计和功耗各有采时。外层没倒退也要按各自的时刻比，整份换，不拆开拼。
-        const smoothOlder = smoothKey && readingGroup(e).keys.has(e.path) && sameViewer && viewer.kind === 'public' && !e.token &&
-          visitorHost && fixture === null && e.data && body?.data && (
-            e.path === smoothWeekKey ? ['fps', 'frametime', 'jitter'].some(key => {
-              const next = body.data[key] || body.data.blocks?.[key], prior = e.data[key] || e.data.blocks?.[key];
-              return Date.parse(next?.window?.to) < Date.parse(prior?.window?.to) || Date.parse(next?.at) < Date.parse(prior?.at);
-            }) :
-            Date.parse(body.data.game_status?.history?.at) < Date.parse(e.data.game_status?.history?.at) ||
-            Date.parse(body.data.stutters?.classified_window?.to) < Date.parse(e.data.stutters?.classified_window?.to) ||
-            Date.parse(body.data.cpu_power_gap?.at) < Date.parse(e.data.cpu_power_gap?.at) ||
-            Object.entries(e.data.blocks || {}).some(([key, block]) => Date.parse(body.data.blocks?.[key]?.at) < Date.parse(block?.at)));
         const requested = manual || e.manualRead === id;
         const backup = !requested && sameViewer && !e.token && viewer.kind === 'public' && e.publicFallback;
         const held = backup ? { ...e, ...backup } : e.data ? e : livePage && e.previous && { ...e, ...e.previous, warming: false };
         const comparable = (sameViewer || !e.data && e.previous && viewer?.kind === 'owner') && !requested && !e.withdrawn && held && body?.data &&
           !(detailRules && (backup?.rules || e.detailRules) && detailRules !== (backup?.rules || e.detailRules));
-        const backward = pairOlder || smoothOlder || held && ((!switched && body?.seq < e.seq) ||
+        const backward = pairOlder || held && ((!switched && body?.seq < e.seq) ||
           !screenSource && (Date.parse(body?.at) < Date.parse(held.at) || livePage && earlierReading(held, body)));
         const older = livePage ? comparable && backward && !boardPriority && !takesPriority(body.data, held.data)
           : backward || !switched && !(body.seq >= e.seq);
@@ -2874,7 +2880,7 @@
           forgetData(e);
           e.status = 403; e.error = '这部分只对本人开放';
         } else if (body?.data != null && (e.path !== ACCESS || response.status === 200) && !older) {
-          if (comparable && livePage && !backward && !restricted(body.data)) keepNewerBlocks(body.data, held.data);
+          if (comparable && livePage && !backward && !smoothRange(e.path) && !restricted(body.data)) keepNewerBlocks(body.data, held.data);
           e.manualReading = requested;
           if (viewer?.kind === 'public') sampleClock(e.path, restricted(body.data) ? null : readingAt({ ...e, data: body.data, at: body.at }));
           e.data = projectReadings(e, body.data); e.seq = body.seq; e.rev = body.rev; e.at = body.at; renewed = true;
