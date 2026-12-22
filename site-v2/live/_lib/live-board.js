@@ -144,14 +144,20 @@
     const { runs, outcome } = day;
     if (!Number.isInteger(runs) || runs <= 0) return '';
     const total = `${day.coverage_complete === true ? '' : '至少'}跑了 ${runs} 次`;
-    const { ok = 0, failed = 0 } = outcome || {};
-    const known = ok + failed;
-    if (!known) {
+    // 同一日里有出错也有跳过。旧名册没分出跳过次数，不能从总数倒推。
+    const { ok = 0, failed = 0, skipped = 0 } = outcome || {};
+    const warn = day.state === 'warn' || outcome?.state === 'warn';
+    if (!ok && !failed && !skipped) {
       if (day.state === 'skipped' || outcome?.state === 'skipped') return total + '，跳过';
-      if (day.state === 'warn' || outcome?.state === 'warn') return total + '，有部分完成';
+      if (warn) return total + '，有部分完成';
       return total + '，没记下成没成';
     }
-    return `${total}，成功 ${ok} 次、出错 ${failed} 次` + (runs > known ? `，另 ${runs - known} 次没记下成没成` : '');
+    const counts = ok || failed ? [`成功 ${ok} 次、出错 ${failed} 次`] : [];
+    if (skipped) counts.push(`跳过 ${skipped} 次`);
+    const rest = runs - ok - failed - skipped;
+    const notes = [warn && '有部分完成', day.reason === 'run_result_unknown' && '有结果未确认'].filter(Boolean);
+    return `${total}，${counts.join('、')}` + (rest > 0 ? `，另 ${rest} 次结果未细分` : '') +
+      (notes.length ? '，' + notes.join('、') : '');
   }
   window.LiveBoard = { create, icon, taskDayReason, taskDayRuns };
 })();
