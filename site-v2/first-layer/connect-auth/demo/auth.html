@@ -36,8 +36,8 @@
   overflow: clip;
   animation: mo-rise calc(var(--mo-rise) * var(--mo-speed)) var(--mo-out) both;
 }
-.temporary::after {
-  content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+.temporary__info::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; border-radius: var(--r-big); pointer-events: none;
   background: linear-gradient(104deg, transparent 40%, rgb(255 255 255 / .62) 50%, transparent 60%) no-repeat 100% 0 / 260% 100%;
   animation: auth-sweep 1.2s cubic-bezier(.35, .1, .3, 1) .38s both;
 }
