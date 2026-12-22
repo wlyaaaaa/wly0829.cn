@@ -849,7 +849,7 @@
         return;
       }
       const results = {
-        approved: global ? ['全局授权已开启', '本次授权' + untilText(until * 1000) + '。可在下方「无限制授权」里提前结束。']
+        approved: global ? ['这次申请已批准', '原定到' + window.Live.stamp(until * 1000) + '。当前状态见下方「无限制授权」。']
           : ['本次已批准', '只放行这件事。执行结果请看原对话。'],
         consumed: ['本次已批准', 'AI 已领取本次放行，执行结果请看原对话。'],
         rejected: ['已拒绝', '这次申请不会放行。其他授权保持不变。'],
