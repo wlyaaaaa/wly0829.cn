@@ -257,7 +257,13 @@
       const reason = !started && ['none', 'unknown'].includes(state) ? dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : '') : '';
       if (day.runs > 0 && ['none', 'unknown'].includes(state)) return { ...day, state: 'started', name: '跑过，没记下成没成', started: true };
       const shown = reason ? 'none' : state === 'unknown' && started ? 'started' : state;
-      return { ...day, state: shown, name: reason || weekLabel[shown], started };
+      // 出错和跳过同日时，成败分档可能仍是 unknown。只有这一天的次数核齐才改图例。
+      const { ok, failed: errors, skipped } = day.outcome || {};
+      const mixed = shown === 'observed-failed' && day.coverage_complete === true && !day.partial &&
+        day.reason !== 'run_result_unknown' && [ok, errors, skipped].every(Number.isInteger) &&
+        ok >= 0 && errors > 0 && skipped > 0 && ok + errors + skipped === day.runs;
+      const name = mixed ? (ok ? '有成功、出错和跳过' : '有出错和跳过') : reason || weekLabel[shown];
+      return { ...day, state: shown, name, started };
     });
     if (!cells.some(day => day.state !== 'unknown' || day.started)) return unavailable;
     const marks = cells.map(day => {
