@@ -5,7 +5,7 @@
 //   详情 why_text、timeline[]、prompt_text、prev_run_id / next_run_id。思考摘要和最后的回复照约定去读 conversation.href 那份对话（chats/{id}）。
 (() => {
   'use strict';
-  const T = window.LiveTape, U = window.LiveUI;
+  const T = window.LiveTape, U = window.LiveUI, P = window.AutomationPresentation;
   const CATS = ['auto-repair', 'message-review', 'translator', 'weekly-rules', 'weekly-laptop', 'excerpt', 'ai-commitments'];
   const RETIRED = 'weekly-live';
   // 后台的 categories[].title 优先，已退役的每周实况核对保留旧轮的名字。
@@ -148,7 +148,9 @@
       if (row.category !== c.id || row.from === 'running' || !row.finishedResult || !row.summary ||
           !window.Live.olderBlock(result, { at: row.finishedAt })) continue;
       result = { at: row.finishedAt, started_at: row.startedAt, run_id: row.id,
-        success: row.status === 'completed', text: row.summary, counts_as_round: true };
+        success: row.status === 'completed', text: row.summary, counts_as_round: true,
+        visitor_labels: { text: row.visitor_labels?.summary },
+        visitor_hidden_fields: { text: row.visitor_hidden_fields?.summary } };
     }
     return result;
   }
@@ -180,13 +182,14 @@
         !U.visitorWholeHidden(r) && !U.visitorWholeHidden(r, ['$', 'summary']) && (status === 'completed' && r.run_state?.kind === 'completed' ||
           status === 'incomplete' && r.run_state?.kind === 'problem'),
       minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
+      three: r.three && typeof r.three === 'object' ? r.three : null,
       repairStep: repairStep(r, viewer),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,
       // M684：本人读口给的访客差异标记（conversation 标的是这轮所挂的对话），原样带着给页面挂签
-      labels: r.visitor_labels && typeof r.visitor_labels === 'object' ? r.visitor_labels : null, visitor_hidden_fields: r.visitor_hidden_fields,
-      // 整轮对访客藏着（对话标了 private，或 visitor_labels 标了对话 hidden）；hiddenWhy 是后台写的哪一种情况（本人版才有原因）
+      visitor_labels: r.visitor_labels, visitor_hidden_fields: r.visitor_hidden_fields,
+      // 对话本身不公开，结果和对话的可见性分开看。
       hidden: r.conversation?.unavailable_reason === 'private' || r.visitor_labels?.conversation === 'hidden', hiddenWhy: str(r.conversation?.hidden_why),
       href: runPath(category, r.run_id),
       // 这一轮的状态标签（后台第 12 轮起给，列表和详情同源）：行上直接写 label 和 reason；登录失效、转给你有事项时 statusHref 能点；
@@ -272,7 +275,7 @@
       prompt: d.prompt_text, prev: str(d.prev_run_id), next: str(d.next_run_id),
       // 一轮的页照“一轮的页-v1”：三格（发生了什么、有什么影响、接下来）、没做成的真原因（stop）、属于账本哪件（ledger_item，group 是欠着 owed／放着 parked）、
       // AI 约好的事是谁约的（promised_by）。后台没给的是 null，页面照现在的样子退回
-      headline: d.headline, three: d.three && typeof d.three === 'object' ? d.three : null,
+      headline: d.headline,
       stop: d.stop && typeof d.stop === 'object' ? { kind: str(d.stop.kind), text: d.stop.text, step: d.stop.step,
         until: d.stop.until_at, visitor_labels: d.stop.visitor_labels } : null,
       ledger: d.ledger_item && typeof d.ledger_item === 'object' ? { title: d.ledger_item.title, href: T.path(d.ledger_item.href), look: num(d.ledger_item.look), lookMax: num(d.ledger_item.look_max), group: str(d.ledger_item.group) } : null,
@@ -293,6 +296,7 @@
       who: whoOf(null), family: '', startedAt: a.started_at, lastAt: a.started_at, summary: a.title, activity: a.step_text, outputs: [], href: '', legacy: true });
     for (const c of list(d?.categories)) for (const r of list(c.recent_runs)) rows.push({ key: `recent:${c.id}:${r.at}`, category: c.id, id: '', status: 'completed', trigger: '',
       who: whoOf({ kind: 'ai', model: c.model, effort: c.model_effort }), family: familyOf({ model: c.model }), finishedAt: r.at, lastAt: r.at, summary: r.summary,
+      visitor_labels: r.visitor_labels, visitor_hidden_fields: r.visitor_hidden_fields,
       outputs: r.ledger_href ? [output({ kind: 'ledger_item', href: r.ledger_href }, viewer)] : [], href: '', legacy: true });
     return rows;
   }
@@ -303,7 +307,7 @@
     const title = id => U.fieldText(catName(id, viewer, cats.find(c => c.id === id)?.title), viewer);
     const text = v => U.fieldText(v, viewer) || '';
     const say = v => U.visitorPrivateText(v, viewer, '这一轮的描述') || U.esc(v);
-    const fieldMark = (item, key) => text(item[key]).trim() && (U.itemAmountTag(item, key, viewer) + U.visitorLabel(item, key, '这条快讯', viewer));
+    const fieldMark = (item, key) => P.resultTag(item, key, viewer, say(text(item[key]).trim()), '这条快讯');
     const startBody = (body, actor) => {
       const words = asOwner(body, viewer).trim().replace(/[。.]$/u, ''), name = asOwner(actor, viewer).trim();
       return name && (words === name || words === `${name}正在进行`) ? '' : body;
@@ -320,7 +324,7 @@
     if (rows?.length) {
       for (const r of rows) {
         if (r.category === 'excerpt' || r.legacy) continue;
-        const mark = key => fieldMark({ [key]: r[key], visitor_labels: r.labels, visitor_hidden_fields: r.visitor_hidden_fields }, key);
+        const mark = key => fieldMark(r, key);
         const actor = title(r.category), what = r.subject ? `${text(r.subject.title)}${r.subject.round ? ` 第 ${r.subject.round} 轮` : ''}` : text(r.summary);
         if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, mark: startBody(what, actor) && (r.subject ? fieldMark(r.subject, 'title') : mark('summary')), html: `<span><em>开始</em>：${say(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
         if (r.status === 'completed' && !r.deferred && T.stamp(r.finishedAt)) {
@@ -355,12 +359,12 @@
       .map(r => ({ ...r, html: oneVersion(r.html) })).map(r => viewer === 'owner' ? r : { ...r, actor: asOwner(r.actor, viewer), html: asOwner(r.html, viewer) });
   }
 
-  // 本人版的签（私事线 11-26）：整轮对访客藏着的挂“访客看不到”，点开写后台给的是哪一种情况；只换了说法的挂“对外换了说法”，访客版也挂这一种（M930）
+  // 对话不公开时，仍可公开这一轮的结果。两处各自标明。
   const HIDDEN_NOTE = '计划、思考摘要和回复仅本人可见';
-  function roundTag(r, viewer) {
-    if (viewer !== 'owner') return U.visitorLabel({ visitor_labels: r.labels }, ['summary', 'title', 'activity', '$'], '这一轮的说法', viewer);
-    if (r.hidden) return U.visitorHiddenTag('这一轮的标题和对话', r.hiddenWhy && r.hiddenWhy !== HIDDEN_NOTE ? r.hiddenWhy : '', viewer);
-    return U.visitorLabel({ visitor_labels: r.labels }, ['summary', 'title', 'activity', '$'], '这一轮的说法', viewer);
+  function roundTag(r, viewer, summaryShown) {
+    if (r.hidden) return U.visitorHiddenTag('这一轮的对话', r.hiddenWhy && r.hiddenWhy !== HIDDEN_NOTE ? r.hiddenWhy : '', viewer, '访客看不到对话');
+    const keys = summaryShown ? ['$', 'activity'] : ['$', 'activity', 'title', 'summary'];
+    return U.visitorLabel(r, keys, '这一轮的说法', viewer);
   }
 
   // 文档后面补的“第 N 版”：后台的标题里已经写了这一版（“《他要什么》第 15 版”）就不再补，免得“第 15 版 第 15 版”

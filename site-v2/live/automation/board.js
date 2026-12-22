@@ -404,12 +404,13 @@
       meta = [range(r), who(r), Fm(r.trigger, '为什么开这一轮'), chain(r, v)].filter(Boolean).join(' · ');
     }
     if (c.kind === 'repair' && c.subject.href) meta += ` · ${link(c.subject.href, '这件的全部经过 ›')}`;
-    // M684：本人版这一轮所挂的对话访客那边不一样的（visitor_labels.conversation），在这行末挂签
-    // 私事线 11-26：整轮藏的挂“访客看不到”（点开写是哪一种情况），换了说法的挂“对外换了说法”
     const privateTitle = title.includes('data-trust-view="private"');
-    meta += R.roundTag(r, viewer);
+    const summaryShown = !r.subject?.title && !r.deferred && r.status !== 'incomplete' && !!r.summary;
+    const resultMark = summaryShown ? P.resultTag(r, 'summary', viewer, title, '这一轮的结果',
+      title !== F(R.oneVersion(r.summary), '这一轮做了什么')) : '';
+    meta += R.roundTag(r, viewer, summaryShown);
     return `<article class="au-card" data-tone="${tone(r)}" data-key="${esc(c.key)}"><span class="au-card__dot${r.status === 'running' ? ' is-live' : ''}" aria-hidden="true"></span>
-      <div class="au-card__body">${head}<h3 class="au-card__title">${r.href && !privateTitle ? `<a href="${esc(r.href)}">${title}</a>` : title}</h3>${progress ? `<p class="au-card__meta">${progress}</p>` : ''}${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
+      <div class="au-card__body">${head}<h3 class="au-card__title">${r.href && !privateTitle ? `<a href="${esc(r.href)}">${title}</a>` : title}${resultMark}</h3>${progress ? `<p class="au-card__meta">${progress}</p>` : ''}${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
   }
   // 各类下次时间沿用派活间隔判断。
   const dispatchReadingAt = d => P.staleAt(state) || state?.shownAt || d?.at;
@@ -864,12 +865,14 @@
     const brief = sentences.length > 2 ? sentences.slice(0, 2).map(x => x.segment).join('').trimEnd() : '';
     const briefHtml = brief && dotNext(typeof result === 'object' ? F({ ...result, value: brief, text: brief }, '上次结果') : esc(brief));
     const preview = once ? briefHtml.replace('这一轮没做成', '那次没做成') : briefHtml;
+    // 签在折叠区外，三行预览不会截掉说明按钮，窄窗的整行全文也带本轮的签。
+    const mark = P.resultTag(r, 'text', viewer, text, '上次结果');
     const summary = text ? `<span class="au-last-summary" id="${id}">${preview
-      ? `<span data-last-preview>${wordsIn(keepDates(preview))}</span><span data-last-full>${wordsIn(text)}</span>` : wordsIn(text)}</span>
+      ? `<span data-last-preview>${wordsIn(keepDates(preview))}</span><span data-last-full>${wordsIn(text)}</span>` : wordsIn(text)}</span>${mark}
       <button type="button" class="au-how" data-last-result="${esc(c.id)}" aria-controls="${id} ${id}-full" aria-expanded="${open}" hidden>${open ? '收起' : '展开&nbsp;›'}</button>` : '';
     const foot = `<small class="au-today">${detail}</small>`;
     // 窄窗（页面宽不到 1440）点开时格子里留预览，全文放这一行，横跨整张表；平时和宽窗都不显示，切换只靠 board.css 按宽度判
-    const full = text ? `<tr class="au-fullrow" id="${id}-full"><td colspan="7"><div class="au-full">${detail ? `<small>${detail}</small>` : ''}<p>${wordsIn(text)}</p></div></td></tr>` : '';
+    const full = text ? `<tr class="au-fullrow" id="${id}-full"><td colspan="7"><div class="au-full">${detail ? `<small>${detail}</small>` : ''}<p>${wordsIn(text)}${mark}</p></div></td></tr>` : '';
     return [c.id === 'ai-commitments' ? foot + summary : summary + foot, full];
   }
   // 近 30 天：小柱图和“成 N · 坏 N”，从几号起记；成坏怎么数的口径放在这一类的页上（表里只留数，照第一屏图）
@@ -1034,7 +1037,7 @@
   let drawn = false;
   function measureResults() {
     for (const button of page.root.querySelectorAll('[data-last-result]')) {
-      const summary = button.previousElementSibling;
+      const summary = button.parentElement.querySelector('.au-last-summary');
       const long = button.dataset.lastResult !== 'ai-commitments' && summary.scrollHeight > parseFloat(getComputedStyle(summary).lineHeight) * 4 + 1;
       summary.classList.toggle('is-clipped', long && button.getAttribute('aria-expanded') !== 'true');
       button.hidden = !long && !summary.querySelector('[data-last-preview]');

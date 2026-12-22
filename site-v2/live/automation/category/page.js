@@ -126,14 +126,20 @@
     const nth = r.subject && known(r.subject.round) && r.subject.round > 0 ? `第 ${int(r.subject.round)} 轮` : '';
     const elapsed = r.status === 'running' ? R.runningTime(r, runs) : known(r.minutes) ? minutes(r.minutes * 60) : '';
     const ran = elapsed ? `<span class="au-nw">${r.status === 'running' ? '跑了' : '用了'} ${elapsed}</span>` : '';
-    // 本人版：整轮对访客藏着的挂“访客看不到”、换了说法的挂“对外换了说法”（私事线 11-26）
-    const why = (T.path(r.statusHref) ? ` ${link(r.statusHref, '去那张卡 ›')}` : '') + R.roundTag(r, viewer);
+    // 摘要可能拆成标题和下一行说明。工程名在开头，原回复信息在回执旁。
+    const project = r.visitor_hidden_fields?.summary === '工程名';
+    const summaryShown = summary && !r.emptyCheck && !r.excerptFallback && !emptyTranslation && !lockedTranslation &&
+      (r.status !== 'incomplete' || !reason || failedTranslation && project);
+    const onNote = note && !repeated && (!project || failedTranslation || thing);
+    const mark = summaryShown ? P.resultTag(r, 'summary', viewer, onNote ? summary : title, '这一轮的结果',
+      !onNote && !project && title !== summary) : '';
+    const why = (T.path(r.statusHref) ? ` ${link(r.statusHref, '去那张卡 ›')}` : '') + R.roundTag(r, viewer, summaryShown);
     // 下面那句几段（交代、第几轮、谁做的、用了多久）用“·”隔开，放不下时只在段与段之间折，短的几段整段走；
     // 点画在每段左边让开的那一截里（page.css 的 .ak-seg），折到行首那个点被裁掉，行尾不悬“·”；段与段之间零宽空格，能在这里折（和账本列表第二行同一个办法，主控 11-26）
     const showWorker = !r.emptyCheck && !emptyTranslation && !lockedTranslation && !(failedTranslation && r.who.program);
     const who = showWorker ? esc(r.who.program && r.status === 'incomplete' ? '还没叫 AI，不算一轮' : r.who?.text || '') : '';
     const segs = [[repeated ? '' : note, false], [nth, true], [who, true], [ran, true]].filter(([s]) => s);
-    const noteHtml = wordsIn(note);
+    const noteHtml = wordsIn(note) + (onNote ? mark : '');
     const parts = segs.map(([s, keep], i) => `<span class="ak-seg${keep ? ' is-keep' : ''}${/[。！？；]$/u.test(segs[i - 1]?.[0]) ? ' is-after-stop' : ''}">${keep ? s : noteHtml}</span>`);
     // 说明删短后，执行方式和用时一起换行；整组比栏还宽时，内部仍可折开。
     if (note && !repeated && note !== originalNote && who && ran) {
@@ -143,7 +149,7 @@
     const meta = parts.length ? `<span class="ak-line">${parts.join('&#8203;')}${why ? `<span class="ak-tail">${why}</span>` : ''}</span>` : '';
     return `<li class="ak-run" data-key="${esc(r.key)}" data-tone="${t.tone}"><span class="ak-run__node" aria-hidden="true"></span><time>${range(r)}</time>
       <span class="ak-run__tag"><i aria-hidden="true"></i>${t.text}</span>
-      <div class="ak-run__body"><b>${r.href && !title.includes('data-trust-view="private"') ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
+      <div class="ak-run__body"><b>${r.href && !title.includes('data-trust-view="private"') ? `<a href="${esc(r.href)}">${wordsIn(title)}</a>` : wordsIn(title)}${onNote ? '' : mark}</b>${meta || why ? `<small${keepDetail ? ' class="ak-run__retained"' : ''}>${wordsIn(meta || why)}</small>` : ''}</div>
       ${r.href ? `<a class="ak-run__go" href="${esc(r.href)}">${r.countsAsRound === false ? '看这一次' : '看这一轮'} <span aria-hidden="true">›</span></a>` : ''}</li>`;
   }
   const allRuns = () => {
@@ -205,7 +211,7 @@
   }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
-    const latest = R.latestResult(c, last ? [last] : [], state, runs);
+    const latest = R.latestResult(c, rows, state, runs);
     const [receipt, receiptAt] = reading('receipt', latest || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const lastAt = last ? last.startedAt || last.finishedAt : receipt?.started_at || receipt?.at;
     const failedOnce = last ? last.countsAsRound === false && lt.tone === 'bad' : receipt?.counts_as_round === false && receipt.success === false;
@@ -230,7 +236,7 @@
     return `<section class="glass ak-hero"><div class="ak-hero__copy">
         <div class="ak-hero__title"><h1>${title}</h1>${model ? (family ? `<a class="ak-pill" href="${esc(T.path(family))}">${model}</a>` : `<span class="ak-pill">${model}</span>`) : ''}</div>
         <p class="ak-hero__state">${lastText}${lastText ? '<span class="ak-sep">·</span>' : ''}现在：<span class="ak-dot" data-tone="${tone}"></span><b data-tone="${tone}">${status}</b></p>
-        ${resultBody || promises ? `<p class="ak-hero__last">${resultBody ? `${result}${receiptRun ? ' ' : '：'}${wordsIn(resultBody)}${P.readingNote(receiptAt)}` : ''}${resultBody && promises ? ' · ' : ''}${promises}</p>` : ''}
+        ${resultBody || promises ? `<p class="ak-hero__last">${resultBody ? `${result}${receiptRun ? ' ' : '：'}${wordsIn(resultBody)}${P.resultTag(receipt, 'text', viewer, resultBody, '上次结果')}${P.readingNote(receiptAt)}` : ''}${resultBody && promises ? ' · ' : ''}${promises}</p>` : ''}
         ${id === 'excerpt' ? excerptDelivery(d, c) : ''}
         <p class="ak-hero__what">${wordsIn(description)}</p>
         <div class="ak-hero__ctl au-switchcell">${switchCell(c)}<a class="ak-how" href="${esc(T.path('/live/automation/how/', { type: id }))}">怎么干 <span aria-hidden="true">›</span></a></div>

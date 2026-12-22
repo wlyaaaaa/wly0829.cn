@@ -323,10 +323,11 @@
     return now - read < directAge;
   }
   let directFirst, directSwitch = directOverride;
-  function canReadDirect(e, card, replace) {
-    // 已独立核准的上海分组仍按组交付。普通读口以本次目录为准，不把单件、操作或续页换成另一代。
+  function canReadDirect(e, card, replace, generation) {
+    // 默认计划任务的首批和续页在同一份目录。其余翻页仍从原路读。
+    const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
-      !groupRoute(e) && !paged(e) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
+      !groupRoute(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
       !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/[^/]+\/artifacts\/)/.test(e.resource) &&
       !new URLSearchParams(e.query).has('record');
   }
@@ -385,12 +386,13 @@
         (last ? index.offline_generation === row.id : upper - published < directAge))) throw Error('publication-time');
     return { id: row.id, at: row.at, file, published };
   }
-  async function readDirect(e, signal, allowed) {
+  async function readDirect(e, signal, allowed, generation) {
     const first = await (directFirst ||= directDirectory(AbortSignal.timeout(directBudget))
       .finally(() => { directFirst = null; }));
     if (directSwitch === false) throw Error('direct-disabled');
     signal.throwIfAborted();
     const row = first.value?.generations?.[0];
+    if (generation && row?.id !== generation) throw Error('directory-changed');
     if (!Object.hasOwn(row?.routes || {}, e.path)) throw Error('route-not-listed');
     // 在线目录已过期就直接回源。仍在有效期内的读口照旧在正文前后核准。
     if (first.clock.upper + performance.now() - Date.parse(row.published_at ?? row.at) >= directAge)
@@ -784,14 +786,16 @@
       unchanged, routes?.[e.path]);
     return { ...packet, detailRules: last.value.rules, priority: result.priority };
   }
-  function usableOriginal(packet) {
+  function usableOriginal(packet, generation) {
     if (!packet) return false;
     const { response, body } = packet;
-    return response.status === 304 || response.status === 200 && publicReading(body) ||
+    // 回电脑取得的另一批接不上名册，不能抢在仍在核准的同批续页之前。
+    return (!generation || response.headers.get(GENERATION) === generation) &&
+      (response.status === 304 || response.status === 200 && publicReading(body)) ||
       response.headers.get('X-Live-Connection') === 'host-off' || response.headers.get('X-Live-Source') === 'oss' ||
       ['live_public_paused', 'live_publication_revoked'].includes(body?.error);
   }
-  async function preferDirect(e, original, allowed) {
+  async function preferDirect(e, original, allowed, generation) {
     const started = performance.now(), cancelDirect = new AbortController(), cancelOriginal = new AbortController();
     const signal = AbortSignal.any([cancelDirect.signal, AbortSignal.timeout(directBudget)]);
     let startOriginal, timer, reason, directError;
@@ -801,12 +805,12 @@
         reason = why;
         clearTimeout(timer);
         original(cancelOriginal.signal).then(async packet => {
-          resolve(usableOriginal(packet) || directSwitch !== true ? { packet } : await direct || { packet });
+          resolve(usableOriginal(packet, generation) || directSwitch !== true ? { packet } : await direct || { packet });
         }, async error => { const result = await direct; if (result) resolve(result); else reject(error); });
       };
       timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
     });
-    const direct = readDirect(e, signal, allowed).then(packet => ({ packet, direct: true }), error => {
+    const direct = readDirect(e, signal, allowed, generation).then(packet => ({ packet, direct: true }), error => {
       directError = error?.message || 'direct-read';
       startOriginal(directError);
       return null;
@@ -2638,6 +2642,11 @@
               ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete, signal));
             }
           }
+          // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
+          if (!obsolete() && generation && generationExpired(response, body)) {
+            retriedGeneration = true;
+            ({ response, body } = await fetchPacket(requestUrl, signal, null));
+          }
           return { response, body };
         };
         const fetchOnce = async (requestUrl, timeout) => {
@@ -2655,11 +2664,6 @@
           }
           const signal = AbortSignal.timeout(timeout);
           ({ response, body } = await normalPacket(requestUrl, signal));
-          // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
-          if (!obsolete() && generation && generationExpired(response, body)) {
-            retriedGeneration = true;
-            ({ response, body } = await fetchPacket(requestUrl, signal, null));
-          }
         };
         if (bounded) {
           const deadline = e.retryDeadline = Date.now() + 120000;
@@ -2703,7 +2707,7 @@
             const board = tryBoard && await readBoard(e);
             if (tryBoard && (obsolete() || e.stopped)) return discarded();
             if (board) ({ response, body, detailRules, priority: boardPriority } = board);
-            else if (!generation && !target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace)) {
+            else if (!target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace, generation)) {
               const original = async cancel => {
                 const part = await (bundled || isInitial && !replace && firstHomePart(e));
                 if (obsolete() || e.stopped) return null;
@@ -2711,7 +2715,8 @@
                 const signal = AbortSignal.any([cancel, AbortSignal.timeout(Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)))]);
                 return normalPacket(url, signal);
               };
-              const packet = await preferDirect(e, original, () => !obsolete() && !e.stopped && !publicPaused && !offline());
+              const packet = await preferDirect(e, original, () => !obsolete() && !e.stopped && !publicPaused && !offline() &&
+                (!generation || !retriedGeneration && firstPageGeneration(e) === generation), generation);
               if (!packet) return discarded();
               ({ response, body } = packet);
             } else {
