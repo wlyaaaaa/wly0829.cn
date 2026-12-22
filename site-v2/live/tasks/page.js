@@ -144,7 +144,7 @@
       const state = dayTier(day) ?? 'unknown';
       const oldLabel = labels[state] || (day.started ? '跑过，结果未确认' : dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : dayMissing));
       const label = `${U.date(day.date)} ${counts || oldLabel + (['mostly', 'partial'].includes(state) ? tierCounts(day.outcome) : '')}`;
-      return !counts && state === 'unknown' ? `<span class="rec-none" data-state="unknown" aria-label="${esc(label)}" title="${esc(label)}">—</span>` : `<button class="task-day" type="button" data-state="${esc(state)}" aria-label="${esc(label)}"><span class="task-day-tip">${esc(label)}</span></button>`;
+      return !counts && state === 'unknown' ? `<span class="rec-none" data-state="unknown" aria-label="${esc(label)}" title="${esc(label)}">—</span>` : `<button class="task-day" type="button" data-state="${esc(state)}" aria-label="${esc(label)}"><span class="task-day-tip">${U.nowrap(label)}</span></button>`;
     });
     return `<div class="task-week"><div class="task-days" role="group" aria-label="近 7 天${d.days7_from ? `，记录从 ${U.date(d.days7_from)} ${U.time(d.days7_from)} 起` : ''}" data-from="${esc(d.days7_from || '')}">${marks.join('')}</div></div>`;
   }
