@@ -150,6 +150,7 @@
 .task-compact .task-last { container-type: inline-size; }
 /* 提示仍在所点格下方。留出最后一格和悬停放大的余量，上次、下次运行两列等宽。 */
 .task-compact .task-day-tip { bottom: auto; top: 15px; max-width: calc(200cqi + 12px); white-space: normal; word-break: keep-all; text-wrap: balance; }
+.task-day-tip .task-phrase { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
 .task-compact .task-day:hover .task-day-tip { max-width: calc(150cqi + 10px); }
 .task-compact:has(.task-day:is(:hover, :focus)), .lb-card:has(.task-day:is(:hover, :focus)) { z-index: 6; }
 .lb-fold.is-open > div:has(.task-day:is(:hover, :focus)) { overflow: visible; }
