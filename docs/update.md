@@ -292,11 +292,12 @@ python -B -X utf8 tools/update.py renames --plan '<本轮目录>/盘点.json'
 # 根据改名命中和盘点确定选页
 python -B -X utf8 tools/update.py --batch $batch init --plan '<本轮目录>/plan.json'
 python -B -X utf8 tools/update.py --batch $batch before
-# 完成选中页的改稿、出图和核对后
+# 完成选中页的改稿、出图和核对后（只重转局部几页可加 --pages 编号或地址,编号或地址）
 python -B -X utf8 tools/update.py --batch $batch convert
 # 转页后按法律相关词单提前提示本轮待核的讲解页，只列页面路径。构建和发布仍照常完整检查。
-# 提交本轮稿件生成的网页源、采用的图、相关列表和随站数据；在这份干净的检出构建。
+# 提交本轮稿件生成的网页源、采用的图、相关列表和随站数据；在这份干净的检出构建（可先跑 python -B -X utf8 scripts/build-site.py --preflight 做 1 秒规则预检，完整构建也会自动先跑）。
 npm run build
+# 巡检偶发超时或单页失败时，同版可加 --retry-failed 或 --merge-from <上次的 scan-result.json> 续扫；只改纯静态页且未触及实况页面或共用实况脚本时，无关实况接口 502/503 会记为「非本次改动引起」而不阻断发布。
 python -B -X utf8 tools/update.py --batch $batch scan --dist dist
 # 外壳、排版引擎或共享脚本有变化时，用这一行代替上一行
 # python -B -X utf8 site-astro/tools/scan_glance.py --dist dist --pages all --out '<本轮目录>/scan'
