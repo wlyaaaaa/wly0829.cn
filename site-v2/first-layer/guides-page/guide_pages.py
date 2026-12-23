@@ -149,7 +149,8 @@ def render_sections(guide, *, public_dir=None):
             heading = block.find(re.compile('^h[1-6]$'))
             if heading and heading.find_parent(lambda p: p.name == 'section' or p.has_attr('data-copy-section')) is not block:
                 heading = None
-            title = heading.get_text(strip=True) if heading else block.get('data-copy-section') or block.get('aria-label')
+            title = (''.join(t for t in heading.strings if not t.find_parent(class_='number')).strip()
+                     if heading else block.get('data-copy-section') or block.get('aria-label'))
             if title:
                 part = block.get('id', f'part-{len(toc)+1:02}')
                 chapter(part, title)

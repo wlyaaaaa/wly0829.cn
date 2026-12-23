@@ -51,7 +51,7 @@ def fixtures(root):
         (folder / 'body.css').write_text('.owner-style { background: url(./assets/local-sheet.svg) }', encoding='utf-8')
     wide = put(public, 'workflow', '设备与操作', 'D', bundle=True, layout='wide', style_file='body.css',
                devices=['laptop', 'desktop'])
-    (wide / 'body.html').write_text('<section id="start"><h2>接入设备</h2><img src="assets/parts.svg"></section>'
+    (wide / 'body.html').write_text('<section id="start"><h2><span class="number">01</span>接入设备</h2><img src="assets/parts.svg"></section>'
                                     '<div data-copy-section="检查结果" data-copy-text="指示灯常亮"></div>', encoding='utf-8')
     (wide / 'body.css').write_text('h2 { letter-spacing: .1em }', encoding='utf-8')
     (wide / 'assets').mkdir()
@@ -127,6 +127,7 @@ class GuideBuild(unittest.TestCase):
         style = (self.dist / wide.article.link['href'].lstrip('/')).read_text('utf-8')
         self.assertIn('@scope (.guide-body[data-slug="workflow"])', style)
         self.assertEqual(wide.select_one('.chapters a')['href'], '#start')
+        self.assertEqual(wide.select_one('.chapters a').text, '01接入设备')
         self.assertEqual(wide.select_one('[data-copy-section]')['id'], 'part-02')
         self.assertEqual(wide.article.img['src'], '/guides/workflow/assets/parts.svg')
         self.assertTrue((self.dist / wide.article.img['src'].lstrip('/')).is_file())
