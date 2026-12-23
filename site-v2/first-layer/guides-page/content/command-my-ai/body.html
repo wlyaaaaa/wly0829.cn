@@ -1,329 +1,247 @@
-<section id="who-does-what" data-copy-text="原理页（/principles/）冻结在 2026 年 11 月，讲这套系统当年怎么搭；规则页（/rules/）是写给 AI 守的规矩。这一页跟着最新模型一起更新，只回答四件事：找谁、怎么说、怎么验、卡了怎么办。&#10;模型与分工同步自本机清单 · 2026-12-24（随清单更新，非冻结页）&#10;一件事怎么转完一个闭环&#10;说清要什么：我从桌面三家或手机开口。看图或答题拍板：AI 分派做与查，要拍板时屏幕、网页或手机叫我。看实跑结果收货：验完交卷；我按真实用法确认或打回。改歪了？直接给下一步方向&#10;Claude 桌面&#10;Opus 5.6 / 5.5&#10;商量方向、写长稿和正式书面材料、对着旧页面截图修毛病、统筹跨天大工程。&#10;留神：默认不开内置浏览器（要动网页找 Codex）；别让它自带的「找文件」小助手满盘乱翻——它跟主对话用同一档，很耗额度。&#10;选型号与档位&#10;日常文稿、复杂代码与自动化用 Opus 5.6。主持默认、高价值分析、审美与截图修错由 Opus 5.5 接手。按清步骤批量重复干的活交 Sonnet 5.6，极难推理或点名才派 Fable 5.2。新对话左下角选一次型号和档位，桌面端会记住。&#10;Codex 桌面&#10;Astra 6.3&#10;写代码、改脚本排障、从零做新页面和 3D、后台操作我登录着的 Chrome，还能按提示直接出图（由 Luna 落盘）。&#10;留神：容易按字面自己替我拍板出成品——想比几套方案，先加/plan或直接说“先给备选再做”。&#10;选档与后备&#10;Astra 6.3 调不动时的主力后备是 Sol 6.2。日常写码排障用 high，新做前端和 3D 用 xhigh。想让它一口气深推几小时，在左下角手选「持续（persistent）」。&#10;Antigravity&#10;Neon 4 / Helium&#10;成批图片、PDF、音视频摘证，自查免登录公开页与本地预览，多路并行。跨系统、跨模块排障和性能分析由 Neon 4 high 只读查根因，超大库用 xhigh。&#10;留神：单窗上限 512K，超大文件先分段或抽帧；Gemini 与 Claude/GPT 分两池独立计额，额度用完会直接停，不会偷偷扣钱。&#10;快筛、精读与代码瘦身&#10;有测试和 Git 兜底时，臃肿代码库可交 Neon 4 xhigh 瘦身重构，改完交 Astra 6.3 high 复核、跑测试。密集图表和不能漏的精读用 Neon 4（high / xhigh）；台式机做只读快筛和排版初稿时，会自动优先借用笔记本的 Helium，不占台式机额度。支持多路工作流，明喊/swarm开成组协作。&#10;手机入口&#10;不在电脑前&#10;出门用手机直接连家里两台电脑读改文件、跑维护命令，在实况一键处理提醒，或办临时验证。&#10;留神：手机上接着办旧事，就把实况里那条的编号贴过去，别重新讲一遍；要点电脑图形软件，回电脑或走后台桌面会话。&#10;从手机接着办&#10;手机 Claude / ChatGPT App 跟电脑守同一套规矩；配对后在实况（/live/）点「我知道了 / 不办了 / 晚点提醒 / 关掉」，所有设备一起消失。需临时放行进授权与状态（/computer-access/）。需要代点手机 App 时，把桌面 AI 按画面写的起手词复制给 Skydive（Sky）。&#10;同一颗按钮，换一句话就换人&#10;示意&#10;实况｜晚点提…&#10;一次看全 4 句对照&#10;“这页还有哪儿也被截了？”｜照清单找错&#10;今天谁接手：先跑程序自动量溢出和裁切；程序量不出的，交 Astra 6.3（medium）或 Neon 4（high）照清单看图。Claude 找这类小错容易“看见”不存在的问题，所以不让它干。&#10;我该拿到什么：具体哪一页、什么屏宽、哪几个字被截，最好附位置或截图，而不是一句“整体没问题”。&#10;“就这个按钮，给我修好。”｜按图修现有页面&#10;今天谁接手：对着截图修现有页面的毛病，交 Opus 5.5（xhigh；3D 和重交互除外）。&#10;我该拿到什么：同一窄屏宽度下「晚点提醒」四个字看全了，而且旁边的按钮没有被挤歪。&#10;“这页在手机上太难用了，重新排。”｜从零重做整页&#10;今天谁接手：方向开放时先请 Opus 5.5 和 Astra 6.3 各想一版；我挑定样子后，统一交给 Astra 6.3（xhigh）从零施工。&#10;我该拿到什么：动手写代码前先拿到改前实拍和改后效果示意图由我选，而不是直接端出改完的新页。&#10;“昨晚点了，今天十点到底响没响？”｜核对事实与记录&#10;今天谁接手：直接查实际推送队列、通知和运行记录，不凭记忆猜。&#10;我该拿到什么：分清「点过按钮」「排进十点队列」「发出推送」「手机实际响过」四步——记录只到哪一步，就照实答到哪一步。&#10;找错、按图修错、从零重做、查发生没发生，是四件不同的事。这就是为什么不只用一家模型。&#10;一件事怎么接力：想 → 做 → 查 → 判&#10;想方向：简单小事直接定；重大取舍请两三家各自闷头想一版，互相不看，由我挑。动手做：新前端与 3D、后端排障、长稿书面材料各归专人；长稿一人写到底，不拼稿。查材料：成批资料先低成本初读圈页码和时间点，要紧数字和图表再精读。拆开判：判对不对（代码·事实·清单）与判好不好（读者视角·审美）。&#10;想方向 · Opus 5.5｜动手做 · Astra 6.3 / Opus 5.6｜查材料 · Helium / Neon 4｜拆开判 · Astra 6.3 / Opus 5.5&#10;特别重要的，拿去给完全不认识我的外部 AI 看一遍。&#10;我正常说这句话 → 今天谁接手&#10;我可能这样说｜今天谁接手（自动同步）｜我会看到什么&#10;“我在纠结方向 / 这个方案怎么定”｜Opus 5.5 起手；方向重大时请两三家各想一版｜先给思路和选项题，不闷头铺整套。&#10;“写个脚本 / 修 bug / 改后端”｜Astra 6.3（独立复杂非前端代码与多步自动化也交 Opus 5.6）｜超过 20 分钟先报预计几点好，改完写清“你会看到什么变了”。&#10;“好几个系统连在一起，慢在哪儿”｜跨系统、跨模块排障与性能分析，交 Neon 4 high 只读查根因；超大库用 xhigh｜先看根因和证据，再交 Astra 6.3 high 改代码、验证。&#10;“这套代码太臃肿了，帮我瘦身”｜有测试和 Git 兜底时，交 Neon 4 xhigh 瘦身重构｜改完交 Astra 6.3 high 复核、跑测试。&#10;“新做一个页面 / 整页重做 / 3D”｜Astra 6.3（要惊艳的先多路出构思图挑定）｜动手前先看效果图，拍板再写代码。&#10;“这页错位了、字被切了”｜Opus 5.5（3D 与重交互除外）｜先跑程序量溢出，再给改后同宽核对。&#10;“写份长文 / 汇报 / 正式书面材料”｜高价值分析与正式正文交 Opus 5.5，日常文稿交 Opus 5.6｜一人写到底不拼稿，事实与出处另核。&#10;“查一下资料 / 网上补搜 / 摘原文”｜补搜快筛交 Helium（先借笔记本），多来源归类交 Astra 6.3｜带原链接、页码或时间点，分清亲见和推断。&#10;“这份 PDF / 图表 / 录音讲了啥”｜先 Helium 初读圈位置 → 关键数字与不能漏的精读交 Neon 4｜给出准确页码、秒数与原文对照。&#10;“帮我在网页上办一下 / 要登录查记录”｜免登录公开页由 Antigravity 自查；要用我登录着的 Chrome 交 Astra 6.3｜在后台新标签办完不抢焦点，最后回平台查真实记录。&#10;“出张图 / 抠图 / 换背景 / 短动图”｜写好要求交 GPT（经 Luna 按原提示出图）｜先看构思图选样，不拿代码硬抠或贴回。&#10;“帮我核一下对不对 / 这样好不好看”｜查对不对交 Astra 6.3（看图找错也可交 Neon 4，不交 Claude）；查好不好交未参与的 Opus 5.5｜对不对和好不好拆开审，只报所见、原主笔来改。&#10;“内容定好了，帮我排成 PPT / PDF 初稿”｜Helium（先借笔记本）｜快速出结构与版面初稿，关键数字必回原文核对。&#10;无人值守的后台自动任务｜新消息分拣交 Opus 5.6，巡检修理与待办核查交 Astra 6.3，规则周检与翻译交 Neon 4，短摘要交 Luna｜全在实况看得见，没人看着的活从不开最贵的档。&#10;这一代 9 个在役模型：长处与「别让它干」&#10;Opus 5.5 Claude 系&#10;交它干：高价值分析、重要取舍、正式书面正文、创意文案、按截图修旧页面、定稿读者与审美把关。&#10;别让它干：照清单看图找错（容易误报）、后端施工、开浏览器。&#10;看实测依据&#10;2026-12-22 AA-Briefcase v1.1 同档成品与分析仍领先 5.6（xhigh 1753/2055 对 1702/1931）；Vals 按截图修错 max 为 70.21%（5.6 为 61.67%，Astra 为 43.13%；仅作参考，缺 xhigh 同档对照）。&#10;Astra 6.3 GPT 系&#10;交它干：后端脚本与排障、操作我登录着的 Chrome、事实与代码核对；从零做新网页、整页重做、3D 与重交互。&#10;别让它干：按截图修老页面毛病（3D 外）；凭记忆答事实与税务财务核算（必回原文）；最高档max默认禁派，未经点名或满足硬条件不动。&#10;看实测依据&#10;2026-12-13 Arena WebDev 真人票 max 1951 第 1（Frontend 1993、3D 2066），Vals Vibe Code xhigh 82.09；但按图修旧页仅 43.13%、闭卷记忆退至 43.2（上代 50.0）、税法旁证 31.0。&#10;Neon 4 Gemini 系&#10;交它干：密集图表、关键数字、长 PDF/音视频精读摘证、照清单看图找错、第三家独立复核。跨系统、跨模块排障与性能分析用 high 只读查根因，超大库用 xhigh。有测试和 Git 兜底时，臃肿代码库可交 xhigh 瘦身重构，改完交 Astra 6.3 high 复核、跑测试。&#10;别让它干：日常后端写码；超过 512K 窗口的大件不硬塞（先分段、转写或抽帧）。&#10;看实测依据&#10;Horizon-SRE high 61.0%；读库问答 high 59.41% / xhigh 67.74%；多模态 MKA 54.59%–56.48%；Antigravity 单窗上限 512K。&#10;Opus 5.6 Claude 系&#10;交它干：复杂非前端代码、多步骤自动化、日常文稿与资料分析、常规核对分拣。&#10;别让它干：暂不替代 Opus 5.5 做高价值分析、审美与按图修错。&#10;看实测依据&#10;2026-12-22 AA v5.1 medium 自动化由 52.92% 跃升至 82.10%，均价降近一半；但升到 xhigh 后分析成品分数反不如 5.5，因此两代并役。&#10;Sol 6.2（后备） GPT 系&#10;交它干：Astra 6.3 调不动时的主力替补，承接深层线上排障以及 3D/重交互从样板到施工。&#10;别让它干：不为“读得多”盲目升max；不做无参考图的开放审美。&#10;看实测依据&#10;2026-12-19 Horizon-SRE 深排障 xhigh 50.3 升至 max 62.4，但读库问答 max 46.24% 反低于 xhigh 51.34%。&#10;Helium（台式机优先借笔记本跑） Gemini 系&#10;交它干：上网补搜、图文/音视频初读圈页码时间点、顺句润色、本机实操验收、内容已定的 PPT/PDF 版式与对比初稿，以及脑暴低成本一路。&#10;别让它干：重要数字终核、专业 PDF 终审、写代码、改文件、最终拍板——它出的初稿数字必须回原文核对。&#10;看实测依据&#10;2026-12-22 AA-Briefcase v1.1 xhigh 呈现 1884 全场第 1、综合 1753；但 GDP.pdf 全达标率由 41.8% 降至 36.4%，闭卷错答占比升至 15.8%（xhigh 18.1%）。&#10;Sonnet 5.6 Claude 系&#10;交它干：步骤写死的批量重复活、Claude 环境验收清单（程序一次能做完的直接用程序）。&#10;别让它干：需要判断的分析、需求取舍或工程施工。&#10;看实测依据&#10;2026-12-22 AA v5.1 low 自动化由 39.55% 升至 73.59%，定位纯粹在标准化批处理。&#10;Luna（专用） GPT 系&#10;交它干：按写好的生图提示一字不改出图与落盘（含抠图、局部替换、短动图）；程序共用的“把回复缩成一句人话”短摘要。&#10;别让它干：任何推理、规划、润色或擅改提示词。&#10;看实测依据&#10;AA 综合各档均低于 28 分，但专职出图与短摘要极省额度。&#10;Fable 5.2（点名才用） Claude 系&#10;交它干：闭卷知识、极限数理推理，或明确点名要用的难题（说“最强模型”认它）。&#10;别让它干：日常活不自派——同档额度消耗约 Opus 的 5 倍，常规成品优势不明显。&#10;看实测依据&#10;AA v5.0.1 综合 max 64.56，闭卷知识 66.8、HLE-D 80.2 领先。">
-  <h2><span class="number">01</span>这一代谁干什么</h2>
-  <p class="intro"><a href="/principles/">原理页</a>冻结在 2026 年 11 月，讲这套系统当年怎么搭；<a href="/rules/">规则页</a>是写给 AI 守的规矩。这一页跟着最新模型一起更新，只回答四件事：<strong>找谁、怎么说、怎么验、卡了怎么办</strong>。</p>
-  <p class="sync">模型与分工同步自本机清单 · 2026-12-24（随清单更新，非冻结页）</p>
-  <figure class="cycle">
-    <figcaption>一件事怎么转完一个闭环</figcaption>
-    <svg viewBox="0 0 1200 198" role="img" aria-label="人和 AI 的协作闭环">
-      <desc>说清要什么：我从桌面三家或手机开口。看图或答题拍板：AI 分派做与查，要拍板时屏幕、网页或手机叫我。看实跑结果收货：验完交卷；我按真实用法确认或打回。改歪了？直接给下一步方向</desc>
-      <g class="wire">
-        <path class="accent" d="M311 37H462m-7-6 7 6-7 6M734 37H862m-7-6 7 6-7 6"/>
-        <path d="M348 110h90m-7-6 7 6-7 6M762 110h60m-7-6 7 6-7 6"/>
-        <path class="return" d="M1160 134v22q0 18-18 18H750m-300 0H42q-20 0-20-20V57q0-20 20-20h36"/>
-        <path d="m71 31 7 6-7 6"/>
-        <path class="join" d="M204 60v24M600 60v14M995 60v24"/>
-        <g class="accent" transform="translate(115 19)">
-          <path d="M6 1h26q5 0 5 5v15q0 5-5 5H15l-10 8v-8q-5 0-5-5V6q0-5 6-5ZM9 10h19M9 17h12"/>
-        </g>
-        <g class="accent" transform="translate(486 19)">
-          <rect x="1" y="2" width="34" height="31" rx="5"/>
-          <path d="m8 12 3 3 6-7m4 4h7M8 23h20"/>
-        </g>
-        <g class="accent" transform="translate(883 19)">
-          <rect x="0" y="1" width="37" height="26" rx="4"/>
-          <path d="M18 27v7m-9 0h19M11 14l5 5L27 8"/>
-        </g>
-      </g>
-      <g class="step"><text x="231" y="45">说清要什么</text><text x="631" y="45">看图或答题拍板</text><text x="1028" y="45">看实跑结果收货</text></g>
-      <g class="note">
-        <text x="204" y="116">我从桌面三家或手机开口</text>
-        <text x="600" y="102">AI 分派做与查，要拍板时</text><text x="600" y="130">屏幕、网页或手机叫我</text>
-        <text x="995" y="116">验完交卷；我按真实用法确认或打回</text>
-      </g>
-      <text class="feedback" x="600" y="180">改歪了？直接给下一步方向</text>
-    </svg>
-  </figure>
-  <div class="doors">
-    <div class="panel">
-      <h4>Claude 桌面</h4>
-      <span class="tag">Opus 5.6 / 5.5</span>
-      <p>商量方向、写长稿和正式书面材料、对着旧页面截图修毛病、统筹跨天大工程。</p>
-      <p class="catch"><b>留神：</b>默认不开内置浏览器（要动网页找 Codex）；别让它自带的「找文件」小助手满盘乱翻——它跟主对话用同一档，很耗额度。</p>
-      <details><summary>选型号与档位</summary><p>日常文稿、复杂代码与自动化用 Opus 5.6。主持默认、高价值分析、审美与截图修错由 Opus 5.5 接手。按清步骤批量重复干的活交 Sonnet 5.6，极难推理或点名才派 Fable 5.2。新对话左下角选一次型号和档位，桌面端会记住。</p></details>
+<section id="roster-matrix" data-copy-text="原理页（/principles/）（2026-11 定稿：为什么这样搭）→&#10;本页：当代运行图谱（同步自本机清单 · 2026-12-24）→&#10;规则页（/rules/）（活动约法：AI 必守条款）&#10;2026-12-22｜两代并役　Opus 5.6 medium 接独立复杂非前端代码、多步自动化、日常稿、资料分析、核对与分拣；Sonnet 5.6 low 接批处理与安装验收。Opus 5.5 xhigh 留任 Claude 默认主持，负责高价值分析、重大方案、正式正文与按图修错，试读和审美用 medium。&#10;2026-12-24｜扩充分工　Neon 4 high 跨系统只读查因，xhigh 做带测瘦身；常规构思 2＋1 路、重大 4 路，均可借笔记本 Helium xhigh。12 项后台任务按角色选型。各端共用一份清单：Opus 5.5 主持时也能派 Opus 5.6、Astra 6.3 和 Neon 4，无需切窗。&#10;任务｜型号、档位与分工（空白格仅表示非默认）&#10;日常起稿与资料分析&#10;Opus 5.6｜主接 medium：负责日常稿、资料归纳和常规核对；重要判断另派。&#10;Astra 6.3｜协同或后备 high：日常写作不可用时接手，事实逐项对回原材料。&#10;切换：短答由根主持直写；高价值分析改 Opus 5.5 xhigh。 后备：Astra 6.3 high；密集图表用 Neon 4 high。 交付：给出结论、原文位置和未查实处，根主持定稿。&#10;读者试读与看图审美&#10;Opus 5.5｜主接 medium：单看读感和美感；没有升档更准的同题证据。&#10;Neon 4｜协同或后备 high：原审美入口不可用才接手；平常负责能逐项核实的错。&#10;切换：另开未参与的对话；两版换序再看，不透露作者。 后备：Neon 4 high；读者试读还可转 Astra 6.3 high。 交付：标出读不懂的位置或画面差异；是否修改由根主持定。&#10;复杂非前端代码与多步自动化&#10;Opus 5.6｜主接 medium、协同或后备 xhigh：medium 负责到交付，xhigh 只作纯技术后备。&#10;Astra 6.3｜协同或后备 high：接手独立复杂实现与多步执行；常规开发原本由该档负责。&#10;切换：仅限原本要独立派的复杂实现，或下一步取决于执行结果的流程。 后备：Astra 6.3 high；纯技术换手可用 Opus 5.6 xhigh。 交付：交付可运行改动和实际结果，原执行者负责修正。&#10;高价值分析、正式正文与重大方案&#10;Opus 5.5｜主接 xhigh、协同或后备 max：高价值分析、完整方案和高风险正式书面材料保留 xhigh；最后一试用 max。&#10;Fable 5.2｜协同或后备 high/max：仅本人点名时承担闭卷知识或极难推理，默认 high。&#10;Astra 6.3｜协同或后备 xhigh：参与重大构思，复核 Claude 重大方案。常规技术构思用 high。&#10;Neon 4｜协同或后备 xhigh：独立提一套产品主张，不读主持预案。&#10;Helium｜协同或后备 xhigh：笔记本补一路构思；不替根主持取舍。&#10;切换：重大方向四路独立构思；方案或成品最后一试才升 Opus 5.5 max。 后备：分析用 Astra 6.3 high；正式正文优先 Neon 4 xhigh 或 high。 交付：方案交主张、关键差异和风险；正式正文由一人贯通。&#10;日常后端开发、常规排障与登录 Chrome&#10;Opus 5.6｜协同或后备 xhigh、禁区：仅可接纯技术后备；Claude 主持不代做日常后端或操作浏览器。&#10;Opus 5.5｜禁区：Claude 主持只统筹；登录、截图与日常后端交给执行者。&#10;Astra 6.3｜主接 high：日常施工和需判断的浏览器操作用 high，保留原登录状态。&#10;Sol 6.2｜协同或后备 xhigh：多步操作、修错和日常开发回 xhigh；只读一页可用 medium。&#10;切换：跨系统或一次未根治先交 Neon 4 只读查因。Claude 主持不代做后端和浏览器。 后备：Sol 6.2 xhigh；纯技术可转 Opus 5.6 xhigh。Chrome 后备见第 04 节。 交付：记录真实入口、修前症状和修后读数；截图注明设备与页面。&#10;从零做新页、整页重做与 3D&#10;Opus 5.5｜协同或后备 xhigh：独立构思；普通前端施工的第一后备。&#10;Astra 6.3｜主接 xhigh：新页、整页重做和 3D 从样板到施工；惊艳构思的特殊档位见第 02 节。&#10;Sol 6.2｜协同或后备 xhigh：仅在 3D 和重交互优先接替，从样板到施工由同一方完成。&#10;Neon 4｜协同或后备 xhigh：本人明确要求惊艳时，独立提出一路样式。&#10;Helium｜协同或后备 xhigh：在惊艳三路之外补第四路，不代替原三路。&#10;切换：本人选图后再铺开；非故障样式微调留原施工线 Astra 6.3 high。 后备：普通前端直接转 Opus 5.5 xhigh；3D 和重交互先转 Sol 6.2 xhigh。 交付：按选定图交可用整页，电脑、手机宽度均实拍自查。&#10;按截图修现有页面毛病&#10;Opus 5.5｜主接 xhigh：按图定位并修改旧页；比较榜为 max，未提供 xhigh 同题成绩。&#10;Astra 6.3｜禁区：正常分工不派按图修错。3D、重交互和原型号不可用时例外。&#10;切换：只修错位、挤字、裁切等可见故障；3D 和重交互另走新页施工分工。 后备：Neon 4 high / xhigh 或 Astra 6.3 xhigh，仅在 Claude 不可用时切换。 交付：同一区域交修前、修后截图和复测值，另派找错。&#10;跨系统排障查根因与带测代码瘦身&#10;Astra 6.3｜协同或后备 high：按只读诊断改码并验证；瘦身后独立复核、跑测试。&#10;Neon 4｜主接 high/xhigh：high 分析跨系统根因，xhigh 读超大库或做可回退的瘦身。&#10;切换：跨服务日志复杂先只读；超大库升 xhigh。可跑测试且 Git 可退才清理。 后备：只读诊断可转 Astra 6.3 high 或 Opus 5.6 xhigh。 交付：诊断交故障路径与证据；清理另交代码差异和测试结果。&#10;照清单看图找错与规格核对&#10;Opus 5.6｜禁区：Claude 不接看图找错：文字定位弱，正常页面误报多。&#10;Opus 5.5｜禁区：审美判断不替代查错；文字定位弱，正常页面误报多。&#10;Astra 6.3｜主接 medium：按给定规格逐项对照；要读懂代码库升 high。&#10;Neon 4｜主接 high：逐张查错字、漏项、错位和尺寸偏差，补程序量不到的部分。&#10;切换：网页先由程序量溢出、裁切与缺图，争议处升 Astra 6.3 high。 后备：Astra 6.3 medium 与 Neon 4 high 互补；机械核对可回 Sol 6.2 medium。 交付：逐项报错处、预期与实际值；审美另判。&#10;上网补搜、多模态初读与版式初稿&#10;Helium｜主接 high/xhigh、禁区：high 补搜与初读，xhigh 出版式初稿；不得作数字终核。&#10;切换：字面摘录 medium；材料已齐的对比稿、PPT 和 PDF 版式升 xhigh。 后备：获准回落时台式机同档接；仍不可用由原负责人完成。 交付：保留链接、页码、时间点、单位；重要数字回原文终核。&#10;密集图表、长 PDF / 音视频精读摘证&#10;Opus 5.5｜协同或后备 xhigh：按材料接手精读；原始影音先转写或抽帧。&#10;Astra 6.3｜协同或后备 high：接手需判断的材料，逐项核对原件。&#10;Neon 4｜主接 high：优先处理密集图表、长文档和影音证据，抽查原件。&#10;切换：单窗超过 512K 时先分段、转写或抽帧，再核关键位置。 后备：按材料选 Astra 6.3 high 或 Opus 5.5 xhigh。 交付：每条结论附页码或时间戳，保留图表单位与原文。&#10;静图生成、抠图与短摘要&#10;Luna｜主接 low、禁区：按提示出图、落盘和短摘要；不派推理、规划或润色。&#10;切换：原提示一字不改；局部替换只修指定区域，原始证据不生图。 后备：生成前收到明确额度拒绝且可安全重派，走 Antigravity 生图。 交付：图像交原图文件；程序摘要交一句可读的结果。&#10;批量标准化执行与双机实操验收&#10;Sonnet 5.6｜主接 low：照固定步骤批处理，并在 Claude 原入口核验安装。&#10;Helium｜主接 high：笔记本实操优先，台式机也可用；Antigravity 安装须原入口。&#10;切换：程序一次能做完就直接执行；只查路径或版本可用 medium。 后备：批处理可转 Astra 6.3 medium，读写代码用 high；指定入口等恢复。 交付：标明实操端、实际型号和逐项结果，不能用另一台代验。&#10;无人值守后台自动任务（12 项）&#10;Opus 5.6｜主接 medium：medium 主接：消息分拣。&#10;Astra 6.3｜主接 high/medium、协同或后备 high：high 主接：自动修理、修后核验、笔记本周检、电脑接口周检、约定跟进。medium 主接：约定指令、条件复核。high 后备：需求提炼、规则周检、交叉周检。&#10;Luna｜主接 low：low 主接：短摘要。&#10;Neon 4｜主接 xhigh、协同或后备 xhigh/high：xhigh 主接：需求提炼、规则周检、交叉周检。xhigh 后备：消息分拣。high 后备：条件复核。&#10;切换：按第 04 节逐项分派，不套用对话换号流程。 后备：只走各项列明的固定后备；没有则暂挂等恢复。 交付：登记运行结果、卡点与恢复情况。&#10;逐项对照 · 清单全部 25 个场景&#10;场景｜主接与档位｜切换与后备&#10;听懂需求、取舍、对本人说话｜根主持把关｜短答直接给结论；长稿可派起草，根主持定稿，不换主持。&#10;想设计、想方案、战略、头脑风暴｜产品 Opus 5.5 xhigh ＋ Neon 4 xhigh；技术第二路改 Astra 6.3 high｜常规另加 Helium xhigh，重大方向四路。缺 Claude 保留其余路；缺 Gemini 补 Astra 6.3 high。&#10;读懂人的话（本人的需求、聊天、录音里的意思）｜根主持直接读；工程需求由翻译角色整理｜材料过长才派 Helium high 圈原文，字面摘录 medium；不可用改 Opus 5.6 medium。&#10;规则和约法的原文｜根主持定稿；材料多由 Opus 5.5 medium 起稿｜完整分析升 xhigh；不可用选 Neon 4 high 或 xhigh，再选 Astra 6.3 high。&#10;写给本人看的文字（汇报正文、方案、做完一件事的收尾汇报）｜日常 Opus 5.6 medium；高价值分析 Opus 5.5 xhigh｜短稿可直写；Claude 不可用选 Astra 6.3 high，图表或音视频选 Neon 4 high。&#10;高风险正式书面材料｜高风险正式书面材料由 Claude 根主持或 Opus 5.5 xhigh 主笔｜法定期限且不可挽回时，先由根主持派 Astra 6.3 max 定一次核心思路；正文后备 Neon 4 xhigh 或 high。&#10;生成或编辑静态画面｜根主持写提示，Luna low 原样出图；Codex 主对话用自带生图｜生成前明确拒绝且可安全重派，转 Antigravity 生图；信息密集可用代码图。&#10;抠图、去背景、换背景、局部替换、精准 P 图｜Luna low 按指定区域处理｜只改错处；原始证据不生成。生图后备同上。&#10;表情包这类短动图｜Luna low 生成分格图，Astra 6.3 medium 拼装｜多帧用首图作参照；拼装后备 Sol 6.2 medium，出图按静图后备。&#10;要惊艳的页面、视频、文案｜普通样式 Opus 5.5 xhigh ＋ Astra 6.3 xhigh；明确要求惊艳才用特殊三路｜选图后 Astra 6.3 xhigh 做样板。普通前端后备 Opus 5.5 xhigh，3D 与重交互先换 Sol 6.2 xhigh。&#10;写代码、改脚本、修 bug、排障｜Astra 6.3 high 常规开发，xhigh 新前端；独立复杂非前端 Opus 5.6 medium｜按图修旧页 Opus 5.5 xhigh，缺席可选 Neon 4 high / xhigh 或 Astra 6.3 xhigh。跨系统先 Neon 4 high 查因。&#10;要先定方案的代码和规则改动（架构、跨模块、要取舍）｜本人定方向，Astra 6.3 high 设计架构，Opus 5.5 xhigh 独立构思｜疑难设计 Astra 6.3 xhigh；单型号不可用回 Sol 6.2 max，GPT 不可用选 Opus 5.5 xhigh。&#10;有失败条件和证据的技术难路径｜Astra 6.3 high 先查，疑难方案可直接 xhigh｜排除环境等干扰后按实测升级；深层排障后备 Sol 6.2 max，纯技术可用 Opus 5.6 xhigh。&#10;查资料、取原文、筛选、批量核对｜Opus 5.6 medium 综合，Astra 6.3 high 采集查证，medium 摘录｜上网补搜 Helium high；图表核对 Neon 4 high。Astra 6.3 不可用按深浅回 Sol 6.2 对应档。&#10;操作电脑和浏览器、截图｜Astra 6.3 high 走指定设备与浏览器｜后备 Sol 6.2 medium 读单页、xhigh 多步；无可换账号且能重做，Chrome 可走命令行后备。&#10;照清单核对、成批审图｜程序先量，再交 Astra 6.3 medium 或 Neon 4 high｜互为后备；争议处 Astra 6.3 high 复看，审美单交 Opus 5.5 medium。&#10;内容已定的 PPT、PDF 版式初稿｜Helium xhigh 出分页、图表、常规对比初稿｜笔记本优先，允许时台式机同档接；仍不可用由原负责人完成。&#10;文档、图文成品查错｜Astra 6.3 medium 核清单、high 深查；Opus 5.5 medium 试读｜密集图表与音视频 Neon 4 high；读者后备 Neon 4 high 再 Astra 6.3 high，常规对照后备 Opus 5.6 medium。&#10;复核｜代码与事实 Astra 6.3 high，按清单 medium；方案质量按作者分开｜非 Claude 稿由 Opus 5.5 xhigh 评；Claude 稿由 Astra 6.3 high 评，重大升 xhigh；第三家 Neon 4 high。&#10;笔记本和台式机的实际操作验收｜笔记本优先 Helium high，台式机也可用｜仅路径与版本 medium；必须在指定设备实操，远程只读筛选不能替代。&#10;复杂自动化和多步骤执行｜Opus 5.6 medium 根据上一步结果操作多个工具｜原负责人继续；不可用选 Astra 6.3 high，重图表或音视频可选 Neon 4 high。&#10;批量标准化执行｜固定步骤交 Sonnet 5.6 low，程序能一次完成则直接执行｜后备 Astra 6.3 medium，需读写代码升 high；指定入口验收例外。&#10;Claude 装没装好的验收清单｜Sonnet 5.6 low 对照安装清单｜限定 Claude 原入口与同型号同档，缺失等恢复。&#10;Antigravity 内快筛（读多份、按关键词或意思筛、摘出处）｜Helium high 筛多份材料，字面摘录 medium｜保留原位置与上下文；不可用改 Opus 5.6 medium 或 Astra 6.3 medium，需判断用 Astra 6.3 high。&#10;Antigravity 装没装好的验收清单｜原生子代理 Helium high｜只核路径、版本 medium；等指定入口恢复，不跨端代验。&#10;Sonnet 5.6 low · AutomationBench 自动化目标达成率从上代 39.55% 升至 73.59%，仅作固定步骤执行的旁证。&#10;表中后备须满足对应入口与账号的切换条件。指定型号、设备和安装验收不得跨端替代。">
+  <h2><span class="number">01</span>现行编制矩阵</h2>
+  <div class="compass">
+    <span><a href="/principles/">原理页</a>（2026-11 定稿：为什么这样搭）</span>→
+    <strong>本页：当代运行图谱（同步自本机清单 · 2026-12-24）</strong>→
+    <span><a href="/rules/">规则页</a>（活动约法：AI 必守条款）</span>
+  </div>
+  <div class="dispatch">
+    <p><time>2026-12-22</time><span><b>两代并役</b>　Opus 5.6 medium 接独立复杂非前端代码、多步自动化、日常稿、资料分析、核对与分拣；Sonnet 5.6 low 接批处理与安装验收。Opus 5.5 xhigh 留任 Claude 默认主持，负责高价值分析、重大方案、正式正文与按图修错，试读和审美用 medium。</span></p>
+    <p><time>2026-12-24</time><span><b>扩充分工</b>　Neon 4 high 跨系统只读查因，xhigh 做带测瘦身；常规构思 2＋1 路、重大 4 路，均可借笔记本 Helium xhigh。12 项后台任务按角色选型。各端共用一份清单：Opus 5.5 主持时也能派 Opus 5.6、Astra 6.3 和 Neon 4，无需切窗。</span></p>
+  </div>
+  <div class="roster">
+    <div class="tools-row" data-no-copy>
+      <div class="groups" role="group" aria-label="按任务分类"><button type="button" data-group="0" aria-pressed="true">全部</button><button type="button" data-group="1" aria-pressed="false">写作与策划</button><button type="button" data-group="2" aria-pressed="false">代码与前端</button><button type="button" data-group="3" aria-pressed="false">读料与排障</button><button type="button" data-group="4" aria-pressed="false">审校与验收</button><button type="button" data-group="5" aria-pressed="false">生图与后台</button></div>
+      <div class="legend"><span><i class="main"></i>主接与档位</span><span><i class="alt"></i>后备 / 协同</span><span><b class="ban">✕</b> 明确禁区</span><span>空白仅表示非默认</span></div>
     </div>
-    <div class="panel">
-      <h4>Codex 桌面</h4>
-      <span class="tag">Astra 6.3</span>
-      <p>写代码、改脚本排障、从零做新页面和 3D、后台操作我登录着的 Chrome，还能按提示直接出图（由 Luna 落盘）。</p>
-      <p class="catch"><b>留神：</b>容易按字面自己替我拍板出成品——想比几套方案，先加<code>/plan</code>或直接说“先给备选再做”。</p>
-      <details><summary>选档与后备</summary><p>Astra 6.3 调不动时的主力后备是 Sol 6.2。日常写码排障用 high，新做前端和 3D 用 xhigh。想让它一口气深推几小时，在左下角手选「持续（persistent）」。</p></details>
-    </div>
-    <div class="panel">
-      <h4>Antigravity</h4>
-      <span class="tag">Neon 4 / Helium</span>
-      <p>成批图片、PDF、音视频摘证，自查免登录公开页与本地预览，多路并行。跨系统、跨模块排障和性能分析由 Neon 4 high 只读查根因，超大库用 xhigh。</p>
-      <p class="catch"><b>留神：</b>单窗上限 512K，超大文件先分段或抽帧；Gemini 与 Claude/GPT 分两池独立计额，额度用完会直接停，不会偷偷扣钱。</p>
-      <details><summary>快筛、精读与代码瘦身</summary><p>有测试和 Git 兜底时，臃肿代码库可交 Neon 4 xhigh 瘦身重构，改完交 Astra 6.3 high 复核、跑测试。密集图表和不能漏的精读用 Neon 4（high / xhigh）；台式机做只读快筛和排版初稿时，会自动优先借用笔记本的 Helium，不占台式机额度。支持多路工作流，明喊<code>/swarm</code>开成组协作。</p></details>
-    </div>
-    <div class="panel">
-      <h4>手机入口</h4>
-      <span class="tag">不在电脑前</span>
-      <p>出门用手机直接连家里两台电脑读改文件、跑维护命令，在实况一键处理提醒，或办临时验证。</p>
-      <p class="catch"><b>留神：</b>手机上接着办旧事，就把实况里那条的编号贴过去，别重新讲一遍；要点电脑图形软件，回电脑或走后台桌面会话。</p>
-      <details><summary>从手机接着办</summary><p>手机 Claude / ChatGPT App 跟电脑守同一套规矩；配对后在<a href="/live/">实况</a>点「我知道了 / 不办了 / 晚点提醒 / 关掉」，所有设备一起消失。需临时放行进<a href="/computer-access/">授权与状态</a>。需要代点手机 App 时，把桌面 AI 按画面写的起手词复制给 Skydive（Sky）。</p></details>
+    <table class="matrix" aria-label="任务与型号双向编制矩阵">
+      <thead><tr><th rowspan="2" scope="col">14 类任务 <span>×</span> 9 个型号</th><th colspan="4" scope="colgroup">Claude 系</th><th colspan="3" scope="colgroup">GPT 系</th><th colspan="2" scope="colgroup">Gemini 系</th></tr>
+      <tr><th scope="col"><button type="button" data-column="W" data-fact="ev-auto" data-limit="Claude 主持不亲做后端或操作浏览器；不接看图找错。" aria-pressed="false">Opus 5.6</button></th><th scope="col"><button type="button" data-column="O" data-fact="ev-report" data-limit="Claude 主持不亲做后端或操作浏览器；审美与看图找错分开。" aria-pressed="false">Opus 5.5</button></th><th scope="col"><button type="button" data-column="S" data-fact="ev-batch" data-limit="不派分析和代码施工，不能代验其他宿主。" aria-pressed="false">Sonnet 5.6</button></th><th scope="col"><button type="button" data-column="F" data-fact="ev-hard" data-limit="不在日常任务中自行启用；点名只管当次。" aria-pressed="false">Fable 5.2</button></th><th scope="col"><button type="button" data-column="A" data-fact="ev-new" data-limit="正常分工不接普通旧页按图修错；max 只有根主持能按指定依据派发。" aria-pressed="false">Astra 6.3</button></th><th scope="col"><button type="button" data-column="R" data-fact="ev-sol" data-limit="不自动顶替明确指定的型号或 Astra 6.3 max。" aria-pressed="false">Sol 6.2</button></th><th scope="col"><button type="button" data-column="L" data-fact="ev-image" data-limit="不做推理、规划或润色，不改生图提示。" aria-pressed="false">Luna</button></th><th scope="col"><button type="button" data-column="N" data-fact="ev-read" data-limit="常规分工不做最终审美判断；只读诊断单不改文件。" aria-pressed="false">Neon 4</button></th><th scope="col"><button type="button" data-column="H" data-fact="ev-draft" data-limit="不写代码、不做最终决策，不独立终核数字和专业 PDF。" aria-pressed="false">Helium</button></th></tr></thead><tbody>
+<tr data-category="1" data-change="短答由根主持直写；高价值分析改 Opus 5.5 xhigh。" data-fallback="Astra 6.3 high；密集图表用 Neon 4 high。" data-result="给出结论、原文位置和未查实处，根主持定稿。"><th scope="row"><button type="button" data-row aria-pressed="false">日常起稿与资料分析</button></th><td><button type="button" data-fact="ev-auto" data-reason="负责日常稿、资料归纳和常规核对；重要判断另派。" aria-label="日常起稿与资料分析 · Opus 5.6 · 主接 medium" aria-pressed="false"><span class="main">medium</span></button></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-code" data-reason="日常写作不可用时接手，事实逐项对回原材料。" aria-label="日常起稿与资料分析 · Astra 6.3 · 协同或后备 high" aria-pressed="false"><span class="alt">high</span></button></td><td></td><td></td><td></td><td></td></tr>
+<tr data-category="4" data-change="另开未参与的对话；两版换序再看，不透露作者。" data-fallback="Neon 4 high；读者试读还可转 Astra 6.3 high。" data-result="标出读不懂的位置或画面差异；是否修改由根主持定。"><th scope="row"><button type="button" data-row aria-pressed="false">读者试读与看图审美</button></th><td></td><td><button type="button" data-fact="ev-reader" data-reason="单看读感和美感；没有升档更准的同题证据。" aria-label="读者试读与看图审美 · Opus 5.5 · 主接 medium" aria-pressed="false"><span class="main">medium</span></button></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-read" data-reason="原审美入口不可用才接手；平常负责能逐项核实的错。" aria-label="读者试读与看图审美 · Neon 4 · 协同或后备 high" aria-pressed="false"><span class="alt">high</span></button></td><td></td></tr>
+<tr data-category="2" data-change="仅限原本要独立派的复杂实现，或下一步取决于执行结果的流程。" data-fallback="Astra 6.3 high；纯技术换手可用 Opus 5.6 xhigh。" data-result="交付可运行改动和实际结果，原执行者负责修正。"><th scope="row"><button type="button" data-row aria-pressed="false">复杂非前端代码与多步自动化</button></th><td><button type="button" data-fact="ev-auto" data-reason="medium 负责到交付，xhigh 只作纯技术后备。" aria-label="复杂非前端代码与多步自动化 · Opus 5.6 · 主接 medium、协同或后备 xhigh" aria-pressed="false"><span class="main">medium</span><span class="alt">xhigh</span></button></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-code" data-reason="接手独立复杂实现与多步执行；常规开发原本由该档负责。" aria-label="复杂非前端代码与多步自动化 · Astra 6.3 · 协同或后备 high" aria-pressed="false"><span class="alt">high</span></button></td><td></td><td></td><td></td><td></td></tr>
+<tr data-category="1" data-change="重大方向四路独立构思；方案或成品最后一试才升 Opus 5.5 max。" data-fallback="分析用 Astra 6.3 high；正式正文优先 Neon 4 xhigh 或 high。" data-result="方案交主张、关键差异和风险；正式正文由一人贯通。"><th scope="row"><button type="button" data-row aria-pressed="false">高价值分析、正式正文与重大方案</button></th><td></td><td><button type="button" data-fact="ev-report" data-reason="高价值分析、完整方案和高风险正式书面材料保留 xhigh；最后一试用 max。" aria-label="高价值分析、正式正文与重大方案 · Opus 5.5 · 主接 xhigh、协同或后备 max" aria-pressed="false"><span class="main">xhigh</span><span class="alt">max</span></button></td><td></td><td><button type="button" data-fact="ev-hard" data-reason="仅本人点名时承担闭卷知识或极难推理，默认 high。" aria-label="高价值分析、正式正文与重大方案 · Fable 5.2 · 协同或后备 high/max" aria-pressed="false"><span class="alt"><em>high</em><i class="separator">/</i><em>max</em></span></button></td><td><button type="button" data-fact="ev-code" data-reason="参与重大构思，复核 Claude 重大方案。常规技术构思用 high。" aria-label="高价值分析、正式正文与重大方案 · Astra 6.3 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-read" data-reason="独立提一套产品主张，不读主持预案。" aria-label="高价值分析、正式正文与重大方案 · Neon 4 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td><button type="button" data-fact="ev-draft" data-reason="笔记本补一路构思；不替根主持取舍。" aria-label="高价值分析、正式正文与重大方案 · Helium · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td></tr>
+<tr data-category="2" data-change="跨系统或一次未根治先交 Neon 4 只读查因。Claude 主持不代做后端和浏览器。" data-fallback="Sol 6.2 xhigh；纯技术可转 Opus 5.6 xhigh。Chrome 后备见第 04 节。" data-result="记录真实入口、修前症状和修后读数；截图注明设备与页面。"><th scope="row"><button type="button" data-row aria-pressed="false">日常后端开发、常规排障与登录 Chrome</button></th><td><button type="button" data-fact="ev-auto" data-reason="仅可接纯技术后备；Claude 主持不代做日常后端或操作浏览器。" aria-label="日常后端开发、常规排障与登录 Chrome · Opus 5.6 · 协同或后备 xhigh、禁区" aria-pressed="false"><span class="alt">xhigh</span><span class="ban">✕</span></button></td><td><button type="button" data-fact="ev-report" data-reason="Claude 主持只统筹；登录、截图与日常后端交给执行者。" aria-label="日常后端开发、常规排障与登录 Chrome · Opus 5.5 · 禁区" aria-pressed="false"><span class="ban">✕</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-code" data-reason="日常施工和需判断的浏览器操作用 high，保留原登录状态。" aria-label="日常后端开发、常规排障与登录 Chrome · Astra 6.3 · 主接 high" aria-pressed="false"><span class="main">high</span></button></td><td><button type="button" data-fact="ev-sol" data-reason="多步操作、修错和日常开发回 xhigh；只读一页可用 medium。" aria-label="日常后端开发、常规排障与登录 Chrome · Sol 6.2 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td></td><td></td><td></td></tr>
+<tr data-category="2" data-change="本人选图后再铺开；非故障样式微调留原施工线 Astra 6.3 high。" data-fallback="普通前端直接转 Opus 5.5 xhigh；3D 和重交互先转 Sol 6.2 xhigh。" data-result="按选定图交可用整页，电脑、手机宽度均实拍自查。"><th scope="row"><button type="button" data-row aria-pressed="false">从零做新页、整页重做与 3D</button></th><td></td><td><button type="button" data-fact="ev-report" data-reason="独立构思；普通前端施工的第一后备。" aria-label="从零做新页、整页重做与 3D · Opus 5.5 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-new" data-reason="新页、整页重做和 3D 从样板到施工；惊艳构思的特殊档位见第 02 节。" aria-label="从零做新页、整页重做与 3D · Astra 6.3 · 主接 xhigh" aria-pressed="false"><span class="main">xhigh</span></button></td><td><button type="button" data-fact="ev-sol" data-reason="仅在 3D 和重交互优先接替，从样板到施工由同一方完成。" aria-label="从零做新页、整页重做与 3D · Sol 6.2 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td></td><td><button type="button" data-fact="ev-read" data-reason="本人明确要求惊艳时，独立提出一路样式。" aria-label="从零做新页、整页重做与 3D · Neon 4 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td><button type="button" data-fact="ev-draft" data-reason="在惊艳三路之外补第四路，不代替原三路。" aria-label="从零做新页、整页重做与 3D · Helium · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td></tr>
+<tr data-category="2" data-change="只修错位、挤字、裁切等可见故障；3D 和重交互另走新页施工分工。" data-fallback="Neon 4 high / xhigh 或 Astra 6.3 xhigh，仅在 Claude 不可用时切换。" data-result="同一区域交修前、修后截图和复测值，另派找错。"><th scope="row"><button type="button" data-row aria-pressed="false">按截图修现有页面毛病</button></th><td></td><td><button type="button" data-fact="ev-fix" data-reason="按图定位并修改旧页；比较榜为 max，未提供 xhigh 同题成绩。" aria-label="按截图修现有页面毛病 · Opus 5.5 · 主接 xhigh" aria-pressed="false"><span class="main">xhigh</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-fix" data-reason="正常分工不派按图修错。3D、重交互和原型号不可用时例外。" aria-label="按截图修现有页面毛病 · Astra 6.3 · 禁区" aria-pressed="false"><span class="ban">✕</span></button></td><td></td><td></td><td></td><td></td></tr>
+<tr data-category="3" data-change="跨服务日志复杂先只读；超大库升 xhigh。可跑测试且 Git 可退才清理。" data-fallback="只读诊断可转 Astra 6.3 high 或 Opus 5.6 xhigh。" data-result="诊断交故障路径与证据；清理另交代码差异和测试结果。"><th scope="row"><button type="button" data-row aria-pressed="false">跨系统排障查根因与带测代码瘦身</button></th><td></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-fact" data-reason="按只读诊断改码并验证；瘦身后独立复核、跑测试。" aria-label="跨系统排障查根因与带测代码瘦身 · Astra 6.3 · 协同或后备 high" aria-pressed="false"><span class="alt">high</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-read" data-reason="high 分析跨系统根因，xhigh 读超大库或做可回退的瘦身。" aria-label="跨系统排障查根因与带测代码瘦身 · Neon 4 · 主接 high/xhigh" aria-pressed="false"><span class="main"><em>high</em><i class="separator">/</i><em>xhigh</em></span></button></td><td></td></tr>
+<tr data-category="4" data-change="网页先由程序量溢出、裁切与缺图，争议处升 Astra 6.3 high。" data-fallback="Astra 6.3 medium 与 Neon 4 high 互补；机械核对可回 Sol 6.2 medium。" data-result="逐项报错处、预期与实际值；审美另判。"><th scope="row"><button type="button" data-row aria-pressed="false">照清单看图找错与规格核对</button></th><td><button type="button" data-fact="ev-auto" data-reason="Claude 不接看图找错：文字定位弱，正常页面误报多。" aria-label="照清单看图找错与规格核对 · Opus 5.6 · 禁区" aria-pressed="false"><span class="ban">✕</span></button></td><td><button type="button" data-fact="ev-reader" data-reason="审美判断不替代查错；文字定位弱，正常页面误报多。" aria-label="照清单看图找错与规格核对 · Opus 5.5 · 禁区" aria-pressed="false"><span class="ban">✕</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-code" data-reason="按给定规格逐项对照；要读懂代码库升 high。" aria-label="照清单看图找错与规格核对 · Astra 6.3 · 主接 medium" aria-pressed="false"><span class="main">medium</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-read" data-reason="逐张查错字、漏项、错位和尺寸偏差，补程序量不到的部分。" aria-label="照清单看图找错与规格核对 · Neon 4 · 主接 high" aria-pressed="false"><span class="main">high</span></button></td><td></td></tr>
+<tr data-category="3" data-change="字面摘录 medium；材料已齐的对比稿、PPT 和 PDF 版式升 xhigh。" data-fallback="获准回落时台式机同档接；仍不可用由原负责人完成。" data-result="保留链接、页码、时间点、单位；重要数字回原文终核。"><th scope="row"><button type="button" data-row aria-pressed="false">上网补搜、多模态初读与版式初稿</button></th><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-draft" data-reason="high 补搜与初读，xhigh 出版式初稿；不得作数字终核。" aria-label="上网补搜、多模态初读与版式初稿 · Helium · 主接 high/xhigh、禁区" aria-pressed="false"><span class="main"><em>high</em><i class="separator">/</i><em>xhigh</em></span><span class="ban">✕</span></button></td></tr>
+<tr data-category="3" data-change="单窗超过 512K 时先分段、转写或抽帧，再核关键位置。" data-fallback="按材料选 Astra 6.3 high 或 Opus 5.5 xhigh。" data-result="每条结论附页码或时间戳，保留图表单位与原文。"><th scope="row"><button type="button" data-row aria-pressed="false">密集图表、长 PDF / 音视频精读摘证</button></th><td></td><td><button type="button" data-fact="ev-report" data-reason="按材料接手精读；原始影音先转写或抽帧。" aria-label="密集图表、长 PDF / 音视频精读摘证 · Opus 5.5 · 协同或后备 xhigh" aria-pressed="false"><span class="alt">xhigh</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-fact" data-reason="接手需判断的材料，逐项核对原件。" aria-label="密集图表、长 PDF / 音视频精读摘证 · Astra 6.3 · 协同或后备 high" aria-pressed="false"><span class="alt">high</span></button></td><td></td><td></td><td><button type="button" data-fact="ev-read" data-reason="优先处理密集图表、长文档和影音证据，抽查原件。" aria-label="密集图表、长 PDF / 音视频精读摘证 · Neon 4 · 主接 high" aria-pressed="false"><span class="main">high</span></button></td><td></td></tr>
+<tr data-category="5" data-change="原提示一字不改；局部替换只修指定区域，原始证据不生图。" data-fallback="生成前收到明确额度拒绝且可安全重派，走 Antigravity 生图。" data-result="图像交原图文件；程序摘要交一句可读的结果。"><th scope="row"><button type="button" data-row aria-pressed="false">静图生成、抠图与短摘要</button></th><td></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-image" data-reason="按提示出图、落盘和短摘要；不派推理、规划或润色。" aria-label="静图生成、抠图与短摘要 · Luna · 主接 low、禁区" aria-pressed="false"><span class="main">low</span><span class="ban">✕</span></button></td><td></td><td></td></tr>
+<tr data-category="4" data-change="程序一次能做完就直接执行；只查路径或版本可用 medium。" data-fallback="批处理可转 Astra 6.3 medium，读写代码用 high；指定入口等恢复。" data-result="标明实操端、实际型号和逐项结果，不能用另一台代验。"><th scope="row"><button type="button" data-row aria-pressed="false">批量标准化执行与双机实操验收</button></th><td></td><td></td><td><button type="button" data-fact="ev-batch" data-reason="照固定步骤批处理，并在 Claude 原入口核验安装。" aria-label="批量标准化执行与双机实操验收 · Sonnet 5.6 · 主接 low" aria-pressed="false"><span class="main">low</span></button></td><td></td><td></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-draft" data-reason="笔记本实操优先，台式机也可用；Antigravity 安装须原入口。" aria-label="批量标准化执行与双机实操验收 · Helium · 主接 high" aria-pressed="false"><span class="main">high</span></button></td></tr>
+<tr data-category="5" data-change="按第 04 节逐项分派，不套用对话换号流程。" data-fallback="只走各项列明的固定后备；没有则暂挂等恢复。" data-result="登记运行结果、卡点与恢复情况。"><th scope="row"><button type="button" data-row aria-pressed="false">无人值守后台自动任务（12 项）</button></th><td><button type="button" data-fact="ev-auto" data-reason="medium 主接：消息分拣。" aria-label="无人值守后台自动任务（12 项） · Opus 5.6 · 主接 medium" aria-pressed="false"><span class="main">medium</span></button></td><td></td><td></td><td></td><td><button type="button" data-fact="ev-code" data-reason="high 主接：自动修理、修后核验、笔记本周检、电脑接口周检、约定跟进。medium 主接：约定指令、条件复核。high 后备：需求提炼、规则周检、交叉周检。" aria-label="无人值守后台自动任务（12 项） · Astra 6.3 · 主接 high/medium、协同或后备 high" aria-pressed="false"><span class="main"><em>high</em><i class="separator">/</i><em>medium</em></span><span class="alt">high</span></button></td><td></td><td><button type="button" data-fact="ev-image" data-reason="low 主接：短摘要。" aria-label="无人值守后台自动任务（12 项） · Luna · 主接 low" aria-pressed="false"><span class="main">low</span></button></td><td><button type="button" data-fact="ev-read" data-reason="xhigh 主接：需求提炼、规则周检、交叉周检。xhigh 后备：消息分拣。high 后备：条件复核。" aria-label="无人值守后台自动任务（12 项） · Neon 4 · 主接 xhigh、协同或后备 xhigh/high" aria-pressed="false"><span class="main">xhigh</span><span class="alt"><em>xhigh</em><i class="separator">/</i><em>high</em></span></button></td><td></td></tr>
+</tbody>
+    </table>
+    <div class="inspector" data-no-copy>
+      <button type="button" data-clear hidden>清除选中</button>
+      <div aria-live="polite" aria-atomic="true">
+        <p class="hint">点任意型号列头、任务行头或格子查看精确分工、后备与实测依据。前两行同为 medium，主接从 Opus 5.6 切到 Opus 5.5。</p>
+        <div class="reading" hidden></div>
+      </div>
     </div>
   </div>
-
-  <h3>同一颗按钮，换一句话就换人</h3>
-  <div class="panel experiment">
-    <div class="screen">
-      <small>示意</small>
-      <div class="phone"><b>实况</b><i></i><i></i><span>晚点提…</span></div>
-    </div>
-    <div data-no-copy><div class="asks" role="radiogroup" aria-label="换一句话试试">
-<label><input type="radio" name="question" value="1"><strong>“这页还有哪儿也被截了？”</strong></label>
-<label><input type="radio" name="question" value="2" checked><strong>“就这个按钮，给我修好。”</strong></label>
-<label><input type="radio" name="question" value="3"><strong>“这页在手机上太难用了，重新排。”</strong></label>
-<label><input type="radio" name="question" value="4"><strong>“昨晚点了，今天十点到底响没响？”</strong></label>
-</div>
-<div class="answers" aria-live="polite">
-<div class="answer"><h4>照清单找错</h4><p><b>今天谁接手：</b>先跑程序自动量溢出和裁切；程序量不出的，交 Astra 6.3（medium）或 Neon 4（high）照清单看图。Claude 找这类小错容易“看见”不存在的问题，所以不让它干。</p><p><b>我该拿到什么：</b>具体哪一页、什么屏宽、哪几个字被截，最好附位置或截图，而不是一句“整体没问题”。</p></div>
-<div class="answer"><h4>按图修现有页面</h4><p><b>今天谁接手：</b>对着截图修现有页面的毛病，交 Opus 5.5（xhigh；3D 和重交互除外）。</p><p><b>我该拿到什么：</b>同一窄屏宽度下「晚点提醒」四个字看全了，而且旁边的按钮没有被挤歪。</p></div>
-<div class="answer"><h4>从零重做整页</h4><p><b>今天谁接手：</b>方向开放时先请 Opus 5.5 和 Astra 6.3 各想一版；我挑定样子后，统一交给 Astra 6.3（xhigh）从零施工。</p><p><b>我该拿到什么：</b>动手写代码前先拿到改前实拍和改后效果示意图由我选，而不是直接端出改完的新页。</p></div>
-<div class="answer"><h4>核对事实与记录</h4><p><b>今天谁接手：</b>直接查实际推送队列、通知和运行记录，不凭记忆猜。</p><p><b>我该拿到什么：</b>分清「点过按钮」「排进十点队列」「发出推送」「手机实际响过」四步——记录只到哪一步，就照实答到哪一步。</p></div>
-</div></div>
-  </div>
-  <details class="compare">
-    <summary>一次看全 4 句对照</summary>
-    <div class="comparison">
-      <h4><strong>“这页还有哪儿也被截了？”</strong><small>照清单找错</small></h4>
-      <p><b>今天谁接手：</b>先跑程序自动量溢出和裁切；程序量不出的，交 Astra 6.3（medium）或 Neon 4（high）照清单看图。Claude 找这类小错容易“看见”不存在的问题，所以不让它干。</p>
-      <p><b>我该拿到什么：</b>具体哪一页、什么屏宽、哪几个字被截，最好附位置或截图，而不是一句“整体没问题”。</p>
-    </div>
-    <div class="comparison">
-      <h4><strong>“就这个按钮，给我修好。”</strong><small>按图修现有页面</small></h4>
-      <p><b>今天谁接手：</b>对着截图修现有页面的毛病，交 Opus 5.5（xhigh；3D 和重交互除外）。</p>
-      <p><b>我该拿到什么：</b>同一窄屏宽度下「晚点提醒」四个字看全了，而且旁边的按钮没有被挤歪。</p>
-    </div>
-    <div class="comparison">
-      <h4><strong>“这页在手机上太难用了，重新排。”</strong><small>从零重做整页</small></h4>
-      <p><b>今天谁接手：</b>方向开放时先请 Opus 5.5 和 Astra 6.3 各想一版；我挑定样子后，统一交给 Astra 6.3（xhigh）从零施工。</p>
-      <p><b>我该拿到什么：</b>动手写代码前先拿到改前实拍和改后效果示意图由我选，而不是直接端出改完的新页。</p>
-    </div>
-    <div class="comparison">
-      <h4><strong>“昨晚点了，今天十点到底响没响？”</strong><small>核对事实与记录</small></h4>
-      <p><b>今天谁接手：</b>直接查实际推送队列、通知和运行记录，不凭记忆猜。</p>
-      <p><b>我该拿到什么：</b>分清「点过按钮」「排进十点队列」「发出推送」「手机实际响过」四步——记录只到哪一步，就照实答到哪一步。</p>
-    </div>
+  <details>
+    <summary>逐项对照 · 清单全部 25 个场景</summary>
+    <table class="sheet scenarios"><thead><tr><th scope="col">场景</th><th scope="col">主接与档位</th><th scope="col">切换与后备</th></tr></thead>
+<tbody>
+<tr><th scope="row">听懂需求、取舍、对本人说话</th><td>根主持把关</td><td>短答直接给结论；长稿可派起草，根主持定稿，不换主持。</td></tr>
+<tr><th scope="row">想设计、想方案、战略、头脑风暴</th><td>产品 Opus 5.5 xhigh ＋ Neon 4 xhigh；技术第二路改 Astra 6.3 high</td><td>常规另加 Helium xhigh，重大方向四路。缺 Claude 保留其余路；缺 Gemini 补 Astra 6.3 high。</td></tr>
+<tr><th scope="row">读懂人的话（本人的需求、聊天、录音里的意思）</th><td>根主持直接读；工程需求由翻译角色整理</td><td>材料过长才派 Helium high 圈原文，字面摘录 medium；不可用改 Opus 5.6 medium。</td></tr>
+<tr><th scope="row">规则和约法的原文</th><td>根主持定稿；材料多由 Opus 5.5 medium 起稿</td><td>完整分析升 xhigh；不可用选 Neon 4 high 或 xhigh，再选 Astra 6.3 high。</td></tr>
+<tr><th scope="row">写给本人看的文字（汇报正文、方案、做完一件事的收尾汇报）</th><td>日常 Opus 5.6 medium；高价值分析 Opus 5.5 xhigh</td><td>短稿可直写；Claude 不可用选 Astra 6.3 high，图表或音视频选 Neon 4 high。</td></tr>
+<tr><th scope="row">高风险正式书面材料</th><td>高风险正式书面材料由 Claude 根主持或 Opus 5.5 xhigh 主笔</td><td>法定期限且不可挽回时，先由根主持派 Astra 6.3 max 定一次核心思路；正文后备 Neon 4 xhigh 或 high。</td></tr>
+<tr><th scope="row">生成或编辑静态画面</th><td>根主持写提示，Luna low 原样出图；Codex 主对话用自带生图</td><td>生成前明确拒绝且可安全重派，转 Antigravity 生图；信息密集可用代码图。</td></tr>
+<tr><th scope="row">抠图、去背景、换背景、局部替换、精准 P 图</th><td>Luna low 按指定区域处理</td><td>只改错处；原始证据不生成。生图后备同上。</td></tr>
+<tr><th scope="row">表情包这类短动图</th><td>Luna low 生成分格图，Astra 6.3 medium 拼装</td><td>多帧用首图作参照；拼装后备 Sol 6.2 medium，出图按静图后备。</td></tr>
+<tr><th scope="row">要惊艳的页面、视频、文案</th><td>普通样式 Opus 5.5 xhigh ＋ Astra 6.3 xhigh；明确要求惊艳才用特殊三路</td><td>选图后 Astra 6.3 xhigh 做样板。普通前端后备 Opus 5.5 xhigh，3D 与重交互先换 Sol 6.2 xhigh。</td></tr>
+<tr><th scope="row">写代码、改脚本、修 bug、排障</th><td>Astra 6.3 high 常规开发，xhigh 新前端；独立复杂非前端 Opus 5.6 medium</td><td>按图修旧页 Opus 5.5 xhigh，缺席可选 Neon 4 high / xhigh 或 Astra 6.3 xhigh。跨系统先 Neon 4 high 查因。</td></tr>
+<tr><th scope="row">要先定方案的代码和规则改动（架构、跨模块、要取舍）</th><td>本人定方向，Astra 6.3 high 设计架构，Opus 5.5 xhigh 独立构思</td><td>疑难设计 Astra 6.3 xhigh；单型号不可用回 Sol 6.2 max，GPT 不可用选 Opus 5.5 xhigh。</td></tr>
+<tr><th scope="row">有失败条件和证据的技术难路径</th><td>Astra 6.3 high 先查，疑难方案可直接 xhigh</td><td>排除环境等干扰后按实测升级；深层排障后备 Sol 6.2 max，纯技术可用 Opus 5.6 xhigh。</td></tr>
+<tr><th scope="row">查资料、取原文、筛选、批量核对</th><td>Opus 5.6 medium 综合，Astra 6.3 high 采集查证，medium 摘录</td><td>上网补搜 Helium high；图表核对 Neon 4 high。Astra 6.3 不可用按深浅回 Sol 6.2 对应档。</td></tr>
+<tr><th scope="row">操作电脑和浏览器、截图</th><td>Astra 6.3 high 走指定设备与浏览器</td><td>后备 Sol 6.2 medium 读单页、xhigh 多步；无可换账号且能重做，Chrome 可走命令行后备。</td></tr>
+<tr><th scope="row">照清单核对、成批审图</th><td>程序先量，再交 Astra 6.3 medium 或 Neon 4 high</td><td>互为后备；争议处 Astra 6.3 high 复看，审美单交 Opus 5.5 medium。</td></tr>
+<tr><th scope="row">内容已定的 PPT、PDF 版式初稿</th><td>Helium xhigh 出分页、图表、常规对比初稿</td><td>笔记本优先，允许时台式机同档接；仍不可用由原负责人完成。</td></tr>
+<tr><th scope="row">文档、图文成品查错</th><td>Astra 6.3 medium 核清单、high 深查；Opus 5.5 medium 试读</td><td>密集图表与音视频 Neon 4 high；读者后备 Neon 4 high 再 Astra 6.3 high，常规对照后备 Opus 5.6 medium。</td></tr>
+<tr><th scope="row">复核</th><td>代码与事实 Astra 6.3 high，按清单 medium；方案质量按作者分开</td><td>非 Claude 稿由 Opus 5.5 xhigh 评；Claude 稿由 Astra 6.3 high 评，重大升 xhigh；第三家 Neon 4 high。</td></tr>
+<tr><th scope="row">笔记本和台式机的实际操作验收</th><td>笔记本优先 Helium high，台式机也可用</td><td>仅路径与版本 medium；必须在指定设备实操，远程只读筛选不能替代。</td></tr>
+<tr><th scope="row">复杂自动化和多步骤执行</th><td>Opus 5.6 medium 根据上一步结果操作多个工具</td><td>原负责人继续；不可用选 Astra 6.3 high，重图表或音视频可选 Neon 4 high。</td></tr>
+<tr><th scope="row">批量标准化执行</th><td>固定步骤交 Sonnet 5.6 low，程序能一次完成则直接执行</td><td>后备 Astra 6.3 medium，需读写代码升 high；指定入口验收例外。</td></tr>
+<tr><th scope="row">Claude 装没装好的验收清单</th><td>Sonnet 5.6 low 对照安装清单</td><td>限定 Claude 原入口与同型号同档，缺失等恢复。</td></tr>
+<tr><th scope="row">Antigravity 内快筛（读多份、按关键词或意思筛、摘出处）</th><td>Helium high 筛多份材料，字面摘录 medium</td><td>保留原位置与上下文；不可用改 Opus 5.6 medium 或 Astra 6.3 medium，需判断用 Astra 6.3 high。</td></tr>
+<tr><th scope="row">Antigravity 装没装好的验收清单</th><td>原生子代理 Helium high</td><td>只核路径、版本 medium；等指定入口恢复，不跨端代验。</td></tr>
+</tbody></table>
+    <p><span class="metric" data-model="SONNET" data-evidence-for="claude-sonnet-5-6" id="ev-batch">Sonnet 5.6 low · AutomationBench 自动化目标达成率从上代 39.55% 升至 73.59%，仅作固定步骤执行的旁证。</span></p>
+    <p class="note">表中后备须满足对应入口与账号的切换条件。指定型号、设备和安装验收不得跨端替代。</p>
   </details>
-  <p class="takeaway"><strong>找错、按图修错、从零重做、查发生没发生，是四件不同的事。</strong>这就是为什么不只用一家模型。</p>
-  <h3>一件事怎么接力：想 → 做 → 查 → 判</h3>
-  <figure class="panel relay">
-    <svg viewBox="0 0 1200 202" role="img" aria-label="想方向、动手做、查材料、拆开判">
-      <desc>想方向：简单小事直接定；重大取舍请两三家各自闷头想一版，互相不看，由我挑。动手做：新前端与 3D、后端排障、长稿书面材料各归专人；长稿一人写到底，不拼稿。查材料：成批资料先低成本初读圈页码和时间点，要紧数字和图表再精读。拆开判：判对不对（代码·事实·清单）与判好不好（读者视角·审美）。</desc>
+</section>
+
+<section id="routing-evidence" data-copy-text="两代并役：Opus 5.6 与 Opus 5.5&#10;medium · Opus 5.5 → Opus 5.6　AutomationBench 自动化目标达成率 52.92% → 82.10%，综合每题均价 $2.91 → $1.62。&#10;Opus 5.5 / Opus 5.6　AA-Briefcase 成品 xhigh 1753 / 1702；Vals 按图修错 max 70.21% / 61.67%。&#10;Opus 5.6 medium 接多步执行、独立复杂实现、日常稿与分拣。Opus 5.5 xhigh 保留分析、方案、正式正文和修旧页；审美缺同档对照，沿用 medium。&#10;新建整页与按图修错&#10;Astra 6.3 max · Arena WebDev 真人票 1951，第 1；前端 1993、3D 2066。Vals 从零做应用 high 74.08%、xhigh 82.09%。&#10;Vals 按图修错 · 同为 max，Opus 5.5 70.21%，Astra 6.3 43.13%。该项没有 xhigh 同档对照。&#10;新页、整页重做、3D 与重交互派 Astra 6.3 xhigh；旧页可见故障派 Opus 5.5 xhigh。页面没坏、只微调样式时，原施工线用 Astra 6.3 high。&#10;查对错与判质量&#10;Astra 6.3 · 编码代理 high / xhigh 53.58 / 53.62；AA-Briefcase 成品 1644 / 1689，成品分只作评审旁证。&#10;Opus 5.5 · ToneBench 英语脚本 medium 2487。写作分不能证明升档更会判美；Claude 定位图中文字误报多。&#10;代码、事实、规格、架构交 GPT。程序先量裁切，再由 Astra 6.3 medium 或 Neon 4 high 找图错。非 Claude 方案交 Opus 5.5 xhigh；Claude 方案交 Astra 6.3 high，重大升 xhigh。试读与审美另开 Opus 5.5 medium。&#10;笔记本快筛与跨系统精读&#10;Helium xhigh · Briefcase 呈现 1884，第 1；GDP.pdf 全达标率 high 36.4%，xhigh 闭卷未全对时错答占 18.1%。&#10;Neon 4 · 读库问答 high 59.41% / xhigh 67.74%，第 1；Horizon-SRE 模拟排障 high 61.0%。&#10;Helium high 先筛，xhigh 出版式或对比初稿。Neon 4 high 只读查因，超大库升 xhigh；有测试和 Git 回退保障才做瘦身，完成后由 Astra 6.3 high 复核跑测。&#10;Astra 6.3 max 派发权限与 Fable 5.2 成本&#10;Fable 5.2 max · 闭卷知识 66.8、HLE-D 难题 80.2；同档用量约为 Opus 的 5 倍，日常不自派，本人点名才用。&#10;Sol 6.2 · 深层排障 xhigh → max 50.3 → 62.4，读库问答却从 51.34% 降至 46.24%。后备按任务选档。&#10;Astra 6.3 max 默认禁派，仅根主持可派：本人当场批准；排除环境等干扰后同一技术难关 high 或 xhigh 实测连败两次；不可挽回的法定期限正式文书动笔前；本人明说惊艳的三至四路视觉构思；符合换代条件后首次读限制。自动任务不派。&#10;闭卷错答与材料窗口上限&#10;Astra 6.3 · 闭卷知识 max 43.2，美国财税任务 31.0 仅作旁证。记忆中的事实与财务核算均须对回原文。&#10;Luna · AA 综合各档均低于 28，仅用 low 出图、落盘与生成程序短摘要。&#10;Helium 初稿的数字、单位逐项回查。Antigravity 单窗上限 512K，超长 PDF 分页，音视频转写或抽帧，大代码包按模块拆开；交接保留原位置。">
+  <h2><span class="number">02</span>分岔依据</h2>
+  <div class="evidence">
+    <div class="panel">
+      <h3>两代并役：Opus 5.6 与 Opus 5.5</h3>
+      <div class="metrics">
+        <span class="metric" data-model="OPUS_56" data-evidence-for="claude-opus-5-6" data-compare="OPUS_55" data-compare-for="claude-opus-5-5" id="ev-auto">medium · Opus 5.5 → Opus 5.6　AutomationBench 自动化目标达成率 <b>52.92% → 82.10%</b>，综合每题均价 $2.91 → $1.62。</span>
+        <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6" id="ev-report">Opus 5.5 / Opus 5.6　AA-Briefcase 成品 xhigh <b>1753 / 1702</b>；Vals 按图修错 max 70.21% / 61.67%。</span>
+      </div>
+      <p>Opus 5.6 medium 接多步执行、独立复杂实现、日常稿与分拣。Opus 5.5 xhigh 保留分析、方案、正式正文和修旧页；审美缺同档对照，沿用 medium。</p>
+    </div>
+    <div class="panel">
+      <h3>新建整页与按图修错</h3>
+      <div class="metrics">
+        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-new">Astra 6.3 max · Arena WebDev 真人票 <b>1951，第 1</b>；前端 1993、3D 2066。Vals 从零做应用 high 74.08%、xhigh 82.09%。</span>
+        <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="ASTRA" data-compare-for="gpt-6.3-astra" id="ev-fix">Vals 按图修错 · 同为 max，Opus 5.5 <b>70.21%</b>，Astra 6.3 43.13%。该项没有 xhigh 同档对照。</span>
+      </div>
+      <p>新页、整页重做、3D 与重交互派 Astra 6.3 xhigh；旧页可见故障派 Opus 5.5 xhigh。页面没坏、只微调样式时，原施工线用 Astra 6.3 high。</p>
+    </div>
+    <div class="panel">
+      <h3>查对错与判质量</h3>
+      <div class="metrics">
+        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-code">Astra 6.3 · 编码代理 high / xhigh <b>53.58 / 53.62</b>；AA-Briefcase 成品 1644 / 1689，成品分只作评审旁证。</span>
+        <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" id="ev-reader">Opus 5.5 · ToneBench 英语脚本 medium <b>2487</b>。写作分不能证明升档更会判美；Claude 定位图中文字误报多。</span>
+      </div>
+      <p>代码、事实、规格、架构交 GPT。程序先量裁切，再由 Astra 6.3 medium 或 Neon 4 high 找图错。非 Claude 方案交 Opus 5.5 xhigh；Claude 方案交 Astra 6.3 high，重大升 xhigh。试读与审美另开 Opus 5.5 medium。</p>
+    </div>
+    <div class="panel">
+      <h3>笔记本快筛与跨系统精读</h3>
+      <div class="metrics">
+        <span class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium" id="ev-draft">Helium xhigh · Briefcase 呈现 <b>1884，第 1</b>；GDP.pdf 全达标率 high 36.4%，xhigh 闭卷未全对时错答占 18.1%。</span>
+        <span class="metric" data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon" id="ev-read">Neon 4 · 读库问答 high 59.41% / xhigh <b>67.74%，第 1</b>；Horizon-SRE 模拟排障 high 61.0%。</span>
+      </div>
+      <p>Helium high 先筛，xhigh 出版式或对比初稿。Neon 4 high 只读查因，超大库升 xhigh；有测试和 Git 回退保障才做瘦身，完成后由 Astra 6.3 high 复核跑测。</p>
+    </div>
+    <div class="panel">
+      <h3>Astra 6.3 max 派发权限与 Fable 5.2 成本</h3>
+      <div class="metrics">
+        <span class="metric" data-model="FABLE" data-evidence-for="claude-fable-5-2" id="ev-hard">Fable 5.2 max · 闭卷知识 <b>66.8</b>、HLE-D 难题 80.2；同档用量约为 Opus 的 5 倍，日常不自派，本人点名才用。</span>
+        <span class="metric" data-model="SOL" data-evidence-for="gpt-6.2-sol" id="ev-sol">Sol 6.2 · 深层排障 xhigh → max <b>50.3 → 62.4</b>，读库问答却从 51.34% 降至 46.24%。后备按任务选档。</span>
+      </div>
+      <p>Astra 6.3 max 默认禁派，仅根主持可派：本人当场批准；排除环境等干扰后同一技术难关 high 或 xhigh 实测连败两次；不可挽回的法定期限正式文书动笔前；本人明说惊艳的三至四路视觉构思；符合换代条件后首次读限制。自动任务不派。</p>
+    </div>
+    <div class="panel">
+      <h3>闭卷错答与材料窗口上限</h3>
+      <div class="metrics">
+        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-fact">Astra 6.3 · 闭卷知识 max <b>43.2</b>，美国财税任务 31.0 仅作旁证。记忆中的事实与财务核算均须对回原文。</span>
+        <span class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna" id="ev-image">Luna · AA 综合各档均低于 <b>28</b>，仅用 low 出图、落盘与生成程序短摘要。</span>
+      </div>
+      <p>Helium 初稿的数字、单位逐项回查。Antigravity 单窗上限 512K，超长 PDF 分页，音视频转写或抽帧，大代码包按模块拆开；交接保留原位置。</p>
+    </div>
+  </div>
+</section>
+
+<section id="workflow-gates" data-copy-text="根主持定轨与边界 → 多路构思或先看样图 → 隔离工作树施工、自验 → 拆审、复核并带「变化：」推送。本人选方向和外观，预计满两小时点头，六类高危动作按授权验证，最后按实跑结果收货。同稿连续纠正多次改为逐步给方向；改坏修不好退回上一版。&#10;流转条件 · 同一件事可同时适用多行&#10;节点｜触发条件与动作&#10;小活直办与报时｜半小时左右能做完的小活由根主持直办。预计超过 20 分钟先报用时与完成时刻；还要改整体结构、加机制或涉及取舍时，先由本人选轻重。&#10;多路构思与单人写稿｜有取舍时，Opus 5.5 xhigh 搭 Neon 4 xhigh（技术类改 Astra 6.3 high），再叠 Helium xhigh。重大方向四路独立，关键分歧只互看一轮。长稿、正式正文由一人写到底。&#10;施工预算与连败止损｜预计满 2 小时先报思路和把握，等本人答复；满 3 小时须明确同意。同一办法两次未成或修后复发，先核实情再换一类办法，仍失败就停下记录。&#10;实跑交付与「变化：」行｜施工者按实际用法运行改动，说明能用什么、未验什么。提交单列使用变化，纯内部写「变化：无」；旧测试交付后后台跑，报错由原执行者修。&#10;三层权限与无人值守｜根主持 → 子代理 → 孙代理，逐层限于原单。本人离线时独立部分照做，待定部分等明确答复。只放行单次、解锁资料、限时授权的区别与六类验证见验证与资料锁（/guides/auth-lock-encryption/），完整条件见规则页（/rules/）。&#10;接力示例 · wly0829.cn 公开页整页改版&#10;环节｜执行角色｜产出物｜换手或放行条件&#10;独立构思｜Opus 5.5、Neon 4、Astra 6.3、Helium 均用 xhigh｜四份主张、差异和风险｜重大改版只给原始问题和现状，不给预设答案。&#10;选构思图｜根主持定提示，Luna low 出图｜改前实拍、改后样图｜本人选定外观与按钮行为，才进入施工。&#10;隔离施工｜Astra 6.3 xhigh｜独立工作树、可用预览及实拍｜本人选定的操作在电脑和手机宽度实跑通过。&#10;机检与跨家查错｜程序 ＋ Neon 4 high；代码由 Astra 6.3 high 核对｜溢出尺寸、错位截图、规格差异｜程序先量，再对图；发现错误交施工线回修并实跑。&#10;读者与审美终审｜全新上下文 Opus 5.5 medium｜读感和两版视觉差异｜隐去作者、交换顺序复看；根主持决定改哪处。&#10;合入与推送｜根主持或指定执行者｜提交号、独立「变化：」行｜按授权合入；公网发布另看发布许可与线上回读。">
+  <h2><span class="number">03</span>协作流转与拆审</h2>
+  <figure class="panel">
+    <svg viewBox="0 -8 1200 228" role="img" aria-label="从定方向到推送，标明本人介入与退回节点">
+      <desc>根主持定轨与边界 → 多路构思或先看样图 → 隔离工作树施工、自验 → 拆审、复核并带「变化：」推送。本人选方向和外观，预计满两小时点头，六类高危动作按授权验证，最后按实跑结果收货。同稿连续纠正多次改为逐步给方向；改坏修不好退回上一版。</desc>
       <g class="wire">
-        <path d="M215 30h170m-7-6 7 6-7 6M515 30h170m-7-6 7 6-7 6M815 30h170m-7-6 7 6-7 6"/>
-        <path class="join" d="M300 67v111M600 67v111M900 67v111"/>
-        <path class="accent" d="M1050 53v10H917v82h13m-13-46h13"/>
-        <circle cx="930" cy="99" r="3"/><circle cx="930" cy="145" r="3"/>
+        <path d="M255 50H327m-9-7 9 7-9 7M542 50H616m-9-7 9 7-9 7M841 50H913m-9-7 9 7-9 7"/>
+        <path class="return" d="M1046 109V168Q1046 192 1022 192H178Q154 192 154 168V109"/>
+        <path d="M147 118L154 109L161 118"/>
       </g>
-      <g class="step"><text x="150" y="38">想方向</text><text x="450" y="38">动手做</text><text x="750" y="38">查材料</text><text x="1050" y="38">拆开判</text></g>
+      <g class="center">
+        <text x="150" y="24">01</text><text x="437" y="24">02</text><text x="728" y="24">03</text><text x="1046" y="24">04</text>
+      </g>
+      <g class="step">
+        <text x="150" y="61">定轨与边界</text><text x="437" y="61">独立构思或看样图</text>
+        <text x="728" y="61">隔离施工与自验</text><text x="1046" y="61">拆审复核与推送</text>
+      </g>
       <g class="note">
-        <text x="150" y="86">简单小事直接定；</text><text x="150" y="115">重大取舍请两三家各自</text><text x="150" y="144">闷头想一版，互相不看，</text><text x="150" y="173">由我挑。</text>
-        <text x="450" y="86">新前端与 3D、后端排障、</text><text x="450" y="115">长稿书面材料各归专人；</text><text x="450" y="144">长稿一人写到底，</text><text x="450" y="173">不拼稿。</text>
-        <text x="750" y="86">成批资料先低成本初读</text><text x="750" y="115">圈页码和时间点，</text><text x="750" y="144">要紧数字和图表</text><text x="750" y="173">再精读。</text>
-        <text x="1067" y="105"><tspan>判对不对</tspan>（代码·事实·清单）</text>
-        <text x="1067" y="151"><tspan>判好不好</tspan>（读者视角·审美）</text>
+        <text x="150" y="94">目标 · 范围 · 估时</text><text x="437" y="94">对比实拍与改后图</text>
+        <text x="728" y="94">独立工作树 Worktree</text><text x="1046" y="94">提交写「变化：」</text>
+      </g>
+      <rect class="tint" x="194" y="110" width="812" height="40" rx="20"/>
+      <text class="feedback" x="600" y="137">本人介入　方向取舍 → 外观选图 → 预计满 2 小时点头 · 6 类高危验证 · 实跑收货</text>
+      <text class="note" x="600" y="178">同稿连续纠正多次（如 2–3 次）转逐步给方向　·　改坏且修不好退回上一版</text>
+    </svg>
+  </figure>
+  <h3>流转条件 · 同一件事可同时适用多行</h3>
+  <table class="sheet gates">
+    <thead><tr><th>节点</th><th>触发条件与动作</th></tr></thead>
+    <tbody>
+      <tr><th>小活直办与报时</th><td>半小时左右能做完的小活由根主持直办。预计超过 20 分钟先报用时与完成时刻；还要改整体结构、加机制或涉及取舍时，先由本人选轻重。</td></tr>
+      <tr><th>多路构思与单人写稿</th><td>有取舍时，Opus 5.5 xhigh 搭 Neon 4 xhigh（技术类改 Astra 6.3 high），再叠 Helium xhigh。重大方向四路独立，关键分歧只互看一轮。长稿、正式正文由一人写到底。</td></tr>
+      <tr><th>施工预算与连败止损</th><td>预计满 2 小时先报思路和把握，等本人答复；满 3 小时须明确同意。同一办法两次未成或修后复发，先核实情再换一类办法，仍失败就停下记录。</td></tr>
+      <tr><th>实跑交付与「变化：」行</th><td>施工者按实际用法运行改动，说明能用什么、未验什么。提交单列使用变化，纯内部写「变化：无」；旧测试交付后后台跑，报错由原执行者修。</td></tr>
+      <tr><th>三层权限与无人值守</th><td>根主持 → 子代理 → 孙代理，逐层限于原单。本人离线时独立部分照做，待定部分等明确答复。只放行单次、解锁资料、限时授权的区别与六类验证见<a href="/guides/auth-lock-encryption/">验证与资料锁</a>，完整条件见<a href="/rules/">规则页</a>。</td></tr>
+    </tbody>
+  </table>
+  <h3>接力示例 · wly0829.cn 公开页整页改版</h3>
+  <table class="sheet relay">
+    <thead><tr><th>环节</th><th>执行角色</th><th>产出物</th><th>换手或放行条件</th></tr></thead>
+    <tbody>
+      <tr><th>独立构思</th><td>Opus 5.5、Neon 4、Astra 6.3、Helium 均用 xhigh</td><td>四份主张、差异和风险</td><td>重大改版只给原始问题和现状，不给预设答案。</td></tr>
+      <tr><th>选构思图</th><td>根主持定提示，Luna low 出图</td><td>改前实拍、改后样图</td><td>本人选定外观与按钮行为，才进入施工。</td></tr>
+      <tr><th>隔离施工</th><td>Astra 6.3 xhigh</td><td>独立工作树、可用预览及实拍</td><td>本人选定的操作在电脑和手机宽度实跑通过。</td></tr>
+      <tr><th>机检与跨家查错</th><td>程序 ＋ Neon 4 high；代码由 Astra 6.3 high 核对</td><td>溢出尺寸、错位截图、规格差异</td><td>程序先量，再对图；发现错误交施工线回修并实跑。</td></tr>
+      <tr><th>读者与审美终审</th><td>全新上下文 Opus 5.5 medium</td><td>读感和两版视觉差异</td><td>隐去作者、交换顺序复看；根主持决定改哪处。</td></tr>
+      <tr><th>合入与推送</th><td>根主持或指定执行者</td><td>提交号、独立「变化：」行</td><td>按授权合入；公网发布另看发布许可与线上回读。</td></tr>
+    </tbody>
+  </table>
+</section>
+
+<section id="automation-failover" data-copy-text="12 项自动任务 · 固定后备&#10;自动任务角色｜负责工作｜主选型号与档位｜不可用固定后备&#10;自动修理｜按故障记录修复，交回改动和结果｜Astra 6.3 high｜未设 · 等恢复&#10;修后核验｜复查原故障与修复结果｜Astra 6.3 high｜未设 · 等恢复&#10;消息分拣｜从新消息中筛出需要处理的事项｜Opus 5.6 medium｜Neon 4 xhigh&#10;需求提炼｜整理本人原话，写出工程需求｜Neon 4 xhigh｜Astra 6.3 high&#10;规则周检｜核对现行规则与实际执行｜Neon 4 xhigh｜Astra 6.3 high&#10;交叉周检｜跨项目核对共用约定和衔接｜Neon 4 xhigh｜Astra 6.3 high&#10;笔记本周检｜在笔记本核对运行情况｜Astra 6.3 high｜未设 · 等恢复&#10;电脑接口周检｜巡检 AI 调用电脑的工具与连接｜Astra 6.3 high｜未设 · 等恢复&#10;约定跟进｜跟进 AI 约定的后续工作｜Astra 6.3 high｜未设 · 等恢复&#10;约定指令｜处理对约定事项的操作指令｜Astra 6.3 medium｜未设 · 等恢复&#10;条件复核｜核对待办的触发条件是否满足｜Astra 6.3 medium｜Neon 4 high&#10;短摘要｜把程序记录压成一句话｜Luna low｜未设 · 等恢复&#10;自动任务没有固定后备时，程序记录卡点、提醒并暂挂，原入口恢复后续跑；不临时改派，也不申请 max。&#10;跨机借调与断点接续&#10;台式机把只读快筛和版式初稿交笔记本，离线或失败且允许回落时转回台式机同档。无额度标记的 429 和 5xx 重试，401 先修登录。Codex 用尽先确认换号，恢复后原单续跑；无号才按场景换后备，Chrome 可用命令行连接，静图另有生成前后备。Claude 或 Gemini 耗尽按场景换手，无人值守只走固定后备。&#10;同档回落　Helium 只读单须允许转回台式机。其他 Gemini 型号找不到时，先请本人换 Antigravity 账号。短时 429 仅指未标明额度用尽的限流。&#10;换号接续　Codex 等本人答复期间保留线程与成果，独立工作继续。仅 Astra 6.3 调不动时才优先考虑同家 Sol 6.2；整个账号不可用则按任务另选。&#10;专用后备　本人确认无号且可安全重做，Antigravity 命令行可连接本人 Chrome，每次新连接须本人允许。静图在生成前明确被额度拒绝且可安全重派，直接转 Antigravity 生图，同时询问备用额度。&#10;汇报页 · 从提交到收货&#10;① 只勾选（不算表态） → ② 点「自动给 AI」→ 移入页末「关掉的」标已交 HH:MM → ③ 下方「刚交的」见「收到」才算送到 → ④ 送到不等于办完，以实际成品为准。提示断线或未送达 → 点页底「复制给 AI」粘回原对话（带短编号自动去重）&#10;关闭题目不算答复；误关可在「关掉的」点「恢复」。汇报页标记「收到」只证明送达，根主持仍须交回实跑结果。&#10;实况四卡与机箱水冷屏&#10;入口｜操作与结果&#10;要你选｜配对设备进入实况（/live/），点「问情况」把带编号的内容交给 AI；本人明确提交后才按选择执行。&#10;要你做｜办完由 AI 核实关闭；放弃点「不办了」。选择延后提醒，次日上午 10:00 再推。&#10;要你知道｜确认已读后收起通知，多条可勾选后批量关闭。&#10;你放着｜有日期的到点转卡并推手机，无日期的保留在原处。&#10;机箱水冷屏｜Win+F3 显示待答，15 秒后收起，再按翻页。Win+F1 清临时通知和待答，保留音乐、游戏、传输与来电。查全部键位（/guides/shortcuts/）或串流与手机联动（/guides/remote-streaming-mobile/）。&#10;手机推送 · 13 种提示按急缓分组&#10;马上看&#10;急·N分钟限时扫码或解锁&#10;大问题处理紧急异常&#10;AI 停了查报错与续接条件&#10;等你答&#10;asking等待选择或批准&#10;答题进入已开的答题页&#10;要你做本人操作后核实&#10;要你选提交明确选项&#10;等你回答回原对话作答&#10;有空看&#10;已回复查看结果&#10;要你知道看完可收起&#10;汇报页更新合并查看进展&#10;AI 留言查看补充信息&#10;你放着有日期的到点转卡">
+  <h2><span class="number">04</span>后台任务与降级</h2>
+  <h3>12 项自动任务 · 固定后备</h3>
+  <table class="sheet automation"><thead><tr><th scope="col">自动任务角色</th><th scope="col">负责工作</th><th scope="col">主选型号与档位</th><th scope="col">不可用固定后备</th></tr></thead>
+<tbody>
+<tr><th scope="row">自动修理</th><td>按故障记录修复，交回改动和结果</td><td>Astra 6.3 high</td><td>未设 · 等恢复</td></tr>
+<tr><th scope="row">修后核验</th><td>复查原故障与修复结果</td><td>Astra 6.3 high</td><td>未设 · 等恢复</td></tr>
+<tr><th scope="row">消息分拣</th><td>从新消息中筛出需要处理的事项</td><td>Opus 5.6 medium</td><td>Neon 4 xhigh</td></tr>
+<tr><th scope="row">需求提炼</th><td>整理本人原话，写出工程需求</td><td>Neon 4 xhigh</td><td>Astra 6.3 high</td></tr>
+<tr><th scope="row">规则周检</th><td>核对现行规则与实际执行</td><td>Neon 4 xhigh</td><td>Astra 6.3 high</td></tr>
+<tr><th scope="row">交叉周检</th><td>跨项目核对共用约定和衔接</td><td>Neon 4 xhigh</td><td>Astra 6.3 high</td></tr>
+<tr><th scope="row">笔记本周检</th><td>在笔记本核对运行情况</td><td>Astra 6.3 high</td><td>未设 · 等恢复</td></tr>
+<tr><th scope="row">电脑接口周检</th><td>巡检 AI 调用电脑的工具与连接</td><td>Astra 6.3 high</td><td>未设 · 等恢复</td></tr>
+<tr><th scope="row">约定跟进</th><td>跟进 AI 约定的后续工作</td><td>Astra 6.3 high</td><td>未设 · 等恢复</td></tr>
+<tr><th scope="row">约定指令</th><td>处理对约定事项的操作指令</td><td>Astra 6.3 medium</td><td>未设 · 等恢复</td></tr>
+<tr><th scope="row">条件复核</th><td>核对待办的触发条件是否满足</td><td>Astra 6.3 medium</td><td>Neon 4 high</td></tr>
+<tr><th scope="row">短摘要</th><td>把程序记录压成一句话</td><td>Luna low</td><td>未设 · 等恢复</td></tr>
+</tbody></table>
+  <p class="note">自动任务没有固定后备时，程序记录卡点、提醒并暂挂，原入口恢复后续跑；不临时改派，也不申请 max。</p>
+  <h3>跨机借调与断点接续</h3>
+  <figure class="panel">
+    <svg viewBox="0 0 1200 302" role="img" aria-label="只读任务跨机接力，分清暂时限流、登录失效和额度用尽">
+      <desc>台式机把只读快筛和版式初稿交笔记本，离线或失败且允许回落时转回台式机同档。无额度标记的 429 和 5xx 重试，401 先修登录。Codex 用尽先确认换号，恢复后原单续跑；无号才按场景换后备，Chrome 可用命令行连接，静图另有生成前后备。Claude 或 Gemini 耗尽按场景换手，无人值守只走固定后备。</desc>
+      <rect class="tint" x="14" y="12" width="390" height="278" rx="18"/>
+      <g class="step">
+        <text x="209" y="55">只读任务跨机接力</text>
+        <text x="104" y="141">台式机</text><text x="313" y="141">笔记本</text>
+      </g>
+      <g class="wire">
+        <path d="M164 120H254m-8-7 8 7-8 7M254 148H164m8-7-8 7 8 7"/>
+        <path d="M652 43H694m-8-7 8 7-8 7M652 108H694m-8-7 8 7-8 7M652 198H694m-8-7 8 7-8 7M652 260H694m-8-7 8 7-8 7"/>
+        <path class="return" d="M447 77H1170M447 169H1170M447 230H1170"/>
+      </g>
+      <g class="note">
+        <text x="209" y="89">快筛 · 版式初稿优先借调</text>
+        <text x="209" y="189">离线或失败，按回执同档回落</text>
+        <text x="209" y="230">指定设备验收须在该端实操</text>
+        <text x="209" y="258">无人值守沿用原入口</text>
+      </g>
+      <g class="branches">
+        <text x="448" y="50">短时 429 / 5xx</text><text x="716" y="50">按返回时间退避重试；401 先恢复登录</text>
+        <text x="448" y="115">Codex 额度用尽</text><text x="716" y="115">先确认换号 → 原单续跑；无号才按场景切换</text>
+        <text x="716" y="148">Chrome 命令行后备 · 静图生成前另有后备</text>
+        <text x="448" y="205">Claude / Gemini</text><text x="716" y="205">明确耗尽按场景换手；接手者负责到交付</text>
+        <text x="448" y="267">无人值守</text><text x="716" y="267">只走固定后备；没有可用入口则暂挂</text>
       </g>
     </svg>
-    <figcaption><span>想方向 · Opus 5.5</span><span>动手做 · Astra 6.3 / Opus 5.6</span><span>查材料 · Helium / Neon 4</span><span>拆开判 · Astra 6.3 / Opus 5.5</span></figcaption>
-    <p>特别重要的，拿去给完全不认识我的外部 AI 看一遍。</p>
   </figure>
-  <h3>我正常说这句话 → 今天谁接手</h3>
-  <table class="routes">
-    <thead><tr><th scope="col">我可能这样说</th><th scope="col">今天谁接手（自动同步）</th><th scope="col">我会看到什么</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">“我在纠结方向 / 这个方案怎么定”</th><td>Opus 5.5 起手；方向重大时请两三家各想一版</td><td>先给思路和选项题，不闷头铺整套。</td></tr>
-      <tr><th scope="row">“写个脚本 / 修 bug / 改后端”</th><td>Astra 6.3（独立复杂非前端代码与多步自动化也交 Opus 5.6）</td><td>超过 20 分钟先报预计几点好，改完写清“你会看到什么变了”。</td></tr>
-      <tr><th scope="row">“好几个系统连在一起，慢在哪儿”</th><td>跨系统、跨模块排障与性能分析，交 Neon 4 high 只读查根因；超大库用 xhigh</td><td>先看根因和证据，再交 Astra 6.3 high 改代码、验证。</td></tr>
-      <tr><th scope="row">“这套代码太臃肿了，帮我瘦身”</th><td>有测试和 Git 兜底时，交 Neon 4 xhigh 瘦身重构</td><td>改完交 Astra 6.3 high 复核、跑测试。</td></tr>
-      <tr><th scope="row">“新做一个页面 / 整页重做 / 3D”</th><td>Astra 6.3（要惊艳的先多路出构思图挑定）</td><td>动手前先看效果图，拍板再写代码。</td></tr>
-      <tr><th scope="row">“这页错位了、字被切了”</th><td>Opus 5.5（3D 与重交互除外）</td><td>先跑程序量溢出，再给改后同宽核对。</td></tr>
-      <tr><th scope="row">“写份长文 / 汇报 / 正式书面材料”</th><td>高价值分析与正式正文交 Opus 5.5，日常文稿交 Opus 5.6</td><td>一人写到底不拼稿，事实与出处另核。</td></tr>
-      <tr><th scope="row">“查一下资料 / 网上补搜 / 摘原文”</th><td>补搜快筛交 Helium（先借笔记本），多来源归类交 Astra 6.3</td><td>带原链接、页码或时间点，分清亲见和推断。</td></tr>
-      <tr><th scope="row">“这份 PDF / 图表 / 录音讲了啥”</th><td>先 Helium 初读圈位置 → 关键数字与不能漏的精读交 Neon 4</td><td>给出准确页码、秒数与原文对照。</td></tr>
-      <tr><th scope="row">“帮我在网页上办一下 / 要登录查记录”</th><td>免登录公开页由 Antigravity 自查；要用我登录着的 Chrome 交 Astra 6.3</td><td>在后台新标签办完不抢焦点，最后回平台查真实记录。</td></tr>
-      <tr><th scope="row">“出张图 / 抠图 / 换背景 / 短动图”</th><td>写好要求交 GPT（经 Luna 按原提示出图）</td><td>先看构思图选样，不拿代码硬抠或贴回。</td></tr>
-      <tr><th scope="row">“帮我核一下对不对 / 这样好不好看”</th><td>查对不对交 Astra 6.3（看图找错也可交 Neon 4，不交 Claude）；查好不好交未参与的 Opus 5.5</td><td>对不对和好不好拆开审，只报所见、原主笔来改。</td></tr>
-      <tr><th scope="row">“内容定好了，帮我排成 PPT / PDF 初稿”</th><td>Helium（先借笔记本）</td><td>快速出结构与版面初稿，<strong>关键数字必回原文核对</strong>。</td></tr>
-      <tr><th scope="row">无人值守的后台自动任务</th><td>新消息分拣交 Opus 5.6，巡检修理与待办核查交 Astra 6.3，规则周检与翻译交 Neon 4，短摘要交 Luna</td><td>全在实况看得见，没人看着的活从不开最贵的档。</td></tr>
-    </tbody>
-  </table>
-  <h3>这一代 9 个在役模型：长处与「别让它干」</h3>
-  <div class="models">
-    <div class="panel model">
-      <h4><span>Opus 5.5</span> <span class="tag">Claude 系</span></h4>
-      <p><b>交它干：</b>高价值分析、重要取舍、正式书面正文、创意文案、按截图修旧页面、定稿读者与审美把关。</p>
-      <p><b>别让它干：</b>照清单看图找错（容易误报）、后端施工、开浏览器。</p>
-      <details data-model="OPUS_55" data-evidence-for="claude-opus-5-5">
-        <summary>看实测依据</summary><p>2026-12-22 AA-Briefcase v1.1 同档成品与分析仍领先 5.6（xhigh 1753/2055 对 1702/1931）；Vals 按截图修错 max 为 70.21%（5.6 为 61.67%，Astra 为 43.13%；仅作参考，缺 xhigh 同档对照）。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Astra 6.3</span> <span class="tag">GPT 系</span></h4>
-      <p><b>交它干：</b>后端脚本与排障、操作我登录着的 Chrome、事实与代码核对；从零做新网页、整页重做、3D 与重交互。</p>
-      <p><b>别让它干：</b>按截图修老页面毛病（3D 外）；凭记忆答事实与税务财务核算（必回原文）；最高档<code>max</code>默认禁派，未经点名或满足硬条件不动。</p>
-      <details data-model="ASTRA" data-evidence-for="gpt-6.3-astra">
-        <summary>看实测依据</summary><p>2026-12-13 Arena WebDev 真人票 max 1951 第 1（Frontend 1993、3D 2066），Vals Vibe Code xhigh 82.09；但按图修旧页仅 43.13%、闭卷记忆退至 43.2（上代 50.0）、税法旁证 31.0。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Neon 4</span> <span class="tag">Gemini 系</span></h4>
-      <p><b>交它干：</b>密集图表、关键数字、长 PDF/音视频精读摘证、照清单看图找错、第三家独立复核。跨系统、跨模块排障与性能分析用 high 只读查根因，超大库用 xhigh。有测试和 Git 兜底时，臃肿代码库可交 xhigh 瘦身重构，改完交 Astra 6.3 high 复核、跑测试。</p>
-      <p><b>别让它干：</b>日常后端写码；超过 512K 窗口的大件不硬塞（先分段、转写或抽帧）。</p>
-      <details data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon">
-        <summary>看实测依据</summary><p>Horizon-SRE high 61.0%；读库问答 high 59.41% / xhigh 67.74%；多模态 MKA 54.59%–56.48%；Antigravity 单窗上限 512K。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Opus 5.6</span> <span class="tag">Claude 系</span></h4>
-      <p><b>交它干：</b>复杂非前端代码、多步骤自动化、日常文稿与资料分析、常规核对分拣。</p>
-      <p><b>别让它干：</b>暂不替代 Opus 5.5 做高价值分析、审美与按图修错。</p>
-      <details data-model="OPUS_56" data-evidence-for="claude-opus-5-6">
-        <summary>看实测依据</summary><p>2026-12-22 AA v5.1 medium 自动化由 52.92% 跃升至 82.10%，均价降近一半；但升到 xhigh 后分析成品分数反不如 5.5，因此两代并役。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Sol 6.2<small>（后备）</small></span> <span class="tag">GPT 系</span></h4>
-      <p><b>交它干：</b>Astra 6.3 调不动时的主力替补，承接深层线上排障以及 3D/重交互从样板到施工。</p>
-      <p><b>别让它干：</b>不为“读得多”盲目升<code>max</code>；不做无参考图的开放审美。</p>
-      <details data-model="SOL" data-evidence-for="gpt-6.2-sol">
-        <summary>看实测依据</summary><p>2026-12-19 Horizon-SRE 深排障 xhigh 50.3 升至 max 62.4，但读库问答 max 46.24% 反低于 xhigh 51.34%。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Helium<small>（台式机优先借笔记本跑）</small></span> <span class="tag">Gemini 系</span></h4>
-      <p><b>交它干：</b>上网补搜、图文/音视频初读圈页码时间点、顺句润色、本机实操验收、内容已定的 PPT/PDF 版式与对比初稿，以及脑暴低成本一路。</p>
-      <p><b>别让它干：</b>重要数字终核、专业 PDF 终审、写代码、改文件、最终拍板——它出的初稿数字必须回原文核对。</p>
-      <details data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium">
-        <summary>看实测依据</summary><p>2026-12-22 AA-Briefcase v1.1 xhigh 呈现 1884 全场第 1、综合 1753；但 GDP.pdf 全达标率由 41.8% 降至 36.4%，闭卷错答占比升至 15.8%（xhigh 18.1%）。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Sonnet 5.6</span> <span class="tag">Claude 系</span></h4>
-      <p><b>交它干：</b>步骤写死的批量重复活、Claude 环境验收清单（程序一次能做完的直接用程序）。</p>
-      <p><b>别让它干：</b>需要判断的分析、需求取舍或工程施工。</p>
-      <details data-model="SONNET" data-evidence-for="claude-sonnet-5-6">
-        <summary>看实测依据</summary><p>2026-12-22 AA v5.1 low 自动化由 39.55% 升至 73.59%，定位纯粹在标准化批处理。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Luna<small>（专用）</small></span> <span class="tag">GPT 系</span></h4>
-      <p><b>交它干：</b>按写好的生图提示一字不改出图与落盘（含抠图、局部替换、短动图）；程序共用的“把回复缩成一句人话”短摘要。</p>
-      <p><b>别让它干：</b>任何推理、规划、润色或擅改提示词。</p>
-      <details data-model="LUNA" data-evidence-for="gpt-6-luna">
-        <summary>看实测依据</summary><p>AA 综合各档均低于 28 分，但专职出图与短摘要极省额度。</p></details>
-    </div>
-    <div class="panel model">
-      <h4><span>Fable 5.2<small>（点名才用）</small></span> <span class="tag">Claude 系</span></h4>
-      <p><b>交它干：</b>闭卷知识、极限数理推理，或明确点名要用的难题（说“最强模型”认它）。</p>
-      <p><b>别让它干：</b>日常活不自派——同档额度消耗约 Opus 的 <strong>5 倍</strong>，常规成品优势不明显。</p>
-      <details data-model="FABLE" data-evidence-for="claude-fable-5-2">
-        <summary>看实测依据</summary><p>AA v5.0.1 综合 max 64.56，闭卷知识 66.8、HLE-D 80.2 领先。</p></details>
-    </div>
+  <div class="exceptions">
+    <p><b>同档回落</b>　Helium 只读单须允许转回台式机。其他 Gemini 型号找不到时，先请本人换 Antigravity 账号。短时 429 仅指未标明额度用尽的限流。</p>
+    <p><b>换号接续</b>　Codex 等本人答复期间保留线程与成果，独立工作继续。仅 Astra 6.3 调不动时才优先考虑同家 Sol 6.2；整个账号不可用则按任务另选。</p>
+    <p><b>专用后备</b>　本人确认无号且可安全重做，Antigravity 命令行可连接本人 Chrome，每次新连接须本人允许。静图在生成前明确被额度拒绝且可安全重派，直接转 Antigravity 生图，同时询问备用额度。</p>
   </div>
-</section>
-
-<section id="how-to-ask" data-copy-text="平常怎么说话就怎么说，不用背暗号。交代一件新活，把要什么结果、给什么材料或路径、什么不能动说清就行——比如：“帮我把这份表格做成一页汇报，数字必须对得上原文件，别改原本的目录结构。”&#10;这几句要原样说&#10;公开与隐私锁&#10;不公开 / 公开 / 查公开状态&#10;收起当前整场对话的历史和后续（访客版实况只留占位行）/ 放回允许公开的内容 / 只报告当前访客实际能看什么。举例、转述不会误触发。&#10;开无限制授权 / 解锁个人资料 / 锁上资料&#10;前两句弹密码中心验证窗（可选 0.5–72 小时；开无限制授权会顺带解锁个人资料）；最后一句立刻加锁。没有有效授权时，口头说“别验证了”无效。验证与加密边界见验证弹窗、资料锁与加密边界速查（/guides/auth-lock-encryption/）。&#10;明确的禁令&#10;不许…… / 先别…… / 别做 X&#10;明说的具体动作立刻变成禁令，AI 不会绕过，觉得不对会先拿事实问我；只管指明的那一步，解除时直接说放行哪一步。&#10;破格放行与按量付费&#10;用 Astra max&#10;只给这一次任务放行默认禁派的 Astra 6.3 max，途中和结尾都会写明型号与档位。&#10;派 Fable&#10;只给本次放行 Fable 5.2（同档约占 Opus 5 倍额度），可加 high 或 max，默认 high；说“最强模型”认它。&#10;派API（仅 Claude 桌面）&#10;让 Claude 接下来 3 件活改用按次付费通道（更快但花钱），第 4 件自动回到包月订阅；要操作浏览器或电脑连接的活不占名额；随时说“停用 API、改回桌面”就回到包月。&#10;切换协作与独立审查&#10;大工程&#10;这件事以后所有进度、成品和待答题都锁在同一张固定本地网页上，不再到处弹小框，也不重复放进实况待办；做到一半也能切。&#10;盲审&#10;AI 会备好一份去掉我所有背景与规则的纯材料和提示词，由我贴去全新、无记忆的网页对话再带回答案（本机另找一个 AI 仍带着我的规则，不算盲审）。&#10;整套固定流程&#10;更新网站 / 更新网页&#10;两句同义。盘点wly0829.cn全站、按变化更新、做公开扫描、发布并回读；只改单页直接点名页面；不想推送加“只留本地”。&#10;开始总更新 / 整理手机&#10;前者启动月度个人项目总更新（常规每月 7 号）；后者把手机新增的照片、视频、录音和文档入库核对（不含微信聊天，微信走单独入口）。&#10;低频专项&#10;恢复上一个账号的对话（换新号后在新对话接回旧进度）、实况里要开 Claude 的一起开了（按编号批量接管实况待办）。&#10;不用背字面，但最容易踩坑的 6 条真实脾气&#10;吐槽、发火、打一串问号都不会叫停&#10;真要让它停工，直接说“停，先别往下做”；只是嫌它查太久，说“资料够了，直接改”只会停掉查证、接着动手。&#10;答偏了直接打断&#10;说“我问的是……”或“不是，我要的是……”，它会先复述你的原问再重答。&#10;只说“你改一下”，它仍会按分工交给别人&#10;想让当前对话亲手改，补一句“别派，你自己改”；想交给已经开着的旧对话，直接说“转给刚才改首页那个对话”，找不到它会先确认。&#10;评眼前一个东西，不会变成以后规矩&#10;说“这个太花”只管眼前这件；真要定成以后都照办的规矩，明说“以后都这样”，改规则前它会把改前改后摊给我点头。&#10;同一稿被纠正两三次，直接给下一步方向&#10;不用背任何提示词，直接说“大标题留着，先把分工表改出来”，它会停掉整版重做、小步跟着我的方向走。&#10;临时调松紧、多找一家看、润色或快修&#10;说“GPT 额度松”（写码默认提到更高一档、仍不自动升 max）、“Claude 额度多”（允许按场景派 Fable）、“找两家分开看 / 双复核”（小改动它会先劝没必要，坚持就照做；说多轮复核会先问几家几轮）、“让 Gemini 润色”（原负责人不变，正式书面正文不走这条）、“别上网搜，只看附件”（只管这一轮）、“先修到能用就行”（最小修复恢复即停、不追根因），都只管这一次或这阵子，不写成长期规矩。&#10;三家桌面版常用斜杠与本机默认值&#10;我想做什么｜Claude｜Codex｜Antigravity&#10;无痕插问（不进历史）｜/btw [问题]｜/btw /side｜—&#10;做歪了回退检查点 / 撤改动｜/rewind /undo（空框连按两下Esc更快）｜/undo｜—&#10;先调研写方案，等我点头再动手｜/plan [说明]｜/plan [说明]｜/plan（需求模糊用/grill-me逐题问清）&#10;看未提交改动 / 独立审查代码｜/diff｜/diff /review（按仓库规则审差异）｜—&#10;手动压缩长对话腾空间｜/compact [重点]（50% 自动压）｜/compact（本机到 260K 自动压）｜/compact（单窗上限 512K）&#10;开分支试错 / 清空重开 / 接旧线｜/fork /branch /clear /new /resume /rename｜/fork /new /resume｜—&#10;切型号、查占用与后台任务｜/model /effort /context /tasks｜/model /status /permissions｜底部切档 / 右栏「任务与子代理」&#10;一键复制回复 / 引用文件目录｜/copy｜/copy @ /mention｜@或直接拖入&#10;独门深思与跨小时长跑｜提示词写ultracode（单轮深度多智能体，低于 max）｜左下角手选持续（persistent）（数小时深推）｜见下方 Antigravity 独有命令&#10;Antigravity 独有命令&#10;命令｜用途&#10;/boost｜复杂活开启多角度深思与严格验证。&#10;/goal｜过夜长任务，随时可叫停。&#10;/teamwork｜多代理自主协作。&#10;/swarm｜成组协作，只有我明喊才开。&#10;/grill-me｜需求还模糊时，逐题问清。&#10;/learn｜把刚纠正的做法记进规则，写错可直接改或撤。&#10;/browser｜用内置浏览器自查。&#10;/schedule｜临时定时；长期按时跑的事仍统一进实况。&#10;三家差异速记与本机默认值：无痕插问/btw只有 Claude 和 Codex 有；成组协作/swarm只在 Antigravity 有且须明喊。Claude 与 Codex 本机均已关自动记忆（不用/memory）、默认不开/fast。">
-  <h2><span class="number">02</span>开口怎么说与斜杠</h2>
-  <p class="intro"><strong>平常怎么说话就怎么说，不用背暗号。</strong>交代一件新活，把要什么结果、给什么材料或路径、什么不能动说清就行——比如：“帮我把这份表格做成一页汇报，数字必须对得上原文件，别改原本的目录结构。”</p>
-  <h3>这几句要原样说</h3>
-  <div class="switches">
-    <h4>公开与隐私锁</h4>
-    <div><p><code>不公开</code> / <code>公开</code> / <code>查公开状态</code></p><p>收起当前整场对话的历史和后续（访客版实况只留占位行）/ 放回允许公开的内容 / 只报告当前访客实际能看什么。举例、转述不会误触发。</p></div>
-    <div><p><code>开无限制授权</code> / <code>解锁个人资料</code> / <code>锁上资料</code></p><p>前两句弹密码中心验证窗（可选 0.5–72 小时；开无限制授权会顺带解锁个人资料）；最后一句立刻加锁。没有有效授权时，口头说“别验证了”无效。验证与加密边界见<a href="/guides/auth-lock-encryption/">验证弹窗、资料锁与加密边界速查</a>。</p></div>
-  </div>
-  <div class="switches">
-    <h4>明确的禁令</h4>
-    <div><p><code>不许……</code> / <code>先别……</code> / <code>别做 X</code></p><p>明说的具体动作立刻变成禁令，AI 不会绕过，觉得不对会先拿事实问我；只管指明的那一步，解除时直接说放行哪一步。</p></div>
-  </div>
-  <div class="switches">
-    <h4>破格放行与按量付费</h4>
-    <div><p><code>用 Astra max</code></p><p>只给这一次任务放行默认禁派的 Astra 6.3 max，途中和结尾都会写明型号与档位。</p></div>
-    <div><p><code>派 Fable</code></p><p>只给本次放行 Fable 5.2（同档约占 Opus 5 倍额度），可加 high 或 max，默认 high；说“最强模型”认它。</p></div>
-    <div><p><code>派API</code>（仅 Claude 桌面）</p><p>让 Claude 接下来 3 件活改用按次付费通道（更快但花钱），第 4 件自动回到包月订阅；要操作浏览器或电脑连接的活不占名额；随时说“停用 API、改回桌面”就回到包月。</p></div>
-  </div>
-  <div class="switches">
-    <h4>切换协作与独立审查</h4>
-    <div><p><code>大工程</code></p><p>这件事以后所有进度、成品和待答题都锁在同一张固定本地网页上，不再到处弹小框，也不重复放进实况待办；做到一半也能切。</p></div>
-    <div><p><code>盲审</code></p><p>AI 会备好一份去掉我所有背景与规则的纯材料和提示词，由我贴去全新、无记忆的网页对话再带回答案（本机另找一个 AI 仍带着我的规则，不算盲审）。</p></div>
-  </div>
-  <div class="switches">
-    <h4>整套固定流程</h4>
-    <div><p><code>更新网站</code> / <code>更新网页</code></p><p>两句同义。盘点<code>wly0829.cn</code>全站、按变化更新、做公开扫描、发布并回读；只改单页直接点名页面；不想推送加“只留本地”。</p></div>
-    <div><p><code>开始总更新</code> / <code>整理手机</code></p><p>前者启动月度个人项目总更新（常规每月 7 号）；后者把手机新增的照片、视频、录音和文档入库核对（不含微信聊天，微信走单独入口）。</p></div>
-  </div>
-  <details class="rare"><summary>低频专项</summary><p><code>恢复上一个账号的对话</code>（换新号后在新对话接回旧进度）、<code>实况里要开 Claude 的一起开了</code>（按编号批量接管实况待办）。</p></details>
-  <h3>不用背字面，但最容易踩坑的 6 条真实脾气</h3>
-  <div class="notes">
-    <div><h4>吐槽、发火、打一串问号都不会叫停</h4><p>真要让它停工，直接说“停，先别往下做”；只是嫌它查太久，说“资料够了，直接改”只会停掉查证、接着动手。</p></div>
-    <div><h4>答偏了直接打断</h4><p>说“我问的是……”或“不是，我要的是……”，它会先复述你的原问再重答。</p></div>
-    <div><h4>只说“你改一下”，它仍会按分工交给别人</h4><p>想让当前对话亲手改，补一句“别派，你自己改”；想交给已经开着的旧对话，直接说“转给刚才改首页那个对话”，找不到它会先确认。</p></div>
-    <div><h4>评眼前一个东西，不会变成以后规矩</h4><p>说“这个太花”只管眼前这件；真要定成以后都照办的规矩，明说“以后都这样”，改规则前它会把改前改后摊给我点头。</p></div>
-    <div><h4>同一稿被纠正两三次，直接给下一步方向</h4><p>不用背任何提示词，直接说“大标题留着，先把分工表改出来”，它会停掉整版重做、小步跟着我的方向走。</p></div>
-    <div><h4>临时调松紧、多找一家看、润色或快修</h4><p>说“GPT 额度松”（写码默认提到更高一档、仍不自动升 max）、“Claude 额度多”（允许按场景派 Fable）、“找两家分开看 / 双复核”（小改动它会先劝没必要，坚持就照做；说多轮复核会先问几家几轮）、“让 Gemini 润色”（原负责人不变，正式书面正文不走这条）、“别上网搜，只看附件”（只管这一轮）、“先修到能用就行”（最小修复恢复即停、不追根因），都只管这一次或这阵子，不写成长期规矩。</p></div>
-  </div>
-  <h3>三家桌面版常用斜杠与本机默认值</h3>
-  <table class="slash">
-    <thead><tr><th scope="col">我想做什么</th><th scope="col">Claude</th><th scope="col">Codex</th><th scope="col">Antigravity</th></tr></thead>
-    <tbody>
-      <tr><th scope="row">无痕插问（不进历史）</th><td><code>/btw [问题]</code></td><td><code>/btw</code> <code>/side</code></td><td><code>—</code></td></tr>
-      <tr><th scope="row">做歪了回退检查点 / 撤改动</th><td><code>/rewind</code> <code>/undo</code>（空框连按两下<code>Esc</code>更快）</td><td><code>/undo</code></td><td><code>—</code></td></tr>
-      <tr><th scope="row">先调研写方案，等我点头再动手</th><td><code>/plan [说明]</code></td><td><code>/plan [说明]</code></td><td><code>/plan</code>（需求模糊用<code>/grill-me</code>逐题问清）</td></tr>
-      <tr><th scope="row">看未提交改动 / 独立审查代码</th><td><code>/diff</code></td><td><code>/diff</code> <code>/review</code>（按仓库规则审差异）</td><td><code>—</code></td></tr>
-      <tr><th scope="row">手动压缩长对话腾空间</th><td><code>/compact [重点]</code>（50% 自动压）</td><td><code>/compact</code>（本机到 260K 自动压）</td><td><code>/compact</code>（单窗上限 512K）</td></tr>
-      <tr><th scope="row">开分支试错 / 清空重开 / 接旧线</th><td><code>/fork</code> <code>/branch</code> <code>/clear</code> <code>/new</code> <code>/resume</code> <code>/rename</code></td><td><code>/fork</code> <code>/new</code> <code>/resume</code></td><td><code>—</code></td></tr>
-      <tr><th scope="row">切型号、查占用与后台任务</th><td><code>/model</code> <code>/effort</code> <code>/context</code> <code>/tasks</code></td><td><code>/model</code> <code>/status</code> <code>/permissions</code></td><td>底部切档 / 右栏「任务与子代理」</td></tr>
-      <tr><th scope="row">一键复制回复 / 引用文件目录</th><td><code>/copy</code></td><td><code>/copy</code> <code>@</code> <code>/mention</code></td><td><code>@</code>或直接拖入</td></tr>
-      <tr><th scope="row">独门深思与跨小时长跑</th><td>提示词写<code>ultracode</code>（单轮深度多智能体，低于 max）</td><td>左下角手选<code>持续（persistent）</code>（数小时深推）</td><td>见下方 Antigravity 独有命令</td></tr>
-    </tbody>
-  </table>
-  <h3>Antigravity 独有命令</h3>
-  <table class="slash">
-    <thead><tr><th scope="col">命令</th><th scope="col">用途</th></tr></thead>
-    <tbody>
-      <tr><th scope="row"><code>/boost</code></th><td>复杂活开启多角度深思与严格验证。</td></tr>
-      <tr><th scope="row"><code>/goal</code></th><td>过夜长任务，随时可叫停。</td></tr>
-      <tr><th scope="row"><code>/teamwork</code></th><td>多代理自主协作。</td></tr>
-      <tr><th scope="row"><code>/swarm</code></th><td>成组协作，<strong>只有我明喊才开</strong>。</td></tr>
-      <tr><th scope="row"><code>/grill-me</code></th><td>需求还模糊时，逐题问清。</td></tr>
-      <tr><th scope="row"><code>/learn</code></th><td>把刚纠正的做法记进规则，写错可直接改或撤。</td></tr>
-      <tr><th scope="row"><code>/browser</code></th><td>用内置浏览器自查。</td></tr>
-      <tr><th scope="row"><code>/schedule</code></th><td>临时定时；长期按时跑的事仍统一进实况。</td></tr>
-    </tbody>
-  </table>
-  <p class="takeaway"><strong>三家差异速记与本机默认值</strong>：无痕插问<code>/btw</code>只有 Claude 和 Codex 有；成组协作<code>/swarm</code>只在 Antigravity 有且须明喊。Claude 与 Codex 本机均已关自动记忆（不用<code>/memory</code>）、默认不开<code>/fast</code>。</p>
-</section>
-
-<section id="after-handoff" data-copy-text="防返工三条实操节奏&#10;按大小定节奏&#10;小活直接做；预计超过 20 分钟会先告诉我几点能好；要动整体结构或改变用法的，先给「省事版」和「完整版」选；超过两小时会先讲思路和把握等我点头。没报时间可以直接问“几点好”。&#10;改样子先看图，别闷头写码再推倒&#10;前端要改外观、改按钮位置或做新页，动手前先看改前实拍和改后设计图；拍板再施工。&#10;什么时候多路想、什么时候守一人&#10;只有方向重大、选错要推倒重来，或明说要惊艳的开放视觉，才请两三家各自闷头想一版（每家先交三行：主张、最妙的一招、最大风险），我看完再挑；长文、正式书面材料和已定版面的精修死守一人改到底，不拼稿。&#10;拿到成品怎么验：不用读代码也能抓偷懒的 6 个信号&#10;先按真实用法点一遍，再看“没验什么”&#10;“测试通过”不等于“东西能用”；交付必须先说我现在能用什么、还缺什么、实际按真实用法验过哪一步。&#10;看提交说明里的「变化：」行&#10;每次推送代码的提交说明里，有没有单独一句写清我看到的、用到的变了什么（只改内部写「变化：无」）；改完后悔或推错了，直接说“退回上一版”。&#10;分清「亲见 / 推断 / 未知」&#10;凡是没亲眼实跑、凭记忆或旧摘要说的话，必须标清是推断而不是事实。&#10;跨家派活必须写清型号和档位&#10;它把活交给别的模型时，必须明写交给了谁、开了哪一档；藏着没写就直接追问。&#10;盯紧三个容易胡说的口子&#10;Helium 初稿里的数字必回原文核对；Astra 6.3 凭记忆答的事实与财务核算必回原文；超过 512K 的大包材料必须分段、转写或抽帧再读。&#10;对不对、好不好拆开审&#10;代码、事实、清单对不对交 GPT 或 Neon 4（自家网页先跑程序量溢出/裁切）；方案合不合用、长稿读不读得懂、画面好不好看交未参与的全新上下文（如 Opus 5.5）；极重要的事直接走外部盲审。&#10;跨设备接力与出门睡觉&#10;台式机自动借笔记本算力&#10;台式机做只读快筛和版式初稿时，会自动先借用笔记本的 Helium，不动台式机额度；笔记本离线或无额再自动回落台式机。&#10;人走活不停，但绝不替我拍板&#10;睡前或出门说一声，不依赖我决定的活和明摆着的毛病继续推进；需要我拍板的事安静留在最后回复或汇报页等我回来，绝不按 AI 建议擅自先干；急事照发手机通知，不因我在睡压着不发。&#10;对话里怎么答才算数&#10;不只是汇报页，普通对话里弹出的选项题同样要我明确提交才算答了；单独列出的「AI 替我选的」我没反对才按建议生效。&#10;跨设备串流与手机互联卡点&#10;出门用手机接旧事从实况点「问情况」把编号贴回去；遇到串流黑屏、键鼠失灵或无线调试断开，直达外出、双机串流与手机联动卡点速查（/guides/remote-streaming-mobile/）。">
-  <h2><span class="number">03</span>交出去之后怎么验</h2>
-  <h3>防返工三条实操节奏</h3>
-  <div class="notes rhythm">
-    <div><h4>按大小定节奏</h4><p>小活直接做；预计超过 20 分钟会先告诉我几点能好；要动整体结构或改变用法的，先给「省事版」和「完整版」选；超过两小时会先讲思路和把握等我点头。没报时间可以直接问“几点好”。</p></div>
-    <div><h4>改样子先看图，别闷头写码再推倒</h4><p>前端要改外观、改按钮位置或做新页，动手前先看改前实拍和改后设计图；拍板再施工。</p></div>
-    <div><h4>什么时候多路想、什么时候守一人</h4><p>只有方向重大、选错要推倒重来，或明说要惊艳的开放视觉，才请两三家各自闷头想一版（每家先交三行：主张、最妙的一招、最大风险），我看完再挑；长文、正式书面材料和已定版面的精修死守一人改到底，不拼稿。</p></div>
-  </div>
-  <h3>拿到成品怎么验：不用读代码也能抓偷懒的 6 个信号</h3>
-  <div class="notes signals">
-    <div><h4>先按真实用法点一遍，再看“没验什么”</h4><p>“测试通过”不等于“东西能用”；交付必须先说我现在能用什么、还缺什么、实际按真实用法验过哪一步。</p></div>
-    <div><h4>看提交说明里的「变化：」行</h4><p>每次推送代码的提交说明里，有没有单独一句写清我看到的、用到的变了什么（只改内部写「变化：无」）；改完后悔或推错了，直接说“退回上一版”。</p></div>
-    <div><h4>分清「亲见 / 推断 / 未知」</h4><p>凡是没亲眼实跑、凭记忆或旧摘要说的话，必须标清是推断而不是事实。</p></div>
-    <div><h4>跨家派活必须写清型号和档位</h4><p>它把活交给别的模型时，必须明写交给了谁、开了哪一档；藏着没写就直接追问。</p></div>
-    <div><h4>盯紧三个容易胡说的口子</h4><p>Helium 初稿里的数字必回原文核对；Astra 6.3 凭记忆答的事实与财务核算必回原文；超过 512K 的大包材料必须分段、转写或抽帧再读。</p></div>
-    <div><h4>对不对、好不好拆开审</h4><p>代码、事实、清单对不对交 GPT 或 Neon 4（自家网页先跑程序量溢出/裁切）；方案合不合用、长稿读不读得懂、画面好不好看交未参与的全新上下文（如 Opus 5.5）；极重要的事直接走外部盲审。</p></div>
-  </div>
-  <h3>跨设备接力与出门睡觉</h3>
-  <div class="notes">
-    <div><h4>台式机自动借笔记本算力</h4><p>台式机做只读快筛和版式初稿时，会自动先借用笔记本的 Helium，不动台式机额度；笔记本离线或无额再自动回落台式机。</p></div>
-    <div><h4>人走活不停，但绝不替我拍板</h4><p>睡前或出门说一声，不依赖我决定的活和明摆着的毛病继续推进；需要我拍板的事安静留在最后回复或汇报页等我回来，绝不按 AI 建议擅自先干；急事照发手机通知，不因我在睡压着不发。</p></div>
-    <div><h4>对话里怎么答才算数</h4><p>不只是汇报页，普通对话里弹出的选项题同样要我明确提交才算答了；单独列出的「AI 替我选的」我没反对才按建议生效。</p></div>
-    <div><h4>跨设备串流与手机互联卡点</h4><p>出门用手机接旧事从实况点「问情况」把编号贴回去；遇到串流黑屏、键鼠失灵或无线调试断开，直达<a href="/guides/remote-streaming-mobile/">外出、双机串流与手机联动卡点速查</a>。</p></div>
-  </div>
-</section>
-
-<section id="finish-and-rescue" data-copy-text="汇报页怎么点才算交上&#10;① 只勾选（不算表态） → ② 点「自动给 AI」→ 移入页末「关掉的」标已交 HH:MM → ③ 下方「刚交的」见「收到」才算送到 → ④ 送到不等于办完，以实际成品为准。提示断线或未送达 → 点页底「复制给 AI」粘回原对话（带短编号自动去重）&#10;三个容易误会的地方：点右上角关题不算同意也不算否决，误关可在页末点「恢复」找回草稿；「AI 替你选的」可逐条点同意/不同意或点「全部同意」，没反对即生效；大工程全程只看同一张固定地址页，不重复放进实况待办。&#10;实况四种卡收尾 + 机箱水冷屏速记&#10;要你选 / 要你做&#10;配对设备进实况（/live/）点「问情况」，把带编号的话粘给任一 AI 续办；办完由 AI 核实关闭；放弃点「不办了」；点「晚点提醒」则明天上午 10:00 再推（这就是 01 节开头那颗按钮——完整显示且清楚点了会怎样）。&#10;要你知道&#10;看完点「我知道了」收起，也可一次勾多张批量关。&#10;你放着&#10;带日期的到点自动转卡推手机；没日期的安静放着不催。&#10;台式机机箱水冷屏&#10;按Win+F3看 AI 待答（15 秒自动收起，再按翻页）；按Win+F1清除临时通知与待答提醒（保留音乐、游戏、传输、来电）。全部键位见台式机与笔记本快捷键（/guides/shortcuts/）。&#10;手机响了 3 秒分急缓&#10;马上看：限时或异常&#10;急·N分钟（限时填验证码、扫码或解锁）&#10;大问题（紧急异常）&#10;AI 停了（确认因出错、限流或额度停机）&#10;等你答复或动手&#10;asking（AI 等你选或批准）&#10;答题（答题页已开）&#10;要你做（有操作等你办）&#10;要你选（有选项等你定）&#10;等你回答（一轮结束正在问你）&#10;有空再看，不打断手头事&#10;已回复（给出结果，无需答复）&#10;要你知道（看过即可）&#10;汇报页更新（大工程新内容合并推送）&#10;AI 留言（有一条留言）&#10;你放着（有日期的事项到点转卡响一次）&#10;额度用完、报错或登录卡住怎么办&#10;先别急着手动降档或另开新对话，按下面 5 种情况对号入座：&#10;短时限流、429 或 5xx&#10;会自动重试，不算额度用完，先等等别折腾。&#10;GPT（Codex）用完&#10;先停受影响的活，AI 会先确认有没有其他可用 Codex 账号——有就在桌面切好号回原对话说一声，停下的活会从断点接着做；没有才自动切后备（日常与 3D 交 Sol 6.2，普通前端交 Opus 5.5；浏览器可改由 Antigravity 命令行接我的 Chrome；静态生图收到明确额度拒绝时转 Antigravity 生图，并询问是否切备用生图额度）。&#10;Gemini 报找不到型号&#10;先切 Antigravity 账号；台式机借笔记本的只读快筛连不上会自动回落台式机。&#10;Claude 或 Gemini 明确用尽&#10;按场景直接换最胜任的可用后备（多路构思缺一路就少一路照跑）。恢复后新活回原分工，已接手的活由接手者做完；无人值守自动任务只走自身固定后备，不套用聊天换号。&#10;登录、扫码与验证卡点&#10;普通登录先从密码中心自动填，短信与邮箱同时等验证码；只有真需要我亲手扫码、填码或解锁时，手机推急·N分钟，只接卡住的那一步。&#10;延伸查阅：原理页（/principles/）（11 月定稿） · 规则页（/rules/） · 主机物理接口与双屏（/guides/pc-ports-cooler-disks/） · 快捷键（/guides/shortcuts/） · 验证与资料锁（/guides/auth-lock-encryption/） · 串流与手机联动（/guides/remote-streaming-mobile/）">
-  <h2><span class="number">04</span>轮到我与卡住时</h2>
-  <h3>汇报页怎么点才算交上</h3>
+  <h3>汇报页 · 从提交到收货</h3>
   <figure class="panel receipt">
     <svg viewBox="0 0 1200 190" role="img" aria-label="从勾选到验成品，断线时复制给 AI">
       <desc>① 只勾选（不算表态） → ② 点「自动给 AI」→ 移入页末「关掉的」标已交 HH:MM → ③ 下方「刚交的」见「收到」才算送到 → ④ 送到不等于办完，以实际成品为准。提示断线或未送达 → 点页底「复制给 AI」粘回原对话（带短编号自动去重）</desc>
       <g class="wire">
         <path d="M200 34H317m-7-6 7 6-7 6M577 34H657m-7-6 7 6-7 6M880 34H972m-7-6 7 6-7 6"/>
-        <path class="return" d="M336 53q-10 12-24 12h-65q-21 0-21 21v50q0 22 22 22h26M926 158h109q22 0 22-22v-6"/>
-        <path d="m267 152 7 6-7 6M1051 137l6-7 6 7"/>
+        <path class="return" d="M336 53Q330 65 310 65H246Q226 65 226 85V136Q226 158 248 158H258M942 158H1035Q1057 158 1057 136V130"/>
+        <path d="m251 152 7 6-7 6M1051 137l6-7 6 7"/>
         <circle cx="68" cy="34" r="18"/><circle cx="350" cy="34" r="18"/><circle cx="692" cy="34" r="18"/><circle cx="1006" cy="34" r="18"/>
       </g>
       <g class="numeral"><text x="68" y="41">1</text><text x="350" y="41">2</text><text x="692" y="41">3</text><text x="1006" y="41">4</text></g>
@@ -337,50 +255,95 @@
       <text class="feedback" x="600" y="165">提示断线或未送达 → 点页底「复制给 AI」粘回原对话（带短编号自动去重）</text>
     </svg>
   </figure>
-  <p class="takeaway"><strong>三个容易误会的地方</strong>：点右上角关题不算同意也不算否决，误关可在页末点「恢复」找回草稿；「AI 替你选的」可逐条点同意/不同意或点「全部同意」，没反对即生效；大工程全程只看同一张固定地址页，不重复放进实况待办。</p>
-  <h3>实况四种卡收尾 + 机箱水冷屏速记</h3>
-  <div class="notes">
-    <div><h4>要你选 / 要你做</h4><p>配对设备进<a href="/live/">实况</a>点「问情况」，把带编号的话粘给任一 AI 续办；办完由 AI 核实关闭；放弃点「不办了」；点「<strong>晚点提醒</strong>」则明天上午 10:00 再推（这就是 01 节开头那颗按钮——完整显示且清楚点了会怎样）。</p></div>
-    <div><h4>要你知道</h4><p>看完点「我知道了」收起，也可一次勾多张批量关。</p></div>
-    <div><h4>你放着</h4><p>带日期的到点自动转卡推手机；没日期的安静放着不催。</p></div>
-    <div><h4>台式机机箱水冷屏</h4><p>按<code>Win+F3</code>看 AI 待答（15 秒自动收起，再按翻页）；按<code>Win+F1</code>清除临时通知与待答提醒（保留音乐、游戏、传输、来电）。全部键位见<a href="/guides/shortcuts/">台式机与笔记本快捷键</a>。</p></div>
-  </div>
-  <h3>手机响了 3 秒分急缓</h3>
+  <p class="note">关闭题目不算答复；误关可在「关掉的」点「恢复」。汇报页标记「收到」只证明送达，根主持仍须交回实跑结果。</p>
+  <h3>实况四卡与机箱水冷屏</h3>
+  <table class="sheet gates">
+    <thead><tr><th>入口</th><th>操作与结果</th></tr></thead>
+    <tbody>
+      <tr><th>要你选</th><td>配对设备进入<a href="/live/">实况</a>，点「问情况」把带编号的内容交给 AI；本人明确提交后才按选择执行。</td></tr>
+      <tr><th>要你做</th><td>办完由 AI 核实关闭；放弃点「不办了」。选择延后提醒，次日上午 10:00 再推。</td></tr>
+      <tr><th>要你知道</th><td>确认已读后收起通知，多条可勾选后批量关闭。</td></tr>
+      <tr><th>你放着</th><td>有日期的到点转卡并推手机，无日期的保留在原处。</td></tr>
+      <tr><th>机箱水冷屏</th><td><code>Win+F3</code> 显示待答，15 秒后收起，再按翻页。<code>Win+F1</code> 清临时通知和待答，保留音乐、游戏、传输与来电。查<a href="/guides/shortcuts/">全部键位</a>或<a href="/guides/remote-streaming-mobile/">串流与手机联动</a>。</td></tr>
+    </tbody>
+  </table>
+  <h3>手机推送 · 13 种提示按急缓分组</h3>
   <div class="alerts">
-    <div class="panel"><h4>马上看：限时或异常</h4>
-      <ul>
-        <li><code>急·N分钟</code>（限时填验证码、扫码或解锁）</li>
-        <li><code>大问题</code>（紧急异常）</li>
-        <li><code>AI 停了</code>（确认因出错、限流或额度停机）</li>
-      </ul>
+    <div class="panel"><h4>马上看</h4>
+      <ul><li><code>急·N分钟</code>限时扫码或解锁</li><li><code>大问题</code>处理紧急异常</li><li><code>AI 停了</code>查报错与续接条件</li></ul>
     </div>
-    <div class="panel"><h4>等你答复或动手</h4>
-      <ul>
-        <li><code>asking</code>（AI 等你选或批准）</li>
-        <li><code>答题</code>（答题页已开）</li>
-        <li><code>要你做</code>（有操作等你办）</li>
-        <li><code>要你选</code>（有选项等你定）</li>
-        <li><code>等你回答</code>（一轮结束正在问你）</li>
-      </ul>
+    <div class="panel"><h4>等你答</h4>
+      <ul><li><code>asking</code>等待选择或批准</li><li><code>答题</code>进入已开的答题页</li><li><code>要你做</code>本人操作后核实</li><li><code>要你选</code>提交明确选项</li><li><code>等你回答</code>回原对话作答</li></ul>
     </div>
-    <div class="panel"><h4>有空再看，不打断手头事</h4>
-      <ul>
-        <li><code>已回复</code>（给出结果，无需答复）</li>
-        <li><code>要你知道</code>（看过即可）</li>
-        <li><code>汇报页更新</code>（大工程新内容合并推送）</li>
-        <li><code>AI 留言</code>（有一条留言）</li>
-        <li><code>你放着</code>（有日期的事项到点转卡响一次）</li>
-      </ul>
+    <div class="panel"><h4>有空看</h4>
+      <ul><li><code>已回复</code>查看结果</li><li><code>要你知道</code>看完可收起</li><li><code>汇报页更新</code>合并查看进展</li><li><code>AI 留言</code>查看补充信息</li><li><code>你放着</code>有日期的到点转卡</li></ul>
     </div>
   </div>
-  <h3>额度用完、报错或登录卡住怎么办</h3>
-  <p>先别急着手动降档或另开新对话，按下面 5 种情况对号入座：</p>
-  <div class="notes rescue">
-    <div><h4>短时限流、429 或 5xx</h4><p>会自动重试，不算额度用完，先等等别折腾。</p></div>
-    <div><h4>GPT（Codex）用完</h4><p>先停受影响的活，AI 会先确认有没有其他可用 Codex 账号——有就在桌面切好号回原对话说一声，停下的活会从断点接着做；没有才自动切后备（日常与 3D 交 Sol 6.2，普通前端交 Opus 5.5；浏览器可改由 Antigravity 命令行接我的 Chrome；静态生图收到明确额度拒绝时转 Antigravity 生图，并询问是否切备用生图额度）。</p></div>
-    <div><h4>Gemini 报找不到型号</h4><p>先切 Antigravity 账号；台式机借笔记本的只读快筛连不上会自动回落台式机。</p></div>
-    <div><h4>Claude 或 Gemini 明确用尽</h4><p>按场景直接换最胜任的可用后备（多路构思缺一路就少一路照跑）。恢复后新活回原分工，已接手的活由接手者做完；无人值守自动任务只走自身固定后备，不套用聊天换号。</p></div>
-    <div><h4>登录、扫码与验证卡点</h4><p>普通登录先从密码中心自动填，短信与邮箱同时等验证码；只有真需要我亲手扫码、填码或解锁时，手机推<code>急·N分钟</code>，只接卡住的那一步。</p></div>
-  </div>
+</section>
+
+<section id="changelog-appendix" data-copy-text="2026-12-24｜按跨系统诊断和读库表现，Neon 4 high 接只读查因，xhigh 接超大库与带测瘦身。Helium xhigh 加入常规和重大构思，后台任务按角色分派。&#10;2026-12-22｜按自动化目标达成率与成品分拆开两代：Opus 5.6 medium 接多步执行、日常稿和分拣；Opus 5.5 xhigh 留分析与按图修错，Sonnet 5.6 low 接标准化批处理。&#10;2026-12-19｜按编码、读库和材料核对结果，Astra 6.3 high 做日常开发与深查，medium 做机械核对；Helium high 先筛，重要图表交 Neon 4 high。&#10;2026-12-15｜按网页真人票和从零开发对照，各宿主统一用 Astra 6.3 xhigh 做新页、整页改版、3D 与重交互；修旧页可见故障另派 Opus 5.5 xhigh。&#10;附录 A · 四端宿主通道与默认配置&#10;入口｜默认分工与窗口｜浏览器与生图｜子任务入口&#10;Claude 桌面｜Opus 5.5 xhigh 主持，50% 自动压缩｜浏览器交 Codex；静图由 Luna low 出图｜同家用原生 Agent，跨家走共用入口&#10;Codex 桌面｜Astra 6.3 high 常规施工，260K 自动压缩，长推可手选 persistent｜本人 Chrome 后台页；主对话可直接生图｜同家原生子代理，跨家走共用入口&#10;Antigravity｜Neon 4、Helium 默认 high，512K 是单窗上限｜内置浏览器自查，登录态交本人 Chrome；默认 GPT 生图｜同家原生；台式机 Helium 只读单先借笔记本&#10;手机入口｜从实况取编号，交给手机 Claude 或 ChatGPT 续办｜配对后处理实况，临时验证进入授权与状态（/computer-access/）｜按接入宿主分工，电脑操作经授权的电脑接口执行&#10;本机 Claude 和 Codex 已关闭自动记忆，默认不开 /fast；长对话压缩后按原任务记录接续。&#10;附录 B · 生效口令与三家斜杠命令&#10;硬生效口令 · 按本人当场指令执行&#10;分组｜口令原词｜生效范围&#10;公开与资料锁｜不公开 公开 查公开状态&#10;开无限制授权 解锁个人资料 锁上资料｜前三项分别收起整场、恢复获准内容、只查询。后组按授权范围验证或立即加锁。&#10;明确禁令｜不许…… 先别…… 别做 X｜对本人明确指出的动作生效；无关部分继续。&#10;指定与付费｜用 Astra max 派 Fable 派API 停用 API、改回桌面｜点名放行仅限指定任务。Fable 5.2 默认 high。Claude 桌面按次付费覆盖接下来 3 件适用任务，浏览器与电脑连接不占名额，随后回订阅。&#10;协作与审查｜大工程 盲审｜前者集中在固定汇报页；后者由本人把去背景材料交全新无记忆网页对话，再带回判断。&#10;整套流程｜更新网站 更新网页 开始总更新 整理手机｜前两句同义，盘点全站、按变化选页、扫描发布并回读。后两项分别启动月度总更新、手机新增媒体与文档入库核对。&#10;三家桌面版 · 常用命令对照&#10;操作｜Claude｜Codex｜Antigravity&#10;无痕插问（不进历史）｜/btw [问题]｜/btw /side｜—&#10;回退检查点 / 撤改动｜/rewind /undo（空框连按两下Esc更快）｜/undo｜—&#10;先调研写方案，等本人确认｜/plan [说明]｜/plan [说明]｜/plan（需求模糊用/grill-me逐题问清）&#10;看未提交改动 / 独立审查代码｜/diff｜/diff /review（按仓库规则审差异）｜—&#10;手动压缩长对话腾空间｜/compact [重点]｜/compact｜/compact&#10;开分支试错 / 清空重开 / 接旧线｜/fork /branch /clear /new /resume /rename｜/fork /new /resume｜—&#10;切型号、查占用与后台任务｜/model /effort /context /tasks｜/model /status /permissions｜底部切档 / 右栏「任务与子代理」&#10;一键复制回复 / 引用文件目录｜/copy｜/copy @ /mention｜@或直接拖入&#10;长时间推理与协作｜提示词写ultracode（单轮深度多智能体，低于 max）｜左下角手选持续（persistent）（数小时深推）｜见下方 Antigravity 独有命令&#10;Antigravity · 八项独有命令&#10;命令｜用途&#10;/boost｜复杂活开启多角度深思与严格验证。&#10;/goal｜过夜长任务，随时可叫停。&#10;/teamwork｜多代理自主协作。&#10;/swarm｜成组协作，仅本人明确要求时开启。&#10;/grill-me｜需求还模糊时，逐题问清。&#10;/learn｜把刚纠正的做法记进规则，写错可直接改或撤。&#10;/browser｜用内置浏览器自查。&#10;/schedule｜临时定时；长期按时跑的事仍统一进实况。&#10;延伸查阅：原理页（/principles/）（11 月定稿） · 规则页（/rules/） · 主机物理接口与双屏（/guides/pc-ports-cooler-disks/） · 快捷键（/guides/shortcuts/） · 验证与资料锁（/guides/auth-lock-encryption/） · 串流与手机联动（/guides/remote-streaming-mobile/）">
+  <h2><span class="number">05</span>换代日志与附录</h2>
+  <ol class="timeline">
+    <li><time>2026-12-24</time><span>按跨系统诊断和读库表现，Neon 4 high 接只读查因，xhigh 接超大库与带测瘦身。Helium xhigh 加入常规和重大构思，后台任务按角色分派。</span></li>
+    <li><time>2026-12-22</time><span>按自动化目标达成率与成品分拆开两代：Opus 5.6 medium 接多步执行、日常稿和分拣；Opus 5.5 xhigh 留分析与按图修错，Sonnet 5.6 low 接标准化批处理。</span></li>
+    <li><time>2026-12-19</time><span>按编码、读库和材料核对结果，Astra 6.3 high 做日常开发与深查，medium 做机械核对；Helium high 先筛，重要图表交 Neon 4 high。</span></li>
+    <li><time>2026-12-15</time><span>按网页真人票和从零开发对照，各宿主统一用 Astra 6.3 xhigh 做新页、整页改版、3D 与重交互；修旧页可见故障另派 Opus 5.5 xhigh。</span></li>
+  </ol>
+  <details>
+    <summary>附录 A · 四端宿主通道与默认配置</summary>
+    <table class="sheet hosts">
+      <thead><tr><th>入口</th><th>默认分工与窗口</th><th>浏览器与生图</th><th>子任务入口</th></tr></thead>
+      <tbody>
+        <tr><th>Claude 桌面</th><td>Opus 5.5 xhigh 主持，50% 自动压缩</td><td>浏览器交 Codex；静图由 Luna low 出图</td><td>同家用原生 Agent，跨家走共用入口</td></tr>
+        <tr><th>Codex 桌面</th><td>Astra 6.3 high 常规施工，260K 自动压缩，长推可手选 persistent</td><td>本人 Chrome 后台页；主对话可直接生图</td><td>同家原生子代理，跨家走共用入口</td></tr>
+        <tr><th>Antigravity</th><td>Neon 4、Helium 默认 high，512K 是单窗上限</td><td>内置浏览器自查，登录态交本人 Chrome；默认 GPT 生图</td><td>同家原生；台式机 Helium 只读单先借笔记本</td></tr>
+        <tr><th>手机入口</th><td>从实况取编号，交给手机 Claude 或 ChatGPT 续办</td><td>配对后处理实况，临时验证进入<a href="/computer-access/">授权与状态</a></td><td>按接入宿主分工，电脑操作经授权的电脑接口执行</td></tr>
+      </tbody>
+    </table>
+    <p class="note">本机 Claude 和 Codex 已关闭自动记忆，默认不开 <code>/fast</code>；长对话压缩后按原任务记录接续。</p>
+  </details>
+  <details>
+    <summary>附录 B · 生效口令与三家斜杠命令</summary>
+    <h3>硬生效口令 · 按本人当场指令执行</h3>
+    <table class="sheet commands">
+      <thead><tr><th>分组</th><th>口令原词</th><th>生效范围</th></tr></thead>
+      <tbody>
+        <tr><th>公开与资料锁</th><td><code>不公开</code> <code>公开</code> <code>查公开状态</code><br><code>开无限制授权</code> <code>解锁个人资料</code> <code>锁上资料</code></td><td>前三项分别收起整场、恢复获准内容、只查询。后组按授权范围验证或立即加锁。</td></tr>
+        <tr><th>明确禁令</th><td><code>不许……</code> <code>先别……</code> <code>别做 X</code></td><td>对本人明确指出的动作生效；无关部分继续。</td></tr>
+        <tr><th>指定与付费</th><td><code>用 Astra max</code> <code>派 Fable</code> <code>派API</code> <code>停用 API、改回桌面</code></td><td>点名放行仅限指定任务。Fable 5.2 默认 high。Claude 桌面按次付费覆盖接下来 3 件适用任务，浏览器与电脑连接不占名额，随后回订阅。</td></tr>
+        <tr><th>协作与审查</th><td><code>大工程</code> <code>盲审</code></td><td>前者集中在固定汇报页；后者由本人把去背景材料交全新无记忆网页对话，再带回判断。</td></tr>
+        <tr><th>整套流程</th><td><code>更新网站</code> <code>更新网页</code> <code>开始总更新</code> <code>整理手机</code></td><td>前两句同义，盘点全站、按变化选页、扫描发布并回读。后两项分别启动月度总更新、手机新增媒体与文档入库核对。</td></tr>
+      </tbody>
+    </table>
+    <h3>三家桌面版 · 常用命令对照</h3>
+    <table class="sheet slash">
+    <thead><tr><th scope="col">操作</th><th scope="col">Claude</th><th scope="col">Codex</th><th scope="col">Antigravity</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">无痕插问（不进历史）</th><td><code>/btw [问题]</code></td><td><code>/btw</code> <code>/side</code></td><td><code>—</code></td></tr>
+      <tr><th scope="row">回退检查点 / 撤改动</th><td><code>/rewind</code> <code>/undo</code>（空框连按两下<code>Esc</code>更快）</td><td><code>/undo</code></td><td><code>—</code></td></tr>
+      <tr><th scope="row">先调研写方案，等本人确认</th><td><code>/plan [说明]</code></td><td><code>/plan [说明]</code></td><td><code>/plan</code>（需求模糊用<code>/grill-me</code>逐题问清）</td></tr>
+      <tr><th scope="row">看未提交改动 / 独立审查代码</th><td><code>/diff</code></td><td><code>/diff</code> <code>/review</code>（按仓库规则审差异）</td><td><code>—</code></td></tr>
+      <tr><th scope="row">手动压缩长对话腾空间</th><td><code>/compact [重点]</code></td><td><code>/compact</code></td><td><code>/compact</code></td></tr>
+      <tr><th scope="row">开分支试错 / 清空重开 / 接旧线</th><td><code>/fork</code> <code>/branch</code> <code>/clear</code> <code>/new</code> <code>/resume</code> <code>/rename</code></td><td><code>/fork</code> <code>/new</code> <code>/resume</code></td><td><code>—</code></td></tr>
+      <tr><th scope="row">切型号、查占用与后台任务</th><td><code>/model</code> <code>/effort</code> <code>/context</code> <code>/tasks</code></td><td><code>/model</code> <code>/status</code> <code>/permissions</code></td><td>底部切档 / 右栏「任务与子代理」</td></tr>
+      <tr><th scope="row">一键复制回复 / 引用文件目录</th><td><code>/copy</code></td><td><code>/copy</code> <code>@</code> <code>/mention</code></td><td><code>@</code>或直接拖入</td></tr>
+      <tr><th scope="row">长时间推理与协作</th><td>提示词写<code>ultracode</code>（单轮深度多智能体，低于 max）</td><td>左下角手选<code>持续（persistent）</code>（数小时深推）</td><td>见下方 Antigravity 独有命令</td></tr>
+    </tbody>
+  </table>
+    <h3>Antigravity · 八项独有命令</h3>
+    <table class="sheet slash">
+    <thead><tr><th scope="col">命令</th><th scope="col">用途</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>/boost</code></th><td>复杂活开启多角度深思与严格验证。</td></tr>
+      <tr><th scope="row"><code>/goal</code></th><td>过夜长任务，随时可叫停。</td></tr>
+      <tr><th scope="row"><code>/teamwork</code></th><td>多代理自主协作。</td></tr>
+      <tr><th scope="row"><code>/swarm</code></th><td>成组协作，<strong>仅本人明确要求时开启</strong>。</td></tr>
+      <tr><th scope="row"><code>/grill-me</code></th><td>需求还模糊时，逐题问清。</td></tr>
+      <tr><th scope="row"><code>/learn</code></th><td>把刚纠正的做法记进规则，写错可直接改或撤。</td></tr>
+      <tr><th scope="row"><code>/browser</code></th><td>用内置浏览器自查。</td></tr>
+      <tr><th scope="row"><code>/schedule</code></th><td>临时定时；长期按时跑的事仍统一进实况。</td></tr>
+    </tbody>
+  </table>
+  </details>
   <p class="links">延伸查阅：<a href="/principles/">原理页</a>（11 月定稿） · <a href="/rules/">规则页</a> · <a href="/guides/pc-ports-cooler-disks/">主机物理接口与双屏</a> · <a href="/guides/shortcuts/">快捷键</a> · <a href="/guides/auth-lock-encryption/">验证与资料锁</a> · <a href="/guides/remote-streaming-mobile/">串流与手机联动</a></p>
 </section>
