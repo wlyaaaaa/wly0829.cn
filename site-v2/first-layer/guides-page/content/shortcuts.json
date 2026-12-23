@@ -1,0 +1,69 @@
+{
+  "slug": "shortcuts",
+  "title": "台式机与笔记本快捷键",
+  "visibility": "D",
+  "summary": "按使用场景查台式机和笔记本的快捷键、鼠标操作及适用设备。",
+  "updated_at": "2026-12-23",
+  "devices": ["desktop", "laptop"],
+  "sections": [
+    {
+      "title": "主屏、窗口与屏保",
+      "shortcuts": [
+        {"keys": [["Ctrl", "Win", "R"]], "text": "主屏一键黑幕（远程桌面仍可见）", "device": "desktop"},
+        {"keys": [["Ctrl", "Win", "↑"]], "text": "当前窗口置顶或取消置顶（绿色空心边框提示）", "device": "desktop"},
+        {"keys": [["Ctrl", "Win", "↓"]], "text": "局部实时悬浮小窗（单击高亮段落或拖框，移入按 Esc 关闭）", "device": "desktop"},
+        {"keys": [["Ctrl", "Win", "/"]], "text": "呼出或关闭桌面快捷键速查浮窗（按 Esc 或点击外部关闭）", "device": "desktop"},
+        {"keys": [["Ctrl", "Win", "E"]], "text": "立即启动翠幕原生泡泡屏保（动键鼠或手柄退出，平时 6 分钟自动出）", "device": "desktop"}
+      ]
+    },
+    {
+      "title": "水冷曲面屏",
+      "shortcuts": [
+        {"keys": [["Win", "F1"]], "text": "清除临时通知、系统事件、游戏总结和待答提醒（保留音乐、游戏、传输、来电）", "device": "desktop"},
+        {"keys": [["Win", "F2"]], "text": "隐藏或恢复时间与手机电量（记住状态）", "device": "desktop"},
+        {"keys": [["Win", "F3"]], "text": "查看 AI 待答问题（15 秒自动收起，再按翻页）", "device": "desktop"},
+        {"keys": [["Win", "F4"]], "text": "回看近 5 分钟最新 3 条普通通知（不回放验证码和已清除通知）", "device": "desktop"}
+      ]
+    },
+    {
+      "title": "中文语音听写",
+      "shortcuts": [
+        {"keys": [["Win", "H"], ["Ctrl", "Win", "H"]], "text": "弹出白绿胶囊小窗开始中文听写，再按隐藏暂停", "device": "desktop"},
+        {"keys": [["Esc"]], "text": "听写中取消尚未输入的段落", "device": "desktop"}
+      ]
+    },
+    {
+      "title": "游戏左上角监控",
+      "shortcuts": [
+        {"keys": [["Ctrl", "Shift", "1"]], "text": "显示游戏左上角帧率与硬件监控浮窗", "device": "desktop"},
+        {"keys": [["Ctrl", "Shift", "2"]], "text": "隐藏游戏左上角帧率与硬件监控浮窗", "device": "desktop"}
+      ]
+    },
+    {
+      "title": "Moonlight 远程串流",
+      "shortcuts": [
+        {"keys": [["Ctrl", "Alt", "Shift", "Q"]], "text": "断开笔记本到台式机的远程串流（连接或重连等待时按 Esc 取消）", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "S"]], "text": "开关延迟、帧率与丢帧悬浮层", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "Z"]], "text": "释放或重新捕获键鼠", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "X"]], "text": "切换全屏与窗口模式", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "D"]], "text": "最小化串流窗口", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "C"]], "text": "开关本地鼠标指针", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "L"]], "text": "锁定鼠标在画面内", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "V"]], "text": "直接输入剪贴板文字", "device": "laptop"},
+        {"keys": [["Ctrl", "Alt", "Shift", "M"]], "text": "手动切换游戏鼠标模式（进退游戏已自动切换，仅作兜底）", "device": "laptop"}
+      ]
+    },
+    {
+      "title": "常用软件与键鼠",
+      "shortcuts": [
+        {"keys": [["Ctrl", "Alt", "A"]], "text": "STranslate 输入翻译", "device": "both"},
+        {"keys": [["Ctrl", "Alt", "S"]], "text": "STranslate 划词翻译", "device": "both"},
+        {"keys": [["Ctrl", "Alt", "D"]], "text": "STranslate 截图翻译", "device": "both"},
+        {"keys": [["Space"]], "text": "资源管理器选中文件后，用 QuickLook 预览", "device": "both"},
+        {"keys": [["双击桌面空白"]], "text": "显示或隐藏桌面图标（展开 30 秒后自动收起）", "device": "desktop"},
+        {"keys": [["鼠标前侧键"], ["后侧键"]], "text": "雷蛇板载侧键分别映射为 Ctrl+C 复制、Ctrl+V 粘贴", "device": "both"},
+        {"keys": [["Fn", "F"]], "text": "笔记本切换风扇档位（双机默认直接发 F1–F12，按住 Fn 用附加功能）", "device": "laptop"}
+      ]
+    }
+  ]
+}

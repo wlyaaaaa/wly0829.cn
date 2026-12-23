@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>$title · 手册</title>
+<link rel="stylesheet" href="/header/topbar.css">
+<link rel="stylesheet" href="/guides/guides.css">
+<link rel="stylesheet" href="/trust-modal/trust-modal.css">
+</head>
+<body>
+$header
+<main class="rules-page guide" data-slug="$slug" data-level="$level">
+  <div class="guide-title" data-mo-rise>
+    <h1>$title</h1>
+    <p class="mark">$mark</p>
+    <p class="summary">$summary</p>
+    <div class="filters" role="group" aria-label="适用设备" $filter_hidden>
+      <button type="button" aria-pressed="true" data-filter="all">全部</button>
+      <button type="button" aria-pressed="false" data-filter="desktop">台式机</button>
+      <button type="button" aria-pressed="false" data-filter="laptop">笔记本</button>
+    </div>
+  </div>
+  <div class="workspace">
+    <nav class="chapters" aria-label="本篇目录" data-mo-rise>$toc</nav>
+    <article data-mo-rise>$body</article>
+    <aside aria-label="手册信息" data-mo-rise>
+      <dl>
+        <div><dt>可见</dt><dd class="visibility">$status</dd></div>
+        <div><dt>核对</dt><dd><time>$date</time> <span>北京时间</span></dd></div>
+        <div $devices_hidden><dt>设备</dt><dd class="devices">$devices</dd></div>
+        <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册">$links</nav></dd></div>
+      </dl>
+    </aside>
+  </div>
+</main>
+<script src="/header/topbar.js"></script>
+<script src="/trust-modal/trust-modal.js"></script>
+<script src="/live/_lib/live-view-switch.js"></script>
+<script src="/guides/guides.js"></script>
+</body>
+</html>

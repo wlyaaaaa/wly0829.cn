@@ -4,6 +4,7 @@
 - 首页        ← home-build/site/（只填首页按钮的地址，别的不动）
 - 页眉        ← first-layer/header/demo/topbar.css、topbar.js（原样复制）
 - 规则        ← first-layer/rules-page/demo/（约法及专题，换成整站的页眉链接）
+- 手册        ← first-layer/guides-page/content/（只收公开稿）
 - 项目、技能   ← 按 first-layer/list-pages/demo/ 的排法生成；卡片来自各项目的 外层.json 和封面图
 - 每个项目的页 ← trial/first-projects/网站示意/<项目ID>/（复制一份，只在副本里换上真页眉）
 
@@ -58,6 +59,9 @@ SETTINGS = json.loads((HERE / '站点设置.json').read_text(encoding='utf-8'))
 HOME_SRC = S / 'home-build' / 'site'
 HEADER_SRC = S / 'first-layer' / 'header' / 'demo'
 RULES_SRC = S / 'first-layer' / 'rules-page' / 'demo'
+GUIDES_SRC = S / 'first-layer' / 'guides-page'
+sys.path.insert(0, str(GUIDES_SRC))
+import guide_pages
 ACCESS_SRC = S / 'first-layer' / 'connect-auth' / 'demo'
 TRUST_SRC = S / 'first-layer' / 'trust-modal'
 # 连接电脑页的固定接法和电脑服务用同一段代码、同一份现役登记算（见 connect_fixed）。
@@ -510,7 +514,7 @@ def web_fonts():
         visible += ''.join(str(el.get(attr, '')) for el in soup.find_all(True)
                            for attr in ('title', 'aria-label', 'placeholder'))
         relative = page.relative_to(SITE).as_posix()
-        article = relative.startswith(('rules/', 'principles/'))
+        article = relative.startswith(('rules/', 'principles/', 'guides/'))
         second_layer = '/公用/page.css' in raw
         if not second_layer:
             core_text += visible
@@ -528,7 +532,7 @@ def web_fonts():
         article_text += visible
     # 字符串中的中英文由原家族分别负责；ASCII 及计数器数字始终完整。
     home_text = baseline + fixed_script_text((HOME_SRC / 'home.js').read_text(encoding='utf-8'))
-    for folder in ('header', 'rules', 'principles', 'connect-auth', 'live', 'wall', 'trust-modal', 'app'):
+    for folder in ('header', 'rules', 'guides', 'principles', 'connect-auth', 'live', 'wall', 'trust-modal', 'app'):
         for source in (SITE / folder).rglob('*'):
             if source.suffix == '.js':
                 core_text += fixed_script_text(source.read_text(encoding='utf-8'))
@@ -917,6 +921,28 @@ def build_rules(generated):
         (out / f.name).write_text(with_motion(text), encoding='utf-8')
 
 
+def guide_dirs(output):
+    root = S.parent
+    private = os.environ.get('WLY_PRIVATE_GUIDES_DIR')
+    source = Path(private).resolve() if private else None
+    owner = Path(os.environ.get('WLY_OWNER_GUIDES_OUT') or root / '.publish/private/owner-guide-pages').resolve()
+    for path in (source, owner):
+        if not path:
+            continue
+        if path.is_relative_to(output) or path.is_relative_to(root / 'dist') or path.is_relative_to(S):
+            raise ValueError('手册本人稿请放在网页源和成品目录之外')
+        if path.is_relative_to(root) and subprocess.run(
+                ['git', 'check-ignore', '-q', '--', str(path / 'current.json')], cwd=root).returncode:
+            raise ValueError('手册本人稿须放在工作树外或本机忽略目录')
+    return source, owner
+
+
+def build_owner_guides(output, public=None):
+    if public is None:
+        public = guide_pages.read_guides(GUIDES_SRC / 'content')
+    return guide_pages.write_owner(public, *guide_dirs(output), atomic_write_bytes)
+
+
 def build_principles():
     out = SITE / 'principles'
     subprocess.run([sys.executable, '-B', '-X', 'utf8', str(PRINCIPLES_GENERATOR),
@@ -1224,6 +1250,7 @@ RUNTIME_REFS = {
     'live/project/page.js': {'/artifacts', '/__live/'},
     'live/project/site-readings.js': {'/__live/'},
     'rules/rules.js': {'/__live/'},
+    'guides/guides.js': {'/__live/'},
     # 首页拿链接里有没有这一段来定“这项任务／这类资料”的说法，不是链接
     'live/l1.js': {'/backup/', '/task/'},
     # 只在本地双击打开（file:）时读；网上用页面里的图。Windows 安全中心把这份 base64 图误报隔离，构建里可能没有它
@@ -1723,12 +1750,13 @@ def build_live_fallback():
         raise SystemExit(f'设了 WLY_LIVE_FALLBACK_CMD 却没生成实况垫底文件，构建停下：{error}') from error
 
 
-def assemble(rule_pages, previews, editor, fixed, hidden):
+def assemble(rule_pages, previews, editor, fixed, hidden, public_guides):
     ART_CACHE.mkdir(parents=True, exist_ok=True)
     projects, skills = step(load_catalog, hidden)
     for build in (build_home, build_header):
         step(build)
     step(build_rules, rule_pages)
+    step(guide_pages.write_public, public_guides, SITE, make_header('手册'), with_motion)
     step(build_trust_modal)
     step(build_access_pages, fixed)
     step(build_wall_assets)
@@ -1828,15 +1856,17 @@ def run_assembly(args):
         key = hashlib.sha256((step(input_key, inputs) + ''.join(external.values()) + dependencies).encode()).hexdigest()
         signed = signed_rule_pages()
         rule_pages, owner_rules = (signed[1], None) if signed else step(generate_rule_pages)
+        public_guides = guide_pages.read_guides(GUIDES_SRC / 'content')
+        owner_guides = step(build_owner_guides, OUT, public_guides)
         def create():
             SITE.mkdir()
-            assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility))
+            assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility), public_guides)
         cached_tree('assembled', key, SITE, create)
         # 导出实时数据不进组装缓存；缓存命中时也重新取，失败时清掉旧副本。
         step(build_live_fallback)
         added, changed, removed = step(sync)
-        if owner_rules or args.defer_cache_prune:
-            (OUT / '.build-receipt.json').write_text(json.dumps({'owner_rules': owner_rules, 'assembly_inputs': external}), encoding='utf-8')
+        proof = {'owner_rules': owner_rules, 'owner_guides': owner_guides, 'assembly_inputs': external}
+        (OUT / '.build-receipt.json').write_text(json.dumps(proof), encoding='utf-8')
         if not (added or changed or removed):
             print('和上次比没有任何变化，site/ 一个文件没动')
         report('新增', added)

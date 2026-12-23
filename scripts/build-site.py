@@ -318,6 +318,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     destination = dist
     dist = ROOT / '.cache/site-build' / hashlib.sha256(str(destination).encode()).hexdigest()[:16]
     assembly = load('assembly_cache', 'site-v2/site-assembly/组装.py')
+    assembly.guide_dirs(destination)
     assembled = (ROOT / cache_dir if cache_dir is not None else assembly.CACHE).resolve() / 'assembled'
 
     def trim_caches(key=None, stage=None):
@@ -358,6 +359,8 @@ def build_pinned(dist, full, cache_dir, *, record_local):
                     and verified_sources == sources and verified_identity == identity):
                 check_site_links(destination, cached.get('page_link_warnings'))
                 report_legal_words(destination)
+                # 本人手册独立于公开成品缓存，私有文件名和正文均不参与公开输入清单。
+                cached['owner_guides'] = assembly.build_owner_guides(destination)
                 cached.update(prepared_at_beijing=datetime.now(timezone(timedelta(hours=8))).isoformat(),
                               seconds=round(time.monotonic() - started, 3), timings=timings,
                               output_changes={'updated': [], 'removed': []})
@@ -400,6 +403,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
                'page_link_warnings': page_link_warnings}
     if owner_rules:
         receipt['owner_rules'] = owner_rules
+    receipt['owner_guides'] = assembly_proof['owner_guides']
     runtime.oss.write(destination / '.build-receipt.json', receipt)
     try:
         import live_project

@@ -157,6 +157,30 @@ def install_owner_rules(record, destination=Path('E:/Data/RemoteComputerMCP/stat
         return {'status': 'skipped', 'release': release, 'reason': f'本人正文读写失败：{error}'}
     return {'status': 'installed', 'release': release, 'sha256': digest}
 
+def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/state/owner-guide-pages')):
+    if not destination.parent.is_dir():
+        return {'status': 'skipped', 'reason': '本机没有电脑服务运行目录'}
+    if not record:
+        return {'status': 'skipped', 'reason': '成品没有手册本人稿记录'}
+    version = record.get('version', '')
+    if not re.fullmatch(r'G-[a-f0-9]{12}', version):
+        return {'status': 'skipped', 'reason': '手册本人稿版号无效'}
+    try:
+        payload = Path(record['path']).read_bytes()
+        digest = hashlib.sha256(payload).hexdigest()
+        if digest != record['sha256']:
+            return {'status': 'skipped', 'version': version, 'reason': '手册本人稿与构建记录的 SHA-256 不符'}
+        package = json.loads(payload)
+        if package.get('version') != version or package.get('schema') != 'wly.owner-guides.v1':
+            return {'status': 'skipped', 'version': version, 'reason': '手册本人稿与记录版本不符'}
+        destination.mkdir(exist_ok=True)
+        atomic_write_bytes(destination / f'{version}.json', payload)
+        atomic_write_bytes(destination / 'current.json', payload)
+    except (OSError, ValueError) as error:
+        return {'status': 'skipped', 'version': version, 'reason': f'手册本人稿读写失败：{error}'}
+    return {'status': 'installed', 'version': version, 'sha256': digest}
+
+
 def check_publication_text(dist, output=None):
     approved = []
     blocking = word_policy.scan_baseline(dist, exclude=UNPUBLISHED_PREFIXES)
@@ -987,6 +1011,12 @@ def publish(args):
             receipt['owner_rules'] = step('install_owner_rules', lambda: install_owner_rules(build.get('owner_rules')))
         else:
             receipt['owner_rules'] = {'status': 'skipped', 'reason': '正式发布未采用这份成品的全部规则页'}
+        guides = {rel: row for rel, row in source['files'].items() if rel.startswith('guides/') and rel.endswith('.html')}
+        published_guides = {rel: row for rel, row in manifest['files'].items() if rel.startswith('guides/') and rel.endswith('.html')}
+        if not rules_base and guides and guides == published_guides:
+            receipt['owner_guides'] = step('install_owner_guides', lambda: install_owner_guides(build.get('owner_guides')))
+        else:
+            receipt['owner_guides'] = {'status': 'skipped', 'reason': '规则日更或未采用这份成品的全部手册页'}
         oss.write(output/'publish-receipt.json', receipt)
         try:
             receipt['oss_retention']['superseded_pins'] = step('retire_superseded_pins', lambda:

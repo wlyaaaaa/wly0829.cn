@@ -33,7 +33,7 @@ HOST_CAPABILITIES = {'/#system-node-documents-skill': '/skills/#skill-documents'
                      '/#grafana-status': '/cockpit/#grafana'}
 PUBLIC_SEARCH_FIELDS = ('type', 'group', 'scopes', 'projectSlug', 'title', 'detail', 'href', 'aliases', 'search')
 SITE_NAVIGATION = {'首页':'/', '怎么协作':'/how/', '驾驶舱':'/cockpit/',
-                   '项目':'/projects/', '技能':'/skills/', '规则':'/rules/',
+                   '项目':'/projects/', '技能':'/skills/', '规则':'/rules/', '手册':'/guides/',
                    '连接电脑':'/mcp/', '授权与状态':'/computer-access/',
                    '这个网页是怎么做的':'/how-this-site/', '救急先看':'/rescue/'}
 _public_spec = importlib.util.spec_from_file_location('public_page_contract', Path(__file__).with_name('public_page_contract.py'))

@@ -10,6 +10,8 @@
 
 按 [README](../README.md) 配齐本机输入。正式构建从包含本轮提交的干净工作副本开始。预览只读已有 `dist/`，结束后关闭本任务起的预览进程。
 
+手册的公开稿和本人稿分目录维护。组装及正式发布时，按[手册内容与交付](guides.md)配好本轮本人稿目录，核对构建回执与发布回执的 `owner_guides`。规则日更保留原来的手册。
+
 ```powershell
 npm run build
 python -B -X utf8 site-v2/site-assembly/组装.py --只检查 --output dist
