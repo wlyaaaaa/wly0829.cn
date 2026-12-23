@@ -35,7 +35,7 @@ test('expired cursor retries with the recent cursor and an incomplete page remai
     packet(data(null, [], { turn_count: null, field_gaps: { turns: '还在读' } })), packet(data(null, [1]))]);
   await p.more();
   assert.equal(p.state().gap, true);
-  assert.equal(p.state().total, null);
+  assert.equal(p.state().total, 57, '缺读的续页保留最新一批已确认的总轮数');
   await p.more();
   assert.deepEqual(queries, ['A', 'first', 'B', 'B']);
   assert.equal(p.state().gap, false);

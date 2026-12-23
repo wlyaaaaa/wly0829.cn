@@ -5,7 +5,8 @@ const src = readFileSync(new URL('../site-v2/live/agents/hours.js', import.meta.
 function load(search = '') {
   const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), bj = at => new Date(Date.parse(at) + 8 * 3600000);
   const LiveTape = { HOSTS: [{ id: 'claude', name: 'Claude', color: '#e8913f' }, { id: 'codex', name: 'Codex', color: '#16a6c4' }, { id: 'antigravity', name: 'Antigravity', color: '#7a63e8' }],
-    known: v => typeof v === 'number' && Number.isFinite(v), day: at => bj(at).toISOString().slice(5, 10), when: at => bj(at).toISOString().slice(11, 16),
+    known: v => typeof v === 'number' && Number.isFinite(v), day: at => bj(at).toISOString().slice(5, 10), clock: at => bj(at).toISOString().slice(11, 16),
+    when: at => LiveTape.clock(at),
     int: n => String(Math.round(n)), dec: n => String(Math.round(n * 10) / 10), niceMax: v => v <= 1 ? 1 : v <= 2 ? 2 : v <= 2.5 ? 2.5 : v <= 5 ? 5 : 10, count() {} };
   const window = { LiveTape, LiveUI: { esc, waitMissing: () => '没读到' }, LiveWait: { againMarksHtml: h => h } };
   vm.runInContext(src, vm.createContext({ window, document: { addEventListener() {}, getElementById: () => null }, location: { search }, URLSearchParams, Date, Math, Number, String, Array, Object, Set }));
@@ -29,17 +30,20 @@ test('默认全部且保留已证 0 与部分已知分项；今天/昨天图2、
   assert.match(all, /data-hperiod="all" aria-pressed="true"/); assert.match(all, /Antigravity 0 小时/);
   assert.match(all, /<td[^>]*>0\.1<\/td><td[^>]*>1\.0<\/td><td[^>]*>0<\/td>/); assert.match(all, /<td[^>]*>0<\/td><td[^>]*>0<\/td><td[^>]*>0<\/td><td class="is-all">0<\/td>/);
   const td = load('?hours=today').html(sample(), 'public'), one = load('?hours=today').html(sample(), 'public', { only: 'antigravity' });
-  assert.match(td, /data-hperiod="today" aria-pressed="true"[\s\S]*ag-h24-now[^>]*><span>现在 14:25<\/span>[\s\S]*今天未到时段/);
-  assert.match(td, /has-gap[^>]*data-h24="7"[\s\S]*data-h24="14"[\s\S]*ag-h24-cap/);
-  assert.match(td, /is-partial" data-h24="2"/);
+  assert.match(td, /data-hperiod="today" aria-pressed="true".*ag-h24-now[^>]*><span>截至 14:25<\/span>/s);
+  assert.match(td, /has-gap[^>]*data-h24="7".*is-current" data-h24="14".*ag-h24-peak.*is-future" data-h24="15"/s);
+  assert.match(td, /is-partial has-part" data-h24="2"/);
   assert.match(td, /<td[^>]*>0\.1<\/td>[\s\S]*?<td[^>]*>0\.2<\/td>[\s\S]*?<td[^>]*><span class="tp-fog">没记录<\/span><\/td>/);
-  assert.equal((td.match(/class="ag-h24-lane"/g) || []).length, 3);
-  assert.match(one, /ag-h24-bar is-stack/); assert.doesNotMatch(one, /class="ag-h24-lane"/);
+  assert.equal((td.match(/data-h24="/g) || []).length, 24);
+  assert.match(td, /ag-h24-legend.*data-pick="claude".*data-pick="codex".*data-pick="antigravity"/s);
+  assert.match(one, /data-h24="0".*?ag-h24-bar[^>]*><i [^>]*data-kind="conversation"[^>]*><\/i><i [^>]*data-kind="subagent"/s);
+  assert.doesNotMatch(one, /ag-h24-legend[^<]*<button/);
   const yd = load('?hours=yesterday').html(sample(), 'public');
   assert.match(yd, /昨日 12-11 · 00:00–24:00[\s\S]*is-zero" data-h24="0"/); assert.doesNotMatch(yd, /ag-h24-now|今天未到时段/);
   const old = sample(); delete old.work_stats.today.activity.periods.today.hourly; delete old.work_stats.today.activity.periods.yesterday;
-  assert.match(load('?hours=today').html(old, 'public'), /逐小时明细这一轮后台还没送来/); assert.match(load('?hours=yesterday').html(old, 'public'), /昨天的工时这一轮后台还没送来/);
+  assert.match(load('?hours=today').html(old, 'public'), /还没收到逐小时明细.*今天汇总/); assert.match(load('?hours=yesterday').html(old, 'public'), /昨天的工时这一轮后台还没送来/);
   const p0 = sample(); p0.work_stats.today.activity.periods.today.hourly.hosts.codex[0] = slot(0, 0, 0, null); p0.work_stats.today.activity.periods.today.hourly.hosts.codex[1] = null;
   const cx = load('?hours=today').html(p0, 'public', { only: 'codex' }); assert.match(cx, /is-zero" data-h24="0"[\s\S]*is-missing has-gap" data-h24="1"/);
-  assert.match(cx, /今天 Codex 实干 · 部分覆盖/); assert.match(td, /待补全[\s\S]*尚无完整整点覆盖/); assert.doesNotMatch(td, /已核整点均有活动/);
+  assert.match(cx, /今天 Codex .*?Codex\s*的工时只记到一部分/s);
+  assert.match(td, /Claude\s*的分时记录没读到.*Codex\s*的工时只记到一部分.*07:00–08:00/s);
 });

@@ -40,7 +40,7 @@ test('每周件数要整份都对才画', () => {
 test('稀的：前面的 null 并成一段斜纹写记录起点，最高和本周标数', () => {
   const html = load().changes({ ...base, weekly: sparse }, 'public');
   assert.match(html, /env-changes--weekly/);
-  assert.match(html, /grid-column:1 \/ 12"><span>11-20 前没记录<\/span>/);
+  assert.match(html, /env-weekly__hole" style="grid-column:1 \/ 12"><span>11-20 前/);
   assert.match(html, /title="11-23 到 11-29 · 71 样"><b>71<\/b>/);
   assert.match(html, /is-now" style="grid-column:14" title="11-30 到 12-04 · 23 样"><b>23<\/b>/);
   assert.match(html, /<span style="grid-column:14" class="is-now">本周<\/span>/);

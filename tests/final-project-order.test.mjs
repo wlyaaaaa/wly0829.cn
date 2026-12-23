@@ -33,7 +33,10 @@ test("new project and skill cards preserve current identities, order and counts"
     const html = await read(`dist/${route}/index.html`);
     const cards = [...html.matchAll(new RegExp(`<a\\b[^>]*id="${prefix}-([^"]+)"[^>]*href="([^"]+)"`, "g"))];
     const expected = selected.map(row => row[0]);
+    // 项目先分大卡、普通卡和末尾存档区，各区内部才按“项目先后”排。
+    const group = id => settings["已存档"].includes(id) ? 2 : settings["大卡片"].includes(id) ? 0 : 1;
     const ordered = order.filter(id => expected.includes(id));
+    if (route === "projects") ordered.sort((a, b) => group(a) - group(b));
     assert.equal(cards.length, selected.length, `${route} card count`);
     assert.equal(new Set(cards.map(card => card[1])).size, cards.length, `${route} duplicate cards`);
     assert.deepEqual(cards.map(card => card[1]).sort(), expected.sort(), `${route} identities`);

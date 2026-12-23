@@ -385,11 +385,16 @@
     const differentCounts = sets.some(({ private_count, g, h }) => !private_count && (g?.required !== false || g.retired === true) && h?.required !== false
       && Number.isFinite(g?.count) && Number.isFinite(h?.count) && g.count !== h.count);
     const history = d.task_history?.gap ? `<p class="pj-note">${textField(d.task_history.gap, '备份任务历史')}</p>` : '';
+    const retired = (d.retired_drive || []).filter(row => ['devconfig', 'wechat'].includes(row.id));
+    const driveDate = at => at ? new Date(at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }) : '日期未核实';
+    const driveHistory = retired.length ? `<p class="pj-note">Google 云盘旧备份（不计入今天的结果）：${retired.map(row =>
+      `${textField(row.name, '备份资料')}（停用：${tableUnit(driveDate(row.stopped_at))}，最后成功上传：${tableUnit(driveDate(row.last_success_at))}）`
+    ).join('、')}。云端是否还有副本、何时到期都不清楚。</p>` : '';
     const countScopeNote = differentCounts ? '<p class="pj-note">G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。</p>' : '';
     // 资料名、本地位置和操作按比例分剩余宽度。
     const columns = [.419, .353, 0, 0, 0, 0, 0, 0, .228];
     const colgroup = columns.map(share => `<col style="--backup-col-share:${share}">`).join('');
-    U.html($('backup-matrix'), `<table class="backup-grid">${caption()}<colgroup>${colgroup}</colgroup><thead><tr><th scope="col">资料名</th><th scope="col">本地位置</th><th scope="col">大小</th>${Object.entries(names).map(([key, name]) => columnHead(key, name)).join('')}<th scope="col">恢复点</th><th scope="col">操作</th></tr></thead><tbody>${rows.join('')}</tbody></table>${history}${countScopeNote}`);
+    U.html($('backup-matrix'), `<table class="backup-grid">${caption()}<colgroup>${colgroup}</colgroup><thead><tr><th scope="col">资料名</th><th scope="col">本地位置</th><th scope="col">大小</th>${Object.entries(names).map(([key, name]) => columnHead(key, name)).join('')}<th scope="col">恢复点</th><th scope="col">操作</th></tr></thead><tbody>${rows.join('')}</tbody></table>${history}${countScopeNote}${driveHistory}`);
   }
   function summary(d, retainedTime) {
     const sets = d.sets || [], supplied = d.summary || {};

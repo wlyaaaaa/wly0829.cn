@@ -80,15 +80,15 @@ test('automation work page shows one work and the read-only categories for owner
   function render(audience, type = '', extra = {}, detail = null) {
     const listeners = new Map(), root = { querySelectorAll: () => [], addEventListener() {} };
     const dialog = { querySelector: () => ({ addEventListener() {} }) };
-    const window = { Live: { watch(key, _, events) { listeners.set(key, events.phase); } },
+    const window = { addEventListener() {}, Live: { clock: () => '2026-11-21T02:00:00Z', watch(key, _, events) { listeners.set(key, events.phase); } },
       LiveUI: { esc: String, fieldHtml: value => value ?? '', fieldText: String, visitorLabel: () => '', topbar() {}, minutes: n => `${n} 分钟`,
         status: data => ({ lamp: data?.level ? `<span data-level="${data.level}"></span>` : '' }),
         date: value => value.slice(0, 10), time: value => value.slice(11, 16),
         html(el, html) { el.innerHTML = html; } },
       LiveLight: { lightUp() {} }, LiveBoard: { icon: () => '' } };
-    const context = { window, URL, URLSearchParams, matchMedia, requestAnimationFrame() {},
+    const context = { window, URL, URLSearchParams, matchMedia, requestAnimationFrame() {}, clearTimeout() {}, setTimeout() {},
       location: new URL('https://wly0829.cn/live/automation/' + (detail ? '?work=' + detail.work.id : type ? '?type=' + type : '')),
-      document: { getElementById: id => ({ 'work-queue': root, 'automation-legacy': {}, 'automation-setting': dialog })[id], querySelector: () => ({}) } };
+      document: { addEventListener() {}, getElementById: id => ({ 'work-queue': root, 'automation-legacy': {}, 'automation-setting': dialog })[id], querySelector: () => ({}) } };
     vm.createContext(context);
     vm.runInContext(code('_lib/live-wait.js'), context);
     window.LiveUI.waitMissingHtml = window.LiveWait.waitMissingHtml;

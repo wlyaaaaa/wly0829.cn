@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": null,
   "buttonArt": {
+    "看实况 · 存了什么": ["live-stored-v1.compressed.webp", "9.7487rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔对话存得牢〕": [
       "go-archive-v1.compressed.webp",
@@ -367,6 +368,7 @@ window.PAGE_DATA = {
   "对话存得牢": [
     {
       "id": "对话存得牢-01",
+      "buttonArea": [4, 3, 24],
       "title": "封面",
       "image": "assets/对话存得牢-01-v5.webp",
       "width": 2172,
@@ -388,6 +390,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 存档室〕项目页",
           "href": "/codex-memory/project.html"
+        },
+        {
+          "label": "看实况 · 存了什么",
+          "href": "/live/project/?id=codex-memory#stored"
         },
         {
           "label": "去〔换机不丢对话〕",

@@ -1520,6 +1520,10 @@ window.PAGE_DATA = {
           "href": "/daily-preferences/project.html"
         },
         {
+          "label": "看实况 · 材料和依据",
+          "href": "/live/project/?id=daily-preferences#manual-materials"
+        },
+        {
           "label": "去〔手机日记本〕项目页",
           "href": "/phone-collector/project.html"
         }

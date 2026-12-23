@@ -9,6 +9,7 @@ window.PROJECT_CONFIG = {
   "projectNav": "project",
   "skillNav": "personal-media",
   "buttonArt": {
+    "看实况 · 等你的事": ["live-needs-v1.compressed.webp", "11.7625rem"],
     "去〔手机直取〕技能页（分块首格）": ["slim-phone-direct-v2.webp", "11rem"],
     "看实况 · 手机和相册": ["live-phone-copies-v2.compressed.webp", "11.8718rem"],
     "看本项目实况": ["cover-live-v1.webp", "13.6rem"],
@@ -483,6 +484,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔影音档案馆〕项目页",
           "href": "/personal-media/project.html"
+        },
+        {
+          "label": "看实况 · 等你的事",
+          "href": "/live/?project=personal-media#needs"
         }
       ],
       "imageText": "照片去留\n照片、视频、录音由 AI 一件件定去留：没用的退出，重复的只留最好的一份；我每次最多答 12 项，答的是教它学会我的标准。"
@@ -932,6 +937,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔影音档案馆〕项目页",
           "href": "/personal-media/project.html"
+        },
+        {
+          "label": "看实况 · 手机和相册",
+          "href": "/live/project/?id=personal-media#media-copies"
         }
       ],
       "imageText": "云端存底\n留下的照片视频在 Google 相册存一份，分好相册，给我在手机上看；电脑上换了分类，云上跟着换；只有我自己删了或点名要删的，云上才删。"

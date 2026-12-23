@@ -309,6 +309,25 @@ test('touch unlock jumps to the grant form without opening the soft keyboard',()
  assert.match(choose,/behavior:touch\?'instant':'smooth'/);
  assert.match(choose,/if\(!touch\)document\.querySelector\('\[data-b2-slot="ca-form-hours"\]'\)\?\.focus/);
 });
+test('手机逐日流量按当天每路覆盖标下限，保留零、缺测原因和旧回包', () => {
+  const source = readFileSync(new URL('../site-v2/live/phone/page.js', import.meta.url), 'utf8');
+  const bars = vm.runInNewContext(source.slice(source.indexOf('  function trafficBars('), source.indexOf('  const storageItems =')) + 'trafficBars',
+    { isPartial: s => s.q === 'partial', U: { fieldText: value => value ?? '' }, viewer: 'public' });
+  const partial = { q: 'partial', covered_s: 7200 }, full = { q: 'ok' };
+  const series = { bars: {
+    values: { wifi: [486.7, 33, 0, null], sim1: [2, 15, null, 0] },
+    days: [{ wifi: partial, sim1: full }, { wifi: full, sim1: partial },
+      { wifi: partial, sim1: { covered_s: 0 } }, { wifi: { gap: '采集未开启' }, sim1: partial }],
+  } };
+  for (const q of ['ok', 'partial']) {
+    const { quality, notes } = bars({ ...series, q });
+    assert.deepEqual([...quality.wifi], ['partial', 'ok', null, null]);
+    assert.deepEqual([...quality.sim1], ['ok', 'partial', null, null]);
+    assert.match(notes.sim1[2], /0 秒/);
+    assert.equal(notes.wifi[3], '采集未开启');
+  }
+  assert.deepEqual([...bars({ q: 'partial', bars: { values: { wifi: [5, 0, null] } } }).quality.wifi], ['partial', null, null]);
+});
 test('only the phone usage ring folds small categories into the existing other bucket', () => {
   const source = readFileSync(new URL('../site-v2/live/phone/page.js', import.meta.url), 'utf8');
   const fold = vm.runInNewContext(source.slice(source.indexOf('  function usageSlices('), source.indexOf('  function paintShare(')) + 'usageSlices',

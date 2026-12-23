@@ -147,7 +147,10 @@
       const coverage = bars.days?.[i]?.[key];
       return U.fieldText(coverage?.gap, viewer).trim() || (coverage?.covered_s === 0 ? '这天这项的采集覆盖为 0 秒' : !coverage ? '这天没有这项流量的采集覆盖记录' : '');
     })]));
-    const quality = isPartial(s, 'values') ? Object.fromEntries(columns.map(([key, values]) => [key, values.map(v => v == null ? null : 'partial')])) : bars.quality;
+    const fallback = isPartial(s, 'values') ? 'partial' : null;
+    const quality = Object.fromEntries(columns.map(([key, values]) => [key, values.map((value, i) =>
+      value > 0 ? bars.days?.[i]?.[key]?.q ?? bars.quality?.[key]?.[i] ?? fallback : null
+    )]));
     return { ...bars, notes, quality };
   }
   const storageItems = s => s?.items?.filter(item => item.id !== 'free');

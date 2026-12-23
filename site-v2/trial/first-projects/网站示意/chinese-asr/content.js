@@ -812,6 +812,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔中文速记员〕项目页",
           "href": "/chinese-asr/project.html"
+        },
+        {
+          "label": "看实况 · 转完整了吗",
+          "href": "/live/project/?id=chineseasr#receipts"
         }
       ],
       "imageText": "长录音接力\n交一份录音，几个小时也行：云端先转、本机接力，断在哪儿就从哪儿接，一秒声音都不扔。"

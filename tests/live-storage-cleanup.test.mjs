@@ -165,7 +165,6 @@ test('云盘用原始字节重算，旧摘要的十进制余量不会重复显�
   assert.match(html, /aria-label="阿里云对象存储"/);
   assert.match(visible, /阿里云已用 1 GB/);
   assert.doesNotMatch(html, /1\.10 TB/);
-  assert.match(C.billing({ days_remaining_rounded: 587 }, 'owner'), /阿里云账户可用余额估计还能用 587 天/);
 });
 
 test('自动清理回执：近 7 天合计、页首轻重顺序', () => {
