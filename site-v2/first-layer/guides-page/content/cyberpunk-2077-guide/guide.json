@@ -1,0 +1,12 @@
+{
+  "slug": "cyberpunk-2077-guide",
+  "title": "赛博朋克 2077 游玩指南（带 MOD）",
+  "visibility": "C",
+  "layout": "wide",
+  "summary": "Steam 2.51 往日之影（351 项模组）的长期游玩指南：涵盖 4K 原生 HDR 路径追踪与飞智八爪鱼 5 手柄定调、双操作系统义体与自由洗点、夜之城出行打工与街头休闲、全套按键速查与避坑底线。",
+  "updated_at": "2026-12-23",
+  "devices": ["desktop"],
+  "requires_privacy_unlock": true,
+  "body_file": "body.html",
+  "style_file": "body.css"
+}
