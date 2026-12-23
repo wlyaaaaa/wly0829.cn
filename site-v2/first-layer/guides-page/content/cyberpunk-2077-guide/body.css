@@ -194,7 +194,57 @@ section:not([hidden]) ~ section {
   margin-right: .45em;
 }
 
-/* Bespoke code visualizers (Section 04: 3x timescale + dual-OS capacity split) */
+/* 4-step Story & Phantom Liberty progression strip (Section 02) */
+.cp-story-flow {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: .85em;
+  margin: 0 0 1.25em;
+}
+.cp-story-step {
+  position: relative;
+  padding: .95em 1.05em;
+  border-radius: .85em;
+  background: #faf9f5;
+  border: 1px solid #e4e0d5;
+  border-top: 3px solid var(--green);
+}
+.cp-story-badge {
+  display: inline-block;
+  margin-bottom: .38em;
+  font: 800 .78em/1 var(--sans);
+  letter-spacing: .04em;
+  color: var(--green);
+}
+.cp-story-step h3 {
+  margin: 0 0 .32em;
+  font-size: .95em;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.32;
+}
+.cp-story-step p {
+  margin: 0;
+  font-family: var(--serif);
+  font-size: .84em;
+  line-height: 1.58;
+  color: #484741;
+}
+@media (min-width: 1280px) {
+  #story-missables .cp-table td:first-child { white-space: nowrap; }
+}
+.cp-tag-save {
+  display: inline-block;
+  margin-top: .28em;
+  padding: .08em .48em;
+  border-radius: 999px;
+  background: #e8f5ec;
+  color: #156c3b;
+  font: 700 .74em/1.45 var(--sans);
+  white-space: nowrap;
+}
+
+/* Bespoke code visualizers (Section 05: 3x timescale + dual-OS capacity split) */
 .cp-viz-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -241,9 +291,8 @@ section:not([hidden]) ~ section {
 }
 .cp-viz-node span {
   display: block;
-  text-wrap: balance;
   font-size: .79em;
-  line-height: 1.4;
+  line-height: 1.42;
   color: #464540;
 }
 .cp-viz-foot {
@@ -549,5 +598,5 @@ section:not([hidden]) ~ section {
   .cp-stat { padding: .8em; }
   .cp-stat-val { text-wrap: balance; }
   .cp-combo-grid, .cp-grid-2, .cp-split, .cp-viz-grid { grid-template-columns: 1fr; }
-  .cp-viz-scale { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cp-viz-scale, .cp-story-flow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
