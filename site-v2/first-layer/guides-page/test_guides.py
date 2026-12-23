@@ -113,12 +113,16 @@ class GuideBuild(unittest.TestCase):
     def test_layout_and_lifecycle(self):
         def page(route):
             return BeautifulSoup((self.dist / 'guides' / route / 'index.html').read_text('utf-8'), 'html.parser')
-        standard, wide, canvas = page(''), page('workflow'), page('work-once')
+        standard, wide, canvas = page('example-c'), page('workflow'), page('work-once')
         self.assertEqual(standard.main['data-layout'], 'standard')
         self.assertEqual(standard.select_one('aside .guides a')['href'], '/guides/work-once/')
         self.assertEqual(standard.select_one('aside .guides .temporary').text, '临时')
-        self.assertEqual(standard.select_one('aside [aria-current]')['href'], '/guides/')
-        for doc, mode in ((wide, 'wide'), (canvas, 'canvas')):
+        self.assertEqual(standard.select_one('aside [aria-current]')['href'], '/guides/example-c/')
+        shortcuts = page('')
+        self.assertFalse(shortcuts.select('aside .guides a'))
+        self.assertEqual([b['data-filter'] for b in shortcuts.select('.filters:not([hidden]) button')],
+                         ['all', 'desktop', 'laptop'])
+        for doc, mode in ((shortcuts, 'wide'), (wide, 'wide'), (canvas, 'canvas')):
             self.assertEqual(doc.main['data-layout'], mode)
             self.assertEqual(doc.select_one('.eyebrow > :first-child summary').text, '全部手册 ▾')
             self.assertEqual(doc.select_one('.switcher .guides a')['data-slug'], 'work-once')

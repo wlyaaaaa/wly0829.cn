@@ -1012,26 +1012,23 @@
       root.classList.toggle('mo-bg-paused', document.hidden);
       if (!document.hidden) syncDust();   // 回到前台：光斑按钟点重新对相位，下一页接得上
     });
-    setTimeout(ambient, 1800);
+    if (kind === 'rules' || kind === 'list') ambient(kind);
+    else if (kind === 'top' && !document.querySelector('.stage .field')) setTimeout(ambient, 1800, kind);
   }
 
-  // 每页都要有点在动的：入场演完后，页面自己没有一直在动的东西（灯、光、视频、插画动画都没有），
-  // 铺一层全站同一套光斑（2.5），在内容后面慢慢飘，不挡字、不抢读数
-  function ambient() {
+  // 原理图自己的循环动效不替代纸面柔光。其他顶层页只在没有常驻动效时补上。
+  function ambient(kind) {
     if (dead || document.querySelector('.mo-dust')) return;
-    // 页眉那颗小灯一直在呼吸，不算页面自己的动效
-    const looping = document.getAnimations().some(a => a.playState === 'running' && a.effect?.getTiming?.().iterations === Infinity &&
-      !a.effect.target?.closest?.('.topbar,.site-header'));
-    if (looping || window.LiveLight || [...document.querySelectorAll('video')].some(v => !v.paused)) return;
+    if (kind === 'top') {
+      const looping = document.getAnimations().some(a => a.playState === 'running' && a.effect?.getTiming?.().iterations === Infinity &&
+        !a.effect.target?.closest?.('.topbar,.site-header'));
+      if (looping || window.LiveLight || [...document.querySelectorAll('video')].some(v => !v.paused)) return;
+    }
     const layer = document.createElement('div');
-    layer.className = 'mo-dust';
+    layer.className = 'mo-dust mo-ambient';
     layer.setAttribute('aria-hidden', 'true');
-    // 这类页多半铺着不透明的底，垫在后面会被盖住：浮在内容上面，用“正片叠底”只给浅底染一点色，字照样是原来的颜色、点得到
-    layer.style.zIndex = '1';
-    layer.style.mixBlendMode = 'multiply';
     document.body.append(layer);
-    build(layer, false);
-    for (const s of layer.children) s.style.setProperty('--a', (parseFloat(s.style.getPropertyValue('--a')) * .7).toFixed(3));
+    requestAnimationFrame(() => layer.classList.add('is-ready'));
   }
 
   // 1.2 顶层：几大块按阅读顺序错开出现

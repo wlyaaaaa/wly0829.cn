@@ -9,36 +9,11 @@
   text-wrap: pretty;
 }
 section p { margin: 0; }
-:scope section h2 {
-  align-items: center;
-  gap: .62em;
-  margin: 0 0 .55em;
-  font-size: clamp(19px, 1.48vw, 23px);
-  line-height: 1.38;
-  letter-spacing: 0;
-}
-:scope section h2 .number {
-  width: auto;
-  color: #706d67;
-  font: 700 .91em var(--sans);
-}
-section h2 .copy-section {
-  padding: .28em .74em;
-  font-size: 13px;
-  color: var(--sub);
-  border: 1px solid #332f2626;
-  background: #fffefaad;
-  opacity: .82;
-}
 section strong { color: #00A650; font-size: 1.12em; font-weight: 800; }
 section kbd { font: 750 1em var(--sans); }
 section code { font: .93em/1.4 Consolas, monospace; }
-#before, .cards section, details {
-  border: 1px solid var(--edge);
-  border-radius: 18px;
-  background: #fffefc;
-  box-shadow: 0 3px 9px #392e2108;
-}
+#before { border: var(--card-border); border-radius: var(--card-radius); box-shadow: var(--card-shadow); }
+.cards section, .questions details { background: #fffefc; }
 #before, .limit {
   color: #733e0c;
   border-color: #f3dfb6;
@@ -51,8 +26,7 @@ section code { font: .93em/1.4 Consolas, monospace; }
   gap: .25em 1em;
   padding: 1em 1.25em;
 }
-#before h2 { grid-column: 1 / -1; color: #8f480c; margin-bottom: .2em; }
-#before .number { color: inherit; }
+#before h2 { grid-column: 1 / -1; margin-bottom: .2em; }
 .rig { color: #655744; font-size: .91em; }
 #before ol { margin: .55em 0 0; padding-left: 1.35em; color: #392e20; }
 #before li + li { margin-top: .24em; }
@@ -88,7 +62,7 @@ section code { font: .93em/1.4 Consolas, monospace; }
   min-width: 0;
   padding: 1.2em 1.25em 1em;
 }
-.cards h2 { margin-bottom: .3em; }
+.memory-change { display: block; font-size: .78em; white-space: nowrap; }
 .cards .path { font-weight: 600; color: #494742; margin-bottom: .25em; }
 .cards p:not(:last-child) { margin-bottom: .65em; }
 .cards table {
@@ -139,7 +113,6 @@ section code { font: .93em/1.4 Consolas, monospace; }
 .archive-to { margin-top: .8em; font-size: .94em; color: var(--sub); }
 .questions { gap: .68em 1em; align-items: start; }
 .questions > div { display: grid; gap: .68em; }
-.questions details { border-radius: 13px; }
 .questions summary {
   padding: .84em 1.04em;
   font-weight: 650;
@@ -150,7 +123,7 @@ section code { font: .93em/1.4 Consolas, monospace; }
 .questions summary:hover, .questions details[open] summary { color: #08763e; }
 .questions p { padding: 0 1.2em 1em; }
 #mobile-card { scroll-margin-top: var(--stick); text-align: center; border-top: 1px solid var(--edge); padding-top: 1.55em; }
-#mobile-card h2 { justify-content: center; font-size: clamp(19px, 1.48vw, 23px); }
+#mobile-card h2 { justify-content: center; }
 #mobile-card p { color: var(--sub); }
 #mobile-card .save { margin: 1em 0 1.4em; }
 .preview {

@@ -34,7 +34,7 @@ AC BACK 以 F10 核对为准，不必拔电硬测；设备管理器里 AMD Radeo
 退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Memory。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
 核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
 AC BACK 以 F10 核对为准，不必拔电硬测；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
-    <h2><span class="number">01</span>核显预留内存（2 GB → 128 MB）</h2>
+    <h2><span class="number">01</span><span>核显预留内存<span class="memory-change">（2 GB → 128 MB）</span></span></h2>
     <p class="path">设置 (Settings) → IO Ports</p>
     <p>从上往下改，选好上一项才会出现下一项。</p>
     <table aria-label="核显预留内存，按顺序从原值改到目标值">

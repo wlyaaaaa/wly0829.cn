@@ -37,7 +37,10 @@ body {
   text-wrap: balance;
 }
 .guide h1 { margin: 0; font-size: clamp(34px, 2.55vw, 46px); line-height: 1.25; }
-.filters { display: flex; justify-content: center; gap: .82em; margin-top: 1.15em; }
+.guide[data-slug="shortcuts"] { padding-top: clamp(98px, 5.9vw, 114px); }
+.guide[data-slug="shortcuts"] .guide-title { margin-bottom: 1.35em; }
+.guide[data-slug="shortcuts"] .eyebrow { margin-top: .64em; }
+.filters { display: flex; justify-content: center; gap: .82em; margin-top: .96em; }
 .filters button {
   min-width: 5.1em;
   padding: .55em 1.32em;
@@ -104,15 +107,35 @@ body {
 .guide article { min-width: 0; }
 .guide section { scroll-margin-top: var(--stick); }
 .guide section:not([hidden]) ~ section { margin-top: 2.25em; }
-.guide h2 { display: flex; align-items: baseline; margin: 0 0 .64em; font-size: 1.42em; line-height: 1.6; }
-.guide h2 .number { flex: none; width: 2.45em; font: 500 .64em var(--sans); }
+.guide h2 { display: flex; align-items: center; margin: 0 0 .5em; }
+/* 标题和按钮以视口定字号，不跟随表格、图解各自的正文字号。两版共用。 */
+.guide .guide-body h2 {
+  gap: .48em;
+  color: var(--ink);
+  font-size: clamp(22px, 1.68vw, 32px);
+  line-height: 1.35;
+  margin-block: 0 .5em;
+  padding-block: 0;
+  border: 0;
+}
+.guide-body .mep-heading h2 { margin: 0; }
+.guide .guide-body h2 .number {
+  flex: none;
+  min-width: 0;
+  width: auto;
+  margin: 0;
+  color: #96948e;
+  font: 700 .84em/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .01em;
+}
 .guide section > ul { margin: 0; padding: 0; list-style: none; }
 .shortcut {
   display: grid;
-  grid-template-columns: max(25%, 9.2em) minmax(0, 1fr) max-content;
+  grid-template-columns: clamp(9.2em, 20%, 14em) minmax(0, 1fr) max-content;
   align-items: center;
   gap: 0 1.1em;
-  padding: .48em .8em .48em 0;
+  padding: .36em .8em .36em 0;
   min-height: 3em;
   border-bottom: 1px solid var(--line);
   font-family: var(--serif);
@@ -268,12 +291,28 @@ body {
 }
 .guide[data-layout="wide"] .chapters [aria-current] :is(span,.number) { color: var(--green); }
 .guide[data-layout="canvas"] .workspace { display: block; max-width: 1200px; margin: auto; }
+.guide-body, .archive article { background: #fffefb; }
 .guide:not([data-layout="standard"]) .guide-body, .archive article {
   border: 1px solid #332f2610;
   border-radius: 1.3em;
-  background: #fffefbe6;
   box-shadow: 0 5px 20px #302c220c, 0 1px 3px #302c2209;
   padding: clamp(22px, 2.5vw, 46px);
+}
+.guide[data-slug="shortcuts"] .guide-body { padding: 1.25em 1.85em; }
+.guide[data-slug="shortcuts"] section:not([hidden]) ~ section { margin-top: 1.8em; }
+.guide-body {
+  --card-border: 1px solid #e8e5dd;
+  --card-radius: clamp(14px, 1vw, 20px);
+  --card-shadow: 0 2px 4px #332e200b, 0 6px 14px #332e2006;
+}
+/* 内容卡共用纸边。保留图中控件、步骤标签、推荐项和警示块的独立语义。 */
+.guide-body :is(.panel, .mep-card, .mep-shot, .cp-stat, .cp-card, .cp-panel, .cp-combo, .cp-table-wrap, .case),
+.guide-body :is(.cp-faq, .questions) details,
+.guide-body .cards section, .guide-body #pitfalls details,
+.guide-body :is(.choices, .entries, .factors, .bounds, .tools, .transfer, .keypad, .route) > div:where(:not(.default)) {
+  border: var(--card-border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
 }
 .guide-body :is(img, video, svg) { max-width: 100%; }
 .guide-body [data-copy-section] { scroll-margin-top: var(--stick); }
@@ -284,22 +323,39 @@ body {
 .archive article { margin-top: 2em; }
 .archive h2 { justify-content: center; }
 .archive a { color: var(--green); }
-.copy-section {
+.guide .guide-body .copy-section {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65em;
   flex: none;
   margin-left: auto;
-  padding: .28em .78em;
-  color: #4d4c47;
-  font: 500 clamp(12px, .85vw, 15px)/1.5 var(--sans);
-  background: #faf9f5;
-  border: 1px solid var(--line);
+  min-width: 8.5em;
+  padding: .46em 1em;
+  color: var(--ink);
+  font: 650 clamp(14px, .98vw, 18px)/1.4 var(--sans);
+  white-space: nowrap;
+  background: linear-gradient(#fff, #faf9f5);
+  border: 1px solid #ddd9d0;
   border-radius: 999px;
+  box-shadow: 0 2px 3px #332e200e, 0 4px 10px #332e2008;
   cursor: pointer;
-  opacity: .9;
-  transition: opacity .2s, color .2s, background .2s, border-color .2s;
+  transition: color .2s, border-color .2s, transform .2s;
+}
+.guide .guide-body .copy-section::before {
+  content: "";
+  width: .72em;
+  height: .85em;
+  margin: .17em .15em 0 0;
+  background: #fff;
+  border: 1.5px solid var(--green);
+  border-radius: .15em;
+  box-shadow: .2em -.2em 0 -1px white, .2em -.2em 0 .3px var(--green);
 }
 .guide-body :not(h2) > .copy-section { float: right; }
-.guide[data-slug="shortcuts"] .copy-section { opacity: 0; }
-.guide-body :is(section, [data-copy-section]):hover .copy-section,
-.guide-body .copy-section:is(:focus-visible, :hover) { opacity: 1; }
-.guide-body .copy-section:is(:hover, :focus-visible) { color: var(--green); background: #e6f2e5; border-color: #b7dfc0; }
-.copy-reading .copy-section { display: none; }
+.guide .guide-body .copy-section:is(:hover, :focus-visible) {
+  color: var(--green);
+  border-color: var(--green);
+  transform: translateY(-1px);
+}
+.guide .guide-body .copy-reading .copy-section { display: none; }
