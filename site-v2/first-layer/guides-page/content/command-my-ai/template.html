@@ -6,24 +6,25 @@
     <span><a href="/rules/">规则页</a>（活动约法：AI 必守条款）</span>
   </div>
   <div class="dispatch">
-    <p><time>2026-12-22</time><span><b>两代并役</b>　@W* 接多步自动化、日常稿与资料分析；@O* 留任 Claude 主持，主接重大方案、正式正文与按图修错。</span></p>
-    <p><time>2026-12-24</time><span><b>跨家接力</b>　@N* 查跨系统根因，@H xhigh 借笔记本参与构思。{{JOB_COUNT}} 项后台任务各有分工，根主持可直接跨家派单。</span></p>
+    <p><b>人机总纲</b>　<span>本人只开一扇门给目标，在 {{ACTIONS}} 类事里出手（定方向、选图、收实跑、接卡点），其余 {{DIRECT}} 类由 AI 全程自理；沉默、只勾选、关题均不算答复。</span></p>
+    <p><b>四个入口</b>　<span>Claude 桌面（主持与长稿 · {{OPUS_PAIR}} 并役）· Codex（代码与 Chrome）· Antigravity（精读与双机快筛）· 手机实况（远程接办）；最近换代 12-24 见第 05 节。</span></p>
   </div>
   <div class="roster">
     <div class="tools-row" data-no-copy>
       <div class="groups" role="group" aria-label="按任务分类">{{FILTERS}}</div>
-      <div class="legend"><span><i class="owner"></i>本人动作（留白即 AI 自理）</span><span><i class="main"></i>主接与档位</span><span><i class="alt"></i>后备 / 协同</span><span><b class="ban">✕</b> 明确禁区</span><span>模型留白仅非默认</span></div>
+      <div class="legend"><span><i class="owner"></i>本人动作（留白即 AI 自理）</span><span><i class="main"></i>主接</span><span><i class="alt"></i>后备 / 协同</span><span><b class="ban">✕</b> 明确禁区</span><span>low→max 思考档位 · 模型留白＝平时不派</span></div>
     </div>
     <table class="matrix" aria-label="任务、本人和型号双向编制矩阵">
+      <colgroup><col><col><col><col><col><col><col><col><col><col><col></colgroup>
       <thead><tr><th class="task-col" rowspan="2" scope="col">15 类任务 <span>×</span> 人与 9 型号</th>
         <th class="owner-col" rowspan="2" scope="col"><button type="button" data-column="U" aria-pressed="false" data-limit="沉默、只勾选、关掉题目均不算答复。仅解锁资料时，六类高危操作仍须弹窗亲验；已有覆盖该项的无限制授权免复验。">本人</button></th>
-        <th colspan="4" scope="colgroup">Claude 系</th><th colspan="3" scope="colgroup">GPT 系</th><th colspan="2" scope="colgroup">Gemini 系</th></tr>
+        <th colspan="4" scope="colgroup"><span>Claude 系 · </span>Claude 桌面</th><th colspan="3" scope="colgroup"><span>GPT 系 · </span>Codex</th><th colspan="2" scope="colgroup"><span>Gemini 系 · </span>Antigravity</th></tr>
       {{MATRIX}}
     </table>
     <div class="inspector" data-no-copy>
       <button type="button" data-clear hidden>清除选中</button>
       <div aria-live="polite" aria-atomic="true">
-        <p class="hint">点「本人」看哪些事需要介入；点型号、任务或格子，查分工、后备与实测依据。再点一次取消选中。</p>
+        <p class="hint">点「本人」看当前分类谁出手，留白格也能点。点型号、任务或格子查分工、后备与实测依据；再点一次取消选中。</p>
         <div class="reading" hidden></div>
       </div>
     </div>
@@ -31,7 +32,6 @@
   <details>
     <summary>逐项对照 · 清单全部 25 个场景</summary>
     {{SCENARIOS}}
-    <p><span class="metric" data-model="SONNET" data-evidence-for="claude-sonnet-5-6" id="ev-batch">@S low · AutomationBench 自动化目标达成率从上代 39.55% 升至 73.59%，仅作固定步骤执行的旁证。</span></p>
     <p class="note">表中后备须满足对应入口与账号的切换条件。指定型号、设备和安装验收不得跨端替代。</p>
   </details>
 </section>
@@ -41,49 +41,49 @@
   <div class="rights">
     <div class="panel">
       <h3>AI 直接办</h3>
-      <p>方向已定、有把握的细节直接做。约半小时能收尾的小活由根主持直办；明显故障在原范围内查到根因并修复。</p>
-      <p>按实际用法跑通后，常规提交、推送和本地清理一并办完。</p>
+      <p>方向已定、有把握的细节直接做。约半小时能收尾的小活由根主持直办；明显故障在原范围内查原因、修到根上。</p>
+      <p>按实际用法跑通，交回结果与未验项。常规提交、推送和本地清理一并办完。</p>
     </div>
     <div class="panel">
       <h3>AI 做完标「AI 建议」</h3>
-      <p>本人已交给 AI 选择的细节，AI 在授权内选最优解，做完单列「AI 建议」，说明选了什么、影响什么。</p>
-      <p>本人未反对即生效。只适用于已交给 AI 选的事。</p>
+      <p>本人把选择交给 AI 时，AI 在授权内选最优解，做完单列「AI 建议」，说明选了什么、对使用有何影响。</p>
+      <p>本人未反对即生效，不用等回复。超出委托范围、会改变用法的取舍仍交本人定。</p>
     </div>
     <div class="panel">
       <h3>必须本人明确答</h3>
-      <p>改整体结构或换路线，先比轻重两版；改外观或交互，先看改前实拍与改后图。预计满 2 小时报思路和把握，等答复；满 3 小时须明确同意。</p>
-      <p>外发、公开发布、花钱、删唯一原件先获明确许可。<a href="/guides/auth-lock-encryption/">六类高危操作</a>按授权范围弹窗亲验。</p>
+      <p>换结构或路线先比轻重；改外观或交互先看前后图。预计满 2 小时报思路和把握等答复，满 3 小时须明确同意。</p>
+      <p>外发、公开发布、花钱、删唯一原件、不可逆迁移须明确许可。<a href="/guides/auth-lock-encryption/">六类高危操作</a>按授权范围亲验。</p>
     </div>
   </div>
-  <p class="strip"><b>时长与答复红线</b>　预计超 20 分钟开工报时 · 满 5 天转大工程单页 · 沉默、只勾选、关掉题目均不算答复（完整条款见<a href="/rules/">规则页</a>）。</p>
+  <p class="strip"><b>时长与答复红线</b>　预计超 20 分钟开工报时 · 跨天多线转大工程单页 · 预计满 5 天属巨大工程须另批 · 沉默、只勾选、关题均不算答复（见<a href="/rules/">规则页</a>）。</p>
 
   <h3>协作现场 · 同一列看谁接手，沿一行看谁做到底</h3>
   <div class="swim">
-    <div class="groups" role="group" aria-label="按工作规模切换协作现场" data-no-copy>
+    <div class="groups" role="group" aria-label="按工作规模切换协作现场" data-no-copy hidden>
       <button type="button" aria-controls="lane-light" aria-pressed="false">轻活直办（&lt;30 分钟）</button>
       <button type="button" aria-controls="lane-cross" aria-pressed="false">跨端实事（小时级）</button>
       <button type="button" aria-controls="lane-large" aria-pressed="true">大工程与整页改版（跨天 / 多线）</button>
     </div>
     <div class="stages">
-      <table id="lane-light" class="lane" aria-hidden="true">
+      <table id="lane-light" class="lane">
         <caption>轻活直办（&lt;30 分钟） · 改一处写错的快捷键</caption>
         <thead><tr><th>接力</th><th>指出位置</th><th>核对原件</th><th>改完实跑</th><th>交回结果</th></tr></thead>
         <tbody>
           <tr><th scope="row">本人动作</th><td class="act">一句话给目标：更正手册里的按键</td><td colspan="2">中途无需拆单、盯进度或代验</td><td class="act">在原对话收结果</td></tr>
           <tr><th scope="row">根主持</th><td>确认是哪台设备、哪一条快捷键。</td><td>对照现行配置，查清按键和实际作用。</td><td>直接改原条目，按真实用法跑一遍。</td><td>说清按哪个键、现在会出现什么。</td></tr>
-          <tr><th scope="row">编队与界面</th><td>严禁派单，不开汇报页。</td><td>程序比对按键与设备，定位原记录。</td><td>本机打开手册，核对设备筛选后的条目。</td><td>提交单列「变化：」，按授权推送。</td></tr>
+          <tr><th scope="row">编队与界面</th><td>不派子代理，不开汇报页。</td><td>程序比对按键与设备，定位原记录。</td><td>本机打开手册，核对设备筛选后的条目。</td><td>提交单列「变化：」，按授权推送。</td></tr>
         </tbody>
       </table>
-      <table id="lane-cross" class="lane" aria-hidden="true">
+      <table id="lane-cross" class="lane">
         <caption>跨端实事（小时级） · 合并网页下载件和手机原件</caption>
         <thead><tr><th>接力</th><th>定交付物</th><th>并行取件</th><th>只接卡点</th><th>核齐交付</th></tr></thead>
         <tbody>
           <tr><th scope="row">本人动作</th><td class="act">指定范围、成品和去处</td><td>可以离开电脑</td><td class="act">确须本人时，扫码、确认或拍板</td><td class="act">按清单收文件</td></tr>
           <tr><th scope="row">根主持</th><td>分清网站和手机各取哪些文件。</td><td>网站登录和手机取件同时办，先整理已到的部分。</td><td>只暂停卡住的一步。本人确认后，从原页接着取。</td><td>核对文件数、打不开的原件与缺件，交回位置。</td></tr>
-          <tr><th scope="row">编队与界面</th><td>@W* 串起多步处理，@A* 操作后台 Chrome。</td><td>查密码中心自动填登录，同时等短信和邮箱验证码；另一线取手机文件。</td><td>限时操作推「急·N分钟」；需选择挂实况卡。独立支线继续。</td><td>程序去重、归类，逐项比对来源和成品。</td></tr>
+          <tr><th scope="row">编队与界面</th><td>@W* 串起多步处理，@A* 操作后台 Chrome。</td><td>查密码中心自动填登录，同时等短信和邮箱验证码；另一线取手机文件。</td><td>限时操作推「急·N分钟」；需选择挂<a href="/live/">实况卡</a>。独立支线继续。</td><td>程序去重、归类，逐项比对来源和成品。</td></tr>
         </tbody>
       </table>
-      <table id="lane-large" class="lane" aria-hidden="false">
+      <table id="lane-large" class="lane">
         <caption>大工程与整页改版（跨天 / 多线） · 从选图到验页，全程同一张汇报页</caption>
         <thead><tr><th>接力</th><th>四路定方向</th><th>看图定操作</th><th>隔离施工与拆审</th><th>实跑收货</th></tr></thead>
         <tbody>
@@ -101,21 +101,22 @@
     <thead><tr><th>阶段与时刻</th><th>出手方</th><th>真实动作与依据</th><th>客观结果 / 提交</th></tr></thead>
     <tbody>
       <tr><th>00:08–00:35</th><td>本人 → 四路编队</td><td>本人定统一外壳与正常分工边界。四路独立构思内容蓝图，再交读者审稿。</td><td>形成初版文字稿与单测基线</td></tr>
-      <tr><th>00:55–00:58</th><td>施工线 → 根主持</td><td>全站构建把主机手册 SVG 的空格分隔坐标误判为卡号。根主持改用等效逗号分隔。</td><td><code>174ef2f22</code> 构建恢复</td></tr>
+      <tr><th>00:55–00:58</th><td>施工线 → 根主持</td><td>主机手册图里的坐标被公开扫描误判为卡号。根主持改用逗号分隔，自修解堵，未打扰本人。</td><td><code>174ef2f22</code> 构建恢复</td></tr>
       <tr><th>01:42</th><td>施工与审美终审 → 本人</td><td>初版 4 节在本机预览。本人否决：看不出 Opus 5.6 与 5.5 的分工，第一人称自演，缺少原理和规则之间的协作过程。</td><td><code>cf4296c10</code> 未发公网，重做结构</td></tr>
       <tr><th>02:00–02:55</th><td>四路编队 → 施工与终审</td><td>四路重新独立构思，互看一轮。改为第三人称、5 节运行图谱，首屏双向查编制；终审修齐合入。</td><td><code>ef24bc19d</code> 构建 504 页，扫描 8,024 文件，0 违规</td></tr>
       <tr><th>03:33–03:40</th><td>本人 → 根主持</td><td>本人截图指出同格出现「xhigh ✕」的歧义。拆开后端开发与登录 Chrome 两行，同格混放时脚本报错。</td><td><code>5d65f453e</code> 单测 9/9 通过</td></tr>
-      <tr><th>03:44 起</th><td>本人 → 四路编队</td><td>本人追问是否过于抽象。四路再议，加入本人列、三档泳道和独立异步台，把人机协作提前。</td><td>本版升级，随清单与「更新网页」持续维护</td></tr>
+      <tr><th>03:44 起</th><td>本人 → 四路编队</td><td>本人追问是否过于抽象。四路再议，加入本人列、三档泳道和独立异步台，把人机协作提前。</td><td><code>33168bd7d</code> 首屏可查 150 格</td></tr>
+      <tr><th>终审</th><td>本人 → 四路编队</td><td>本人追问旧版口令，发起四路头脑风暴。逐项对照清单、按钮和回执。</td><td>补齐自然语言口令，统一各节分工与例外</td></tr>
     </tbody>
   </table>
-  <p class="strip"><b>本人只在 4 处出手</b>　定方向边界、否决预览、指出单格歧义、拍板结构。本人未写一行代码、未逐段代写正文；构建解堵、多路构思、隔离施工、单测与终审由编队接力。</p>
+  <p class="strip"><b>本人出手的地方</b>　定边界、否决预览、指出歧义、拍板结构、追问遗漏。构思、施工、解决构建故障与终审由 AI 接力，随清单与「更新网页」持续维护。</p>
 
   <div class="checks">
     <div class="panel">
       <h3>摩擦与止损</h3>
       <dl>
-        <dt>改外观或按法</dt><dd>先看改前实拍和改后图，确认后再施工。</dd>
-        <dt>同稿反复纠正</dt><dd>连续几次（如 2–3 次）就停出整版，改由本人逐步给方向。</dd>
+        <dt>改外观或交互</dt><dd>先看改前实拍和改后图，确认后再施工。</dd>
+        <dt>同稿反复纠正</dt><dd>连续几次就不再出整版，改由本人逐步给方向。</dd>
         <dt>同办法连败 2 次</dt><dd>查实情，换一类办法；仍不成就停手，记入已知问题。</dd>
         <dt>长对话被压缩</dt><dd>自动记忆已关，回到任务单、提交和原位置，只续未完部分。</dd>
         <dt>改坏或反悔</dt><dd>原线修不好或本人决定撤改，退回上一版。</dd>
@@ -137,41 +138,42 @@
 <section id="async-console" data-copy-text="{{COPY_TEXT}}">
   <h2><span class="number">03</span>人机双向异步台</h2>
   <div class="surfaces">
-    <div class="panel"><h3>秒级 · 对话窗</h3><p>三家桌面端或手机 App 下达目标、即时追问。小活在原对话直接交结果。</p></div>
-    <div class="panel"><h3>分钟级 · 水冷屏与推送</h3><p>机箱看待答，Win+F3 翻页，Win+F1 清提示。限时扫码、停机告警与待拍板事项分级推手机。</p></div>
-    <div class="panel"><h3>跨天级 · 固定汇报页</h3><p>大工程全程同一地址。改前改后并排看，多道题集中答，进展更新不反复弹页。</p></div>
-    <div class="panel"><h3>跨端级 · 实况四卡</h3><p>配对电脑和手机同步。点「问情况」追问，「我知道了」「不办了」确认后各端撤下，「晚点提醒」延后。</p></div>
+    <div class="panel"><h3>即时 · 对话窗</h3><p>从电脑或手机交代目标、追问细节，小活在原对话收结果。</p></div>
+    <div class="panel"><h3>限时 · 水冷屏与推送</h3><p>在机箱上扫一眼待答事项，离开电脑靠手机接限时提醒。</p></div>
+    <div class="panel"><h3>多轮 · 固定汇报页</h3><p>同一地址并排看改前改后、集中答题，更新不反复弹页。</p></div>
+    <div class="panel"><h3>跨端 · 实况四卡</h3><p>配对后，电脑与手机共用一份待办，处理进度两端同步。</p></div>
   </div>
   <p class="strip">工单、汇报页、实况与 Git 留存进度，对话压缩后仍能接续。本人离开电脑或睡觉时，独立工作照常推进；待拍板项留在页上，明确答复后才动手。</p>
 
-  <h3>AI → 本人：汇报页的 4 步回执</h3>
+  <h3>AI 出题 → 本人作答：汇报页的 4 步回执</h3>
   <figure class="panel receipt">
-    <svg viewBox="0 0 1200 190" role="img" aria-label="从勾选到验成品，断线时复制给 AI">
-      <desc>① 只勾选（不算表态） → ② 点「自动给 AI」→ 移入页末「关掉的」标已交 HH:MM → ③ 下方「刚交的」见「收到」才算送到 → ④ 送到不等于办完，以实际成品为准。提示断线或未送达 → 点页底「复制给 AI」粘回原对话（带短编号自动去重）</desc>
+    <svg viewBox="0 0 1200 160" role="img" aria-label="从勾选到验成品，未送达时复制回原对话">
+      <desc>① 勾选选项（只勾选不算表态） → ② 点「自动给 AI」，移入页末「关掉的」标已交 HH:MM → ③ 「刚交的」见「收到」才算送到 → ④ 送到不等于办完，以实际成品为准。正在重试可稍等；提示未送达，在「刚交的」点「复制」粘回原对话（带短编号去重）。</desc>
       <g class="wire">
-        <path d="M200 34H317m-7-6 7 6-7 6M577 34H657m-7-6 7 6-7 6M880 34H972m-7-6 7 6-7 6"/>
-        <path class="return" d="M336 53Q330 65 310 65H246Q226 65 226 85V136Q226 158 248 158H258M942 158H1035Q1057 158 1057 136V130"/>
-        <path d="m251 152 7 6-7 6M1051 137l6-7 6 7"/>
-        <circle cx="68" cy="34" r="18"/><circle cx="350" cy="34" r="18"/><circle cx="692" cy="34" r="18"/><circle cx="1006" cy="34" r="18"/>
+        <path d="M196 32H302m-7-6 7 6-7 6M523 32H627m-7-6 7 6-7 6M801 32H902m-7-6 7 6-7 6"/>
+        <path class="return" d="M336 48V114Q336 132 354 132H390"/>
+        <path d="m383 126 7 6-7 6"/>
+        <circle cx="44" cy="32" r="16"/><circle cx="336" cy="32" r="16"/><circle cx="661" cy="32" r="16"/><circle cx="936" cy="32" r="16"/>
       </g>
-      <g class="numeral"><text x="68" y="41">1</text><text x="350" y="41">2</text><text x="692" y="41">3</text><text x="1006" y="41">4</text></g>
-      <g class="step"><text x="106" y="42">只勾选</text><text x="388" y="42">点「自动给 AI」</text><text x="730" y="42">见「收到」</text><text x="1044" y="42">验成品</text></g>
+      <g class="numeral"><text x="44" y="38">1</text><text x="336" y="38">2</text><text x="661" y="38">3</text><text x="936" y="38">4</text></g>
+      <g class="step"><text x="76" y="38">勾选选项</text><text x="368" y="38">点「自动给 AI」</text><text x="693" y="38">见「收到」</text><text x="968" y="38">验成品</text></g>
       <g class="note">
-        <text x="115" y="87">不算表态</text>
-        <text x="447" y="78">移入页末「关掉的」</text><text x="447" y="104">标已交 HH:MM</text>
-        <text x="766" y="78">下方「刚交的」</text><text x="766" y="104">见「收到」才算送到</text>
-        <text x="1057" y="78">送到不等于办完，</text><text x="1057" y="104">以实际成品为准</text>
+        <text x="76" y="72">只勾选不算表态</text>
+        <text x="368" y="72">移入页末「关掉的」</text><text x="368" y="94">标已交 HH:MM</text>
+        <text x="693" y="72">下方「刚交的」</text><text x="693" y="94">见「收到」才算送到</text>
+        <text x="968" y="72">送到不等于办完，</text><text x="968" y="94">以实际成品为准</text>
       </g>
-      <text class="feedback" x="600" y="165">提示断线或未送达 → 点页底「复制给 AI」粘回原对话（带短编号自动去重）</text>
+      <text class="feedback" x="406" y="138">正在重试可稍等；提示未送达，在「刚交的」点「复制」粘回原对话（带短编号去重）</text>
     </svg>
   </figure>
-  <p class="note">关闭题目不算答复；误关可在「关掉的」点「恢复」。汇报页标记「收到」只证明送达，根主持仍须交回实跑结果。</p>
+  <p class="note">关闭题目不算答复；误关可在「关掉的」点「恢复」。「AI 替你选的」可逐条点「同意 / 不同意」或「全部同意」，与第 02 节「AI 建议」对应。</p>
   <h3>实况四卡与机箱水冷屏</h3>
   <table class="sheet gates">
     <thead><tr><th>入口</th><th>操作与结果</th></tr></thead>
     <tbody>
-      <tr><th>要你选</th><td>配对设备进入<a href="/live/">实况</a>，点「问情况」把带编号的内容交给 AI；本人明确提交后才按选择执行。</td></tr>
-      <tr><th>要你做</th><td>办完由 AI 核实关闭；放弃点「不办了」。点「晚点提醒」移到「你放着」，次日上午 10:00 再推。</td></tr>
+      <tr><th>要你选</th><td>配对设备进入<a href="/live/">实况</a>，本人明确提交后才按选择执行。</td></tr>
+      <tr><th>要你做</th><td>本人完成指定动作，AI 核实后关闭。</td></tr>
+      <tr><th>以上两卡共用</th><td>「问情况」复制带编号的话，粘回对话追问。「不办了」确认后撤下，有后续仍可粘回说明。「晚点提醒」移至「你放着」，次日 10:00 再推。</td></tr>
       <tr><th>要你知道</th><td>点「我知道了」确认后收起通知，多条可勾选后批量关闭。</td></tr>
       <tr><th>你放着</th><td>有日期的到点转卡并推手机，无日期的保留在原处。</td></tr>
       <tr><th>机箱水冷屏</th><td><code>Win+F3</code> 显示待答，15 秒后收起，再按翻页。<code>Win+F1</code> 清临时通知和待答，保留音乐、游戏、传输与来电。查<a href="/guides/shortcuts/">全部键位</a>或<a href="/guides/remote-streaming-mobile/">串流与手机联动</a>。</td></tr>
@@ -189,29 +191,34 @@
       <ul><li><code>已回复</code>查看结果</li><li><code>要你知道</code>看完可收起</li><li><code>汇报页更新</code>合并查看进展</li><li><code>AI 留言</code>查看补充信息</li><li><code>你放着</code>有日期的到点转卡</li></ul>
     </div>
   </div>
-  <h3>本人 → AI：硬生效口令</h3>
+  <h3>本人 → AI：直接说就生效的口令</h3>
   <table class="sheet commands">
     <thead><tr><th>分组</th><th>口令原词</th><th>生效范围</th></tr></thead>
     <tbody>
-      <tr><th>公开控制</th><td><code>不公开</code> <code>公开</code> <code>查公开状态</code></td><td>分别收起整场对话、恢复获准内容、只查询当前状态。</td></tr>
-      <tr><th>授权与资料锁</th><td><code>开无限制授权</code> <code>解锁个人资料</code> <code>锁上资料</code></td><td>按指定范围和时长验证，或立即加锁。只解锁资料不附带无限制授权。详见<a href="/guides/auth-lock-encryption/">验证与资料锁</a>。</td></tr>
+      <tr><th>公开控制</th><td><code>不公开</code> <code>这场只给我看</code> <code>公开</code> <code>查公开状态</code></td><td>只管当前对话。前两句收起整场；「公开」恢复获准内容；查询只回状态。</td></tr>
+      <tr><th>授权与资料锁</th><td><code>开无限制授权</code> <code>解锁个人资料</code> <code>锁上资料</code></td><td>按指定范围和时长验证，或立即加锁。只解锁资料不附带无限制授权。见<a href="/guides/auth-lock-encryption/">验证与资料锁</a>。</td></tr>
       <tr><th>明确禁令</th><td><code>不许……</code> <code>先别……</code> <code>别做 X</code></td><td>停止本人明确指出的动作；无关部分继续。</td></tr>
-      <tr><th>破格放行与按量通道</th><td><code>用 Astra max</code> <code>派 Fable</code> <code>派API</code> <code>停用 API、改回桌面</code></td><td>点名只放行指定任务，@F 默认 high。Claude 桌面按量通道覆盖接下来 3 件适用任务，浏览器与电脑连接不占名额，随后回订阅。</td></tr>
-      <tr><th>大工程、盲审与固定流程</th><td><code>大工程</code> <code>盲审</code><br><code>更新网站</code> <code>更新网页</code><br><code>开始总更新</code> <code>整理手机</code></td><td>大工程集中在固定汇报页。盲审由本人把去背景材料交全新无记忆网页对话，再带回判断。更新网站与更新网页同义，盘点全站、按变化选页、扫描发布并回读。后两项分别启动月度总更新、手机新增媒体与文档入库核对。</td></tr>
+      <tr><th>节奏与止损</th><td><code>别查了，直接做</code> <code>停，先别往下做</code> <code>不搜</code> <code>只需要快速恢复</code> <code>只留本地</code> <code>改成我一步步给方向</code></td><td>本轮可结束调查转施工、暂停或不联网搜。本单可只恢复可用、只在本地保存不推送，或不再出整稿，按本人每步指示改。</td></tr>
+      <tr><th>临时调派与复核</th><td><code>GPT 额度松</code> <code>Claude 额度多</code> <code>亲手写 / 别派</code> <code>让 Gemini 润色</code> <code>双复核 / 多复核</code></td><td>本单或指定时段：GPT 默认 @A xhigh；Claude 可按场景派 @F。也可指定主持亲写、Gemini 润色或两家独立复核，结论并列。</td></tr>
+      <tr><th>破格放行与按量通道</th><td><code>用 Astra max</code> <code>派 Fable</code> <code>派API</code> <code>停用 API、改回桌面</code></td><td>点名只管本单，@F 默认 high。Claude 桌面当前对话看到「接下来 3 个走 API」才生效；只计适用的 Claude 子任务，浏览器与电脑连接不占名额，满额或喊停回桌面。</td></tr>
+      <tr><th>跨对话与换号接续</th><td><code>联系 / 转给某某对话</code> <code>实况里要开 Claude 的一起开了</code> <code>恢复上一个账号的对话</code></td><td>本轮转给指定的已有对话，不另开。实况里待开 Claude 的按原编号一并交接；Claude 换号后可恢复上个账号的对话。</td></tr>
+      <tr><th>大工程、盲审与固定流程</th><td><code>大工程</code> <code>盲审</code> <code>更新网站</code> <code>更新网页</code> <code>开始总更新</code> <code>整理手机</code></td><td>本单做到一半也能喊「大工程」，转固定汇报页。盲审见下。更新网站与更新网页同义：盘点全站、按变化选页、扫描发布并回读。后两项启动月度总更新、手机新增媒体与文档入库核对（不含微信聊天导出）。</td></tr>
     </tbody>
   </table>
+  <p class="strip">反问、吐槽、打问号或说「不好看」不会叫停；举例或转述不切换公开状态。答偏说「<code>我问的是…… / 不是……</code>」会先复述原问再重答。盲审须由本人把去背景材料贴进无记忆网页对话，再带回判断，本机子代理不算。</p>
 </section>
 
 <section id="evidence-failover" data-copy-text="{{COPY_TEXT}}">
   <h2><span class="number">04</span>分岔依据、后台与降级</h2>
   <div class="evidence">
     <div class="panel">
-      <h3>两代并役：@W 与 @O</h3>
+      <h3>两代并役：@W、@O 与 @S</h3>
       <div class="metrics">
         <span class="metric" data-model="OPUS_56" data-evidence-for="claude-opus-5-6" data-compare="OPUS_55" data-compare-for="claude-opus-5-5" id="ev-auto">medium · @O → @W　AutomationBench 自动化目标达成率 <b>52.92% → 82.10%</b>，综合每题均价 $2.91 → $1.62。</span>
-        <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6" id="ev-report">@O / @W　AA-Briefcase 成品 xhigh <b>1753 / 1702</b>；Vals 按图修错 max <b>70.21% / 61.67%</b>。</span>
+        <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6" id="ev-report">@O / @W　AA-Briefcase 呈现 xhigh <b>1753 / 1702</b>；Vals 按图修错 max <b>70.21% / 61.67%</b>。</span>
+        <span class="metric" data-model="SONNET" data-evidence-for="claude-sonnet-5-6" id="ev-batch">@S low · AutomationBench 自动化目标达成率从上代 39.55% 升至 <b>73.59%</b>，只作固定步骤执行的旁证。</span>
       </div>
-      <p>@W* 接多步执行、独立复杂实现、日常稿与分拣。@O* 保留分析、方案、正式正文和修旧页；审美缺同档对照，沿用 medium。</p>
+      <p>下一步随结果变，用 @W*；固定步骤用 @S*。自动化进步不代表成品质量和按图修错也更强。</p>
     </div>
     <div class="panel">
       <h3>新建整页与按图修错</h3>
@@ -219,37 +226,37 @@
         <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-new">@A max · Arena WebDev 真人票 <b>1951，第 1</b>；前端 1993、3D 2066。Vals 从零做应用 high 74.08%、xhigh 82.09%。</span>
         <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="ASTRA" data-compare-for="gpt-6.3-astra" id="ev-fix">Vals 按图修错 · 同为 max，@O <b>70.21%</b>，@A 43.13%。该项没有 xhigh 同档对照。</span>
       </div>
-      <p>新页、整页重做、3D 与重交互派 @A xhigh；旧页可见故障派 @O*。页面没坏、只微调样式时，原施工线用 @A*。</p>
+      <p>按图修旧页与从零搭建是两道题。3D 与重交互走新页分工；页面没坏、只微调样式时，原施工线用 @A*。</p>
     </div>
     <div class="panel">
       <h3>查对错与判质量</h3>
       <div class="metrics">
-        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-code">@A · 编码代理 high / xhigh <b>53.58 / 53.62</b>；AA-Briefcase 成品 1644 / 1689，成品分只作评审旁证。</span>
+        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-code">@A · 编码代理 high / xhigh <b>53.58 / 53.62</b>；AA-Briefcase 呈现 1644 / 1689，只作评审旁证。</span>
         <span class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" id="ev-reader">@O · ToneBench 英语脚本 medium <b>2487</b>。写作分不能证明升档更会判美；Claude 定位图中文字误报多。</span>
       </div>
-      <p>代码、事实、规格、架构交 GPT。程序先量裁切，再由 @A medium 或 @N* 找图错。非 Claude 方案交 @O*；Claude 方案交 @A*，重大升 xhigh。试读与审美另开 @O medium。</p>
+      <p>程序先量裁切；查错和审美分开。评方案要换家：非 Claude 稿交 @O*，Claude 稿交 @A*，重大升 xhigh。</p>
     </div>
     <div class="panel">
       <h3>笔记本快筛与跨系统精读</h3>
       <div class="metrics">
-        <span class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium" id="ev-draft">@H xhigh · Briefcase 呈现 <b>1884，第 1</b>；GDP.pdf 全达标率 high 36.4%，xhigh 闭卷未全对时错答占 18.1%。</span>
+        <span class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium" id="ev-draft">@H xhigh · AA-Briefcase 呈现 <b>1884，第 1</b>；长 PDF 规范提取 GDP.pdf 全达标率 high 36.4%，xhigh 闭卷未全对时错答占 <strong>18.1%</strong>。</span>
         <span class="metric" data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon" id="ev-read">@N · 读库问答 high 59.41% / xhigh <b>67.74%，第 1</b>；Horizon-SRE 模拟排障 high 61.0%。</span>
       </div>
-      <p>@H* 先筛，xhigh 出版式或对比初稿。@N* 只读查因，超大库升 xhigh；有测试和 Git 回退保障才做瘦身，完成后由 @A* 复核跑测。</p>
+      <p>版式分高不等于能核准原件。跨系统先只读查因；有测试且 Git 可回退才做瘦身，再由 @A* 复核跑测。</p>
     </div>
     <div class="panel">
-      <h3>@A max 派发权限与 @F 成本</h3>
+      <h3>@A max、@F 与 @R</h3>
       <div class="metrics">
-        <span class="metric" data-model="FABLE" data-evidence-for="claude-fable-5-2" id="ev-hard">@F max · 闭卷知识 <b>66.8</b>、HLE-D 难题 80.2；同档用量约为 Opus 的 5 倍，日常不自派，本人点名才用。</span>
-        <span class="metric" data-model="SOL" data-evidence-for="gpt-6.2-sol" id="ev-sol">@R · 深层排障 xhigh → max <b>50.3 → 62.4</b>，读库问答却从 51.34% 降至 46.24%。后备按任务选档。</span>
+        <span class="metric" data-model="FABLE" data-evidence-for="claude-fable-5-2" id="ev-hard">@F max · 闭卷知识 <b>66.8</b>、HLE-D 顶尖难题 80.2；同档用量约为 Opus 的 5 倍。本人点名或说「Claude 额度多」时按场景放行，默认 high。</span>
+        <span class="metric" data-model="SOL" data-evidence-for="gpt-6.2-sol" id="ev-sol">@R · 深层排障 xhigh → max <b>50.3 → 62.4</b>，读库问答却从 51.34% 降至 46.24%。常规开发后备 xhigh，深层排障 max。</span>
       </div>
-      <p>@A max 默认禁派，仅根主持可派：本人当场批准；排除环境等干扰后同一技术难关 high 或 xhigh 实测连败两次；不可挽回的法定期限正式文书动笔前；本人明说惊艳的三至四路视觉构思；符合换代条件后首次读限制。自动任务不派。</p>
+      <p>@A max 仅根主持可派，自动任务禁用。除本人当场批准外，限：排除环境等干扰后，@A 自身 high 或 xhigh 在同一技术难题实测连败两次（只派一次定根因与方案）；不可挽回的法定期限正式文书动笔前；本人明说要惊艳的视觉构思（@A max + @O xhigh + @N xhigh，可加 @H xhigh）；符合换代条件的新型号上线后首次核对其限制。</p>
     </div>
     <div class="panel">
       <h3>闭卷错答与材料窗口上限</h3>
       <div class="metrics">
-        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-fact">@A · 闭卷知识 max <b>43.2</b>，美国财税任务 31.0 仅作旁证。记忆中的事实与财务核算均须对回原文。</span>
-        <span class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna" id="ev-image">@L · AA 综合各档均低于 <b>28</b>，仅用 low 出图、落盘与生成程序短摘要。</span>
+        <span class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" id="ev-fact">@A · 闭卷知识 max <strong>43.2</strong>，美国财税任务 31.0 仅作旁证。记忆中的事实与财务核算均须对回原文。</span>
+        <span class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna" id="ev-image">@L · AA 综合各档均低于 <strong>28</strong>，仅用 low 出图、落盘与生成程序短摘要。</span>
       </div>
       <p>@H 初稿的数字、单位逐项回查。Antigravity 单窗上限 512K，超长 PDF 分页，音视频转写或抽帧，大代码包按模块拆开；交接保留原位置。</p>
     </div>
@@ -260,7 +267,7 @@
   <h3>跨机借调与断额降级</h3>
   <figure class="panel">
     <svg viewBox="0 0 1200 302" role="img" aria-label="只读任务跨机接力，分清暂时限流、登录失效和额度用尽">
-      <desc>台式机把只读快筛和版式初稿交笔记本，离线或失败且允许回落时转回台式机同档。无额度标记的 429 和 5xx 重试，401 先修登录。Codex 用尽先确认换号，恢复后原单续跑；无号才按场景换后备，Chrome 可用命令行连接，静图另有生成前后备。Claude 或 Gemini 耗尽按场景换手，无人值守只走固定后备。</desc>
+      <desc>台式机把只读快筛和版式初稿交笔记本，离线或失败且允许回落时转回台式机同档；指定设备验收须在指定端实操。无额度标记的 429 和 5xx 重试，401 先修登录。Codex 用尽先确认换号，恢复后原单续跑；无号才按场景换后备，Chrome 可用命令行连接，静图另有生成前后备。Claude 或 Gemini 耗尽按场景换手，接手者做到交付；无人值守只走固定后备。</desc>
       <rect class="tint" x="14" y="12" width="390" height="278" rx="18"/>
       <g class="step">
         <text x="209" y="55">只读任务跨机接力</text>
@@ -281,7 +288,7 @@
         <text x="448" y="50">短时 429 / 5xx</text><text x="716" y="50">按返回时间退避重试；401 先恢复登录</text>
         <text x="448" y="115">Codex 额度用尽</text><text x="716" y="115">先确认换号 → 原单续跑；无号才按场景切换</text>
         <text x="716" y="148">Chrome 命令行后备 · 静图生成前另有后备</text>
-        <text x="448" y="205">Claude / Gemini</text><text x="716" y="205">明确耗尽按场景换手；接手者负责到交付</text>
+        <text x="448" y="205">Claude / Gemini</text><text x="716" y="205">明确耗尽按场景换手；接手者做到交付</text>
         <text x="448" y="267">无人值守</text><text x="716" y="267">只走固定后备；没有可用入口则暂挂</text>
       </g>
     </svg>
@@ -296,20 +303,20 @@
 <section id="changelog-appendix" data-copy-text="{{COPY_TEXT}}">
   <h2><span class="number">05</span>换代日志与附录</h2>
   <ol class="timeline">
-    <li><time>2026-12-24</time><span>按跨系统诊断和读库表现，@N* 接只读查因，xhigh 接超大库与带测瘦身。@H xhigh 加入常规和重大构思，后台任务按角色分派。</span></li>
-    <li><time>2026-12-22</time><span>按自动化目标达成率与成品分拆开两代：@W* 接多步执行、日常稿和分拣；@O* 留分析与按图修错，@S* 接标准化批处理。</span></li>
-    <li><time>2026-12-19</time><span>按编码、读库和材料核对结果，@A* 做日常开发与深查，medium 做机械核对；@H* 先筛，重要图表交 @N*。</span></li>
-    <li><time>2026-12-15</time><span>按网页真人票和从零开发对照，各宿主统一用 @A xhigh 做新页、整页改版、3D 与重交互；修旧页可见故障另派 @O*。</span></li>
+    <li><time>2026-12-24</time><span>按跨系统诊断和读库表现，Neon 4 high 接只读查因，xhigh 接超大库与带测瘦身。Helium xhigh 加入常规和重大构思，后台任务按角色分派。</span></li>
+    <li><time>2026-12-22</time><span>按自动化目标达成率与成品分拆开两代：Opus 5.6 medium 接多步执行、日常稿和分拣；Opus 5.5 xhigh 留分析与按图修错，Sonnet 5.6 low 接标准化批处理。</span></li>
+    <li><time>2026-12-19</time><span>按编码、读库和材料核对结果，Astra 6.3 high 做日常开发与深查，medium 做机械核对；Helium high 先筛，重要图表交 Neon 4 high。</span></li>
+    <li><time>2026-12-15</time><span>按网页真人票和从零开发对照，各宿主统一用 Astra 6.3 xhigh 做新页、整页改版、3D 与重交互；修旧页可见故障另派 Opus 5.5 xhigh。</span></li>
   </ol>
   <details>
     <summary>附录 A · 四端宿主通道与默认配置</summary>
     <table class="sheet hosts">
       <thead><tr><th>入口</th><th>默认分工与窗口</th><th>浏览器与生图</th><th>子任务入口</th></tr></thead>
       <tbody>
-        <tr><th>Claude 桌面</th><td>@O* 主持，50% 自动压缩</td><td>浏览器交 Codex；静图由 @L* 出图</td><td>同家用原生 Agent，跨家走共用入口</td></tr>
-        <tr><th>Codex 桌面</th><td>@A* 常规施工，260K 自动压缩，长推可手选 persistent</td><td>本人 Chrome 后台页；主对话可直接生图</td><td>同家原生子代理，跨家走共用入口</td></tr>
-        <tr><th>Antigravity</th><td>@N、@H 默认 high，512K 是单窗上限</td><td>内置浏览器自查，登录态交本人 Chrome；默认 GPT 生图</td><td>同家原生；台式机 @H 只读单先借笔记本</td></tr>
-        <tr><th>手机入口</th><td>从实况取编号，交给手机 Claude 或 ChatGPT 续办</td><td>配对后处理实况，临时验证进入<a href="/computer-access/">授权与状态</a></td><td>按接入宿主分工，电脑操作经授权的电脑接口执行</td></tr>
+        <tr><th>Claude 桌面</th><td>@O* 主持，50% 自动压缩；不用 <code>/memory</code></td><td>浏览器交 Codex；静图由 @L* 出图</td><td>同家用原生 Agent，跨家走共用入口；勿让内置 Explore / Plan（探索 / 规划）子代理继承高档位成批盲搜</td></tr>
+        <tr><th>Codex 桌面</th><td>@A* 常规施工，260K 自动压缩，长推可手选 persistent，子代理不自动继承</td><td>本人 Chrome 后台页；主对话可直接生图。换好号回原对话说一声续跑</td><td>同家原生子代理，跨家走共用入口。易按字面自定取舍，比方案加 <code>/plan</code> 或说「先给备选再做」</td></tr>
+        <tr><th>Antigravity</th><td>@N、@H 默认 high，512K 是单窗上限</td><td>内置浏览器自查，登录态交本人 Chrome；默认 GPT 生图</td><td>同家原生；台式机 @H 只读单先借笔记本。Gemini 与 Claude/GPT 两池独立计额，已关超额自动扣点</td></tr>
+        <tr><th>手机入口</th><td>从实况取编号，交给手机 Claude 或 ChatGPT 续办</td><td>配对后处理实况，临时验证进入<a href="/computer-access/">授权与状态</a></td><td>电脑操作经授权的电脑接口执行；须手点手机 App 且可代办时，复制桌面 AI 写的起手提示词给 Skydive（Sky）</td></tr>
       </tbody>
     </table>
     <p class="note">本机 Claude 和 Codex 已关闭自动记忆，默认不开 <code>/fast</code>；长对话压缩后按原任务记录接续。</p>
@@ -320,7 +327,7 @@
     <table class="sheet slash">
     <thead><tr><th scope="col">操作</th><th scope="col">Claude</th><th scope="col">Codex</th><th scope="col">Antigravity</th></tr></thead>
     <tbody>
-      <tr><th scope="row">无痕插问（不进历史）</th><td><code>/btw [问题]</code></td><td><code>/btw</code> <code>/side</code></td><td><code>—</code></td></tr>
+      <tr><th scope="row">插问不进主线上下文</th><td><code>/btw [问题]</code></td><td><code>/btw</code> <code>/side</code></td><td><code>—</code></td></tr>
       <tr><th scope="row">回退检查点 / 撤改动</th><td><code>/rewind</code> <code>/undo</code>（空框连按两下<code>Esc</code>更快）</td><td><code>/undo</code></td><td><code>—</code></td></tr>
       <tr><th scope="row">先调研写方案，等本人确认</th><td><code>/plan [说明]</code></td><td><code>/plan [说明]</code></td><td><code>/plan</code>（需求模糊用<code>/grill-me</code>逐题问清）</td></tr>
       <tr><th scope="row">看未提交改动 / 独立审查代码</th><td><code>/diff</code></td><td><code>/diff</code> <code>/review</code>（按仓库规则审差异）</td><td><code>—</code></td></tr>
@@ -340,7 +347,7 @@
       <tr><th scope="row"><code>/teamwork</code></th><td>多代理自主协作。</td></tr>
       <tr><th scope="row"><code>/swarm</code></th><td>成组协作，<strong>仅本人明确要求时开启</strong>。</td></tr>
       <tr><th scope="row"><code>/grill-me</code></th><td>需求还模糊时，逐题问清。</td></tr>
-      <tr><th scope="row"><code>/learn</code></th><td>把刚纠正的做法记进规则，写错可直接改或撤。</td></tr>
+      <tr><th scope="row"><code>/learn</code></th><td>提议记进规则，新改规矩仍须本人先审。</td></tr>
       <tr><th scope="row"><code>/browser</code></th><td>用内置浏览器自查。</td></tr>
       <tr><th scope="row"><code>/schedule</code></th><td>临时定时；长期按时跑的事仍统一进实况。</td></tr>
     </tbody>

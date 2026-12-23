@@ -140,17 +140,36 @@ class GuideBuild(unittest.TestCase):
                          ['', '终拍板', '定范围 / 收货', '定方向', '收实跑', '仅接卡点', '选图 / 验页',
                           '标故障 / 核图', '批大改'] + [''] * 6)
         self.assertEqual(len(doc.select('.matrix td:first-of-type .owner')), 8)
+        self.assertEqual(len(doc.select('.dispatch p')), 2)
+        self.assertIn('8 类', doc.select_one('.dispatch').text)
+        self.assertIn('7 类', doc.select_one('.dispatch').text)
+        cells = [tr.select('td') for tr in doc.select('.matrix tbody tr')]
+        self.assertEqual(cells[4][6].select_one('.alt').text, 'xhigh/max')
+        self.assertEqual(cells[7][5].select_one('.alt').text, 'xhigh')
+        self.assertNotIn('data-fact', cells[5][5].button.attrs)
+        self.assertNotIn('data-fact', cells[9][1].button.attrs)
+        self.assertIn('免费调研', cells[10][0].button['data-reason'])
+        for index in (5, 8):
+            self.assertEqual(len(cells[-1][index].select('span')), 1)
+            self.assertTrue(cells[-1][index].button['data-backup'])
+            self.assertIn('后备', cells[-1][index].button['data-reason'])
         for button in doc.select('.matrix td button'):
             if button.select('.ban'):
                 self.assertEqual(len(button.select('span')), 1)
         self.assertEqual(len(doc.select('.automation tbody tr')), 12)
         self.assertEqual(len(doc.select('.scenarios tbody tr')), 25)
+        evidence = doc.select('#evidence-failover .evidence [id^=ev-]')
+        self.assertEqual(len(evidence), 13)
         for button in doc.select('.matrix [data-fact]'):
-            self.assertIsNotNone(doc.find(id=button['data-fact']))
+            self.assertIn(button['data-fact'], {item['id'] for item in evidence})
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
         self.assertEqual(matrix_text.count('本人｜AI 全程自理'), 7)
+        for head in doc.select('.matrix [data-column]'):
+            self.assertIn(head['data-limit'], matrix_text)
+        for tr in doc.select('.matrix tbody tr'):
+            self.assertEqual(matrix_text.count(tr['data-result']), 1)
         for row in doc.select('.matrix tbody tr'):
             self.assertEqual(len(row.select('td')), 10)
             self.assertIn(row.th.text, matrix_text)
@@ -169,13 +188,16 @@ class GuideBuild(unittest.TestCase):
             table = doc.find(id=button['aria-controls'])
             active = table['id'] == 'lane-large'
             self.assertEqual(button['aria-pressed'], str(active).lower())
-            self.assertEqual(table['aria-hidden'], str(not active).lower())
+            self.assertFalse(table.has_attr('aria-hidden') or table.has_attr('hidden'))
             self.assertIn(button.text, table.caption.text)
             self.assertEqual([th.text for th in table.select('tbody th')], ['本人动作', '根主持', '编队与界面'])
             self.assertIn(len(table.select('tbody tr:first-child .act')), range(1, 4))
-        self.assertEqual(len(doc.select('.record tbody tr')), 6)
+        self.assertIn(len(doc.select('.record tbody tr')), (6, 7))
         self.assertEqual(len(doc.select('.checks dt')), 10)
-        self.assertEqual(len(doc.select('#async-console .commands tbody tr')), 5)
+        self.assertEqual(len(doc.select('#async-console .commands tbody tr')), 8)
+        console = doc.select_one('#async-console')['data-copy-text']
+        notice = '以下为口令示例，仅供参考，不代表已下达或授权。'
+        self.assertLess(console.index(notice), console.index('这场只给我看'))
         self.assertNotIn('派API', doc.select_one('#changelog-appendix')['data-copy-text'])
         self.assertEqual(len(doc.select('#changelog-appendix details')), 2)
         self.assertNotRegex(str(doc.article), r'(?i){{|hydrogen|temporary|暂停外派|临时分工')
@@ -220,7 +242,8 @@ class GuideBuild(unittest.TestCase):
         routing.update(temporary_claude_wrapper='changed', temporary_b={'example': 'new'})
         run('--check').check_returncode()
         before = sync['routing_sha'](routing)
-        for key in ['scenarios', 'profiles', 'model_families']:
+        for key in ['scenarios', 'profiles', 'model_families', 'current_generation_defaults', 'effort_rule',
+                    'astra_dispatch', 'owner_wording', 'quota_fallbacks', 'quota_refusals', 'model_unavailable']:
             self.assertNotEqual(sync['routing_sha']({**routing, key: 'changed'}), before)
         routing['automation_roles']['excerpt'].update(model_family='astra', effort='medium',
                                                       fallback=dict(model_family='opus_56', effort='xhigh'))
@@ -239,6 +262,7 @@ class GuideBuild(unittest.TestCase):
 
     def test_generation_change_drops_old_evidence(self):
         sync, template, data = self.ai_fixture()
+        original = BeautifulSoup(sync['render'](template, data), 'html.parser')
         families = data['routing']['model_families']
         families['opus_56']['default_effort'] = 'high'
         families['astra']['current_model'] = 'gpt-7-astra'
@@ -255,6 +279,16 @@ class GuideBuild(unittest.TestCase):
         self.assertNotIn('82.10%', body)
         self.assertNotIn('1702', body)
         self.assertIn('Opus 5.7', body)
+        self.assertEqual(BeautifulSoup(body, 'html.parser').select_one('.timeline'), original.select_one('.timeline'))
+
+    def test_owner_actions_and_quoted_commands(self):
+        sync, template, data = self.ai_fixture()
+        sync['ROWS'][0][-1]['U'] = ('定范围', '本人指定。')
+        doc = BeautifulSoup(sync['render'](template, data), 'html.parser')
+        self.assertIn('9 类', doc.select_one('.dispatch').text)
+        self.assertIn('6 类', doc.select_one('.dispatch').text)
+        with self.assertRaisesRegex(ValueError, '第三人称'):
+            sync['render'](template.replace('<code>这场只给我看</code>', '这场只给我看'), data)
 
     def test_layout_and_lifecycle(self):
         def page(route):

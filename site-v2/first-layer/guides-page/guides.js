@@ -75,22 +75,21 @@
       (selectedGuide() ? '#guide=' + selectedGuide() : ''));
     filterBy(button.dataset.filter);
   });
+  function selectLane(swim, selected) {
+    for (const chip of swim.querySelectorAll('[aria-controls]')) {
+      chip.setAttribute('aria-pressed', chip === selected);
+      swim.querySelector('#' + chip.getAttribute('aria-controls')).setAttribute('aria-hidden', chip !== selected);
+    }
+  }
   // 读静态表格生成检查器；跨手册切换替换正文时，事件仍只绑定一次。
   article.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button || article.dataset.slug !== 'command-my-ai') return;
     const swim = button.closest('.swim');
-    if (swim) {
-      for (const chip of swim.querySelectorAll('[aria-controls]')) {
-        chip.setAttribute('aria-pressed', chip === button);
-        swim.querySelector('#' + chip.getAttribute('aria-controls')).setAttribute('aria-hidden', chip !== button);
-      }
-      return;
-    }
+    if (swim) return selectLane(swim, button);
     const roster = button.closest('.roster');
     if (!roster) return;
     const grid = roster.querySelector('.matrix');
-    const rows = [...grid.tBodies[0].rows];
     const headers = [...grid.querySelectorAll('[data-column]')];
     const cell = button.closest('td, th');
     const row = cell?.closest('tbody tr');
@@ -102,7 +101,7 @@
       for (const chip of roster.querySelectorAll('[data-group]')) {
         chip.setAttribute('aria-pressed', chip === button);
       }
-      for (const tr of rows) tr.hidden = group !== '0' && tr.dataset.category !== group;
+      for (const tr of grid.tBodies[0].rows) tr.hidden = group !== '0' && tr.dataset.category !== group;
     }
     for (const old of grid.querySelectorAll('.picked')) old.classList.remove('picked');
     for (const old of grid.querySelectorAll('[aria-pressed="true"]')) old.setAttribute('aria-pressed', 'false');
@@ -111,6 +110,7 @@
     roster.querySelector('.hint').hidden = !reset;
     if (reset) return;
 
+    const rows = [...grid.tBodies[0].rows].filter(tr => !tr.hidden);
     button.setAttribute('aria-pressed', 'true');
     if (row) row.classList.add('picked');
     if (column) {
@@ -133,22 +133,22 @@
     }
     if (column?.dataset.column === 'U') {
       if (row) {
-        field(button.textContent || 'AI 全程自理', button.dataset.reason);
-        if (button.textContent) field('交付标准', row.dataset.result);
+        field(button.textContent || 'AI 全程自理', button.dataset.reason || row.dataset.result);
+        if (button.dataset.reason) field('交付标准', row.dataset.result);
       } else {
         const active = [], direct = [];
         for (const tr of rows) {
           const action = tr.cells[1].textContent;
           (action ? active : direct).push(tr.cells[0].textContent + (action ? '（' + action + '）' : ''));
         }
-        field('本人介入 ' + active.length + ' 类', active.join('；'));
-        field('AI 自理 ' + direct.length + ' 类', direct.join('；'));
+        field('本人介入 ' + active.length + ' 类', active.join('；') || '无');
+        field('AI 自理 ' + direct.length + ' 类', direct.join('；') || '无');
       }
       field('明确边界', column.dataset.limit);
     } else if (row && column) {
       const badges = [...button.children].map(b => names[b.className] + ' ' + b.textContent);
       field(badges.join(' · '), button.dataset.reason);
-      field('实测依据', proof(button.dataset.fact));
+      if (button.dataset.fact) field('实测依据', proof(button.dataset.fact));
       field('切换条件', row.dataset.change);
       field('不可用后备', row.dataset.fallback);
     } else if (row) {
@@ -165,12 +165,13 @@
       const index = headers.indexOf(column) + 1;
       for (const kind of ['main', 'alt']) {
         const list = rows.flatMap(tr => {
-          const badge = tr.cells[index].querySelector('.' + kind);
-          return badge ? [tr.cells[0].textContent + ' ' + badge.textContent] : [];
+          const level = tr.cells[index].querySelector('.' + kind)?.textContent ||
+            (kind === 'alt' && tr.cells[index].querySelector('button')?.dataset.backup);
+          return level ? [tr.cells[0].textContent + ' ' + level] : [];
         });
-        field(kind === 'main' ? '默认主接' : '协同后备', list.join('；') || '本表未列');
+        field(kind === 'main' ? '默认主接' : '协同后备', list.join('；') || '当前分类未列');
       }
-      field('明确禁区', column.dataset.limit);
+      field('型号边界', column.dataset.limit);
       field('实测拐点', proof(column.dataset.fact));
     }
     // 大屏让说明完整入镜；窄屏保留被点的格子，避免滚出视野。
@@ -195,6 +196,11 @@
   function enhanceArticle() {
     // 本册最长目录项为 11 字，留出编号与左右内边距；换册时恢复外壳默认字号。
     chapters.style.fontSize = article.dataset.slug === 'command-my-ai' ? 'clamp(13px, .9vw, 17px)' : '';
+    const swim = article.querySelector('#collaboration-live .swim');
+    if (swim) {
+      selectLane(swim, swim.querySelector('[aria-pressed=true]'));
+      swim.querySelector('.groups').hidden = false;
+    }
     for (const block of article.querySelectorAll('section, [data-copy-section]')) {
       const heading = block.querySelector('h1,h2,h3,h4,h5,h6');
       const titled = heading?.closest('section, [data-copy-section]') === block;
