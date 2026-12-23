@@ -122,7 +122,8 @@ html.mo-on .mo-rise {
   animation: mo-rise calc(var(--mo-rise) * var(--mo-speed)) var(--mo-out) var(--mo-d, 0ms) both;
 }
 
-/* 列表页的封面卡：沿用 wall.css 的过渡，只把进场的数换掉；悬停那一套不动。 */
+/* 列表页的封面卡：竖屏时把画后 150% 宽的光晕收在视口内，避免撑出横滚。 */
+html.mo-on .wall .piece__glow { max-width: calc(100vw - 2rem); }
 html.mo-hide .wall .piece:not(.mo-shown) .piece__frame {
   opacity: 0 !important;
   transform: translate3d(0, var(--mo-rise-y), 0) !important;
@@ -255,6 +256,37 @@ html.mo-on .mo-dust {
 }
 html.mo-on .mo-dust.is-ready { opacity: 1; }
 html.mo-on .mo-dust.is-instant { transition: none; }
+/* 纸面自己建层：-1 在 body 的实色纸底之上、页眉和所有正文之下。
+   两片光从视口边缘漫进来，中间留纸白。只动整片的位置和明暗。 */
+body:has(> .mo-ambient) { isolation: isolate; }
+.mo-ambient::before, .mo-ambient::after {
+  content: "";
+  position: absolute;
+  inset: -12% -8%;
+  animation: mo-tide 13s ease-in-out -4s infinite alternate;
+}
+.mo-ambient::before {
+  background:
+    radial-gradient(35% 55% at 7% 27%, #99e9c8a8, #afebcd63 42%, transparent 93%),
+    radial-gradient(30% 52% at 94% 83%, #b4e7d49e, #b5eadb52 46%, transparent 97%),
+    radial-gradient(40% 23% at 58% 5%, #ffdbad87, transparent);
+}
+.mo-ambient::after {
+  background:
+    radial-gradient(32% 50% at 92% 25%, #ffd09eaa, #ffdbb857 48%, transparent 96%),
+    radial-gradient(31% 47% at 11% 86%, #d2c9f88c, #dfd7f64a 45%, transparent 95%),
+    radial-gradient(23% 36% at 99% 57%, #d1caf284, transparent);
+  animation-duration: 17s;
+  animation-delay: -9s;
+  animation-direction: alternate-reverse;
+}
+@keyframes mo-tide {
+  from { transform: translate(-3%, -7%) scale(1.03); opacity: .72; }
+  55% { opacity: 1; }
+  to { transform: translate(3%, 7%); opacity: .8; }
+}
+
+/* 插画讲解页在图后沿用独立的边缘光晕。 */
 .mo-dust i {
   position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); margin: calc(var(--s) / -2);
   border-radius: 50%; background: radial-gradient(closest-side, var(--c) 22%, color-mix(in srgb, var(--c) 55%, transparent) 58%, transparent);   /* 中间一小块是实的，往外淡到透明 */

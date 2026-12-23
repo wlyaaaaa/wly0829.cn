@@ -1,23 +1,5 @@
 /* Scoped automatically by guide_pages.py to .guide-body[data-slug="cyberpunk-2077-guide"] */
 
-/* Section headings: lighter than left TOC green highlight to avoid visual echo */
-section > h2 {
-  display: flex;
-  align-items: center;
-  gap: .5em;
-  margin: 0 0 .95em;
-  padding: 0 0 .55em;
-  border-bottom: 1px solid var(--line);
-  font-size: clamp(21px, 1.55vw, 27px);
-  line-height: 1.35;
-}
-section > h2 .number {
-  width: auto;
-  min-width: 1.7em;
-  color: var(--green);
-  font: 700 .78em/1 var(--sans);
-  letter-spacing: .04em;
-}
 section:not([hidden]) ~ section {
   margin-top: 2.75em;
 }
@@ -47,9 +29,7 @@ section:not([hidden]) ~ section {
 }
 .cp-stat {
   padding: .95em 1.15em;
-  border-radius: .85em;
   background: #f4f2ec;
-  border: 1px solid #e6e2d8;
 }
 .cp-stat-label {
   display: block;
@@ -82,10 +62,7 @@ section:not([hidden]) ~ section {
   align-items: flex-start;
   gap: .95em;
   padding: 1.1em 1.25em;
-  border-radius: .95em;
   background: #ffffff;
-  border: 1px solid #eae7de;
-  box-shadow: 0 2px 8px #2c261808;
   transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
 }
 .cp-card:hover {
@@ -170,9 +147,7 @@ section:not([hidden]) ~ section {
 }
 .cp-panel {
   padding: 1.15em 1.3em;
-  border-radius: .95em;
   background: #fff;
-  border: 1px solid #eae7de;
 }
 .cp-panel h3 {
   margin: 0 0 .6em;
@@ -242,8 +217,6 @@ section:not([hidden]) ~ section {
 .cp-table-wrap {
   overflow-x: auto;
   margin: .6em 0 1.25em;
-  border: 1px solid #eae7de;
-  border-radius: .85em;
   background: #fff;
 }
 .cp-table {
@@ -294,9 +267,7 @@ section:not([hidden]) ~ section {
 }
 .cp-combo {
   padding: .9em 1.05em;
-  border-radius: .85em;
   background: #fff;
-  border: 1px solid #eae7de;
 }
 .cp-combo-head {
   font-size: .86em;
@@ -324,8 +295,6 @@ section:not([hidden]) ~ section {
   margin: .75em 0 1.2em;
 }
 .cp-faq details {
-  border: 1px solid #e7e3d9;
-  border-radius: .8em;
   background: #fff;
   overflow: hidden;
 }

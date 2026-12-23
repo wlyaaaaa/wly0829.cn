@@ -7,36 +7,6 @@
 }
 section { font-size: clamp(16px, 1.03vw, 19px); line-height: 1.65; }
 section + section { padding-top: 1.5em; border-top: 1px solid var(--line); }
-section[id] > h2 {
-  align-items: center;
-  font-size: clamp(24px, 1.72vw, 33px);
-  margin: 0 0 .5em;
-  line-height: 1.35;
-}
-section[id] h2 .number { font: inherit; width: auto; color: inherit; margin-right: .36em; }
-section h2 .copy-section {
-  display: inline-flex;
-  align-items: center;
-  gap: .6em;
-  background: var(--chip);
-  box-shadow: var(--raised);
-  color: var(--ink);
-  opacity: 1;
-  border: var(--edge);
-  padding: .42em 1.05em;
-  font-size: clamp(14px, .99vw, 18px);
-  font-weight: 650;
-}
-.copy-section::before {
-  content: "";
-  width: .72em;
-  height: .86em;
-  background: #fff;
-  border: 1.6px solid var(--green);
-  border-radius: .15em;
-  box-shadow: .2em -.2em 0 -1px white, .2em -.2em 0 .4px var(--green);
-  margin: .18em .14em 0 0;
-}
 h3, h4, p, ol, ul { margin: 0; }
 h3 {
   display: flex;
@@ -59,10 +29,7 @@ summary::-webkit-details-marker { display: none; }
 .panel, #pitfalls details {
   min-width: 0;
   padding: .64em;
-  border: var(--edge);
-  border-radius: 1em;
   background: #ffffff82;
-  box-shadow: 0 2px 4px #332e2010, 0 6px 14px #332e2005;
 }
 #ports {
   display: grid;
@@ -367,7 +334,7 @@ th { white-space: nowrap; background: var(--wash); }
   .front, .gpu { padding: .42em; }
 }
 @media (max-width: 1320px) {
-  #ports .models { padding-left: .9em; margin-right: 8.6em; }
+  #ports .models { padding-left: .9em; }
   .jumps { gap: .72em; padding: .5em; }
   .jumps a { padding-inline: .9em; }
   .readout { grid-template-columns: 21% minmax(0, 1fr); }

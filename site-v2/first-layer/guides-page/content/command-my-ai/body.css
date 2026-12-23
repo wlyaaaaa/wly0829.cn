@@ -23,9 +23,6 @@ section a:not(.panel):hover { color: var(--green); }
 .panel {
   min-width: 0;
   background: linear-gradient(155deg, white, #fffefb);
-  border: 1px solid #312b1e1a;
-  border-radius: 1em;
-  box-shadow: 0 2px 3px #332d2209, 0 6px 14px #332d2207;
 }
 .routing, .rescue {
   border-radius: .75em;
@@ -125,7 +122,6 @@ summary::-webkit-details-marker { display: none; }
   gap: 1.1em;
   padding: .68em .86em;
   font-size: var(--reading);
-  border-radius: .78em;
   text-decoration: none;
 }
 kbd {

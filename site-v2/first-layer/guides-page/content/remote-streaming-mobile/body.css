@@ -18,31 +18,7 @@ code { color: #275c3b; overflow-wrap: anywhere; }
 a { text-underline-offset: .2em; text-decoration-color: var(--green); }
 a:hover { color: #136437; }
 h3 { font-size: 1.13em; line-height: 1.4; text-wrap: balance; }
-:scope section h2 { align-items: center; font-size: 1.62em; line-height: 1.35; margin-bottom: .6em; }
-:scope section h2 .number { font: inherit; width: auto; margin-right: .55em; color: inherit; }
-:scope section h2 .copy-section {
-  border: var(--hair);
-  padding: .42em 1em;
-  background: #fffefa;
-  color: #262620;
-  font-weight: 600;
-  box-shadow: 0 2px 6px #2822150c;
-  opacity: 1;
-  white-space: nowrap;
-}
-:scope section h2 .copy-section::before {
-  content: "";
-  display: inline-block;
-  width: .64em;
-  height: .78em;
-  margin-right: .6em;
-  vertical-align: -.08em;
-  border: 1.5px solid currentColor;
-  border-radius: .12em;
-  box-shadow: .17em -.17em 0 -1px #fffefa, .17em -.17em 0 0 currentColor;
-}
 section + section { padding-top: 1.5em; border-top: var(--hair); }
-#phone-remote h2 { margin-bottom: .25em; }
 
 /* 三端连线：无线调试单向发起，剪贴板双向。 */
 .network {
@@ -112,11 +88,8 @@ section + section { padding-top: 1.5em; border-top: var(--hair); }
 }
 .case, .transfer > div, .keypad > div, .route > div {
   min-width: 0;
-  border: var(--hair);
-  border-radius: .9em;
   padding: 1em 1.15em;
   background: linear-gradient(120deg, #fff, #fffefa);
-  box-shadow: 0 2px 2px #392e210a, 0 5px 12px #392e2108;
   transition: transform .22s ease, box-shadow .22s ease;
 }
 .case:hover, .transfer > div:hover, .keypad > div:hover, .route > div:hover {
@@ -257,6 +230,5 @@ li::marker { color: #24623d; font-weight: 650; }
   .route p { grid-column: 2; grid-row: 1 / span 2; }
   .route p + p { grid-row: 3; }
   .paths { gap: .5em; }
-  :scope section h2 { font-size: 1.42em; }
   details > :not(summary) { margin-inline: 1.5em; }
 }

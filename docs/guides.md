@@ -17,11 +17,11 @@
 
 | 值 | 打开后 |
 | --- | --- |
-| `standard`（默认） | 左目录、中正文、右侧元信息与手册列表，快捷键页保持原样 |
-| `wide` | 左侧轻目录与右侧宽画布 |
+| `standard`（未填时） | 左目录、中正文、右侧元信息与手册列表 |
+| `wide` | 左侧轻目录与右侧宽卡；快捷键首页用这一种，标题细眉下保留「全部 / 台式机 / 笔记本」筛选 |
 | `canvas` | 居中宽卡，最宽 1200 像素，无侧栏 |
 
-后两种把「全部手册 ▾」放在标题下单行细眉的最左侧，右边依次是档位、可选临时签、核对日期和适用设备。2026-12-23 的 G1 定稿图分别为 `E:\Cache\Antigravity\Temp\e4113b38\design-mockups\mockup-plan-a-v1.png`、`E:\Cache\Antigravity\Temp\a6cede66\design-mockups\mockup-after-wide-v1.png` 和 `E:\Cache\Antigravity\Temp\a6cede66\design-mockups\mockup-after-temp-bios-v1.png`。细眉以左侧切换的补充定案为准。
+现有 8 册用后两种布局。「全部手册 ▾」在标题下细眉最左侧，右边依次是档位、可选临时签、核对日期和适用设备。两版都由 `guides.css` 统一章节标题、浅灰编号、常显的「复制给 AI」胶囊和子卡片边框、圆角与阴影。局部样式只安排图文和控件位置。手册白卡用不透明 `#fffefb`；与原理、规则共用的柔光在页面底层，只从留白处透出。
 
 独立目录可放 `body.html`，或用 `body_file` 指定本册内的其他正文文件，读入 `body_html`。可只放这段自由正文，也可在后面接 `sections`。图解、SVG、表格和文章可以混用。用 `style_file` 指向例如 `body.css`，组装会将样式限制在 `.guide-body[data-slug="<slug>"]` 内。只接入审过的可信内容，别把外部输入直接拼进 HTML。
 
@@ -49,8 +49,10 @@
 - `slug` 用小写英文字母、数字和中间的连字符。核对日期按北京时间写。无设备限制可不填 `devices`。快捷键分节用 `shortcuts` 数组，每条含 `keys`、`text` 和 `device`，一组同时按的键用一个数组，有多种按法就放多个数组。设备取 `desktop`、`laptop` 或 `both`。
 - B 可在公开稿给 `item_count` 和 `subject`，说明隐藏的条数和主题。不填条数时只说明是什么正文。C 在有改写的段落所属节标 `"rewritten": true`，两版各标对应处。也可用本人稿的 `public_diff_note` 点出改写位置。
 - 章节 `id` 符合 `^[a-z0-9][a-z0-9-]{0,63}$`，同册不重复。省略时按次序生成 `part-01` 等，需长期直达的节写固定值。普通链接如 `/guides/example-notes/#before`，A 档用 `/guides/#guide=<slug>&part=before`。
-- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（冻住，每周更新网页彻底跳过，仅本人点名才动）或 `"on_change"`（省略默认，仅关联源头实质变动时顺手核对受影响节）；`on_change` 手册用 `watch_sources` 字符串数组列出关联的仓库、模块或规则名（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。
-- 节内可另给 `html`、`copy_text`。自由正文用带标题的 `<section>` 或 `<div data-copy-section="检查结果">`，纯图或 SVG 把文字底稿放进 `data-copy-text`。点标题右侧「复制给 AI」会先写手册名、适用设备或版本、核对日期和节标题，再空一行写文字底稿，未给底稿则取该节可读文字。快捷键页悬停在节内或键盘聚焦时显示按钮。
+- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（冻住，仅本人点名才动）或 `"on_change"`（省略默认，「更新网页」时按关联源头的实质变化核对受影响节）；`on_change` 手册用 `watch_sources` 字符串数组列出关联的仓库、模块或规则名（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。
+- 节内可另给 `html`、`copy_text`。自由正文用带标题的 `<section>` 或 `<div data-copy-section="检查结果">`，纯图或 SVG 把文字底稿放进 `data-copy-text`。点标题右侧「复制给 AI」会先写手册名、适用设备或版本、核对日期和节标题，再空一行写文字底稿，未给底稿则取该节可读文字。
+
+平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册缺实用步骤、做法失效或遇到新坑，可直接完善相应小节，同步相关文字底稿和核对日期。`frozen` 册除外。`watch_sources` 只决定「更新网页」时主动核对哪些册，不限制平时顺手完善。
 
 ## 临时手册和资料锁
 

@@ -2,8 +2,6 @@
   --wash: rgb(0 166 80 / 7%);
   --rule: 1px solid var(--line);
   --gap: clamp(12px, 1.1vw, 22px);
-  --radius: clamp(12px, 1vw, 20px);
-  --lift: 0 2px 3px #302c220c, 0 4px 12px #302c2207;
   --reading: clamp(15px, .97vw, 18px);
 }
 section { font-size: var(--reading); line-height: 1.57; }
@@ -24,10 +22,7 @@ section + section { border-top: var(--rule); padding-top: 1.45em; }
 }
 :is(.choices, .entries, .factors, .bounds, .tools) > div {
   min-width: 0;
-  border: 1px solid #332f2617;
-  border-radius: var(--radius);
   background: linear-gradient(140deg, #fff, #fffefa);
-  box-shadow: var(--lift);
   padding: .92em 1.1em;
 }
 :is(.choices, .entries, .bounds, .tools) h3 {
@@ -54,7 +49,8 @@ section + section { border-top: var(--rule); padding-top: 1.45em; }
 }
 .choice h3 { font-size: clamp(21px, 1.52vw, 29px); letter-spacing: .035em; }
 .choices .default {
-  border-color: var(--green);
+  border: 1px solid var(--green);
+  border-radius: var(--card-radius);
   background: linear-gradient(145deg, white, #f8fdf8);
   box-shadow: 0 0 0 1px var(--green), 0 5px 18px rgb(0 166 80 / 10%);
 }
@@ -78,7 +74,7 @@ section + section { border-top: var(--rule); padding-top: 1.45em; }
   margin: .85em 0 1.18em;
   padding: .64em 0;
   background: var(--wash);
-  border-radius: var(--radius);
+  border-radius: var(--card-radius);
 }
 .links div { display: flex; align-items: center; justify-content: center; gap: .5em; padding: 0 .55em; }
 .links div + div { border-left: 1px solid #c4d5c7; }

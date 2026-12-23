@@ -2,28 +2,20 @@
   --mep-soft: #f3f1ec;
   --mep-edge: #e6e3dd;
   --mep-text: #126338;
-  --mep-shadow: 0 2px 4px #30291f0a, 0 1px 2px #30291f08;
   container-type: inline-size;
 }
 .mep-heading, .mep-meta { display: flex; align-items: center; flex-wrap: wrap; gap: .4em .85em; }
-.mep-heading { position: relative; padding-right: 7.4em; margin-bottom: .72em; }
+.mep-heading { position: relative; padding-right: 8.7em; margin-bottom: .72em; }
 section:first-of-type .mep-heading { margin-top: -.78em; }
-.mep-heading h2 { margin: 0; line-height: 1.35; font-size: 1.48em; }
-.mep-heading h2 .number { font: inherit; width: auto; margin-right: .45em; color: inherit; }
 .mep-heading .rewrite { margin: 0; background: transparent; color: #67655e; padding: 0; }
 .mep-tag, .mep-when, .mep-avoid { padding: .25em .9em; border-radius: 2em; background: #e6f2e5; color: var(--mep-text); font-size: .91em; font-weight: 650; line-height: 1.4; }
 .mep-tag { margin-left: .8em; position: relative; }
 .mep-tag::before { content: ""; position: absolute; inset: 18% auto 18% -.85em; border-left: 1px solid #c8c4bb; }
 .mep-avoid { margin-left: auto; background: #f0eee9; color: #423f39; font-weight: 500; }
-.mep-heading .copy-section {
-  position: absolute; right: 0; top: 50%; translate: 0 -50%; display: flex; align-items: center; gap: .52em;
-  padding: .42em 1em; border-radius: .8em; border: 1px solid var(--mep-edge);
-  font-size: .56em; font-weight: 600; background: #fff; color: var(--ink); opacity: 1; box-shadow: var(--mep-shadow);
-}
-.mep-heading .copy-section::before { content: ""; width: .58em; height: .72em; border: 1.6px solid; border-radius: .13em; box-shadow: -.19em .19em 0 -.04em #fff, -.19em .19em 0 .04em currentColor; }
+.mep-heading .copy-section { position: absolute; right: 0; top: 50%; translate: 0 -50%; }
 .mep-tip, .mep-note, .mep-check { margin: 0; text-wrap: pretty; }
 .mep-tip { margin-block: .6em; padding: .32em 1em; font-size: .95em; background: #eefaf2; border-radius: .6em; }
-.mep-card, .mep-shot { min-width: 0; padding: .62em 1em; border: 1px solid var(--mep-edge); border-radius: .95em; background: #fff; box-shadow: var(--mep-shadow); }
+.mep-card, .mep-shot { min-width: 0; padding: .62em 1em; background: #fff; }
 .mep-card + .mep-card { margin-top: .68em; }
 #core-exports .mep-card { padding-block: .46em; }
 #core-exports .mep-flow { margin-block: .32em; }
