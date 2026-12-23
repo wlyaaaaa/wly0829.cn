@@ -1,4 +1,4 @@
-<section id="ports" data-copy-text="本机技嘉 X870E AORUS PRO ICE（Rev. 1.0）。面对机箱背面，左为主板背板侧，右为侧透玻璃主舱侧。白色主板挡板由上至下如下。&#10;顶部 · Q-Flash Plus 盲刷键　S5 关机保留供电。F 盘插入标 BIOS 的红口后按左上按钮。正下方 QFLED 闪烁时切勿断电或拔盘，约 3–6 分钟后彻底熄灭才拔盘；持续常亮不转闪烁或一直不亮即未开始刷写，再核对端口、文件名和 FAT32。后置没有清 CMOS 键。&#10;第一排左 · HDMI 核显应急　左侧竖向 HDMI 2.1 走 CPU 核显，最高 4096×2160@60Hz。主屏要跑 4K 240Hz，接下方独显 DP 2.1b。&#10;第一排右 · USB 2.0 ×2　右侧两颗竖插浅灰白口走上级 X870E 芯片组，480 Mbps。2.4 GHz 无线接收器首选这里，仍卡顿就用延长线远离蓝口。&#10;第二排 · USB 3.2 Gen 1 ×4　四颗竖插蓝口横排成一行，均为 USB 3.2 Gen 1（5 Gbps），走上级 X870E 芯片组。高速传输时，2.4 GHz 接收器应远离这组口。&#10;第三组左 · USB4 40G ×2 · 接 H 盘首选　左列双 Type-C 各 40 Gbps，CPU + ASMedia 控制。致态 H 盘手动解锁，校验后安全弹出。DP 1.4 Alt Mode 走核显，支持 4K 240Hz HDR。&#10;第三组右 · BIOS 盲刷口 · 插 F 盘　下方 USB4 右侧、标 BIOS 的单颗红口是唯一盲刷口。F 盘用 FAT32，根目录放 GIGABYTE.bin。CPU 直连 USB 3.2 Gen 2（10 Gbps），低延迟。&#10;第四排左 · 10G 红口 ×2 · 芯片组　网口左边两颗竖插红口并排，均走上级 X870E 芯片组，USB 3.2 Gen 2（10 Gbps）。两颗都不能盲刷。高速读卡器也可用上方 CPU 直连红口。&#10;第四排右 · 2.5G 有线网口　右侧 Realtek 2.5GbE 网口（RJ-45）。连通后看速度灯，橙色 2.5G、绿色 1G、熄灭 100M。活动灯闪烁表示正在收发。&#10;第五排 · Wi-Fi 7 快插天线　白色 EZ-Plug 快插头对准两孔推入，免拧。高通 QCNCM865（FastConnect 7800）提供 Wi-Fi 7（2T2R）和蓝牙 5.4，缺天线也会导致蓝牙断连。&#10;最下排左 · 光纤音频　最左带盖方口是光纤数字音频输出（S/PDIF Out）。&#10;最下排中 · 粉红 · 麦克风　底排中间粉红色 3.5 mm 圆孔为 Realtek ALC1220 麦克风输入（Mic In）。&#10;最下排右 · 浅绿 · 耳机 / 音箱　底排最右浅绿色 3.5 mm 圆孔为 Realtek ALC1220 模拟输出（Line Out）。&#10;机械大师 C34PRO 大视界极地白机箱前右下由上至下为两颗 USB 3.2 Gen 1（5 Gbps）蓝口、机箱前置 Type-C（10 Gbps）、3.5 mm 耳麦二合一孔、带白色电源灯的金属开机键。H 盘实测后置 USB4 更快。前置 USB 与水冷屏、蓝牙共用下级 X870E 总线 18，频繁拔插的手柄接后置主板口。&#10;耕升 RTX 5090 D 踏雪 OC 的独显挡板横排 3 个 DP 2.1b 和 1 个 HDMI 2.1b。优先用独显 DP 2.1b 接飞利浦 Evnia 32M2N8800（31.5 寸 QD-OLED），在「设置 → 系统 → 屏幕 → 高级显示器」确认 4K 240Hz。无画面时核对独显输出口和显示器输入源，主板 HDMI 只供应急。显卡有 32 GB 显存，支持 DSC 显示流压缩，最高可选 4K 480Hz 或 8K 165Hz，取决于屏幕。&#10;面对主板元件面，后置接口在左。挪 G 盘前，能进 Windows 就先暂停 C 盘 BitLocker 校验一次。关机拔电，先拆下 RTX 5090 D 显卡，再拆显卡下方散热甲。从上往下是 C → D → B，目标是中间印着 M2D_SB 的槽。&#10;A1 / A2 / B1 / B2 从 CPU 向右数，本机 2 × 32 GB 插第二、第四槽 A2 + B2，组成双通道。&#10;M2A_CPU 主槽上方，PCIe 5.0 x4 独立直连 CPU。宏碁 GM7000 4 TB（C / E）留这里，不占显卡通道。&#10;M2C_CPU 和 M2B_CPU 两条都是 PCIe 5.0 x4，任一占用都会让 PCIEX16 降到 x8。G 盘威刚 S50 Lite 2 TB 现占其中一条。&#10;M2D_SB 夹在 C、B 两槽之间，走芯片组 PCIe 4.0 x4。G 挪到这里，显卡不再与它分通道。&#10;PCIEX16 唯一 CPU 直连的 PCIe 5.0 x16 显卡主槽。下方两条全长槽都走芯片组，PCIEX4_1 为 4.0 x4，PCIEX4_2 为 3.0 x4。&#10;独显供电 华硕 ROG Loki 1000W Platinum SFX-L 原生 12V-2×6 供电。耕升 RTX 5090 D 踏雪 OC 32 GB 没接主板 ARGB 灯光同步线，灯带独立循环彩虹色属正常。&#10;右上 POWER / RESET 开机和复位键下方是两位 Debug 数码管、CPU / DRAM / VGA / BOOT 四颗自检灯。&#10;右边 FU3C_20G 支持 20 Gbps，受 C34PRO 线材限制，机箱前置 Type-C（10 Gbps）只有排针带宽的一半。F_HDMI 最高 1080p 30Hz（本机空置，两块机箱屏均走 USB）。下方四口 SATA 6 Gb/s 接 D 盘日立 4 TB。前置蓝口排针 FU3A_5G_1 在右下边，FU3A_5G_2 在底边。&#10;底边 电池左下角是 CLR_CMOS 两针，关机拔电后按机箱开机键数秒放完余电，才能短接。底边中段左 FUSB_2、右 FUSB_1 都是原生 USB 2.0 九针。联力 HS2 直连其一，禁用一分二线。&#10;挪槽前用管理员 PowerShell 运行 Suspend-BitLocker -MountPoint C: -RebootCount 1，回系统用 manage-bde -status C: 核对保护开启。重插显卡后确认 G 可读，nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv 第二列在 G 仍占 B/C 时应为 8，已挪到 D 槽时须为 16。G 丢失先关机拔电复查卡扣，必要时装回原槽。">
+<section id="ports" data-copy-text="本机技嘉 X870E AORUS PRO ICE（Rev. 1.0）。面对机箱背面，左为主板背板侧，右为侧透玻璃主舱侧。白色主板挡板由上至下如下。&#10;顶部 · Q-Flash Plus 盲刷键　S5 关机保留供电。F 盘插入标 BIOS 的红口后按左上按钮。正下方 QFLED 闪烁时切勿断电或拔盘，约 3–6 分钟后彻底熄灭才拔盘；持续常亮不转闪烁或一直不亮即未开始刷写，再核对端口、文件名和 FAT32。后置没有清 CMOS 键。&#10;第一排左 · HDMI 核显应急　左侧竖向 HDMI 2.1 走 CPU 核显，最高 4096×2160@60Hz。主屏要跑 4K 240Hz，接下方独显 DP 2.1b。&#10;第一排右 · USB 2.0 ×2　右侧两颗竖插浅灰白口走上级 X870E 芯片组，480 Mbps。2.4 GHz 无线接收器首选这里，仍卡顿就用延长线远离蓝口。&#10;第二排 · USB 3.2 Gen 1 ×4　四颗竖插蓝口横排成一行，均为 USB 3.2 Gen 1（5 Gbps），走上级 X870E 芯片组。高速传输时，2.4 GHz 接收器应远离这组口。&#10;第三组左 · USB4 40G ×2 · 接 H 盘首选　左列双 Type-C 各 40 Gbps，CPU + ASMedia 控制。致态 H 盘手动解锁，校验后安全弹出。DP 1.4 Alt Mode 走核显，支持 4K 240Hz HDR。&#10;第三组右 · BIOS 盲刷口 · 插 F 盘　下方 USB4 右侧、标 BIOS 的单颗红口是唯一盲刷口。F 盘用 FAT32，根目录放 GIGABYTE.bin。CPU 直连 USB 3.2 Gen 2（10 Gbps），低延迟。&#10;第四排左 · 10G 红口 ×2 · 芯片组　网口左边两颗竖插红口并排，均走上级 X870E 芯片组，USB 3.2 Gen 2（10 Gbps）。两颗都不能盲刷。高速读卡器也可用上方 CPU 直连红口。&#10;第四排右 · 2.5G 有线网口　右侧 Realtek 2.5GbE 网口（RJ-45）。连通后看速度灯，橙色 2.5G、绿色 1G、熄灭 100M。活动灯闪烁表示正在收发。&#10;第五排 · Wi-Fi 7 快插天线　白色 EZ-Plug 快插头对准两孔推入，免拧。高通 QCNCM865（FastConnect 7800）提供 Wi-Fi 7（2T2R）和蓝牙 5.4，缺天线也会导致蓝牙断连。&#10;最下排左 · 光纤音频　最左带盖方口是光纤数字音频输出（S/PDIF Out）。&#10;最下排中 · 粉红 · 麦克风　底排中间粉红色 3.5 mm 圆孔为 Realtek ALC1220 麦克风输入（Mic In）。&#10;最下排右 · 浅绿 · 耳机 / 音箱　底排最右浅绿色 3.5 mm 圆孔为 Realtek ALC1220 模拟输出（Line Out）。&#10;机械大师 C34PRO 大视界极地白机箱前右下由上至下为两颗 USB 3.2 Gen 1（5 Gbps）蓝口、机箱前置 Type-C（10 Gbps）、3.5 mm 耳麦二合一孔、带白色电源灯的金属开机键。H 盘实测后置 USB4 更快。前置 USB 与水冷屏、蓝牙共用下级 X870E 总线 18，频繁拔插的手柄接后置主板口。&#10;耕升 RTX 5090 D 踏雪 OC 的独显挡板横排 3 个 DP 2.1b 和 1 个 HDMI 2.1b。优先用独显 DP 2.1b 接飞利浦 Evnia 32M2N8800（31.5 寸 QD-OLED），在「设置 → 系统 → 屏幕 → 高级显示器」确认 4K 240Hz。无画面时核对独显输出口和显示器输入源，主板 HDMI 只供应急。显卡有 32 GB 显存，支持 DSC 显示流压缩，最高可选 4K 480Hz 或 8K 165Hz，取决于屏幕。&#10;面对主板元件面，后置接口在左。挪 G 盘前，能进 Windows 就先暂停 C 盘 BitLocker 校验一次。关机拔电，先拆下 RTX 5090 D 显卡，再拆显卡下方散热甲。从上往下是 C → D → B，目标是中间印着 M2D_SB 的槽。&#10;A1 / A2 / B1 / B2 从 CPU 向右数，本机 2 × 32 GB 插第二、第四槽 A2 + B2，组成双通道。&#10;M2A_CPU 主槽上方，PCIe 5.0 x4 独立直连 CPU。宏碁 GM7000 4 TB（C / E）留这里，不占显卡通道。&#10;M2C_CPU 和 M2B_CPU 两条都是 PCIe 5.0 x4，任一占用都会让 PCIEX16 降到 x8。G 盘威刚 S50 Lite 2 TB 现占其中一条。&#10;M2D_SB 夹在 C、B 两槽之间，当前空闲，走芯片组 PCIe 4.0 x4。下次开箱顺手把 G 挪到这里，显卡就能彻底独享 x16。&#10;PCIEX16 唯一 CPU 直连的 PCIe 5.0 x16 显卡主槽。下方两条全长槽都走芯片组，PCIEX4_1 为 4.0 x4，PCIEX4_2 为 3.0 x4。&#10;独显供电 华硕 ROG Loki 1000W Platinum SFX-L 原生 12V-2×6 供电。耕升 RTX 5090 D 踏雪 OC 32 GB 没接主板 ARGB 灯光同步线，灯带独立循环彩虹色属正常。&#10;右上 POWER / RESET 开机和复位键下方是两位 Debug 数码管、CPU / DRAM / VGA / BOOT 四颗自检灯。&#10;右边 FU3C_20G 支持 20 Gbps，受 C34PRO 线材限制，机箱前置 Type-C（10 Gbps）只有排针带宽的一半。F_HDMI 最高 1080p 30Hz（本机空置，两块机箱屏均走 USB）。下方四口 SATA 6 Gb/s 接 D 盘日立 4 TB。前置蓝口排针 FU3A_5G_1 在右下边，FU3A_5G_2 在底边。&#10;底边 电池左下角是 CLR_CMOS 两针，关机拔电后按机箱开机键数秒放完余电，才能短接。底边中段左 FUSB_2、右 FUSB_1 都是原生 USB 2.0 九针。联力 HS2 直连其一，禁用一分二线。&#10;挪槽前用管理员 PowerShell 运行 Suspend-BitLocker -MountPoint C: -RebootCount 1，回系统用 manage-bde -status C: 核对保护开启。重插显卡后确认 G 可读，nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv 第二列在 G 仍占 B/C 时应为 8，已挪到 D 槽时须为 16。G 丢失先关机拔电复查卡扣，必要时装回原槽。">
   <h2><span class="number">01</span>物理接口方位</h2>
   <p class="models">技嘉 X870E AORUS PRO ICE（Rev. 1.0）· 机械大师 C34PRO 大视界 · 耕升 RTX 5090 D 踏雪 OC</p>
   <div class="map">
@@ -167,7 +167,7 @@
     <h3>主板内部 · 插槽、通道共享与排针 <small>X870E AORUS PRO ICE · Rev. 1004 图 1-1、1-2</small></h3>
     <p>面对主板元件面，后置接口在左。挪 G 盘前，能进 Windows 就先暂停 C 盘 BitLocker 校验一次。关机拔电，<b>先拆下 RTX 5090 D 显卡，再拆显卡下方散热甲</b>。从上往下是 C → D → B，目标是中间印着 <b>M2D_SB</b> 的槽。</p>
     <div class="board-grid">
-      <svg viewBox="0 0 610 665" role="img" aria-label="主板俯视，显卡上方 M2A_CPU 装系统盘，显卡下方自上而下为 M2C_CPU、M2D_SB、M2B_CPU。内存从 CPU 向右插第 2 和第 4 槽，底边右侧电池左下方是 CLR_CMOS 两针。">
+      <svg viewBox="0 0 610 665" role="img" aria-label="主板俯视，显卡上方 M2A_CPU 现插 C/E 系统盘，显卡下方自上而下为 M2C_CPU（共享，G 现占 C 或 B 之一）、M2D_SB（现空，建议挪 G 到此）、M2B_CPU（共享，G 现占 C 或 B 之一）。内存从 CPU 向右插第 2 和第 4 槽，底边右侧电池左下方是 CLR_CMOS 两针。">
         <defs>
           <g id="pc-slot">
             <rect width="238" height="20" rx="3" fill="#e0e0da" stroke="#777871"/>
@@ -215,7 +215,7 @@
           <use href="#pc-m2" x="88" y="435" color="#def7e9"/>
           <use href="#pc-m2" x="88" y="479"/>
         </g>
-        <rect x="87" y="434" width="230" height="37" rx="5" fill="none" stroke="#00A650" stroke-width="3"/>
+        <rect x="87" y="434" width="230" height="37" rx="5" fill="none" stroke="#00A650" stroke-width="3" stroke-dasharray="7 4"/>
         <g fill="none" stroke="#00A650" stroke-width="1.6">
           <path d="M472 28h29M488 60h13M489 89h12M479 283h22M491 386h10M491 443h10M490 525h11"/>
           <path d="M392 580h54v54h-15M328 604v48M243 605v13h-19M279 605v38h-55"/>
@@ -235,11 +235,11 @@
           <text x="387" y="465" text-anchor="middle">X870E</text><text x="427" y="553" text-anchor="middle">电池</text>
           <text transform="translate(369 368) rotate(-90)">A1</text><text transform="translate(388 368) rotate(-90)" fill="#007138">A2</text>
           <text transform="translate(407 368) rotate(-90)">B1</text><text transform="translate(426 368) rotate(-90)" fill="#007138">B2</text>
-          <text x="117" y="327">M2A_CPU · C / E</text>
+          <text x="112" y="327" font-size="13.5">M2A_CPU · 现插 C / E</text>
           <text x="78" y="357">PCIEX16 · 显卡主槽</text>
-          <text x="117" y="414">M2C_CPU · 共享</text>
-          <text x="117" y="458" fill="#006e36">M2D_SB · G 目标</text>
-          <text x="117" y="502">M2B_CPU · 共享</text>
+          <text x="112" y="413" font-size="12.5">M2C_CPU · 共享 · G 现占其一</text>
+          <text x="112" y="457" font-size="12.5" fill="#006e36">M2D_SB · 现空 → 建议挪 G</text>
+          <text x="112" y="501" font-size="12.5">M2B_CPU · 共享 · G 现占其一</text>
           <text x="307" y="546" font-size="14">PCIEX4_1</text><text x="307" y="581" font-size="14">PCIEX4_2</text>
         </g>
       </svg>
@@ -248,7 +248,7 @@
         <p><b>A1 / A2 / B1 / B2</b>　从 CPU 向右数，本机 2 × 32 GB 插第二、第四槽 <b>A2 + B2</b>，组成双通道。</p>
         <p><b>M2A_CPU</b>　主槽上方，PCIe 5.0 x4 独立直连 CPU。宏碁 GM7000 4 TB（C / E）留这里，不占显卡通道。</p>
         <p><b>M2C_CPU 和 M2B_CPU</b>　两条都是 PCIe 5.0 x4，任一占用都会让 PCIEX16 降到 x8。G 盘威刚 S50 Lite 2 TB 现占其中一条。</p>
-        <p><b>M2D_SB</b>　夹在 C、B 两槽之间，走芯片组 PCIe 4.0 x4。G 挪到这里，显卡不再与它分通道。</p>
+        <p><b>M2D_SB</b>　夹在 C、B 两槽之间，<b>当前空闲</b>，走芯片组 PCIe 4.0 x4。下次开箱顺手把 G 挪到这里，显卡就能彻底独享 x16。</p>
         <p><b>PCIEX16</b>　唯一 CPU 直连的 PCIe 5.0 x16 显卡主槽。下方两条全长槽都走芯片组，PCIEX4_1 为 4.0 x4，PCIEX4_2 为 3.0 x4。</p>
         <p><b>独显供电</b>　华硕 ROG Loki 1000W Platinum SFX-L 原生 12V-2×6 供电。耕升 RTX 5090 D 踏雪 OC 32 GB 没接主板 ARGB 灯光同步线，灯带独立循环彩虹色属正常。</p>
         <h4>沿右边向下，再沿底边向左找</h4>
