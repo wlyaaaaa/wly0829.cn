@@ -2,18 +2,27 @@
   'use strict';
   const main = document.querySelector('.guide');
   const find = selector => main.querySelector(selector);
-  const chapters = find('.chapters'), article = find('article');
+  const chapters = find('.chapters'), article = find('.guide-body'), aside = find('.workspace > aside');
+  const eyebrow = find('.eyebrow'), lockNote = find('.lock-note');
   const filters = find('.filters'), mark = find('.mark');
   const initial = main.cloneNode(true), publicTitle = document.title;
   const publicSlug = main.dataset.slug;
   let pinned, frame, rendered, controller, timer;
+  const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
+  const selectedGuide = () => selection()?.[1];
+  const target = hash => article.querySelector('[id="' + CSS.escape(hash.split('&part=').at(-1).replace(/^#/, '')) + '"]');
+  function locate() {
+    if (!location.hash || (selectedGuide() && selectedGuide() !== main.dataset.slug)) return;
+    if (selectedGuide() && !selection()[2]) return scrollTo(0, 0);
+    target(location.hash)?.scrollIntoView();
+  }
 
   function highlight() {
     frame = null;
     const visible = [...chapters.querySelectorAll('a:not([hidden])')];
     const bottom = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 3;
     const current = pinned || (bottom ? visible.at(-1) :
-      visible.findLast(a => find(a.hash).getBoundingClientRect().top <= innerHeight * .4) || visible[0]);
+      visible.findLast(a => target(a.hash)?.getBoundingClientRect().top <= innerHeight * .4) || visible[0]);
     for (const a of visible) {
       if (a === current) a.setAttribute('aria-current', 'location');
       else a.removeAttribute('aria-current');
@@ -34,19 +43,19 @@
     event.preventDefault();
     pinned = a;
     highlight();
-    // 私有手册保留选篇用的片段，点击章节不让它变成公开页地址。
-    if (!selectedGuide()) history.pushState(null, '', a.hash);
-    find(a.hash).scrollIntoView({ behavior: 'smooth' });
+    history.pushState(null, '', a.hash);
+    target(a.hash)?.scrollIntoView({ behavior: 'smooth' });
   });
 
   function filterBy(device) {
     for (const button of filters.children) button.setAttribute('aria-pressed', button.dataset.filter === device);
     for (const a of chapters.querySelectorAll('a')) {
-      const section = find(a.hash);
+      const section = target(a.hash);
+      if (!section || !section.querySelector('.shortcut')) continue;
       for (const row of section.querySelectorAll('[data-device]')) {
         row.hidden = device !== 'all' && !['both', device].includes(row.dataset.device);
       }
-      a.hidden = section.hidden = !section.querySelector('.prose, .shortcut:not([hidden])');
+      a.hidden = section.hidden = !section.querySelector('.shortcut:not([hidden]), :scope > :not(h2, ul, .rewrite)');
       a.removeAttribute('aria-current');
     }
     release();
@@ -54,9 +63,56 @@
   filters.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    if (/^#part-\d+$/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search);
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search +
+      (selectedGuide() ? '#guide=' + selectedGuide() : ''));
     filterBy(button.dataset.filter);
   });
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* 局域网预览可能没有剪贴板接口 */ }
+    const area = document.createElement('textarea');
+    area.readOnly = true;
+    area.value = text;
+    area.style.cssText = 'position:fixed;inset:0;opacity:0;pointer-events:none';
+    document.body.append(area);
+    try { area.select(); return document.execCommand('copy'); }
+    catch { return false; }
+    finally { area.remove(); }
+  }
+
+  function addCopyButtons() {
+    for (const block of article.querySelectorAll('section, [data-copy-section]')) {
+      const heading = block.querySelector('h1,h2,h3,h4,h5,h6');
+      const titled = heading?.closest('section, [data-copy-section]') === block;
+      if (!titled && !block.hasAttribute('data-copy-section')) continue;
+      const button = document.createElement('button');
+      button.className = 'copy-section';
+      button.type = 'button';
+      button.textContent = '复制给 AI';
+      button.setAttribute('aria-live', 'polite');
+      const title = titled ? [...heading.childNodes].filter(el => !el.matches?.('.number'))
+        .map(el => el.textContent).join('').trim() : block.dataset.copySection || block.getAttribute('aria-label') || '本节';
+      if (titled) heading.append(button);
+      else block.prepend(button);
+      button.onclick = async () => {
+        const devices = aside.querySelector('.devices').textContent || '不限设备';
+        const header = '手册：《' + find('h1').textContent + '》｜适用：' + devices +
+          '｜核对：' + eyebrow.querySelector('time').textContent + '｜章节：' + title;
+        block.classList.add('copy-reading');
+        const text = block.dataset.copyText || block.innerText.trim().replace(titled ? heading.innerText.trim() : '', '').trim();
+        block.classList.remove('copy-reading');
+        button.textContent = await copyText(header + '\n\n' + text) ? '已复制' : '复制失败';
+        setTimeout(() => { button.textContent = '复制给 AI'; }, 1600);
+      };
+    }
+  }
+  const menu = find('.switcher');
+  document.addEventListener('click', event => {
+    if (!menu.contains(event.target) || event.target.closest('a')) menu.open = false;
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
+  });
+  addCopyButtons();
   schedule();
 
   const official = /(^|\.)wly0829\.cn$/i.test(location.hostname);
@@ -72,7 +128,6 @@
       return /^[A-Za-z0-9_-]{43}$/.test(key || '') ? key : '';
     } catch { return ''; }
   }
-  function selectedGuide() { return /^#guide=([a-z0-9-]+)$/.exec(location.hash)?.[1]; }
   function dropSelection() {
     if (location.hash.startsWith('#guide=')) {
       history.replaceState(null, '', location.pathname + location.search);
@@ -81,19 +136,24 @@
   }
 
   function showPublic(keepSelection = false) {
+    lockNote.textContent = '';
+    mark.removeAttribute('data-diff');
     if (!keepSelection) dropSelection();
     if (rendered) {
-      const filter = main.dataset.slug === publicSlug ? find('[aria-pressed="true"]').dataset.filter : 'all';
-      main.dataset.slug = publicSlug;
-      main.dataset.level = initial.dataset.level;
+      const filter = main.dataset.slug === publicSlug ? filters.querySelector('[aria-pressed="true"]').dataset.filter : 'all';
+      Object.assign(main.dataset, initial.dataset);
+      article.dataset.slug = publicSlug;
       document.title = publicTitle;
-      for (const name of ['h1', '.mark', '.summary', '.chapters', 'article', 'aside']) {
+      menu.open = false;
+      for (const name of ['h1', '.mark', '.summary', '.chapters', '.guide-body', '.workspace > aside',
+                          '.switcher .guides', '.level', '.eyebrow > .temporary', '.eyebrow time', '.applies', '.guide > .temporary-note']) {
         const source = initial.querySelector(name);
         find(name).replaceChildren(...source.cloneNode(true).childNodes);
         find(name).hidden = source.hidden;
       }
       filters.hidden = initial.querySelector('.filters').hidden;
       rendered = null;
+      addCopyButtons();
       filterBy(filter);
     }
     window.LiveView?.shown('public');
@@ -101,19 +161,20 @@
 
   const labels = { A: '仅本人', B: '正文隐藏', C: '已改写' };
   const deviceNames = { desktop: '台式机', laptop: '笔记本', both: '双机' };
-  function showOwner({ slug, title, visibility, updated_at, toc_html, body_html, public_diff_note, devices: keys },
-                     { version, catalog }) {
-    const id = version + ':' + slug;
-    if (rendered === id) return;
-    const switched = main.dataset.slug !== slug, first = !rendered;
-    const filter = switched ? 'all' : find('[aria-pressed="true"]').dataset.filter;
+  function showOwner({ slug, title, visibility, updated_at, toc_html, body_html, public_diff_note, devices: keys,
+                       layout = 'standard', temporary, temporary_note, done_when }, id) {
+    const switched = main.dataset.slug !== slug;
+    const filter = switched ? 'all' : filters.querySelector('[aria-pressed="true"]').dataset.filter;
     rendered = id;
-    main.dataset.slug = slug;
-    main.dataset.level = visibility;
+    Object.assign(main.dataset, { slug, level: visibility, layout });
+    article.dataset.slug = slug;
+    lockNote.textContent = '';
+    menu.open = false;
     document.title = title + ' · 手册';
     find('h1').textContent = title;
     find('.summary').textContent = '';
     mark.replaceChildren();
+    mark.toggleAttribute('data-diff', visibility === 'C' && !!public_diff_note);
     if (visibility !== 'D') {
       const badge = document.createElement('span'), note = document.createElement('span');
       badge.textContent = '本人版';
@@ -121,18 +182,47 @@
         visibility === 'B' ? '访客看不到正文' : '仅本人可见';
       mark.append(badge, note);
     }
-    find('.visibility').textContent = { A: '仅本人可见', B: '正文仅本人可见', C: '部分内容已对外改写', D: '全部公开' }[visibility];
-    find('time').textContent = updated_at;
-    const names = find('.devices');
-    names.textContent = keys.map(key => deviceNames[key]).join(' · ');
+    aside.querySelector('.visibility').textContent = { A: '仅本人可见', B: '正文仅本人可见', C: '部分内容已对外改写', D: '全部公开' }[visibility];
+    find('.level').textContent = visibility + ' 档 · ' + ({ A: '仅本人', B: '正文仅本人可见', C: '部分改写', D: '全部公开' })[visibility];
+    eyebrow.querySelector('time').textContent = aside.querySelector('time').textContent = updated_at;
+    find('.eyebrow > .temporary').hidden = aside.querySelector('.temporary').hidden = !temporary;
+    find('.guide > .temporary-note').textContent = temporary ? temporary_note || done_when || '' : '';
+    const names = aside.querySelector('.devices');
+    names.textContent = keys.map(key => deviceNames[key] || key).join(' · ');
+    find('.applies').textContent = names.textContent;
+    find('.applies').hidden = !keys.length;
     names.parentElement.hidden = !keys.length;
+    // 公开图的最终地址由全站构建写入 HTML，D 档原样复用，不能用组装前的地址覆盖。
+    chapters.innerHTML = visibility === 'D' ? initial.querySelector('.chapters').innerHTML : toc_html;
+    article.innerHTML = visibility === 'D' ? initial.querySelector('.guide-body').innerHTML : body_html;
+    if (visibility === 'A') {
+      for (const a of main.querySelectorAll('.chapters a[href^="#"], .guide-body a[href^="#"]')) {
+        if (target(a.hash) && !a.hash.startsWith('#guide=')) a.hash = 'guide=' + slug + '&part=' + a.hash.slice(1);
+      }
+    }
+    addCopyButtons();
+    filters.hidden = !article.querySelector('.shortcut');
+    filterBy(filter);
+    if (switched) scrollTo(0, 0);
+    locate();
+    window.LiveView?.shown('owner');
+  }
+
+  function showCatalog(catalog) {
     const links = new Map([...initial.querySelectorAll('.guides a')].map(a => [a.dataset.slug, a.cloneNode(true)]));
     for (const row of catalog) {
+      if (row.privacy_locked || row.retired) continue;
       const link = document.createElement('a'), caption = document.createElement('span');
       link.dataset.slug = row.slug;
       link.href = row.href;
       caption.textContent = row.title;
       link.append(caption);
+      if (row.temporary) {
+        const temp = document.createElement('small');
+        temp.className = 'badge temporary';
+        temp.textContent = '临时';
+        link.append(temp);
+      }
       if (labels[row.visibility]) {
         const badge = document.createElement('small');
         badge.className = 'badge ' + row.visibility;
@@ -142,18 +232,25 @@
       links.set(row.slug, link);
     }
     for (const a of links.values()) {
-      if (a.dataset.slug === slug) a.setAttribute('aria-current', 'page');
+      if (a.dataset.slug === main.dataset.slug) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    find('.guides').replaceChildren(...links.values());
-    chapters.innerHTML = toc_html;
-    article.innerHTML = body_html;
-    filters.hidden = !article.querySelector('.shortcut');
-    filterBy(filter);
-    if (switched) scrollTo(0, 0);
-    else if (first && /^#part-\d+$/.test(location.hash)) find(location.hash)?.scrollIntoView();
+    const sorted = [...links.values()].sort((a, b) => Number(!!b.querySelector('.temporary')) - Number(!!a.querySelector('.temporary')));
+    const container = main.dataset.layout === 'standard' ? aside : menu;
+    for (const slot of [aside, menu]) {
+      const nav = slot.querySelector('.guides'), next = slot === container ? sorted : [];
+      if (nav.children.length !== next.length || next.some((a, i) => !a.isEqualNode(nav.children[i]))) {
+        nav.replaceChildren(...next);
+      }
+    }
     window.LiveView?.owner({ kind: 'owner' });
-    window.LiveView?.shown('owner');
+  }
+  function showLocked(index, slug) {
+    if (rendered !== 'locked') showPublic();
+    else dropSelection();
+    rendered = 'locked';
+    showCatalog(index.catalog.filter(row => row.slug !== slug));
+    lockNote.textContent = '个人资料已锁定，解锁后查看完整原文';
   }
 
   function cancel() {
@@ -176,10 +273,10 @@
         signal, cache: 'no-store', credentials: official || !token ? 'omit' : 'same-origin',
         headers: token ? { 'X-Cockpit-Device': token } : {}
       });
-      if (response.status !== 200) throw new Error('无法读取手册');
       const data = await response.json();
-      if (controller !== request || publicView() || token !== deviceToken() ||
-          data.schema !== 'wly.owner-guides.v1' || !/^G-[a-f0-9]{12}$/.test(data.version)) {
+      if (controller !== request || publicView() || token !== deviceToken()) throw new Error('设备已变更');
+      if (response.status === 403 && data.error === 'privacy_locked') return null;
+      if (response.status !== 200 || data.schema !== 'wly.owner-guides.v1' || !/^G-[a-f0-9]{12}$/.test(data.version)) {
         throw new Error('手册版本或设备已变更');
       }
       return data;
@@ -188,16 +285,20 @@
       const index = await get('catalog');
       const selected = selectedGuide();
       const privateRow = index.catalog.find(row => row.slug === selected && row.visibility === 'A');
-      if (!privateRow) dropSelection();
+      if (selected && !privateRow) showPublic();
       const slug = privateRow?.slug || publicSlug;
       const row = index.catalog.find(row => row.slug === slug);
       if (!row) return showPublic();
-      if (rendered === index.version + ':' + slug) return;
+      if (row.privacy_locked) return showLocked(index, slug);
+      const id = index.version + ':' + slug;
+      if (rendered === id) return showCatalog(index.catalog);
       const result = await get('item/' + encodeURIComponent(slug) + '?version=' + index.version);
+      if (!result) return showLocked(index, slug);
       if (result.version !== index.version || result.item.slug !== slug || result.item.visibility !== row.visibility) {
         throw new Error('正文与目录不匹配');
       }
-      showOwner(result.item, index);
+      showOwner(result.item, id);
+      showCatalog(index.catalog);
     } catch {
       if (controller === request) showPublic();
     } finally {
@@ -211,7 +312,8 @@
   document.addEventListener('visibilitychange', read);
   addEventListener('hashchange', () => {
     release();
-    if (selectedGuide() || main.dataset.slug !== publicSlug) read();
+    if (selectedGuide() === main.dataset.slug) locate();
+    else if (selectedGuide() || main.dataset.slug !== publicSlug) read();
   });
   addEventListener('storage', event => {
     if (event.key === 'wly-cockpit-device' || event.key === null) { clear(); read(); }

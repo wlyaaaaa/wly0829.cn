@@ -10,10 +10,21 @@
 </head>
 <body>
 $header
-<main class="rules-page guide" data-slug="$slug" data-level="$level">
+<main class="rules-page guide" data-slug="$slug" data-level="$level" data-layout="$layout">
   <div class="guide-title" data-mo-rise>
     <h1>$title</h1>
+    <div class="eyebrow">
+      <details class="switcher">
+        <summary>全部手册 ▾</summary>
+        <nav class="guides" aria-label="全部手册">$menu</nav>
+      </details>
+      <span class="level">$level 档 · $label</span>
+      <span class="badge temporary" $temp_hidden>临时 · 改完自动撤</span>
+      <span>核对 <time>$date</time></span>
+      <span class="applies" $devices_hidden>$devices</span>
+    </div>
     <p class="mark">$mark</p>
+    <p class="lock-note" role="status"></p>
     <p class="summary">$summary</p>
     <div class="filters" role="group" aria-label="适用设备" $filter_hidden>
       <button type="button" aria-pressed="true" data-filter="all">全部</button>
@@ -23,16 +34,17 @@ $header
   </div>
   <div class="workspace">
     <nav class="chapters" aria-label="本篇目录" data-mo-rise>$toc</nav>
-    <article data-mo-rise>$body</article>
+    <article class="guide-body" data-slug="$slug" data-mo-rise>$body</article>
     <aside aria-label="手册信息" data-mo-rise>
       <dl>
-        <div><dt>可见</dt><dd class="visibility">$status</dd></div>
+        <div><dt>可见</dt><dd><span class="visibility">$status</span> <span class="badge temporary" $temp_hidden>临时</span></dd></div>
         <div><dt>核对</dt><dd><time>$date</time> <span>北京时间</span></dd></div>
         <div $devices_hidden><dt>设备</dt><dd class="devices">$devices</dd></div>
         <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册">$links</nav></dd></div>
       </dl>
     </aside>
   </div>
+  <p class="temporary-note">$note</p>
 </main>
 <script src="/header/topbar.js"></script>
 <script src="/trust-modal/trust-modal.js"></script>
