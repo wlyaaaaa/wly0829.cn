@@ -1,4 +1,4 @@
-/* 机箱背面和两块横图共用一套接口色标。胶囊坐标与 700 × 560 挡板图对齐。 */
+/* 机箱背面和两块横图共用一套接口色标。胶囊坐标与 760 × 560 挡板图对齐。 */
 :scope {
   --wash: #00a65012;
   --edge: 1px solid #39342718;
@@ -67,7 +67,7 @@ summary::-webkit-details-marker { display: none; }
 #ports {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(12px, 1.05vw, 20px);
+  gap: clamp(12px, .8vw, 15px);
   margin: max(-24px, -1.3vw) max(-21px, -1vw) 0;
 }
 #ports h2, #ports .models { grid-area: 1 / 1; margin: 0; align-self: center; }
@@ -82,8 +82,8 @@ summary::-webkit-details-marker { display: none; }
 }
 .map {
   display: grid;
-  grid-template-columns: 1fr 1.055fr;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
+  grid-template-columns: 1fr 1.105fr;
+  grid-template-rows: auto auto;
   gap: .8em 1.1em;
 }
 .rear, .front, .gpu { container-type: inline-size; position: relative; }
@@ -91,20 +91,33 @@ summary::-webkit-details-marker { display: none; }
   grid-row: span 2;
   align-self: center;
   padding: 0;
-  aspect-ratio: 700 / 560;
   background: linear-gradient(135deg, #faf9f533, #fff9);
 }
 .rear svg { filter: drop-shadow(0 2px 2px #33322d12); }
-.side-note, .hint {
+.side-note {
   position: absolute;
-  right: 66.8%;
-  top: 5%;
+  left: 64%;
+  top: 5.8cqw;
   color: #666661;
-  font-size: 2.22cqw;
+  font-size: 2.36cqw;
   line-height: 1.5;
   text-align: right;
 }
-.hint { top: 10%; color: #00753b; }
+/* 说明占挡板下方独立一栏，标签坐标只跟随 SVG 宽度。 */
+.rear:has(details[open]) .hint { display: none; }
+.rear .hint, .rear details p {
+  display: grid;
+  align-content: center;
+  margin: 0 1em .5em;
+  padding: .45em .85em;
+  min-height: 5.25em;
+  border-radius: .65em;
+  background: var(--wash);
+  font-size: clamp(14px, 2.42cqw, 17px);
+  line-height: 1.45;
+}
+.rear .hint { text-align: center; color: #38634d; }
+.map details p { animation: pc-reveal .24s ease-out; }
 .rear summary, .jumps a {
   width: fit-content;
   font-weight: 600;
@@ -116,60 +129,46 @@ summary::-webkit-details-marker { display: none; }
 }
 .rear summary {
   position: absolute;
-  top: var(--y);
+  top: calc(var(--y) * 100cqw / 760);
   transform: translateY(-50%);
-  left: 64.8%;
-  font-size: 2.72cqw;
+  left: 64%;
+  font-size: 2.62cqw;
   line-height: 1.34;
   padding: .21em .66em;
   white-space: nowrap;
 }
-.rear .left summary { left: auto; right: 66.8%; }
+.rear .left summary { left: auto; right: 64%; }
 .rear .primary summary {
   border: 1.7px solid var(--green);
   background: #f3fff7;
   color: #007938;
-  font-size: 2.75cqw;
+  font-size: 2.62cqw;
   font-weight: 800;
   letter-spacing: .02em;
-  padding-inline: .83em;
+  padding-inline: .95em;
 }
-.rear .primary.left summary { right: 62.6%; font-size: 2.36cqw; padding-block: .31em; }
+.rear .primary.left summary { right: 62.8%; font-size: 2.28cqw; padding-block: .31em; }
 .rear summary:hover, .jumps a:hover, .gpu summary:hover {
   translate: 0 -2px;
   box-shadow: 0 0 0 1px var(--green), 0 5px 11px #00a65024;
 }
 .rear details[open] summary, .gpu summary { color: white; background: var(--green); }
-.map details p {
-  position: absolute;
-  z-index: 2;
-  background: #fffefa;
-  border: 1px solid var(--green);
-  border-radius: .85em;
-  box-shadow: 0 .65em 1.6em #1d281d24;
-  padding: .8em 1em;
-  font-size: clamp(14px, 2.55cqw, 18px);
-  animation: pc-reveal .24s ease-out;
-}
-.rear details p { right: 1%; top: calc(var(--y) + 3.5cqw); width: 61%; }
-.rear .left p { left: 1%; right: auto; }
-.rear .up p { top: auto; bottom: calc(100% - var(--y) + 3.5cqw); }
 .front, .gpu { display: flex; flex-direction: column; padding: .57em; }
 .map h3 { font-size: 3.65cqw; padding: .23em 1em; }
 .front-io {
   display: grid;
-  grid-template-columns: 54% 46%;
+  grid-template-columns: 47% 53%;
   align-items: center;
   flex: 1;
-  padding: .5cqw 5cqw 0;
+  padding: .5cqw 2.6cqw 0;
 }
 .front-io > div {
   display: grid;
   gap: 2.3cqw;
-  font-size: 3.18cqw;
+  font-size: 2.91cqw;
   line-height: 1.45;
   font-weight: 600;
-  padding: 1.8cqw 0 1.8cqw 3.8cqw;
+  padding: 1.8cqw 0 1.8cqw 2.4cqw;
   border-left: 1px solid #b5b5b1;
 }
 .front-io p { position: relative; padding-left: 1.85em; margin: 0; }
@@ -207,12 +206,12 @@ summary::-webkit-details-marker { display: none; }
   border-top: .78em solid var(--green);
 }
 .gpu svg { width: 94%; margin: 0 auto; }
-.gpu details p { top: 50%; inset-inline: 3%; }
+.gpu details p { font-size: .92em; padding: .7em .85em; background: var(--wash); border-radius: .65em; margin: 1em .3em .5em; }
 .jumps {
   display: grid;
   grid-template-columns: 1.2fr 1fr;
   gap: 2%;
-  padding: .57em .92em;
+  padding: .43em .92em;
   background: #3933270c;
   border-radius: 1em;
   font-size: clamp(14px, 1.04vw, 20px);
@@ -293,13 +292,14 @@ kbd {
   display: grid;
   align-content: center;
   height: 100%;
-  padding: .85em .4em;
+  padding: .9em .65em 1.25em;
   border: 1.5px solid var(--green);
   border-radius: .9em;
   background: #fff;
 }
 .flow small { display: block; margin-bottom: .35em; }
 .flow b { font-size: 1.1em; }
+.flow code { margin-top: .25em; }
 .flow span {
   position: relative;
   padding: 0 3px .6em;
@@ -399,10 +399,11 @@ th { white-space: nowrap; background: var(--wash); }
 .location p { line-height: 1.56; }
 .location p + p { margin-top: .42em; }
 .symptoms, .recovery { margin-top: 1.1em; }
-.symptoms table { margin-bottom: .2em; }
+.symptoms table { margin-bottom: .2em; table-layout: fixed; }
+.symptoms td { overflow-wrap: anywhere; }
 .symptoms th { text-align: left; white-space: normal; width: 23%; }
 .rescue { display: grid; gap: .85em; margin-top: 1.1em; grid-template-columns: 1fr 1fr; }
-.rescue > div { padding: .9em; }
+.rescue > div { min-width: 0; padding: .9em; }
 .recovery .command { margin-inline: .6em; }
 @media (max-width: 1400px) {
   .board-grid { grid-template-columns: 1fr; }
