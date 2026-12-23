@@ -285,35 +285,8 @@ body:has(> .mo-ambient) { isolation: isolate; }
   55% { opacity: 1; }
   to { transform: translate(3%, 7%); opacity: .8; }
 }
-/* 规则页和原理页没有正文白卡：柔光收在左右外缘留白，中间阅读列保持纯净纸白。 */
-body:has(.rules-page:not(.guide)) > .mo-ambient {
-  -webkit-mask-image: linear-gradient(
-    to right,
-    #000 0%,
-    #000 10%,
-    rgb(0 0 0 / .42) 19%,
-    rgb(0 0 0 / .07) 26%,
-    transparent 31%,
-    transparent 69%,
-    rgb(0 0 0 / .07) 74%,
-    rgb(0 0 0 / .42) 81%,
-    #000 90%,
-    #000 100%
-  );
-  mask-image: linear-gradient(
-    to right,
-    #000 0%,
-    #000 10%,
-    rgb(0 0 0 / .42) 19%,
-    rgb(0 0 0 / .07) 26%,
-    transparent 31%,
-    transparent 69%,
-    rgb(0 0 0 / .07) 74%,
-    rgb(0 0 0 / .42) 81%,
-    #000 90%,
-    #000 100%
-  );
-}
+/* 规则页和原理页没有正文白卡：不做中间挖空，整层自然调淡，保证平滑过渡与长文易读。 */
+html.mo-on body:has(.rules-page:not(.guide)) > .mo-ambient.is-ready { opacity: .55; }
 
 /* 插画讲解页在图后沿用独立的边缘光晕。 */
 .mo-dust i {
