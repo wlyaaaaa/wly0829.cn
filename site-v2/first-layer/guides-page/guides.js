@@ -60,6 +60,7 @@
   schedule();
 
   const official = /(^|\.)wly0829\.cn$/i.test(location.hostname);
+  const local = !official && (location.hostname === '127.0.0.1' || location.hostname === 'localhost');
   const lanPort = Number(document.querySelector('meta[name="wly-lan-live-port"]')?.content);
   const lan = !official && location.protocol === 'http:' && location.port === '8829' && lanPort >= 1024 && lanPort <= 65535;
   const publicView = () => window.LiveView?.isPublic() ||
@@ -164,7 +165,7 @@
   async function read() {
     cancel();
     const token = deviceToken();
-    if (publicView() || !navigator.onLine || (!token && !lan)) return showPublic();
+    if (publicView() || !navigator.onLine || (!token && !lan && !local)) return showPublic();
     if (document.hidden) return showPublic(true);
     const request = controller = new AbortController();
     const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/' :
@@ -175,12 +176,7 @@
         signal, cache: 'no-store', credentials: official || !token ? 'omit' : 'same-origin',
         headers: token ? { 'X-Cockpit-Device': token } : {}
       });
-      if (!response.ok) {
-        if (path === 'catalog' && response.status === 404 && controller === request) {
-          window.LiveView?.owner({ device: 'invalid' });
-        }
-        throw new Error('无法读取手册');
-      }
+      if (response.status !== 200) throw new Error('无法读取手册');
       const data = await response.json();
       if (controller !== request || publicView() || token !== deviceToken() ||
           data.schema !== 'wly.owner-guides.v1' || !/^G-[a-f0-9]{12}$/.test(data.version)) {
