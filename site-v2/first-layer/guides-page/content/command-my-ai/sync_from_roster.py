@@ -64,22 +64,25 @@ SCENES = {
 }
 
 # (类别，任务，切换条件，后备，交付标准，单元格)。+ 默认、~ 协同/后备、! 禁区；
-# * 取家族或角色默认档，check 取清单复核档；同格禁区只约束标明的环节。
+# * 取家族或角色默认档，check 取清单复核档；U 为本人动作，省略即 AI 自理。
 ROWS = [
     (1, '日常起稿与资料分析', '短答由根主持直写；高价值分析改 @O*。', '@A*；密集图表用 @N*。',
      '给出结论、原文位置和未查实处，根主持定稿。', {
          'W': ('+*', '负责日常稿、资料归纳和常规核对；重要判断另派。'),
          'A': ('~*', '日常写作不可用时接手，事实逐项对回原材料。')}),
     (4, '读者试读与看图审美', '另开未参与的对话；两版换序再看，不透露作者。', '@N*；读者试读还可转 @A*。',
-     '标出读不懂的位置或画面差异；是否修改由根主持定。', {
+     '标出读不懂的位置或画面差异；根主持筛出需要本人取舍的地方。', {
+         'U': ('终拍板', '本人看去名换序后的差异，定最终读感或外观；不用逐字校对。'),
          'O': ('+medium', '单看读感和美感；没有升档更准的同题证据。'),
          'N': ('~*', '原审美入口不可用才接手；平常负责能逐项核实的错。')}),
     (2, '复杂非前端代码与多步自动化', '仅限原本要独立派的复杂实现，或下一步取决于执行结果的流程。', '@A*；纯技术换手可用 @W xhigh。',
      '交付可运行改动和实际结果，原执行者负责修正。', {
+         'U': ('定范围 / 收货', '本人划定可以改到哪里，按真实运行结果收货；不用拆步骤或调工具。'),
          'W': ('+* ~xhigh', 'medium 负责到交付，xhigh 只作纯技术后备。'),
          'A': ('~*', '接手独立复杂实现与多步执行；常规开发原本由该档负责。')}),
     (1, '高价值分析、正式正文与重大方案', '重大方向四路独立构思；方案或成品最后一试才升 @O max。', '分析用 @A*；正式正文优先 @N xhigh 或 high。',
      '方案交主张、关键差异和风险；正式正文由一人贯通。', {
+         'U': ('定方向', '本人比较方案对结果和用法的影响，定方向；不用拼稿或逐段改写。'),
          'O': ('+* ~max', '高价值分析、完整方案和高风险正式书面材料保留 xhigh；最后一试用 max。'),
          'F': ('~*/max', '仅本人点名时承担闭卷知识或极难推理，默认 high。'),
          'A': ('~xhigh', '参与重大构思，复核 Claude 重大方案。常规技术构思用 high。'),
@@ -88,30 +91,35 @@ ROWS = [
          'H': ('~xhigh', '笔记本补一路构思；不替根主持取舍。')}),
     (2, '日常后端开发与常规排障', '跨系统或一次未根治先交 @N 只读查因。Claude 主持不代做日常后端。', '@R*；纯技术后备可转 @W xhigh。',
      '记录真实入口、修前症状和修后读数，确认原故障消失。', {
+         'U': ('收实跑', '本人看原入口的修前、修后结果；不用自己运行程序或查日志。'),
          'W': ('~xhigh', '仅在原技术后备条件下接手成片实现、排障与查根因。'),
          'O': ('!', 'Claude 主持定方向、看成品，不代做日常后端施工。'),
          'A': ('+*', '日常后端开发、改脚本、架构设计与常规排障默认 high。'),
          'R': ('~*', '单型号不可用时接替日常开发与深层排障。')}),
     (2, '操作电脑与登录态 Chrome', '保留原登录状态在后台新标签操作，收尾按页号关闭任务页。', '单页只读 @R medium，多步 @R*；无号且可重做走命令行后备。',
      '交回真实操作结果与页面截图，标明设备与页面。', {
+         'U': ('仅接卡点', '本人只在确须亲手操作时扫码或确认；其余登录、取件和收尾交给 AI。'),
          'W': ('!', '不操作登录态 Chrome，也不替代桌面浏览器专职执行。'),
          'O': ('!', 'Claude 主持默认不开内置浏览器、不直接操作网页或截图。'),
          'A': ('+*', '电脑操作、登录态 Chrome 与网页截图默认 high。'),
          'R': ('~medium/*', '只读一页可用 medium，多步操作与验证回 xhigh。')}),
     (2, '从零做新页、整页重做与 3D', '本人选图后再铺开；非故障样式微调留原施工线 @A*。', '普通前端直接转 @O*；3D 和重交互先转 @R*。',
      '按选定图交可用整页，电脑、手机宽度均实拍自查。', {
+         'U': ('选图 / 验页', '本人对照实拍选定改后图，在预览页验操作与效果；不用指定样式参数。'),
          'O': ('~*', '独立构思；普通前端施工的第一后备。'),
-         'A': ('+xhigh', '新页、整页重做和 3D 从样板到施工；惊艳构思的特殊档位见第 02 节。'),
+         'A': ('+xhigh', '新页、整页重做和 3D 从样板到施工；惊艳构思的特殊档位见第 04 节。'),
          'R': ('~*', '仅在 3D 和重交互优先接替，从样板到施工由同一方完成。'),
          'N': ('~xhigh', '本人明确要求惊艳时，独立提出一路样式。'),
          'H': ('~xhigh', '在惊艳三路之外补第四路，不代替原三路。')}),
     (2, '按截图修现有页面毛病', '只修错位、挤字、裁切等可见故障；3D 和重交互另走新页施工分工。', '仅在 Claude 不可用时转 @N* / xhigh（两家均不可用才回落 @A xhigh）。',
      '同一区域交修前、修后截图和复测值，另派找错。', {
+         'U': ('标故障 / 核图', '本人指出哪里不对，核对同一区域修后图；不用证明故障或定位代码。'),
          'O': ('+*', '按图定位并修改旧页；比较榜为 max，未提供 xhigh 同题成绩。'),
          'A': ('!', '正常分工不派按图修错；3D 与重交互另走新页施工分工。'),
          'N': ('~*/xhigh', '仅在 Claude 不可用时接替按图修旧页。')}),
     (3, '跨系统排障查根因与带测代码瘦身', '跨服务日志复杂先只读；超大库升 xhigh。可跑测试且 Git 可退才清理。', '只读诊断可转 @A* 或 @W xhigh。',
      '诊断交故障路径与证据；清理另交代码差异和测试结果。', {
+         'U': ('批大改', '本人只拍板改变结构或用法的大改；查根因、复测和可回退的小修由 AI 负责。'),
          'N': ('+*/xhigh', 'high 分析跨系统根因，xhigh 读超大库或做可回退的瘦身。'),
          'A': ('~*', '按只读诊断改码并验证；瘦身后独立复核、跑测试。')}),
     (4, '照清单看图找错与规格核对', '网页先由程序量溢出、裁切与缺图，争议处升 @A*。', '@A medium 与 @N* 互补；机械核对可回 @R medium。',
@@ -258,6 +266,11 @@ def matrix(rows, names, routing, levels):
         html.append(f'<tr data-category="{category}" data-change="{escape(change)}" '
                     f'data-fallback="{escape(fallback)}" data-result="{escape(result)}">')
         html.append(f'<th scope="row"><button type="button" data-row aria-pressed="false">{title}</button></th>')
+        action, reason = cells.get('U', ('', '本人无需介入。AI 负责：' + result))
+        badge = f'<span class="owner">{escape(action)}</span>' if action else ''
+        label = escape(f'{title} · 本人 · {action or "AI 全程自理"}')
+        html.append(f'<td><button type="button" data-reason="{escape(reason)}" aria-label="{label}" '
+                    f'aria-pressed="false">{badge}</button></td>')
         for alias, key in KEYS.items():
             if alias not in cells:
                 html.append('<td></td>')
@@ -296,7 +309,8 @@ def matrix(rows, names, routing, levels):
 
 def copy_matrix(grid):
     columns = [b.get_text() for b in grid.select('[data-column]')]
-    lines = ['任务｜型号、档位与分工（空白格仅表示非默认）']
+    lines = ['任务｜' + '｜'.join(columns), '本人留白即 AI 全程自理，型号留白仅表示非默认。',
+             grid.select_one('[data-column="U"]')['data-limit']]
     for row in grid.select('tbody tr'):
         title = row.th.get_text()
         lines.append(title)
@@ -318,9 +332,9 @@ def copy_section(match):
         svg.replace_with(svg.desc.get_text())
     for link in soup.select('a[href]'):
         link.append('（' + link['href'] + '）')
-    for cell in soup.select('td, th, time'):
+    for cell in soup.select('td, th, time, dt'):
         cell.insert_after('｜')
-    for block in soup.select('h3, h4, p, li, summary, tr, div, figcaption, figure, br, .metric'):
+    for block in soup.select('h3, h4, p, li, summary, tr, caption, dd, div, figcaption, figure, br, .metric'):
         block.insert_after('\n')
     lines = (line.strip().rstrip('｜') for line in soup.get_text().splitlines())
     text = '\n'.join(filter(None, lines))
@@ -329,13 +343,19 @@ def copy_section(match):
 
 def validate(body):
     if re.search(r'{{|}}|@[A-Z]|hydrogen|temporary|暂停外派|临时分工|/run-workflow|我可能这样说|我会看到|留神：|真实脾气|'
-                 r'抓偷懒|晚点提|同一颗按钮|这就是为什么不只用一家模型|四扇门|私密话题|专项事务|专项交流|专项事务|专项复核|专项事务|专项事务|'
+                 r'抓偷懒|晚点提(?!醒)|我(?!知道了)|同一颗按钮|这就是为什么不只用一家模型|四扇门|私密话题|专项事务|专项交流|专项事务|专项复核|专项事务|专项事务|'
                  r'[A-Z]:[\\/]', body, re.I):
         raise ValueError('正文仍含未替换字段、非公开用语或禁用措辞')
     diagrams = re.findall(r'<svg\b.*?</svg>', body, re.S)
-    if len(diagrams) != 3 or any(re.search(r'\d+\.\d+|(?:Neon|GPT|Gemini|Opus|Astra|Sol|Sonnet|Fable)[ -]*\d',
-                                           svg, re.I) for svg in diagrams):
-        raise ValueError('三幅流程图只能画结构，不得带型号版本')
+    if len(diagrams) not in (2, 3):
+        raise ValueError('需要两至三幅结构图')
+    for svg in diagrams:
+        # 坐标、步骤编号和 HTTP 状态码不是读数。
+        diagram = BeautifulSoup(svg, 'html.parser').svg
+        labels = [diagram.get('aria-label', ''), *diagram.stripped_strings]
+        for label in labels:
+            if label not in ('1', '2', '3', '4') and re.search(r'\d', re.sub(r'\b(401|429|5xx)\b', '', label)):
+                raise ValueError('流程图只能画结构，不得带型号版本或实时数字')
 
 
 def render(template, roster):

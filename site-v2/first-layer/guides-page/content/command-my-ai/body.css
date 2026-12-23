@@ -28,20 +28,21 @@ summary:hover { color: var(--leaf); }
 time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650; white-space: nowrap; }
 .tools-row, .groups, .legend { display: flex; gap: .48em; flex-wrap: wrap; align-items: center; }
 .tools-row { justify-content: space-between; margin-block: .5em .6em; }
-.roster button {
+.roster button, .swim button {
   border: 0; padding: 0; color: inherit; background: transparent; font: inherit; cursor: pointer;
   transition: background-color .16s, color .16s;
 }
-.roster button:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
+.roster button:focus-visible, .swim button:focus-visible { outline: 2px solid var(--leaf); outline-offset: -2px; }
 .groups button, .inspector button {
   padding: .3em .82em; border: 1px solid #dedfd6; border-radius: 2em; font-weight: 550;
   line-height: 1.36; background: #fff;
 }
 .groups button:hover, .inspector button:hover { border-color: var(--green); color: var(--leaf); }
 .groups button[aria-pressed=true] { background: var(--mint); border-color: var(--green); color: var(--leaf); }
-.legend { font-size: .92em; color: #51584f; gap: .85em; }
+.legend { font-size: .9em; color: #51584f; gap: .72em; }
 .legend i { display: inline-block; width: 1.35em; height: .76em; margin-right: .35em; border-radius: 2em; }
 .legend span { white-space: nowrap; }
+.owner { background: white; box-shadow: inset 0 0 0 1px #b8bcb8; color: #3e433f; }
 .main { background: var(--green); color: #fff; }
 .alt { color: var(--leaf); background: #fff; box-shadow: inset 0 0 0 1px var(--green); }
 .ban { color: #797e77; font-weight: 650; }
@@ -53,25 +54,29 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
 .matrix :is(td, th) { padding: 0; text-align: center; }
 .matrix thead th { background: #f0f2ec; height: 1.85em; }
 .matrix thead [rowspan], .matrix tbody th button { text-wrap: balance; }
-.matrix thead [rowspan] { width: 25%; font-size: 1.05em; }
+.matrix .task-col { width: 23.5%; font-size: 1.05em; }
+.matrix .owner-col { width: 9%; background: #f1f2ef; }
+.matrix .owner-col button { height: 100%; }
 .matrix [rowspan] span { font-weight: 400; color: var(--green); margin-inline: .3em; }
 .matrix [scope=colgroup] { color: #626860; font-weight: 600; font-size: .91em; letter-spacing: .06em; }
 .matrix thead tr + tr th { background: #f7f8f3; }
 .matrix thead button { padding: .36em .08em; line-height: 1.2; }
 .matrix :is(th, td) { border-left: 1px solid #edece6; }
 .matrix tbody :is(th, td) { border-top: 1px solid #eaeae2; }
-.matrix [scope=colgroup], .matrix tbody :is(:nth-child(2), :nth-child(6), :nth-child(9)),
+.matrix [scope=colgroup], .matrix tbody :is(:nth-child(3), :nth-child(7), :nth-child(10)),
 .matrix thead tr + tr :is(:first-child, :nth-child(5), :nth-child(8)) { border-left-color: #d9ded3; }
+.matrix .owner-col, .matrix tbody td:first-of-type { border-right: 1px solid #d3d6d0; }
 .matrix tr > :first-child:not([scope=col]) { border-left: 0; }
 .matrix tbody th { text-align: left; font-weight: 550; }
 .matrix tbody tr:nth-child(even) { background: #fafaf6; }
-.matrix button { display: flex; width: 100%; min-height: 1.66em; align-items: center; justify-content: center; }
+.matrix button { display: flex; width: 100%; min-height: 1.7em; align-items: center; justify-content: center; }
 .matrix tbody th button { padding: .18em .75em; text-align: left; justify-content: start; }
 .matrix td button { gap: .17em; flex-wrap: wrap; padding: .1em 0; }
 .matrix td span:not(.ban) {
   font: 600 .87em/1.46 Arial, var(--sans); white-space: nowrap; min-width: 3.7em; padding: 0 .42em; border-radius: 2em;
 }
-.matrix td button:has(span + span:not(.ban)) span { font-size: .8em; min-width: 0; padding-inline: .3em; }
+.matrix td button:has(span + span:not(.ban)) span { font-size: .8em; min-width: 0; padding-inline: .26em; }
+.matrix td button span.owner { font-family: var(--sans); font-weight: 550; white-space: normal; word-break: keep-all; }
 .matrix td button:has(.ban) span { padding-inline: .28em; min-width: 0; }
 .matrix em { font-style: normal; }
 .matrix .separator { font-style: normal; }
@@ -84,6 +89,7 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
   border-radius: 0 0 14px 14px; font-size: clamp(14px, 1.14cqw, 17px); color: #354d3b;
 }
 .inspector button { float: right; font-size: .92em; }
+.inspector:has(.reading[hidden]) { padding-block: .34em; }
 .reading h4 { font-size: 1.09em; padding-right: 6em; }
 .reading p { display: grid; grid-template-columns: 7.4em 1fr; margin-top: .38em; }
 .reading b { color: var(--leaf); padding-right: .55em; line-height: 1.55; }
@@ -100,8 +106,10 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
 .sheet tr > :first-child { width: 21%; }
 .scenarios tr > :first-child { width: 25%; }
 .scenarios tr > :nth-child(2) { width: 31%; }
-.relay tr > :first-child { width: 16%; }
-.relay tr > :nth-child(3) { width: 23%; }
+.record tr > :first-child { width: 13%; color: var(--leaf); font-variant-numeric: tabular-nums; }
+.record tr > :nth-child(2) { width: 17%; }
+.record tr > :nth-child(4) { width: 23%; }
+.record code { display: inline-block; font: 600 .94em Consolas, monospace; }
 .automation tr > :first-child { width: 18%; }
 .automation tr > :nth-child(2) { width: 36%; }
 .commands tr > :first-child, .hosts tr > :first-child { width: 16%; }
@@ -109,6 +117,41 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
 .slash code, .commands code { display: inline-block; margin-block: .1em; }
 .sheet tbody tr:hover { background: #f7fbf5; }
 .panel { padding: 1em 1.1em; }
+.rights, .checks, .surfaces {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .85em;
+  font-size: clamp(15px, 1.23cqw, 18px); line-height: 1.55; color: #363b35;
+}
+.rights h3, .checks h3, .surfaces h3 { color: var(--ink); margin-top: 0; }
+.rights p, .surfaces p, .lane td, .checks dd { text-wrap: balance; }
+.rights a { white-space: nowrap; }
+.rights p + p { margin-top: .6em; }
+.rights .panel:last-child { border-color: var(--green); }
+.surfaces { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.surfaces h3 { font-size: 1.05em; text-wrap: balance; }
+.strip { background: var(--soft); color: #42493f; font-size: clamp(14px, 1.19cqw, 17px); border-radius: .7em; padding: .6em 1em; margin-top: .8em; }
+h3 small { display: inline-block; color: #62695f; font-size: .78em; margin-left: .8em; font-weight: 500; }
+.swim { font-size: clamp(15px, 1.23cqw, 18px); }
+.swim .groups { margin-bottom: .75em; }
+.swim + .note { text-wrap: pretty; }
+/* 三张表共享网格轨道，按最高的一档留位，切换不移动下方实录。 */
+.stages { display: grid; grid-template-columns: minmax(0, 1fr); border: var(--card-border); border-radius: var(--card-radius); overflow: hidden; }
+.lane { grid-area: 1 / 1; width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; line-height: 1.5; }
+.lane[aria-hidden=true] { visibility: hidden; }
+.lane caption { background: #f4f4ef; text-align: left; padding: .68em 1em; font-weight: 650; }
+.lane :is(th, td) { padding: .64em .85em; }
+.lane tr > :first-child { width: 11%; }
+.lane tr > * + * { border-left: 1px solid #e9eae4; }
+.lane thead { color: var(--leaf); }
+.lane thead th:not(:first-child,:last-child)::after { content: "→"; float: right; color: #778879; }
+.lane tbody :is(th, td) { border-top: 1px solid var(--line); }
+.lane tbody td { color: #40483e; }
+.lane tbody tr:first-child th, .lane .act {
+  background: #e6f2e5; box-shadow: inset 4px 0 var(--green); color: #174426; font-weight: 650;
+}
+.checks { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-top: 1.1em; }
+.checks dl { display: grid; grid-template-columns: 10.6em minmax(0, 1fr); }
+.checks dl > * { padding-block: .48em; border-top: 1px solid var(--line); }
+.checks dt { color: var(--leaf); font-weight: 600; padding-right: .6em; }
 .evidence, .alerts, .exceptions { display: grid; gap: .9em; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .evidence { grid-auto-rows: 1fr; font-size: clamp(15px, 1.26cqw, 18px); }
 .evidence h3 { margin-top: 0; font-size: 1.14em; }
@@ -125,7 +168,7 @@ svg { display: block; width: 100%; fill: var(--ink); text-anchor: middle; }
 .step { font: 700 23px var(--sans); }
 svg .note { font: 18px var(--sans); fill: #50584d; }
 svg .feedback { font: 600 18px var(--sans); fill: var(--leaf); }
-.numeral, .center { font: 700 19px var(--sans); fill: var(--leaf); }
+.numeral { font: 700 19px var(--sans); fill: var(--leaf); }
 .branches, .receipt .step { text-anchor: start; }
 .branches { font: 500 20px var(--sans); }
 .branches text[x="448"] { font-weight: 700; }
@@ -149,8 +192,9 @@ svg .feedback { font: 600 18px var(--sans); fill: var(--leaf); }
 .timeline li:last-child::before { display: none; }
 .timeline li::after { width: .55em; height: .55em; margin-left: -.25em; border-radius: 50%; background: var(--green); }
 .links { border-top: 1px solid var(--line); padding-top: 1em; color: #50564f; font-size: .87em; }
-@container (max-width: 1030px) {
-  .matrix thead [rowspan] { width: 22%; }
+@container (max-width: 1170px) {
+  .matrix .task-col { width: 22%; }
+  .matrix .owner-col { width: 10%; }
   .matrix tbody th button { padding: .42em; }
   .matrix td span:not(.ban) { min-width: 0; padding-inline: .19em; font-size: 11px; }
   .matrix td button { gap: .1em; }
@@ -164,13 +208,33 @@ svg .feedback { font: 600 18px var(--sans); fill: var(--leaf); }
   .evidence .panel, .alerts .panel { padding: .7em; }
   .compass { justify-content: start; }
   .alerts code { display: table; }
+  .checks dl { grid-template-columns: 7.7em 1fr; }
+  .rights, .checks, .surfaces { gap: .6em; }
+  .rights .panel, .checks .panel, .surfaces .panel { padding: .75em; }
+  .surfaces { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .lane :is(td, th) { padding: .5em; }
+  .lane tr > :first-child { width: 13%; }
+  .lane thead th::after { display: none; }
+  .record tr > :first-child { width: 16%; }
+  .record tr > :nth-child(4) { width: 21%; }
 }
 @container (max-width: 775px) {
-  .matrix thead [rowspan] { width: 21%; font-size: 12px; }
+  .matrix .task-col { width: 21%; font-size: 12px; }
+  .matrix .owner-col { width: 10%; }
   .matrix tbody th button { padding: .4em .24em; }
   .matrix :is(td, th) button { font-size: 12px; }
   .matrix thead [data-column] { display: block; padding-inline: .26em; font-size: 11px; overflow-wrap: normal; }
-  .matrix td button:has(span + span:not(.ban)) span { font-size: 11px; }
+  .matrix td button:has(span + span:not(.ban)) span,
+  .matrix td button span:not(.ban) { font-size: clamp(10px, 1.7cqw, 11px); padding-inline: .15em; }
+  .matrix td button span.owner { padding-inline: .35em; border-radius: .55em; }
+  .checks { grid-template-columns: 1fr; }
+  .checks dl { grid-template-columns: 10.6em 1fr; }
+  .swim, .rights { font-size: 14px; }
+  .lane :is(td, th) { padding: .45em .33em; }
+  .lane tr > :first-child { width: 12%; }
+  .record tr > :first-child { width: 17%; }
+  .record tr > :nth-child(2) { width: 15%; }
+  .slash code, .commands code { max-width: 100%; }
   .evidence { grid-template-columns: 1fr; grid-auto-rows: auto; }
   .exceptions { grid-template-columns: 1fr; }
   .sheet { font-size: 14px; }

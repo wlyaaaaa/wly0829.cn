@@ -28,7 +28,8 @@
     frame = null;
     const visible = [...chapters.querySelectorAll('a:not([hidden])')];
     const bottom = scrollY > 0 && scrollY + innerHeight >= document.documentElement.scrollHeight - 3;
-    const current = pinned || (bottom ? visible.at(-1) :
+    const atStart = !scrollY && article.dataset.slug === 'command-my-ai';
+    const current = pinned || (atStart ? visible[0] : bottom ? visible.at(-1) :
       visible.findLast(a => target(a.hash)?.getBoundingClientRect().top <= innerHeight * .4) || visible[0]);
     for (const a of visible) {
       if (a === current) a.setAttribute('aria-current', 'location');
@@ -77,8 +78,17 @@
   // 读静态表格生成检查器；跨手册切换替换正文时，事件仍只绑定一次。
   article.addEventListener('click', event => {
     const button = event.target.closest('button');
-    const roster = button?.closest('.roster');
-    if (!roster || article.dataset.slug !== 'command-my-ai') return;
+    if (!button || article.dataset.slug !== 'command-my-ai') return;
+    const swim = button.closest('.swim');
+    if (swim) {
+      for (const chip of swim.querySelectorAll('[aria-controls]')) {
+        chip.setAttribute('aria-pressed', chip === button);
+        swim.querySelector('#' + chip.getAttribute('aria-controls')).setAttribute('aria-hidden', chip !== button);
+      }
+      return;
+    }
+    const roster = button.closest('.roster');
+    if (!roster) return;
     const grid = roster.querySelector('.matrix');
     const rows = [...grid.tBodies[0].rows];
     const headers = [...grid.querySelectorAll('[data-column]')];
@@ -121,7 +131,21 @@
     function proof(id) {
       return article.querySelector('#' + id).textContent;
     }
-    if (row && column) {
+    if (column?.dataset.column === 'U') {
+      if (row) {
+        field(button.textContent || 'AI 全程自理', button.dataset.reason);
+        if (button.textContent) field('交付标准', row.dataset.result);
+      } else {
+        const active = [], direct = [];
+        for (const tr of rows) {
+          const action = tr.cells[1].textContent;
+          (action ? active : direct).push(tr.cells[0].textContent + (action ? '（' + action + '）' : ''));
+        }
+        field('本人介入 ' + active.length + ' 类', active.join('；'));
+        field('AI 自理 ' + direct.length + ' 类', direct.join('；'));
+      }
+      field('明确边界', column.dataset.limit);
+    } else if (row && column) {
       const badges = [...button.children].map(b => names[b.className] + ' ' + b.textContent);
       field(badges.join(' · '), button.dataset.reason);
       field('实测依据', proof(button.dataset.fact));
@@ -133,6 +157,7 @@
         return level ? [head.textContent + ' ' + level.textContent] : [];
       });
       field('主接与档位', leads.join('、'));
+      field('本人动作', row.cells[1].textContent || 'AI 全程自理');
       field('升级与切换', row.dataset.change);
       field('不可用后备', row.dataset.fallback);
       field('交付标准', row.dataset.result);
@@ -167,7 +192,9 @@
     finally { area.remove(); }
   }
 
-  function addCopyButtons() {
+  function enhanceArticle() {
+    // 本册最长目录项为 11 字，留出编号与左右内边距；换册时恢复外壳默认字号。
+    chapters.style.fontSize = article.dataset.slug === 'command-my-ai' ? 'clamp(13px, .9vw, 17px)' : '';
     for (const block of article.querySelectorAll('section, [data-copy-section]')) {
       const heading = block.querySelector('h1,h2,h3,h4,h5,h6');
       const titled = heading?.closest('section, [data-copy-section]') === block;
@@ -200,7 +227,7 @@
   document.addEventListener('keydown', event => {
     if (event.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
   });
-  addCopyButtons();
+  enhanceArticle();
   schedule();
 
   const official = /(^|\.)wly0829\.cn$/i.test(location.hostname);
@@ -241,7 +268,7 @@
       }
       filters.hidden = initial.querySelector('.filters').hidden;
       rendered = null;
-      addCopyButtons();
+      enhanceArticle();
       filterBy(filter);
     }
     window.LiveView?.shown('public');
@@ -288,7 +315,7 @@
         if (target(a.hash) && !a.hash.startsWith('#guide=')) a.hash = 'guide=' + slug + '&part=' + a.hash.slice(1);
       }
     }
-    addCopyButtons();
+    enhanceArticle();
     filters.hidden = !article.querySelector('.shortcut');
     filterBy(filter);
     if (switched) scrollTo(0, 0);

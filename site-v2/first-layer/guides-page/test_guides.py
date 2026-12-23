@@ -127,14 +127,19 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(doc.select_one('.switcher [aria-current]')['href'], '/guides/')
         self.assertFalse(doc.select('.mark span, .guides [aria-current] .badge, .filters:not([hidden])'))
         self.assertEqual([a['href'] for a in doc.select('.chapters a')],
-                         ['#roster-matrix', '#routing-evidence', '#workflow-gates',
-                          '#automation-failover', '#changelog-appendix'])
-        self.assertEqual(len(doc.select('article svg')), 3)
+                         ['#roster-matrix', '#collaboration-live', '#async-console',
+                          '#evidence-failover', '#changelog-appendix'])
+        self.assertEqual([svg.find_parent('section')['id'] for svg in doc.select('article svg')],
+                         ['async-console', 'evidence-failover'])
         self.assertEqual(len(doc.select('.evidence .panel')), 6)
-        self.assertEqual(len(doc.select('.groups button')), 6)
-        self.assertEqual(len(doc.select('.matrix [data-column]')), 9)
+        self.assertEqual(len(doc.select('.roster .groups button')), 6)
+        self.assertEqual([b['data-column'] for b in doc.select('.matrix [data-column]')], list('UWOSFARLNH'))
         self.assertEqual(len(doc.select('.matrix tbody tr')), 15)
-        self.assertEqual(len(doc.select('.matrix td')), 135)
+        self.assertEqual(len(doc.select('.matrix td')), 150)
+        self.assertEqual([c.text for c in doc.select('.matrix tbody td:first-of-type')],
+                         ['', '终拍板', '定范围 / 收货', '定方向', '收实跑', '仅接卡点', '选图 / 验页',
+                          '标故障 / 核图', '批大改'] + [''] * 6)
+        self.assertEqual(len(doc.select('.matrix td:first-of-type .owner')), 8)
         for button in doc.select('.matrix td button'):
             if button.select('.ban'):
                 self.assertEqual(len(button.select('span')), 1)
@@ -144,7 +149,10 @@ class GuideBuild(unittest.TestCase):
             self.assertIsNotNone(doc.find(id=button['data-fact']))
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
+        self.assertIn('任务｜本人｜', matrix_text)
+        self.assertEqual(matrix_text.count('本人｜AI 全程自理'), 7)
         for row in doc.select('.matrix tbody tr'):
+            self.assertEqual(len(row.select('td')), 10)
             self.assertIn(row.th.text, matrix_text)
             for button in row.select('[data-reason]'):
                 self.assertIn(button['data-reason'], matrix_text)
@@ -153,8 +161,23 @@ class GuideBuild(unittest.TestCase):
             for link in section.select('a[href]'):
                 self.assertIn(link['href'], copied)
                 link.append('（' + link['href'] + '）')
-            for item in section.select('.sheet td, .metric, svg desc'):
+            for item in section.select('.sheet td, .metric, svg desc, .lane td, .lane caption, .checks dt, .checks dd'):
                 self.assertIn(item.get_text(), copied.replace('\n', ''))
+        lanes = doc.select('#collaboration-live .swim [aria-controls]')
+        self.assertEqual([b['aria-controls'] for b in lanes], ['lane-light', 'lane-cross', 'lane-large'])
+        for button in lanes:
+            table = doc.find(id=button['aria-controls'])
+            active = table['id'] == 'lane-large'
+            self.assertEqual(button['aria-pressed'], str(active).lower())
+            self.assertEqual(table['aria-hidden'], str(not active).lower())
+            self.assertIn(button.text, table.caption.text)
+            self.assertEqual([th.text for th in table.select('tbody th')], ['本人动作', '根主持', '编队与界面'])
+            self.assertIn(len(table.select('tbody tr:first-child .act')), range(1, 4))
+        self.assertEqual(len(doc.select('.record tbody tr')), 6)
+        self.assertEqual(len(doc.select('.checks dt')), 10)
+        self.assertEqual(len(doc.select('#async-console .commands tbody tr')), 5)
+        self.assertNotIn('派API', doc.select_one('#changelog-appendix')['data-copy-text'])
+        self.assertEqual(len(doc.select('#changelog-appendix details')), 2)
         self.assertNotRegex(str(doc.article), r'(?i){{|hydrogen|temporary|暂停外派|临时分工')
         self.assertIsNone(doc.select_one('a[href="/guides/command-my-ai/"]'))
         alias = BeautifulSoup((root / 'command-my-ai/index.html').read_text('utf-8'), 'html.parser')
@@ -212,7 +235,7 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual([td.text for td in doc.select('.automation tbody td')][-2:],
                          ['Astra 6.3 medium', 'Opus 5.6 xhigh'])
         self.assertEqual(doc.select_one('.matrix tbody tr:last-child .main').text, 'medium')
-        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#automation-failover')['data-copy-text'])
+        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#evidence-failover')['data-copy-text'])
 
     def test_generation_change_drops_old_evidence(self):
         sync, template, data = self.ai_fixture()
@@ -225,7 +248,7 @@ class GuideBuild(unittest.TestCase):
             self.assertNotIn(number, body)
         doc = BeautifulSoup(body, 'html.parser')
         self.assertEqual(doc.select_one('.matrix tbody .main').text, 'high')
-        self.assertIn('型号已换代，待补新一代实测', doc.select_one('#routing-evidence')['data-copy-text'])
+        self.assertIn('型号已换代，待补新一代实测', doc.select_one('#evidence-failover')['data-copy-text'])
         self.assertIn('62.4', doc.select_one('[data-model=SOL]').text)
         families['opus_56']['current_model'] = 'claude-opus-5-7'
         body = sync['render'](template, data)
