@@ -133,7 +133,7 @@
     const latest = items.reduce((at, x) => Date.parse(x.checked_at) > (Date.parse(at) || 0) ? x.checked_at : at, null);
     const every = interval(source?.refresh_seconds);
     const owner = viewer === 'owner', money = owner && d && balances(d.balances, href);
-    const check = [`AI 用${U.you(viewer)}的账号去这些站搜东西`, every, latest && `最近检查 ${stamp(latest)}`].filter(Boolean).join(' · ');
+    const check = [`AI 用${U.you(viewer)}的账号去这些站搜东西、查记录`, every, latest && `最近检查 ${stamp(latest)}`].filter(Boolean).join(' · ');
     const names = items.length ? `<ul class="computer-logins">${items.map(x => loginPill(x, viewer)).join('')}</ul>` :
       `<p>${E(missing)}</p>`;
     const instructions = U.addressed('需要你扫码或验证时，才会列入「等你的事」，登录后自动撤下。', viewer);
