@@ -82,7 +82,7 @@ def prune_publish_runs(base=PUBLISH_RUNS, pointer=None):
         removed.append(str(path))
     return {'kept': [str(p) for p in runs if p in keep], 'removed': removed}
 
-def scan_public_words(dist, source_root=None, approved=None):
+def scan_public_words(dist, source_root=None, approved=None, *, blocking=None, texts=None):
     """Check final text and tracked source, excluding non-display build records."""
     dist, source_root = Path(dist), Path(source_root or ROOT)
     if not dist.is_dir():
@@ -104,12 +104,14 @@ def scan_public_words(dist, source_root=None, approved=None):
                 continue
             hits.append({'scope': scope, 'file': rel, 'line': line_no, 'column': pos+1, 'word': word,
                          'context': line[max(0, pos-40):pos] + '【' + word + '】' + line[match.end():match.end()+40]})
-    for path in sorted(dist.rglob('*')):
+    for path in (sorted(dist.rglob('*')) if texts is None else texts):
         relative = path.relative_to(dist).as_posix()
         if relative.startswith(UNPUBLISHED_PREFIXES) or relative in word_policy.CHECK_RECORDS or not path.is_file() or path.suffix.lower() not in word_policy.TEXT_EXTENSIONS:
             continue
         rel = 'dist/' + relative
-        body = path.read_text('utf-8-sig')
+        body = path.read_text('utf-8-sig') if texts is None else texts[path]
+        if blocking is not None:
+            blocking.extend(word_policy.baseline_hits(body, rel))
         if path.suffix.lower() == '.json':
             body = word_policy.apply_public_judgments(body, matcher, rel, approved)
         if path.suffix.lower() == '.html': body = html.unescape(body)
@@ -180,10 +182,9 @@ def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/sta
     return {'status': 'installed', 'version': version, 'sha256': digest}
 
 
-def check_publication_text(dist, output=None):
-    approved = []
-    blocking = word_policy.scan_baseline(dist, exclude=UNPUBLISHED_PREFIXES)
-    hits = scan_public_words(dist, approved=approved)
+def check_publication_text(dist, output=None, *, texts=None, baseline_checked=False):
+    approved, blocking = [], []
+    hits = scan_public_words(dist, approved=approved, blocking=None if baseline_checked else blocking, texts=texts)
     sensitive_files = {hit['file'] for hit in blocking}
     hits = [{k: v for k, v in hit.items() if k not in {'context', 'word'}} if hit['file'] in sensitive_files else hit for hit in hits]
     approved = [hit for hit in approved if hit['file'] not in sensitive_files]
@@ -196,7 +197,54 @@ def check_publication_text(dist, output=None):
     print(json.dumps({**report, 'status': 'blocked' if blocking else 'pass'}, ensure_ascii=False))
     return report
 
-def check_input_proofs(dist, source, previous, build, source_commit, verify_source=True, enforce_drift=True):
+def dist_hashes(dist, texts=None):
+    hashes = {}
+    for path in sorted(dist.rglob('*')):
+        if not path.is_file(): continue
+        rel = path.relative_to(dist).as_posix()
+        if (texts is not None and path.suffix.lower() in word_policy.TEXT_EXTENSIONS
+                and rel not in word_policy.CHECK_RECORDS and not rel.startswith(UNPUBLISHED_PREFIXES)):
+            raw = path.read_bytes()
+            hashes[rel] = hashlib.sha256(raw).hexdigest()
+            texts[path] = raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+        else:
+            hashes[rel] = oss.digest(path)
+    return hashes
+
+
+def live_scope(dist, previous=None):
+    """UPDATE_GATE24: compare the complete build with the successful release, never just the requested routes."""
+    try:
+        if previous is None:
+            previous = oss.verify_manifest(retention.read(retention.shared()/'published.json')['manifest'])
+        current = oss.verify_manifest(oss.read(dist/oss.MANIFEST), require_remote=False)
+        def inventory(m):
+            return {k: (v['sha256'], v.get('url')) for k, v in {**m['files'], **m['oss']['objects']}.items()
+                    if not k.startswith(UNPUBLISHED_PREFIXES)}
+        old, new = inventory(previous), inventory(current)
+        changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
+    except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError):
+        return False, set()
+    pages = {k for k in new if k.endswith('.html') and k.startswith('live/')}
+    affected = set()
+    for path in changed:
+        if path in selected_publish.ENTRIES or path.startswith('cockpit/'):
+            affected.add(path if path in new and path.endswith('.html') else 'live/index.html')
+        elif path.startswith('live/'):
+            page = path.rsplit('/', 1)[0] + '/index.html'
+            if page not in pages or path.startswith('live/_lib/'):
+                affected.update(pages)
+            else:
+                affected.add(page)
+        elif (path.startswith(('_site/', 'header/', 'motion/', 'connect-auth/', 'trust-modal/'))
+              or (path.endswith(('.js', '.mjs')) and not path.startswith(('rules/', 'principles/', 'guides/'))
+                  and not selected_publish.PROJECT_DATA.fullmatch(path))):
+            affected.update(pages)
+    return bool(changed and pages and not affected), {runtime.file_route(k) for k in affected}
+
+
+def check_input_proofs(dist, source, previous, build, source_commit, verify_source=True, enforce_drift=True,
+                       fingerprints=None, reconciled=None):
     value = source.get('input_fingerprints')
     if not value or value != build.get('input_fingerprints') or build.get('status') != 'built':
         raise ValueError('Manifest input fingerprints differ from the successful build receipt')
@@ -204,20 +252,27 @@ def check_input_proofs(dist, source, previous, build, source_commit, verify_sour
     if any(commit != source_commit for commit in (build.get('source_commit'), source.get('source_commit'),
             identity.get('source_commit'), value['source_identity']['source_commit'])):
         raise ValueError('Source commit differs from the frozen build identity')
-    if identity != oss.release_identity(source, oss.digest(dist/oss.MANIFEST)):
+    actual = dict(fingerprints if fingerprints is not None else dist_hashes(dist))
+    actual.pop('.build-receipt.json', None)
+    if identity != oss.release_identity(source, actual[oss.MANIFEST]):
         raise ValueError('Release identity differs from the frozen manifest')
     rows = {runtime.nav.route_file(route): row for route, row in value['routes'].items()}
     rows.update(value['site_files'])
-    actual = {p.relative_to(dist).as_posix(): oss.digest(p) for p in dist.rglob('*') if p.is_file() and p.name != '.build-receipt.json'}
     if actual != {row['path']: row['sha256'] for row in build['files']} or any(rel not in rows for rel in actual if rel.endswith('.html')):
         raise ValueError('Dist inventory differs from the successful build input proofs')
     for rel, row in rows.items():
         if row['fingerprint'] != runtime.value_sha(row['inputs']) or row.get('current_fingerprint', row['fingerprint']) != row['fingerprint']:
             raise ValueError('Unbuilt or invalid input fingerprint: '+rel)
-        if rel not in {oss.MANIFEST, 'release-identity.json'} and row.get('output_sha256') != oss.digest(dist/rel):
+        if rel not in {oss.MANIFEST, 'release-identity.json'} and row.get('output_sha256') != actual[rel]:
             raise ValueError('Built output differs from its input proof: '+rel)
     if verify_source: runtime.verify_inputs(value)
-    result = runtime.reconcile(dist, value, previous or {})
+    if reconciled is None:
+        # Reconcile the exact bytes checked above. Only this private instance reads the frozen digest map;
+        # source verification and later publication checkpoints must still hash the files on disk.
+        reader = load('build_runtime', ROOT/'site-astro/tools')
+        reader.oss = SimpleNamespace(digest=lambda path: actual[path.relative_to(dist).as_posix()])
+        reconciled = reader.reconcile(dist, value, previous or {})
+    result = reconciled
     if enforce_drift and result['drift']:
         raise ValueError('Unchanged inputs produced changed output: '+', '.join(result['drift']))
     return result
@@ -725,19 +780,13 @@ def publish(args):
             receipt['steps_seconds'][name] = round(time.monotonic()-before, 3)
 
     try:
-        blocking = step('public_word_gate', lambda: check_publication_text(args.dist, output))['blocking_hits']
-        if blocking:
-            raise ValueError(f'Public baseline gate blocked {len(blocking)} occurrence(s); see {output / "word-check.json"}')
         source = oss.read(args.dist/oss.MANIFEST)
         if not source.get('finalized_dist'):
             raise ValueError('Run prepare-oss-release.py finalize-dist --dist '+str(args.dist)+' then scan that final dist')
         oss.verify_manifest(source, require_remote=False)
-        fingerprints = step('hash_dist', lambda: {path.relative_to(args.dist).as_posix(): oss.digest(path)
-                            for path in sorted(args.dist.rglob('*')) if path.is_file()})
         scan_path = getattr(args, 'scan_result', None) or args.dist.parent/'scan-glance'/'scan-result.json'
         scan = oss.read(scan_path)
         scanned = scan.get('dist_files_sha256', {})
-        changed = sorted(rel for rel in fingerprints.keys() | scanned.keys() if fingerprints.get(rel) != scanned.get(rel))
         failures = scan.get('failures')
         if not isinstance(failures, list):
             raise ValueError('Scan result is missing its failures list')
@@ -750,8 +799,13 @@ def publish(args):
                 raise ValueError('Scan review references a finding outside this scan result')
             receipt['scan_review'] = {'path': str(review_path), **review}
             failures = [row for index, row in enumerate(failures, 1) if index not in accepted]
-        if changed or (failures and (not args.dry_run or rules_base)):
-            raise ValueError('Dist differs from successful scan: '+(', '.join(changed) if changed else 'scan has failures'))
+        if failures and (not args.dry_run or rules_base):
+            raise ValueError('Dist differs from successful scan: scan has failures')
+        texts = {}
+        fingerprints = step('hash_dist', lambda: dist_hashes(args.dist, texts))
+        if fingerprints != scanned:
+            changed = sorted(rel for rel in fingerprints.keys() | scanned.keys() if fingerprints.get(rel) != scanned.get(rel))
+            raise ValueError('Dist differs from successful scan: '+', '.join(changed))
         if not args.dry_run:
             claim = json.loads(command('pwsh', '-NoProfile', '-File', LOCK, '-Mode', 'Acquire',
                             '-Name', 'wly0829-publication', '-Holder', args.lock_holder,
@@ -784,9 +838,18 @@ def publish(args):
                     previous_for_retention = oss.verify_manifest(saved['manifest'])
                 saved = {}
         batch = oss.read(args.update_batch) if getattr(args, 'update_batch', None) else None
+        static, required_live = live_scope(args.dist, previous) if previous else (False, set())
+        if missing := required_live.difference(scan.get('selected_routes', ())):
+            raise ValueError('实况改动尚未巡检：' + ', '.join(sorted(missing)))
+        if outages := scan.get('live_unavailable'):
+            glance = load('scan_glance', ROOT/'site-astro/tools')
+            if not (static and all(map(glance.transient_live, outages))):
+                raise ValueError('实况接口未通过巡检，请重扫失败页')
+            receipt['live_unavailable'] = {'reason': '非本次改动引起', 'items': outages}
         reconciliation = check_input_proofs(args.dist, source, previous, build, source_commit,
-                                            enforce_drift=batch is None)
-        receipt.update(release_id=source['release_id'], manifest_sha256=oss.digest(args.dist/oss.MANIFEST))
+                                            enforce_drift=batch is None, fingerprints=fingerprints)
+        original = reconciliation.copy()
+        receipt.update(release_id=source['release_id'], manifest_sha256=fingerprints[oss.MANIFEST])
         retained, retained_keys = {}, set()
         if rules_base:
             for group in ('pages', 'site_files'):
@@ -855,6 +918,14 @@ def publish(args):
         origin_readbacks = assets.keys() - uploads.keys()
         if rules_base:
             check_rules_only_plan(plan, previous, assets)
+        baseline_checked = (scan.get('dist_files_unchanged') is True and
+                            scan.get('baseline_policy_sha256') == oss.digest(word_policy.__file__))
+        receipt['baseline_reused'] = baseline_checked
+        blocking = step('public_word_gate', lambda: check_publication_text(
+            args.dist, output, texts=texts, baseline_checked=baseline_checked))['blocking_hits']
+        texts.clear()
+        if blocking:
+            raise ValueError(f'Public baseline gate blocked {len(blocking)} occurrence(s); see {output / "word-check.json"}')
         if previous:
             proofs = {row['key']: previous['oss']['verification']['objects'][rel] for rel, row in previous['oss']['objects'].items()}
             plan['retained_objects'].update({rel: proofs[row['key']] for rel, row in plan['objects'].items() if rel not in assets and row['key'] in proofs})
@@ -878,7 +949,7 @@ def publish(args):
             'command': ['python', '-B', '-X', 'utf8', 'site-astro/tools/publish_site.py', '--retention-only', str(output)]}
         pin_path, planned_pin, _ = step('plan_pin', lambda: retention.plan_pin(preparation))
         if args.dry_run:
-            check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None)
+            check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None, reconciled=original)
             local_parent = getattr(args, 'previous_site_dist', None)
             if local_parent and not (local_parent / '.git').exists() and (saved_root := saved.get('site_dist', {}).get('root')):
                 local_parent = Path(saved_root)
@@ -953,7 +1024,7 @@ def publish(args):
         step('retention_proofs', lambda: retention.write(output/'remote-verification.json', verification))
         step('retention_inventory', lambda: retention.pin(preparation))
 
-        check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None)
+        check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None, reconciled=original)
         receipt['site_dist'] = step('local_site_dist_commit', lambda:
                 artifact_commit(args.dist, plan, output, source_commit))
         receipt['commit'] = receipt['site_dist']['commit']
@@ -971,7 +1042,7 @@ def publish(args):
                     {rel for rel in readback_documents if rel.endswith('.html')}}
         step('get_key_and_changed_pages', lambda: verify_pages(selected, receipt,
             lambda: oss.write(output/'publish-receipt.json', receipt)))
-        check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=not rules_base)
+        check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=not rules_base, reconciled=original)
         published_at = oss.stamp()
         step('successful_manifest_last', lambda: retention.write(retention.shared()/'published.json', {
             'schema': 'wly.site-publication.v1', 'commit': receipt['commit'], 'deployment': receipt['deployment'],
@@ -980,7 +1051,7 @@ def publish(args):
             'oss_predecessor': {'path': str(output/'previous-publication.json'), 'sha256': plan['previous_publication_sha256']}
                 if 'previous_publication_sha256' in plan else None,
             **({'update_batch': batch} if batch is not None else {}),
-            'manifest': manifest, 'build_files': {rel: {'bytes': (args.dist/rel).stat().st_size, 'sha256': oss.digest(args.dist/rel)}
+            'manifest': manifest, 'build_files': {rel: {'bytes': (args.dist/rel).stat().st_size, 'sha256': fingerprints[rel]}
                 for rel in (oss.MANIFEST, 'release-identity.json')}, 'readback': receipt['get'], 'verified_at_beijing': published_at}))
         receipt['status'] = 'published'
         receipt['publication_status'] = 'published'
