@@ -58,7 +58,7 @@
 
   <div class="cp-rescue">
     <span class="cp-rescue-title">刚进城速解：</span>
-    <span class="cp-rescue-item">路线消失按 <kbd class="cp-kbd">LB</kbd> 扫描（<kbd class="cp-kbd">小键盘 8</kbd> 常显）</span>
+    <span class="cp-rescue-item">小地图收起按住 <kbd class="cp-kbd">LB</kbd> 扫描（上车自动显示）</span>
     <span class="cp-rescue-item">点火 <kbd class="cp-kbd">LB+下</kbd> / 维修 <kbd class="cp-kbd">RB+A</kbd></span>
     <span class="cp-rescue-item">画面异常按住 <kbd class="cp-kbd">Y</kbd> 查生存状态</span>
   </div>
@@ -86,7 +86,7 @@
       <h3>4K 原生 HDR10 与白天亮度试调</h3>
       <ul class="cp-list">
         <li><strong>当前实机参数</strong>：<code>3840×2160</code> 无边框窗口、原生 <code>HDR10_PQ</code>（峰值亮度 <strong>800</strong>、纸白 <strong>300</strong>、色调映射中点 <strong>1.0</strong>）、路径追踪 + 光线重建 + <strong>DLAA</strong>（Transformer2 模型）+ DLSS 3 倍帧生成，配合 NVIDIA 全局平滑运动；胶片颗粒、色差、景深、动态模糊与暗角全关，视野 <strong>90°</strong>。12 月 20 日实机跑分均帧 <strong>70.7 FPS</strong>（最低 60.5），含驱动插帧后主屏刷新约 130 Hz。</li>
-        <li><strong>白天略暗的根因与安全调法</strong>：常规晴天为压掉过曝和方块云已切回原版晴天曝光，叠加 HDR 中点压在 <code>1.0</code>（低于游戏默认 <code>2.0</code>），导致暗面偏收；<code>LUT Switcher 3.6.0</code> 主滤镜跟随游戏默认，<code>Nova Optics</code> 仅修正第一人称车内曝光。想提亮白天时，找正午晴天同时能看见阴影人脸和亮招牌的位置，进「设置 → 视频 → HDR 设置」（键盘 <kbd class="cp-kbd">Z</kbd> 或按下右摇杆），<strong>保持峰值 800、纸白 300 不动，只把「色调映射中点」按 1.0 → 1.1 → 1.2 逐格微调</strong>；招牌发白或夜晚黑色发灰就退一格。</li>
+        <li><strong>白天略暗的根因与安全调法</strong>：常规晴天为压掉过曝和方块云已切回原版晴天曝光，叠加 HDR 中点压在 <code>1.0</code>（低于游戏默认 <code>2.0</code>），导致暗面偏收；<code>LUT Switcher 3.6.0</code> 主滤镜跟随游戏默认，<code>Nova Optics</code> 仅修正第一人称车内曝光。想提亮白天时，找正午晴天同时能看见阴影人脸和亮招牌的位置，进「设置 → 视频 → HDR 设置」，按下右摇杆，<strong>保持峰值 800、纸白 300 不动，只把「色调映射中点」按 1.0 → 1.1 → 1.2 逐格微调</strong>；招牌发白或夜晚黑色发灰就退一格。</li>
         <li><strong>画面插件红线</strong>：不要装回已撤出的 <code>ReShade 6.8</code> 和 <code>RenoDX</code>（11 月版进城严重偏青灰，12 月版片头闪退）；RTSS 针对 <code>Cyberpunk2077.exe</code> 的专属配置保留 <code>UseDetours=1</code> 防画面初始化闪退。</li>
       </ul>
     </div>
@@ -97,7 +97,7 @@
         <li><strong>手柄必须关全局接管</strong>：在飞智空间站保持「允许第三方应用接管映射」<strong>关闭</strong>，走标准 Xbox 输入；仅在 Steam 库 → 《赛博朋克 2077》→ 属性 → 控制器保留「启用 Steam 输入」。千万别为背键重开飞智全局接管，否则其他不走 Steam 转发的游戏会完全收不到按键。</li>
         <li><strong>雷蛇键盘防抢槽</strong>：雷蛇 Huntsman V3 Pro TKL 已关闭虚拟 Xbox/手柄模拟，确保八爪鱼 5 始终占住 Windows 玩家 1 槽位。</li>
         <li><strong>跳过双开启动页</strong>：Steam 启动选项已填 <code>--launcher-skip</code> 跳过 RED 启动页（解决此前点一次拉起两个游戏进程），照常从 Steam 直接点开始即可。</li>
-        <li><strong>四个模组入口分开找</strong>：暂停菜单里的<strong>「模组」</strong>（Native Settings UI）、<strong>「模组设置」</strong>（Mod Settings）和<strong>「配置模组」</strong>（键盘 <kbd class="cp-kbd">F8</kbd>）各自管不同的模组；底层浮层面板（天气重置、弹球放台、外观菜单、游艇布置）统一按 <kbd class="cp-kbd">F11</kbd> 开 CET。</li>
+        <li><strong>三个手柄模组入口分开找</strong>：按手柄菜单键进暂停菜单，里面的<strong>「模组」</strong>（Native Settings UI）、<strong>「模组设置」</strong>（Mod Settings）和<strong>「配置模组」</strong>都能直接用手柄调；极少数没有手柄入口的底层浮层（重置锁定天气、摆放弹球台、外观菜单、游艇布置）平时不用碰，需要改直接交给 AI 处理。</li>
       </ul>
     </div>
   </div>
@@ -146,7 +146,7 @@
     <li><strong>地铁 NCART（19 站＋车厢走动）</strong>：收到交通卡短信后，<strong>第一趟务必从原版老站上车</strong>（北区新站留到第二趟，避免跳过站点）。地图空白处按下右摇杆开地铁向导，<kbd class="cp-kbd">A</kbd> 选起终点、再按右摇杆确认。最推荐看景路线：日本街南 → 纪念公园坐<strong>绿线 D</strong> 穿沃森进市中心；上车按左摇杆看线路，出提示按 <kbd class="cp-kbd">X</kbd> 起身推左摇杆走到窗边看城景，靠站会自动坐回。</li>
     <li><strong>浮空车与空中出租车</strong>：想搭车，在第二幕自由活动且读档等约 <strong>45 秒</strong>让联系人加载完后，手机短信找 <code>Aero Mobility Inc.</code> 选派浮空车，上车后地图标点看清报价，落地一次扣款。想自驾，先在「虚拟车行」买一架，再到室外开阔处长按十字键右选车、短按召当前车（如果菜单选完来了普通跑车，先试短按召当前车）。<strong>宪章山屋顶酒吧</strong>没有普通步行入口，开浮空车直降停机坪即可。</li>
     <li><strong>渡轮、摩天楼与观景 30 站</strong>：去小溪环路码头按 <kbd class="cp-kbd">X</kbd> 选线再按 <kbd class="cp-kbd">X</kbd> 确认，船上 <kbd class="cp-kbd">A</kbd> 靠栏杆/坐下、<kbd class="cp-kbd">B</kbd> 转身、<kbd class="cp-kbd">Y</kbd> 约下一站下船。想系统看夜景就进「暂停 → 模组 → 夜之城观景册」（7 条线 30 站），一次只标一站，下车到 10 米内按住 <kbd class="cp-kbd">LB</kbd> 打卡。另外推荐沃森歌舞伎区<strong>刃大厦</strong>（一楼手掌扫描器 11 万买 14 层公寓、阳台梯子上屋顶）、公司广场<strong>军用科技大厦</strong>上层与 H8 天台（跟随朱迪《千人千面》乘货梯）。</li>
-    <li><strong>拟真开车与改装</strong>：自有车带点火（<kbd class="cp-kbd">LB+下</kbd>）、安全带（<kbd class="cp-kbd">LB+A</kbd>）、油量、动态车损和里程保养。加油在地图筛选「加油站」靠近油机自动扣币，半路彻底没油可在自家车里用背包里的 <code>CHOOH2</code> 备用油桶；修车同时按 <kbd class="cp-kbd">RB+A</kbd>；里程保养进维护区下车等 3 秒；改装把车停稳在工位按住 <kbd class="cp-kbd">LB</kbd> 再点十字键左。路面箭头导航用 <kbd class="cp-kbd">小键盘 6</kbd> 切「歧路司导航」（旧导航只供路线数据，别同时开两套箭头）。</li>
+    <li><strong>拟真开车与改装</strong>：自有车带点火（<kbd class="cp-kbd">LB+下</kbd>）、安全带（<kbd class="cp-kbd">LB+A</kbd>）、油量、动态车损和里程保养。加油在地图筛选「加油站」靠近油机自动扣币，半路彻底没油可在自家车里用背包里的 <code>CHOOH2</code> 备用油桶；修车同时按 <kbd class="cp-kbd">RB+A</kbd>；里程保养进维护区下车等 3 秒；改装把车停稳在工位按住 <kbd class="cp-kbd">LB</kbd> 再点十字键左。路面箭头导航默认已开「歧路司导航」，想开关在暂停菜单「模组 → 歧路司导航」里用手柄调（旧导航只供路线数据，别同时开两套箭头）。</li>
   </ul>
 
   <h3 class="cp-sub">三、打工赚钱、房产与城市生存 <span class="cp-pill">一次只接一份限时单</span></h3>
@@ -191,7 +191,7 @@
         </tr>
         <tr>
           <td>买房收租 / 生存状态</td>
-          <td>角色界面进「出租管理」（或 <kbd class="cp-kbd">小键盘 3</kbd>）；生存五维（水分/营养/精力/神智/伤病）按住 <kbd class="cp-kbd">Y</kbd> 呼出轮盘并用 <kbd class="cp-kbd">LB/RB</kbd> 翻页</td>
+          <td>按视图键进角色界面 →「出租管理」；生存五维（水分/营养/精力/神智/伤病）按住 <kbd class="cp-kbd">Y</kbd> 呼出轮盘并用 <kbd class="cp-kbd">LB/RB</kbd> 翻页</td>
           <td>路边摊当场吃喝和买进背包分两步；困了把车停到路外退出自动驾驶，出提示时长按十字键右 1 秒车内睡觉（市内回至 70%，恶土可回满）。</td>
         </tr>
       </tbody>
@@ -203,11 +203,11 @@
     <div class="cp-panel">
       <h3>随时开一局的街头玩法</h3>
       <ul class="cp-list">
-        <li><strong>夜之城弹球</strong>：找平整空地按 <kbd class="cp-kbd">F11</kbd> →「弹球设置 → 在这里放置球台」（最多 3 台），关面板走近按 <kbd class="cp-kbd">X</kbd> 开打，按住 <kbd class="cp-kbd">A</kbd> 松开发球，<kbd class="cp-kbd">LT/RT</kbd> 拨片、十字键推台。<strong>务必记住：两秒内分开按两次 <kbd class="cp-kbd">B</kbd> 离台</strong>（长按不算），离台才解除球台的保存锁。</li>
+        <li><strong>夜之城弹球</strong>：放置新球台（最多 3 台）暂无手柄菜单，可先让 AI 替你摆在常去空地；走近球台即可纯手柄开打——按 <kbd class="cp-kbd">X</kbd> 开打，按住 <kbd class="cp-kbd">A</kbd> 松开发球，<kbd class="cp-kbd">LT/RT</kbd> 拨片、十字键推台。<strong>务必记住：两秒内分开按两次 <kbd class="cp-kbd">B</kbd> 离台</strong>（长按不算），离台才解除球台的保存锁。</li>
         <li><strong>750 张集卡册</strong>：开箱、地上和击败敌人都会出卡，背包找「卡牌珍藏」长按 <kbd class="cp-kbd">A</kbd> 约 0.4 秒入册；角色主界面 → 日志栏 → 越过塔罗牌 →「卡牌收藏册」（边缘行者/人物志/名车录各 50 图 × 5 品质），十字键上下切品质。</li>
-        <li><strong>黑胶唱片与游艇</strong>：日本街拉面店旁找卡里姆摊位买 27 张单曲（500 币/张，旧库存等 24 游戏小时刷新），带在身上回日本街/公司广场/谷地公寓或克里别墅唱机按 <kbd class="cp-kbd">X</kbd> 播放（十字键左右调音量，与北橡区赌场钢琴点歌独立）。私人游艇靠岸停稳 3 秒后主舱按 <kbd class="cp-kbd">X</kbd> 互动、可点游艇外卖，换布局/开派对用 <kbd class="cp-kbd">F11</kbd> 面板。</li>
-        <li><strong>球赛、扑克、拳赛、赛车与射击场</strong>：地图自定义筛选「街头游戏」找篮球（<kbd class="cp-kbd">RT</kbd> 捡球、<kbd class="cp-kbd">LT</kbd> 蓄力、提示「出手！」点 <kbd class="cp-kbd">RT</kbd>）和德州扑克（找有人坐的桌低头对空椅按 <kbd class="cp-kbd">X</kbd>，通缉时先离开）；20:00–24:00 去 H10 拳馆找弗雷德；赛车按 <kbd class="cp-kbd">小键盘 2</kbd> 开菜单，<strong>先打免费赛，押车输了真丢车</strong>，卡赛道长按 <kbd class="cp-kbd">小键盘 4</kbd> 两秒；回一次 H10 后可去歌舞伎区环岛枪店楼下打 60 秒射击场。</li>
-        <li><strong>敌阵竞技场 &amp; MATRIX</strong>：声望 10 起在电脑开 <code>enemyarena.nc</code>（前 5 关/无尽 300 币，6–10 关 600 币），场内锁保存和手机，<strong>想中途退出长按键盘 <kbd class="cp-kbd">Page Down</kbd> 一秒</strong>（不退费，离场再存）。电脑进 <code>MATRIX</code> 扫绿色节点带出数据即可，本机只装低风险终端版。</li>
+        <li><strong>黑胶唱片与游艇</strong>：日本街拉面店旁找卡里姆摊位买 27 张单曲（500 币/张，旧库存等 24 游戏小时刷新），带在身上回日本街/公司广场/谷地公寓或克里别墅唱机按 <kbd class="cp-kbd">X</kbd> 播放（十字键左右调音量，与北橡区赌场钢琴点歌独立）。私人游艇靠岸停稳 3 秒后主舱按 <kbd class="cp-kbd">X</kbd> 互动、可点游艇外卖；换布局和开派对暂不支持手柄，想改直接交给 AI 处理。</li>
+        <li><strong>球赛、扑克、拳赛、赛车与射击场</strong>：地图自定义筛选「街头游戏」找篮球（<kbd class="cp-kbd">RT</kbd> 捡球、<kbd class="cp-kbd">LT</kbd> 蓄力、提示「出手！」点 <kbd class="cp-kbd">RT</kbd>）和德州扑克（找有人坐的桌低头对空椅按 <kbd class="cp-kbd">X</kbd>，通缉时先离开）；20:00–24:00 去 H10 拳馆找弗雷德；街头赛车开赛菜单暂未接通手柄（想玩前让 AI 补好手柄入口再开，切记<strong>先打免费赛，押车输了真丢车</strong>）；回一次 H10 后可去歌舞伎区环岛枪店楼下打 60 秒射击场。</li>
+        <li><strong>敌阵竞技场 &amp; MATRIX</strong>：声望 10 起在电脑开 <code>enemyarena.nc</code>（前 5 关/无尽 300 币，6–10 关 600 币），场内锁保存和手机，且中途强退暂不支持手柄，进场就打完本轮正常离场再存档。电脑进 <code>MATRIX</code> 扫绿色节点带出数据即可，本机只装低风险终端版。</li>
       </ul>
     </div>
     <div class="cp-panel">
@@ -225,13 +225,13 @@
   <h3 class="cp-sub">五、多语夜之城与 AI 语音伙伴 <span class="cp-pill muted">含付费提醒</span></h3>
   <ul class="cp-list">
     <li><strong>多语夜之城 3.1</strong>：角色各自说母语，义眼显示简中字幕；游戏界面与字幕保持简体中文，主配音选中文或英语（本机用 3.1 独立版，不设旧框架逐人开关）。</li>
-    <li><strong>普通 AI 伙伴、卡普里与德拉曼</strong>：普通伙伴按主键盘 <kbd class="cp-kbd">/</kbd> 开伙伴管理器选人，面对角色按 <kbd class="cp-kbd">[</kbd> 打字、按住 <kbd class="cp-kbd">]</kbd> 说话松开发送（多人同行加左 Shift）。<strong>卡普里</strong>用独立热键：<kbd class="cp-kbd">F10</kbd> 召唤/退回、<kbd class="cp-kbd">Scroll Lock</kbd> 打开聊天框（已刻意从回车移走，不和确认键打架）、按住 <kbd class="cp-kbd">小键盘 0</kbd> 说话、<kbd class="cp-kbd">Pause</kbd> 标记；德拉曼对话初次招呼最多等 7 秒。</li>
+    <li><strong>AI 伙伴、卡普里与德拉曼</strong>：普通 AI 伙伴与卡普里的呼出、打字和实时语音对话目前暂未接通纯手柄触发（纯手柄逛城时不用碰）；德拉曼对话照常在乘车中触发，初次招呼最多等 7 秒。以后如果想纯手柄呼叫伙伴，随时让 AI 改绑或调整。</li>
     <li><strong>真实计费与停用方式</strong>：听写与普通话播报走本机 CPU 免费，但对话、主动搭话和后台活动均发往 Google 的 <code>Gemini 4 Neon（low）</code> 按量计费（卡普里默认约 10 分钟主动聊一次，可在设置模组页调低）。<strong>调静音或不按说话键不能停止后台计费</strong>；想彻底关闭，让 AI 关掉本机共用转发开关并在下次重启游戏后核对。</li>
   </ul>
 </section>
 
 <section id="controls">
-  <h2><span class="number">04</span>按键速查（八爪鱼 5 手柄＋补位键）</h2>
+  <h2><span class="number">04</span>八爪鱼 5 手柄按键速查</h2>
   <p class="cp-prose">记住一条区分原则就能把几十个组合键理顺：<strong>「同时按」</strong>指两键按下间隔不超过 0.08 秒（安全带、维修、巡航、代驾）；<strong>「先按住 LB 再点另一键」</strong>全归车辆改装与车身部件（点火、车门、车窗、进工位）。下表按标准 Xbox 键名排列。</p>
 
   <div class="cp-combo-grid">
@@ -272,52 +272,47 @@
     </div>
   </div>
 
-  <h3 class="cp-sub">四个原背键的键盘补位＋高频功能键 <span class="cp-pill muted">需开 NumLock</span></h3>
-  <p class="cp-prose">关闭飞智全局接管后，标准 Xbox 手柄没有四个独立背键，原本绑在背键上的四项高频动作与菜单控制统一走下方键盘键：</p>
+  <h3 class="cp-sub">暂停与角色菜单高频开关 <span class="cp-pill">纯手柄直达</span></h3>
+  <p class="cp-prose">全程不用碰键盘：下面这些高频切换和设置都能直接用手柄菜单键或视图键在游戏里完成；少数未接通手柄的底层调试功能（重置锁定天气、放弹球台、游艇换布局等）平时不用管，想改交给 AI 即可。</p>
   <div class="cp-table-wrap">
     <table class="cp-table">
       <thead>
         <tr>
-          <th>键盘按键</th>
-          <th>对应功能（含原背键位置）</th>
+          <th>想调的功能</th>
+          <th>纯手柄游戏内路径</th>
           <th>实用提醒</th>
         </tr>
       </thead>
       <tbody>
         <tr>
-          <td><kbd class="cp-kbd">小键盘 5</kbd></td>
-          <td>切换第一 / 第三人称视角（原左上背键）</td>
-          <td>室外步行可用，车内和部分过场会受限；暂停→模组里也能切。</td>
+          <td>切换第一 / 第三人称视角</td>
+          <td>菜单键 → 模组 → 功能-第三人称视角 → 按键 → 返回游戏时切换视角</td>
+          <td>室外步行可用，车内和部分剧情过场会受限。</td>
         </tr>
         <tr>
-          <td><kbd class="cp-kbd">小键盘 6</kbd></td>
-          <td>开关歧路司路面导航箭头（原右下背键）</td>
-          <td>步行和开车都生效；不要同时开旧版 In-World Navigation 箭头。</td>
+          <td>开关路面导航箭头</td>
+          <td>菜单键 → 模组 → 歧路司导航</td>
+          <td>默认已开启，步行和开车都生效；不要同时开旧版箭头。</td>
         </tr>
         <tr>
-          <td><kbd class="cp-kbd">/</kbd> · <kbd class="cp-kbd">[</kbd> · <kbd class="cp-kbd">]</kbd></td>
-          <td>AI 伙伴管理（原左下）/ 打字 / 按住说话（原右上）</td>
-          <td>按住 <kbd class="cp-kbd">]</kbd> 说话松开发送，会调用付费模型；多人对话加左 Shift。</td>
+          <td>让右上角小地图一直显示</td>
+          <td>菜单键 → 模组设置 → LHUD → 小地图（打开非战斗显示）</td>
+          <td>不改则走路时自动收起，按住 <kbd class="cp-kbd">LB</kbd> 扫描临时看，上车自动显示。</td>
         </tr>
         <tr>
-          <td><kbd class="cp-kbd">小键盘 8</kbd> / <kbd class="cp-kbd">9</kbd></td>
-          <td>常显小地图 / 切换全局界面显示</td>
-          <td>配合 Limited HUD 使用，想清屏看城景或常亮看路一键切换。</td>
+          <td>微调白天 HDR 亮度</td>
+          <td>菜单键 → 设置 → 视频 → 按下右摇杆进入 HDR 设置</td>
+          <td>峰值 800、纸白 300 不动，只微调「色调映射中点」。</td>
         </tr>
         <tr>
-          <td><kbd class="cp-kbd">F11</kbd> / <kbd class="cp-kbd">F8</kbd></td>
-          <td>CET 底层控制台 / 配置模组（RCF）</td>
-          <td>天气重置、放弹球台、外观菜单、游艇布置都在 <kbd class="cp-kbd">F11</kbd>。</td>
+          <td>买房收租管理</td>
+          <td>视图键进角色界面 → 出租管理</td>
+          <td>与自住 H10 公寓手机短信交物业费分开计算。</td>
         </tr>
         <tr>
-          <td><kbd class="cp-kbd">F10</kbd> / <kbd class="cp-kbd">Scroll Lock</kbd> / <kbd class="cp-kbd">小键盘 0</kbd></td>
-          <td>卡普里召唤退回 / 开聊天框 / 按住说话</td>
-          <td><kbd class="cp-kbd">Pause</kbd> 用于卡普里标记；聊天框已避开回车键。</td>
-        </tr>
-        <tr>
-          <td><kbd class="cp-kbd">Page Down</kbd> / <kbd class="cp-kbd">小键盘 2·3·4</kbd></td>
-          <td>长按 1s 退敌阵竞技场 / 赛车菜单·出租管理·赛道救援</td>
-          <td>键盘 <kbd class="cp-kbd">=</kbd> 可直接点火，<kbd class="cp-kbd">Z</kbd> 进原生 HDR 标定，<kbd class="cp-kbd">小键盘 +-</kbd> 调巡航速度。</td>
+          <td>观景 30 站 / NCPD 警员执勤</td>
+          <td>菜单键 → 模组 → 夜之城观景册 / NCPD 第一响应</td>
+          <td>观景一次只标一站，下车到 10 米内按住 <kbd class="cp-kbd">LB</kbd> 打卡。</td>
         </tr>
       </tbody>
     </table>
@@ -341,7 +336,7 @@
   <ul class="cp-list">
     <li><strong>会锁保存的场景</strong>：弹球在台上、敌阵竞技场场内、剧情强制段落都会暂时不让存档。习惯是<strong>离台、离场、过完剧情后先手动存一次</strong>，再去干下一件事；中途退出竞技场不退入场费。</li>
     <li><strong>会互相抢注意力的玩法</strong>：警员执勤、限时派单、悬赏追捕和剧情委托都会推任务标记和来电；叠着开不是“效率高”，而是标记互相覆盖、来电被战斗挡住、限时单超时。一份做完再开下一份。</li>
-    <li><strong>两套导航箭头只留一套</strong>：路面箭头以歧路司导航（<kbd class="cp-kbd">小键盘 6</kbd>）为准，旧导航只供路线数据；两套同开会在地上画出两条打架的线。</li>
+    <li><strong>两套导航箭头只留一套</strong>：路面箭头以暂停菜单「模组 → 歧路司导航」为准，旧导航只供路线数据；两套同开会在地上画出两条打架的线。</li>
     <li><strong>快传和交通是刻意隔开的</strong>：地图随地快传只认真实快传点，乘车、乘船、地铁选线和飞行选点期间都不生效——这是为了不和地铁、渡轮、浮空车抢同一个按键，不是坏了。</li>
     <li><strong>回档不等于全部倒回</strong>：警员职业、赛车、观景打卡、弹球分数、可重复委托和 AI 伙伴记忆存在游戏存档之外，读旧档时它们保持最新进度（见红线 ⑤）；想“重来一遍”的是剧情，不是这些生活进度。</li>
     <li><strong>强制放弃要慎用</strong>：可重复委托卡住先在游戏里正常撤回；「调试与故障处理」里的强制放弃会连带影响旧存档里同一单，且不补发奖励。</li>
@@ -352,13 +347,13 @@
     <details>
       <summary>路线、小地图和任务提示突然全消失了？</summary>
       <div class="cp-faq-body">
-        <p>这是 <code>Limited HUD</code> 的正常沉浸收起逻辑：走路时按住 <kbd class="cp-kbd">LB</kbd> 扫描就会浮现，上车默认显示。如果今天想一直看着小地图，打开键盘 <code>NumLock</code> 后按 <kbd class="cp-kbd">小键盘 8</kbd> 切换常显，<kbd class="cp-kbd">小键盘 9</kbd> 切换全局界面。地面指引箭头按 <kbd class="cp-kbd">小键盘 6</kbd> 开关歧路司导航；没有路网的楼层或隐藏入口直接跟游戏内交互提示走。</p>
+        <p>这是 <code>Limited HUD</code> 的正常沉浸收起逻辑：走路时按住 <kbd class="cp-kbd">LB</kbd> 扫描就会浮现，上车默认显示。如果不想老按扫描、希望小地图一直挂在右上角，直接用手柄进「暂停 → 模组设置 → LHUD → 小地图」打开非战斗显示即可。地面指引箭头在「暂停 → 模组 → 歧路司导航」里开关；没有路网的楼层或隐藏入口直接跟游戏内交互提示走。</p>
       </div>
     </details>
     <details>
       <summary>车打不着火、开着突然变慢、叫车很久不到或提示缺音效？</summary>
       <div class="cp-faq-body">
-        <p><strong>打不着火/变慢</strong>：驾驶位按住 <kbd class="cp-kbd">LB</kbd> 再点十字键下（或键盘 <kbd class="cp-kbd">=</kbd>）点火；没打着等一两秒再试。接着看油量、车损（<kbd class="cp-kbd">RB+A</kbd> 维修）、里程保养以及角色是否过劳（按住 <kbd class="cp-kbd">Y</kbd> 查生存状态）。</p>
+        <p><strong>打不着火/变慢</strong>：驾驶位按住 <kbd class="cp-kbd">LB</kbd> 再点十字键下点火；没打着等一两秒再试。接着看油量、车损（<kbd class="cp-kbd">RB+A</kbd> 维修）、里程保养以及角色是否过劳（按住 <kbd class="cp-kbd">Y</kbd> 查生存状态）。</p>
         <p><strong>叫车慢</strong>：本机装了真实车辆调度，跨区和路况会影响抵达时间。十字键右短按叫当前车、长按选车；已派出后<strong>按住 3 秒才是取消</strong>，别一直傻按。</p>
         <p><strong>缺附加音效提示</strong>：多数是少数车型本身缺独立录音，车辆与玩法照常使用，不必为此排障；真要追，先分清缺的是音频框架还是单车音源，再交给 AI 查对应条目。</p>
       </div>
@@ -367,7 +362,7 @@
       <summary>屏幕发暗、全天偏色，或者人物走路摇晃站不稳？</summary>
       <div class="cp-faq-body">
         <p><strong>先查人物状态</strong>：按住 <kbd class="cp-kbd">Y</kbd> 并按 <kbd class="cp-kbd">LB/RB</kbd> 翻生存页，确认不是缺水、饥饿、极度疲劳、神智过低或伤病导致的视觉滤镜和眩晕。</p>
-        <p><strong>再查天气锁定</strong>：如果状态正常却整天黑漆漆或偏色，按 <kbd class="cp-kbd">F11</kbd> 打开 CET 面板，在「天气切换器」里点「恢复或重置天气」解除手动锁定。白天整体偏暗按第 02 节只微调原生 HDR 色调映射中点（<code>1.0 → 1.1</code>），绝不把已撤的调色插件装回。</p>
+        <p><strong>再查天气锁定</strong>：如果状态正常却整天黑漆漆或偏色，多半是天气被手动锁定了，保存后切出交给 AI 帮你重置天气即可。白天整体偏暗按第 02 节只微调原生 HDR 色调映射中点（<code>1.0 → 1.1</code>），绝不把已撤的调色插件装回。</p>
       </div>
     </details>
     <details>
