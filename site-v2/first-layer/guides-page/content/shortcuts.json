@@ -5,6 +5,8 @@
   "summary": "按使用场景查台式机和笔记本的快捷键、鼠标操作及适用设备。",
   "updated_at": "2026-12-23",
   "devices": ["desktop", "laptop"],
+  "maintenance": "on_change",
+  "watch_sources": ["pcconfig", "pc-panel-hub", "chinese-asr", "emerald-veil", "sunshine-remote-streaming"],
   "sections": [
     {
       "title": "主屏、窗口与屏保",

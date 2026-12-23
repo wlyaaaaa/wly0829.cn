@@ -49,6 +49,7 @@
 - `slug` 用小写英文字母、数字和中间的连字符。核对日期按北京时间写。无设备限制可不填 `devices`。快捷键分节用 `shortcuts` 数组，每条含 `keys`、`text` 和 `device`，一组同时按的键用一个数组，有多种按法就放多个数组。设备取 `desktop`、`laptop` 或 `both`。
 - B 可在公开稿给 `item_count` 和 `subject`，说明隐藏的条数和主题。不填条数时只说明是什么正文。C 在有改写的段落所属节标 `"rewritten": true`，两版各标对应处。也可用本人稿的 `public_diff_note` 点出改写位置。
 - 章节 `id` 符合 `^[a-z0-9][a-z0-9-]{0,63}$`，同册不重复。省略时按次序生成 `part-01` 等，需长期直达的节写固定值。普通链接如 `/guides/example-notes/#before`，A 档用 `/guides/#guide=<slug>&part=before`。
+- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（冻住，每周更新网页彻底跳过，仅本人点名才动）或 `"on_change"`（省略默认，仅关联源头实质变动时顺手核对受影响节）；`on_change` 手册用 `watch_sources` 字符串数组列出关联的仓库、模块或规则名（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。
 - 节内可另给 `html`、`copy_text`。自由正文用带标题的 `<section>` 或 `<div data-copy-section="检查结果">`，纯图或 SVG 把文字底稿放进 `data-copy-text`。点标题右侧「复制给 AI」会先写手册名、适用设备或版本、核对日期和节标题，再空一行写文字底稿，未给底稿则取该节可读文字。快捷键页悬停在节内或键盘聚焦时显示按钮。
 
 ## 临时手册和资料锁

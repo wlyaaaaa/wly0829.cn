@@ -92,6 +92,12 @@ def read_guides(folder, *, private=False):
             raise ValueError('手册不属于当前目录的可见范围')
         if guide.get('layout', 'standard') not in ('standard', 'wide', 'canvas'):
             raise ValueError('未知手册布局')
+        if guide.get('maintenance', 'on_change') not in ('frozen', 'on_change'):
+            raise ValueError('未知手册维护方式')
+        if 'watch_sources' in guide:
+            sources = guide['watch_sources']
+            if not isinstance(sources, list) or not all(isinstance(s, str) and s.strip() for s in sources):
+                raise ValueError('watch_sources 须为非空字符串列表')
         for key in ('temporary', 'requires_privacy_unlock'):
             if key in guide and not isinstance(guide[key], bool):
                 raise ValueError(f'{key} 须为布尔值')

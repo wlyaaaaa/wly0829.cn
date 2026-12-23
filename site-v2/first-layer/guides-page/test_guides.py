@@ -37,8 +37,9 @@ def fixtures(root):
         path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
         return path.parent
     (public / 'shortcuts.json').write_bytes((HERE / 'content/shortcuts.json').read_bytes())
-    put(public, 'example-b', '个人设备维护备忘', 'B', subject='个人设备维护', item_count=12)
-    put(public, 'example-c', '网络环境日常排查', 'C', sections=[dict(title='设置', markdown='示例改写正文')])
+    put(public, 'example-b', '个人设备维护备忘', 'B', subject='个人设备维护', item_count=12, maintenance='frozen')
+    put(public, 'example-c', '网络环境日常排查', 'C', maintenance='on_change', watch_sources=['demo-source-key'],
+        sections=[dict(title='设置', markdown='示例改写正文')])
     for level in 'ABC':
         folder = put(private, 'example-' + level.lower(), '示例原题' + level, level, bundle=True,
             layout='wide' if level == 'A' else 'canvas', style_file='body.css',
@@ -86,7 +87,7 @@ class GuideBuild(unittest.TestCase):
     def test_static_pages(self):
         text = '\n'.join(file.read_text(encoding='utf-8') for file in self.dist.rglob('*') if file.is_file())
         for private in ('example-a', '示例原题', '示例原文', '第一节示例已改写', '配套原图', 'local-sheet',
-                        '专用图', 'owner-style', '示例设备清单', '已过期操作', '已过期原文'):
+                        '专用图', 'owner-style', '示例设备清单', '已过期操作', '已过期原文', 'demo-source-key'):
             self.assertNotIn(private, text)
         self.assertFalse(list(self.dist.rglob('local-sheet.svg')))
         for level in 'ABC':
@@ -173,6 +174,14 @@ class GuideBuild(unittest.TestCase):
         (root / 'shortcuts/guide.json').write_bytes((root / 'shortcuts.json').read_bytes())
         with self.assertRaisesRegex(ValueError, '重复'):
             guide_pages.read_guides(root)
+        bad = self.root / 'bad-maint'
+        bad.mkdir()
+        (bad / 'shortcuts.json').write_text(json.dumps(dict(json.loads((HERE / 'content/shortcuts.json').read_text('utf-8')), maintenance='weekly')), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, '维护方式'):
+            guide_pages.read_guides(bad)
+        (bad / 'shortcuts.json').write_text(json.dumps(dict(json.loads((HERE / 'content/shortcuts.json').read_text('utf-8')), watch_sources=[''])), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'watch_sources'):
+            guide_pages.read_guides(bad)
 
     def test_originals_and_install(self):
         payload = Path(self.record['path']).read_bytes()

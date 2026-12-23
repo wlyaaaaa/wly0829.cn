@@ -13,6 +13,7 @@
 - 每册在 `content/<slug>/guide.json` 独立登记，兼容原单文件。可配 `body.html` 或 `body_file`、局部 `style_file`、`assets/`，也可用分节的 `markdown`、`shortcuts`、`html`。章节用固定 `id`，A 链接保留 `#guide=<slug>&part=<id>`。带标题的节和 `[data-copy-section]` 自动挂「复制给 AI」，附手册名、适用范围、日期和节名，图解提供 `copy_text` 或 `data-copy-text`。
 - 临时手册 `temporary` 置顶，柔和琥珀签专用。写清完成判据 `done_when`，可给提示 `temporary_note`。核实后原任务写 `retired`，目录和本人包撤下，原公开地址留归档卡 30 天。
 - `requires_privacy_unlock` 在 A、B、C 默认开启，D 默认关闭，非隐私设备册可明确关闭。电脑服务报 `privacy_locked` 时收起受锁的原稿，提示解锁，B、C 仍有原公开稿。仅本人可见用紫色。本人资源和正文一起隔离。
+- `maintenance`（`frozen` 冻住 / `on_change` 默认改源头才更）与 `watch_sources` 仅存于清单供 AI 和 `docs/update.md` 识别，不显示在页面上，也不写入公开正文；满 30 天的 `retired` 归档清单由「更新网页」顺手清理。
 
 ## 不许做
 
