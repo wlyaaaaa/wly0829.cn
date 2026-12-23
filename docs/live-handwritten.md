@@ -92,7 +92,7 @@
 
 | 文件及位置 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| smooth/page.js 的 `methodChapter`、`renderHero` | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按分钟或三分钟取末次、平均和最低 1% | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
+| smooth/page.js 的 `methodChapter`、`renderHero` | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按回包间隔取末次、平均和最低 1%，日图每分钟、七天图每 5 分钟一格 | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
 | power/page.js 的 `dayGap` 和游戏能效卡 | 每千焦帧数及缺算原因 | 用同段游戏帧数和 CPU、显卡的用电量配对。日均只按有读数的天算 | TimeAudit 的 `smooth_history_reader.py`，PCConfig 的 `computer_semantics.py` 中 `project_efficiency` 和 `day_coverage` |
 
 ## 使用时间（`site-v2/live/usage/`）
