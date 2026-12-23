@@ -4,7 +4,7 @@
   "visibility": "D",
   "order": 1,
   "layout": "wide",
-  "summary": "按任务或型号查主接档位、协同后备与实测依据，追踪一件工作从构思、施工到验收和跨端接续的全过程。",
+  "summary": "查本人何时拍板、各型号怎样分工，对照三种协作现场与本册实录，按回执追进度、按实跑结果收货。",
   "updated_at": "2026-12-24",
   "devices": [
     "desktop",
@@ -18,5 +18,5 @@
     "wlyaaaaa/.agents:model-roster,charter",
     "wlyaaaaa/pcconfig"
   ],
-  "roster_routing_sha": "e810da48e890"
+  "roster_routing_sha": "97d063fdcae2"
 }
