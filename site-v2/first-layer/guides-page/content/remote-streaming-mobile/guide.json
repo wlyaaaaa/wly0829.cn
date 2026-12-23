@@ -12,5 +12,10 @@
   ],
   "body_file": "body.html",
   "style_file": "body.css",
-  "requires_privacy_unlock": true
+  "requires_privacy_unlock": true,
+  "maintenance": "on_change",
+  "watch_sources": [
+    "wlyaaaaa/sunshine-remote-streaming",
+    "wlyaaaaa/pcconfig:phone-direct,remote"
+  ]
 }

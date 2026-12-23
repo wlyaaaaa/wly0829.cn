@@ -8,5 +8,10 @@
   "devices": ["手机为主", "电脑补两项"],
   "style_file": "body.css",
   "requires_privacy_unlock": true,
-  "item_count": 11
+  "item_count": 11,
+  "maintenance": "on_change",
+  "watch_sources": [
+    "wlyaaaaa/personal-finance",
+    "wlyaaaaa/pcconfig:monthly-export"
+  ]
 }

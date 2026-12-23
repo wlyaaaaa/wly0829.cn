@@ -8,5 +8,6 @@
   "devices": ["desktop"],
   "requires_privacy_unlock": true,
   "body_file": "body.html",
-  "style_file": "body.css"
+  "style_file": "body.css",
+  "maintenance": "frozen"
 }

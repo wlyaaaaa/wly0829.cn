@@ -11,5 +11,10 @@
     "手机"
   ],
   "body_file": "body.html",
-  "style_file": "body.css"
+  "style_file": "body.css",
+  "maintenance": "on_change",
+  "watch_sources": [
+    "wlyaaaaa/.agents:model-roster,charter",
+    "wlyaaaaa/pcconfig"
+  ]
 }
