@@ -65,9 +65,9 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
 .matrix tr > :first-child:not([scope=col]) { border-left: 0; }
 .matrix tbody th { text-align: left; font-weight: 550; }
 .matrix tbody tr:nth-child(even) { background: #fafaf6; }
-.matrix button { display: flex; width: 100%; min-height: 1.8em; align-items: center; justify-content: center; }
-.matrix tbody th button { padding: .23em .78em; text-align: left; justify-content: start; }
-.matrix td button { gap: .17em; flex-wrap: wrap; padding: .13em 0; }
+.matrix button { display: flex; width: 100%; min-height: 1.66em; align-items: center; justify-content: center; }
+.matrix tbody th button { padding: .18em .75em; text-align: left; justify-content: start; }
+.matrix td button { gap: .17em; flex-wrap: wrap; padding: .1em 0; }
 .matrix td span:not(.ban) {
   font: 600 .87em/1.46 Arial, var(--sans); white-space: nowrap; min-width: 3.7em; padding: 0 .42em; border-radius: 2em;
 }

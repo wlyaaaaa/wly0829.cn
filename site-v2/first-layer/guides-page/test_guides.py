@@ -133,8 +133,11 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(doc.select('.evidence .panel')), 6)
         self.assertEqual(len(doc.select('.groups button')), 6)
         self.assertEqual(len(doc.select('.matrix [data-column]')), 9)
-        self.assertEqual(len(doc.select('.matrix tbody tr')), 14)
-        self.assertEqual(len(doc.select('.matrix td')), 126)
+        self.assertEqual(len(doc.select('.matrix tbody tr')), 15)
+        self.assertEqual(len(doc.select('.matrix td')), 135)
+        for button in doc.select('.matrix td button'):
+            if button.select('.ban'):
+                self.assertEqual(len(button.select('span')), 1)
         self.assertEqual(len(doc.select('.automation tbody tr')), 12)
         self.assertEqual(len(doc.select('.scenarios tbody tr')), 25)
         for button in doc.select('.matrix [data-fact]'):
