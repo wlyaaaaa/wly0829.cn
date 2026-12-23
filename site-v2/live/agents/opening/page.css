@@ -1,5 +1,8 @@
 /* 实况 · 开场页：版式。共用的行情屏样子在 /live/_lib/live-tape.css；三家固定色、正绿只标链接和“当前版”。 */
 
+/* 和智能体页共用窄电脑版的最小排版宽度，正文和右栏一起等比缩放。 */
+.page--opening .stage { min-width: 820px; zoom: min(1, calc(100vw / 900px)); }
+
 .op-head { margin-bottom: 14px; }
 
 /* 三家页签：选中的那家名字和下划线用它自己的颜色 */
@@ -59,6 +62,7 @@
 .op-fr__path { grid-column: 2 / -1; font-family: var(--mono); font-size: 14px; line-height: 21px; color: var(--ink); overflow-wrap: anywhere; }
 .op-fr__note { font-size: 12.5px; line-height: 19px; color: #6c6b64; overflow-wrap: anywhere; }
 .op-fr__note code { font-family: var(--mono); font-size: 12px; }
+.op-fr__note .op-path-segment { display: inline-block; max-width: 100%; white-space: normal; }
 .op-fr__num { font-size: 14.5px; color: #2f2f2b; white-space: nowrap; text-align: right; font-variant-numeric: tabular-nums; }
 .op-fr__num b { font-size: 16px; font-weight: 800; color: var(--ink); }
 .op-fr .op-ev { justify-self: end; }

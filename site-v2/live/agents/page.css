@@ -1,5 +1,8 @@
 /* 实况 · 智能体：版式。共用的行情屏样子在 /live/_lib/live-tape.css。 */
 
+/* 小于窄电脑版时等比缩放，给三家对照表保留 900px 视口扣除两侧留白后的宽度。 */
+.page--agents .stage { min-width: 820px; zoom: min(1, calc(100vw / 900px)); }
+
 /* 看哪一家：页顶一排“全部｜Claude｜Codex｜Antigravity”，和切时段的按钮同一种样子；只看一家时别家的卡、行、列变淡 */
 .ag-headside { align-items: center; }
 .ag-pick button { display: inline-flex; align-items: center; padding: 5px 14px; font-size: 14px; }
@@ -83,7 +86,7 @@
 .ag-perhost, .ag-say { text-wrap: pretty; }
 .ag-bases { display: grid; gap: 8px; margin: 10px 0; }
 .ag-bases p { display: flex; justify-content: space-between; gap: 12px; margin: 0; padding: 8px 12px; border: 1px dashed var(--tp-line); border-radius: 9px; font-size: 14px; }
-.ag-est2 .ag-base .tp-bar { grid-template-columns: 164px minmax(0, 1fr) 72px; }
+.ag-est2 .ag-base .tp-bar { grid-template-columns: 164px minmax(0, 1fr) 96px; }
 .ag-base .tp-small { margin: 2px 0 0 176px; }
 .ag-base.is-ref .tp-bar > span:first-child { color: #6c6b64; }
 .ag-say { margin: 12px 0 8px; padding: 8px 12px; border-radius: 9px; background: rgb(20 20 19 / .05); font-size: 15px; font-weight: 700; color: var(--ink); }
@@ -322,7 +325,7 @@
   .ag-mleft { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 380px); column-gap: 32px; align-items: start; }
   .ag-mleft .ag-mtoday { grid-column: 1; grid-row: 2; margin-left: 0; }
   .ag-mleft .ag-fams { grid-column: 2; grid-row: 1 / span 2; }
-  .ag-hrow { grid-template-columns: 240px minmax(0, 1fr) 104px; }
+  .ag-hrow { grid-template-columns: 240px minmax(0, 1fr) 120px; }
 }
 .ag-moved .tp-panel__head { flex-wrap: wrap; row-gap: 8px; }
 #tp-root :is(.tp-head h1, .tp-panel__head h2, .tp-small) { text-wrap: pretty; }

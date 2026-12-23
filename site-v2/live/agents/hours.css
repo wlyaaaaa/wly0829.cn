@@ -4,7 +4,7 @@
 .ag-hside { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
 .ag-hseg-pick button[aria-pressed="true"] { background: var(--tp-green); color: #fff; box-shadow: none; }
 .ag-hseg-pick button[aria-pressed="true"]:hover { color: #fff; }
-.ag-hgrid-wrap { grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: 28px; align-items: start; }
+.ag-hgrid-wrap { grid-template-columns: minmax(min-content, 1.12fr) minmax(0, 1fr); gap: 28px; align-items: start; }
 .ag-hgrid-wrap > * + * { border-left: 1px solid var(--tp-hair); padding-left: 26px; }
 .ag-hgrid-wrap.is-one { grid-template-columns: 380px minmax(0, 1fr); align-items: center; }
 .is-one .ag-hbar__track { height: 56px; }
@@ -127,11 +127,14 @@
 .ag-h24-readout span { display: flex; align-items: center; gap: 5px; }
 .ag-h24-readout .ag-hseg { width: 8px; height: 8px; flex: none; border-radius: 2px; }
 
+@media (max-width: 1180px) {
+  .ag-hgrid-wrap:not(.is-day) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .ag-hgrid-wrap:not(.is-day) > * + * { border: 0; border-top: 1px solid var(--tp-hair); padding: 14px 0 0; }
+}
 @media (max-width: 1024px) {
   .ag-hhead { flex-wrap: wrap; row-gap: 8px; }
   .ag-hhead h2 small, #tp-root .ag-hside .tp-asof { white-space: normal; }
   .ag-hside { max-width: 100%; }
-  .ag-hgrid-wrap:not(.is-day) { grid-template-columns: minmax(0, 1fr); gap: 16px; }
   .ag-hhead.is-day { flex-wrap: nowrap; }
   .ag-hhead.is-day h2 small { display: block; margin: 4px 0 0; font-size: 13px; line-height: 1.5; }
   .ag-hgrid-wrap.is-day, .ag-hnote.has-sides { grid-template-columns: minmax(375px, 1fr) minmax(0, 1fr); gap: 12px; }
@@ -146,7 +149,6 @@
   .ag-h24-readout:not(:empty) { padding: 6px 7px; font-size: 12px; line-height: 1.4; }
   .ag-h24-readout strong { font-size: 12px; }
   .ag-h24-readout span { text-wrap: balance; }
-  .ag-hgrid-wrap:not(.is-day) > * + * { border: 0; border-top: 1px solid var(--tp-hair); padding: 14px 0 0; }
 }
 @media (max-width: 870px) {
   .ag-hnote.has-sides { grid-template-columns: 1fr; gap: 8px; }
