@@ -1,0 +1,22 @@
+{
+  "slug": "auth-lock-encryption",
+  "title": "验证弹窗、资料锁与加密边界速查",
+  "visibility": "C",
+  "layout": "wide",
+  "style_file": "body.css",
+  "summary": "弹窗三种放行方式、四选一断网依赖、资料锁正反边界与四套加密工具分界速查。",
+  "updated_at": "2026-12-23",
+  "devices": [
+    "desktop",
+    "laptop",
+    "手机"
+  ],
+  "requires_privacy_unlock": true,
+  "maintenance": "on_change",
+  "watch_sources": [
+    "wlyaaaaa/passwordcenter",
+    "wlyaaaaa/.agents:authorization,protected-actions,privacy-data",
+    "wlyaaaaa/vault-tool",
+    "wlyaaaaa/wly0829.cn:connect-auth"
+  ]
+}
