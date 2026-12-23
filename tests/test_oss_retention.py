@@ -52,8 +52,8 @@ class RetentionTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Invalid website object keys'):
                 retention.plan_pin(self.preparation)
 
-    def test_dry_run_keeps_each_current_previous_and_inflight_pack_key(self):
-        index, part = 'live/_fallback.json', 'live/_fallback/home.json'
+    def test_dry_run_keeps_each_current_previous_and_inflight_object_key(self):
+        index, part = 'live/catalog.json', 'live/images/home.webp'
         def rows(release):
             return {rel: {**self.fingerprint, 'key': f'releases/{release}-{name}/{rel}'}
                     for name, rel in [('index', index), ('body', part)]}

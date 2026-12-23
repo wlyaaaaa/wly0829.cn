@@ -12,10 +12,6 @@ const artifact = url => new URL(logicalByUrl.get(url) || url.replace(/^\//, ''),
 test('the live snapshot is built with its S13 reader and without fixture payloads', async () => {
   const reader = manifest.oss.objects['live/_lib/live-client.js'];
   assert.ok(reader, 'the shared live reader is published');
-  const fallback = manifest.oss.objects['live/_fallback.json']?.url;
-  const identity = JSON.parse(await readFile(new URL('release-identity.json', dist), 'utf8'));
-  const copy = identity.live_fallback;
-  assert.equal(copy && copy.origin + '/' + copy.key, fallback);
   const expectedSource = await readFile(new URL('_lib/live-client.js', source), 'utf8');
   assert.deepEqual(await readFile(new URL('live/_lib/live-client.js', dist)), Buffer.from(expectedSource));
   for (const name of (await readdir(source, { recursive: true })).filter(name => name.endsWith('.html') && !name.includes('_fixtures'))) {

@@ -70,7 +70,6 @@ WALL_SRC = S / 'first-layer' / 'list-pages' / 'demo'
 PIPE = S / 'trial' / 'first-projects'
 WEB = PIPE / '网站示意'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
-import live_fallback
 import rules_snapshot
 sys.path.insert(0, str(HERE.parents[1] / 'scripts/content-refresh'))
 from editorial_ledger import atomic_write_bytes
@@ -1697,32 +1696,6 @@ def build_live(previews, editor):
                 page.write_text(updated, encoding='utf-8')
 
 
-def build_live_fallback():
-    """本机用 WLY_LIVE_FALLBACK_CMD 配整条命令；输出参数写成 \"{out}\"。设了却没生成就让构建失败。"""
-    out = SITE / 'live/_fallback.json'
-    out.unlink(missing_ok=True)
-    command = os.environ.get('WLY_LIVE_FALLBACK_CMD', '').strip()
-    if not command:
-        return
-    try:
-        if '{out}' not in command:
-            raise ValueError('命令缺少 {out}')
-        out.parent.mkdir(parents=True, exist_ok=True)
-        # 带正文的导出在电脑忙时要 4 分钟以上（2026-12-03 实测 256 秒），上限留足
-        result = subprocess.run(command.replace('{out}', str(out)), shell=True, timeout=900,
-                                stdout=subprocess.DEVNULL, stderr=subprocess.PIPE,
-                                text=True, encoding='utf-8', errors='replace')
-        if result.returncode:
-            tail = ' | '.join((result.stderr or '').strip().splitlines()[-3:])
-            raise ValueError(f'命令退出 {result.returncode}' + (f'：{tail}' if tail else ''))
-        data = live_fallback.read_checked_fallback(out, assembling=True)
-        print(f'实况垫底文件：{len(data["resources"])} 个资源，数据截止 {data.get("at", "未知")}')
-    except (OSError, ValueError, subprocess.TimeoutExpired) as error:
-        out.unlink(missing_ok=True)
-        print(f'实况垫底文件没生成：{error}', flush=True)
-        raise SystemExit(f'设了 WLY_LIVE_FALLBACK_CMD 却没生成实况垫底文件，构建停下：{error}') from error
-
-
 def assemble(rule_pages, previews, editor, fixed, hidden):
     ART_CACHE.mkdir(parents=True, exist_ok=True)
     projects, skills = step(load_catalog, hidden)
@@ -1832,8 +1805,6 @@ def run_assembly(args):
             SITE.mkdir()
             assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility))
         cached_tree('assembled', key, SITE, create)
-        # 导出实时数据不进组装缓存；缓存命中时也重新取，失败时清掉旧副本。
-        step(build_live_fallback)
         added, changed, removed = step(sync)
         if owner_rules or args.defer_cache_prune:
             (OUT / '.build-receipt.json').write_text(json.dumps({'owner_rules': owner_rules, 'assembly_inputs': external}), encoding='utf-8')

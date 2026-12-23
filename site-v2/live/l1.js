@@ -1652,7 +1652,7 @@
       + line('开机', bootLine, boot ? sampleMark([['', bootAt]], newest) : '');
     p.lines.hidden = !lines;
     paintHTML(p.lines, lines);
-    window.showRestart(p.restart, d.interrupt, viewer, route, offline || source === 'fallback');
+    window.showRestart(p.restart, route, offline || source === 'fallback');
     computerStability(p.why, d.stability_note);
     readingTitles(cards.computer);
   }

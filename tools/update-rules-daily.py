@@ -89,9 +89,8 @@ def stage_published_resources(saved, destination):
         return raw
 
     fonts = shared_font_names(stage(SHARED_CSS))
-    fallback = [Path(name) for name in objects if name.startswith("live/_fallback/")]
-    for relative in [*(SHARED_FONT_DIR / name for name in fonts.values()), Path("live/_fallback.json"), *fallback]:
-        stage(relative)
+    for name in fonts.values():
+        stage(SHARED_FONT_DIR / name)
     for name in ("_site/footer-email-copy.js", "_site/visitor-beacon.js"):
         stage(Path(name))
     font_css = [stage(Path(name)) for name in objects
@@ -102,7 +101,7 @@ def stage_published_resources(saved, destination):
 
 
 def build_rules_site(destination, shared, previous):
-    # Feed the published fonts and fallback into the ordinary builder before sealing.
+    # Feed the published fonts into the ordinary builder before sealing.
     build = runpy.run_path("scripts/build-site.py")["build"]
     seal = build.__globals__["seal"]
     published = shared_font_names((shared / SHARED_CSS).read_bytes())
@@ -185,11 +184,9 @@ def update_site(args, result, log, active, snapshot):
         previous.write_text(json.dumps(prior, ensure_ascii=False), "utf-8")
         shared_assets = scratch / "published-shared"
         stage_published_resources(saved, shared_assets)
-        pcconfig = args.pcconfig.resolve()
         env = dict(os.environ, WLY_RULES_RELEASE=active, WLY_RULES_SNAPSHOT=str(snapshot),
-                   WLY_LIVE_PCCONFIG_ROOT=str(pcconfig), WLY_OWNER_RULES_OUT=str(scratch / "owner"))
+                   WLY_OWNER_RULES_OUT=str(scratch / "owner"))
         env.pop("WLY_RULES_SIGNED_PAGES", None)
-        env.pop("WLY_LIVE_FALLBACK_CMD", None)
         command("git", "worktree", "add", "--detach", worktree, source)
         try:
             python(args.prepare, "prepare", "--worktree", worktree)

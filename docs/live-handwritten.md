@@ -56,7 +56,7 @@
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
 | work.js:281 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改。别的已撤类的这张卡直接取回包 `how_to.description`，只有主动改进这一句是写死的（后台那几句还是现在时，直接取会读成仍在接活） |
-| work.js:203 | 网站读数一栏：“网站自带的备用读数（发网站时更新。本机预览或未接入云端的页面，关机时或断连满 20 分钟后显示）”“传到云端的关机依据（每 10 分钟查一次……）” | 备用读数什么时候顶上、关机依据多久查一次 | 按[访客直读](publish-and-scan.md#访客直读)区分读口。已接入上海的公网实况页断连时核云端准许显示的末份公开数据。本机预览和未接入上海的读口才核随站备用包，确认关机立即显示，普通断连满 20 分钟后显示。关机依据的节奏和用法见[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)。 |
+| work.js 里的网站读数 | “传到云端的关机依据（每 10 分钟查一次……）” | 关机依据多久查一次 | 断连时核对[云端准许显示的末份公开数据](publish-and-scan.md#访客直读)。关机依据的节奏和用法见[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)。 |
 
 ## 电脑（`site-v2/live/computer/`）
 
@@ -92,7 +92,7 @@
 
 | 文件及位置 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| smooth/page.js 的 `methodChapter`、`renderHero` | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按分钟或三分钟取末次、平均和最低 1% | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
+| smooth/page.js 的 `methodChapter`、`renderHero` | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按回包间隔取末次、平均和最低 1%，日图每分钟、七天图每 5 分钟一格 | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
 | power/page.js 的 `dayGap` 和游戏能效卡 | 每千焦帧数及缺算原因 | 用同段游戏帧数和 CPU、显卡的用电量配对。日均只按有读数的天算 | TimeAudit 的 `smooth_history_reader.py`，PCConfig 的 `computer_semantics.py` 中 `project_efficiency` 和 `day_coverage` |
 
 ## 使用时间（`site-v2/live/usage/`）
