@@ -17,6 +17,15 @@ SPEC.loader.exec_module(RULES)
 
 
 class RuleTocTests(unittest.TestCase):
+    def test_redaction_keeps_paragraph_and_list_bold_markers_paired(self):
+        for lead in ("", "* ", "- "):
+            text = lead + "**第一条**，说明。要收起。**下一条。** 继续。`*`"
+            public = RULES.public_source(text, "index.html", {"replace": [], "hide": ["要收起"]})
+            soup = BeautifulSoup(RULES.MD.render(public), "html.parser")
+            self.assertEqual([tag.text for tag in soup.select("strong")], ["第一条", "下一条。"])
+            self.assertEqual(soup.get_text().strip(), "第一条，说明。下一条。 继续。*")
+            self.assertEqual(bool(soup.li), bool(lead))
+
     def test_stale_title_uses_current_headings_with_live_anchors(self):
         with TemporaryDirectory() as folder:
             source = Path(folder) / "rules.md"

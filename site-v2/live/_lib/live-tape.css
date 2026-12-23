@@ -42,7 +42,6 @@ html:has(body.page--tape) { background: #f7f7f5; }
   border-radius: 11px;
   background: #141615;
   color: #f2f2ee;
-  overflow: hidden;
   box-shadow: 0 6px 18px -10px rgb(0 0 0 / .45);
 }
 .tp-ticker__label {
@@ -59,11 +58,11 @@ html:has(body.page--tape) { background: #f7f7f5; }
 }
 .tp-ticker__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tp-green); box-shadow: 0 0 0 0 rgb(0 166 80 / .7); animation: tp-breathe 1.6s ease-out infinite; }
 .tp-ticker[data-state="off"] .tp-ticker__dot { background: var(--tp-gray); --tp-pulse-color: 115 119 116; }
-.tp-ticker__window { position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden;
+.tp-ticker__window { position: relative; flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
   mask-image: linear-gradient(90deg, transparent 0, #000 28px, #000 calc(100% - 40px), transparent); }
 .tp-ticker__track { position: absolute; top: 0; left: 0; display: flex; align-items: center; height: 100%; white-space: nowrap; will-change: transform;
   animation: tp-scroll var(--tp-dur, 60s) linear infinite; }
-.tp-ticker__item { display: inline-flex; align-items: center; gap: 8px; padding: 0 22px; font-size: 14px; line-height: 42px; color: #e9e9e4; text-decoration: none; }
+.tp-ticker__item { display: inline-flex; flex: none; align-items: center; gap: 8px; padding: 0 22px; height: 100%; font-size: 14px; line-height: 1.5; color: #e9e9e4; text-decoration: none; }
 .tp-ticker__item + .tp-ticker__item::before { content: ""; width: 4px; height: 4px; margin: 0 22px 0 -22px; border-radius: 50%; background: rgb(255 255 255 / .35); }
 .tp-ticker__item b { font-family: var(--mono); font-weight: 600; color: #fff; }
 .tp-ticker__item strong { font-weight: 700; color: #fff; }

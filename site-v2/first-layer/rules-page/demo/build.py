@@ -250,7 +250,8 @@ def public_line(line, pattern):
     if line.lstrip().startswith("|"):
         cells = line.split("|")
         return "|".join((public_line(cell, pattern)[0] or " ") if pattern.search(cell) else cell for cell in cells), True
-    lead = re.match(r"^(\s*(?:[-*+]|\d+[.)]|>|#{1,6})?\s*)", line).group(1)
+    # 列表符后必须有空白，不能拿走段首 **加粗** 的第一颗星。
+    lead = re.match(r"^(\s*(?:(?:[-*+]|\d+[.)])(?=\s)|>|#{1,6})?\s*)", line).group(1)
     kept = []
     for part in sentences(line[len(lead):]):
         if pattern.search(part):

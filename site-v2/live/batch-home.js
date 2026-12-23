@@ -624,6 +624,29 @@
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !unknown ? 'ok' : 'off',
       lead: big + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, planHead, footer: sampled };
   }
+  // 卡头和各类状态可能分两批跨日到达。轮次齐全时，按卡头同一份完成清单分组。
+  function homeRoundLabels(view, categories, runsDay, cardDay) {
+    const separate = id => id === 'excerpt' || id === 'weekly-live';
+    const totals = new Map();
+    let complete = view.finished === 0 || view.runs?.length === view.finished;
+    for (const run of view.finished ? view.runs || [] : []) {
+      const id = run.category || new URLSearchParams((run.href || '').split('?')[1]).get('type');
+      if (!id || !R.timed(runsDay) || dayStart(run.at) !== dayStart(runsDay)) complete = false;
+      else totals.set(id, (totals.get(id) || 0) + 1);
+    }
+    const sum = categories.reduce((n, row) => n + (separate(row.id) ? 0 : row.finished_runs || 0), 0);
+    const mismatch = view.finished != null && sum !== view.finished;
+    const dated = R.timed(cardDay) && (!R.timed(runsDay) || dayStart(cardDay) !== dayStart(runsDay));
+    return row => {
+      const extra = separate(row.id);
+      const grouped = !extra && complete;
+      const n = grouped ? view.finished && totals.get(row.id) : row.finished_runs;
+      if (!(n > 0)) return '';
+      const date = dated ? U.date(cardDay) : mismatch ? '上次统计' : R.timed(cardDay) ? U.date(cardDay) : '分项统计';
+      const scope = extra ? `${date} 另计 ` : !grouped && (dated || mismatch) ? `${date} ` : '';
+      return `${scope}${n} 轮`;
+    };
+  }
   function homeAutomation(d, options, ui) {
     const { now, viewer, route, offline } = options, v = automationView(d, now);
     const card = d.card, fallback = [
@@ -633,7 +656,6 @@
       ...items(d.disabled).map(row => ({ ...row, state: 'off' })),
     ];
     const statusAt = [card?.source_at, card?.at, d.source_at, d.at, d.results_today?.at].find(R.timed);
-    // 「摘一句」按天单独计轮数。它未进入卡头的自动任务轮数。
     const runsDay = [d.results_today?.from, d.results_today?.at, statusAt].find(R.timed);
     const oldRuns = R.timed(runsDay) && dayStart(runsDay) < dayStart(now);
     const runsAt = oldRuns ? [d.results_today?.source_at, d.results_today?.at, statusAt, runsDay]
@@ -647,6 +669,7 @@
       if (name) byId.set(id, { ...byId.get(id), ...row, id, name });
     }
     const categories = [...byId.values()];
+    const roundLabel = homeRoundLabels(v, categories, runsDay, card?.results_today?.from || statusAt);
     const next = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) && !['off', 'paused'].includes(row.state))
       .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
     const repairPlan = (row, clock) => row.id === 'auto-repair' && clock
@@ -716,8 +739,8 @@
         ? `${offline ? '当时用' : '先用'}${homeUnit(`第 ${row.previous_version} 版`)}` : '';
       const restarted = problem && row.id === 'translator' && active && tone === 'bad';
       const next = restarted ? [`新一轮在跑${previous ? `<span class="hc-previous">，${previous}</span>` : ''}`] : [previous, follow];
-      const scope = row.id === 'excerpt' ? `${runsDay ? U.date(runsDay) + ' ' : ''}摘句 ` : '';
-      const rounds = row.finished_runs > 0 ? `<span class="hc-rounds">${esc(scope)}${esc(row.finished_runs)} 轮</span>` : '';
+      const label = roundLabel(base);
+      const rounds = label ? `<span class="hc-rounds">${esc(label)}</span>` : '';
       const line = homeLine(row, ui, { tone, target: automationHref(row), fact, reason, next: [homeUnit(counting), ...next], rounds, colon: row.id !== 'excerpt' && !counting,
         question: problem && tone === 'bad' ? ui.ask(row) : '', problem });
       (idle ? waiting : lines).push(line);
