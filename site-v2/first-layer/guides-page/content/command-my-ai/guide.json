@@ -1,0 +1,15 @@
+{
+  "slug": "command-my-ai",
+  "title": "指挥我的 AI：找哪家、口令与开关",
+  "visibility": "D",
+  "layout": "wide",
+  "summary": "电脑三家桌面版与手机入口怎么选、直接喊就生效的口令与开关、三家常用斜杠命令，以及汇报页和实况联动闭环。",
+  "updated_at": "2026-12-23",
+  "devices": [
+    "desktop",
+    "laptop",
+    "手机"
+  ],
+  "body_file": "body.html",
+  "style_file": "body.css"
+}

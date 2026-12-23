@@ -1,0 +1,219 @@
+<section id="pick-host" data-copy-text="{{COPY_TEXT}}">
+  <h2><span class="number">01</span>此刻找哪家</h2>
+  <div class="routing"><strong>{{STATUS}}</strong> <small>同步自 model-roster.json · {{ROSTER_DATE}}</small></div>
+  <div class="picks">
+    <details class="panel">
+      <summary><b>Claude 桌面</b> <span class="model">{{CLAUDE_BADGE}}</span><br>定方案 · 写长文与汇报<br>看图修错 · 大工程总控</summary>
+      <div class="inside">
+        <p><strong>最顺手</strong> 定方向、做产品方案，写长文、汇报和正式书面材料，帮你做个人判断。也能按截图修现有页面的毛病，统筹大工程。</p>
+        <p><strong>分工与起步</strong> {{OPUS_ROLES}}批量标准执行用 {{SONNET}}，点名才派 {{FABLE}}。新对话左下角选一次型号和档位，App 会记住。</p>
+        <p><strong>避坑</strong> 默认禁用内置浏览器。要动网页，直接找 Codex。别让内置 Explore / Plan 子代理成批盲搜，它们会跟着根对话用高档位，耗费大。</p>
+      </div>
+    </details>
+    <details class="panel">
+      <summary><b>Codex 桌面</b> <span class="model">{{ASTRA}}</span><br>写代码 · 改脚本与排障<br>控 Chrome · 新前端与生图</summary>
+      <div class="inside">
+        <p><strong>最顺手</strong> 写代码、改脚本、排障，从零做前端、3D 和复杂交互，批量查证，在后台操作你的 Chrome，或用自带生图（{{LUNA}}）。</p>
+        <p><strong>分工与起步</strong> {{ASTRA}} 调不动时的后备型号为 {{SOL}}。日常施工用 high，新前端和 3D 用 xhigh。要一口气做几小时，可手选「持续」（persistent）档。</p>
+        <p><strong>避坑</strong> Codex 容易按字面照做，替你定了取舍才端出成品。想比几套方案，加 /plan 或「先给备选再做」。它只在本对话下派子代理，不会自己新建侧栏顶层对话。默认不碰 Claude 桌面，也不登录 Claude 网页。</p>
+      </div>
+    </details>
+    <details class="panel">
+      <summary><b>Antigravity</b> <span class="model">{{GEMINI_NEON}} / {{GEMINI_HYDROGEN}}</span><br>多媒体摘证 · 大库查因<br>免登录自查 · 多路并行</summary>
+      <div class="inside">
+        <p><strong>最顺手</strong> 从成批图片、PDF、音视频里摘证，在大代码库里只读查因，用内置浏览器自查免登录公开页和本地 HTML 预览，协调多家 AI 并行工作。</p>
+        <p><strong>分工与起步</strong> 密集图表和精读用 {{GEMINI_NEON}}（high / xhigh），台式机做只读快筛时会自动优先借用笔记本的 {{GEMINI_HYDROGEN}}，不占台式机的额度。可切原生子代理、工作流，或点名 /swarm。</p>
+        <p><strong>避坑</strong> 单窗上限 512K，超大文件先分段。Gemini 和 Claude/GPT 分两池独立计额，已关掉用完自动扣 AI 点数。</p>
+      </div>
+    </details>
+    <details class="panel">
+      <summary><b>手机入口</b> <span class="model away">不在电脑前</span><br>Claude / ChatGPT 连电脑<br>实况点按钮 · 临时验证</summary>
+      <div class="inside">
+        <p><strong>手机 Claude / ChatGPT App</strong> 都通过 MCP（电脑连接工具）接了家里主副两台电脑，开场带完整约法，可直接读改文件、查改计划、跑维护命令。要操作电脑上的图形软件，回电脑或让 AI 走电脑 MCP 的后台子会话。</p>
+        <p><strong>手机实况</strong> 配对后到 <a href="/live/">wly0829.cn/live/</a> 点「我知道了 / 不办了 / 晚点提醒 / 关掉」，结果写回服务端，所有设备都撤下这条提醒。也可点「问情况」，把带原编号的话粘给手机 AI。需临时放行时，到 <a href="/computer-access/">wly0829.cn/computer-access/</a> 办手机临时验证。</p>
+        <p><strong>Skydive（Sky）</strong> 需要手点手机 App 且可代办时，把桌面 AI 按当前画面写的起手提示词复制给 Sky。</p>
+      </div>
+    </details>
+  </div>
+  <div class="quick-title"><h3>常用口令（直接说就生效）</h3><a href="#voice-commands" data-no-copy>看全部口令 ↓</a></div>
+  <div class="quick">
+    <a class="panel" href="#voice-commands"><kbd>公开 / 不公开 / 查公开状态</kbd> <span>控制访客能否看整场对话</span></a>
+    <a class="panel" href="#voice-commands"><kbd>不许…… / 别查了直接做</kbd> <span>禁止某个动作，或停止调查</span></a>
+    <a class="panel" href="#voice-commands"><kbd>派API</kbd> <span>Claude 接下来 3 个子代理走 API</span></a>
+    <a class="panel" href="#voice-commands"><kbd>用 Astra max / 派 Fable</kbd> <span>只给这次任务放行</span></a>
+  </div>
+  <p class="rescue"><strong>速救入口</strong> 一家额度用尽或报错，先别手动降档或重开。点开下方看怎么换人。双机串流或无线调试卡住，从「全部手册 ▾」切到对应手册。</p>
+  <details class="help">
+    <summary>这家额度用完、报找不到型号或调不动怎么办？</summary>
+    <ol>
+      <li><strong>短时限流、429 或 5xx</strong> 会自动重试，不能据此认定额度用完。</li>
+      <li><strong>GPT（Codex）用完</strong> 先停受影响的活。AI 会问有没有别的 Codex 账号可换，你说没有才自动切后备。有其他账号，就在 Codex 桌面切好号，回原对话说一声，AI 会把停着的子单逐单接回原进度。浏览器任务可改由 Antigravity 命令行接你的 Chrome。静态生图收到明确的额度拒绝时转 Antigravity 生图，并问你是否切到你另备的、专供 {{LUNA}} 生图用的备用账号额度。</li>
+      <li><strong>Gemini 报找不到型号</strong> 先换 Antigravity 账号。</li>
+      <li><strong>Claude 或 Gemini 用尽</strong> 按场景换最胜任的可用后备。恢复后新活回原分工，已接手的活由接手者做完。</li>
+    </ol>
+  </details>
+</section>
+
+<section id="voice-commands" data-copy-text="{{COPY_TEXT}}">
+  <h2><span class="number">02</span>口令与开关</h2>
+  <div class="panel voices">
+    <table>
+      <caption>对话公开、禁令与叫停</caption>
+      <thead><tr><th>精确原话</th><th>立刻发生什么</th><th>范围与怎么撤回</th></tr></thead>
+      <tbody>
+        <tr><th><kbd>不公开</kbd> <kbd>这场只给我看</kbd></th><td>访客版 <a href="/live/#chats">实况对话</a> 收起整场历史和后续，只留「仅本人可见」占位行。</td><td>只管当前根对话。Claude 换号或倒带后，AI 自动连同场旧号一起核对公开状态，不用你手动查号。说「公开」可放回。</td></tr>
+        <tr><th><kbd>公开</kbd></th><td>解除你主动选的「不公开」，能给访客看的历史和后续重新显示。</td><td>举例、转述、顺口提到都不会触发开关。必须保护的仍收着，AI 会直说。拿不准先说「查公开状态」。</td></tr>
+        <tr><th><kbd>查公开状态</kbd></th><td>AI 报出当前标记和访客实际能看到的内容。</td><td>随时可问，不切换、不补标。</td></tr>
+        <tr><th><kbd>不许……</kbd> <kbd>先别……</kbd> <kbd>别做 X</kbd></th><td>禁令立即生效。AI 不会绕过，觉得不对会先拿事实问你。</td><td>只管明说的具体动作。解除时直接说清放行哪一步。</td></tr>
+        <tr><th><kbd>别查了，直接做</kbd></th><td>结束当前调查或查证，按手头信息继续执行。</td><td>只结束这一轮调查，以后仍可查。要停工就说「停，先别往下做」。发火、打问号或说「不好看」都不会叫停。</td></tr>
+        <tr><th><kbd>不搜</kbd> <kbd>别上网搜</kbd></th><td>这轮跳过默认联网查证，只用本机或你给的材料回答。</td><td>只管这一轮。已知答案在本机时，可省去联网等待。</td></tr>
+        <tr><th><kbd>只需要快速恢复</kbd></th><td>这次先做最小修复，恢复可用就停，不继续追查根因。</td><td>只管本次故障。恢复后还要根治，另说一声。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="panel voices">
+    <table>
+      <caption>派活、复核、型号与思考档位</caption>
+      <thead><tr><th>精确原话</th><th>立刻发生什么</th><th>范围与怎么用</th></tr></thead>
+      <tbody>
+        <tr><th><kbd>用 Astra max</kbd></th><td>本次放行默认禁派的 {{ASTRA}} max。途中和最后回复都会明写正式型号与档位。</td><td>只管本任务，不跨对话。平时 high / xhigh 自动按场景选。</td></tr>
+        <tr><th><kbd>派 Fable</kbd></th><td>放行 {{FABLE}}，同档约用 Opus 的 5 倍额度。可加 high 或 max，默认 high。</td><td>仅限本次任务。只说「最强模型」，按综合第一认 {{FABLE}}。</td></tr>
+        <tr><th><kbd>GPT 额度松</kbd> <kbd>Claude 额度多</kbd></th><td>前一句把 GPT 默认档提到 {{ASTRA}} xhigh，仍不自动升 max。后一句允许按场景派 {{FABLE}}。</td><td>只管你说的事或这段时间，不写成长期规矩。</td></tr>
+        <tr><th><kbd>派API</kbd> <small>仅 Claude 桌面版</small></th><td>看到「接下来 3 个走 API」后，前 3 个 Claude 子代理走按量计费接口，第 4 个自动回桌面订阅。</td><td>只管当前对话。要用浏览器或 MCP 的单不占名额。要续再说一次。中途不想继续花钱，直接说「停用 API、改回桌面」。</td></tr>
+        <tr><th><kbd>让 Gemini 润色</kbd></th><td>主持把定稿交 Gemini（默认 {{GEMINI_HYDROGEN}} high）理顺句子，核对意思和事实后发出。</td><td>原负责人不变。正式书面材料正文不走这条路。</td></tr>
+        <tr><th><kbd>亲手写</kbd> <kbd>别派</kbd></th><td>指定当前主持自己动手，不外派子代理。</td><td>平时说「你改一下」仍按分工派。要让主持亲自改，明确说「别派」。</td></tr>
+        <tr><th><kbd>双复核</kbd> <kbd>多复核</kbd></th><td>在默认一家复核之外，再请另一家开全新对话独立看，两份结论并列给你。</td><td>改动很小或测试已能判对错，AI 会说明没必要，你坚持就照做。说「多轮复核」会先问几家、几轮。</td></tr>
+        <tr><th><kbd>盲审</kbd></th><td>AI 在 <samp>E:\Cache\BlindReview\&lt;日期-事项&gt;\</samp> 备好纯材料与提示词。你贴到全新、无记忆的网页对话里，再把答案带回来。</td><td>本机子代理开场就带着规则与上下文，另派一个子代理审不算盲审。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <div class="panel voices">
+    <table>
+      <caption>跨对话、汇报、更新与权限</caption>
+      <thead><tr><th>精确原话</th><th>立刻发生什么</th><th>范围与注意事项</th></tr></thead>
+      <tbody>
+        <tr><th><kbd>联系 / 交给 / 转给某某对话</kbd></th><td>消息发给已开着的原对话，不新开顶层对话。</td><td>找不到目标对话，AI 会先问你确认。</td></tr>
+        <tr><th><kbd>更新网站</kbd> <kbd>更新网页</kbd></th><td>两句同义。盘点 wly0829.cn 全站，按变化更新，做公开扫描，发布后回读。</td><td>只改局部就点名页面。改代码后默认推送，不想推加「只留本地」。</td></tr>
+        <tr><th><kbd>开始总更新</kbd></th><td>启动个人项目月度总更新，平时每月 7 号进行。</td><td>只触发这一次。</td></tr>
+        <tr><th><kbd>实况里要开 Claude 的一起开了</kbd> <kbd>恢复上一个账号的对话</kbd></th><td>前一句按原编号批量交接实况里的「要你做：开 Claude」。Claude 换号后，在新账号新开对话，喊「恢复上一个账号的对话」接回旧进度。</td><td>按需触发。原事项核实办妥后自动关闭。</td></tr>
+        <tr><th><kbd>开无限制授权</kbd> <kbd>解锁个人资料</kbd> <kbd>锁上资料</kbd></th><td>前两句弹出验证窗，可选 0.5–72 小时。开无限制授权也会解锁个人资料。最后一句立即加锁。</td><td>没有有效的无限制授权，说「别验证了」无效，须在密码中心验证窗确认。四因子验证和单次放行见《验证弹窗、资料锁与加密边界速查》。</td></tr>
+        <tr><th><kbd>大工程</kbd></th><td>整件事只用一个固定汇报页，题和答复都留在原页。不再弹小选项框，也不把题放进实况「等你的事」。</td><td>做到一半也可以说「大工程」，从那时起在同一页看进度、答题。</td></tr>
+        <tr><th><kbd>整理手机</kbd></th><td>把手机新增的照片、视频、录音和文档保存到电脑库并核对。</td><td>不包含微信聊天导出。需要聊天记录，单独走微信入口。</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <details class="help">
+    <summary>喊完口令没生效、怀疑 AI 听偏了，或中途想叫停怎么办？</summary>
+    <ol>
+      <li>反问、吐槽或一串问号不会中断任务。要停工，直接说「停，先别往下做」。</li>
+      <li>答偏了就说「我问的是……」「不是……」，AI 会先复述你的原问再重答。</li>
+      <li>同一方案连续纠正了几次，可以说「改成我一步步给方向」。</li>
+    </ol>
+  </details>
+</section>
+
+<section id="slash-modes" data-copy-text="{{COPY_TEXT}}">
+  <h2><span class="number">03</span>常用斜杠与模式</h2>
+  <div class="commands">
+    <div class="panel">
+      <h3>Claude 桌面版</h3>
+      <ul>
+        <li><code>/btw [问题]</code> 任务还在跑就能直接插问。答复只弹临时窗口，不进主对话历史。</li>
+        <li><code>/rewind</code> <code>/undo</code> 回检查点，选只退对话、只退代码或一起退。空框连按两下 Esc 更快。</li>
+        <li><code>/compact [重点]</code> 压缩长对话腾空间，可写要保留的重点。本机到 50% 自动压缩。</li>
+        <li><code>/context</code> 对照规则、工具、MCP 和历史的色块，查是不是 MCP 或规则挤满了窗口。</li>
+        <li><code>/plan [说明]</code> 进方案模式，只调研、写方案。等你确认再动文件。</li>
+        <li><code>/model</code> <code>/effort</code> 切型号或思考档（low 到 max）。新对话在左下角选一次就会记住。</li>
+        <li><code>/fork</code> <code>/branch</code> 把当前上下文拷到后台独立试错，原对话不受影响。</li>
+        <li><code>/clear</code> <code>/new</code> 清空历史，保留 CLAUDE.md 规则，马上开新活。</li>
+        <li><code>/diff</code> <code>/copy</code> <code>/tasks</code> 看未提交改动、复制末条回复或代码块、查后台子代理进度。</li>
+        <li><code>/rename</code> <code>/resume</code> 命名对话，或按名称、列表接回历史对话。</li>
+      </ul>
+      <p class="mode"><b>模式词 ultracode</b> 写进提示词，只在本轮启用 xhigh 和多智能体协作，档位仍低于 max。</p>
+      <p class="note">本机已关自动记忆，不用 /memory。未经你许可，AI 不开 /fast。</p>
+    </div>
+    <div class="panel">
+      <h3>Codex 桌面版</h3>
+      <ul>
+        <li><code>/btw</code> <code>/side</code> 和 Claude 一样无痕旁问。在临时侧栏聊，主任务不停，旁问不进主线上下文。</li>
+        <li><code>/plan [说明]</code> 进方案模式，先查代码、列分步方案，等你确认再改文件。</li>
+        <li><code>/review</code> 按仓库 AGENTS.md 独立审查未提交改动或分支差异，查错误与遗漏。</li>
+        <li><code>/diff</code> 看 Git 完整改动，含已暂存、未暂存和还没跟踪的新文件。</li>
+        <li><code>/undo</code> 撤销代理刚做的改动或上一步操作。</li>
+        <li><code>/compact</code> 手动总结、压缩上下文腾空间。本机默认到 260K 自动压缩。</li>
+        <li><code>/fork</code> <code>/new</code> <code>/resume</code> 从当前节点分支、清屏开新线，或接回旧对话。</li>
+        <li><code>/model</code> <code>/status</code> 切型号与思考档，或查会话号、权限、模型和上下文用量。</li>
+        <li><code>/permissions</code> <code>/copy</code> 切换沙箱与审批策略，或一键复制输出的代码块。</li>
+        <li><code>@</code> <code>/mention</code> 在输入框引用文件或目录，把它带入上下文。</li>
+      </ul>
+      <p class="mode"><b>持续（persistent）</b> 只由你在左下角菜单手选。比 max 想得更久，适合数小时深度推进，不自动传给子代理。</p>
+      <p class="note">本机已关自动记忆，默认不开 /fast。Codex 不会自己新建侧栏顶层对话。</p>
+    </div>
+    <div class="panel">
+      <h3>Antigravity 桌面版</h3>
+      <ul>
+        <li><code>/plan</code> 复杂任务先列出分步规划，再动工。</li>
+        <li><code>/grill-me</code> 用一轮轮选择题问清模糊的需求，划定要做什么、哪些取舍由你定。</li>
+        <li><code>/boost</code> 复杂编码或调研时开启深度思考，从多个角度分析并严格验证。</li>
+        <li><code>/goal</code> 适合过夜等长任务，一直做到目标完成。你随时可说「停，先别往下做」叫停。</li>
+        <li><code>/compact</code> 对话变长时主动压缩上下文，腾出窗口空间。</li>
+        <li><code>/browser</code> 调用内置浏览器，查免登录的公开页或本地预览页。</li>
+        <li><code>/schedule</code> 设一次性定时器或周期触发。长期按时跑的事仍统一进实况。</li>
+        <li><code>/teamwork</code> 大项目启动多代理自主协作。</li>
+        <li><code>/swarm</code> 启动成组协作模式，只有你明确喊出才开。</li>
+        <li><code>/run-workflow</code> <code>/learn</code> 前者编排批量任务，后者让刚纠正的做法下次也生效。</li>
+      </ul>
+      <p class="mode"><b>工作流续跑与记规则</b> /run-workflow 适合把大批文件分给多路并行处理，中断后只能在原对话续跑。/learn 把教训记进规则或技能文件，写错了直接叫 AI 改原处或撤销。</p>
+      <p class="note">单窗上限 512K。Gemini 和 Claude/GPT 两池额度独立，已关掉用完自动扣 AI 点数。</p>
+    </div>
+  </div>
+  <p class="rescue"><strong>三家差异速记</strong> 无痕插问 /btw 只有 Claude 和 Codex 支持。成组协作 /swarm 只在 Antigravity 有，须你点名。</p>
+</section>
+
+<section id="reports-live" data-copy-text="{{COPY_TEXT}}">
+  <h2><span class="number">04</span>汇报页与实况联动</h2>
+  <div class="reports">
+    <div class="panel">
+      <h3>本地汇报页怎么点才算交上</h3>
+      <p><strong>选好后点「自动给 AI」</strong> 题卡移到页末「关掉的」，标「已交 HH:MM」。下方「刚交的」出现「收到」才算送达。只勾选没提交，或点右上角关题，都不算同意也不算否决。关掉的题点「恢复」可拿回原草稿。</p>
+      <p><strong>提示断线或未自动送达</strong> 在页底点「复制给 AI」，粘回原对话。答案带短编号，AI 会按编号去重。</p>
+      <p><strong>「AI 替你选的」</strong> 可逐条点「同意 / 不同意」，也可点「全部同意」。没反对就按 AI 建议生效。</p>
+      <p><strong>大工程只看一页</strong> 同一工程用固定本地地址，进度和题目在原页刷新。不反复弹新标签，也不重复放进实况「等你的事」。</p>
+    </div>
+    <div class="panel">
+      <h3>实况四种卡怎么收尾</h3>
+      <p><strong>要你选 / 要你做</strong> 已配对设备打开 <a href="/live/">wly0829.cn/live/</a> 后，点「问情况」，把带原编号的话粘给任一 AI 对话接着办。办完由 AI 核实关闭，放弃点「不办了」，点「晚点提醒」则明天上午 10:00 再推。</p>
+      <p><strong>要你知道</strong> 看完点「我知道了」收起，也可一次勾多张批量关。</p>
+      <p><strong>你放着</strong> 有日期的到点自动转成「要你做 / 要你选」并推手机。没日期的一直放着，不催。</p>
+      <p><strong>机箱水冷屏看 AI 待答</strong> 台式机按 <kbd>Win+F3</kbd> 查看，15 秒自动收起，再按翻页。全部屏幕键位见「全部手册 ▾」里的<a href="/guides/">《台式机与笔记本快捷键》</a>。</p>
+    </div>
+  </div>
+  <details class="help">
+    <summary>手机响了不知道急不急？13 种通知横幅 3 秒分清</summary>
+    <div class="notifications">
+      <div>
+        <h3>立刻看或需要你动手、答复（8 种）</h3>
+        <ul>
+          <li><b>asking</b> AI 等你选或批准</li>
+          <li><b>急·N分钟</b> 限时填验证码、扫码或解锁</li>
+          <li><b>答题</b> 普通答题页已开</li>
+          <li><b>大问题</b> 紧急异常</li>
+          <li><b>要你做</b> 有操作等你办</li>
+          <li><b>要你选</b> 有选项等你定</li>
+          <li><b>等你回答</b> 一轮结束，AI 正在问你</li>
+          <li><b>AI 停了</b> 确认因出错、限流或额度停机</li>
+        </ul>
+      </div>
+      <div>
+        <h3>有空再看，不用打断手头事（5 种）</h3>
+        <ul>
+          <li><b>已回复</b> 给出结果，没有问题等你答</li>
+          <li><b>要你知道</b> 看过即可</li>
+          <li><b>汇报页更新</b> 大工程新内容合并推送</li>
+          <li><b>AI 留言</b> 有一条留言</li>
+          <li><b>你放着</b> 有日期的事项到点转卡时响一次</li>
+        </ul>
+      </div>
+    </div>
+  </details>
+</section>
