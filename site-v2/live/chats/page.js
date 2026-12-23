@@ -27,6 +27,11 @@
   const doneCard = recentBoard.card('done', { icon: 'check', tint: 'lilac', art: 'done', ids: { el: 'recent', title: 'recent-title', sub: 'recent-sub', main: 'recent-list', rest: 'recent-rest', more: 'recent-more', box: 'recent-box', next: 'recent-next' } });
   const ARCHIVED_DAYS = 7, archivedName = '做完了 · 已归档';
   U.html($('recent-title'), `<b>${archivedName}</b>`);
+  doneCard.sub.insertAdjacentHTML('afterend', `<details class="chat-archive-rule" data-fold-anchor hidden>
+    <summary class="more">侧边对话怎么算？<span class="more__chev" aria-hidden="true">›</span></summary>
+    <p class="row__sub">已确认回复的侧边对话算做完。Claude 侧边对话没有归档入口、状态又不明时，连续 12 小时没运行才算做完。</p>
+  </details>`);
+  const archiveRule = doneCard.sub.nextElementSibling;
   // 卡里的帮手先露在做和出错的前 5 个，其余每点一次再放 5 个
   function helperButton(left, first) {
     if (first) return `看帮手记录（${left > 5 ? `先看 5 条，共 ${left} 条` : `${left} 条`}） ›`;
@@ -720,7 +725,7 @@
     working: { name: '在干', about: '按这一轮开工的时刻，新的在上；查不到开工时刻的排在最后' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
     stopped: { name: '停下了，没归档', get about() { return `一般对话没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
-    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天已归档的对话和已回复的侧边对话。Claude 侧边对话没有归档入口、状态不明时，满 12 小时没动静也列在这里` },
+    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天已归档的对话和做完的侧边对话` },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
   const idleWords = () => `${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复`;
@@ -895,6 +900,7 @@
   function fillColumn(card, key, col, b) {
     const archived = key === 'archived';
     if (!col || col.q === 'warming') {
+      if (archived) archiveRule.hidden = true;
       U.html(card.title, `<b>${colName(key)}</b>`, false);
       U.html(card.sub, '');
       card.el.classList.remove('lb-card--quiet');
@@ -917,6 +923,7 @@
     const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched) - peopleIn(picked);
     const next = key === 'archived' ? nextArchived(col) : null;
     const countsOnly = completed && total > 0 && !all.length && next == null;
+    if (archived) archiveRule.hidden = countsOnly;
     const headingCount = key === 'working' ? workingNumber(col, listedWorking(col, picked)) : total;
     const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];

@@ -159,15 +159,16 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone [data-key="usage"] .vz-share__mid span { max-width:7em; font-size:11px; text-wrap:balance; }
 .page--phone [data-key="usage"] .vz-share__row { grid-template-columns:8px minmax(0,1fr) auto minmax(22px,max-content); column-gap:5px; }
 .page--phone [data-key="usage"] .vz-share__name { overflow-wrap:anywhere; }
-.page--phone [data-key="usage"] .vz-legend { grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr)); gap:6px 24px; }
-.page--phone [data-key="usage"] .phone-days .vz-legend { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.page--phone [data-key="usage"] .phone-days .vz-legend:has(> :is(:nth-child(5),:nth-child(6)):last-child) { grid-template-columns:repeat(3,minmax(0,1fr)); }
-.page--phone [data-key="usage"] .vz-legend__item .vz-legend__name b { white-space:nowrap; }
+.page--phone [data-key="usage"] .vz-legend { margin-inline-start:clamp(-42px,100% - 375px,110px); grid-template-columns:repeat(auto-fit,minmax(min(100%,max(170px,var(--legend-col,0px))),1fr)); gap:6px 24px; }
+.page--phone [data-key="usage"] .phone-days .vz-legend { --legend-col:calc((100% - 72px) / 4); }
+.page--phone [data-key="usage"] .phone-days .vz-legend:has(> :is(:nth-child(5),:nth-child(6)):last-child) { --legend-col:calc((100% - 48px) / 3); }
+.page--phone [data-key="usage"] .vz-legend__item .vz-legend__name b { white-space:normal; word-break:normal; text-wrap:balance; }
 /* 放不下时让整段读数换行，保留设备名与每段读数的完整文字。 */
-.page--phone [data-key="usage"] .vz-legend__vals > span:not(.vz-legend__big) { display:flex; flex-wrap:wrap; gap:0 .3em; align-items:baseline; white-space:nowrap; }
+.page--phone [data-key="usage"] .vz-legend__vals > span:not(.vz-legend__big) { display:flex; flex-wrap:wrap; gap:0 .3em; align-items:baseline; white-space:normal; }
 .page--phone [data-key="usage"] .vz-legend__vals small { min-width:2.6em; }
-.page--phone [data-key="usage"] .phone-power-note { flex:1 1 0; min-inline-size:0; white-space:normal; }
-.page--phone [data-key="usage"] .phone-power-note > span { white-space:nowrap; }
+.page--phone [data-key="usage"] .phone-power-note { flex:1 1 8em; min-inline-size:0; white-space:normal; }
+.page--phone [data-key="usage"] .phone-power-note > span { display:inline-block; max-inline-size:100%; text-wrap:balance; overflow-wrap:anywhere; }
+.page--phone .phone-power-dot { margin-inline-end:.3em; }
 /* 上网图例里没用到的项写“0 分钟”，字号字重跟用到的一样，灰色表示没用到（NETLEGEND1128、M1268） */
 .page--phone .vz-legend__vals > .is-zero, .page--phone .vz-legend__vals > .is-zero :is(b,small) { color:var(--muted); }
 .page--phone .phone-days__plot { position:relative; height:220px; margin-top:6px; touch-action:none; }
@@ -208,8 +209,7 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone .phone-days__tip small { margin-top:5px; font-size:12px; color:#68665f; }
 .page--phone .phone-days__tip span { display:flex; }
 .page--phone .phone-days__tip em { margin-left:auto; padding-left:16px; font-style:normal; color:var(--ink); }
-.page--phone .phone-days :is(.vz-legend,.phone-days__note) { margin-inline-start:110px; }
-.page--phone .phone-days__note { margin-top:10px; white-space:pre-line; }
+.page--phone .phone-days__note { margin:10px 0 0 clamp(-42px,100% - 375px,110px); white-space:pre-line; }
 .page--phone [data-key="usage"] .vz-heat__cell { height:12px; }
 .page--phone #grp-battery { --battery-axis-gutter:54px; }
 .page--phone .phone-battery-overlay { display:grid; padding-inline-end:var(--battery-axis-gutter); }

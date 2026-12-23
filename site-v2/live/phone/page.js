@@ -343,7 +343,7 @@
   }
   function powerLegendHtml(note, amount = '') {
     const text = amount ? `${amount} · ${note}` : note;
-    return `<span class="phone-power-note">${text.split(/(?<=[，·])/).map(part => `<span>${esc(part).replace(/·$/, '<span class="phone-power-dot">·</span>')}</span>`).join('<wbr>')}</span>`;
+    return `<span class="phone-power-note">${text.split(/(?<=[，·])|(?=（合计)/).map(part => `<span>${esc(part).replace(/·$/, '<span class="phone-power-dot">·</span>')}</span>`).join('<wbr>')}</span>`;
   }
   function alignPowerDots(host) {
     for (const dot of host.querySelectorAll('.phone-power-dot')) {
@@ -1023,7 +1023,7 @@
     const section = (title, body) => `<section><h3 class="use-two__k">${title}</h3>${body}</section>`;
     const coverage = partial90 ? paragraph(`装卸记录从 ${from90} 起才有，近 90 天里 ${U.date(c90.window.from)} 到 ${from90} 没有记录`) : '';
     const week = metric('changes7_count');
-    const updates = updated?.length ? changeRows(updated) : !updated || val('changes7_count') == null
+    const updates = updated?.length ? paragraph(`这里列出 ${updated.length} 条更新记录，同一个应用更新多次，${d.text ? '上面只算一个应用' : '每次都记一条'}。`) + changeRows(updated) : !updated || val('changes7_count') == null
       ? paragraph(done ? pendingRead(phoneRead, week?.gap) : U.waitWord)
       : paragraph(atLeast(week) ? '近 7 天已有的记录里没有更新' : '近 7 天没有更新');
     const changes = coverage + section('更新 · 近 7 天', updates)

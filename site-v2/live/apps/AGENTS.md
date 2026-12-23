@@ -1,6 +1,6 @@
 # 谁在占 `/live/apps/`
 
-看现在是哪个程序占着 CPU、内存、磁盘或网络，并从前后台走势找到同一个程序。
+页签、导航、分组和读屏名称统一叫「谁在占」。看现在是哪个程序占着 CPU、内存、磁盘或网络，并从前后台走势找到同一个程序。
 
 共用要求见[仓库规则](../../../AGENTS.md)、[产品与内容合同](../../../docs/design/panel-content-contract.md#public-content-gate)、[布局与交互](../../../docs/design/layout-and-interaction.md#实况入口和本人操作)和[本机私有内容规则](../../../docs/design/private-content-rules.md#网站项目私有内容规则)（存在时）。
 

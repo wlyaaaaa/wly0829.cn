@@ -965,8 +965,7 @@
       const when = key === 'queued' ? (at ? `（最早 ${esc(at)} 可接）` : '（时间待定）') : '';
       rows.push(`<span class="issue-group"><button class="more" type="button" data-issues="${key}" aria-controls="needs-issues-${key}">${label} ${count} 样${when}</button></span>`);
     }
-    if (pending.size) rows.push(`<span>修过 ${pending.size} 样待复跑</span>`);
-    if (!rows.length) rows.push(d.total ? `还没修好的 ${d.total} 件` : '没有待修的事');
+    if (!rows.length) rows.push(d.total && !pending.size ? `还没修好的 ${d.total} 件` : '没有待修的事');
     const previous = p.issues.querySelector('[data-issues][aria-expanded="true"]');
     const open = previous?.dataset.issues;
     const html = `<span>后台自动维护</span>${rows.join(' · ')}<a href="${esc(route('/live/ledger/'))}">查看明细 ›</a>`;

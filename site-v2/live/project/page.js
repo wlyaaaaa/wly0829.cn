@@ -2121,11 +2121,11 @@
       if (state.refreshParts && state.data && !state.offline && !state.warming)
         blocks.get('visits')?.siteVisits?.retryMissing(state.viewer.kind, state.refreshParts);
       if (typeof documents === 'function') documents();
-      // 正文是本人版就装上文档区；暖机、连不上时由它自己等，不等项目摘要齐了才装（M1621）
-      else if (!documents && state.data && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
+      // 只有个人网站的来访人卡有本人文档。暖机时不等项目摘要齐了才装（M1621）。
+      else if (custom?.documentsAnchor && !documents && state.data && state.meta.source === 'net' && state.viewer.kind === 'owner' &&
           !window.LiveView?.isPublic()) {
         documents = import('/live/project/documents.js').then(module => {
-          documents = module.mount(id, custom?.documentsAnchor?.() || board, () => projectLink, !!custom?.documentsAnchor);
+          documents = module.mount(id, custom.documentsAnchor(), () => projectLink, true);
         }).catch(() => { documents = null; });
       }
       const notFound = projectNotFound(state.meta);

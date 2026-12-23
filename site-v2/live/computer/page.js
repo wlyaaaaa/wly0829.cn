@@ -1628,12 +1628,13 @@
     const missingNames = lacking.slice(0, 3).map(({ name }) => name).join('、');
     const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
-    const lines = [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`,
-      ...earlier,
-      lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`,
-      review.length && `<b>需核实 ${review.length} 组</b> · ${review.join('、')}`].filter(Boolean);
+    const missing = lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`;
+    const lines = !confirmed.length && lacking.length
+      ? [missing, ...earlier, lacking.length < keys.length && '已读到的项目里，暂未发现异常']
+      : [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`, ...earlier, missing];
+    if (review.length) lines.push(`<b>需核实 ${review.length} 组</b> · ${review.join('、')}`);
     part('count').hidden = !known;
-    U.html(part('count'), known ? lines.map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');
+    U.html(part('count'), known ? lines.filter(Boolean).map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');
     const sections = [...warnings, ...confirmedGroups.filter(g => !warnings.some(w => w.key === g.key))];
     part('warns').hidden = !sections.length;
     U.html(part('warns'), sections.map(g => {
