@@ -17,5 +17,6 @@
   "watch_sources": [
     "wlyaaaaa/.agents:model-roster,charter",
     "wlyaaaaa/pcconfig"
-  ]
+  ],
+  "roster_routing_sha": "e810da48e890"
 }

@@ -1,5 +1,6 @@
-"""在站点组装前运行本文件，同步本册。加 --check 只报告过期的文件。"""
+"""同步本册。--check 只读；正常分工改变后，复核正文再用 --accept-routing 确认。"""
 import argparse
+from hashlib import sha256
 from html import escape
 import json
 import os
@@ -14,6 +15,13 @@ FAMILIES = {
     'ASTRA': 'astra', 'SOL': 'sol', 'LUNA': 'luna',
     'GEMINI_NEON': 'gemini_neon', 'GEMINI_HELIUM': 'gemini_hydrogen',
 }
+
+
+def routing_sha(routing):
+    # 只看这四段，临时通道、日期和清单排版都不作为分工变化。
+    normal = {key: routing[key] for key in ('model_families', 'automation_roles', 'scenarios', 'profiles')}
+    data = json.dumps(normal, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
+    return sha256(data.encode('utf-8')).hexdigest()[:12]
 
 
 def display(model):
@@ -65,7 +73,7 @@ def copy_section(match):
         svg.replace_with(svg.desc.get_text())
     for link in soup.select('a[href]'):
         link.append('（' + link['href'] + '）')
-    for cell in soup.select('td, th, .phone b, .relay span'):
+    for cell in soup.select('td, th, .phone b, .relay span, .comparison strong'):
         cell.insert_after('｜')
     for block in soup.select('h3, h4, h5, p, li, summary, tr, div, figcaption, figure, br'):
         block.insert_after('\n')
@@ -103,12 +111,19 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument('--roster', type=Path, default=os.environ.get('WLY_MODEL_ROSTER')
                      or r'E:\.agents\config\model-roster.json')
-    cli.add_argument('--check', action='store_true')
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument('--check', action='store_true')
+    mode.add_argument('--accept-routing', action='store_true')
     args = cli.parse_args()
-    models, values = substitutions(json.loads(args.roster.read_text('utf-8-sig')))
+    roster = json.loads(args.roster.read_text('utf-8-sig'))
+    models, values = substitutions(roster)
     body = render((HERE / 'template.html').read_text('utf-8'), models, values)
     guide = json.loads((HERE / 'guide.json').read_text('utf-8-sig'))
     guide['updated_at'] = values['ROSTER_DATE']
+    current = routing_sha(roster['routing'])
+    previous = guide.get('roster_routing_sha', '未登记')
+    if args.accept_routing:
+        guide['roster_routing_sha'] = current
     stale = []
     for name, content in [('body.html', body), ('guide.json', json.dumps(guide, ensure_ascii=False, indent=2) + '\n')]:
         path = HERE / name
@@ -118,8 +133,11 @@ def main():
             stale.append(name)
         else:
             path.write_text(content, encoding='utf-8', newline='\n')
-    if stale:
-        cli.exit(1, '需同步 ' + ', '.join(stale) + '\n')
+    message = '需同步 ' + ', '.join(stale) + '\n' if stale else ''
+    if previous != current and not args.accept_routing:
+        message += f'本机清单正常分工已变动（{previous} → {current}），请复核正文后再运行 --accept-routing 刷新指纹\n'
+    if message:
+        cli.exit(1, message)
     print(f"{values['ROSTER_DATE']} · {values['CLAUDE_BADGE']} · body.html 和 guide.json 与清单一致")
 
 

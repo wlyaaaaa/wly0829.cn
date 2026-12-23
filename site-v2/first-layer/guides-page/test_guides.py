@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -145,6 +146,35 @@ class GuideBuild(unittest.TestCase):
         self.assertIn('location.hash', alias.script.string)
         self.assertEqual(alias.a['href'], '/guides/')
         self.assertIsNone(alias.main)
+
+    def test_routing_review(self):
+        source = HERE / 'content/command-my-ai'
+        for name in ('guide.json', 'template.html', 'sync_from_roster.py'):
+            (self.root / name).write_bytes((source / name).read_bytes())
+        script = self.root / 'sync_from_roster.py'
+        template = BeautifulSoup((self.root / 'template.html').read_text('utf-8'), 'html.parser')
+        keys = runpy.run_path(str(script))['FAMILIES']
+        families = {keys[d['data-model']]: {'current_model': d['data-evidence-for']}
+                    for d in template.select('[data-evidence-for]')}
+        routing = dict(model_families=families, automation_roles={}, scenarios=[], profiles={})
+        roster = self.root / 'roster.json'
+
+        def run(*options):
+            roster.write_text(json.dumps(dict(routing=routing, updated_beijing_date='2026-12-24')), 'utf-8')
+            return subprocess.run([sys.executable, '-B', '-X', 'utf8', script, '--roster', roster, *options],
+                                  capture_output=True, encoding='utf-8')
+
+        run('--accept-routing').check_returncode()
+        routing.update(temporary_claude_wrapper='changed', temporary_b={'example': 'new'})
+        run('--check').check_returncode()
+        routing['automation_roles']['excerpt'] = {'model_family': 'luna'}
+        for args in [('--check',), (), ('--check',)]:
+            result = run(*args)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('本机清单正常分工已变动', result.stderr)
+            self.assertIn('--accept-routing', result.stderr)
+        run('--accept-routing').check_returncode()
+        run('--check').check_returncode()
 
     def test_generation_change_drops_old_evidence(self):
         folder = HERE / 'content/command-my-ai'
