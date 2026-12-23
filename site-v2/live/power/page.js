@@ -268,7 +268,7 @@
       '缺前台记录时，无法判断当时哪个程序在前台。缺功率读数时，那段用电量未知'].filter(Boolean).map(window.LiveUI.sp).join('。') + '。';
   }
   function supplyNote(x) {
-    const state = typeof x.supply_state === 'string' ? x.supply_state.replace(/\s*·\s*估算$/, '') : '', { capacity_a: amps, warning_pct: warn, critical_pct: crit } = x.thresholds ?? {};
+    const state = typeof x.supply_state === 'string' ? x.supply_state.replace(/^✅️?\s*/u, '✓︎ ').replace(/\s*·\s*估算$/, '') : '', { capacity_a: amps, warning_pct: warn, critical_pct: crit } = x.thresholds ?? {};
     if (!Number.isFinite(warn) || !Number.isFinite(crit)) return state;
     const rules = { 危险: `估算负载 ≥ ${crit}%`, 吃紧: `${warn}% ≤ 估算负载 < ${crit}%`, 安全: `估算负载 < ${warn}%` };
     const rule = rules[state.match(/危险|吃紧|安全/)?.[0]];

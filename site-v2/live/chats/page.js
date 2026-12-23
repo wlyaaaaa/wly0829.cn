@@ -720,7 +720,7 @@
     working: { name: '在干', about: '按这一轮开工的时刻，新的在上；查不到开工时刻的排在最后' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
     stopped: { name: '停下了，没归档', get about() { return `一般对话没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
-    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天：已归档的，加上已回复的侧边对话；没有归档入口、状态不明的 Claude 侧边对话，放满 12 小时没动静才算做完，不算真归档` },
+    archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天已归档的对话和已回复的侧边对话。Claude 侧边对话没有归档入口、状态不明时，满 12 小时没动静也列在这里` },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
   const idleWords = () => `${U.offline?.() ? '断开前' : '现在'}没有对话在等${viewer === 'public' ? '本人' : '你'}回复`;
@@ -921,7 +921,7 @@
     const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
-    if (total != null && total > listed) extra.push(`共 ${total} 场，这次取到 ${listed} 场`);
+    if (total != null && total > listed) extra.push(`共 ${total} 场，已读到 ${listed} 场${next != null ? '，展开后点“继续读”' : `，还有 ${total - listed} 场没读到`}`);
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
     if (gap && total != null) extra.push(gap);
     if (moved) extra.push(`其中 ${moved} 场见置顶`);

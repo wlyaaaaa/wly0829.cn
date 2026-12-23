@@ -11,7 +11,7 @@
     PreToolUse: 'pre-tool', PermissionRequest: 'pre-tool', AutoReview: 'pre-tool', PostToolUse: 'post-tool', PreCompact: 'compact',
     SubagentStart: 'helper', SubagentStop: 'helper', Stop: 'stop', Notify: 'stop', Keepalive: 'idle', StopFailure: 'error', FailureRetry: 'error' };
   // 在用的钩子不在表格下面再列一遍：在用几条写进表格上方三家那一行，每条点表格格子看（M1620）
-  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '还不能确认是否生效']];
+  const HOOK_GROUPS = [['disabled', '停用'], ['unconfirmed', '还不能确认是否生效'], ['passive', '不记录运行次数的钩子']];
   const REASONS = [['larger_orders', '单子比想的大'], ['rework', '返工'], ['missed_follow_up', '漏想的后续活'], ['long_tests', '长测试'], ['scope_added', '中途加需求']];
   const SIZES = [['small', '小单'], ['medium', '中单'], ['large', '大单']];
 
@@ -508,11 +508,12 @@
   const HOOK_FIELDS = [['为什么有', 'why'], ['什么时候跑', 'when'], ['做什么', 'what'], ['交给 AI 多少字', 'char_count'],
     ['会不会拦下', 'blocking'], ['坏了会怎样', 'failure'], ['归哪条规矩', 'rule'], ['怎么关', 'disable'], ['最近一次结果', 'result']];
   function hookCard(d, hook, withSample = false) {
+    const describe = (value, name) => U.addressed(F(value, name) || '', viewer);
     const id = HOSTS.find(h => h.name === hook.host)?.id;
     const sample = withSample && list(d.latest_context).find(r => r.host === hook.host && r.hook === hook.key);
     const { install_state, metrics_state, metrics, metrics_by_period } = list(d.hooks).find(row => row.host === hook.host && row.key === hook.key) || {};
     const noLog = hook.group === 'unconfirmed' && hook.no_run_log === true;
-    const state = noLog ? '没留运行记录，无法确认是否生效' : hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
+    const state = noLog ? '不留运行记录，无法按次数核实触发情况' : hook.wait_for_host ? '下次运行时确认' : ['已生效', '已停用', '生效未确认'].includes(install_state) && install_state;
     const notes = [state, hook.implementation?.description,
       hook.implementation?.evidence, metrics_state === '后台实现，未写入统一计时' && metrics_state,
       noLog && typeof hook.reason === 'string' ? hook.reason.replace(/。?跑的时候不留记录，没记次数$/, '') : hook.reason,
@@ -522,20 +523,20 @@
     const rule = /^docs\/contracts\/agents\.([a-z-]+)\.md(?:#.*)?$/.exec(hook.rule || '');
     const result = last?.at ? [esc(last.event || hook.key), esc(`${T.day(last.at)} ${T.clock(last.at)}`),
       last.error ? '出错' : '', known(count) ? `交给 AI ${int(count)} 字` : '字数查不到'].filter(Boolean).join(' · ')
-      : hook.no_run_log ? '跑的时候不留记录，没记次数' : [F(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
+      : hook.no_run_log ? '跑的时候不留记录，没记次数' : [describe(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
     const continued = (metrics_by_period?.['7d'] || metrics)?.continued;
     const details = HOOK_FIELDS.map(([label, key]) => {
       const value = key === 'result' ? result : key === 'rule' && rule
         ? link(`/rules/topic-${rule[1]}.html${hook.rule.match(/#.*$/)?.[0] || ''}`,
           rule[1].endsWith('-adapter') ? `《${esc(hook.host)} 适配》` : '查看对应规矩 ›')
-        : F(hook[key]);
+        : describe(hook[key]);
       const text = key === 'char_count' ? value.replace('最多1 万字', '最多 1 万字') : value;
       const extra = key === 'blocking' && known(continued) ? ` <b class="ag-keep">近 7 天让 AI 多跑了 ${int(continued)} 轮</b>` : '';
       return `<div><dt>${label}</dt><dd>${text || '说明暂缺'}${extra}</dd></div>`;
     }).join('');
-    return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.fieldText(hook.name, viewer))}">${F(hook.name, '钩子名称')}</span><small class="tp-hostname">${F(hook.host)}</small></h4>
-      ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(F(hook.summary, '钩子说明') || '钩子说明暂缺')}</p>
-      ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(F(note))}</p>`).join('')}`}
+    return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.addressed(U.fieldText(hook.name, viewer), viewer))}">${describe(hook.name, '钩子名称')}</span><small class="tp-hostname">${describe(hook.host)}</small></h4>
+      ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(describe(hook.summary, '钩子说明') || '钩子说明暂缺')}</p>
+      ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(describe(note))}</p>`).join('')}`}
       ${sample?.text != null ? `<details class="tp-details" id="sample-${esc(hook.host + '-' + hook.key)}"><summary class="live-disclosure">最近一次塞给 AI 的原样 · ${esc(when(sample.at))}</summary><pre>${F(sample.text, '这次塞的内容')}</pre></details>` : ''}</article>`;
   }
   // 点开出过错的格子，说明卡上方先列这 7 天出错的几轮（HOOKERR1201，M1435）：句子是后台对照表给的，没有句子只写时间和技术码，网页不自己编
@@ -561,8 +562,9 @@
     return `<article class="ag-errcard"><h4>这 7 天出错 ${int(known(cell.errors) ? cell.errors : runs.length)} 次</h4><p class="ag-errtech">按运行算：后台步骤出错也算，同一次运行里几步出错只算一次。</p>${run(runs[0])}${more}</article>`;
   }
   const hookGroups = (d, hooks) => HOOK_GROUPS.map(([id, label]) => {
-    const rows = hooks.filter(hook => hook.group === id);
-    return `<section aria-labelledby="hook-group-${id}"><h3 id="hook-group-${id}" class="tp-sub">${label} · ${int(d.hook_coverage?.groups?.[id] ?? rows.length)} 条</h3>
+    const rows = hooks.filter(hook => (hook.group === 'unconfirmed' && hook.no_run_log === true ? 'passive' : hook.group) === id);
+    if (!rows.length) return '';
+    return `<section aria-labelledby="hook-group-${id}"><h3 id="hook-group-${id}" class="tp-sub">${label} · ${int(rows.length)} 条</h3>
       <div class="ag-hooks">${rows.map(hook => hookCard(d, hook)).join('')}</div></section>`;
   }).join('');
   function hooksSection(d) {

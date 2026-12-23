@@ -215,7 +215,7 @@
     const every = finite(x?.refresh_seconds) && x.refresh_seconds > 0 ? x.refresh_seconds : null, expire = finite(x?.stale_after) && x.stale_after > 0 ? x.stale_after : null;
     const span = s => s % 60 ? `${s} 秒` : `${s / 60} 分钟`;
     const keepWords = text => text.replace(/(?:这次)?没确认连上|(?:\d{2}-\d{2} )?\d{2}:\d{2} 时的|\d+ (?:分钟|秒)|连不上|离线|超过|确认/g, '<span class="laptop-state-unit">$&</span>');
-    const rule = !unconfirmed && every && expire ? keepWords(` · 每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认就保留上次结果，确认离线才写“连不上”`) : '';
+    const rule = !unconfirmed && every && expire ? ` <span tabindex="0" title="每 ${span(every)}确认一次在线，超过 ${span(expire)}没确认就保留上次结果，确认离线才写“连不上”">ⓘ</span>` : '';
     // 在线时“●”单独一格，后面整段折行后跟“在线”两个字对齐（不回到圆点底下）
     const rest = `${stamp}${U.esc(readings)}${note ? ` · ${field(note, '读取原因')}` : ''}${rule}`;
     $('laptop-state').classList.toggle('laptop-state--dot', checked);
@@ -258,10 +258,10 @@
     const results = state.data?.automatic_results;
     const missingEntries = ['10', '25', '27', '28', '29', '31', '41'].filter(id =>
       results?.[id]?.state === 'missing' && results[id].detail !== '暂停中').length;
-    const missingNote = missingEntries ? `<span class="laptop-remote-count">${missingEntries} 个没回应</span>` : '';
+    const missingNote = missingEntries ? `<span class="laptop-remote-count">另有 ${missingEntries} 个远程入口没回应</span>` : '';
     const probe = mcpAt && `${mcpAt} ${mcp.state === 'unknown' ? '探测' : mcpOld && !unconfirmed ? '最后测得' : '测得'}`;
     const online = mcp?.authenticated_at ? '通' : '入口通';
-    const oldCount = mcpOld && mcp.state === 'online' && missingEntries ? `上次 ${missingEntries} 个没回应` : '';
+    const oldCount = mcpOld && mcp.state === 'online' && missingEntries ? `上次另有 ${missingEntries} 个远程入口没回应` : '';
     const oldResult = mcp?.state === 'offline' ? '连不上' : mcp?.authenticated_at ? '能连' : '入口通';
     read('remote', pending ? missing : !mcp ? mcpUnread : mcpOld ? `MCP 上次${oldResult}`
       : mcp.state === 'online' ? `MCP ${status(online, true)}${missingNote}`
@@ -282,8 +282,6 @@
     if (!pending && (!laptopRule || !desktopRule)) add('两台电脑的规则版本还不能比较');
     if (!pending && x?.reboot_pending == null) add('Windows 更新的重启状态待核对');
     if (!notes.length) add(pending ? U.waitWord : '没有要注意的');
-    const boot = time(x?.boot_at, state.now || Date.now());
-    if (!pending) add(boot ? `最近一次开机 ${U.esc(boot)}` : `开机时刻：${U.esc(unavailable())}`, boot ? 'laptop-ok' : '');
     U.html($('laptop-notes'), notes.join(''));
   }
 

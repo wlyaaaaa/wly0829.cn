@@ -16,7 +16,7 @@
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '海外流量' });
   const bytes = (n, lower = false, unit = 'B') => {
     if (!Number.isFinite(n)) return U.offline?.() ? '' : missing();
-    return `${lower ? '至少 ' : ''}${U.trafficBytes(n, unit)}`;
+    return `${lower ? '已记录 ' : ''}${U.trafficBytes(n, unit)}`;
   };
   const formatBytes = (n, unit) => Number.isFinite(n) ? bytes(n, false, unit) : null;
   const trend = window.LiveChart.create($('traffic-curve'), { size: 'mid', title: '上传与下载', lines: [{ id: 'proxy-upload', label: '上传', hue: 'pink' }, { id: 'proxy-download', label: '下载', hue: 'teal' }], unit: 'B/s', formatValue: formatBytes, bridge: 0, showEdgeDot: true });

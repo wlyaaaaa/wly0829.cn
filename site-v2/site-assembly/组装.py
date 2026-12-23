@@ -1769,11 +1769,39 @@ def main():
         run_assembly(args)
 
 
+def check_catalog(only_check):
+    projects, skills = load_catalog()
+    links = json.loads(COVER_LINKS.read_text(encoding='utf-8'))
+    for name, rows in [('项目', projects), ('技能', skills)]:
+        ids = {r[name + 'ID'] for r in rows}
+        order = SETTINGS[name + '先后']
+        for label, drift in [('漏排', ids - set(order)), ('重复', {key for key in order if order.count(key) > 1})]:
+            if drift:
+                print(f'站点设置：{name}先后{label}：{"、".join(sorted(drift))}', file=sys.stderr)
+    missing = [r['项目ID'] for r in projects if not links.get(r['项目ID'])]
+    if missing:
+        print('cover-links 缺项目归属：' + '、'.join(missing), file=sys.stderr)
+    if only_check:
+        # 复用规则页的段落匹配和提示。只读现行约法，不重写页面或缓存。
+        import runpy
+        rules = runpy.run_path(str(RULES_SRC / 'build.py'))
+        releases = Path('E:/.agents/releases')
+        current = json.loads((releases / 'current-rules.json').read_text(encoding='utf-8-sig'))
+        release = releases / current['current']['release_id']
+        doc = rules['load_document'](release / 'AGENTS.md', 'index.html')
+        _, notes = rules['common_cases'](doc, doc, release.name)
+        for note in notes:
+            print(note, file=sys.stderr)
+        if not any('依据句' in note for note in notes):
+            print(f'常见情形：依据句都在 {release.name} 约法里')
+
+
 def run_assembly(args):
     global OUT, CACHE, ART_CACHE, FULL
     OUT = args.output.resolve()
     CACHE, FULL = args.cache_dir.resolve(), args.full
     ART_CACHE = CACHE / 'art' / version('Pillow')
+    check_catalog(args.只检查)
     try:
         policy = load_public_policy()
     except (ValueError, OSError) as error:

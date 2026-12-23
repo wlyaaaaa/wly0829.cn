@@ -444,7 +444,9 @@
       if (format) {
         const label = format(peak.v), end = peak.x > (left + right) / 2;
         const x = peak.x + (end ? -6 : 6);
-        svg += `<text x="${x}" y="${y + sign * 10 + 4}" text-anchor="${end ? 'end' : 'start'}" font-size="11.5" font-weight="600" fill="${peak.color}" stroke="white" stroke-width="3" paint-order="stroke">${esc(label)}</text>`;
+        const width = label.length * 7.5 + 8;
+        const bg = label.includes('FPS') ? `<rect x="${x - (end ? width - 4 : 4)}" y="${y + sign * 10 - 8}" width="${width}" height="17" fill="white" rx="4"/>` : '';
+        svg += bg + `<text x="${x}" y="${y + sign * 10 + 4}"  text-anchor="${end ? 'end' : 'start'}" font-size="11.5" font-weight="600" fill="${peak.color}" stroke="white" stroke-width="3" paint-order="stroke">${esc(label)}</text>`;
       }
     }
     return svg;

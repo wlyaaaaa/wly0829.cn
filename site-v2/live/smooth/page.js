@@ -280,7 +280,12 @@
       paintMoments();
     });
     more.addEventListener('click', () => { limit += batch; paintMoments(); });
-    const daily = V.bars(dailyHost, { title: '近 7 天每天的卡顿记录', unit: '次', stack: true, series: eventKinds });
+    const daily = V.bars(dailyHost, { title: '近 7 天每天的卡顿记录', unit: '次', stack: true, gapHeight: 7, series: eventKinds });
+    const dailyKey = document.createElement('ul');
+    dailyKey.className = 'smooth-legend';
+    dailyKey.innerHTML = eventKinds.map(k => `<li style="--swatch:${k.color}">${k.label}</li>`).join('') +
+      '<li class="smooth-hatch">底部斜纹表示有分项没记录</li>';
+    dailyHost.after(dailyKey);
     return { set() {
       const st = data?.stutters, bounds = classifiedWindow();
       const days = (st?.classified_daily || []).slice(-7);
@@ -312,7 +317,7 @@
         if (!reading) return '';
         return `<li style="--swatch:${absent ? '#aaa9a5' : color}">${label}${reading}</li>`;
       }).join(''));
-      dailyHost.hidden = !hasDays;
+      dailyKey.hidden = dailyHost.hidden = !hasDays;
       if (hasDays) daily.set({ labels: days.map(d => ({ text: d.day.slice(5), title: d.day })),
         values: Object.fromEntries(eventKinds.map(({ id }) => [id, days.map(d => eventCounts(d)[id])])),
         quality: Object.fromEntries(eventKinds.map(({ id }) => [id, days.map(d => d[`${id}_complete`] === false ? 'partial' : '')])) });
@@ -523,6 +528,7 @@
       refreshFrames();
     });
     const tl = V.timeline(host, { rows: [{ key: 'day', label: '前台程序' }], actualEnd: true });
+    wrap.insertAdjacentHTML('beforebegin', '<ul class="smooth-legend"><li style="--swatch:#989791">灰线表示短缺段</li><li class="smooth-hatch">斜纹表示较长缺段</li></ul>');
     const plot = host.querySelector('.vz-tl__plot'), cursor = document.createElement('i');
     const paintForeground = foregroundPaint(plot);
     cursor.className = 'smooth-sync-cursor'; cursor.hidden = true; plot.append(cursor);

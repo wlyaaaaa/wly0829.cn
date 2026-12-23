@@ -58,6 +58,7 @@
   // 起点＝14 天前（含半天余量）以来最早的一个读数，终点＝现在的读数；日均变化＝（终点空闲 − 起点空闲）/ 天数。
   // 空闲在减少、且照这个速度 60 天内会用完，才写“约 N 天满”；否则写“60 天内不会满”。不到 3 天的读数写“数据还不够预测”。
   const DAY = 86400000, WINDOW = 14, HORIZON = 60;
+  const fullness = left => left <= HORIZON ? `${left < 1 ? '' : '约 '}${days(left)}满` : `${HORIZON} 天内不会满`;
   function trail(v, d) {
     const pts = new Map((v.space_history?.points || [])
       .filter(p => Number.isFinite(p?.[0]))
@@ -82,7 +83,7 @@
     const end = pts.at(-1), start = pts.find(p => p[0] >= end[0] - (WINDOW + 0.5) * DAY), span = (end[0] - start[0]) / DAY;
     if (span < 3) return { text: '数据还不够预测', start, end, span };
     const rate = (end[1] - start[1]) / span, left = rate < 0 ? end[1] / -rate : Infinity;
-    const text = left <= HORIZON ? `${left < 1 ? '' : '约 '}${days(left)}满` : `${HORIZON} 天内不会满`;
+    const text = fullness(left);
     return { text, days: left, rate, start, end, span };
   }
   const outlook = (v, d) => forecast(v, d).text;
@@ -100,5 +101,5 @@
   const bj = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
   const dayKey = t => bj.format(new Date(t)).replace(/\//g, '-');
   const dayId = t => new Date(t + 8 * 3600000).toISOString().slice(0, 10);
-  window.StorageKit = { KiB, MiB, GiB, TiB, DAY, WINDOW, HORIZON, size, locked, raw, field, waitMissing, isPlaceholder, splitRows, hiddenRows, letter, volName, purpose, offlineRead, order, hue, days, trail, forecast, outlook, tone, lamp, put, dayKey, dayId };
+  window.StorageKit = { KiB, MiB, GiB, TiB, DAY, WINDOW, HORIZON, size, locked, raw, field, waitMissing, isPlaceholder, splitRows, hiddenRows, letter, volName, purpose, offlineRead, order, hue, days, fullness, trail, forecast, outlook, tone, lamp, put, dayKey, dayId };
 })();

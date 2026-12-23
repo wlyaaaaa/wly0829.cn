@@ -300,11 +300,12 @@
       const note = (...parts) => parts.filter(Boolean).map(esc).join('<br>');
       const general = note(avg + running, how), coverage = note(dayCoverage(H, host) + explain, gaps);
       const split = isDay && general && coverage;
+      const incomplete = sources.length || lack.size || mine.missing || explain || gaps;
       const foot = isDay ? (split ? `<span>${general}</span><span>${coverage}</span>` : general || coverage)
         : note(...new Set(sources.map(g => g.text)), explain, avg + how + running + gaps);
       const right = isDay ? day24h(p, H, host, isToday) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack, H)}</div><div>${right}</div></div>
-        ${foot ? `<p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p>` : ''}`;
+        ${foot ? `<details class="tp-small ag-basis"><summary>同时进行的工作分别计时${incomplete ? '，缺记录的时段未计入' : ''} · <span>查看口径 ›</span></summary><p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p></details>` : ''}`;
     }
     grow = false;
     return `<section class="tp-panel ag-hours" id="hours">${head}${body}</section>`;

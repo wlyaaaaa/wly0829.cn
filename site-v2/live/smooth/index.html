@@ -61,6 +61,8 @@
 .stutter-layout .chart__name, .frame-sync > .grp-split__k { font-size: 17px; font-weight: 650; color: var(--ink); }
 .stutter-layout .vz-bars:not(:has(.vz-bars__hl.is-on)) .chart__vals { visibility: hidden; }
 .smooth-legend { display: flex; flex-wrap: wrap; column-gap: 24px; margin: 6px 0 12px; padding: 0; list-style: none; }
+.smooth-legend[hidden] { display: none; }
+.smooth-legend li.smooth-hatch::before { width: 16px; border-radius: 2px; background: repeating-linear-gradient(135deg,#e5e3df 0 3px,#aaa8a2 3px 4px); }
 .smooth-legend li::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border-radius: 50%; background: var(--swatch); }
 .page--smooth [data-key="fps"] { --frame-chart: calc((100% - 24px) * .74); }
 .page--smooth [data-key="fps"] .grp__main { grid-template-columns: minmax(0,var(--frame-chart)) minmax(0,1fr); gap: 8px 24px; }

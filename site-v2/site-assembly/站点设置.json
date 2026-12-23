@@ -57,7 +57,9 @@
     "timeaudit-diagnostics",
     "cloud-asset-channel",
     "model-research",
-    "chinese-asr"
+    "chinese-asr",
+    "cockpit",
+    "web-compat-check"
   ],
   "核心项目": [
     "pcconfig",
@@ -104,7 +106,8 @@
     "wechat-history-ai-bridge",
     "personal-expression",
     "github-index",
-    "ramdisk-guardian"
+    "ramdisk-guardian",
+    "frostcity-ai"
   ],
   "大卡片-说明": "项目列表页上一行一张大画的那几个（先后照“项目先后”）；其余一行两张小画。小画的个数最好是双数，最后一行才不空一格。",
   "大卡片": [

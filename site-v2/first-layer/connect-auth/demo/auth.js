@@ -714,6 +714,7 @@
         : [[active ? '延长' : key === 'pd' ? '解锁' : '开启', 'open'], ...(active || privateState ? [[key === 'pd' ? '锁定' : '结束', 'close']] : [])];
       for (const [label, kind] of actions) {
         const b = document.createElement('button'); b.className = 'btn'; b.textContent = label; b.dataset.kind = kind;
+        b.classList.toggle('guest-action', meta.viewer?.kind === 'public' && !local);
         // 禁用时写明原因（悬停可见，扫描也认 data-disabled-reason）。锁定、结束随时能点，不等“状态是最新的”（本人 11-24）；
         // Windows 解锁也随时能点：读数旧了、读不准照样开码格，由电脑那头按真状态办
         const anytime = (kind === 'close' || kind === 'unlock') && !local;

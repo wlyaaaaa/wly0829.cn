@@ -301,7 +301,7 @@
   }
   function registeredGroup(group) { return group?.count != null && !Object.hasOwn(group, 'total') && !Object.hasOwn(group, 'known_total') ? { ...group, total: group.count } : group; }
   function purposeCount(d, cell) {
-    return d?.purpose_unregistered_count == null ? '' : cell('unregistered', 'gear', esc(d.purpose_unregistered_count), '<span title="任务清单里还没写明这项是做什么用的（按已读到的 Windows 任务计）">项没写用途</span>');
+    return !(d?.purpose_unregistered_count > 0) ? '' : cell('unregistered', 'gear', esc(d.purpose_unregistered_count), '<span title="任务清单里还没写明这项是做什么用的（按已读到的 Windows 任务计）">项没写用途</span>');
   }
 
   function waiting(text, revoked = false) {

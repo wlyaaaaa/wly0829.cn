@@ -55,12 +55,15 @@
   const text = word.textContent.trim();
   word.textContent = '';
   word.setAttribute('aria-hidden', 'true');
+  const line = document.createElement('span');
+  line.style.cssText = 'display:inline-flex;width:max-content;position:relative';
+  word.appendChild(line);
   const chars = [...text].map((c, i) => {
     const s = document.createElement('span');
     s.className = 'ch';
     s.textContent = c;
     s.style.setProperty('--i', i);
-    word.appendChild(s);
+    line.appendChild(s);
     return s;
   });
   word.style.setProperty('--n', chars.length);
@@ -68,9 +71,9 @@
   // 量这行字有多宽、每个字母离灯多远（字体载入后、窗口变了都重量一次）
   function measure() {
     const first = chars[0];
-    const last = chars[chars.length - 1];
+
     const base = first.offsetLeft;
-    const w = last.offsetLeft + last.offsetWidth - base;
+    const w = line.offsetWidth;
     if (!w) return;
     word.style.setProperty('--w', w + 'px');
     for (const ch of chars) {
@@ -90,18 +93,27 @@
     const inset = (parseFloat(bs.left) || 0) + (parseFloat(bs.right) || 0);
     const frame = inset + parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight);
     const gaps = 2 * parseFloat(bs.columnGap);
-    const zoom = parseFloat(bs.zoom);
+    const zoom = parseFloat(bs.zoom) || 1;
     const [left, right] = groups.map(group => group.getBoundingClientRect().width / zoom);
     const named = parseFloat(br.paddingLeft) + lamp.offsetWidth + NAME_GAP + w + parseFloat(br.paddingRight);
     const needed = Math.ceil(frame + left + named + right + gaps);
     // 按固定页眉实际拿到的窗口宽度算，包含两侧边距，但不把纵向滚动条的留白算进去。
-    const room = Math.floor(bar.getBoundingClientRect().width + inset * zoom + .01);
+    const room = document.documentElement.clientWidth - 2;
     if (room >= needed) bar.style.removeProperty('--fit-zoom');
     // 放大时才容许取整误差。内容一旦超宽就重算，页眉连同站名一起缩。
     else if (needed * zoom > room + .01 || needed * zoom < room - 2) bar.style.setProperty('--fit-zoom', room / needed);
   }
   // 按钮换字、增减时，整组的自然宽度跟着变。
-  const sized = new ResizeObserver(fit);
+  let scheduled = false;
+  function scheduleMeasure() {
+    if (scheduled) return;
+    scheduled = true;
+    requestAnimationFrame(() => { scheduled = false; measure(); });
+  }
+  const sized = new ResizeObserver(scheduleMeasure);
+  sized.observe(line);
+  const pills = new MutationObserver(scheduleMeasure);
+  groups.forEach(group => pills.observe(group, { childList: true, subtree: true, characterData: true }));
   groups.forEach(group => sized.observe(group));
   sized.observe(bar);
   sized.observe(document.documentElement);
@@ -150,9 +162,12 @@
     requestAnimationFrame(update);
   }, { passive: true });
 
-  window.addEventListener('resize', measure);
+  window.addEventListener('resize', scheduleMeasure);
+  if (document.fonts) {
+    document.fonts.ready.then(scheduleMeasure);
+    document.fonts.addEventListener('loadingdone', scheduleMeasure);
+  }
   measure();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(measure);
 
   // 给截图自查用：#shot=compact&at=某个元素的 id，直接摆成“滑到那里、往上滑了一下”的样子。
   // 无头浏览器真滚动后截图会是空白，所以这里不滚，只把内容整体往上挪。

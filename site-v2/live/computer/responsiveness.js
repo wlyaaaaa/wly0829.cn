@@ -58,7 +58,7 @@
     let embedded, fallback, latest, audience, pending, expiry, retry, previous;
     let delay = POLL_MS, failed = false, started = false;
     host.hidden = false;
-    LiveUI.html(host, `<div class="card__glass glass">${LiveUI.waitCell(window.LiveUI.waitWord)}</div>`, false);
+    LiveUI.html(host, `<div class="card__glass glass">${LiveUI.waitCell(LiveUI.waitWord, '近 5 分钟电脑响应', true)}</div>`, false);
     function paint() {
       clearTimeout(expiry);
       const reading = latest || fallback;

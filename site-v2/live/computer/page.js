@@ -108,7 +108,7 @@
         if (stabilityWatch) return;
         U.html(el, U.waitCell(U.waitWord));
         // 电脑连不上又没存下来：卡顶那行已经写了“这块没存下来”，下面不再写第二遍（r83 返修）
-        const read = U.reading(el, { ghost: U.ghost.rows(3), name: '台式机稳不稳', startedAt: null });
+        const read = U.reading(el, { ghost: U.ghost.rows(1), name: '台式机稳不稳', startedAt: null });
         // 先占位再订阅：浏览器里存过这份数时 Live.watch 会当场回调 data，data 里又 renderStability → set()，不占位会重复订阅、无限递归
         stabilityWatch = true;
         startStability = () => {

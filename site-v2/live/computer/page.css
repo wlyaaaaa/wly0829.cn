@@ -466,3 +466,8 @@
   .page--computer .grp__main:not(.is-single) .grp__hero:not(.is-empty) .chart__plot { flex: none; height: var(--chart-h); }
   .page--computer .grp__main:not(.is-single) .vz-chip-cell:nth-of-type(2n+1):last-of-type { grid-column: 1 / -1; }
 }
+
+/* 摘要已就位时，详细记录只需一行等待提示。 */
+.page--computer .stability-panel .grp__extra[data-read] .fog__hold { display: none; }
+.page--computer .stability-panel .grp__extra[data-read] .fog__stage > .wait { position: static; padding: 0; }
+.page--computer .stability-panel .grp__extra:empty { display: none; }

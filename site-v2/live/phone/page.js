@@ -1276,7 +1276,7 @@
     U.html(part('warns'), warns.map(g => `<li>${g.key ? `<a href="#grp-${g.key}" data-goto="${g.key}">${fh(g.reason, names[g.key], 'label')}</a>${marked(g.reason) ? ' · ' + fh(g.reason, names[g.key]) : ''}` : fh(g.reason, '手机状态')}</li>`).join(''));
     part('warns').hidden = !warns.length;
   } });
-  const tags = [['battery', '电量', 'battery', [61.5, 43], [76, 42]], ['network', '', 'sim2', [62, 15], [76, 16]], ['storage', '存储剩', 'storage_free', [60, 69], [76, 70]], ['battery', '电池温度', 'battery_temp', [59.5, 68], [48, 85]], ['usage', '解锁', 'unlocks', [55, 42], [46, 27]]];
+  const tags = [['battery', '电量', 'battery', [61.5, 43], [76, 42]], ['network', '上网卡', 'sim2', [62, 15], [76, 16]], ['storage', '存储剩', 'storage_free', [60, 69], [76, 70]], ['battery', '电池温度', 'battery_temp', [59.5, 68], [48, 85]], ['usage', '解锁', 'unlocks', [55, 42], [46, 27]]];
   function datedHeaderNote(value, at) {
     if (typeof value !== 'string' || !Number.isFinite(Date.parse(at))) return value;
     return value.replace(/((?:最近一次记录于|数据截[止至])\s*)(\d{1,2}:\d{2})(?!\d)/g,

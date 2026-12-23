@@ -1265,6 +1265,9 @@
       // 每种按钮占固定的一列（问情况／关掉类／晚点提醒），哪行少一个也不挪位（本人 11-23 圈的对不齐）
       const slot = ` data-slot="${a.kind === 'open' ? 'go' : ['later', 'reopen'].includes(a.intent) ? a.intent : INTENT[a.intent] ? 'close' : a.intent === 'ask' || a.label === '问情况' ? 'ask' : 'go'}"`;
       if (a.kind === 'open' && typeof a.href === 'string' && a.href && !/^(file:|[a-z]:[\\/]|\\\\)/i.test(a.href)) {
+        if (viewer !== 'owner' && (a.guard === 'owner' || item.guard === 'owner')) {
+          return `<button class="btn btn--sm" type="button" ${binding} data-act="${i}" data-owner-action${slot} data-mo-press>${label} <span class="btn__go" aria-hidden="true">&#8599;</span></button>`;
+        }
         return `<a class="btn btn--sm" href="${esc(a.href)}"${/^https:\/\//i.test(a.href) ? ' target="_blank" rel="noopener"' : ''} ${binding} data-open="${i}"${slot}${pc} data-mo-press>${label}</a>`;
       }
       const markup = itemIntent(item, a) ? ' aria-haspopup="dialog"' : INTENT[a.intent] ? ' data-receipt-intent' : '';
@@ -1418,6 +1421,7 @@
   function systemProjectLinks() {
     // 系统页归属和搜索摘要无关；pages.json 在组装时不随站发布。
     const project = {
+      '/live/storage/': 'pcconfig', '/live/apps/': 'timeaudit', '/live/environment/': 'pcconfig',
       '/live/computer/': 'pcconfig', '/live/laptop/': 'pcconfig',
       '/live/security/': 'pcconfig', '/live/startup/': 'pcconfig',
       '/live/traffic/': 'pcconfig', '/live/notifications/': 'pcconfig',
@@ -2758,16 +2762,16 @@
     return [labels[d.protection] || missing, ...notes].join('，');
   }
 
-  // 电脑下面的九页：返回回电脑总览（各页 HTML 里写好），返回下面一排同层切换，这一页标出来（M016、M017）；自启动排在软件与环境后面（M934）
+  // 电脑下面的各页：返回回电脑总览（各页 HTML 里写好），返回下面一排同层切换，这一页标出来（M016、M017）；自启动排在软件与环境后面（M934）
   (() => {
-    const pages = [['/live/storage/', '存储'], ['/live/traffic/', '海外流量'], ['/live/power/', '功耗'], ['/live/smooth/', '卡顿和游戏帧率'], ['/live/apps/', '谁在占'], ['/live/usage/', '使用时间'], ['/live/security/', '安全'], ['/live/environment/', '软件与环境'], ['/live/startup/', '自启动']];
+    const pages = [['/live/storage/', '存储'], ['/live/traffic/', '海外流量'], ['/live/power/', '功耗'], ['/live/smooth/', '卡顿和游戏帧率'], ['/live/apps/', '谁在占'], ['/live/usage/', '使用时间'], ['/live/security/', '安全'], ['/live/environment/', '软件与环境'], ['/live/startup/', '自启动'], ['/live/laptop/', '笔记本']];
     const back = document.querySelector?.('main a.back[href="/live/computer/"]');
     if (!back || !pages.some(([path]) => path === location.pathname)) return;
     const fixture = new URLSearchParams(location.search).get('fixture'), nav = document.createElement('nav');
     nav.className = 'l2-nav live-siblings'; nav.setAttribute('aria-label', '电脑下面的几页');
     nav.innerHTML = `<span class="l2-nav__groups">${pages.map(([path, label]) => path === location.pathname ? `<a aria-current="page">${label}</a>`
       : `<a href="${path}${fixture == null ? '' : `?fixture=${encodeURIComponent(fixture)}`}">${label}</a>`).join('')}</span>`;
-    back.after(nav);
+    (back.closest('.laptop-trail') || back).after(nav);
   })();
 
   // 内存的总量、类型、频率、时序、同步：后台低频从机器上取（hardware.memory 或 memory.spec），值为 null 或没给的项不写，带截至哪天（M654）。

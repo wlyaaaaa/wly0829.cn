@@ -852,7 +852,8 @@
           const v = data.values[s.id]?.[i];
           const x = first + (opts.stack ? 0 : j * (bw + gap));
           if (v == null && (!opts.stack || !marked)) {
-            svg.append(el('rect', { class: 'chart__gap', x, y: PAD.top, width: bw, height: base - PAD.top, fill: `url(#${id}-gap)` }));
+            const height = opts.gapHeight ?? base - PAD.top;
+            svg.append(el('rect', { class: 'chart__gap', x, y: base - height, width: bw, height, fill: `url(#${id}-gap)` }));
             marked = true;
           }
           if (v === 0 && (!opts.stack || !zero && !totals[i])) {

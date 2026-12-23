@@ -58,3 +58,25 @@
 .vz-reading:has(> .vz-reading__value > .wait-value) { grid-template-rows: minmax(26px, auto) 17px !important; }
 .vz-reading__value:has(> .wait-value) { white-space: normal !important; overflow: visible !important; }
 button .wait--cell { vertical-align: middle; }
+
+/* 只改变访客操作的外观。普通网页跳转不带锁。 */
+:is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action) {
+  background: rgb(255 255 255 / .48) !important;
+  color: #565957 !important;
+  border: 1px solid #cdcfcd !important;
+  box-shadow: none !important;
+}
+:is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action):hover {
+  background: #f1f2f1 !important;
+  border-color: #9a9e9b !important;
+}
+:is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action) {
+  --owner-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23565957' stroke-width='1.5'%3E%3Crect x='2' y='7' width='12' height='8' rx='2'/%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 0 1 7 0v2M8 10v2'/%3E%3C/svg%3E");
+}
+:is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action):not(.au-switch,[data-slot="close"],[data-slot="later"])::before {
+  content: "" !important; display: inline-block !important; position: static !important;
+  flex: none; width: .86em; height: .86em; margin-right: .22em; vertical-align: -.05em;
+  background: var(--owner-lock) center / contain no-repeat !important;
+  opacity: 1 !important; transform: none !important; border: none !important; border-radius: 0 !important;
+}
+html[data-live-viewer="public"] .au-switch[data-need-trusted] i { background: white var(--owner-lock) center / 12px no-repeat; top: 3px; }

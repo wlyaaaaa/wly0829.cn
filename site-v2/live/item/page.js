@@ -175,7 +175,7 @@
     const facts = issue ? [
       // 档案卡里结局就是状态卡的大字，了结说明在“结论”卡（能展开），这里不再重复。
       !dossier && d.outcome && fact('结局', say(outcomeLabel(d.outcome))),
-      !dossier && d.outcome_text && fact('了结说明', say(d.outcome_text)),
+      !dossier && d.outcome_text && fact('了结说明', say(typeof d.outcome_text !== 'string' ? d.outcome_text : viewer === 'owner' ? d.outcome_text.replace(/^本人(?=已|在|提交|关掉)/, '你') : addressed(d.outcome_text, viewer))),
       d.closed_at && fact('了结时刻', when(d.closed_at)),
       d.at && d.at !== d.closed_at && fact(d.event ? '记录时间' : '检查时间', when(d.at)),
       d.reopen_count != null && fact('重开次数', say(d.reopen_count)),

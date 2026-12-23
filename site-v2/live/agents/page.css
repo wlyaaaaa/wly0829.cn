@@ -327,3 +327,7 @@
 .ag-moved .tp-panel__head { flex-wrap: wrap; row-gap: 8px; }
 #tp-root :is(.tp-head h1, .tp-panel__head h2, .tp-small) { text-wrap: pretty; }
 #tp-root :is(.ag-headside > span, .tp-asof) { white-space: nowrap; }
+
+.ag-basis > summary { cursor: pointer; margin-top: 12px; list-style: none; }
+.ag-basis > summary span { color: #17664b; }
+.ag-basis[open] > summary span { text-decoration: underline; }

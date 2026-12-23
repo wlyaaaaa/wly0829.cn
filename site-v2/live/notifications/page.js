@@ -17,8 +17,8 @@
   const countText=(o,key,n)=>n==null?(U.offline?.()?'':U.collectionText('',o)):`${lower(o,key)?'至少 ':''}${n}`;
   // 到没到：手机回了“已弹出”、或 Gmail 收下发出，算到了；其余按人话分三种。
   const kindOf=r=>r.status==='sent'?'sent':r.status==='failed'?'failed':r.status==='not_started'?'not_started':'unsure';
-  const stateWords={sent:'到了',failed:'没到',not_started:'没发出去',unsure:'还没确认到没到'};
-  const stateWord=r=>typeof r.status==='object'&&r.status?r.status:stateWords[kindOf(r)];
+  const stateWords={sent:'到了',failed:'没到',not_started:'等待发送',unsure:'还没确认到没到'};
+  const stateWord=r=>r.status==='not_started'&&r.error_code==='start'?'启动失败':typeof r.status==='object'&&r.status?r.status:stateWords[kindOf(r)];
   const isMail=r=>['mail','email'].includes(r.channel);
   const classNames={ai_wait:'AI 等你回答',ai_done:'AI 回复了',done:'做完了',ai_stopped:'AI 停了',need_you:'要你做的事',know:'要你知道的事',later:'你放着的事',urgent:'大问题',
     report_question:'汇报页出题',report_update:'汇报页更新',notice:'AI 留言',notice_keep:'AI 留言',notice_urgent:'急事',undelivered:'之前没送到的提醒'};
@@ -36,7 +36,7 @@
   function stuck(r){
     const k=kindOf(r),e=r.error_code,mail=isMail(r);
     if(k==='sent')return '';
-    if(k==='not_started')return e==='start'?'没开始发：发信程序没启动起来':'还没开始发：还在排队';
+    if(k==='not_started')return e==='start'?'没开始发：发信程序没启动起来':'还在排队';
     const step=mail?'卡在交给 Gmail 那一步':'卡在推到手机那一步';
     const noMailConfirmation='Gmail 没回确认';
     const why={interrupted:'正发的时候通知程序重启了，没等到回话',timeout:mail?'发信程序超时，没等到 Gmail 回话':'等手机回话超时',auth:mail?'Gmail 登录验证没通过':'手机那边验证没通过',

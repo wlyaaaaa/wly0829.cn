@@ -31,7 +31,7 @@
     if (!sizes.some(Boolean) && !g.text) return null;
     const days = K.field(g.days_until_full, '云盘剩余天数', viewer);
     if (K.isPlaceholder(days)) sizes.push(days);
-    else if (Number.isFinite(K.raw(g.days_until_full))) sizes.push(`约 ${Math.round(K.raw(g.days_until_full))} 天满`);
+    else if (Number.isFinite(K.raw(g.days_until_full))) sizes.push(K.fullness(K.raw(g.days_until_full)));
     // 余量从上面的字节重算，旧摘要里的十进制余量不再显示。
     const text = typeof g.text === 'string' ? g.text.split(/[，；;]/).filter(part =>
       !/^\s*(?:Google 云盘还剩|约 \d+ 天满)/.test(part)).join('；').trim() : g.text;

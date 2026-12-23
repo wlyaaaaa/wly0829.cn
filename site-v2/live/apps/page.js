@@ -42,7 +42,11 @@
   };
   const rankText = sub => sub.replace(/ · /g, '\u00a0· ').replace(/(\d) ([KMG]?B(?:\/s)?|%)/g, '$1\u00a0$2');
   const backgroundScore = (r) => (r.cpu ?? 0) + (r.gpu ?? 0) + (r.memory ?? 0);
-  const metrics = (r, memory, vram, group) => join([rankPart('CPU 均值', r, 'cpu', '%'), rankPart('GPU 均值', r, 'gpu', '%', group), rankPart(memory, r, 'memory', 'GB'), vram && rankPart('显存', r, 'vram', 'GB', group)]);
+  const metrics = (r, memory, vram, group) => {
+    const cpuOnly = /^(?:7z[a-z]?|robocopy|git|wiztree(?:64)?)(?:\.exe)?$/i.test(r.name) && r.gpu == null && r.vram == null;
+    return join([rankPart('CPU 均值', r, 'cpu', '%'), !cpuOnly && rankPart('GPU 均值', r, 'gpu', '%', group),
+      rankPart(memory, r, 'memory', 'GB'), !cpuOnly && vram && rankPart('显存', r, 'vram', 'GB', group)]);
+  };
   function sampleText(r, k, unit, group) {
     if (group === 'threads' && r[k] == null) return pastReading(r, k, group) || (off() ? '' : read(r, k, unit));
     const scale = unit === 'MB' ? 1024 : 1;
@@ -166,10 +170,10 @@
     const peak = pairable && available.includes(peaks[0]) ? peaks[0] : null;
     // 小格接收纯文本，用词连接符保住「均值」。
     const reading = r => `${r.kind === '均值' ? '均\u2060值' : r.kind} ${seriesText(r.s, unit)}`;
-    const latest = lead && join([pname(lead.name), stamp(new Date(t * 1000).toISOString()), reading(lead), pairable && (peak ? reading(peak) : '峰值没采到')]);
+    const latest = lead && join([pname(lead.name), '最近一个时段 ' + stamp(new Date(t * 1000).toISOString()), reading(lead), pairable && (peak ? reading(peak) : '峰值没采到')]);
     // 最高值按图上画出来的线算（几个进程并成一条以后可能比后台单条的 peak_pct 高），和纵轴对得上
     const drawn = (pack?.series || []).flatMap(s => (s.points || []).map(p => p[1]).filter(Number.isFinite)), top = Math.max(...drawn);
-    const highest = unit === '%' && Number.isFinite(top) && `图上的线最高到 ${Number(top.toFixed(2))}%`;
+    const highest = unit === '%' && Number.isFinite(top) && `整个区间各曲线最高值  ${Number(top.toFixed(2))}%`;
     const since = pack?.recorded_from ?? pack?.accumulating?.since ?? pack?.since;
     const start = Number.isFinite(Date.parse(since)) ? `${pack.recorded_from ? '首个有数日期' : '累计起点'} ${window.LiveUI.date(since)}` : '';
     return join([latest, highest, start], '。') || (available.length ? '没写是按什么算的' : off() ? '' : '这一段没采到');

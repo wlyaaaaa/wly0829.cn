@@ -789,10 +789,11 @@
         item = { id: `recent-artifact-hidden-${index}` };
       } else {
         const project = it.project?.name, raw = it.recent_title || '已登记的成品';
+        const duration = text => text.replace(/(\d+\.\d+)\s*秒/g, (_, n) => Number(n) < 1 ? '不到 1 秒' : Math.round(n) + ' 秒');
         const prefix = typeof project === 'string' ? `${project} · ` : '';
         title = audience === 'public' && [it.recent_title, it.title].some(v => concealed(v) || typeof v === 'string' && /(?:仅本人可见|可信设备可见)$/.test(v)) ? '成品名称仅本人可见'
-          : field(typeof raw === 'string' && prefix && raw.startsWith(prefix) ? raw.slice(prefix.length) : raw);
-        sub = it.recent_detail ? keepRosterUnits(field(it.recent_detail)) : '';   // 没写说明就不写这一行，不再补兜底句
+          : duration(field(typeof raw === 'string' && prefix && raw.startsWith(prefix) ? raw.slice(prefix.length) : raw));
+        sub = it.recent_detail ? keepRosterUnits(duration(field(it.recent_detail))) : '';   // 没写说明就不写这一行，不再补兜底句
         const publicLink = audience === 'public' && typeof it.open === 'string' && !it.web_open ? { href: it.open, label: '打开成品' } : it.web_open;
         open = U.artifactAction({ ...it, web_open: publicLink }, audience, route);
         // 新私事规则：登记时填了 open_note（“这里是这份材料的正文（8 页），所以不予展示”）的成品，访客版在打开链接的位置显示这句普通字；本人版照给链接，旁边挂签。

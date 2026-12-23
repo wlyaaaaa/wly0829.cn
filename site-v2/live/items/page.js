@@ -654,6 +654,7 @@
     const deadline = monthly ? [it.act_from && `${U.date(it.act_from)} 起办`, monthly].filter(Boolean).join(' · ')
       : it.act_from ? `${U.date(it.act_from)} 起该办了` : it._landed && it.kind === 'later' ? '提醒时间还没确认' : it.due ? `${U.date(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}` : '';
     let closing = it.closed?.text;
+    if (typeof closing === 'string') closing = viewer === 'owner' ? closing.replace(/^本人(?=已|在|提交|关掉)/, '你') : addressed(closing, viewer);
     if (typeof closing === 'string' && it.closed?.kind === 'expired') closing = closing.replace(expiredText, '展示期已到');
     const mobile = it.mobile && typeof it.mobile === 'object' ? it.mobile : ({ phone: '手机能办', computer: '要在电脑上办', in_person: '要本人到场' })[it.mobile];
     const endedAt = it.closed?.at;
