@@ -5,7 +5,6 @@ from io import StringIO
 import json
 from pathlib import Path
 import re
-import sys
 
 DEFAULT_PATH = Path('E:/PCConfig/registries/site_public_words.json')
 LEGAL_REVIEW = Path(__file__).resolve().parents[1] / 'config'
@@ -31,45 +30,23 @@ TEXT_EXTENSIONS = {'.html', '.js', '.mjs', '.json', '.txt', '.xml', '.md', '.svg
 CHECK_RECORDS = {'.build-receipt.json', 'release-manifest.json', 'release-identity.json'}
 
 
-def load_notification_tests():
-    """Use the publisher's complete-string pattern and registered synthetic IDs."""
-    sys.path.insert(0, 'E:/PCConfig/tools/remote-computer-mcp')
-    try:
-        from public_rewrite import RULES, RestrictedValues
-        return RestrictedValues.notification_test, frozenset(RULES['notification_test_ids'])
-    except (ImportError, OSError, ValueError, AttributeError, KeyError, TypeError):
-        return None  # Without the authority, retain the ordinary numeric checks.
-    finally:
-        sys.path.pop(0)
-
-
 def baseline_hits(text, file):
     """Return only locations/categories for credentials and sensitive values."""
     normalize = lambda value: html.unescape(re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m[1], 16)), value))
     numeric_text, valid_json = None, False
-    synthetic_numbers = set()
     if file.lower().endswith('.json'):
         try: json.loads(text)
         except ValueError: pass  # Malformed JSON retains the full-text rules.
         else:
             valid_json = True
-            tests = load_notification_tests() if file == 'dist/live/_fallback.json' else None
-            parts, start, offset = StringIO(), 0, 0
+            parts, start = StringIO(), 0
             for token in re.finditer(r'"(?:\\.|[^"\\])*"|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)', text):
                 gap = normalize(text[start:token.start()])
                 parts.write(gap)
                 value = normalize(token[0])
                 if token[1] is not None or JSON_KEY_COLON.match(text, token.end()):
                     value = re.sub(r'[^\n]', ' ', value)  # Keep positions, mask JSON numbers and keys.
-                elif tests:
-                    pattern, ids = tests
-                    field = value[1:-1]
-                    matched = pattern.fullmatch(field)
-                    if matched and matched['id'] in ids and json.loads(token[0]) == field:
-                        offset_in_field = offset + len(gap) + 1  # Opening JSON quote.
-                        synthetic_numbers.add((offset_in_field + matched.start('id'), offset_in_field + matched.end('id')))
                 parts.write(value); start = token.end()
-                offset += len(gap) + len(value)
             parts.write(normalize(text[start:]))
             numeric_text = parts.getvalue()
             parts.close()
@@ -97,15 +74,7 @@ def baseline_hits(text, file):
                 if BYTE_UNIT.match(text, match.end()): continue
                 if not valid_json and re.search(r'["\'][A-Za-z0-9_]*bytes["\']\s*:\s*"?$', text[:match.start()], re.I): continue
                 raw = match[0].upper(); number = re.sub('[ -]', '', raw)
-                if pattern is PHONE and file == 'dist/live/_fallback.json' and valid_json and re.fullmatch(r'\d{11}', raw):
-                    # Match the live publisher's explicit technical identifier context.
-                    before = re.split(r'["。！？!?；;\n]', numeric_text[max(0, match.start()-56):match.start()])[-1]
-                    if (re.search(r'(?:时间戳|编号)[ \t]*[:：#]?[ \t]*$', before)
-                            and re.search(r'测试|调试|日志|探测|机器|请求|任务|回执|样本|时间戳', before)
-                            and not re.search(r'联系|联络|电话|手机|短信', before)):
-                        continue
                 if pattern is NUMBER:
-                    if match.span() in synthetic_numbers: continue
                     if len(number) == 18 and raw == number and number[:17].isdigit():
                         total = sum(int(n)*w for n, w in zip(number, (7,9,10,5,8,4,2,1,6,3,7,9,10,5,8,4,2)))
                         if number[-1] == '10X98765432'[total % 11]:

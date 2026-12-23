@@ -5,7 +5,6 @@ import io
 import importlib.util
 import json
 from pathlib import Path
-import re
 import subprocess
 import tempfile
 from types import SimpleNamespace
@@ -41,7 +40,7 @@ class WordGateTests(unittest.TestCase):
         sentence = '中性青词句。\n"原样"😀'
         digest = hashlib.sha256(sentence.encode('utf-8')).hexdigest()
         valid = {'rules': 'fixture-v1', 'same': [digest]}
-        path = self.dist/'live/_fallback.json'; path.parent.mkdir()
+        path = self.dist/'live/data.json'; path.parent.mkdir()
         cases = [(valid, 1), (None, 2), ({'rules': 'v1', 'same': digest}, 2),
                  ({'same': [digest]}, 2), ({'rules': 'v1', 'same': [digest, None]}, 2),
                  ({'rules': 'v1', 'same': [digest.upper()]}, 2)]
@@ -53,7 +52,7 @@ class WordGateTests(unittest.TestCase):
                     path.write_text(json.dumps(payload, ensure_ascii=escaped), 'utf-8')
                     approved = []; hits = scan(approved)
                     self.assertEqual(len(hits), expected)
-                    self.assertEqual(approved, [{'file': 'dist/live/_fallback.json', 'word': '青词',
+                    self.assertEqual(approved, [{'file': 'dist/live/data.json', 'word': '青词',
                                                   'sha256': digest}] if expected == 1 else [])
             path.write_text('{"label":"青词",', 'utf-8')
             self.assertEqual(len(scan([])), 1)
@@ -150,13 +149,13 @@ class WordGateTests(unittest.TestCase):
                    '令牌': 'token' + '=synthetic-demo', '验证码': '验证码：' + '123456',
                    '手机号': '13900000000', '证件号': '110101199001010015',
                    '银行卡号': '4111111111111111', '结构化住址': '虚构省示例市测试区演示街道1号'}
-        target = self.dist/'live/_fallback.json'; target.parent.mkdir()
+        target = self.dist/'live/data.json'; target.parent.mkdir()
         for category, value in samples.items():
             with self.subTest(category=category):
                 digest = hashlib.sha256(value.encode()).hexdigest()
                 target.write_text(json.dumps({'value': value, 'public_judgments': {'rules': 'v1', 'same': [digest]}}), 'utf-8')
                 self.policy['words'] = [value]
-                self.policy['exceptions'] = [{'file': 'dist/live/_fallback.json', 'word': value, 'text': value, 'reason': 'fixture'}]
+                self.policy['exceptions'] = [{'file': 'dist/live/data.json', 'word': value, 'text': value, 'reason': 'fixture'}]
                 self.save()
                 with patch.object(publish, 'ROOT', self.source):
                     options = SimpleNamespace(output=self.root/category, dist=self.dist, dry_run=True)
@@ -174,7 +173,7 @@ class WordGateTests(unittest.TestCase):
     def test_json_numeric_rules_only_inspect_string_values(self):
         scan = publish.word_policy.baseline_hits
         capacities = '{"free":15032385536,"total":4222222222222,"nested":[13800138000,4111111111111111],"13800138000":0}'
-        self.assertEqual(scan(capacities, 'dist/live/_fallback.json'), [])
+        self.assertEqual(scan(capacities, 'dist/live/data.json'), [])
         for value, category in [('13800138000', '手机号'), ('4222222222222', '银行卡号')]:
             for payload in ({'free': value}, {'bytes': value}, [value]):
                 self.assertIn(category, [h['category'] for h in scan(json.dumps(payload), 'dist/data.json')])
@@ -182,30 +181,6 @@ class WordGateTests(unittest.TestCase):
         self.assertEqual([h['category'] for h in scan(escaped, 'dist/data.json')], ['手机号'])
         self.assertIn('手机号', [h['category'] for h in scan(capacities[:-1], 'dist/data.json')])
         self.assertIn('手机号', [h['category'] for h in scan(capacities, 'dist/data.txt')])
-
-    def test_only_registered_notification_test_numbers_in_exact_fallback_fields_are_technical(self):
-        scan = publish.word_policy.baseline_hits
-        fallback = 'dist/live/_fallback.json'
-        label = '通知延迟测试，马上关闭，编号'
-        registered, other = '378282246310005', '371449635398431'
-        exact = label + registered
-        pattern = re.compile(label + r'(?P<id>[0-9]{15})')
-        cases = [
-            (exact, fallback, []),
-            (exact, 'dist/data.json', ['银行卡号']),
-            (label + other, fallback, ['银行卡号']),
-            ('银行卡号：' + registered, fallback, ['银行卡号']),
-            (exact + ' 请联系', fallback, ['银行卡号']),
-            ('&#36890;' + exact[1:], fallback, ['银行卡号']),
-            ([exact, other, '110101199001010015'], fallback, ['银行卡号', '证件号']),
-        ]
-        with patch.object(publish.word_policy, 'load_notification_tests', return_value=(pattern, {registered})):
-            for value, file, expected in cases:
-                for ensure_ascii in (False, True):
-                    payload = json.dumps({'value': value}, ensure_ascii=ensure_ascii)
-                    self.assertEqual([hit['category'] for hit in scan(payload, file)], expected)
-        with patch.object(publish.word_policy, 'load_notification_tests', return_value=None):
-            self.assertEqual([hit['category'] for hit in scan(json.dumps(exact), fallback)], ['银行卡号'])
 
     def test_baseline_all_artifact_text_extensions(self):
         for suffix in ('html', 'js', 'json', 'txt', 'xml', 'svg'):

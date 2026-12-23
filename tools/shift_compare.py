@@ -179,7 +179,7 @@ class Replay:
             return route.fulfill(status=404)
         if req.resource_type in ('document', 'stylesheet', 'script', 'font', 'image', 'media', 'xhr', 'fetch'):
             if (local or target.startswith((LIVE, MCP, SITE + '/')) or '.oss.aliyuncs.com' in parts.netloc):
-                if not parts.path.endswith(('/favicon.ico', '/live/_fallback.json')):
+                if not parts.path.endswith('/favicon.ico'):
                     self.missing.add(parts.netloc + parts.path + ('?' + parts.query if parts.query else ''))
         return route.fulfill(status=404) if local else route.abort()
 

@@ -10,9 +10,6 @@ class PublishTests(unittest.TestCase):
         gate.start(); self.addCleanup(gate.stop)
         proofs = unittest.mock.patch.object(publisher, 'check_input_proofs', return_value={})
         proofs.start(); self.addCleanup(proofs.stop)
-        self.real_check_live_fallback = publisher.check_live_fallback
-        fallback = unittest.mock.patch.object(publisher, 'check_live_fallback', return_value=1)
-        fallback.start(); self.addCleanup(fallback.stop)
     def test_update_batch_rejects_unselected_html_in_common_outputs(self):
         commit, digest = 'a'*40, 'b'*64
         batch = {'run_id': 'run', 'batch_id': 'batch', 'source_commit': commit,
@@ -112,29 +109,6 @@ class PublishTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, '无法核验'):
                     publisher.review_preserved_scripts(args, source, previous, {}, retained)
 
-    def test_publication_stops_without_a_usable_live_fallback(self):
-        required = {'home', 'tasks', 'projects?state=active'}
-        with tempfile.TemporaryDirectory() as temporary, unittest.mock.patch.object(
-            publisher.live_fallback, 'load_exporter'
-        ) as exporter:
-            dist = Path(temporary); path = dist/'live/_fallback.json'
-            with self.assertRaisesRegex(ValueError, '缺失或读不出'): self.real_check_live_fallback(dist)
-            path.parent.mkdir()
-            body = {'v': 1, 'at': '2026-11-17T00:00:00+08:00', 'viewer': {'kind': 'public'}, 'data': {}}
-            def write(resources):
-                payload = {'publication': {'policy': 'policy-11'}, 'resources': resources}
-                path.write_text(json.dumps(payload), 'utf-8')
-                return payload
-            write({'items': None, 'tasks': {**body, 'viewer': {'kind': 'owner'}}})
-            with self.assertRaisesRegex(ValueError, '缺少入口 home.*身份非公开 tasks.*正文无效 items'):
-                self.real_check_live_fallback(dist)
-            resources = dict.fromkeys(required | {'tasks?cursor=2'}, body)
-            write(dict(resources, **{'tasks?cursor=2': {**body, 'viewer': {'kind': 'owner'}}}))
-            with self.assertRaisesRegex(ValueError, '身份非公开 tasks\\?cursor=2'):
-                self.real_check_live_fallback(dist)
-            payload = write(resources)
-            self.assertEqual(self.real_check_live_fallback(dist), 4)
-            exporter.return_value.check_fallback_publication.assert_called_once_with(payload, require_metadata=True)
     def test_old_run_with_readonly_git_object_is_pruned_without_removing_retained_runs(self):
         with tempfile.TemporaryDirectory() as temporary:
             folder = Path(temporary)
