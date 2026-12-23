@@ -1,4 +1,4 @@
-// 首页和电脑页共用同一份工作名单。到期只更新这块，不等整页读到下一批。
+// 首页和电脑页共用重启建议。本人看各自的实时正文，访客看独立更新的公开名单。
 (() => {
   const U = window.LiveUI;
   function jobLine(job, kind, route) {
@@ -15,8 +15,8 @@
   function paint() {
     clearTimeout(expiry);
     if (!panel?.host.isConnected) return;
-    const { host, route, archive } = panel;
-    const home = host.classList.contains('kv-restart'), kind = 'public';
+    const { host, route, archive, kind } = panel;
+    const home = host.classList.contains('kv-restart');
     const it = reading?.impact;
     const stamp = it && U.archiveStamp(it.at);
     const until = it?.valid_until == null ? reading?.until : Math.min(reading.until, deadline(it.valid_until));
@@ -49,23 +49,34 @@
     U.html(host, `<strong>${title}${stamp ? `　<time>${U.esc(stamp)}</time>` : ''}</strong><span>${reason}。${gap}</span>${list}`, false);
   }
   function refresh(force = false) {
-    if (!panel || document.hidden || pending || panel.archive || window.Live.offline()) return;
+    if (!panel || panel.kind !== 'public' || document.hidden || pending || panel.archive || window.Live.offline()) return;
     if (!force && Date.now() - checkedAt < 29000) return;
     checkedAt = Date.now();
-    pending = window.Live.restartReading().catch(() => null).then(value => {
+    const request = pending = window.Live.restartReading().catch(() => null).then(value => {
+      if (pending !== request) return;
       pending = null;
       reading = !panel.archive && !window.Live.offline() ? value : null;
       paint();
     });
   }
-  window.showRestart = (host, route, archive) => {
-    panel = { host, route, archive };
-    if (archive || window.Live.offline()) reading = checkedAt = null;
+  function clearReading() {
+    reading = checkedAt = pending = null;
+  }
+  window.showRestart = (host, route, archive, viewer, impact) => {
+    // 本人名单只随本页实时正文更新。切换来源时，晚到的公开稿也不能盖掉它。
+    const kind = viewer === 'owner' && impact ? 'owner' : 'public';
+    if (archive || window.Live.offline() || panel?.kind !== kind) clearReading();
+    panel = { host, route, archive, kind };
+    if (kind === 'owner' && !archive && !window.Live.offline()) reading = { impact, until: deadline(impact.valid_until) };
     paint();
     refresh();
   };
   // 共用页面的轮询和手动刷新，名单到期单独清除。
   window.showRestart.refresh = refresh;
-  window.showRestart.clear = () => { reading = checkedAt = null; paint(); };
+  window.showRestart.clear = (detach = false) => {
+    clearReading();
+    if (detach) panel = null;
+    paint();
+  };
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { paint(); refresh(); } });
 })();

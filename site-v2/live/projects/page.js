@@ -462,7 +462,11 @@
   async function refillRange(key, range, old, first, current) {
     const { data, meta } = first, query = range === '7d' ? {} : { range };
     const read = (cursor, project) => window.Live.get(`projects/${key}`, { ...query, project, cursor, ...(project && key === 'changes' ? { view: 'groups' } : {}) });
-    if (!Array.isArray(data.groups)) return Array.isArray(data.items) ? U.refillList(first, () => old.items?.length || 0, read, current) : data;
+    if (!Array.isArray(data.groups)) return Array.isArray(data.items) ? U.refillList(first, () => old.items?.length || 0, async cursor => {
+      const s = await window.Live.get(`projects/${key}`, { ...query, cursor }, undefined, true, changeAt(data));
+      if ((s.data?.range ?? '7d') !== range || changeAt(s.data) !== changeAt(data)) return null;
+      return range === 'all' ? { ...s, data: { ...s.data, groups: null } } : s;
+    }, current) : data;
     const groups = await Promise.all(data.groups.map(g => U.refillList(
       { data: { at: data.at, source_at: data.source_at, ...g, paged: !!g.next }, meta },
       () => Math.min(old.groups?.find(x => x.key === g.key)?.items.length || 0, STEP[key] + (reveals[key].get(g.key) || 0)),
@@ -723,21 +727,40 @@
     if (!button.disabled) button.textContent = pageWord(key);
   }
   async function moreRange(key, button) {
-    const range = pick[key], own = ranged[key][range], cursor = own?.next;
-    if (cursor == null) return;  // 首条早于 90 天时，后台给的起点是 "0"。
+    const range = pick[key], reading = rangeReads[key], kind = viewer, resource = `projects/${key}`;
+    const current = () => rangeReads[key] === reading && pick[key] === range && viewer === kind;
+    if (!reading || ranged[key][range]?.next == null) return;  // "0" 也是有效游标。
     U.waitBusy(button, true);
     try {
-      const s = await window.Live.get(`projects/${key}`, { range, cursor }, undefined, true, changeAt(own.data)), d = s.data;
-      if (cursor !== own.next || ranged[key][range] !== own || pick[key] !== range) return;
-      if (!s.readFailed && s.meta?.status < 400 && s.meta.viewer?.kind === viewer && Array.isArray(d?.items) &&
-          d.range === range && changeAt(own.data) === changeAt(d) && d.next !== cursor) {
-        own.rows = own.rows.concat(d.items);
-        own.next = d.next;
-        own.pageGap = '';
-        if (key === 'changes') groupsShown += GROUPS.more;
-        else reveals.artcards.set('', (reveals.artcards.get('') || 0) + MORE.artcards);
-      } else own.pageGap = `${missingReading({ ...s, nextAt: s.readFailed ? s.nextAt : null }, U.fieldText(d?.gap, viewer), true)} · 当前记录仍可查看。`;
-      U.anchor(() => drawRange(key));
+      for (const refreshed of [false, true]) {
+        const start = ranged[key][range], cursor = start?.next;
+        if (cursor == null) return;
+        const s = await window.Live.get(resource, { range, cursor }, undefined, true, changeAt(start.data)), d = s.data;
+        await reading.paint;
+        if (!current()) return;
+        const own = ranged[key][range];
+        if (own?.next == null) return;
+        const valid = !s.readFailed && s.meta?.status < 400 && s.meta.viewer?.kind === kind &&
+          Array.isArray(d?.items) && d.range === range;
+        // 后台换批时，先用新首批补齐已展开的深度，再按新游标续读，不能跨批拼接。
+        if (valid && !refreshed && (changeAt(own.data) !== changeAt(d) || own.next !== cursor)) {
+          if (own === start) {
+            await window.Live.get(resource, { range }, undefined, true);
+            await reading.paint;
+          }
+          if (!current()) return;
+          continue;
+        }
+        if (valid && own.next === cursor && changeAt(own.data) === changeAt(d) && d.next !== cursor) {
+          own.rows = own.rows.concat(d.items);
+          own.next = d.next;
+          own.pageGap = '';
+          if (key === 'changes') groupsShown += GROUPS.more;
+          else reveals.artcards.set('', (reveals.artcards.get('') || 0) + MORE.artcards);
+        } else own.pageGap = `${missingReading({ ...s, nextAt: s.readFailed ? s.nextAt : null }, U.fieldText(d?.gap, viewer), true)} · 当前记录仍可查看。`;
+        U.anchor(() => drawRange(key));
+        return;
+      }
     } finally { U.waitBusy(button, false, pageWord(key)); }
   }
   function drawUnpushed(unpushed, section, field, roster) {

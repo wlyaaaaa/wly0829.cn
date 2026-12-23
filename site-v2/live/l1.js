@@ -565,6 +565,7 @@
   const showHomeReadNotice = () => !lastState?.publicPaused && !lastState?.conn?.homePublication;
   const homeReadNotice = () => statusReadNotice(null, false, '实况首页') ?? U.offlineCardText();
   function emptyCard(id, d, readNotice = null) {
+    if (id === 'computer') window.showRestart.clear(true);
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
     const named = id === 'chats', name = addressed(NAME[id]);
@@ -1478,6 +1479,9 @@
   // 小包只改画出来的行。保留最近主包的原始读数供撤回时复原。
   const copyFastHardware = metrics => metrics?.map(row => fastHardwareIds.includes(row.id) ? { ...row } : row);
   let mainHardware, hardwareOverlay = false;
+  const cpuPair = (row, top) => Number.isFinite(row?.value) && timed(computerSampleAt(row)) &&
+    Array.isArray(top) && top.length > 0 && top.every(app => Number.isFinite(app?.value) &&
+      (app.display_label || app.name) && Date.parse(app.at) === Date.parse(computerSampleAt(row)));
   const hardwareReadAt = new WeakMap();
   function preserveComputerSamples(current, previous) {
     if (!previous?.metrics) return;
@@ -1486,7 +1490,11 @@
       if (!homeMetricIds.has(prior.id) || !computerHasValue(prior) || !timed(computerSampleAt(prior))) continue;
       const row = samples.get(prior.id);
       const valid = computerHasValue(row), missing = !valid || computerFailed(row);
-      if (valid && Date.parse(computerSampleAt(row)) >= Date.parse(computerSampleAt(prior))) continue;
+      const paired = prior.id === 'cpu' && cpuPair(prior, previous.apps_now?.cpu);
+      if (prior.id === 'cpu' && !paired && cpuPair(row, current.apps_now?.cpu)) continue;
+      if (valid && Date.parse(computerSampleAt(row)) >= Date.parse(computerSampleAt(prior)) &&
+          (!paired || cpuPair(row, current.apps_now?.cpu))) continue;
+      if (prior.id === 'cpu') current.apps_now = { ...current.apps_now, cpu: paired ? previous.apps_now.cpu : [] };
       const kept = missing ? { ...prior, q: 'stale', read_error: true } : { ...prior };
       hardwareReadAt.set(kept, hardwareReadAt.has(prior) ? hardwareReadAt.get(prior) : homeVisitorAt);
       samples.set(prior.id, kept);
@@ -1580,6 +1588,7 @@
       ? [...spec.slice(0, -2), spec.slice(-2).join(' · ')] : spec;
     const specLine = specGroups.map((part, i) => `<span>${i ? '· ' : ''}${esc(sp(part))}</span>`).join(' ');
     const occupants = key => {
+      if (key === 'cpu' && !cpuPair(m.cpu, d.apps_now?.cpu)) return '';
       const rows = (d.apps_now?.[key] || []).filter(row => Number.isFinite(row.value) && (row.display_label || row.name));
       if (!rows.length) return '';
       const apps = rows.slice(0, 2).map(row => {
@@ -1652,7 +1661,7 @@
       + line('开机', bootLine, boot ? sampleMark([['', bootAt]], newest) : '');
     p.lines.hidden = !lines;
     paintHTML(p.lines, lines);
-    window.showRestart(p.restart, route, offline || source === 'fallback');
+    window.showRestart(p.restart, route, offline || source === 'fallback', viewer, d.interrupt);
     computerStability(p.why, d.stability_note);
     readingTitles(cards.computer);
   }
@@ -2974,7 +2983,7 @@
         const counts = Object.fromEntries(Object.keys(KIND).map(k => [k, needs.filter(it => it.kind === k).length]));
         d = { ...d, needs: { ...d.needs, items: needs, counts, waiting_oldest_days: null, closed7: scoped(closed.data?.items).length }, ledger: { ...d.ledger, items: ledger, open: ledger.length, text: `AI 手上 ${ledger.length} 件` } };
       }
-      const metrics = d.computer.metrics;
+      const metrics = d.computer.metrics, cpuTop = d.computer.apps_now?.cpu;
       const hidden = computerHidden(d.computer, kind);
       if (hidden) { d.computer = { withdrawn: true }; early.delete('computer'); }
       else d.computer.metrics = copyFastHardware(metrics);
@@ -2995,7 +3004,7 @@
       stageChats(d, meta);
       home = d;
       homeProject = project;
-      if (!d.computer.retained_at || !hardwareOverlay) mainHardware = hidden ? undefined : metrics;
+      if (!d.computer.retained_at || !hardwareOverlay) mainHardware = hidden ? undefined : { metrics, cpuTop };
       homeVisitorAt = meta.visitorAt;
       at = meta.at;
       source = meta.source;
@@ -3230,23 +3239,40 @@
     const revoked = computerRevoked(state);
     let changed = false;
     if (revoked && hardwareOverlay) {
-      computer.metrics = copyFastHardware(mainHardware);
+      computer.metrics = copyFastHardware(mainHardware?.metrics);
+      computer.apps_now = { ...computer.apps_now, cpu: mainHardware?.cpuTop };
       hardwareOverlay = false;
       changed = true;
     }
     const metrics = !revoked && [200, 304].includes(state.meta?.status) ? state.data?.metrics : null, now = Date.parse(window.Live.clock());
-    for (const sample of metrics || []) {
-      if (!fastHardwareIds.includes(sample.id)) continue;
+    // 硬件图表里的 CPU 占用与程序排行不一定同刻，首页只用同窗采到的整对。
+    const pair = metrics && state.data.home_cpu;
+    const samples = (metrics || []).filter(m => m.id !== 'cpu' && fastHardwareIds.includes(m.id));
+    if (cpuPair(pair, pair?.top)) {
+      const cpu = metrics.find(m => m.id === 'cpu');
+      samples.push({ id: 'cpu', value: pair.value, at: pair.at, q: 'ok', stale_after: pair.top[0].stale_after ?? cpu?.stale_after,
+        refresh_seconds: pair.top[0].refresh_seconds ?? cpu?.refresh_seconds, source: 'Windows', timestamp_basis: 'sample' });
+    }
+    for (const sample of samples) {
       if (stage !== 'update' && oldComputerSample(sample, state.meta.visitorAt || null)) continue;
-      const row = computer.metrics?.find(m => m.id === sample.id);
-      if (!row) continue;
-      if (sample.state === 'unavailable' && row.value != null && !row.read_error) {
+      let row = computer.metrics?.find(m => m.id === sample.id);
+      if (!row && sample.id !== 'cpu') continue;
+      if (sample.state === 'unavailable' && row?.value != null && !row.read_error) {
         Object.assign(row, { q: 'stale', state: 'unavailable', read_error: true });
         changed = true;
       }
       const stamp = Date.parse(computerSampleAt(sample));
       if (sample.read_error || !Number.isFinite(sample.value) || !Number.isFinite(stamp) || stamp > now || !['ok', 'stale'].includes(sample.q)) continue;
-      if (!window.Live.mergeHardware([row], [{ ...sample, at: computerSampleAt(sample) }])) continue;
+      // 首屏可能只有图表总量，不能用它的时刻挡住实际配对的读数。
+      const target = sample.id === 'cpu' && !cpuPair(row, computer.apps_now?.cpu)
+        ? { ...row, id: 'cpu', at: null, source_at: null } : row;
+      if (!window.Live.mergeHardware([target], [{ ...sample, at: computerSampleAt(sample) }])) continue;
+      if (!row) (computer.metrics ||= []).push(row = target);
+      else if (target !== row) {
+        computer.metrics[computer.metrics.indexOf(row)] = target;
+        row = target;
+      }
+      if (sample.id === 'cpu') computer.apps_now = { ...computer.apps_now, cpu: pair.top };
       Object.assign(row, { source: sample.source, timestamp_basis: sample.timestamp_basis });
       hardwareReadAt.set(row, state.meta?.visitorAt || null);
       if (oldComputerSample(sample, state.meta?.visitorAt || null)) Object.assign(row, { q: 'stale', state: 'stale' });
@@ -3263,9 +3289,12 @@
       const pending = early.get('hardware');
       if (state.offline || state.publicPaused || computerRevoked(state) || state.meta.source !== 'net' ||
           lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked) early.delete('hardware');
-      else if ([200, 304].includes(state.meta.status) && !state.readFailed && !state.warming && state.data?.metrics)
-        early.set('hardware', state);
-      else if (pending && (pending.data !== state.data || viewerKind(pending) !== viewerKind(state))) early.delete('hardware');
+      else if ([200, 304].includes(state.meta.status) && !state.readFailed && !state.warming && state.data?.metrics) {
+        const prior = pending?.data?.home_cpu, pair = state.data.home_cpu;
+        const keep = cpuPair(prior, prior?.top) && viewerKind(pending) === viewerKind(state) &&
+          (!cpuPair(pair, pair?.top) || Date.parse(pair.at) < Date.parse(prior.at));
+        early.set('hardware', keep ? { ...state, data: { ...state.data, home_cpu: prior } } : state);
+      } else if (pending && (pending.data !== state.data || viewerKind(pending) !== viewerKind(state))) early.delete('hardware');
       if (early.has('computer') && pending !== early.get('hardware') && !state.offline && !state.publicPaused) paintEarly('computer');
       check?.(state);
       return;
