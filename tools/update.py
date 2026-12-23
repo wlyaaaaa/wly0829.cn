@@ -2,12 +2,13 @@
 import argparse
 import hashlib
 import json
+import os
 import re
 import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from functools import cache
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -29,6 +30,7 @@ STEPS = dict(renames="查改名", before="保留改前图", convert="改稿换�
 REQUIRED_REVIEWS = {
     "/live/": "实况：逐项核 docs/update.md 第九节（含项目页模块抽查）",
     "/rules/": "规则：对照活动版本、专题名单和适用范围",
+    "/guides/": "手册：核对全部非 frozen 册（结合 watch_sources 与全站变化，B/C/A 同核本人稿，并查临时册撤下/清理）",
 }
 
 
@@ -175,7 +177,101 @@ def ranges():
                 cells = (book, repo or "无登记", path or "无登记", scope or "全仓", start or "无记录",
                          (reference or {}).get("commit", "—"), tip or "—", count, data.get("last_deep_read", "无记录"), status)
                 print("| " + " | ".join(cells) + " |")
+    guide_reviews(ledger.companion)
     return paths, policies, ledger.projects, approved
+
+
+def default_guide_slug():
+    script = ROOT / "site-v2/first-layer/guides-page/guide_pages.py"
+    if script.is_file():
+        match = re.search(r"^DEFAULT\s*=\s*['\"]([^'\"]+)['\"]", script.read_text("utf-8-sig"), re.M)
+        if match:
+            return match[1]
+    return "shortcuts"
+
+
+def read_guide_manifests(folder):
+    items = {}
+    if not folder or not folder.is_dir():
+        return items
+    for path in sorted([*folder.glob("*.json"), *folder.glob("*/guide.json")]):
+        try:
+            data = read_json(path)
+        except Exception:
+            continue
+        if slug := data.get("slug"):
+            items[slug] = (path, data)
+    return items
+
+
+def guide_reviews(companion):
+    content = ROOT / "site-v2/first-layer/guides-page/content"
+    public = read_guide_manifests(content)
+    env_private = os.environ.get("WLY_PRIVATE_GUIDES_DIR")
+    private_dir = Path(env_private).resolve() if env_private else companion / "files/.publish/private/guides"
+    private = read_guide_manifests(private_dir) if private_dir.is_dir() else {}
+    slugs = set(public) | set(private)
+    if not slugs:
+        return
+    today = datetime.now(timezone(timedelta(hours=8))).date()
+    rows = []
+    for slug in slugs:
+        pub_path, pub = public.get(slug, (None, {}))
+        _, priv = private.get(slug, (None, {}))
+        merged = {**pub, **{k: v for k, v in priv.items() if k not in ("sections", "body_html", "body_file", "style_file")}}
+        title = merged.get("title", slug)
+        vis = merged.get("visibility", "?")
+        maint = "已归档" if "retired" in merged else "临时" if merged.get("temporary") else merged.get("maintenance", "on_change")
+        updated = pub.get("updated_at") or priv.get("updated_at") or "—"
+        sources = list(dict.fromkeys([*(pub.get("watch_sources") or ()), *(priv.get("watch_sources") or ())]))
+        watch = "；".join(sources) if sources else "—"
+        notes = []
+        if "retired" in merged:
+            done_at = (merged.get("retired") or {}).get("done_at", "")
+            try:
+                days = (today - date.fromisoformat(done_at)).days
+            except ValueError:
+                days = None
+            if days is not None and days >= 30:
+                notes.append(f"归档已满 {days} 天（≥30 天），本轮移除清单")
+            elif days is not None:
+                notes.append(f"归档短卡保留中（已 {days} 天）")
+            else:
+                notes.append(f"归档日期待核（{done_at or '缺 done_at'}）")
+        elif maint == "frozen":
+            notes.append("冻结，跳过（仅本人点名才动）")
+        elif merged.get("temporary"):
+            done_when = merged.get("done_when") or "见正文"
+            notes.append(f"核完成判据（{done_when}），已办妥则归档撤下")
+        else:
+            notes.append("本轮核对（公私双稿同核）" if vis in ("A", "B", "C") else "本轮核对")
+            if pub and priv and pub.get("updated_at") != priv.get("updated_at"):
+                notes.append(f"公私核对日不一致（公开 {pub.get('updated_at')} / 本人 {priv.get('updated_at')}）")
+            if vis in ("B", "C") and private_dir.is_dir() and not priv:
+                notes.append("缺少本人稿")
+            if pub_path and pub_path.parent != content:
+                for script in sorted(pub_path.parent.glob("sync_*.py")):
+                    try:
+                        proc = subprocess.run([sys.executable, "-B", "-X", "utf8", str(script), "--check"],
+                                              capture_output=True, text=True, encoding="utf-8", timeout=15)
+                        if proc.returncode:
+                            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+                            reason = detail[-1] if detail else f"退出码 {proc.returncode}"
+                            notes.append(f"同步脚本已过期（{script.name}：{reason}），构建前先跑")
+                        else:
+                            notes.append(f"同步脚本一致（{script.name}）")
+                    except (OSError, subprocess.SubprocessError) as error:
+                        notes.append(f"同步核对未执行（{script.name}：{error}）")
+        sort_key = ("retired" in merged, bool(merged.get("temporary")), merged.get("order", 999), slug)
+        rows.append((sort_key, (slug, title, vis, maint, updated, watch, "；".join(notes))))
+    print()
+    print("手册核对清单（每轮必核全部非 frozen 册）：")
+    if not private_dir.is_dir():
+        print(f"提示：本人稿目录不存在（{private_dir}），核对 B/C/A 册前请先同步私有配套或设 WLY_PRIVATE_GUIDES_DIR。")
+    print("| 手册 | 名称 | 档位 | 维护 | 核对日 | 关联源头 | 本轮核对提示 |")
+    print("|---|---|---|---|---|---|---|")
+    for _, cells in sorted(rows, key=lambda item: item[0]):
+        print("| " + " | ".join(" ".join(str(cell).splitlines()).replace("|", "｜") for cell in cells) + " |")
 
 
 def before(state, folder):
@@ -283,6 +379,25 @@ def renames(state, folder):
                 data = source.read_text("utf-8-sig")
                 for route in routes:
                     search(route, source, data)
+    default_slug = default_guide_slug()
+    guide_roots = [layer / "guides-page/content"]
+    if env_private := os.environ.get("WLY_PRIVATE_GUIDES_DIR"):
+        if Path(env_private).is_dir():
+            guide_roots.append(Path(env_private))
+    for guide_root in guide_roots:
+        for slug, (manifest, guide) in read_guide_manifests(guide_root).items():
+            if "retired" in guide or guide.get("maintenance") == "frozen":
+                continue
+            route = (f"/guides/#guide={slug}" if guide.get("visibility") == "A"
+                     else "/guides/" if slug == default_slug else f"/guides/{slug}/")
+            files = [manifest]
+            if manifest.parent != guide_root:
+                for extra in (guide.get("body_file"), "body.html", "template.html"):
+                    candidate = manifest.parent / extra if extra else None
+                    if candidate and candidate.is_file() and candidate not in files:
+                        files.append(candidate)
+            for source in files:
+                search(route, source, source.read_text("utf-8-sig"))
     write_json(output, found)
     return str(output)
 

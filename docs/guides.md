@@ -9,7 +9,7 @@
 | B | 标题、用途 `summary` 等公开信息，不放正文、样式或资源 | 同 `slug`、同档位的完整正文 |
 | A | 不放任何记录 | 整篇放在这里 |
 
-临时手册排前面，常规手册以 `shortcuts` 开头，其余按 `slug` 排。入口始终是 `/guides/`，其余公开篇目各有 `/guides/<slug>/`。配对设备才从本人目录读到 A，地址为 `/guides/#guide=<slug>`。B、C 的本人稿可沿用公开元信息，须另给正文。没有私有输入时仍可组装公开稿。
+长期手册按清单里的正整数 `order`（访客视角价值）排序，省略时以默认册开头、其余按 `slug` 排；临时手册排在目录最底端，并用细分隔线与长期手册区隔。入口始终是 `/guides/`，其余公开篇目各有 `/guides/<slug>/`。配对设备才从本人目录读到 A，地址为 `/guides/#guide=<slug>`。B、C 的本人稿可沿用公开元信息，须另给正文。没有私有输入时仍可组装公开稿。
 
 ## 一册一个目录
 
@@ -49,10 +49,10 @@
 - `slug` 用小写英文字母、数字和中间的连字符。核对日期按北京时间写。无设备限制可不填 `devices`。快捷键分节用 `shortcuts` 数组，每条含 `keys`、`text` 和 `device`，一组同时按的键用一个数组，有多种按法就放多个数组。设备取 `desktop`、`laptop` 或 `both`。
 - B 可在公开稿给 `item_count` 和 `subject`，说明隐藏的条数和主题。不填条数时只说明是什么正文。C 在有改写的段落所属节标 `"rewritten": true`，两版各标对应处。也可用本人稿的 `public_diff_note` 点出改写位置。
 - 章节 `id` 符合 `^[a-z0-9][a-z0-9-]{0,63}$`，同册不重复。省略时按次序生成 `part-01` 等，需长期直达的节写固定值。普通链接如 `/guides/example-notes/#before`，A 档用 `/guides/#guide=<slug>&part=before`。
-- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（冻住，仅本人点名才动）或 `"on_change"`（省略默认，「更新网页」时按关联源头的实质变化核对受影响节）；`on_change` 手册用 `watch_sources` 字符串数组列出关联的仓库、模块或规则名（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。
+- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（冻住，仅本人点名才动）或 `"on_change"`（省略默认）；`on_change` 手册用 `watch_sources` 字符串数组列出主要关联的仓库、模块或规则名作为快速索引（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。每轮「更新网页」必核全部非 `frozen` 册（`tools/update.py ranges` 自动输出「手册核对清单」，`renames` 一并扫非 `frozen` 册），不因变更未写进 `watch_sources` 就漏核；B/C/A 册事实变动时同步更新公开稿与本人稿（`WLY_PRIVATE_GUIDES_DIR`）。册内如有同步脚本（`sync_*.py`，支持 `--check`），组装与构建会只读检查过期并输出「手册同步提示」与回执 `guide_sync_notes`，不直接改原件。
 - 节内可另给 `html`、`copy_text`。自由正文用带标题的 `<section>` 或 `<div data-copy-section="检查结果">`，纯图或 SVG 把文字底稿放进 `data-copy-text`。点标题右侧「复制给 AI」会先写手册名、适用设备或版本、核对日期和节标题，再空一行写文字底稿，未给底稿则取该节可读文字。
 
-平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册缺实用步骤、做法失效或遇到新坑，可直接完善相应小节，同步相关文字底稿和核对日期。`frozen` 册除外。`watch_sources` 只决定「更新网页」时主动核对哪些册，不限制平时顺手完善。
+平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册缺实用步骤、做法失效或遇到新坑，可直接完善相应小节，同步相关文字底稿、B/C/A 双稿和核对日期。`frozen` 册除外。`watch_sources` 只作关联源头索引，不限制平时顺手完善，也不作为「更新网页」跳过核对的门槛。
 
 ## 临时手册和资料锁
 

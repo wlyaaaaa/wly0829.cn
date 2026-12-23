@@ -942,6 +942,27 @@ def build_owner_guides(output, public=None):
     return guide_pages.write_owner(public, *guide_dirs(output), atomic_write_bytes)
 
 
+def check_guide_syncs():
+    """只读核对各手册自备同步脚本（如 sync_from_roster.py --check），不改任何原件。"""
+    notes = []
+    content = GUIDES_SRC / 'content'
+    if not content.is_dir():
+        return notes
+    for script in sorted(content.glob('*/sync_*.py')):
+        slug = script.parent.name
+        try:
+            proc = subprocess.run([sys.executable, '-B', '-X', 'utf8', str(script), '--check'],
+                                  capture_output=True, text=True, encoding='utf-8', timeout=15)
+        except (OSError, subprocess.SubprocessError) as error:
+            notes.append(f'{slug}（{script.name}）：只读同步核对未执行（{error}）')
+            continue
+        if proc.returncode:
+            lines = (proc.stderr or proc.stdout or '').strip().splitlines()
+            reason = lines[-1] if lines else f'退出码 {proc.returncode}'
+            notes.append(f'{slug}（{script.name}）：已过期，请先运行同步脚本（{reason}）')
+    return notes
+
+
 def build_principles():
     out = SITE / 'principles'
     subprocess.run([sys.executable, '-B', '-X', 'utf8', str(PRINCIPLES_GENERATOR),
@@ -1803,6 +1824,9 @@ def run_assembly(args):
     CACHE, FULL = args.cache_dir.resolve(), args.full
     ART_CACHE = CACHE / 'art' / version('Pillow')
     check_catalog(args.只检查)
+    guide_sync_notes = check_guide_syncs()
+    for note in guide_sync_notes:
+        print('手册同步提示：' + note, file=sys.stderr)
     try:
         policy = load_public_policy()
     except (ValueError, OSError) as error:
@@ -1836,7 +1860,8 @@ def run_assembly(args):
             assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility), public_guides)
         cached_tree('assembled', key, SITE, create)
         added, changed, removed = step(sync)
-        proof = {'owner_rules': owner_rules, 'owner_guides': owner_guides, 'assembly_inputs': external}
+        proof = {'owner_rules': owner_rules, 'owner_guides': owner_guides,
+                 'guide_sync_notes': guide_sync_notes, 'assembly_inputs': external}
         (OUT / '.build-receipt.json').write_text(json.dumps(proof), encoding='utf-8')
         if not (added or changed or removed):
             print('和上次比没有任何变化，site/ 一个文件没动')

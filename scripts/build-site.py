@@ -359,6 +359,13 @@ def build_pinned(dist, full, cache_dir, *, record_local):
                 report_legal_words(destination)
                 # 本人手册独立于公开成品缓存，私有文件名和正文均不参与公开输入清单。
                 cached['owner_guides'] = assembly.build_owner_guides(destination)
+                guide_sync_notes = assembly.check_guide_syncs()
+                for note in guide_sync_notes:
+                    print('手册同步提示：' + note, file=sys.stderr)
+                if guide_sync_notes:
+                    cached['guide_sync_notes'] = guide_sync_notes
+                else:
+                    cached.pop('guide_sync_notes', None)
                 cached.update(prepared_at_beijing=datetime.now(timezone(timedelta(hours=8))).isoformat(),
                               seconds=round(time.monotonic() - started, 3), timings=timings,
                               output_changes={'updated': [], 'removed': []})
@@ -404,7 +411,10 @@ def build_pinned(dist, full, cache_dir, *, record_local):
                'page_link_warnings': page_link_warnings}
     if owner_rules:
         receipt['owner_rules'] = owner_rules
-    receipt['owner_guides'] = assembly_proof['owner_guides']
+    if owner_guides := assembly_proof.get('owner_guides'):
+        receipt['owner_guides'] = owner_guides
+    if guide_sync_notes := assembly_proof.get('guide_sync_notes'):
+        receipt['guide_sync_notes'] = guide_sync_notes
     runtime.oss.write(destination / '.build-receipt.json', receipt)
     try:
         import live_project

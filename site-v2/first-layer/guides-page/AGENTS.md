@@ -14,7 +14,7 @@
 - 每册在 `content/<slug>/guide.json` 独立登记，兼容原单文件。可配 `body.html` 或 `body_file`、局部 `style_file`、`assets/`，也可用分节的 `markdown`、`shortcuts`、`html`。章节用固定 `id`，A 链接保留 `#guide=<slug>&part=<id>`。带标题的节和 `[data-copy-section]` 自动挂「复制给 AI」，附手册名、适用范围、日期和节名，图解提供 `copy_text` 或 `data-copy-text`。
 - 长期手册按清单显式正整数 `order`（访客视角价值）排序，不按文件名乱排；临时手册 `temporary` 排在目录最底端并用细分隔线与长期手册区隔，柔和琥珀签专用。写清完成判据 `done_when`，可给提示 `temporary_note`。核实后原任务写 `retired`，目录和本人包撤下，原公开地址留归档卡 30 天。
 - `requires_privacy_unlock` 在 A、B、C 默认开启，D 默认关闭，非隐私设备册可明确关闭。电脑服务报 `privacy_locked` 时收起受锁的原稿，提示解锁，B、C 仍有原公开稿。仅本人可见用紫色。本人资源和正文一起隔离。
-- U3=A。平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册漏掉实用步骤、做法失效或遇到新坑，可直接顺手完善，`frozen` 册除外。`maintenance` 与 `watch_sources` 只供 AI 和「更新网页」盘点用，不在页面显示。盘点时 `on_change`（默认）按关联源头变化核对，顺手清理满 30 天的 `retired` 归档清单。
+- U3=A。平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册漏掉实用步骤、做法失效或遇到新坑，可直接顺手完善（B/C/A 双稿同更），`frozen` 册除外。`maintenance` 与 `watch_sources` 只供 AI 和「更新网页」盘点用，不在页面显示。每轮「更新网页」必核全部非 `frozen` 册（`tools/update.py ranges` 输出清单并核册内同步脚本，`renames` 一并扫非 `frozen` 册），顺手核临时册完成判据并清理满 30 天的 `retired` 归档清单。组装与构建只读检查 `sync_*.py --check` 并输出提示，不改原件。
 
 ## 不许做
 
