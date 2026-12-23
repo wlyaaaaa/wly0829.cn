@@ -1,6 +1,6 @@
 # 手册内容与交付
 
-共用页眉的「手册」打开 [快捷键](../site-v2/first-layer/guides-page/content/shortcuts.json)，样式和交互按[页内说明](../site-v2/first-layer/guides-page/AGENTS.md)。每篇一个 JSON 文件。公开部分放在 `site-v2/first-layer/guides-page/content/`，本人稿放在本机私有目录，用环境变量 `WLY_PRIVATE_GUIDES_DIR` 指向它。
+共用页眉的「手册」打开 [快捷键](../site-v2/first-layer/guides-page/content/shortcuts.json)，样式和交互按[页内说明](../site-v2/first-layer/guides-page/AGENTS.md)。第一版每篇一个 JSON 文件，后续扩展见[手册设计总纲](design/guides-blueprint.md)。公开部分放在 `site-v2/first-layer/guides-page/content/`，本人稿放在本机私有目录，用环境变量 `WLY_PRIVATE_GUIDES_DIR` 指向它。
 
 | 档位 | 公开目录 | 本人稿目录 |
 | --- | --- | --- |

@@ -3,7 +3,6 @@
   'use strict';
   // 正式站（wly0829.cn 和 www）连正式接口；本机、局域网预览和扫描走自己的 /__live/ 代理
   const site = /(^|\.)wly0829\.cn$/i.test(location.hostname);
-  const localFallback = !site || document.currentScript?.src?.startsWith(location.origin + '/');
   const base = site ? 'https://live.wly0829.cn/computer-access/live/v1/' : '/__live/';
   const PAIR_URL = site ? 'https://mcp.wly0829.cn/computer-access/api/cockpit-device/pair' : '/__computer/cockpit-device/pair';
   const fixture = new URLSearchParams(location.search).get('fixture');
@@ -223,6 +222,7 @@
   let publicPaused = false, publicationVersion = 0, pausedEntry;
   let connectionSequence = 0, confirmedHostOff = null, offReadSequence = 0;
   function observedConnection(e, link, liveRead = false) {
+    if (hostOffline(link) || link?.state === 'offline' && isMain(e)) window.showRestart?.clear();
     if (hostOffline(link)) {
       confirmedHostOff = link = { ...link, state: 'offline', offSince: stampOf(link.offSince) || confirmedHostOff?.offSince || null };
       offReadSequence = readSequence;
@@ -258,7 +258,7 @@
     later(() => refresh('reconnect'), 0);
     Promise.all([loadedRelease, releaseId()]).then(([was, now]) => { if (was && now && was !== now) reloadPage(); });
   }
-  let mainResource = null, pageFailSince = 0;
+  let mainResource = null;
   // 翻页只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
   const paged = e => new URLSearchParams(e.query).has('cursor') || e.resource.startsWith('chats/') && new URLSearchParams(e.query).has('before');
   const GENERATION = 'X-Live-Visitor-Content-Generation';
@@ -292,11 +292,13 @@
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
   const groupTag = '"visitor-group-';
+  const restartGroup = { name: 'restart', keys: new Set(['computer/restart']) };
   const mainGroup = { name: directGroup, keys: groupKeys };
   const boardSummary = 'automation?view=summary';
   const boardGroup = liveRoute === '/live/automation' && { name: 'automation', keys: new Set([boardSummary,
     'automation/runs?scope=board&status=running', 'automation/runs?scope=board&status=finished']) };
   const boardRoute = e => boardGroup && boardGroup.keys.has(e.path);
+  const sessionDetail = e => e.resource === 'computer/smooth' && new URLSearchParams(e.query).has('session');
   const smoothWeekKey = smoothKey && 'computer/smooth?range=7d';
   const smoothWeekGroup = smoothKey && { name: 'smooth7d', keys: new Set([smoothWeekKey]) };
   // 两个时段可能同时刷新，各自只共用本组在途的状态和正文。
@@ -327,7 +329,7 @@
     // 默认计划任务的首批和续页在同一份目录。其余翻页仍从原路读。
     const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
-      !groupRoute(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
+      !groupRoute(e) && !sessionDetail(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
       !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/[^/]+\/artifacts\/)/.test(e.resource) &&
       !new URLSearchParams(e.query).has('record');
   }
@@ -493,7 +495,7 @@
       if ((detailGroup || group === boardGroup) && validAudience(value.rules)) clearChangedGroup(value.rules, group);
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
           !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
-          value.valid_until * 1000 - directAge <= Date.parse(confirmedHostOff?.offSince))
+          value.valid_until * 1000 - (group === restartGroup ? 120_000 : directAge) <= Date.parse(confirmedHostOff?.offSince))
         throw Error('group-lease');
       groupSeen = true;
       return row;
@@ -575,7 +577,7 @@
     const first = await (screenHistory ? groupState(signal, screenHistory, group) : startGroup(signal, group));
     const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
-    if (!screenHistory && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
+    if (!screenHistory && group !== restartGroup && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
     const url = groupUrl(group, '-' + id);
     // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
@@ -597,6 +599,15 @@
     if (screenGroup && (routes.screen.viewer.device !== 'none' ||
         !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
     return { last, version: { id, etag, at: value.prepared_at }, routes, value };
+  }
+  async function restartReading() {
+    if (publicPaused || offline() || fixture !== null) return null;
+    const version = publicationVersion;
+    const { last, routes, value } = await groupObject(AbortSignal.timeout(directBudget), false, null, restartGroup);
+    const packet = routes['computer/restart'];
+    if (version !== publicationVersion || publicPaused || offline() || packet.viewer.device !== 'none' || !Number.isFinite(value.valid_until)) return null;
+    const until = Math.min(last.value.valid_until, value.valid_until) * 1000;
+    return { impact: packet.data.interrupt, until };
   }
   async function screenHistory() {
     if (!screenGroup || !visitorHost || fixture !== null || publicPaused || directOverride === false) return null;
@@ -862,7 +873,7 @@
     });
   }
   const isMain = e => !paged(e) && (!mainResource || e.resource === mainResource) &&
-    e.path !== smoothWeekKey &&
+    e.path !== smoothWeekKey && !sessionDetail(e) &&
     !(e.resource === 'computer/security' && new URLSearchParams(e.query).has('audit')) &&
     !(liveHome && e.resource === 'home' && new URLSearchParams(e.query).get('view') === 'header');
   // 页面点开才取的那几批（展开的明细、翻页、项目变化）没读到时，等本页主数据下一次读到新的（这一读是在那批失败之后发出的），
@@ -910,12 +921,9 @@
   const offline = () => !publicPaused && (latestConnection()?.state === 'offline' || !!fallbackFile?.last && !fallbackFile.wait);
   // 实况和授权只认边缘确认的 Windows 关机或两路外探；根首页的副屏仍沿用自己的读法。
   const hostOffline = link => link?.reason === 'host-off';
-  const BACKUP_WAIT_MS = 20 * 60_000;
-  const backupAllowed = () => backupPages && offline() && (cloudPage() ? !!fallbackFile?.last :
-    hostOffline(latestConnection()) || pageFailSince && Date.now() - pageFailSince >= BACKUP_WAIT_MS);
-  const fallbackLoading = () => fallbackPanels && !!backupAllowed();
-  const offlineLoading = () => backupPages && offline() && !fallbackFile?.last && (!backupAllowed() ||
-    livePage && !connectionEntries().some(e => isMain(e) && e.listeners.size && !e.withdrawn && fallbackBlock(e.path)));
+  const backupAllowed = () => backupPages && offline() && !!fallbackFile?.last;
+  const fallbackLoading = () => fallbackPanels && backupAllowed();
+  const offlineLoading = () => backupPages && offline() && !!lastReading && !fallbackFile;
   const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => offlineLoading() ? '加载中' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
@@ -1122,8 +1130,7 @@
   const returning = navigationType === 'back_forward';
   const fromLive = document.referrer?.startsWith(location.origin + '/live/');
   const returningHome = liveHome && (returning || !!fromLive);
-  let timer, fallback, fallbackFile, fallbackCopy, fallbackTurn = 0;
-  const fallbackParts = new Map();
+  let timer, fallbackFile;
   let clockOffset = 0, viewerToken = '', viewerKind = 'public', rejectedToken = '';
   const clock = () => new Date(Date.now() + clockOffset).toISOString();
   const time = (() => {
@@ -1178,21 +1185,18 @@
   }
   // 这一份从几点起读不到（换成后台钟）；只有这个窗口里先读到过、之后才读不到的才算（M982，同 M918 首访不写“自几点起”）
   const failingStamp = e => e.failSince && e.freshAt && e.freshAt < e.failSince ? new Date(e.failSince + clockOffset).toISOString() : null;
-  function noteReadFailure(e, connectionFailure = !livePage) {
-    const now = Date.now();
-    e.failSince ||= now;
-    if (backupPages && isMain(e) && connectionFailure) pageFailSince ||= now;
+  function noteReadFailure(e) {
+    e.failSince ||= Date.now();
   }
   const waitingForChatList = () => fallbackFile?.waitingChats && backupAllowed() && latestConnection()?.state === 'online';
   function noteReadSuccess(e, body) {
     e.freshAt = Date.now(); e.failSince = 0;
-    // 别的读口成功只打断当时的连续失败，不解除主口已确认的断线，也不重算随站备用的起点。
+    // 别的读口成功只打断当时的连续失败，不解除主口已确认的断线。
     for (const main of entries.values()) {
       if (main.missCount && main !== e && main.token === e.token && !main.stopped && isMain(main)) main.missCount = 0;
     }
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
     if (backupPages && isMain(e)) {
-      pageFailSince = 0;
       // 对话页的页头也算主读。只回了本人件数时，继续显示原先核准的公开稿，名单到了再整页交接。
       if (liveRoute === '/live/chats' && !publicView && e.token && backupAllowed() && fallbackFile?.resources?.chats) {
         const viewer = body?.viewer ?? e.viewer, chats = (body ? body.data : e.data)?.chats;
@@ -1257,7 +1261,7 @@
       if (e.resource === 'projects/pcconfig/records') return query.get('section') === previousMain ? previousMain : undefined;
       if (e.resource === 'projects' && query.get('state') === 'frozen') return 'frozen';
       if (e.resource === 'tasks' && query.get('scope') !== 'scheduled') return;
-      if (e.resource === 'computer/smooth' && (query.get('range') === '7d' || liveRoute === '/live/power')) return;
+      if (e.resource === 'computer/smooth' && (sessionDetail(e) || query.get('range') === '7d' || liveRoute === '/live/power')) return;
       if (e.resource === previousMain) return previousMain;
       return;
     }
@@ -1465,7 +1469,6 @@
     const epoch = previousEpoch;
     const row = { page: liveRoute, key, path: e.path, query: e.query, at: e.at, expires: Date.parse(e.at) + lifetime,
       identity: e.identity, sampleAt: readingAt(e), data: displayCopy(key, e.data) };
-    if (smoothDay(e.path) && e.data[smoothIndex]) row.smoothIndex = e.data[smoothIndex];
     if (key === 'automation' && tickerText) row.data.priorNews = JSON.parse(tickerText);
     previousDb.then(db => {
       if (epoch === previousEpoch && db && e.token === device()) db.transaction('pages', 'readwrite').objectStore('pages').put(row, liveRoute + ':' + key);
@@ -1626,11 +1629,7 @@
   function phase(e) {
     if (publicPaused) return 'paused';
     if (e.data !== null) return 'ready';
-    if (offline()) {
-      const waiting = [];
-      if (backupAllowed() && !e.withdrawn && !itemDetail(e)) fallbackBlock(e.path, waiting);
-      return waiting.length ? 'wait' : 'gone';
-    }
+    if (offline()) return offlineLoading() ? 'wait' : 'gone';
     if (sectionWaiting(e)) return Date.now() < sectionDeadline(e) ? 'wait' : 'none';
     if (e.reading) return e.reading.slow ? 'slow' : e.reading.shown ? 'wait' : 'idle';
     return e.answered ? 'none' : 'idle';
@@ -1695,18 +1694,15 @@
       // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
       const reading = e => livePage && readingAt(e) || dataAt(e);
       const usingBackup = backupAllowed();
-      // 名单也可能提供主数。换到随站正文时，从同时换过去的名单选时刻（M918）。
+      // 名单也可能提供主数。换到公开备用正文时，从同时换过去的名单选时刻（M918）。
       const selected = pageReadingEntry(visibleMain, active, livePage && usingBackup);
       const detail = detailReadPath.test(selected?.resource);
       const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
       const shownAt = at || (!detail && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e)))));
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
-      const waiting = [];
-      if (!shownAt && main && !main.withdrawn && usingBackup) fallbackBlock(main.path, waiting);
-      const missing = usingBackup && fallbackFile && !visibleMain?.data && !waiting.length;
-      const checked = missing && fallbackFile.metadata_only === false && main && !main.withdrawn && (fallbackFile.layout !== 'page-packs' ||
-        fallbackKeys(main.path).every(path => !Object.hasOwn(fallbackFile.routes, path) || fallbackParts.get(fallbackFile.routes[path])?.file));
-      const noCopy = livePage ? checked && '，备用数据里也没有这页' : missing && '，这页的数据没存下来';
+      const missing = !visibleMain?.data && !offlineLoading();
+      const checked = missing && main && !main.withdrawn && (usingBackup || off);
+      const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = !off && smoothMissing || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
@@ -1749,14 +1745,13 @@
     return { ...state, say, data: publicPaused ? null : data, fallbackNote: note,
       meta: { ...state.meta, fallbackNote: note } };
   }
-  // 正文现在是哪一版：暂停公开、随站正文一律是公开版；手上有数照这份数的受众；没数时只认这一份自己回包说的，还没回过就是还不知道
+  // 正文现在是哪一版：暂停公开、公开备用正文一律是公开版；手上有数照这份数的受众；没数时只认这一份自己回包说的，还没回过就是还不知道
   const viewSection = liveRoute === '/live/environment' ? 'software' : liveRoute === '/live/startup' ? 'startup_summary' : null;
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
   function emit(e, onlyPhase = false, confirmed = false, homeChats) {
     const usingBackup = !!backupAllowed();
-    if (usingBackup) loadFallback();
     const state = present(e);
     if (livePage && usingBackup && !e.token && !itemDetail(e)) {
       e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
@@ -1798,8 +1793,7 @@
     }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
-      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}` +
-        (state.meta.source === 'fallback' && isMain(e) ? `:${fallbackTurn}` : '');
+      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}`;
       if (listener.version !== version && (state.data !== null || listener.version !== undefined)) {
         listener.version = version;
         listener.callbacks.data?.(state.data, state.meta);
@@ -1876,9 +1870,8 @@
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
-    if (![403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e, !livePage || !reachable);
+    if (![403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
     if (livePage && reachable && isMain(e)) {
-      pageFailSince = 0;
       if (lastReading || fallbackFile?.last) resetFallback();
     }
     if (status === 403 || status === 410 || status === 404 && body?.error === 'live_missing') {
@@ -1898,7 +1891,7 @@
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
     if (!reachable && cloudPage() && (off || isMain(e)) && !e.withdrawn) readLast(e);
-    if (paged(e) && !off) { markOld(e); return; }
+    if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
@@ -1932,7 +1925,7 @@
   function quietMiss(e) {
     if (publicPaused || e.stopped || e.token !== device() || !isMain(e)) return;
     if (confirmedHostOff || heartbeatStopped(e.validatedLink) || globalThis.navigator?.onLine === false) return;
-    noteReadFailure(e, true);
+    noteReadFailure(e);
     e.missReason = 'unreachable'; e.missStatus = 0;
     e.missCount = (e.missCount || 0) + 1;
     markOld(e);
@@ -1978,7 +1971,6 @@
         ticks++;
         if (!document.hidden) {
           if (backupAllowed()) {
-            loadFallback();
             if (livePage && !pageUsingBackup) {
               const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
               if (main) emit(main);
@@ -1992,13 +1984,13 @@
   function pausePublication(e) {
     if (publicPaused) return present(e);
     publicPaused = true;
+    window.showRestart?.clear();
     pausedEntry = e;
     publicationVersion++;
     viewerKind = 'public';
     stopPolling();
     resetFallback();
     confirmedHostOff = null;
-    pageFailSince = 0;
     const all = currentEntries();
     for (const item of all) {
       forgetData(item);
@@ -2022,8 +2014,8 @@
     failed(e, 503, body);
     settle(e);
   }
-  async function retryFailure(e, notListening = false, immediate = false) {
-    if (publicPaused || paged(e)) return;
+  function retryFailure(e, notListening = false, immediate = false) {
+    if (publicPaused || paged(e) || sessionDetail(e)) return;
     const f = e.failure ||= { tries: 0 };
     clearTimeout(f.retry);
     // 短时断流已在同一次读取里补过一次。仍失败再退避，隐藏时停。
@@ -2032,18 +2024,7 @@
     f.tries++;
     f.retryAt = Date.now() + delay;
     f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
-    if (backupPages && offline()) {
-      emit(e);
-      if (backupAllowed()) {
-        await fallback;
-        while (backupAllowed() && !e.withdrawn && !itemDetail(e)) {
-          const waiting = [];
-          fallbackBlock(e.path, waiting);
-          if (!waiting.length) break;
-          await waiting[0];
-        }
-      }
-    }
+    if (backupPages && offline()) emit(e);
   }
   // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
   const cloudPage = () => livePage && visitorHost && fixture === null &&
@@ -2182,7 +2163,11 @@
       if (e.stopped || e.token !== device() || publicPaused || e.withdrawn) return;
       // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
-      if (!file) return; // 暂时没连上云端，仍显示本页刚才核准过的正文和原时刻。
+      if (!file) {
+        // 云端也没连上，保留已核准的内容。没有缓存时结束等待。
+        if (!fallbackFile && offline()) for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+        return;
+      }
       const keep = !offline() && e.data != null;
       const keepList = !offline() && keepListReads(file);
       // 同一资源的另一时段或分组第一次失败，不代表已读的主表也断了。首开主表失败照旧用核准的备用。
@@ -2208,93 +2193,15 @@
   }
   function resetFallback() {
     lastReading = null;
-    fallback = fallbackFile = fallbackCopy = null;
-    fallbackParts.clear();
+    fallbackFile = null;
   }
-  const readFallbackJson = (url, signal = AbortSignal.timeout(15000)) => fetch(url, { cache: 'no-store', credentials: 'omit', signal })
-    .then(response => response.ok ? response.json() : null);
-  function fallbackKeys(path) {
-    return [path, variantBase(path), path.startsWith('phone/charts?') && 'phone/charts'].filter(Boolean);
-  }
-  function updateFallbackViews(id, supplement) {
-    if (backupAllowed()) for (const item of connectionEntries()) {
-      if (item.listeners.size && (id == null || supplement && isMain(item) || fallbackKeys(item.path).some(path => fallbackFile?.routes?.[path] === id))) emit(item);
-    }
-  }
-  function loadFallback() {
-    if (!backupPages || fallback || cloudPage()) return fallback;
-    const signal = AbortSignal.timeout(15000);
-    const request = readFallbackJson('/release-identity.json', signal).then(async identity => {
-      const copy = identity?.live_fallback;
-      const file = copy ? await readFallbackJson(localFallback ? copy.path : copy.origin + '/' + copy.key, signal) : null;
-      return { copy, file };
-    }).catch(() => ({})).then(({ copy, file }) => {
-      if (fallback !== request) return;
-      if (typeof file?.metadata_only !== 'boolean' || file.publication?.policy !== visitorPolicy || !validAudience(file.publication.audience) ||
-          file.layout === 'page-packs' && (file.v !== 1 || file.metadata_only || !Number.isInteger(file.seq) || !file.packs || !file.routes || !stampOf(file.at))) {
-        fallback = null;
-        return;
-      }
-      fallbackCopy = copy;
-      fallbackFile = file;
-      updateFallbackViews();
-    });
-    return fallback = request;
-  }
-  function fallbackPart(path, supplement) {
-    const file = fallbackFile, id = file.routes?.[path], relative = file.packs?.[id];
-    if (typeof relative !== 'string') return null;
-    const existing = fallbackParts.get(id);
-    if (existing && (existing.file || existing.promise || existing.retryAt > Date.now())) {
-      if (supplement) existing.supplement = true;
-      return existing;
-    }
-    const copy = fallbackCopy.packs?.[id], origin = copy?.origin || fallbackCopy.origin;
-    const url = localFallback ? copy?.path || new URL(relative, new URL(fallbackCopy.path, location.href)).pathname
-      : copy?.key && origin ? origin + '/' + copy.key : null;
-    if (!url) return null;
-    const part = { supplement };
-    fallbackParts.set(id, part);
-    part.promise = readFallbackJson(url).catch(() => null).then(body => {
-      if (fallbackFile !== file || fallbackParts.get(id) !== part) return;
-      part.promise = null;
-      if (body?.v === file.v && body.seq === file.seq && body.at === file.at &&
-          body.metadata_only === false && body.publication?.policy === file.publication.policy &&
-          body.publication.audience === file.publication.audience && body.publication.rules === file.publication.rules && body.resources) {
-        part.file = body;
-        if (part.supplement) fallbackTurn++;
-      } else part.retryAt = Date.now() + RETRY_MS;
-      updateFallbackViews(id, part.supplement);
-    });
-    return part;
-  }
-  function fallbackBlock(path, waiting, supplement = false) {
-    const file = fallbackFile;
-    if (!file) return null;
-    if (file.last) {
-      const block = Object.hasOwn(file.resources, path) && file.resources[path];
-      return block ? { block, at: stampOf(block.at) } : null;
-    }
-    // 手机图表按组分读。随站包里的默认时段是一份合并读数，各组从这份里取。
-    const phoneQuery = path.startsWith('phone/charts?') && new URLSearchParams(path.slice('phone/charts?'.length));
-    let block;
-    for (const key of fallbackKeys(path)) {
-      const part = file.layout === 'page-packs' && fallbackPart(key, supplement);
-      if (part?.promise) { waiting?.push(part.promise); return null; }
-      const candidate = (file.layout === 'page-packs' ? part?.file : file)?.resources?.[key];
-      if (!candidate) continue;
-      if (phoneQuery && key === 'phone/charts' && (candidate.data?.range !== phoneQuery.get('range') ||
-          !candidate.data?.series?.some(row => row.group === phoneQuery.get('group')))) continue;
-      block = candidate;
-      break;
-    }
-    const at = block && Number.isInteger(file.seq) && block.seq === file.seq ? stampOf(block.at) : null;
-    if ((file?.metadata_only === false || path === 'tasks?scope=scheduled') && at &&
-        block.viewer?.kind === 'public' && block.data && typeof block.data === 'object' && !Array.isArray(block.data) && Object.keys(block.data).length) return { block, at };
-    return null;
+  function fallbackBlock(path) {
+    const resources = fallbackFile?.resources;
+    const block = resources && Object.hasOwn(resources, path) && resources[path];
+    return block ? { block, at: stampOf(block.at) } : null;
   }
   function fallbackResource(path) {
-    if (backupAllowed()) return fallbackBlock(path, undefined, true)?.block.data ?? null;
+    if (backupAllowed()) return fallbackBlock(path)?.block.data ?? null;
   }
   const fallbackRules = e => fallbackFile?.groups?.get(readingGroup(e))?.last.value.rules || fallbackFile?.proof?.rules;
   function visibleEntry(e) {
@@ -2335,123 +2242,8 @@
       }
     }
     // 备用正文始终按访客权限展示。称呼沿用已确认的版面身份。
-    return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last || file.publication.audience}:${block.seq}`,
+    return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last}:${block.seq}`,
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '', visitorAt: null };
-  }
-  // 一批先放场次、前台时段和各组摘要，功耗页只用这些。卡顿页等续包到齐才交给订阅者。
-  // 索引随读数一起换、一起过期。只存各段在这份日档里的位置，不另存一份点。
-  const smoothIndex = Symbol();
-  async function smoothCheck(hash, chunks) {
-    // 电脑核准原 JSON 字节。浏览器读成数字后的写法可能不同，另核这份点和切片位置没有变。
-    const bytes = new TextEncoder().encode(JSON.stringify([hash, chunks]));
-    const digest = await crypto.subtle.digest('SHA-256', bytes);
-    return Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('');
-  }
-  async function smoothPiece(prior, mark) {
-    // 先让本批有变化的段发出请求。
-    await Promise.resolve();
-    try {
-      const chunks = mark.slices.map(({ path, offset, length }) => {
-        const list = path.reduce((row, key) => Object.hasOwn(row, key) ? row[key] : undefined, prior.data);
-        if (!Array.isArray(list) || offset + length > list.length) throw Error('missing-points');
-        return { path, offset, points: list.slice(offset, offset + length) };
-      });
-      if (chunks.length && await smoothCheck(mark.hash, chunks) === mark.check) return { chunks, mark };
-    } catch { /* 本机这一段已不全或核不了，按原办法取。 */ }
-  }
-  function appendSmoothChunks(data, parts) {
-    for (const chunks of parts) {
-      if (!Array.isArray(chunks) || !chunks.length) return false;
-      for (const { path, offset, points } of chunks) {
-        if (!Array.isArray(path) || !path.length || !Array.isArray(points)) return false;
-        let list = data;
-        for (const key of path) {
-          if (!list || !Object.hasOwn(list, key)) return false;
-          list = list[key];
-        }
-        if (!Array.isArray(list) || list.length !== offset) return false;
-        for (const point of points) list.push(point);
-      }
-    }
-    return true;
-  }
-  async function readSmooth(e, first, readPart, obsolete, signal) {
-    // 换批后丢掉整批，仍用这一轮剩余时间从头取，不带上一批的 ETag 和开页计数。
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const head = attempt ? await readPart(0) : first;
-      const { response, body } = head;
-      if (obsolete()) throw Error('obsolete');
-      if (response.status === 409) continue;
-      if (!response.ok || response.headers.get('X-Live-Source') === 'oss' || !body?.data?.split) return head;
-      const { viewer, data } = body;
-      const { batch, part, count } = data.split;
-      if (part !== 0 || !Number.isSafeInteger(count) || count < 0 || typeof batch !== 'string' || !batch ||
-          !['owner', 'public'].includes(viewer?.kind)) continue;
-      if (smoothKey && count) {
-        // 按请求顺序拼。某包断线也先看其它包有没有撤权，不能因先报断线而保留已失权的内容。
-        const hashes = data.split.chunk_sha256, epoch = previousEpoch;
-        const indexed = smoothDay(e.path) && e.token && e.token !== rejectedToken && !publicView &&
-          viewer.kind === 'owner' && viewer.device === 'ok' && response.status === 200 && body.v === 1 &&
-          response.headers.get('X-Live-Source') !== 'visitor-content' && globalThis.crypto?.subtle &&
-          Array.isArray(hashes) && hashes.length === count && hashes.every(validAudience);
-        const eligible = () => indexed && e.token !== rejectedToken && epoch === previousEpoch &&
-          !e.withdrawn && !e.publicationRevoked && !publicPaused && !window.LiveView?.isPublic?.();
-        // 日档和旧记录同时读。首包先到才等已发出的本机查询，半秒从发起首包算起。
-        const remaining = 500 - (Date.now() - e.requestedAt);
-        if (previousOpen && remaining > 0 && eligible() && !e.data && !e.previous && !previousRows.has(e.path)) {
-          let timer;
-          await Promise.race([previousOpen, new Promise(resolve => { timer = later(resolve, remaining); })]);
-          clearTimeout(timer);
-          if (obsolete()) throw Error('obsolete');
-          signal?.throwIfAborted();
-        }
-        const prior = eligible() &&
-          (e.data ? e.viewer?.kind === 'owner' && e.viewer.device === 'ok' && e : e.previous || previousRows.get(e.path));
-        const index = prior && prior.path === e.path && prior.identity === e.identity &&
-          Date.now() - Date.parse(prior.at) < lifetime && (prior.data?.[smoothIndex] || prior.smoothIndex);
-        const results = await Promise.allSettled(Array.from({ length: count }, async (_, i) => {
-          const mark = Array.isArray(index) && index.find(m => m?.hash === hashes[i]);
-          return mark && await smoothPiece(prior, mark) || readPart(i + 1, batch);
-        }));
-        const parts = results.filter(r => r.status === 'fulfilled' && !r.value.mark).map(r => r.value);
-        if (obsolete()) throw Error('obsolete');
-        const withdrawn = parts.find(p => [403, 410].includes(p.response.status) ||
-          ['live_public_paused', 'live_publication_revoked'].includes(p.body?.error));
-        if (withdrawn) return withdrawn;
-        const invalid = parts.find(p => p.body?.viewer?.device === 'invalid');
-        if (invalid && viewer.device !== 'invalid') {
-          audience(e, invalid.body.viewer);
-          emit(e);
-          throw Error('smooth-device');
-        }
-        if (parts.some(p => p.response.status === 409)) continue;
-        const failed = parts.find(p => p.response.headers.get('X-Live-Source') === 'oss' || !p.response.ok);
-        if (failed) return failed;
-        const missing = results.find(r => r.status === 'rejected');
-        if (missing) throw missing.reason;
-        const ordered = results.map(r => r.value);
-        if (!ordered.every(({ response, body, mark }, i) => {
-          if (mark) return epoch === previousEpoch;
-          const info = body?.data?.split;
-          return response.status === 200 && info?.batch === batch && info.part === i + 1 && info.count === count &&
-            body.viewer?.kind === viewer.kind && body.viewer.device === viewer.device;
-        })) continue;
-        const chunks = ordered.map(p => p.mark ? p.chunks : p.body.data.chunks);
-        if (!appendSmoothChunks(data, chunks)) continue;
-        if (indexed) {
-          const marks = await Promise.all(ordered.map(async (p, i) => p.mark || {
-            hash: hashes[i], check: await smoothCheck(hashes[i], chunks[i]),
-            slices: chunks[i].map(({ path, offset, points }) => ({ path, offset, length: points.length }))
-          })).catch(() => null);
-          if (obsolete()) throw Error('obsolete');
-          if (epoch !== previousEpoch && parts.length < count) continue;
-          if (marks) Object.defineProperty(data, smoothIndex, { value: marks });
-        }
-      }
-      delete data.split;
-      return head;
-    }
-    throw Error('smooth-batch');
   }
   function variantBase(path) {
     if (path === 'automation?view=summary') return 'automation';
@@ -2545,12 +2337,8 @@
           headers: {}, credentials: 'same-origin'
         };
         directLan = Boolean(target.lan);
-        // 仅改回源地址，访客直读、备用稿与日档、七天各自的订阅键不变。
-        const splitSmooth = fixture === null && (e.path === smoothKey || e.path === smoothWeekKey ||
-          liveRoute === '/live/power' && e.path === 'computer/smooth?range=24h');
-        const wholeUrl = target.url;
-        const partBase = splitSmooth && wholeUrl + (e.query ? '&' : '?range=24h&') + 'part=';
-        if (splitSmooth) target.url = partBase + '0';
+        // 上海七天组仍用原键，只有回源需要指定整机视图。
+        if (fixture === null && e.path === smoothWeekKey) target.url += '&view=machine';
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         let doubled = false, manualRetried = false, reconnected = false;
@@ -2569,7 +2357,7 @@
         };
         const receivePacket = async (requestUrl, signal, pinned, etag, onHeaders, groupFile) => {
           // 同一份卡顿数据共用首包的起点，续包和停传补读都不重置本轮等待。
-          if (!doubled && !groupFile && (!splitSmooth || !smoothKey || transportAt == null)) transportAt = firstBody() ? Date.now() : null;
+          if (!doubled && !groupFile) transportAt = firstBody() ? Date.now() : null;
           const idle = !bounded && !openingList && !openingScreen && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
             && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
@@ -2633,15 +2421,6 @@
         const normalPacket = async (requestUrl, signal) => {
           let { response, body } = first && target.headers['X-Cockpit-Device']
             ? await openingPacket(signal) : await fetchPacket(requestUrl, signal, generation);
-          if (splitSmooth && !obsolete()) {
-            if ([400, 404, 405, 422, 501].includes(response.status) || body?.error === 'live_variant_unavailable') {
-              // 后台还没装上分包版时，按原查询取整份。
-              ({ response, body } = await fetchPacket(wholeUrl, signal, null, null));
-            } else {
-              const readPart = (n, batch) => fetchPacket(partBase + n + (n ? '&batch=' + encodeURIComponent(batch) : ''), signal, null, null);
-              ({ response, body } = await readSmooth(e, { response, body }, readPart, obsolete, signal));
-            }
-          }
           // 整代已撤：原游标只再读一次，让边缘用当前一代或回电脑。
           if (!obsolete() && generation && generationExpired(response, body)) {
             retriedGeneration = true;
@@ -3022,6 +2801,7 @@
       else if (!polling && !resume && refreshOnShow !== 'online') refreshOnShow = false;
       return { ok: false, at: null };
     }
+    if (!path && !publicPaused) window.showRestart?.refresh(fresh === 'manual');
     // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮。
     if (fresh && !path) for (const e of entries.values()) {
       if (e.listeners.size) continue;
@@ -3358,7 +3138,7 @@
   window.Live = { olderBlock, rememberTicker, previousAt: () => previousAt, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
-    screenHistory,
+    screenHistory, restartReading,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
         const name = String(item.name || item.title || '自动任务').replace(/\s+/g, ' ').slice(0, 90);

@@ -356,45 +356,8 @@ class OssReleaseTests(unittest.TestCase):
         self.assertEqual((output/'oss/search-index.js').read_bytes(), (self.source/'search-index.js').read_bytes())
         oss.verify_local(output)
 
-    def test_live_fallback_is_an_oss_asset_and_fetch_is_rewritten(self):
-        fallback = self.source/'live/_fallback.json'
-        fallback.parent.mkdir(parents=True, exist_ok=True)
-        fallback.write_text('{"v":1,"resources":{"home":{"data":{}}}}', encoding='utf-8')
-        client = self.source/'live/_lib/live-client.js'
-        client.parent.mkdir(parents=True, exist_ok=True)
-        client.write_text("fetch('/live/_fallback.json', {credentials: 'omit'})", encoding='utf-8')
-        manifest = oss.read(self.source/oss.MANIFEST)
-        manifest['files'] = {rel: row for rel, row in oss.inventory(self.source).items() if rel != oss.MANIFEST}
-        oss.write(self.source/oss.MANIFEST, manifest)
-        output, plan = self.prepare()
-        self.assertIn('live/_fallback.json', plan['objects'])
-        self.assertNotIn('live/_fallback.json', plan['github_files'])
-        url = plan['objects']['live/_fallback.json']['url']
-        self.assertIn(url, (output/'oss/live/_lib/live-client.js').read_text('utf-8'))
-        self.assertIn("credentials: 'omit'", (output/'oss/live/_lib/live-client.js').read_text('utf-8'))
-        oss.verify_local(output)
-
-    def test_fallback_pack_index_stays_relative_and_identity_uses_each_object_key(self):
-        index = self.source/'live/_fallback.json'
-        part = index.parent/'_fallback/home.json'
-        part.parent.mkdir(parents=True)
-        body = {'v': 1, 'seq': 1, 'metadata_only': False, 'layout': 'page-packs',
-                'packs': {'home': '_fallback/home.json'}, 'routes': {'home': 'home'}}
-        oss.write(index, body)
-        oss.write(part, {'resources': {'home': {}}})
-        manifest = oss.read(self.source/oss.MANIFEST)
-        manifest['files'] = {rel: row for rel, row in oss.inventory(self.source).items() if rel != oss.MANIFEST}
-        oss.write(self.source/oss.MANIFEST, manifest)
-        result = oss.finalize_dist(self.source)
-        self.assertEqual(oss.read(index), body)
-        copy = oss.read(self.source/'release-identity.json')['live_fallback']
-        rel = 'live/_fallback/home.json'
-        self.assertEqual(copy['packs']['home'], {'path': '/'+rel, 'origin': result['oss']['asset_base_url'],
-                                               'key': result['oss']['objects'][rel]['key']})
-        self.assertNotEqual(copy['key'].split('/')[1], copy['packs']['home']['key'].split('/')[1])
-
     def test_large_text_replays_the_same_bytes_and_dependencies_without_caching(self):
-        owner = 'live/_fallback.json'
+        owner = 'live/data.json'
         asset = 'live/assets/cover.webp'
         files = {owner: {}, asset: {}}
         args = (files, 'https://assets.example.test', 'releases/example', 'https://wly0829.cn')

@@ -223,6 +223,8 @@
 .page--storage .resource-card.storage-mini .card__pic {
   width: 118px; height: 78px; mask-image: linear-gradient(to bottom, #000 54%, transparent);
 }
+.st-scope { margin: 0 0 4px; font-size: 15px; line-height: 22px; font-weight: 700; }
+#volume-usage { margin-top: 14px; }
 .st-list { list-style: none; margin: 0; padding: 0; }
 .st-list li { border-bottom: 1px solid var(--hair); }
 .st-use {

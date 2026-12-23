@@ -454,7 +454,7 @@
         // 只裁第一格在图上的位置，指读保留原起点。
         const points = s.points.slice();
         if (points[0][0] < start) points[0] = [start, points[0][1]];
-        const step = s.points[1][0] - s.points[0][0];
+        const step = s.bucket_seconds || block.bucket_seconds || block.window?.bucket_seconds || (s.points[1] && s.points[1][0] - s.points[0][0]);
         return { ...s, from, to, points, read_points: { points: s.points }, state: block.state, chart_window: { from, to, bucket_seconds: step } };
       });
     });
@@ -664,7 +664,7 @@
     el.innerHTML = keepTerms(`<dl class="smooth-method">
       <div><dt>帧率怎么量</dt><dd><p>帧率（FPS）表示每秒送出多少帧。用游戏最近约一秒实际送出的帧数除以这段时间的秒数，已经送出的插帧也算。优先用 RTSS 的累计帧数，读不到时用 PresentMon 记录的交帧时刻。游戏自己渲染了多少帧、屏幕每秒刷新几次，和这里的帧率可能不同。</p><ul>
       <li>页顶只显示前台游戏的帧率，括号里是采样结束时间。切换程序、计数重置或采样断开时重新计数。前台或帧率记录满 15 秒就不再当作当前读数。没出新帧可以是 0，没测到就留出缺口。</li>
-      <li>整机图每分钟一个点，近 7 天图每 3 分钟一个点。帧率取这段最后一次有效读数，平均帧率用这段的总帧数除以实测秒数。动态壁纸等程序也会出帧，绿色区间只标出所选游戏在前台的时间。</li>
+      <li>整机图近 24 小时每分钟一格，近 7 天的间隔标在图上。帧率取这段最后一次有效读数，平均帧率用这段的总帧数除以实测秒数。动态壁纸等程序也会出帧，绿色区间只标出所选游戏在前台的时间。</li>
       <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间。游戏图上方看帧率，下方看分段平均和最低 1%。分段、整场和多场的平均都用实测总帧数除以对应的实测总秒数，重叠的时间只算一次。只有瞬时样本的旧记录单列估算，不算进实测平均。</li>
       <li>左右滑动可对照同一时刻的读数。横轴缩短了离开前台的时间，灰纹表示缺记录。点太密时，用细线直连每格的中位数，浅色带表示常见范围。边缘的小三角标出超出刻度的实测值。指上去看当时的读数和这格的最低、最高值。</li>
       <li>最低 1% 看最慢的 1% 帧。整机图取每格的最低读数。游戏图用最近最多 1024 帧算，和分段平均看的时段不同。单场汇总用这场实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
@@ -774,8 +774,36 @@
     group.game_event_spans ??= group.rounds.flatMap(g => g.game_event_spans || []).filter(([a,b]) => a >= group.start && b <= group.end);
     return group;
   }
+  // 正文只在本版、本批游戏记录内复用。同一场还在进行时，下一批会有新点。
+  const curves = new Map();
+  let curveBatch, currentHistory;
+  const unopened = g => g.session_id && !curves.get(g.session_id)?.row && !g.frame_points && !g.fps_points;
+  async function readCurve(g) {
+    const id = g.session_id;
+    if (!unopened(g) || curves.has(id)) return;
+    const pending = { note: '正在读取这场游戏的逐秒曲线…' };
+    curves.set(id, pending);
+    const result = await window.Live.get('computer/smooth', { session: id }, null, true).catch(() => null);
+    if (curves.get(id) !== pending) return;
+    const row = result?.data?.game_status?.history?.sessions?.[0];
+    if (row?.session_id === id && sessionKey(row) === sessionKey(g) && !result.readFailed &&
+        (!result.meta?.viewer || result.meta.viewer.kind === window.Live.viewerKind())) {
+      pending.row = row;
+      loadSessions(currentHistory);
+      paintList?.();
+    } else {
+      pending.error = true;
+      pending.note = result?.meta?.status === 404 ? '这场游戏已不在当前记录里，请重新选择场次。' :
+        result?.offline ? '电脑离线，连上后再点这场游戏看曲线。' : '这场游戏的曲线暂时没读到，再点一次这场游戏即可重试。';
+    }
+    if (selected?.session_id === id || selected?.rounds?.some(r => r.session_id === id)) showSession();
+  }
   function loadSessions(h) {
+    currentHistory = h;
+    const batch = h && JSON.stringify([window.Live.viewerKind(), h.at]);
+    if (batch !== curveBatch) { curves.clear(); curveBatch = batch; }
     sessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => finite(seconds(g?.end))).map(g => {
+      g = curves.get(g.session_id)?.row || g;
       if (!g.frame_points?.length) return g;
       if (g.frame_stats_version === 2) {
         // 历史折线只留连续空档的第一拍。每拍有各自的缺数原因时，指读仍逐拍给出。
@@ -803,6 +831,7 @@
     selected = (chosenKey && sessions.find(g => sessionKey(g) === chosenKey)) ||
       (!totalName && finite(linkedAt) && sessions.find(g => inFront(g, linkedAt))) ||
       totalGame(totals.find(g => g.game_name === totalName) || totals[0]) || sessions[0];
+    if (selected && chosenKey === sessionKey(selected)) readCurve(selected);
   }
   function markSession(plot) {
     let rail = plot.querySelector('.session-window');
@@ -850,7 +879,7 @@
       while (raw[index]?.[0] < b) {
         const row = raw[index++];
         rows.push(row);
-        if (Math.min(raw[index]?.[0] ?? b, b) - row[0] > 1.5 * step) rows.push([row[0] + step]);
+        if (Math.min(raw[index]?.[0] ?? b, b) - row[0] > 2.5) rows.push([row[0] + step]);
       }
       parts.push({ a, b, rows, round, elapsed: total });
       total += b - a;
@@ -917,7 +946,8 @@
           svg += reading(kind, 1, 41, W < 175 ? 19 : 23);
         }
       }
-      const lanes = fps ? (big ? [[1, 41, 127], [2, 190, 338]] : [[1, 25, 57], [2, narrow ? 113 : 101, 139]]) :
+      const overview = game.rounds && !game.frame_points.length;
+      const lanes = overview ? [] : fps ? (big ? [[1, 41, 127], [2, 190, 338]] : [[1, 25, 57], [2, narrow ? 113 : 101, 139]]) :
         [[kind, !big ? 55 : game.rounds ? 43 : 66, big ? 338 : 139]];
       for (const [i, top, bottom] of lanes) {
         const ids = i === 2 ? [2, 3] : [i], h = bottom - top;
@@ -983,6 +1013,11 @@
             svg += rect(x, top, w, h, off ? '#dbe2e0' : '#f3f5f2');
             if (!off) svg += stroke(`M${mid - 2} ${bottom + 3}l3 -7` + (w > 6 ? 'm1 7l3 -7' : ''), '#819088', 1.1);
             if (off && w >= 21) svg += text(mid, top + h / 2 + 4, s.label, Math.min(12, w / s.label.length), 'middle', '#52665c', 620);
+            continue;
+          }
+          if (s.round && unopened(s.round)) {
+            svg += rect(x, top, w, h, '#edf7f1');
+            if (big && w > 85) svg += text(mid, top + h / 2 + 4, '点开看曲线', 13, 'middle', '#007442');
             continue;
           }
           const toX = t => X(s.position(t));
@@ -1073,7 +1108,7 @@
         svg += text(R, base + 23, end, big ? 12.5 : 11, 'end');
       }
       if (game.rounds) svg += text(R, big ? 387 : 160, elapsed(game.seconds), 12, 'end');
-      box.innerHTML = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="${!(game.rounds && big)}">${svg}${marks}<g class="game-band"></g><g class="chart__cursor">${cursor}</g></svg>`;
+      box.innerHTML = `<svg width="100%" height="${overview ? 76 : H}" viewBox="0 ${overview ? 337 : 0} ${W} ${overview ? 76 : H}" aria-hidden="${!(game.rounds && big)}">${svg}${marks}<g class="game-band"></g><g class="chart__cursor">${cursor}</g></svg>`;
       if (big) box.append(tip);
       box.setAttribute('aria-label', big ? label : '查看' + label);
       const fields = [...box.querySelectorAll('[data-reading]')].map(g => {
@@ -1101,7 +1136,7 @@
         if (big) box.scale.ticks = ticks.filter(t => t.node.isConnected);
       }
       // 触摸锁定属于本次画出的图，不能让上一场的点按收起下一场的第一次指读。
-      U.pointing(box.firstChild, e => point(box, e), () => read(null));
+      if (!overview) U.pointing(box.firstChild, e => point(box, e), () => read(null));
     }
     // 按指读所在的实测拍选组。组界用原起止，跨出前台的部分不能涂到压缩的空隙上。
     function highlight(scale, group, whole) {
@@ -1162,7 +1197,7 @@
         } else if (box === boxes[0]) for (const { node } of box.scale.ticks) node.style.visibility = '';
         for (const { i, value, dot, y } of fields) {
           const v = (hit ? hit.row : last)?.[i], ok = finite(v), tag = hit ? '当时' : '末次';
-          const next = !ok ? '没记录' : i === 1 ? C.value(v, 'FPS') : i < 4 ? `${num(v)} FPS` : `${tag} ${num(v)} ms`;
+          const next = hit?.unopened ? '未加载' : !ok ? '没记录' : i === 1 ? C.value(v, 'FPS') : i < 4 ? `${num(v)} FPS` : `${tag} ${num(v)} ms`;
           if (box !== boxes[0] && i > 3 && ok) {
             const n = num(v);
             if (!value.childElementCount || value.textContent !== next)
@@ -1181,7 +1216,14 @@
     function paint() {
       paintedWidth = root.clientWidth;
       if (root.hidden || !paintedWidth || !game) return;
-      [main, ...[1, 4, 5].filter(i => i !== main)].forEach((kind, i) => draw(boxes[i], kind));
+      const overview = game.rounds && !game.frame_points.length;
+      root.classList.toggle('overview', !!overview);
+      for (const button of boxes.slice(1)) {
+        button.hidden = !!overview;
+        if (overview) button.replaceChildren();
+      }
+      if (overview) draw(boxes[0], 1);
+      else [main, ...[1, 4, 5].filter(i => i !== main)].forEach((kind, i) => draw(boxes[i], kind));
       read(focus);
     }
     function position(box, e) {
@@ -1238,9 +1280,10 @@
       if (mark === '2') row = s.rows.find(p => p.length > 1 && p[0] >= at && p[0] < Math.min(at + 1, slow[1]));
       const measured = row?.length > 1;
       const start = row?.[0] ?? at ?? s.a, end = mark === '2' ? Math.min(at + 1, slow[1]) : s.rows?.[left]?.[0] ?? s.b;
+      const notLoaded = s.round && unopened(s.round);
       const when = game.rounds && s.round && `第 ${game.rounds.indexOf(s.round)+1} 场 · 累计 ${elapsed(s.elapsed + start - s.a)}`;
       const label = measured ? join(when, game.rounds ? stamp(start) : clockAt(start), !finite(row[1]) && !gaps.has(start) && '帧率没记录') :
-        join(when, s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
+        join(when, notLoaded ? '点开看曲线' : s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
           end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
       const group = !game.rounds && s.rows && game.game_event_spans?.find(([a,b,ms]) => a <= start && start < b && finite(ms));
       const py = (e.clientY - box.firstChild.getScreenCTM().f) / box.firstChild.getScreenCTM().d;
@@ -1254,7 +1297,7 @@
         const range = finite(row?.[j]) && C.rangeAt(box.scale.bins[j], start);
         if (range && range[0] !== range[1]) ranges.push(`${names[j]} ${range.map(j === 1 ? Math.round : num).join('–')} ${j > 3 ? 'ms' : 'FPS'}`);
       }
-      read({ row, start, group, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label: join(label, ...ranges) });
+      read({ row, start, group, unopened: notLoaded, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label: join(label, ...ranges) });
     }
     // 初次绘制、换场都会改变图高，只有宽度变了才需要重新排五条曲线。
     new ResizeObserver(() => { if (root.clientWidth !== paintedWidth) paint(); }).observe(root);
@@ -1330,7 +1373,7 @@
       const value = secs >= 3600 ? `<b>${Math.floor(secs/3600)}</b> 小时 <b>${Math.floor(secs/60)%60}</b> 分 ${secs%60} 秒` :
         `${secs >= 60 ? '<b>'+Math.floor(secs/60)+'</b> 分 ' : ''}<b>${String(secs%60).padStart(2,'0')}</b> 秒`;
       const avg = finite(g.avg_fps) ? `实测平均 ${C.value(g.avg_fps, 'FPS')}（测到 ${durationText(g.covered_seconds)}）` : '没有可合计的实测帧数和时长';
-      U.html(summary, `<strong>${U.esc(U.sp(g.game_name))}</strong><small>${g.rounds.length} 场　·　${avg}${g.frame_points?.length ? '<br>点图下的场次看详情' : ''}</small><span><small>累计</small>${secs ? value : '不到 1 秒'}</span>`, false);
+      U.html(summary, `<strong>${U.esc(U.sp(g.game_name))}</strong><small>${g.rounds.length} 场　·　${avg}${g.rounds.some(unopened) ? '<br>点绿色场次看逐秒曲线，累计图显示已打开的场次' : g.frame_points?.length ? '<br>点图下的场次看详情' : ''}</small><span><small>累计</small>${secs ? value : '不到 1 秒'}</span>`, false);
     }
     const chart = C.create(stage, { lines: [line('session', '帧率', '#00A650')], size: 'hero', head: false, unit: 'FPS', intervalStarts: true,
       onRead([row], at) {
@@ -1351,7 +1394,7 @@
       const five = b > a && !!g.frame_points?.length && activeSpans(g).length > 0;
       const slow = g.game_event_spans?.reduce((best, row) => finite(row[2]) && (!best || row[2] > best[2]) ? row : best, null);
       const worst = slow && `已测最慢一帧 ${+slow[2].toFixed(2)} 毫秒，${clockAt(slow[0])}–${clockAt(slow[1])}`;
-      showFrames(five ? g : null, slow);
+      showFrames(five || g.rounds?.some(unopened) ? g : null, slow);
       let points = five ? null : g.fps_points;
       // 旧记录没有五项分时时，保留原单线。前台结束就断开，回到前台后从第一笔实际读数接起。
       if (g.active_spans && points?.length) {
@@ -1369,7 +1412,7 @@
       U.html(title.lastChild, g.rounds ? '' : `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '实际在前台 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}${picker}`, false);
       if (g.rounds) {
         header.hidden = true;
-        note.hidden = five && !g.legacy;
+        note.hidden = !g.legacy && (five || g.rounds.some(unopened));
         note.textContent = five ? '旧记录无法核对逐秒帧率和单帧耗时，这两项留空，旧场次不计入累计实测平均。' : '这些场次没有五项分时记录，在下方游戏历史里可查看单场已有数据';
         return;
       }
@@ -1430,6 +1473,10 @@
         return;
       }
       if (stage.hidden) {
+        if (unopened(g)) {
+          note.textContent = curves.get(g.session_id)?.note || '在下方点这场游戏，查看逐秒曲线。';
+          return;
+        }
         note.textContent = sharedGap ? `${sharedGap}，没有曲线，平均帧率、最低 1% 和卡顿次数也算不出` : '这份记录没有这一段的分时帧率';
         return;
       }
@@ -1450,6 +1497,8 @@
   }
   function choose(g) {
     selected = g;
+    if (curves.get(g.session_id)?.error) curves.delete(g.session_id);
+    readCurve(g);
     chosenKey = g.rounds ? null : sessionKey(g);
     totalName = g.rounds ? g.game_name : null;
     const plot = host.querySelector('[data-key="fps"] .grp__hero .chart__plot');
@@ -1481,7 +1530,7 @@
     U.fold(toggle, rest.closest('.fold'), null, true);
     function row({ g, i, hasFps }) {
       const a = seconds(g.start), when = finite(a) ? stamp(a) : '结束于 ' + stamp(seconds(g.end));
-      const active = g === selected;
+      const active = g === selected && (!unopened(g) || curves.has(g.session_id));
       return `<button type="button" data-session="${i}" aria-pressed="${active}"><span>${when}</span><b>${U.esc(U.sp(g.game_name) || '游戏')}</b>
         <span>前台 ${lengthText(g)}${hasFps ? '<em>有帧率</em>' : ''}</span><strong>${active ? '正在看' : '看这次 ›'}</strong></button>`;
     }
@@ -1530,7 +1579,7 @@
       clearNotice();
       choose(sessions[Number(btn.dataset.session)]);
     });
-    paintList = paint;
+    paintList = set;
     return { set };
   }
   function fpsContext() {

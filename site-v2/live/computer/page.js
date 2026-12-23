@@ -1955,7 +1955,7 @@
 
   function renderHero(d) {
     U.html(part('head'), U.status(d).lamp + U.head(headText(d), { lamp: false }));
-    window.showRestart(part('restart'), d.interrupt, netViewer, route, offline() || !!savedComputerAt);
+    window.showRestart(part('restart'), route, offline() || !!savedComputerAt);
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
     const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);

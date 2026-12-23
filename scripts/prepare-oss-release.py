@@ -32,7 +32,6 @@ from urllib.request import Request, urlopen
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'scripts'))
 import oss_origins
-from live_fallback import FALLBACK_PATH, PACK_NAME, index_packs, pack_files
 sys.path.insert(0, str(ROOT / 'scripts/content-refresh'))
 from editorial_ledger import atomic_write_text
 MANIFEST = 'release-manifest.json'
@@ -687,9 +686,6 @@ class Rewriter:
         for m in literals:
             if any(start <= m.start() and m.end() <= end for start, end in ignored_spans):
                 continue
-            if (owner == FALLBACK_PATH and m['value'].startswith('_fallback/')
-                    and PACK_NAME.fullmatch(m['value'].removeprefix('_fallback/'))):
-                continue  # Local pack addresses stay relative; the public reader uses release-identity.json.
             bird_atlas = self.version>=6 and context=='js' and owner.endswith('/bird.js') and m['value']=='bird-atlas.webp'
             new = m['value'] if bird_atlas and not self.asset_keys else self.url(m['value'], owner, context)
             if bird_atlas and self.asset_keys and owner in self.retained:
@@ -955,9 +951,6 @@ def prepare(source, base, prefix, output, origin='https://wly0829.cn', allow_tes
     expected = source_manifest['files']
     if {k: v for k, v in actual.items() if k != MANIFEST} != expected:
         raise ValueError('Source release inventory/bytes differ from release-manifest.json')
-    packs = index_packs(read(source/FALLBACK_PATH)) if FALLBACK_PATH in actual else {}
-    if packs != pack_files(actual):
-        raise ValueError('Fallback index and release inventory disagree')
     rewriter = Rewriter(actual, base, prefix, origin, version=rewriter_version, source_root=source)
     previous = None
     if previous_manifest:
@@ -1080,17 +1073,8 @@ def prepare(source, base, prefix, output, origin='https://wly0829.cn', allow_tes
 
 
 def release_identity(manifest, manifest_sha256):
-    identity = {'release_id': manifest['release_id'], 'manifest_sha256': manifest_sha256,
-                'source_commit': manifest.get('source_commit', 'Unknown')}
-    cloud = manifest.get('oss', {})
-    objects = cloud.get('objects', {})
-    if FALLBACK_PATH in objects:
-        def address(rel):
-            return {'path': '/' + rel, 'origin': cloud['asset_base_url'], 'key': objects[rel]['key']}
-        identity['live_fallback'] = address(FALLBACK_PATH)
-        if packs := pack_files(objects):
-            identity['live_fallback']['packs'] = {pack: address(rel) for pack, rel in sorted(packs.items())}
-    return identity
+    return {'release_id': manifest['release_id'], 'manifest_sha256': manifest_sha256,
+            'source_commit': manifest.get('source_commit', 'Unknown')}
 
 
 def finalize_dist(dist, full=False, timings=None, source_commit=None, html_files=None):

@@ -17,6 +17,7 @@ personal AI collaboration workspace; public presentation is secondary.
 | 预览、验收、发版或回读 | `docs/publish-and-scan.md` |
 | 改产品、文案、公开内容或项目范围 | `docs/design/panel-content-contract.md` |
 | 改布局、按钮、导航或实况交互 | 先读 `docs/design/panel-content-contract.md`，再读 `docs/design/layout-and-interaction.md` |
+| 规划、设计或新建「手册」页（含通用外壳、临时手册与内容标准） | `docs/design/guides-blueprint.md` |
 | 查实况来源、刷新或构建与发布回执的登记 | `docs/live.md` |
 | 核对实况里保留的手写说明 | `docs/live-handwritten.md` |
 | 查来访、专用链接、搜索词或收录 | `docs/visitor-logs.md` |

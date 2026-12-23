@@ -17,12 +17,12 @@ AGENTS = Path("E:/.agents")
 RUNTIME = Path("E:/Data/RemoteComputerMCP")
 AUTO_DB = Path("E:/Data/PCConfig/AutoTasks/state.sqlite3")
 GROUPS = ("项目", "技能", "自动任务", "计划任务", "智能体", "钩子", "开场", "等你的事、AI 对话、AI 账本",
-          "电脑、笔记本", "软件、运行环境、自启动", "手机", "备份", "项目专项读数、成品、变化", "规则页、随站备用包")
+          "电脑、笔记本", "软件、运行环境、自启动", "手机", "备份", "项目专项读数、成品、变化", "规则页")
 PAGES = ("/live/projects/、项目详情和讲解页项目列表", "/live/agents/ 和技能讲解页", "/live/automation/ 和实况值守",
          "/live/tasks/", "/live/agents/ 和 AI 百工谱", "/live/agents/ 钩子表和 AI 百工谱", "/live/agents/opening/",
          "/live/items/、/live/chats/、/live/ledger/ 和实况值守", "/live/computer/、/live/laptop/ 和电脑大本营",
          "/live/environment/ 和电脑大本营", "/live/phone/、应用子页和电脑页设备卡", "/live/backups/ 和电脑大本营",
-         "实况首页、项目详情、变化汇总", "/rules/ 和各页备用包")
+         "实况首页、项目详情、变化汇总", "/rules/")
 # 后台缺完整值时撤掉这一项、只给替代项（PCConfig cockpit_projects.py 同一规则）；替代项在，就不算网页缺
 SUBSTITUTES = {("projects/career-development", "learning/learning_minutes"): "learning/known_minutes"}
 
@@ -102,10 +102,8 @@ def inventory(common, settings, batch=None, frozen=None):
     raw = optional(Path(published.get("site_dist", {}).get("root", "")) / "rules/index.html", Path.read_bytes)
     rule_sha = (files or {}).get("rules/index.html", {}).get("sha256")
     rule = re.search(rb'data-rule-release="(E[0-9]+)"', raw) if raw and digest(raw) == rule_sha else None
-    fallback = manifest.get("oss", {}).get("objects", {})
     seen = {"file": sorted(files) if files is not None else None, "rules": [rule[1].decode()] if rule else None,
-            "projects": ids(public.get("data", {}).get("items")),
-            "fallback": ["live/_fallback.json"] if "live/_fallback.json" in fallback else [] if files is not None else None}
+            "projects": ids(public.get("data", {}).get("items"))}
     for bucket, route in (("categories", "automation"), ("types", "automation"), ("sets", "backups")):
         seen["backups" if bucket == "sets" else bucket] = ids(owner.get(route, {}).get("data", {}).get(bucket))
     for route, packet in owner.items():
@@ -223,7 +221,6 @@ def capture(paths, policies, projects, catalog, settings):
         watch(13, pointer, rule)
     else:
         groups[GROUPS[13]]["review"].append("活动规则指针读不到，请 AI 核规则页版本")
-    expect(13, "fallback", "live/_fallback.json")
     return groups
 
 
@@ -347,7 +344,7 @@ def run(path, root, common, start, inputs=None, *, batch=None):
         scope = capture(*inputs, settings)
         for name, group in scope.items():
             old = previous.get("scope", {}).get(name, {})
-            for bucket in group["expected"].keys() - {"rules", "fallback"}:
+            for bucket in group["expected"].keys() - {"rules"}:
                 gone = set(old.get("expected", {}).get(bucket, [])) | set(old.get("retired", {}).get(bucket, []))
                 gone.update(group["retired"].get(bucket, []))
                 group["retired"][bucket] = sorted(gone - set(group["expected"][bucket]) - set(group.get("excluded", [])))

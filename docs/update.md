@@ -117,7 +117,7 @@ Set-Location -LiteralPath "$run/wt"
 ### 第 5 步 拼成预览站
 
 - 插列表卡、所属项目跳转和“看实况”入口；确认实况确有内容，再登记“看本项目实况”同款牌，构建按既有映射接入口。
-- 规则页由活动规则生成，要上线的规则首页和变化专题列入 `pages` 或 `references`。实况访客备用包随构建生成，不单列为选页。原理页不动。
+- 规则页由活动规则生成，要上线的规则首页和变化专题列入 `pages` 或 `references`。原理页不动。
 - 按[第十三节](#十三本轮清单怎么跑)提交本轮源码、构建同一份 `dist/`、扫描（含断链、公开词）并预演；压图照[第十五节](#十五东西在哪现有工具)，实际压了多少看构建日志。
 
 ### 第 6 步 新旧两版对着看
@@ -227,7 +227,7 @@ $catalog = (Resolve-Path -LiteralPath 'site-v2/live/_lib/live-opened-catalog.jso
 
 | 页面族 | 原来源 → 对应页块 | 主要更新方式 | 谁维护 | 更新网页时要看什么 |
 | --- | --- | --- | --- | --- |
-| 页面读数时刻和随站备用包 | PCConfig `home`、`home?view=header`、`screen`、各子卡读口；[发布回执和同版成品](publish-and-scan.md)的备用包 → 实况首页及子卡、各页顶栏和离线备用、副屏 | 在线快发和后台完成包按各块档位；备用包随正式构建发布 | PCConfig 实况后台、网站发版 | 分清访问时钟、应答外层、正文和各块实际成功读数、随站导出时刻。回读本轮改动和未结项；核备用包确有同版应备用的正文，包能下载或未报缺项不能代替核正文。 |
+| 页面读数时刻和离线显示 | PCConfig 的 `home`、`home?view=header`、`screen`、各子卡读口和[阿里云最新公开数据](publish-and-scan.md#访客直读) → 实况首页及子卡、各页顶栏和副屏 | 在线快发和后台完成包按各块档位 | PCConfig 实况后台、网站前端 | 分清访问时钟、应答外层、正文和各块实际成功读数。回读本轮改动和未结项，断连时核准许展示的正文和采样时刻。 |
 | 存储、清理 | TimeAudit；PCConfig `computer/storage`，`PCConfig AI Cache Sweep` 的 `folders-dashboard.json`、`folder-liveness.json`、`volume-history.json`，清理、数据库、云配额及 OSS 原回执 → `/live/storage/`、电脑的盘读数、相关备份容量 | 容量实时；目录和用途盘点按原任务完成，目录分批；增长、历史和云读数按各自周期，清理按原完成回执 | PCConfig 存储、清理、云端和 TimeAudit | 核磁盘、类别及工具增删改。区分容量采样、最早合格目录水位、清理成功与各云/数据库样本；被跳过或失败不能当作释放量为零。 |
 | 账号登录和余额 | PCConfig `computer` 的 `site_logins`、本人版 `balances` → `/live/computer/#grp-accounts` | 登录定期核验，搜索受阻另记；余额和开销各按自己的周期更新 | 搜索、云服务和 PCConfig 实况后台 | 对照固定名单、最近确认和当前核验时刻。分服务核对提醒线、旧数和恢复，访客只显示登录。 |
 | 海外流量 | PCConfig `record_mihomo_traffic.py` 的 `MihomoTraffic/latest.json` 和小时记录、Windows 进程归因及固定出口各自回执 → `computer/traffic`、`/live/traffic/` | 计划任务产小时汇总，页面读实际覆盖 | PCConfig 流量和代理计量 | 核周期、单位、线路和已覆盖范围；只读到部分就是下限，不用某路成功时间补齐其他路。 |
@@ -293,10 +293,6 @@ python -B -X utf8 tools/update.py --batch $batch before
 python -B -X utf8 tools/update.py --batch $batch convert
 # 转页后按法律相关词单提前提示本轮待核的讲解页，只列页面路径。构建和发布仍照常完整检查。
 # 提交本轮稿件生成的网页源、采用的图、相关列表和随站数据；在这份干净的检出构建。
-# 实况刚换版或取包异常时，先按 publish-and-scan.md「发布做什么」看后台对访客包的核对结果，再照常组装。
-# 在此 PowerShell 会话设置发布同版的实况备用包环境，以下以 E:/PCConfig 为例。
-$env:WLY_LIVE_PCCONFIG_ROOT = 'E:/PCConfig'
-$env:WLY_LIVE_FALLBACK_CMD = 'python -B -X utf8 E:/PCConfig/tools/remote-computer-mcp/export_public_fallback.py --strict --with-content --page-packs --out "{out}"'
 npm run build
 python -B -X utf8 tools/update.py --batch $batch scan --dist dist
 # 外壳、排版引擎或共享脚本有变化时，用这一行代替上一行

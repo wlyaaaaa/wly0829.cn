@@ -131,7 +131,6 @@ def load(name, directory=ROOT/'scripts'):
     return module
 
 oss, retention, word_policy = load('prepare-oss-release'), load('oss-retention'), load('site_public_words')
-live_fallback = load('live_fallback')
 runtime = load('build_runtime', ROOT/'site-astro/tools')
 import selected_publish
 from editorial_ledger import atomic_write_bytes
@@ -196,12 +195,6 @@ def check_publication_text(dist, output=None):
         runtime.atomic_write_text(output/'word-check.json', json.dumps(report, ensure_ascii=False, indent=2), 'utf-8')
     print(json.dumps({**report, 'status': 'blocked' if blocking else 'pass'}, ensure_ascii=False))
     return report
-
-def check_live_fallback(dist, manifest=None):
-    """发布（含干跑）前将随站分包合回，用同一套访客正文检查。"""
-    objects = manifest['oss']['objects'] if manifest is not None else None
-    data = live_fallback.read_checked_fallback(Path(dist)/live_fallback.FALLBACK_PATH, oss_objects=objects)
-    return len(data['resources'])
 
 def check_input_proofs(dist, source, previous, build, source_commit, verify_source=True, enforce_drift=True):
     value = source.get('input_fingerprints')
@@ -659,10 +652,6 @@ def rules_document(rel):
     return rel.startswith('rules/') and rel.endswith('.html')
 
 
-def fallback_object(rel):
-    return rel == live_fallback.FALLBACK_PATH or rel.startswith(live_fallback.PACK_PREFIX)
-
-
 def rules_publication(args, source, previous):
     # The full build is a work product; only rules are selected for publication.
     files = {rel: row for rel, row in previous['files'].items() if not rules_document(rel)}
@@ -670,9 +659,9 @@ def rules_publication(args, source, previous):
     cloud = dict(source['oss'])
     previous_cloud = previous['oss']
     objects = {rel: row for rel, row in previous_cloud['objects'].items()
-               if not rel.startswith('rules/') and not fallback_object(rel)}
+               if not rel.startswith('rules/')}
     objects.update({rel: row for rel, row in cloud['objects'].items()
-                    if rel.startswith('rules/') or fallback_object(rel)})
+                    if rel.startswith('rules/')})
     base = cloud['asset_base_url']
     refs = set()
     for rel in files.keys() | objects.keys():
@@ -701,7 +690,7 @@ def rules_preserved_documents(args, source, published):
     return retained
 
 
-def check_rules_only_plan(plan, previous, assets, fingerprints):
+def check_rules_only_plan(plan, previous, assets):
     controls = {'release-manifest.json', 'release-identity.json', 'sitemap.xml'}
     documents = plan['github_files']
     old_documents = previous['files']
@@ -712,7 +701,6 @@ def check_rules_only_plan(plan, previous, assets, fingerprints):
     unexpected.update(rel for rel in current.keys() | old.keys()
                       if not rel.startswith('rules/') and
                       (rel in assets or current.get(rel) != old.get(rel)))
-    unexpected.update(rel for rel in old if fallback_object(rel) and fingerprints.get(rel) != old[rel]['sha256'])
     if unexpected:
         raise ValueError('发版范围超出规则页：' + '、'.join(sorted(unexpected)))
 
@@ -743,8 +731,6 @@ def publish(args):
         source = oss.read(args.dist/oss.MANIFEST)
         if not source.get('finalized_dist'):
             raise ValueError('Run prepare-oss-release.py finalize-dist --dist '+str(args.dist)+' then scan that final dist')
-        if not rules_base:
-            receipt['live_fallback_resources'] = check_live_fallback(args.dist, source)
         oss.verify_manifest(source, require_remote=False)
         fingerprints = step('hash_dist', lambda: {path.relative_to(args.dist).as_posix(): oss.digest(path)
                             for path in sorted(args.dist.rglob('*')) if path.is_file()})
@@ -868,7 +854,7 @@ def publish(args):
                 plan['retained_objects'].pop(rel, None)
         origin_readbacks = assets.keys() - uploads.keys()
         if rules_base:
-            check_rules_only_plan(plan, previous, assets, fingerprints)
+            check_rules_only_plan(plan, previous, assets)
         if previous:
             proofs = {row['key']: previous['oss']['verification']['objects'][rel] for rel, row in previous['oss']['objects'].items()}
             plan['retained_objects'].update({rel: proofs[row['key']] for rel, row in plan['objects'].items() if rel not in assets and row['key'] in proofs})

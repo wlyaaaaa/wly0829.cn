@@ -384,10 +384,13 @@
       .sort((a, b) => usageBytes(b) - usageBytes(a));
     window.StorageGrowth.render(all, viewer, d?.growth7, d?.category_growth_note, visible);
     const categories = U.offline?.() ? all.filter(c => c.bytes != null || c.growth != null) : all;
-    $('categories-note').hidden = !categories.length;
+    const directories = categories.filter(c => c.bytes_scope !== 'whole_volume');
+    const volumes = categories.filter(c => c.bytes_scope === 'whole_volume');
+    $('folders-title').hidden = !directories.length;
+    $('categories-note').hidden = !directories.length;
+    $('volume-usage').hidden = !volumes.length;
     hiddenCount('categories-private', K.hiddenRows(hidden, '存储分类', '分类名称、占用、增长和清理与测量说明'));
-    const maxUsage = Math.max(1, ...categories.map(usageBytes));
-    categoryRows(categories, c => {
+    const usageRow = (c, maxUsage) => {
       const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && !c.at && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量的数据`].filter(Boolean).join(' · ');
       const change = c.growth == null ? field(c.growth_gap, '分类增长说明') : [growth(c), byteBasis(c.growth_basis), c.growth_from && `基准 ${when(c.growth_from)}`, c.growth_to && `截至 ${when(c.growth_to)}`].filter(Boolean).join(' · ');
       const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
@@ -396,7 +399,11 @@
       const amount = fieldDisplay(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes')), c, 'bytes');
       return `<li id="cleanup-${esc(c.id)}"><details data-key="${esc(c.id)}"><summary class="st-use"><span>${keepTotal(htmlField(c.name || c.label, '分类名称'))}</span><span class="st-use__bar" aria-hidden="true"><i style="width:${bar}%"></i></span><strong>${amount}</strong>${tag ? `<span class="st-tag">${esc(tag)}</span>` : '<span></span>'}<span class="st-use__arrow" aria-hidden="true">›</span></summary>
         <div class="st-use__detail">${[keepTotal(esc(usage)), esc(change), ...local].filter(Boolean).map(note => `<p class="row__sub">${note}</p>`).join('')}</div></details></li>`;
-    }, hidden);
+    };
+    const scale = group => Math.max(1, ...group.map(usageBytes));
+    const directoryMax = scale(directories), volumeMax = scale(volumes);
+    categoryRows(directories, c => usageRow(c, directoryMax), hidden || volumes.length);
+    K.put($('whole-volumes'), volumes.map(c => usageRow(c, volumeMax)).join(''));
     U.html($('measured'), measurement(d));
     if (!lit) { lit = true; Light.lightUp([hero, $('cleanup-card'), $('disks'), $('categories'), $('notices')]); }
   }
