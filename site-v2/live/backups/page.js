@@ -168,13 +168,18 @@
       else if (c.state === 'mostly') problems.push(`${where}${run}大部分成功${n(o.failed) ? `，${o.failed} 份没备上` : ''}`);
       else if (c.state === 'partial') problems.push(`${where}${run}部分成功${n(o.ok) && n(o.failed) ? `，备上 ${o.ok} 份、没备上 ${o.failed} 份` : ''}`);
       else if (c.state === 'failed') problems.push(`${where}${run}备份失败`);
-      else if (c.state === 'gap') problems.push(`${where}${run === '上次' ? '上次记录：' : ''}${c.label}`);
+      else if (c.state === 'gap') {
+        const located = c.label.includes(where);
+        problems.push(`${located ? '' : where}${run === '上次' ? '上次记录：' : ''}${c.label}`);
+      }
       else if (c.state === 'complete' && c.label === '齐了') fine.push(where);
       else if (c.state === 'complete') confirmed.push(`${where}${c.label}`);
       else if (c.state === 'unknown' && (key === 'g' || key === 'h')) unchecked.push(`${where}${c.label}`);
     }
-    const tail = [fine.length && `${fine.join('、')}已备好`, ...confirmed, ...unchecked].filter(Boolean);
-    return problems.length ? esc(problems.join('；') + (tail.length ? `，${tail.join('；')}` : '')) : '';
+    if (!problems.length) return '';
+    const other = fine.filter(where => !problems.some(text => text.includes(where)));
+    const tail = [other.length && `${other.join('、')}已备好`, ...confirmed, ...unchecked].filter(Boolean);
+    return esc([...problems, ...tail].reduce((line, text) => line + (/[。！？]$/.test(line) ? '' : '；') + text));
   }
   function setRow(s, d) {
     if (s.private_count) return { key: s.key || s.id, cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.privateSummary(s.private_count, { unit: '类资料' })}</p>` };

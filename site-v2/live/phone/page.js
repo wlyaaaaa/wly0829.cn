@@ -1112,6 +1112,16 @@
   }
   const chargingAt = () => metric('charging')?.source_at ?? metric('charging')?.at;
   const readingStamp = at => phoneReadingTime(at) && (U.date(at) === U.date(Date.now()) ? U.time(at) : stamp(at));
+  function networkHistory(reading) {
+    const at = reading?.source_at ?? reading?.at;
+    // 与采集端同样按三个刷新周期判旧；断连时即使最后一笔刚到也不称为现在。
+    const limit = reading?.stale_after ?? reading?.refresh_seconds * 3;
+    const old = pcOffline() || phone?.state === 'offline' || phone?.presence?.state === 'offline'
+      || U.isStale(reading) || U.isStale(phone?.blocks?.network)
+      || limit > 0 && Date.now() - Date.parse(at) > limit * 1000;
+    if (!old) return '';
+    return [readingStamp(at), '最后记录'].filter(Boolean).join(' ');
+  }
   function paintNetworkHead(card) {
     const network = metric('net_kind'), kind = networkPrivate(network) || val('net_kind');
     if (!kind || phone?.state === 'unknown' && !pcOffline() || card.classList.contains('grp--private')) return;
@@ -1120,9 +1130,11 @@
     const vpnReading = metric('vpn_active'), hiddenVpn = networkPrivate(vpnReading), vpn = val('vpn_active');
     const vpnText = kind === 'none' || typeof kind !== 'string' ? '' : hiddenVpn ? fh(hiddenVpn, 'VPN')
       : typeof vpn === 'boolean' ? vpn ? '<b class="phone-vpn-on">开着</b>' : '没开' : '';
-    const text = `${pcOffline() ? '上网走' : '现在走'} ${connection}${typeof kind === 'string' && kind !== 'none' && name ? ' ' + fh(name, kind === 'wifi' ? 'Wi-Fi 名' : '运营商') : ''}${vpnText ? ` · <span class="phone-vpn">VPN ${vpnText}</span>` : ''}`;
+    const history = networkHistory(network);
+    const prefix = history ? history + '：' : kind === 'none' ? '现在' : '现在走 ';
+    const text = `${prefix}${connection}${typeof kind === 'string' && kind !== 'none' && name ? ' ' + fh(name, kind === 'wifi' ? 'Wi-Fi 名' : '运营商') : ''}${vpnText ? ` · <span class="phone-vpn">VPN ${vpnText}</span>` : ''}`;
     U.html(card.querySelector('.grp__said'), text, false);
-    const at = readingStamp(network?.at);
+    const at = !history && readingStamp(network?.source_at ?? network?.at);
     card.querySelector('.grp__cutoff').textContent = at ? `截至 ${at}` : '';
   }
   function receivedTimes(received) {
@@ -1343,10 +1355,13 @@
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);
     U.html(part('tags'), tags.map(([key, label, id, pt, pos]) => {
-      const value = id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : topReading(id);
+      // 断连跨日时，缺数原因和最后记录已在卡头；长句放进插画会压住上网卡。
+      const value = id === 'unlocks' && phone?.state === 'offline' && val(id) == null ? '未收到新记录'
+        : id === 'sim2' ? (sp(val('net_kind')).startsWith('sim') ? netText() : reading('default_data_sim')) : topReading(id);
       if (marked(value) || !value && pcOffline()) return '';
       const text = /还在采集|开始记/.test(value) || label && value.startsWith(label) ? value : label ? `${label} ${value}` : value;   // 名称和读数之间留空：“解锁 31 次”“电量 11%”“解锁 至少 77 次”，在线、断线一样（M1634、v28 复看 05-4）
-      const timed = id === 'battery' && val(id) != null && batteryAt();
+      const timed = id === 'sim2' ? networkHistory(metric(sp(val('net_kind')).startsWith('sim') ? 'net_kind' : 'default_data_sim'))
+        : id === 'battery' && val(id) != null && batteryAt();
       return `<i class="mach__pt" style="left:${pt[0]}%;top:${pt[1]}%"></i><a class="mach__tag" href="#grp-${key}" data-goto="${key}" style="left:${pos[0]}%;top:${pos[1]}%">${fh(text, label || '手机读数', 'button')}${timed ? `<small>${esc(timed)}</small>` : ''}</a>`;
     }).join(''));
     if (done && phone?.state === 'unknown' && !pcOffline()) for (const key of ['devs', 'system', 'tags', 'lines']) U.html(part(key), '');

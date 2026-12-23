@@ -57,6 +57,8 @@
     grid.style.setProperty('--lb-cols', String(cols));
     grid.style.setProperty('--lb-grid', columns.map(c => c.width || 'minmax(0, 1fr)').join(' '));
     grid.style.setProperty('--lb-gap', `${gap}px`);
+    // 单栏随内容自然撑开，不在测高回调里写网格行数、反过来改变整页高度。
+    if (cols === 1) Object.assign(grid.style, { gridAutoRows: 'auto', rowGap: 'var(--lb-gap)', paddingBottom: 'var(--lb-gap)' });
     host.append(grid);
     const cards = new Map(), place = new Map();
     let placed = '', single = null, tints = 0;
@@ -64,12 +66,12 @@
     const shift = typeof MutationObserver === 'function' ? new MutationObserver(() => layout()) : null;
     // 卡的高随内容变（展开、收起、翻下一批、数到了）：量到就改它占的行数，下面的卡跟着上下挪
     const fit = el => {
-      if (el.hidden || !el.isConnected) return;
+      if (cols === 1 || el.hidden || !el.isConnected) return;
       const h = el.getBoundingClientRect().height;
       const span = Math.max(1, Math.ceil((h + gap) / unit));
       if (el.style.gridRowEnd !== `span ${span}`) el.style.gridRowEnd = `span ${span}`;
     };
-    const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(entries => entries.forEach(e => fit(e.target))) : null;
+    const watch = cols > 1 && typeof ResizeObserver === 'function' ? new ResizeObserver(entries => entries.forEach(e => fit(e.target))) : null;
 
     function card(id, look = {}) {
       if (cards.has(id)) return cards.get(id);

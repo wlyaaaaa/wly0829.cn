@@ -211,7 +211,7 @@
   const drawnSizes = new ResizeObserver(rows => { for (const { target } of rows) drawn.set(target, target.offsetHeight); });
   const arriving = () => document.body.classList.contains('live-arriving');
   const still = () => !arriving() || scrollY >= 1 || settling() || document.body.classList.contains('live-unreadable');
-  let grownAt = 0, reader = null;
+  let reader = null;
   function awaitArrival() {
     document.body.classList.add('live-arriving');
     for (const card of mainCards) drawnSizes.observe(card);
@@ -229,22 +229,13 @@
   function grow(box, frames, more) {
     const css = getComputedStyle(root), animation = box.animate(frames, {
       duration: 900 * (parseFloat(css.getPropertyValue('--mo-speed')) || 1), easing: css.getPropertyValue('--mo-move').trim() || 'ease' });
-    animation.pause();
-    if (!growth.size) { grownAt = performance.now(); requestAnimationFrame(growStep); }
+    // 让浏览器按时间推进。低帧率下逐帧累加会让卡片在数到后仍被旧高度截住。
     growth.set(box, { animation, ...more });
-  }
-  // 按帧推进：忙得卡了一下，那一帧也只走 40 毫秒，接着长，不一下跳到底。
-  function growStep(now) {
-    const step = Math.min(Math.max(now - grownAt, 0), 40);
-    grownAt = now;
-    for (const [box, { animation, drop }] of growth) {
-      animation.currentTime += step;
-      if (animation.currentTime < animation.effect.getTiming().duration) continue;
-      animation.cancel();
+    animation.onfinish = () => {
+      if (growth.get(box)?.animation !== animation) return;
       growth.delete(box);
-      drop?.();
-    }
-    if (growth.size) requestAnimationFrame(growStep);
+      more.drop?.();
+    };
   }
   function settleGrowth() {
     for (const { animation, drop } of growth.values()) { animation.cancel(); drop?.(); }
@@ -1053,7 +1044,7 @@
     needsTotal = (project ? all.length : count - hidden - (extra ? 1 : 0)) + Number(!!focusedRow && targetIndex < 0);
     fitCard('needs');
     const summary = [['know', '要你知道'], ['later', '你放着']].map(([k, label]) => {
-      const text = `${addressed(label)} ${quantity(counts, k)} 件`;
+      const text = needsQuantity(addressed(label), counts, k, '件');
       const html = counts[k] > 0 ? `<a class="head__tail--link" href="${esc(href('needs') + '#' + k)}">${U.withChevron(text)}</a>` : text;
       return { html, separator: counts.know <= 0 };
     });
@@ -1061,7 +1052,14 @@
     paintHTML(p.summary, wrapPhrases([...summary, { html: `<a class="head__tail--link" href="${esc(href('needs') + '#reports')}">等答的汇报 ›</a>`, separator: false }, { html: count !== 0 && oldestWait(d, all, end), separator: counts.later <= 0 },
       recorded && keepWord(`最近一次记录于 ${recorded}`)]));
     p.closed.hidden = p.foot.hidden = !(project && !all.length);
-    if (!p.closed.hidden) { paintHTML(p.closed, `近 7 天下去的 ${quantity(d, 'closed7')} 条`); p.closed.onclick = () => { location.href = href('needs') + '#closed'; }; }
+    if (!p.closed.hidden) {
+      paintHTML(p.closed, needsQuantity('近 7 天下去的', d, 'closed7', '条'));
+      p.closed.onclick = () => { location.href = href('needs') + '#closed'; };
+    }
+  }
+  function needsQuantity(label, d, key, unit) {
+    const value = quantity(d, key);
+    return d?.q !== 'warming' && Number.isInteger(d?.[key]) ? `${label} ${value} ${unit}` : `${label}：${value}`;
   }
   function waitingCount(counts, items) {
     let count = 0, exact = true;

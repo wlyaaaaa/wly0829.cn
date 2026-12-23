@@ -220,7 +220,8 @@
     if (!list) return;
     let hasWallpapers = false;
     for (const row of list.querySelectorAll(':scope > .pj-item:not(.pp-bubbles)')) {
-      const name = row.querySelector('.acts a')?.pathname.split('/').at(-1).split('.')[0];
+      const image = row.querySelector('.acts [data-artifact-image]')?.dataset.artifactImage || row.querySelector('.acts a')?.pathname;
+      const name = image?.split(/[?#]/, 1)[0].split('/').at(-1).split('.')[0];
       const thumb = name === 'emerald-elf-1440x3200' ? mobileThumb : name === 'verdant-rain-4k' ? desktopThumb : '';
       if (!thumb) continue;
       hasWallpapers = true;
