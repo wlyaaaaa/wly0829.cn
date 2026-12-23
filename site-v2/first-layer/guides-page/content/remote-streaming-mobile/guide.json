@@ -1,0 +1,16 @@
+{
+  "slug": "remote-streaming-mobile",
+  "title": "外出、双机串流与手机联动卡点速查",
+  "visibility": "C",
+  "layout": "wide",
+  "summary": "外出与双机串流、备用远控唤醒、跨机传件及手机无线联动的亲手卡点速查。",
+  "updated_at": "2026-12-23",
+  "devices": [
+    "desktop",
+    "laptop",
+    "手机"
+  ],
+  "body_file": "body.html",
+  "style_file": "body.css",
+  "requires_privacy_unlock": true
+}
