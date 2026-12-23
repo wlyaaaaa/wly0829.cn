@@ -10,15 +10,127 @@ import re
 from bs4 import BeautifulSoup
 
 HERE = Path(__file__).resolve().parent
+# 短键只在编排稿内使用；列顺序与家族分组一致。数字只绑定当次实测的完整型号。
 FAMILIES = {
-    'OPUS_55': 'opus', 'OPUS_56': 'opus_56', 'SONNET': 'sonnet', 'FABLE': 'fable',
+    'OPUS_56': 'opus_56', 'OPUS_55': 'opus', 'SONNET': 'sonnet', 'FABLE': 'fable',
     'ASTRA': 'astra', 'SOL': 'sol', 'LUNA': 'luna',
     'GEMINI_NEON': 'gemini_neon', 'GEMINI_HELIUM': 'gemini_hydrogen',
 }
+KEYS = dict(zip('WOSFARLNH', FAMILIES))
+CATEGORIES = ('全部', '写作与策划', '代码与前端', '读料与排障', '审校与验收', '生图与后台')
+JOBS = {
+    'auto-repair': ('自动修理', '按故障记录修复，交回改动和结果'),
+    'auto-repair-verify': ('修后核验', '复查原故障与修复结果'),
+    'message-review': ('消息分拣', '从新消息中筛出需要处理的事项'),
+    'translator': ('需求提炼', '整理本人原话，写出工程需求'),
+    'weekly-rules': ('规则周检', '核对现行规则与实际执行'),
+    'weekly-cross': ('交叉周检', '跨项目核对共用约定和衔接'),
+    'weekly-laptop': ('笔记本周检', '在笔记本核对运行情况'),
+    'weekly-mcp': ('电脑接口周检', '巡检 AI 调用电脑的工具与连接'),
+    'ai-commitments': ('约定跟进', '跟进 AI 约定的后续工作'),
+    'ai-commitments-command': ('约定指令', '处理对约定事项的操作指令'),
+    'owner-condition-review': ('条件复核', '核对待办的触发条件是否满足'),
+    'excerpt': ('短摘要', '把程序记录压成一句话'),
+}
 
+# 清单中的场景有长段内部操作说明，以题名匹配公开摘要，不按数组下标取。
+# 每条保留主选、切换和后备。@ 表示按该家族读取的当代型号。
+SCENES = {
+    '听懂需求': ('根主持把关', '短答直接给结论；长稿可派起草，根主持定稿，不换主持。'),
+    '想设计': ('产品 @O* ＋ @N xhigh；技术第二路改 @A*', '常规另加 @H xhigh，重大方向四路。缺 Claude 保留其余路；缺 Gemini 补 @A*。'),
+    '读懂人的话': ('根主持直接读；工程需求由翻译角色整理', '材料过长才派 @H* 圈原文，字面摘录 medium；不可用改 @W*。'),
+    '规则和约法': ('根主持定稿；材料多由 @O medium 起稿', '完整分析升 xhigh；不可用选 @N* 或 xhigh，再选 @A*。'),
+    '写给本人': ('日常 @W*；高价值分析 @O*', '短稿可直写；Claude 不可用选 @A*，图表或音视频选 @N*。'),
+    '正式': ('高风险正式书面材料由 Claude 根主持或 @O* 主笔', '法定期限且不可挽回时，先由根主持派 @A max 定一次核心思路；正文后备 @N xhigh 或 high。'),
+    '凡是看得见': ('根主持写提示，@L* 原样出图；Codex 主对话用自带生图', '生成前明确拒绝且可安全重派，转 Antigravity 生图；信息密集可用代码图。'),
+    '抠图': ('@L* 按指定区域处理', '只改错处；原始证据不生成。生图后备同上。'),
+    '表情包': ('@L* 生成分格图，@A medium 拼装', '多帧用首图作参照；拼装后备 @R medium，出图按静图后备。'),
+    '要惊艳': ('普通样式 @O* ＋ @A xhigh；明确要求惊艳才用特殊三路', '选图后 @A xhigh 做样板。普通前端后备 @O*，3D 与重交互先换 @R*。'),
+    '写代码': ('@A* 常规开发，xhigh 新前端；独立复杂非前端 @W*', '按图修旧页 @O*，缺席可选 @N* / xhigh 或 @A xhigh。跨系统先 @N* 查因。'),
+    '要先定方案': ('本人定方向，@A* 设计架构，@O* 独立构思', '疑难设计 @A xhigh；单型号不可用回 @R max，GPT 不可用选 @O*。'),
+    '有失败条件': ('@A* 先查，疑难方案可直接 xhigh', '排除环境等干扰后按实测升级；深层排障后备 @R max，纯技术可用 @W xhigh。'),
+    '查资料': ('@W* 综合，@A* 采集查证，medium 摘录', '上网补搜 @H*；图表核对 @N*。@A 不可用按深浅回 @R 对应档。'),
+    '操作电脑': ('@A* 走指定设备与浏览器', '后备 @R medium 读单页、xhigh 多步；无可换账号且能重做，Chrome 可走命令行后备。'),
+    '照清单': ('程序先量，再交 @A medium 或 @N*', '互为后备；争议处 @A* 复看，审美单交 @O medium。'),
+    '内容已定': ('@H xhigh 出分页、图表、常规对比初稿', '笔记本优先，允许时台式机同档接；仍不可用由原负责人完成。'),
+    '文档、图文': ('@A medium 核清单、high 深查；@O medium 试读', '密集图表与音视频 @N*；读者后备 @N* 再 @A*，常规对照后备 @W*。'),
+    '复核': ('代码与事实 @A*，按清单 medium；方案质量按作者分开', '非 Claude 稿由 @O* 评；Claude 稿由 @A* 评，重大升 xhigh；第三家 @N*。'),
+    '笔记本和台式机': ('笔记本优先 @H*，台式机也可用', '仅路径与版本 medium；必须在指定设备实操，远程只读筛选不能替代。'),
+    '复杂自动化': ('@W* 根据上一步结果操作多个工具', '原负责人继续；不可用选 @A*，重图表或音视频可选 @N*。'),
+    '批量标准化': ('固定步骤交 @S*，程序能一次完成则直接执行', '后备 @A medium，需读写代码升 high；指定入口验收例外。'),
+    'Claude 装': ('@S* 对照安装清单', '限定 Claude 原入口与同型号同档，缺失等恢复。'),
+    'Antigravity 内': ('@H* 筛多份材料，字面摘录 medium', '保留原位置与上下文；不可用改 @W* 或 @A medium，需判断用 @A*。'),
+    'Antigravity 装': ('原生子代理 @H*', '只核路径、版本 medium；等指定入口恢复，不跨端代验。'),
+}
+
+# (类别，任务，切换条件，后备，交付标准，单元格)。+ 默认、~ 协同/后备、! 禁区；
+# * 取家族或角色默认档，check 取清单复核档；同格禁区只约束标明的环节。
+ROWS = [
+    (1, '日常起稿与资料分析', '短答由根主持直写；高价值分析改 @O*。', '@A*；密集图表用 @N*。',
+     '给出结论、原文位置和未查实处，根主持定稿。', {
+         'W': ('+*', '负责日常稿、资料归纳和常规核对；重要判断另派。'),
+         'A': ('~*', '日常写作不可用时接手，事实逐项对回原材料。')}),
+    (4, '读者试读与看图审美', '另开未参与的对话；两版换序再看，不透露作者。', '@N*；读者试读还可转 @A*。',
+     '标出读不懂的位置或画面差异；是否修改由根主持定。', {
+         'O': ('+medium', '单看读感和美感；没有升档更准的同题证据。'),
+         'N': ('~*', '原审美入口不可用才接手；平常负责能逐项核实的错。')}),
+    (2, '复杂非前端代码与多步自动化', '仅限原本要独立派的复杂实现，或下一步取决于执行结果的流程。', '@A*；纯技术换手可用 @W xhigh。',
+     '交付可运行改动和实际结果，原执行者负责修正。', {
+         'W': ('+* ~xhigh', 'medium 负责到交付，xhigh 只作纯技术后备。'),
+         'A': ('~*', '接手独立复杂实现与多步执行；常规开发原本由该档负责。')}),
+    (1, '高价值分析、正式正文与重大方案', '重大方向四路独立构思；方案或成品最后一试才升 @O max。', '分析用 @A*；正式正文优先 @N xhigh 或 high。',
+     '方案交主张、关键差异和风险；正式正文由一人贯通。', {
+         'O': ('+* ~max', '高价值分析、完整方案和高风险正式书面材料保留 xhigh；最后一试用 max。'),
+         'F': ('~*/max', '仅本人点名时承担闭卷知识或极难推理，默认 high。'),
+         'A': ('~xhigh', '参与重大构思，复核 Claude 重大方案。常规技术构思用 high。'),
+         'N': ('~xhigh', '独立提一套产品主张，不读主持预案。'),
+         'H': ('~xhigh', '笔记本补一路构思；不替根主持取舍。')}),
+    (2, '日常后端开发、常规排障与登录 Chrome', '跨系统或一次未根治先交 @N 只读查因。Claude 主持不代做后端和浏览器。', '@R*；纯技术可转 @W xhigh。Chrome 后备见第 04 节。',
+     '记录真实入口、修前症状和修后读数；截图注明设备与页面。', {
+         'W': ('~xhigh !', '仅可接纯技术后备；Claude 主持不代做日常后端或操作浏览器。'),
+         'O': ('!', 'Claude 主持只统筹；登录、截图与日常后端交给执行者。'),
+         'A': ('+*', '日常施工和需判断的浏览器操作用 high，保留原登录状态。'),
+         'R': ('~*', '多步操作、修错和日常开发回 xhigh；只读一页可用 medium。')}),
+    (2, '从零做新页、整页重做与 3D', '本人选图后再铺开；非故障样式微调留原施工线 @A*。', '普通前端直接转 @O*；3D 和重交互先转 @R*。',
+     '按选定图交可用整页，电脑、手机宽度均实拍自查。', {
+         'O': ('~*', '独立构思；普通前端施工的第一后备。'),
+         'A': ('+xhigh', '新页、整页重做和 3D 从样板到施工；惊艳构思的特殊档位见第 02 节。'),
+         'R': ('~*', '仅在 3D 和重交互优先接替，从样板到施工由同一方完成。'),
+         'N': ('~xhigh', '本人明确要求惊艳时，独立提出一路样式。'),
+         'H': ('~xhigh', '在惊艳三路之外补第四路，不代替原三路。')}),
+    (2, '按截图修现有页面毛病', '只修错位、挤字、裁切等可见故障；3D 和重交互另走新页施工分工。', '仅在 Claude 不可用时转 @N* / xhigh（两家均不可用才回落 @A xhigh）。',
+     '同一区域交修前、修后截图和复测值，另派找错。', {
+         'O': ('+*', '按图定位并修改旧页；比较榜为 max，未提供 xhigh 同题成绩。'),
+         'A': ('!', '正常分工不派按图修错；3D 与重交互另走新页施工分工。'),
+         'N': ('~*/xhigh', '仅在 Claude 不可用时接替按图修旧页。')}),
+    (3, '跨系统排障查根因与带测代码瘦身', '跨服务日志复杂先只读；超大库升 xhigh。可跑测试且 Git 可退才清理。', '只读诊断可转 @A* 或 @W xhigh。',
+     '诊断交故障路径与证据；清理另交代码差异和测试结果。', {
+         'N': ('+*/xhigh', 'high 分析跨系统根因，xhigh 读超大库或做可回退的瘦身。'),
+         'A': ('~*', '按只读诊断改码并验证；瘦身后独立复核、跑测试。')}),
+    (4, '照清单看图找错与规格核对', '网页先由程序量溢出、裁切与缺图，争议处升 @A*。', '@A medium 与 @N* 互补；机械核对可回 @R medium。',
+     '逐项报错处、预期与实际值；审美另判。', {
+         'W': ('!', 'Claude 不接看图找错：文字定位弱，正常页面误报多。'),
+         'O': ('!', '审美判断不替代查错；文字定位弱，正常页面误报多。'),
+         'A': ('+check', '按给定规格逐项对照；要读懂代码库升 high。'),
+         'N': ('+*', '逐张查错字、漏项、错位和尺寸偏差，补程序量不到的部分。')}),
+    (3, '上网补搜、多模态初读与版式初稿', '字面摘录 medium；材料已齐的对比稿、PPT 和 PDF 版式升 xhigh。', '获准回落时台式机同档接；仍不可用由原负责人完成。',
+     '保留链接、页码、时间点、单位；重要数字回原文终核。', {
+         'H': ('+*/xhigh !', 'high 补搜与初读，xhigh 出版式初稿；不得作数字终核。')}),
+    (3, '密集图表、长 PDF / 音视频精读摘证', '单窗超过 512K 时先分段、转写或抽帧，再核关键位置。', '按材料选 @A* 或 @O*。',
+     '每条结论附页码或时间戳，保留图表单位与原文。', {
+         'O': ('~*', '按材料接手精读；原始影音先转写或抽帧。'),
+         'A': ('~*', '接手需判断的材料，逐项核对原件。'),
+         'N': ('+*', '优先处理密集图表、长文档和影音证据，抽查原件。')}),
+    (5, '静图生成、抠图与短摘要', '原提示一字不改；局部替换只修指定区域，原始证据不生图。', '生成前收到明确额度拒绝且可安全重派，走 Antigravity 生图。',
+     '图像交原图文件；程序摘要交一句可读的结果。', {
+         'L': ('+* !', '按提示出图、落盘和短摘要；不派推理、规划或润色。')}),
+    (4, '批量标准化执行与双机实操验收', '程序一次能做完就直接执行；只查路径或版本可用 medium。', '批处理可转 @A medium，读写代码用 high；指定入口等恢复。',
+     '标明实操端、实际型号和逐项结果，不能用另一台代验。', {
+         'S': ('+*', '照固定步骤批处理，并在 Claude 原入口核验安装。'),
+         'H': ('+*', '笔记本实操优先，台式机也可用；Antigravity 安装须原入口。')}),
+]
 
 def routing_sha(routing):
-    # 只看这四段，临时通道、日期和清单排版都不作为分工变化。
     normal = {key: routing[key] for key in ('model_families', 'automation_roles', 'scenarios', 'profiles')}
     data = json.dumps(normal, sort_keys=True, ensure_ascii=False, separators=(',', ':'))
     return sha256(data.encode('utf-8')).hexdigest()[:12]
@@ -35,33 +147,153 @@ def display(model):
 
 
 def substitutions(roster):
-    families = roster['routing']['model_families']
+    routing = roster['routing']
+    families = routing['model_families']
     models = {key: families[name]['current_model'] for key, name in FAMILIES.items()}
     names = {key: display(model) for key, model in models.items()}
     names['GEMINI_HELIUM'] = re.sub('hydrogen', 'Helium', names['GEMINI_HELIUM'], flags=re.I)
-    host, work = names['OPUS_55'], names['OPUS_56']
-    badge = host
-    roles = f'日常文稿、复杂代码与自动化、主持、高价值分析、审美和截图修错都用 {host}。'
-    if work != host:
-        badge = work + ' / ' + (host.removeprefix('Opus ') if work.startswith('Opus ') else host)
-        roles = f'日常文稿、复杂代码与自动化用 {work}。主持默认、高价值分析、审美与截图修错由 {host} 接手。'
-    return models, dict(names, CLAUDE_BADGE=badge, OPUS_ROLES=roles, ROSTER_DATE=roster['updated_beijing_date'])
+    names.update(ROSTER_DATE=roster['updated_beijing_date'], JOB_COUNT=str(len(routing['automation_roles'])))
+    return models, names
 
 
-def demo(soup):
-    """问法、原地切换的答案和复制底稿共用同一份对照。"""
-    labels, answers = [], []
-    for i, pair in enumerate(soup.select('.comparison'), 1):
-        checked = ' checked' if i == 2 else ''
-        labels.append(f'<label><input type="radio" name="question" value="{i}"{checked}>'
-                      f'{pair.h4.strong}</label>')
-        answers.append(f'<div class="answer"><h4>{pair.h4.small.get_text()}</h4>'
-                       + ''.join(map(str, pair.find_all('p'))) + '</div>')
-    if len(labels) != 4:
-        raise ValueError('按钮示例需要四句完整对照')
-    return ('<div class="asks" role="radiogroup" aria-label="换一句话试试">\n'
-            + '\n'.join(labels) + '\n</div>\n<div class="answers" aria-live="polite">\n'
-            + '\n'.join(answers) + '\n</div>')
+def table(kind, headings, rows):
+    header = ''.join(f'<th scope="col">{name}</th>' for name in headings)
+    body = []
+    for name, *fields in rows:
+        cells = ''.join(f'<td>{escape(field)}</td>' for field in fields)
+        body.append(f'<tr><th scope="row">{escape(name)}</th>{cells}</tr>')
+    return (f'<table class="sheet {kind}"><thead><tr>{header}</tr></thead>\n<tbody>\n'
+            + '\n'.join(body) + '\n</tbody></table>')
+
+
+def scenes(routing):
+    rows = []
+    seen = set()
+    for entry in routing['scenarios']:
+        title = entry['scenario']
+        key = next((key for key in SCENES if title.startswith(key)), None)
+        if not key or key in seen:
+            raise ValueError(f'场景新增、改名或重复，需核对第 {len(rows) + 1} 条')
+        seen.add(key)
+        title = {'正式': '高风险正式书面材料', '凡是看得见': '生成或编辑静态画面'}.get(key, title)
+        rows.append((title, *SCENES[key]))
+    if seen != SCENES.keys():
+        raise ValueError('场景数量有变，需核对公开摘要')
+    return table('scenarios', ('场景', '主接与档位', '切换与后备'), rows)
+
+
+def automation(routing, names):
+    aliases = {FAMILIES[k]: a for a, k in KEYS.items()}
+    primary, backup, rows = {}, {}, []
+
+    def describe(job, role, group):
+        alias = aliases[role['model_family']]
+        level = role['effort']
+        group.setdefault(alias, {}).setdefault(level, []).append(job)
+        return names[KEYS[alias]] + ' ' + level
+
+    for code, role in routing['automation_roles'].items():
+        label, purpose = JOBS[code]
+        main = describe(label, role, primary)
+        other = describe(label, role['fallback'], backup) if role.get('fallback') else '未设 · 等恢复'
+        rows.append((label, purpose, main, other))
+    cells = {}
+    for alias in primary.keys() | backup.keys():
+        pills, notes = [], []
+        for group, mark, kind in [(primary, '+', '主接'), (backup, '~', '后备')]:
+            levels = group.get(alias, {})
+            if levels:
+                pills.append(mark + '/'.join(levels))
+                notes.extend(f'{level} {kind}：{"、".join(jobs)}。' for level, jobs in levels.items())
+        cells[alias] = (' '.join(pills), ''.join(notes))
+    row = (5, f'无人值守后台自动任务（{len(rows)} 项）', '按第 04 节逐项分派，不套用对话换号流程。',
+           '只走各项列明的固定后备；没有则暂挂等恢复。', '登记运行结果、卡点与恢复情况。', cells)
+    return table('automation', ('自动任务角色', '负责工作', '主选型号与档位', '不可用固定后备'), rows), row
+
+
+KINDS = {'+': ('main', '主接'), '~': ('alt', '协同或后备'), '!': ('ban', '禁区')}
+
+
+COLUMNS = {
+    'W': ('auto', 'Claude 主持不亲做后端或操作浏览器；不接看图找错。'),
+    'O': ('report', 'Claude 主持不亲做后端或操作浏览器；审美与看图找错分开。'),
+    'S': ('batch', '不派分析和代码施工，不能代验其他宿主。'),
+    'F': ('hard', '不在日常任务中自行启用；点名只管当次。'),
+    'A': ('new', '正常分工不接普通旧页按图修错；max 只有根主持能按指定依据派发。'),
+    'R': ('sol', '不自动顶替明确指定的型号或 @A max。'),
+    'L': ('image', '不做推理、规划或润色，不改生图提示。'),
+    'N': ('read', '常规分工不做最终审美判断；只读诊断单不改文件。'),
+    'H': ('draft', '不写代码、不做最终决策，不独立终核数字和专业 PDF。'),
+}
+
+
+def efforts(routing):
+    """有结构化默认档的直接取清单；专项分档按场景设置，并对照宿主可用档。"""
+    families = routing['model_families']
+    defaults = routing['current_generation_defaults']
+    levels = {a: families[FAMILIES[key]]['default_effort'] for a, key in KEYS.items()}
+    levels['L'] = defaults['excerpt']['effort']
+    levels['A'] = defaults['gpt_build']['effort']
+    levels['M'] = defaults['review_checklist']['effort']
+    return levels
+
+
+def matrix(rows, names, routing, levels):
+    headers = []
+    for alias, key in KEYS.items():
+        name = escape(names[key])
+        fact, limit = COLUMNS[alias]
+        headers.append(f'<th scope="col"><button type="button" data-column="{alias}" '
+                       f'data-fact="ev-{fact}" data-limit="{limit}" aria-pressed="false">{name}</button></th>')
+    html = ['<tr>' + ''.join(headers) + '</tr></thead><tbody>\n']
+    for category, title, change, fallback, result, cells in rows:
+        html.append(f'<tr data-category="{category}" data-change="{escape(change)}" '
+                    f'data-fallback="{escape(fallback)}" data-result="{escape(result)}">')
+        html.append(f'<th scope="row"><button type="button" data-row aria-pressed="false">{title}</button></th>')
+        for alias, key in KEYS.items():
+            if alias not in cells:
+                html.append('<td></td>')
+                continue
+            fact = COLUMNS[alias][0]
+            if title.startswith('按截图'):
+                fact = 'fix'
+            elif alias == 'O' and category == 4:
+                fact = 'reader'
+            elif alias == 'A' and category != 2:
+                fact = 'fact' if category == 3 else 'code'
+            elif alias == 'A' and not title.startswith('从零'):
+                fact = 'code'
+            labels, badges = [], []
+            specs, reason = cells[alias]
+            for item in specs.split():
+                kind, label = KINDS[item[0]]
+                level = item[1:].replace('*', levels[alias]).replace('check', levels['M'])
+                allowed = routing['model_families'][FAMILIES[key]]['wrapper']['allowed_efforts']
+                if level and not set(level.split('/')).issubset(allowed):
+                    raise ValueError(f'{title}：{names[key]} 不支持 {level}')
+                labels.append((label + ' ' + level).strip())
+                badge = level or '✕'
+                if '/' in level:
+                    badge = '<i class="separator">/</i>'.join(f'<em>{x}</em>' for x in level.split('/'))
+                badges.append(f'<span class="{kind}">{badge}</span>')
+            label = escape(f'{title} · {names[key]} · {"、".join(labels)}')
+            html.append(f'<td><button type="button" data-fact="ev-{fact}" data-reason="{escape(reason)}" aria-label="{label}" '
+                        f'aria-pressed="false">{"".join(badges)}</button></td>')
+        html.append('</tr>\n')
+    return ''.join(html) + '</tbody>'
+
+
+def copy_matrix(grid):
+    columns = [b.get_text() for b in grid.select('[data-column]')]
+    lines = ['任务｜型号、档位与分工（空白格仅表示非默认）']
+    for row in grid.select('tbody tr'):
+        title = row.th.get_text()
+        lines.append(title)
+        for name, cell in zip(columns, row.find_all('td')):
+            if cell.button:
+                lines.append(name + '｜' + cell.button['aria-label'].split(' · ')[-1] + '：' + cell.button['data-reason'])
+        lines.append('切换：' + row['data-change'] + ' 后备：' + row['data-fallback'] + ' 交付：' + row['data-result'])
+    return '\n'.join(lines)
 
 
 def copy_section(match):
@@ -69,41 +301,63 @@ def copy_section(match):
     soup.h2.decompose()
     for node in soup.select('[data-no-copy]'):
         node.decompose()
+    for grid in soup.select('.matrix'):
+        grid.replace_with(copy_matrix(grid))
     for svg in soup.select('svg'):
         svg.replace_with(svg.desc.get_text())
     for link in soup.select('a[href]'):
         link.append('（' + link['href'] + '）')
-    for cell in soup.select('td, th, .phone b, .relay span, .comparison strong'):
+    for cell in soup.select('td, th, time'):
         cell.insert_after('｜')
-    for block in soup.select('h3, h4, h5, p, li, summary, tr, div, figcaption, figure, br'):
+    for block in soup.select('h3, h4, p, li, summary, tr, div, figcaption, figure, br, .metric'):
         block.insert_after('\n')
     lines = (line.strip().rstrip('｜') for line in soup.get_text().splitlines())
     text = '\n'.join(filter(None, lines))
     return match[0].replace('{{COPY_TEXT}}', escape(text).replace('\n', '&#10;'), 1)
 
 
-def render(template, models, values):
+def validate(body):
+    if re.search(r'{{|}}|@[A-Z]|hydrogen|temporary|暂停外派|临时分工|/run-workflow|我可能这样说|我会看到|留神：|真实脾气|'
+                 r'抓偷懒|晚点提|同一颗按钮|这就是为什么不只用一家模型|四扇门|私密话题|专项事务|专项交流|专项事务|专项复核|专项事务|专项事务|'
+                 r'[A-Z]:[\\/]', body, re.I):
+        raise ValueError('正文仍含未替换字段、非公开用语或禁用措辞')
+    diagrams = re.findall(r'<svg\b.*?</svg>', body, re.S)
+    if len(diagrams) != 3 or any(re.search(r'\d+\.\d+|(?:Neon|GPT|Gemini|Opus|Astra|Sol|Sonnet|Fable)[ -]*\d',
+                                           svg, re.I) for svg in diagrams):
+        raise ValueError('三幅流程图只能画结构，不得带型号版本')
+
+
+def render(template, roster):
+    routing = roster['routing']
+    models, values = substitutions(roster)
+    jobs, last = automation(routing, values)
+    levels = efforts(routing)
+    filters = ''.join(f'<button type="button" data-group="{i}" aria-pressed="{str(not i).lower()}">{title}</button>'
+                      for i, title in enumerate(CATEGORIES))
+    blocks = dict(MATRIX=matrix([*ROWS, last], values, routing, levels), AUTOMATION=jobs, SCENARIOS=scenes(routing),
+                  FILTERS=filters, COPY_TEXT='{{COPY_TEXT}}')
     bound = set()
 
     def evidence(match):
-        key, expected = match[1], match[2]
+        key, expected, other = match[2], match[3], match[4]
         bound.add(key)
-        if models[key] == expected:
+        if models[key] == expected and (not other or models[other] == match[5]):
             return match[0]
-        return match[0].replace(match[3], '型号已换代，待补新一代实测')
+        return match[1] + '型号已换代，待补新一代实测</span>'
 
-    # 一张卡可能还引用了另一型号的对照分数。
-    body = re.sub(r'<span data-compare-for="([^"]+)">(.*?)</span>',
-                  lambda m: m[2] if m[1] in models.values() else '', template)
-    body = re.sub(r'<details data-model="(\w+)" data-evidence-for="([^"]+)">\s*'
-                  r'<summary>看实测依据</summary>\s*<p>(.*?)</p></details>', evidence, body, flags=re.S)
+    body = re.sub(r'(<span class="metric" data-model="(\w+)" data-evidence-for="([^"]+)"'
+                  r'(?: data-compare="(\w+)" data-compare-for="([^"]+)")?[^>]*>).*?</span>',
+                  evidence, template, flags=re.S)
     if bound != FAMILIES.keys():
         raise ValueError('实测依据缺少型号绑定')
-    body = re.sub(r'{{(?!COPY_TEXT}}|DEMO}})(\w+)}}', lambda m: escape(values[m[1]]), body)
-    body = body.replace('{{DEMO}}', demo(BeautifulSoup(body, 'html.parser')))
+    body = re.sub(r'{{(\w+)}}', lambda m: blocks[m[1]] if m[1] in blocks else escape(values[m[1]]), body)
+    def model(match):
+        alias, level = match.groups()
+        return escape(values[KEYS[alias]] + (' ' + levels[alias] if level else ''))
+
+    body = re.sub(r'@([WOSFARLNH])(\*)?(?![a-zA-Z])', model, body)
     body = re.sub(r'<section\b[^>]*>(.*?)</section>', copy_section, body, flags=re.S)
-    if re.search(r'{{|}}|hydrogen|temporary|暂停外派|临时分工', body, re.I):
-        raise ValueError('正文残留占位符、内部代号或不应展示的分工说明')
+    validate(body)
     return body
 
 
@@ -116,8 +370,8 @@ def main():
     mode.add_argument('--accept-routing', action='store_true')
     args = cli.parse_args()
     roster = json.loads(args.roster.read_text('utf-8-sig'))
-    models, values = substitutions(roster)
-    body = render((HERE / 'template.html').read_text('utf-8'), models, values)
+    _, values = substitutions(roster)
+    body = render((HERE / 'template.html').read_text('utf-8'), roster)
     guide = json.loads((HERE / 'guide.json').read_text('utf-8-sig'))
     guide['updated_at'] = values['ROSTER_DATE']
     current = routing_sha(roster['routing'])
@@ -138,7 +392,7 @@ def main():
         message += f'本机清单正常分工已变动（{previous} → {current}），请复核正文后再运行 --accept-routing 刷新指纹\n'
     if message:
         cli.exit(1, message)
-    print(f"{values['ROSTER_DATE']} · {values['CLAUDE_BADGE']} · body.html 和 guide.json 与清单一致")
+    print(f"{values['ROSTER_DATE']} · {values['OPUS_56']} / {values['OPUS_55']} · body.html 和 guide.json 与清单一致")
 
 
 if __name__ == '__main__':

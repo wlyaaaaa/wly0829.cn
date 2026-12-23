@@ -74,6 +74,87 @@
       (selectedGuide() ? '#guide=' + selectedGuide() : ''));
     filterBy(button.dataset.filter);
   });
+  // 读静态表格生成检查器；跨手册切换替换正文时，事件仍只绑定一次。
+  article.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    const roster = button?.closest('.roster');
+    if (!roster || article.dataset.slug !== 'command-my-ai') return;
+    const grid = roster.querySelector('.matrix');
+    const rows = [...grid.tBodies[0].rows];
+    const headers = [...grid.querySelectorAll('[data-column]')];
+    const cell = button.closest('td, th');
+    const row = cell?.closest('tbody tr');
+    const column = cell?.matches('td') ? headers[cell.cellIndex - 1] : button.closest('[data-column]');
+    const reading = roster.querySelector('.reading');
+    const reset = !cell || button.getAttribute('aria-pressed') === 'true';
+    if (button.hasAttribute('data-group')) {
+      const group = button.dataset.group;
+      for (const chip of roster.querySelectorAll('[data-group]')) {
+        chip.setAttribute('aria-pressed', chip === button);
+      }
+      for (const tr of rows) tr.hidden = group !== '0' && tr.dataset.category !== group;
+    }
+    for (const old of grid.querySelectorAll('.picked')) old.classList.remove('picked');
+    for (const old of grid.querySelectorAll('[aria-pressed="true"]')) old.setAttribute('aria-pressed', 'false');
+    reading.replaceChildren();
+    reading.hidden = roster.querySelector('[data-clear]').hidden = reset;
+    roster.querySelector('.hint').hidden = !reset;
+    if (reset) return;
+
+    button.setAttribute('aria-pressed', 'true');
+    if (row) row.classList.add('picked');
+    if (column) {
+      column.parentElement.classList.add('picked');
+      for (const tr of rows) tr.cells[headers.indexOf(column) + 1].classList.add('picked');
+    }
+    const title = document.createElement('h4');
+    title.textContent = [row?.cells[0].textContent, column?.textContent].filter(Boolean).join('　/　');
+    reading.append(title);
+    function field(label, text) {
+      const item = document.createElement('p');
+      const heading = document.createElement('b');
+      heading.textContent = label;
+      item.append(heading, text);
+      reading.append(item);
+    }
+    const names = { main: '主接', alt: '协同后备', ban: '明确禁区' };
+    function proof(id) {
+      return article.querySelector('#' + id).textContent;
+    }
+    if (row && column) {
+      const badges = [...button.children].map(b => names[b.className] + ' ' + b.textContent);
+      field(badges.join(' · '), button.dataset.reason);
+      field('实测依据', proof(button.dataset.fact));
+      field('切换条件', row.dataset.change);
+      field('不可用后备', row.dataset.fallback);
+    } else if (row) {
+      const leads = headers.flatMap((head, i) => {
+        const level = row.cells[i + 1].querySelector('.main');
+        return level ? [head.textContent + ' ' + level.textContent] : [];
+      });
+      field('主接与档位', leads.join('、'));
+      field('升级与切换', row.dataset.change);
+      field('不可用后备', row.dataset.fallback);
+      field('交付标准', row.dataset.result);
+    } else {
+      const index = headers.indexOf(column) + 1;
+      for (const kind of ['main', 'alt']) {
+        const list = rows.flatMap(tr => {
+          const badge = tr.cells[index].querySelector('.' + kind);
+          return badge ? [tr.cells[0].textContent + ' ' + badge.textContent] : [];
+        });
+        field(kind === 'main' ? '默认主接' : '协同后备', list.join('；') || '本表未列');
+      }
+      field('明确禁区', column.dataset.limit);
+      field('实测拐点', proof(column.dataset.fact));
+    }
+    // 大屏让说明完整入镜；窄屏保留被点的格子，避免滚出视野。
+    const tray = reading.closest('.inspector').getBoundingClientRect();
+    const room = button.getBoundingClientRect().top - 108;
+    if (tray.bottom > innerHeight && room > 0) {
+      scrollBy({ top: Math.min(room, tray.bottom - innerHeight + 16), behavior: 'smooth' });
+    }
+  });
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch { /* 局域网预览可能没有剪贴板接口 */ }
     const area = document.createElement('textarea');

@@ -127,18 +127,31 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(doc.select_one('.switcher [aria-current]')['href'], '/guides/')
         self.assertFalse(doc.select('.mark span, .guides [aria-current] .badge, .filters:not([hidden])'))
         self.assertEqual([a['href'] for a in doc.select('.chapters a')],
-                         ['#who-does-what', '#how-to-ask', '#after-handoff', '#finish-and-rescue'])
+                         ['#roster-matrix', '#routing-evidence', '#workflow-gates',
+                          '#automation-failover', '#changelog-appendix'])
         self.assertEqual(len(doc.select('article svg')), 3)
-        self.assertEqual(len(doc.select('article [data-evidence-for]')), 9)
-        self.assertEqual([q['value'] for q in doc.select('input[checked]')], ['2'])
-        self.assertEqual(len(doc.select('article input[type=radio]')), 4)
+        self.assertEqual(len(doc.select('.evidence .panel')), 6)
+        self.assertEqual(len(doc.select('.groups button')), 6)
+        self.assertEqual(len(doc.select('.matrix [data-column]')), 9)
+        self.assertEqual(len(doc.select('.matrix tbody tr')), 14)
+        self.assertEqual(len(doc.select('.matrix td')), 126)
+        self.assertEqual(len(doc.select('.automation tbody tr')), 12)
+        self.assertEqual(len(doc.select('.scenarios tbody tr')), 25)
+        for button in doc.select('.matrix [data-fact]'):
+            self.assertIsNotNone(doc.find(id=button['data-fact']))
+        matrix_text = doc.section['data-copy-text']
+        self.assertNotIn('清除选中', matrix_text)
+        for row in doc.select('.matrix tbody tr'):
+            self.assertIn(row.th.text, matrix_text)
+            for button in row.select('[data-reason]'):
+                self.assertIn(button['data-reason'], matrix_text)
         for section in doc.select('article section'):
             copied = section['data-copy-text']
             for link in section.select('a[href]'):
                 self.assertIn(link['href'], copied)
                 link.append('（' + link['href'] + '）')
-            for item in section.select('details p, .comparison strong, td, svg desc'):
-                self.assertIn(item.get_text(), copied)
+            for item in section.select('.sheet td, .metric, svg desc'):
+                self.assertIn(item.get_text(), copied.replace('\n', ''))
         self.assertNotRegex(str(doc.article), r'(?i){{|hydrogen|temporary|暂停外派|临时分工')
         self.assertIsNone(doc.select_one('a[href="/guides/command-my-ai/"]'))
         alias = BeautifulSoup((root / 'command-my-ai/index.html').read_text('utf-8'), 'html.parser')
@@ -147,27 +160,44 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(alias.a['href'], '/guides/')
         self.assertIsNone(alias.main)
 
+    def ai_fixture(self):
+        source = HERE / 'content/command-my-ai'
+        script = source / 'sync_from_roster.py'
+        sync = runpy.run_path(str(script))
+        template = (source / 'template.html').read_text('utf-8')
+        cards = BeautifulSoup(template, 'html.parser').select('[data-evidence-for]')
+        families = {sync['FAMILIES'][c['data-model']]: {'current_model': c['data-evidence-for']} for c in cards}
+        for alias, level in zip('WOSFARLNH', 'medium xhigh low high high xhigh max high high'.split()):
+            family = sync['FAMILIES'][sync['KEYS'][alias]]
+            families[family].update(default_effort=level, wrapper=dict(allowed_efforts='low medium high xhigh max'.split()))
+        defaults = dict(excerpt=dict(effort='low'), gpt_build=dict(effort='high'), review_checklist=dict(effort='medium'))
+        routing = dict(model_families=families, profiles={}, current_generation_defaults=defaults,
+                       scenarios=[dict(scenario=name) for name in sync['SCENES']],
+                       automation_roles={'excerpt': dict(model_family='luna', effort='low')})
+        return sync, template, dict(routing=routing, updated_beijing_date='2026-12-24')
+
     def test_routing_review(self):
         source = HERE / 'content/command-my-ai'
         for name in ('guide.json', 'template.html', 'sync_from_roster.py'):
             (self.root / name).write_bytes((source / name).read_bytes())
         script = self.root / 'sync_from_roster.py'
-        template = BeautifulSoup((self.root / 'template.html').read_text('utf-8'), 'html.parser')
-        keys = runpy.run_path(str(script))['FAMILIES']
-        families = {keys[d['data-model']]: {'current_model': d['data-evidence-for']}
-                    for d in template.select('[data-evidence-for]')}
-        routing = dict(model_families=families, automation_roles={}, scenarios=[], profiles={})
+        sync, _, data = self.ai_fixture()
+        routing = data['routing']
         roster = self.root / 'roster.json'
 
         def run(*options):
-            roster.write_text(json.dumps(dict(routing=routing, updated_beijing_date='2026-12-24')), 'utf-8')
+            roster.write_text(json.dumps(data), 'utf-8')
             return subprocess.run([sys.executable, '-B', '-X', 'utf8', script, '--roster', roster, *options],
                                   capture_output=True, encoding='utf-8')
 
         run('--accept-routing').check_returncode()
         routing.update(temporary_claude_wrapper='changed', temporary_b={'example': 'new'})
         run('--check').check_returncode()
-        routing['automation_roles']['excerpt'] = {'model_family': 'luna'}
+        before = sync['routing_sha'](routing)
+        for key in ['scenarios', 'profiles', 'model_families']:
+            self.assertNotEqual(sync['routing_sha']({**routing, key: 'changed'}), before)
+        routing['automation_roles']['excerpt'].update(model_family='astra', effort='medium',
+                                                      fallback=dict(model_family='opus_56', effort='xhigh'))
         for args in [('--check',), (), ('--check',)]:
             result = run(*args)
             self.assertEqual(result.returncode, 1)
@@ -175,23 +205,30 @@ class GuideBuild(unittest.TestCase):
             self.assertIn('--accept-routing', result.stderr)
         run('--accept-routing').check_returncode()
         run('--check').check_returncode()
+        doc = BeautifulSoup((self.root / 'body.html').read_text('utf-8'), 'html.parser')
+        self.assertEqual([td.text for td in doc.select('.automation tbody td')][-2:],
+                         ['Astra 6.3 medium', 'Opus 5.6 xhigh'])
+        self.assertEqual(doc.select_one('.matrix tbody tr:last-child .main').text, 'medium')
+        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#automation-failover')['data-copy-text'])
 
     def test_generation_change_drops_old_evidence(self):
-        folder = HERE / 'content/command-my-ai'
-        sync = runpy.run_path(str(folder / 'sync_from_roster.py'))
-        template = (folder / 'template.html').read_text('utf-8')
-        cards = BeautifulSoup(template, 'html.parser').select('[data-evidence-for]')
-        families = {sync['FAMILIES'][card['data-model']]: {'current_model': card['data-evidence-for']}
-                    for card in cards}
+        sync, template, data = self.ai_fixture()
+        families = data['routing']['model_families']
+        families['opus_56']['default_effort'] = 'high'
         families['astra']['current_model'] = 'gpt-7-astra'
-        roster = dict(routing=dict(model_families=families), updated_beijing_date='2026-12-24')
-        body = sync['render'](template, *sync['substitutions'](roster))
+        body = sync['render'](template, data)
         self.assertIn('Astra 7', body)
-        self.assertNotIn('82.09', body)
-        self.assertNotIn('43.13%', body)
+        for number in ('82.09', '43.13%', '43.2', '1951'):
+            self.assertNotIn(number, body)
         doc = BeautifulSoup(body, 'html.parser')
-        self.assertIn('型号已换代，待补新一代实测', doc.section['data-copy-text'])
+        self.assertEqual(doc.select_one('.matrix tbody .main').text, 'high')
+        self.assertIn('型号已换代，待补新一代实测', doc.select_one('#routing-evidence')['data-copy-text'])
         self.assertIn('62.4', doc.select_one('[data-model=SOL]').text)
+        families['opus_56']['current_model'] = 'claude-opus-5-7'
+        body = sync['render'](template, data)
+        self.assertNotIn('82.10%', body)
+        self.assertNotIn('1702', body)
+        self.assertIn('Opus 5.7', body)
 
     def test_layout_and_lifecycle(self):
         def page(route):
