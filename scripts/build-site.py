@@ -305,8 +305,46 @@ def check_site_links(dist, cached_warnings=None):
     return page_warnings
 
 
+def rule_preflight():
+    if os.environ.get('WLY_RULES_SIGNED_PAGES'):
+        load('signed_rules', 'site-v2/site-assembly/组装.py').signed_rule_pages()
+        return
+    release = Path(os.environ[rules_snapshot.ENV])
+    expected = os.environ.get('WLY_RULES_RELEASE', '').strip() or rules_snapshot.active_release()
+    actual = json.loads((release / 'release.json').read_text('utf-8-sig'))['release_id']
+    if release.name != expected or actual != expected:
+        raise ValueError(f'规则版号不一致：本轮 {expected}，快照 {release.name}，发布记录 {actual}')
+
+    # 用生成器的原始替换顺序和收句规则，不渲染 Markdown，也不在日志中打印私有词句。
+    rules = load('rule_preview', 'site-v2/first-layer/rules-page/demo/build.py')
+    path = ROOT / 'site-v2/配置/规则公开改写.json'
+    policy = rules.load_policy(json.loads(path.read_text('utf-8-sig')))
+    if not (policy['replace'] or policy['hide']):
+        raise ValueError('规则公开改写表为空')
+    pages = {'index.html': release / 'AGENTS.md'}
+    for topic, _ in rules.TOPICS:
+        source = release / f'docs/contracts/agents.{topic}.md'
+        if topic != 'antigravity-adapter' or source.is_file():
+            pages[f'topic-{topic}.html'] = source
+    matched = set()
+    for output, source in pages.items():
+        rules.REWRITE_RESULTS.clear()
+        public = rules.public_source(source.read_text('utf-8-sig'), output, policy)
+        if any(word in public for word in policy['hide']):
+            raise ValueError(f'{output} 改写后仍含应收起的词')
+        indices = (i for i, row in enumerate(policy['replace'], 1) if row.get('file', output) == output)
+        results = (r for r in rules.REWRITE_RESULTS if not r.get('kind'))
+        matched.update(i for i, r in zip(indices, results, strict=True) if r['occurrences'])
+    total = len(policy['replace'])
+    missing = sorted(set(range(1, total + 1)) - matched)
+    print(f'规则预检 {expected}：{len(pages)} 页，公开改写匹配 {total - len(missing)}/{total}', flush=True)
+    if missing:
+        raise ValueError(f'规则公开改写未覆盖，请核对替换表第 {missing} 项')
+
+
 def build(dist, full=False, cache_dir=None, *, record_local=False):
     with rules_snapshot.for_build():
+        rule_preflight()
         return build_pinned(dist, full, cache_dir, record_local=record_local)
 
 
@@ -433,5 +471,10 @@ if __name__ == '__main__':
     parser.add_argument('--full', action='store_true', help='Bypass assembly and finalization caches')
     parser.add_argument('--cache-dir', type=Path, help='Isolated assembly cache for a cold build')
     parser.add_argument('--record-local', action='store_true', help='登记本人本地组装成品和实际输出路径')
+    parser.add_argument('--preflight', action='store_true', help='仅校验规则版号和公开改写，不组装')
     args = parser.parse_args()
-    build(args.dist.resolve(), args.full, args.cache_dir, record_local=args.record_local)
+    if args.preflight:
+        with rules_snapshot.for_build():
+            rule_preflight()
+    else:
+        build(args.dist.resolve(), args.full, args.cache_dir, record_local=args.record_local)

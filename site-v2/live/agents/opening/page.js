@@ -238,7 +238,7 @@
     return [f.importSource && '导入来源',
       known(f.bytes) && `${int(f.bytes)} 字节`,
       f.read && words(f.characters),
-      f.resolved && f.resolved !== f.path && `链到 <code>${esc(f.resolved)}</code>`,
+      f.resolved && f.resolved !== f.path && `链到 <code>${pathParts(esc(f.resolved))}</code>`,
       ...pulls.map(x => `用 @${esc(baseName(x.path))} 把${at(x.path)}引进来`),
       f.importedBy && `由${at(f.importedBy)}引进来`,
       /\.local\.md$/i.test(f.path) && '这台电脑自己的，不进仓库',

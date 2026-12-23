@@ -10,9 +10,11 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from email.utils import parsedate_to_datetime
 from http.client import IncompleteRead, RemoteDisconnected
 from pathlib import Path
 from urllib.error import HTTPError, URLError
+from urllib.parse import quote
 from urllib.request import Request, urlopen
 from xml.etree import ElementTree
 from xml.sax.saxutils import escape
@@ -50,7 +52,26 @@ def shared():
     return Path(command('git', 'rev-parse', '--path-format=absolute', '--git-common-dir')) / 'wly-oss'
 
 
+def publication_record():
+    path = shared()/'published.json'
+    return read(path) if path.is_file() else {}
+
+
+def committed_bytes(record, ref):
+    # A selected-page release can differ from dist/. Read the actual Pages commit.
+    root = record.get('site_dist', {}).get('root')
+    if root and ref == record.get('commit') and re.fullmatch('[0-9a-f]{40}', ref or ''):
+        try:
+            return subprocess.check_output(['git', '-C', root, 'cat-file', 'blob', ref+':release-manifest.json'],
+                                           stderr=subprocess.DEVNULL)
+        except (OSError, subprocess.CalledProcessError):
+            pass
+    return None
+
+
 def manifest(ref):
+    if payload := committed_bytes(publication_record(), ref):
+        return json.loads(payload)
     return json.loads(command('gh', 'api', 'repos/wlyaaaaa/wly0829.cn/contents/release-manifest.json?ref='+ref,
                               '-H', 'Accept: application/vnd.github.raw+json'))
 
@@ -80,14 +101,18 @@ def predecessor():
     for deployment in deployments:
         statuses = json.loads(command('gh', 'api', 'repos/wlyaaaaa/wly0829.cn/deployments/' + str(deployment['id']) + '/statuses?per_page=1'))
         if statuses and statuses[0]['state'] == 'success':
-            payload = public_read('release-manifest.json')
             identity = json.loads(public_read('release-identity.json'))
+            record = publication_record()
+            saved = record.get('manifest', {})
+            payload = None
+            if identity.get('release_id') and identity['release_id'] == saved.get('release_id'):
+                payload = committed_bytes(record, record.get('commit'))
+            if not payload or hashlib.sha256(payload).hexdigest() != identity.get('manifest_sha256'):
+                payload = public_read('release-manifest.json')
             current = json.loads(payload)
             if identity.get('release_id') != current.get('release_id') or identity.get('manifest_sha256') != hashlib.sha256(payload).hexdigest():
                 raise ValueError('Current public deployment identity is inconsistent')
             if current.get('finalized_dist'):
-                saved_path = shared()/'published.json'
-                saved = read(saved_path).get('manifest', {}) if saved_path.is_file() else {}
                 if saved.get('release_id') == current['release_id']:
                     current['oss']['verification'] = oss_contract().verify_manifest(saved)['oss']['verification']
                 else:
@@ -340,14 +365,50 @@ def versions(cli, profile, prefix=''):
         seen.add(cursor)
 
 
-def exact_versions(cli, profile, keys):
+def exact_versions(cli, profile, keys, *, recheck=None):
     """A key is a provider prefix; filter adjacent names after complete pagination."""
-    if len(keys) > 32:
-        rows = versions(cli, profile)
+    if len(keys) > 32 and recheck is None:
+        rows = versions(cli, profile, 'releases/')
         return {key: rows[key] for key in keys if key in rows}
+    if len(keys) > 32:
+        # A HEAD identifies the only version only on a never-versioned bucket.
+        config = ElementTree.fromstring(command(cli, 'ossutil', 'api', 'get-bucket-versioning',
+            '--bucket', BUCKET, '--profile', profile, '--region', 'cn-shanghai',
+            '--endpoint', 'oss-cn-shanghai.aliyuncs.com', timeout=20))
+        if config.tag.split('}')[-1] == 'VersioningConfiguration' and not len(config):
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                pages = pool.map(lambda key: (key, head_version(cli, profile, key, recheck[key])), keys)
+                return {key: rows for key, rows in pages if rows}
     with ThreadPoolExecutor(max_workers=8) as pool:
         pages = pool.map(lambda key: (key, versions(cli, profile, key)), keys)
         return {key: page[key] for key, page in pages if key in page}
+
+
+def head_version(cli, profile, key, expected):
+    """Confirm an unchanged null version or an explicit OSS NoSuchKey; list any ambiguity."""
+    request = Request(BASE+'/'+quote(key), method='HEAD', headers={
+        'Referer': 'https://wly0829.cn/', 'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'})
+    try:
+        try:
+            response = urlopen(request, timeout=8)
+        except HTTPError as error:
+            response = error
+        with response:
+            headers = response.headers
+            if (response.url == request.full_url and headers.get('x-oss-request-id')
+                    and not headers.get('x-oss-delete-marker') and not headers.get('x-oss-version-id')):
+                if response.status == 404 and headers.get('x-oss-ec') == '0026-00000001':
+                    return []
+                if response.status == 200:
+                    item = expected[0]
+                    if (headers.get('ETag', '').strip('"') == item['etag']
+                            and int(headers.get('Content-Length', -1)) == item['size']
+                            and headers.get('x-oss-storage-class') == item['storage_class']
+                            and parsedate_to_datetime(headers['Last-Modified']) == datetime.fromisoformat(item['last_modified'])):
+                        return expected
+    except (OSError, URLError, ValueError, TypeError, IncompleteRead):
+        pass
+    return versions(cli, profile, key).get(key, [])
 
 
 def bucket_stat(cli, profile):
@@ -381,6 +442,7 @@ def collect(args):
 
 def collect_verified(args):
     dry_run = getattr(args, 'dry_run', False)
+    public = predecessor()
     current = manifest(args.commit)
     if command('git', 'ls-remote', 'origin', 'refs/heads/site-dist').split()[0] != args.commit:
         raise ValueError('Production site-dist changed; collection is incomplete')
@@ -392,7 +454,6 @@ def collect_verified(args):
     elif (current.get('schema') != 'wly.hybrid-release.v1' or current.get('finalized_dist') is not True
           or args.rollback is not None):
         raise ValueError('Only the finalized hybrid contract may omit a named rollback reference')
-    public = predecessor()
     if not public or public.get('release_id') != current.get('release_id'):
         raise ValueError('Current public production does not match the selected site-dist release')
     keep = {row['key'] for row in current['oss']['objects'].values()}
@@ -400,8 +461,7 @@ def collect_verified(args):
     own, own_value, plan = plan_pin(args.preparation)
     finalized = 'rollback_ref' not in current
     if finalized:
-        saved_path = shared()/'published.json'
-        saved = read(saved_path) if saved_path.is_file() else {}
+        saved = publication_record()
         if saved.get('oss_plan_sha256') and (saved.get('commit') != args.commit or saved['oss_plan_sha256'] != own_value['plan_sha256']):
             raise ValueError('OSS retention plan differs from the successful publication')
         if not plan.get('previous_publication_sha256') and not saved.get('oss_plan_sha256'):
@@ -519,13 +579,13 @@ def collect_verified(args):
                 raise ValueError('Retention inventory changed after the fresh collection plan')
             if command('git', 'ls-remote', 'origin', 'refs/heads/site-dist').split()[0] != args.commit:
                 raise ValueError('Production site-dist changed after the fresh collection plan')
-            fresh = exact_versions(args.cli, args.profile, keys)
+            fresh = exact_versions(args.cli, args.profile, keys, recheck=before)
             if fresh != {key: before[key] for key in keys}:
                 raise ValueError('Exact object versions changed after the fresh collection plan')
             require_lock(args.lock_holder)
             write(args.report, {**result, 'status': 'deleting', 'unverified_keys': keys})
             delete_exact(args.cli, args.profile, keys, args.report.parent / f'oss-delete-{start}.xml')
-            after = exact_versions(args.cli, args.profile, keys)
+            after = exact_versions(args.cli, args.profile, keys, recheck=before)
             deleted.extend(key for key in keys if key not in after)
             for key in after:
                 deferred[key] = 'Exact target remains after deletion; retained'

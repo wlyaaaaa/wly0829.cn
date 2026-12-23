@@ -1,4 +1,4 @@
-import html, importlib.util, json, subprocess, sys, tempfile, unittest
+import html, importlib.util, json, os, subprocess, sys, tempfile, unittest
 import contextlib, hashlib, http.server, io, socket, struct, threading, time, urllib.error, urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
@@ -63,6 +63,77 @@ class StatusCompressionTests(unittest.TestCase):
             origin.shutdown(); origin.server_close()
 
 class ScanGlanceTests(unittest.TestCase):
+    def test_only_static_read_failures_are_advisory(self):
+        sample = dict(scan.finding("读不到", "503"), http_status=503, request_method="GET",
+                      request_url="http://127.0.0.1:8900/__live/agents", response_kind="http", resource_type="fetch")
+        for static, fields, allowed in [
+                (True, {}, True), (True, dict(http_status=502, response_kind="proxy_transport"), True),
+                (True, dict(request_url="https://live.wly0829.cn/computer-access/live/v1/home"), True),
+                (True, dict(request_url="http://localhost/__proxy/mcp/computer-access/api/status?view=home"), True),
+                (False, {}, False), (True, dict(http_status=500), False), (True, dict(resource_type="image"), False),
+                (True, dict(response_kind="object_error"), False), (True, dict(request_method="POST"), False),
+                (True, dict(request_url="https://outside.invalid/__live/home"), False),
+                (True, dict(request_url="http://localhost/__proxy/oss/file.json"), False)]:
+            item = sample | fields
+            row = dict(live_unavailable=[item], failures=[scan.finding("image", "missing")], hints=[])
+            scan.gate_live(row, static)
+            self.assertEqual([i["category"] for i in row["failures"]], ["image"] if allowed else ["image", "读不到"])
+            self.assertEqual([i["reason"] for i in row["hints"]], ["非本次改动引起"] if allowed else [])
+        row = dict(page="/", viewport="390x844", failures=[], hints=[], live_unavailable=[sample], screenshot=__file__)
+        prior = dict(pages=[row], failures=[])
+        scan.gate_live(row, True)
+        self.assertEqual(scan.resume_rows(prior, [], True), [row])
+        self.assertFalse(scan.resume_rows(prior, [], False))
+        self.assertFalse(scan.resume_rows(prior, [dict(page="/index.html")], True))
+
+    def test_resume_keeps_other_views_and_rejects_changed_dist(self):
+        calls = []
+        def worker(_, jobs, args, *rest):
+            rows = []
+            for route, w, h in jobs:
+                calls.append((route, w))
+                failed = route == "/" and w == 390 and args.out.name == "first"
+                shot = args.out / ("image-%s.png" % w)
+                shot.touch()
+                rows.append(dict(page=route, viewport=f"{w}x{h}", screenshot=str(shot), hints=[], live_unavailable=[],
+                                 failures=[scan.finding("scan_error", "timeout")] if failed else []))
+            return rows
+        with (tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ),
+              mock.patch.object(scan, "scan_worker", worker), contextlib.redirect_stdout(io.StringIO())):
+            root = Path(temp); dist = root / "dist"; dist.mkdir()
+            (dist / "index.html").write_text("<p>home</p>")
+            (dist / "other.html").write_text("<p>other</p>")
+            def run(out, *flags):
+                with mock.patch.object(sys, "argv", ["scan", "--dist", str(dist), "--out", str(root / out), *flags]):
+                    return scan.main()
+            self.assertEqual(run("first", "--pages", "all"), 1)
+            self.assertEqual(len(calls), 4)
+            calls.clear()
+            with mock.patch.object(scan, "scan_sensitive_baseline", side_effect=AssertionError):
+                self.assertEqual(run("second", "--merge-from", str(root / "first/scan-result.json"), "--pages", "/"), 0)
+            self.assertEqual(calls, [("/", 390)])
+            receipt = scan.read_json(root / "second/scan-result.json")
+            self.assertEqual(receipt["selected_routes"], ["/", "/other.html"])
+            self.assertEqual(len(receipt["pages"]), 4)
+            self.assertTrue(receipt["all_links"])
+            self.assertEqual(receipt["failures"], [])
+            self.assertEqual(receipt["reused_views"], 3)
+            calls.clear()
+            self.assertEqual(run("second", "--retry-failed"), 0)
+            self.assertFalse(calls)
+            (dist / "app.js").write_text("alert(0)")
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                run("second", "--retry-failed")
+            (dist / "release-manifest.json").write_text("{}")
+            for slug in ("agents", "project"):
+                page = dist / "live" / slug / "index.html"
+                page.parent.mkdir(parents=True)
+                page.write_text("<p>live</p>")
+            module = SimpleNamespace(live_scope=lambda dist: (False, {"/live/agents/", "/live/project/"}))
+            with mock.patch.dict(sys.modules, {"publish_site": module}):
+                self.assertEqual(run("third", "--pages", "/"), 0)
+            self.assertCountEqual(calls, [(p, w) for p in ("/", "/live/agents/", "/live/project/") for w, h in scan.VIEWPORTS])
+
     def test_mobile_context_scales_fixed_width_and_still_detects_cover(self):
         from playwright.sync_api import sync_playwright
         from PIL import Image

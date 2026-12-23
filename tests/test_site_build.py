@@ -13,6 +13,31 @@ assembly = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(assembly)
 
 
+def test_rule_preflight(tmp_path, monkeypatch):
+    spec = importlib.util.spec_from_file_location('preflight', assembly.S.parent/'scripts/build-site.py')
+    build = importlib.util.module_from_spec(spec); spec.loader.exec_module(build)
+    rules = build.load('generator', 'site-v2/first-layer/rules-page/demo/build.py')
+    monkeypatch.setattr(build, 'load', lambda *_: rules)
+    monkeypatch.setattr(build, 'ROOT', tmp_path)
+    monkeypatch.setenv(build.rules_snapshot.ENV, str(tmp_path/'E1'))
+    monkeypatch.setenv('WLY_RULES_RELEASE', 'E1')
+    monkeypatch.delenv('WLY_RULES_SIGNED_PAGES', raising=False)
+    rules.TOPICS = []
+    (tmp_path/'E1').mkdir()
+    (tmp_path/'E1/release.json').write_text('{"release_id":"E1"}')
+    (tmp_path/'E1/AGENTS.md').write_text('sample')
+    policy = tmp_path/'site-v2/配置/规则公开改写.json'
+    policy.parent.mkdir(parents=True)
+    policy.write_text('[{"old":"sample","new":"public"}]')
+    build.rule_preflight()
+    (tmp_path/'E1/AGENTS.md').write_text('changed')
+    with pytest.raises(ValueError, match='未覆盖'):
+        build.rule_preflight()
+    monkeypatch.setenv('WLY_RULES_RELEASE', 'E2')
+    with pytest.raises(ValueError, match='版号不一致'):
+        build.rule_preflight()
+
+
 def test_whole_build_checks_links_and_survives_record_failure(tmp_path, monkeypatch, capsys):
     from unittest.mock import Mock
     root = Path(__file__).resolve().parents[1]
@@ -21,6 +46,8 @@ def test_whole_build_checks_links_and_survives_record_failure(tmp_path, monkeypa
     runtime = build.load('unit_runtime', 'site-astro/tools/build_runtime.py')
     policy = build.load('unit_policy', 'scripts/site_public_words.py')
     monkeypatch.setattr(build, 'ROOT', tmp_path/'repo')
+    preflight = Mock()
+    monkeypatch.setattr(build, 'rule_preflight', preflight)
     monkeypatch.setattr(assembly, 'CACHE', tmp_path/'assembly-cache')
     monkeypatch.setattr(assembly, 'font_sources', lambda: None)
     monkeypatch.setattr(build, 'source_inputs', lambda runtime: ({}, {'source_commit': 'a'*40}))
@@ -42,6 +69,7 @@ def test_whole_build_checks_links_and_survives_record_failure(tmp_path, monkeypa
     monkeypatch.setitem(sys.modules, 'live_project', SimpleNamespace(record=record))
     checked = Mock(wraps=assembly.check_links); monkeypatch.setattr(assembly, 'check_links', checked)
     result = build.build(tmp_path/'output', full=True)
+    preflight.assert_called_once()
     assert result['status'] == 'built'
     assert json.loads((tmp_path/'output/.build-receipt.json').read_text('utf-8'))['status'] == 'built'
     checked.assert_called_once(); record.assert_called_once()

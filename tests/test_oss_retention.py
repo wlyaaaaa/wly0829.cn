@@ -172,6 +172,30 @@ class RetentionTests(unittest.TestCase):
         self.assertIn('oss://'+retention.BUCKET+'/'+self.obsolete, calls.call_args_list[0].args)
         self.assertEqual(calls.call_args_list[1].args[-2:], ('--cli-cursor', 'next'))
 
+    def test_bulk_rechecks_read_only_selected_objects_and_list_ambiguous_keys(self):
+        keys = [f'releases/{i}/x.js' for i in range(240)]
+        rows = {key: [{**self.version(key), 'last_modified': '2026-11-22T12:52:11Z',
+                       'storage_class': 'Standard'}] for key in keys}
+        def response(request, timeout):
+            result = io.BytesIO()
+            result.url = request.full_url
+            result.status = 200 if present else 404
+            result.headers = {'x-oss-request-id': 'test', 'x-oss-ec': '0026-00000001', 'ETag': 'A'*32,
+                              'Content-Length': '4', 'Last-Modified': 'Sun, 22 Nov 2026 12:52:11 GMT',
+                              'x-oss-storage-class': 'Standard'}
+            if result.url.endswith('/'+keys[0]): result.headers.clear()
+            return result
+        with patch.object(retention, 'command', return_value='<VersioningConfiguration/>'), \
+             patch.object(retention, 'versions', side_effect=[rows, rows, {}]) as listing, \
+             patch.object(retention, 'urlopen', side_effect=response) as head:
+            present = True
+            initial = retention.exact_versions('cli', 'profile', keys)
+            self.assertEqual(retention.exact_versions('cli', 'profile', keys, recheck=initial), rows)
+            present = False
+            self.assertFalse(retention.exact_versions('cli', 'profile', keys, recheck=initial))
+            self.assertEqual([c.args[2] for c in listing.call_args_list], ['releases/', keys[0], keys[0]])
+            self.assertEqual(head.call_count, 480)
+
     def test_fresh_version_change_and_delete_failure_are_incomplete(self):
         before = {self.obsolete: [self.version(self.obsolete)]}
         changed = {self.obsolete: [{**self.version(self.obsolete), 'etag': 'B'*32}]}
@@ -279,12 +303,26 @@ class RetentionTests(unittest.TestCase):
             with self.assertRaises(ValueError): retention.predecessor()
         payload = b'{"release_id":"actual-old-ref"}'
         identity = json.dumps({'release_id': 'actual-old-ref', 'manifest_sha256': retention.hashlib.sha256(payload).hexdigest()}).encode()
-        responses = [io.BytesIO(payload), io.BytesIO(identity)]
+        responses = [io.BytesIO(identity), io.BytesIO(payload)]
         for response in responses: response.status = 200
         with patch.object(retention, 'shared', return_value=self.shared), patch.object(retention, 'command', side_effect=[json.dumps([{'id': 7, 'sha': 'new'}]), json.dumps([{'state': 'success'}])]), \
              patch.object(retention, 'urlopen', side_effect=responses), \
              patch.object(retention, 'oss_contract', return_value=SimpleNamespace(verify_manifest=lambda value: value)):
             self.assertEqual(retention.predecessor(), {'release_id': 'actual-old-ref'})
+
+    def test_local_publication_bytes_are_reused_only_when_public_identity_matches(self):
+        self.public_patch.stop()
+        payload = b'{"release_id":"live"}'
+        retention.write(self.shared/'published.json', {'commit': 'a'*40, 'manifest': json.loads(payload)})
+        identity = json.dumps({'release_id': 'live', 'manifest_sha256': retention.hashlib.sha256(payload).hexdigest()})
+        for local, calls in ((payload, 1), (payload+b' ', 2)):
+            with patch.object(retention, 'shared', return_value=self.shared), \
+                 patch.object(retention, 'command', side_effect=['[{"id":7}]', '[{"state":"success"}]']), \
+                 patch.object(retention, 'committed_bytes', return_value=local), \
+                 patch.object(retention, 'public_read', side_effect=[identity, payload]) as get, \
+                 patch.object(retention, 'oss_contract', return_value=SimpleNamespace(verify_manifest=lambda value: value)):
+                self.assertEqual(retention.predecessor(), json.loads(payload))
+                self.assertEqual(get.call_count, calls)
 
     def test_predecessor_retries_each_public_read_but_not_status_or_identity_validation(self):
         self.public_patch.stop()
@@ -299,14 +337,16 @@ class RetentionTests(unittest.TestCase):
                 broken = unittest.mock.MagicMock(status=200); broken.__enter__.return_value = broken
                 broken.read.side_effect = failure; failures = [broken, broken]
             with self.subTest(failure=repr(failure)), patch.object(retention, 'command', side_effect=['[{"id":7}]', '[{"state":"success"}]']), \
-                 patch.object(retention, 'urlopen', side_effect=failures+[response(payload)]+failures+[response(identity)]) as calls, \
+                 patch.object(retention, 'shared', return_value=self.shared), \
+                 patch.object(retention, 'urlopen', side_effect=failures+[response(identity)]+failures+[response(payload)]) as calls, \
                  patch.object(retention, 'oss_contract', return_value=SimpleNamespace(verify_manifest=lambda value: value)), patch('time.sleep'):
                 self.assertEqual(retention.predecessor(), {'release_id': 'previous'})
-            self.assertEqual([call.args[0].full_url for call in calls.call_args_list], ['https://wly0829.cn/release-manifest.json']*3+['https://wly0829.cn/release-identity.json']*3)
+            self.assertEqual([call.args[0].full_url for call in calls.call_args_list], ['https://wly0829.cn/release-identity.json']*3+['https://wly0829.cn/release-manifest.json']*3)
         for bad_at in (0, 1, 2, 3, 4):
             error = URLError(FileNotFoundError(2, 'missing', 'missing.pem')) if bad_at >= 3 else None if bad_at == 2 else HTTPError('u', 404, 'nf', {}, None)
-            effects = [error] if bad_at in (0, 3) else [response(payload), response(b'{}') if bad_at == 2 else error]
+            effects = [error] if bad_at in (0, 3) else [response(identity), response(b'{}') if bad_at == 2 else error]
             with self.subTest(bad_at=bad_at), patch.object(retention, 'command', side_effect=['[{"id":7}]', '[{"state":"success"}]']), \
+                 patch.object(retention, 'shared', return_value=self.shared), \
                  patch.object(retention, 'urlopen', side_effect=effects) as calls, patch('time.sleep') as sleeps:
                 with self.assertRaises(HTTPError if bad_at < 2 else ValueError if bad_at == 2 else URLError): retention.predecessor()
             self.assertEqual(calls.call_count, 1 if bad_at in (0, 3) else 2); sleeps.assert_not_called()
@@ -349,7 +389,7 @@ class RetentionTests(unittest.TestCase):
                     'manifest_sha256': retention.hashlib.sha256(payload).hexdigest()}).encode()
                 with patch.object(retention, 'shared', return_value=shared), \
                      patch.object(retention, 'command', side_effect=['[{"id":7}]', '[{"state":"success"}]']), \
-                     patch.object(retention, 'public_read', side_effect=[payload, identity]):
+                     patch.object(retention, 'public_read', side_effect=[identity, payload]):
                     if fault:
                         with self.assertRaises(ValueError): retention.predecessor()
                     else:

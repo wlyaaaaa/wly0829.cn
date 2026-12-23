@@ -120,13 +120,13 @@ class WordGateTests(unittest.TestCase):
             for folder in ('rules', 'principles')
         ]})
 
-    def test_missing_and_invalid_policy_fail_before_any_publication_command(self):
+    def test_invalid_artifact_stops_before_word_scan_and_invalid_policy_still_fails(self):
         self.config.unlink()
         with self.assertRaisesRegex(ValueError, 'missing or invalid'): self.scan()
         options = SimpleNamespace(output=self.root/'run', dist=self.dist, dry_run=True)
-        with patch.object(publish, 'command') as command:
-            with self.assertRaisesRegex(ValueError, 'missing or invalid'): publish.publish(options)
-            command.assert_not_called()
+        with patch.object(publish, 'check_publication_text') as gate:
+            with self.assertRaises(FileNotFoundError): publish.publish(options)
+            gate.assert_not_called()
         for invalid in ('{', '{}', json.dumps({**self.policy, 'exceptions':[{'file':'dist/x','word':'青词','text':'青词','reason':''}]})):
             self.config.write_text(invalid, 'utf-8')
             with self.assertRaisesRegex(ValueError, 'missing or invalid'): self.scan()
@@ -136,11 +136,11 @@ class WordGateTests(unittest.TestCase):
         subprocess.run(['git', '-C', str(self.source), 'add', 'tracked.py'], check=True, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         options = SimpleNamespace(output=self.root/'deferred', dist=self.dist, dry_run=True, defer_source_word_cleanup=True)
         with patch.object(publish, 'ROOT', self.source):
-            with self.assertRaises(FileNotFoundError): publish.publish(options)
+            publish.check_publication_text(self.dist, options.output)
             report = json.loads((options.output/'word-check.json').read_text('utf-8'))
             self.assertEqual((len(report['hits']), report['blocking_hits']), (1, []))
             (self.dist/'sample.txt').write_text('青词', 'utf-8'); options.output = self.root/'blocked'; options.defer_source_word_cleanup = False
-            with self.assertRaises(FileNotFoundError): publish.publish(options)
+            publish.check_publication_text(self.dist, options.output)
             report = json.loads((options.output/'word-check.json').read_text('utf-8'))
             self.assertEqual((len(report['hits']), report['blocking_hits']), (2, []))
 
@@ -159,7 +159,7 @@ class WordGateTests(unittest.TestCase):
                 self.save()
                 with patch.object(publish, 'ROOT', self.source):
                     options = SimpleNamespace(output=self.root/category, dist=self.dist, dry_run=True)
-                    with self.assertRaisesRegex(ValueError, 'Public baseline gate blocked'): publish.publish(options)
+                    publish.check_publication_text(self.dist, options.output)
                 report = json.loads((options.output/'word-check.json').read_text('utf-8'))
                 self.assertIn(category, [hit['category'] for hit in report['blocking_hits']])
                 self.assertTrue(all(set(hit) == {'file', 'category', 'line', 'column'} for hit in report['blocking_hits']))

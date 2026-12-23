@@ -12,6 +12,7 @@ sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import oss_origins
 from page_checks import issue, write_checks
+BASELINE_POLICY = hashlib.sha256((HERE.parents[1] / "scripts/site_public_words.py").read_bytes()).hexdigest()
 from site_public_words import scan_baseline as scan_sensitive_baseline
 UPSTREAMS = {"mcp": "https://mcp.wly0829.cn", "live": "https://live.wly0829.cn", "oss": oss_origins.configured_base()}
 UPSTREAMS.update({f"oss-{bucket}-{i}": origin for bucket in oss_origins.BUCKETS for i, origin in enumerate(
@@ -222,6 +223,28 @@ class Preview(http.server.SimpleHTTPRequestHandler):
 def is_live(url):
     parts = urlsplit(url)
     return parts.hostname in ("mcp.wly0829.cn", "live.wly0829.cn") or parts.path.startswith(("/__status", "/__live/", "/__proxy/mcp/", "/__proxy/live/"))
+
+def transient_live(item):
+    if (item.get("http_status") not in (502, 503) or item.get("request_method") != "GET"
+            or item.get("resource_type") not in ("fetch", "xhr")
+            or item.get("response_kind") not in ("http", "proxy_transport")):
+        return False
+    url = item.get("request_url", "")
+    parts = urlsplit(url)
+    if parts.hostname in ("127.0.0.1", "localhost"):
+        if parts.path == "/__status" or parts.path.startswith("/__live/"): return True
+        parts = urlsplit(original_url(url))
+    return (parts.hostname in ("mcp.wly0829.cn", "live.wly0829.cn")
+            and (parts.path == "/computer-access/api/status" or parts.path.startswith("/computer-access/live/v1/")))
+
+def gate_live(row, static):
+    for item in row["live_unavailable"]:
+        if static and transient_live(item):
+            item.update(non_blocking=True, reason="非本次改动引起")
+            row["hints"].append(item)
+        else:
+            row["failures"].append(item)
+
 def finding(category, message, selector="html", rect=None):
     return {"category": category, "message": message, "selector": selector, "rect": rect}
 def settle(page, activity, pending, all_images=False):
@@ -300,9 +323,14 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                 mark = [time.monotonic()]
                 def tick(label):
                     now = time.monotonic(); row["seconds"][label] = round(now - mark[0], 3); mark[0] = now
-                activity = [time.monotonic()]; pending = set(); resource_errors = {}
-                def request(req): pending.add(req); activity[0] = time.monotonic()
-                def finished(req): pending.discard(req); activity[0] = time.monotonic()
+                activity = [time.monotonic()]; pending = set(); resource_errors = {}; interrupted = set()
+                def request(req):
+                    # 同一读口报 502/503 后，静态版不再等其后台重试静默；响应和错误仍逐项记录。
+                    if (req.url, req.method, req.resource_type) not in interrupted:
+                        pending.add(req); activity[0] = time.monotonic()
+                def finished(req):
+                    if req in pending:
+                        pending.remove(req); activity[0] = time.monotonic()
                 def response(res):
                     error = res.headers.get("x-glance-proxy-error")
                     object_error = res.headers.get("x-glance-object-error")
@@ -312,6 +340,14 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                         item = finding("读不到" if is_live(res.url) else "transport" if error else "image" if object_error else "404", f"{res.status} {res.url}")
                         item.update(exception_type=error or object_error, response_kind="proxy_transport" if error else "http")
                         if is_live(res.url):
+                            item.update(http_status=res.status, request_url=res.url, request_method=res.request.method,
+                                        resource_type=res.request.resource_type)
+                            if object_error: item["response_kind"] = "object_error"
+                            if transient_live(item):
+                                # 页面可能只读取错误状态，不消费响应体，浏览器便不发 requestfinished。
+                                finished(res.request)
+                                if args.static_update:
+                                    interrupted.add((res.url, res.request.method, res.request.resource_type))
                             item["observed_at_beijing"] = datetime.now(timezone(timedelta(hours=8))).isoformat()
                             item["proxy_seconds"] = res.headers.get("x-glance-upstream-seconds")
                         dest.append(item)
@@ -389,35 +425,74 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                             path = args.out / "screenshots" / f"{stem}--fail-{n:04}.png"
                             full.crop((int(x), int(y), int(x + w), int(y + h))).save(path); item["screenshot"] = str(path)
                 except Exception as error: row["failures"].append(finding("scan_error", f"截图失败：{error}"))
-                page.close(); attempts.append(row)
+                page.close()
+                if row["live_unavailable"]: gate_live(row, args.static_update)
+                attempts.append(row)
                 if attempt or not retryable_transport(row): break
             if len(attempts) > 1: row = dict(row, attempts=attempts)
             results.append(row)
             active_route.close()
         for browser in contexts.values(): browser.close()
     return results
+
+def resume_rows(prior, links, static_update):
+    # 视口是最小续扫单位；链接按本轮离线检查，不能让旧截图盖过新问题。
+    bad_links = {route_name(link["page"]) for link in links}
+    failures = {(item["page"], item["viewport"]) for item in prior["failures"]}
+    views = {f"{w}x{h}" for w, h in VIEWPORTS}
+    good = {}
+    for row in prior["pages"]:
+        key = row["page"], row["viewport"]
+        if (key[1] in views and key[0] not in bad_links and key not in failures and (key[0], "offline") not in failures
+                and not row["failures"] and Path(row.get("screenshot", "")).is_file()
+                and (not row["live_unavailable"] or static_update and all(map(transient_live, row["live_unavailable"])))):
+            good[key] = row
+    return list(good.values())
+
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--dist", required=True, type=Path); parser.add_argument("--pages", default="published-diff")
+    parser.add_argument("--dist", required=True, type=Path)
+    parser.add_argument("--pages", help="默认 published-diff，始终补入实况变动影响的页面")
+    parser.add_argument("--retry-failed", action="store_true", help="续扫输出目录内上次失败或缺失的视口，保留原扫描范围")
+    parser.add_argument("--merge-from", type=Path, help="从指定 scan-result.json 续扫，不限原输出目录")
     parser.add_argument("--out", type=Path); parser.add_argument("--config", type=Path, default=HERE / "scan_glance.json")
     parser.add_argument("--chrome", default=r"C:\Program Files\Google\Chrome\Application\chrome.exe"); parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args(); args.dist = args.dist.resolve(); args.out = (args.out or args.dist.parent / "scan-glance").resolve()
     if not args.dist.is_dir(): parser.error("dist 不存在")
     args.out.mkdir(parents=True, exist_ok=True); (args.out / "screenshots").mkdir(exist_ok=True)
     started = time.monotonic(); config = read_json(args.config); result_path = args.out / "scan-result.json"
-    baseline = scan_sensitive_baseline(args.dist)
+    dist_files = file_inventory(args.dist)
+    profile = dict(config=config, browser=args.chrome, scripts={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+                   for path in (Path(__file__), HERE / "scan_glance_dom.js")})
+    prior = None
+    if args.retry_failed or args.merge_from:
+        source = args.merge_from or result_path
+        if not source.is_file(): parser.error("找不到续扫回执：" + str(source))
+        prior = read_json(source)
+        if not prior.get("dist_files_unchanged") or prior.get("dist_files_sha256") != dist_files or prior.get("scan_profile") != profile:
+            parser.error("成品、浏览器或扫描规则与上次不符，请重新扫描")
+    args.pages = args.pages or (prior["page_mode"] if prior else "published-diff")
+    baseline = [] if prior and prior.get("baseline_policy_sha256") == BASELINE_POLICY else scan_sensitive_baseline(args.dist)
     if baseline:
         report = json.dumps({'status': 'blocked', 'failures': baseline}, ensure_ascii=False, indent=2)
         result_path.write_text(report, encoding='utf-8'); print(report); return 1
-    previous = scan_baseline(read_json(result_path)) if result_path.exists() else {}
-    dist_files = file_inventory(args.dist)
+    previous = scan_baseline(prior) if prior else scan_baseline(read_json(result_path)) if result_path.exists() else {}
     hashes = {route_name(rel): digest for rel, digest in dist_files.items() if rel.endswith(".html")}
-    selected = select_pages(args.dist, args.pages, hashes, previous, allow_missing=True)
+    routes = set(select_pages(args.dist, args.pages, hashes, previous, allow_missing=True))
+    if prior: routes.update(prior["selected_routes"])
+    args.static_update = False
+    if "release-manifest.json" in dist_files:
+        from publish_site import live_scope
+        args.static_update, live_routes = live_scope(args.dist)
+        routes.update(live_routes)
+    selected = sorted(routes)
     missing = set(selected) - hashes.keys()
     subprocess.run([sys.executable, "-B", "-X", "utf8", str(HERE / "link_check.py"), str(args.out / "links.json"), "--dist", str(args.dist), "--skip", ""], check=True, capture_output=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     links = read_json(args.out / "links.json")["items"]
-    offline = [dict(finding("404", item["problem"], "a[href=" + json.dumps(item["href"]) + "]"), page=route_name(item["page"]), viewport="offline") for item in links if route_name(item["page"]) not in selected] if args.pages in {"all", "changed", "published-diff"} else []
-    rows = []
+    all_links = args.pages in {"all", "changed", "published-diff"} or bool(prior and prior["all_links"])
+    offline = [dict(finding("404", item["problem"], "a[href=" + json.dumps(item["href"]) + "]"), page=route_name(item["page"]), viewport="offline") for item in links if route_name(item["page"]) not in selected] if all_links else []
+    rows = resume_rows(prior, links, args.static_update) if prior else []
+    reused = {(row["page"], row["viewport"]) for row in rows}
     with tempfile.TemporaryDirectory(prefix="runtime-", dir=args.out) as temp:
         scratch = Path(temp); os.environ.update(TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
         http.server.ThreadingHTTPServer.request_queue_size = 256
@@ -425,7 +500,8 @@ def main():
         server = make_server(args.dist, args.out, args.port, manifest)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            jobs = [(route, w, h) for route in selected if route not in missing for w, h in VIEWPORTS]
+            jobs = [(route, w, h) for route in selected if route not in missing for w, h in VIEWPORTS
+                    if (route, f"{w}x{h}") not in reused]
             live_lock = threading.Lock()
             with ThreadPoolExecutor(max_workers=4) as pool:
                 futures = [pool.submit(scan_worker, i, jobs[i::4], args, server.base, scratch, config, links,
@@ -448,6 +524,7 @@ def main():
     failures.extend(dict(finding(e["code"], e["message"]), page=p["page"], viewport="offline")
                     for p in checks["pages"] for e in p["errors"] if e["code"] in {"missing_output", "scan_incomplete"})
     result = {"observed_at_beijing": datetime.now(timezone(timedelta(hours=8))).isoformat(),
+              "page_mode": args.pages, "all_links": all_links, "scan_profile": profile, "reused_views": len(reused),
               "seconds": round(time.monotonic() - started, 3), "pages": rows, "selected_routes": selected,
               "failures": failures, "counts": dict(Counter(item["category"] for item in failures)),
               "hints": [item for row in rows for item in row["hints"]],
@@ -457,9 +534,13 @@ def main():
               "browser": args.chrome,
               "page_checks_file": str(checks_path),
               "proxy_stats": dict(server.proxy_stats), "proxy_requests": server.proxy_results, "proxy_disconnects": server.proxy_disconnects}
+    if unchanged: result["baseline_policy_sha256"] = BASELINE_POLICY
+    if prior: result["resumed_from"] = prior["observed_at_beijing"]
     result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
     print(json.dumps({"status": "failed" if failures else "pass", "seconds": result["seconds"],
-        "scanned": len(rows), "counts": result["counts"], "first_failures": failures[:3],
+        "scanned": len(jobs), "reused": len(reused), "live_unavailable": len(result["live_unavailable"]),
+        "live_notes": dict(Counter(item["reason"] for item in result["live_unavailable"] if item.get("non_blocking"))),
+        "counts": result["counts"], "first_failures": failures[:3],
         "receipt": str(result_path)}, ensure_ascii=False))
     return int(bool(failures))
 if __name__ == "__main__": sys.exit(main())

@@ -280,9 +280,17 @@ def before(state, folder):
             for ident, row in state["pages"].items() if row.get("images") and not row.get("new")}
 
 
-def convert(state, folder):
+def convert(state, folder, pages=None):
     grouped, assets, evidence = {}, {}, {}
     selected = {key: row for key, row in state["pages"].items() if row.get("draft_dir") and not row.get("deferred")}
+    if pages is not None:
+        requested = {page.strip() for page in pages.split(",")}
+        routes = {row["route"]: key for key, row in selected.items()}
+        if unknown := requested - selected.keys() - routes.keys():
+            raise ValueError("不在本轮可转稿页中：" + ", ".join(sorted(unknown)))
+        prior = state["progress"].get("convert", {}).get("output", {})
+        evidence = {key: prior[key] for key in selected if key in prior}
+        selected = {k: row for k, row in selected.items() if k in requested or row["route"] in requested}
     if selected:
         converter = selected_project.dependencies(companion_root(ROOT))
     for ident, row in selected.items():
@@ -292,20 +300,33 @@ def convert(state, folder):
         path = web / "content.js"
         raw = grouped[path] if path in grouped else path.read_bytes().decode("utf-8")
         grouped[path], images = selected_project.prepare_page(ROOT, folder, ident, row, converter, raw, web, settings)
-        assets.update({target: (report_image, data) for target, report_image, data in images.values()})
+        inputs = selected_project.input_hashes(row)
+        for key, (target, report_image, data) in images.items():
+            digest = inputs[str(Path(row["images"][key]))]
+            if hashlib.sha256(data).hexdigest() != digest:
+                raise ValueError(f"转页期间图片改变：{key}")
+            for path in (target, report_image):
+                if path in assets and assets[path][1] != digest:
+                    raise ValueError(f"不同图片使用同一文件名：{path.name}")
+                assets[path] = data, digest
         evidence[ident] = {"images": {key: str(values[1]) for key, values in images.items()},
-                           "inputs": selected_project.input_hashes(row)}
-    for target, (report_image, data) in assets.items():
-        selected_project.save_image(target, data)
-        selected_project.save_image(report_image, data)
+                           "inputs": inputs}
+    for path, (data, digest) in assets.items():
+        if not path.is_file() or hashlib.sha256(path.read_bytes()).hexdigest() != digest:
+            selected_project.save_image(path, data)
     for path, raw in grouped.items():
-        atomic_write_bytes(path, raw.encode("utf-8"))
+        if path.read_bytes() != raw.encode("utf-8"):
+            atomic_write_bytes(path, raw.encode("utf-8"))
     if grouped:
         # 提前提示，完整的公开检查仍在正式组装时执行。
         try:
             policy = selected_project.load("site_public_words", ROOT / "scripts/site_public_words.py")
-            report = policy.legal_review_report(ROOT / selected_project.WEB)
             routes = {row["route"] for row in selected.values()}
+            web = ROOT / selected_project.WEB
+            included = routes | {"/" + row["project"] + "/content.js" for row in selected.values()}
+            blocked = ({"file": "dist" + rel} for pattern in ("*/*.html", "*/content.js")
+                       for path in web.glob(pattern) if (rel := "/" + path.relative_to(web).as_posix()) not in included)
+            report = policy.legal_review_report(web, blocked)
             for route in sorted(routes & {item["page"] for item in report["pending"]}):
                 print(f"讲解页词句待核对 {route}", file=sys.stderr)
             incomplete = bool(report["errors"])
@@ -593,10 +614,14 @@ def main():
     parser.add_argument("--batch", type=Path)
     commands = parser.add_subparsers(dest="action", required=True)
     commands.add_parser("init").add_argument("--plan", required=True, type=Path)
-    for name in ("status", "before", "convert"):
+    for name in ("status", "before"):
         commands.add_parser(name)
+    commands.add_parser("convert").add_argument("--pages", help="仅转指定页，填逗号分隔的清单编号或网页地址")
     commands.add_parser("renames").add_argument("--plan", type=Path)
-    commands.add_parser("scan").add_argument("--dist", required=True, type=Path)
+    scan = commands.add_parser("scan")
+    scan.add_argument("--dist", required=True, type=Path)
+    scan.add_argument("--retry-failed", action="store_true")
+    scan.add_argument("--merge-from", type=Path)
     publish = commands.add_parser("publish")
     publish.add_argument("--dist", required=True, type=Path)
     publish.add_argument("--previous-manifest", type=Path)
@@ -662,12 +687,14 @@ def main():
         output = None
         code = 0
         if args.action in ("before", "convert", "renames"):
-            step = {"before": lambda: before(state, folder), "convert": lambda: convert(state, folder),
+            step = {"before": lambda: before(state, folder), "convert": lambda: convert(state, folder, args.pages),
                     "renames": lambda: renames(state, folder)}[args.action]
             output = step()
         elif args.action == "scan":
             code = python("site-astro/tools/scan_glance.py", "--dist", args.dist.resolve(), "--pages",
-                          ",".join(allowed_routes(state)), "--out", folder / "scan", check=False)
+                          ",".join(allowed_routes(state)), "--out", folder / "scan",
+                          *(["--retry-failed"] if args.retry_failed else []),
+                          *(["--merge-from", args.merge_from.resolve()] if args.merge_from else []), check=False)
             output = str(folder / "scan/scan-result.json")
         elif args.action == "publish":
             identity = seal(state, folder, args.dist.resolve())

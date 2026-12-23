@@ -6,10 +6,34 @@ spec = importlib.util.spec_from_file_location('publisher', Path(__file__).resolv
 publisher = importlib.util.module_from_spec(spec); spec.loader.exec_module(publisher)
 class PublishTests(unittest.TestCase):
     def setUp(self):
-        gate = unittest.mock.patch.object(publisher, 'scan_public_words', return_value=[])
+        gate = unittest.mock.patch.object(publisher.word_policy, 'load_policy', return_value={'words': ['neutral-sample']})
         gate.start(); self.addCleanup(gate.stop)
         proofs = unittest.mock.patch.object(publisher, 'check_input_proofs', return_value={})
         proofs.start(); self.addCleanup(proofs.stop)
+    def test_live_scope_tracks_html_scripts_and_removed_assets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            dist = Path(temporary)
+            for rel in ('index.html', 'rules/index.html', 'live/index.html', 'live/agents/index.html', 'live/_lib/live-client.js',
+                        'live/agents/page.js', 'header/topbar.js', 'rules/rules.js'):
+                path = dist/rel
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text('fixture', 'utf-8')
+            publisher.oss.write(dist/publisher.oss.MANIFEST, {'release_id': 'fixture', 'files': publisher.oss.inventory(dist)})
+            source = publisher.oss.finalize_dist(dist)
+            prior = json.loads(json.dumps(source))
+            prior['files']['rules/index.html']['sha256'] = 'old'
+            prior['oss']['objects']['rules/rules.js']['sha256'] = 'old'
+            self.assertEqual(publisher.live_scope(dist, prior), (True, set()))
+            for rel, expected in [('live/agents/index.html', {'/live/agents/'}), ('live/agents/page.js', {'/live/agents/'}),
+                                  ('live/_lib/live-client.js', {'/live/', '/live/agents/'}),
+                                  ('header/topbar.js', {'/live/', '/live/agents/'})]:
+                rows = prior['files'] if rel.endswith('.html') else prior['oss']['objects']
+                row = rows.pop(rel)
+                self.assertEqual(publisher.live_scope(dist, prior), (False, expected))
+                rows[rel] = row
+            prior['oss']['objects']['live/_lib/deleted.js'] = {'sha256': 'old'}
+            self.assertFalse(publisher.live_scope(dist, prior)[0])
+
     def test_update_batch_rejects_unselected_html_in_common_outputs(self):
         commit, digest = 'a'*40, 'b'*64
         batch = {'run_id': 'run', 'batch_id': 'batch', 'source_commit': commit,
