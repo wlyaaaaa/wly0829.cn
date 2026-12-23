@@ -1,0 +1,386 @@
+/* Scoped automatically by guide_pages.py to .guide-body[data-slug="cyberpunk-2077-guide"] */
+
+/* Section headings: lighter than left TOC green highlight to avoid visual echo */
+section > h2 {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  margin: 0 0 .95em;
+  padding: 0 0 .55em;
+  border-bottom: 1px solid var(--line);
+  font-size: clamp(21px, 1.55vw, 27px);
+  line-height: 1.35;
+}
+section > h2 .number {
+  width: auto;
+  min-width: 1.7em;
+  color: var(--green);
+  font: 700 .78em/1 var(--sans);
+  letter-spacing: .04em;
+}
+section:not([hidden]) ~ section {
+  margin-top: 2.75em;
+}
+
+/* Editorial narrative lead */
+.cp-lead {
+  margin: 0 0 1.25em;
+  font-family: var(--serif);
+  font-size: 1.03em;
+  line-height: 1.82;
+  color: #2c2c29;
+}
+.cp-prose {
+  margin: 0 0 1.1em;
+  font-family: var(--serif);
+  line-height: 1.85;
+  color: #343430;
+}
+.cp-prose strong { color: var(--ink); font-weight: 700; }
+
+/* 3-up baseline snapshot strip */
+.cp-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .9em;
+  margin: 0 0 1.25em;
+}
+.cp-stat {
+  padding: .95em 1.15em;
+  border-radius: .85em;
+  background: #f4f2ec;
+  border: 1px solid #e6e2d8;
+}
+.cp-stat-label {
+  display: block;
+  margin-bottom: .3em;
+  font-size: .82em;
+  color: var(--muted);
+  font-weight: 500;
+}
+.cp-stat-val {
+  display: block;
+  font-size: 1.02em;
+  font-weight: 750;
+  color: var(--ink);
+  line-height: 1.38;
+}
+.cp-stat-val em {
+  font-style: normal;
+  color: var(--green);
+}
+
+/* 2x2 Experience Grid (strictly airy 1-line subtitle discipline) */
+.cp-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .95em;
+  margin: 0 0 1.25em;
+}
+.cp-card {
+  display: flex;
+  align-items: flex-start;
+  gap: .95em;
+  padding: 1.1em 1.25em;
+  border-radius: .95em;
+  background: #ffffff;
+  border: 1px solid #eae7de;
+  box-shadow: 0 2px 8px #2c261808;
+  transition: transform .22s ease, border-color .22s ease, box-shadow .22s ease;
+}
+.cp-card:hover {
+  transform: translateY(-2px);
+  border-color: #cde4d4;
+  box-shadow: 0 6px 18px #00a65012;
+}
+.cp-icon {
+  flex: none;
+  width: 2.35em;
+  height: 2.35em;
+  display: grid;
+  place-items: center;
+  border-radius: .65em;
+  background: #edf7f0;
+  color: var(--green);
+}
+.cp-icon svg {
+  width: 1.38em;
+  height: 1.38em;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cp-card-body { min-width: 0; }
+.cp-card h3 {
+  margin: 0 0 .25em;
+  font-size: 1.04em;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.32;
+}
+.cp-card p {
+  margin: 0;
+  font-size: .88em;
+  color: #55544e;
+  line-height: 1.55;
+}
+
+/* Bottom warm-sand quick-fix bar with clean CSS separators */
+.cp-rescue {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45em .85em;
+  padding: .85em 1.15em;
+  border-radius: .8em;
+  background: #f3f0e8;
+  border: 1px solid #e6e1d5;
+  font-size: .89em;
+  line-height: 1.55;
+  color: #32312d;
+}
+.cp-rescue-title {
+  font-weight: 800;
+  color: var(--ink);
+  margin-right: .15em;
+}
+.cp-rescue-item {
+  display: inline-flex;
+  align-items: center;
+  gap: .35em;
+}
+.cp-rescue-item + .cp-rescue-item::before {
+  content: "";
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #a5a196;
+  margin-right: .45em;
+}
+
+/* Two-column editorial panels */
+.cp-split {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.05em;
+  margin: 0 0 1.2em;
+}
+.cp-panel {
+  padding: 1.15em 1.3em;
+  border-radius: .95em;
+  background: #fff;
+  border: 1px solid #eae7de;
+}
+.cp-panel h3 {
+  margin: 0 0 .6em;
+  font-size: 1.02em;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: .45em;
+}
+.cp-panel h3::before {
+  content: "";
+  width: .36em;
+  height: 1.05em;
+  border-radius: 999px;
+  background: var(--green);
+}
+.cp-list {
+  margin: 0;
+  padding: 0 0 0 1.15em;
+  font-family: var(--serif);
+  font-size: .94em;
+  line-height: 1.78;
+  color: #363632;
+}
+.cp-list li + li { margin-top: .38em; }
+.cp-list strong { color: var(--ink); }
+
+/* Subheading & tag pills */
+.cp-sub {
+  margin: 1.55em 0 .65em;
+  font-size: 1.05em;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: .5em;
+}
+.cp-pill {
+  display: inline-block;
+  padding: .12em .62em;
+  border-radius: 999px;
+  font: 650 .76em/1.45 var(--sans);
+  color: var(--green);
+  background: #e8f5ec;
+}
+.cp-pill.muted {
+  color: #5c5b55;
+  background: #efede6;
+}
+
+/* Callout box */
+.cp-callout {
+  padding: .95em 1.2em;
+  border-radius: .85em;
+  border-left: 4px solid var(--green);
+  background: #f2f9f4;
+  margin: 1em 0 1.2em;
+  font-family: var(--serif);
+  font-size: .94em;
+  line-height: 1.75;
+  color: #27382d;
+}
+.cp-callout b { color: var(--ink); }
+
+/* Clean data tables */
+.cp-table-wrap {
+  overflow-x: auto;
+  margin: .6em 0 1.25em;
+  border: 1px solid #eae7de;
+  border-radius: .85em;
+  background: #fff;
+}
+.cp-table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: .91em;
+  line-height: 1.65;
+}
+.cp-table th {
+  padding: .72em 1em;
+  background: #f6f4ee;
+  color: #464540;
+  font-weight: 700;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.cp-table td {
+  padding: .72em 1em;
+  border-bottom: 1px solid #efede6;
+  vertical-align: top;
+  font-family: var(--serif);
+  color: #33332f;
+}
+.cp-table tr:last-child td { border-bottom: 0; }
+.cp-table td:first-child { font-family: var(--sans); font-weight: 650; color: var(--ink); }
+
+/* Keycaps inline */
+.cp-kbd {
+  display: inline-block;
+  padding: .12em .5em;
+  margin: 0 .12em;
+  border-radius: .45em;
+  border: 1px solid #d7d3c8;
+  background: linear-gradient(#ffffff, #f3f1ea);
+  box-shadow: inset 0 1px 0 #fff, 0 1px 2px #2b241914;
+  font: 650 .84em/1.35 var(--sans);
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Controller combo grid */
+.cp-combo-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: .85em;
+  margin: .7em 0 1.2em;
+}
+.cp-combo {
+  padding: .9em 1.05em;
+  border-radius: .85em;
+  background: #fff;
+  border: 1px solid #eae7de;
+}
+.cp-combo-head {
+  font-size: .86em;
+  font-weight: 800;
+  color: var(--green);
+  margin: 0 0 .55em;
+  letter-spacing: .02em;
+}
+.cp-combo-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: .6em;
+  padding: .34em 0;
+  border-bottom: 1px dashed #ebe8df;
+  font-size: .87em;
+}
+.cp-combo-row:last-child { border-bottom: 0; }
+.cp-combo-row span:last-child { color: #45443f; text-align: right; }
+
+/* Collapsible symptom troubleshooting */
+.cp-faq {
+  display: grid;
+  gap: .65em;
+  margin: .75em 0 1.2em;
+}
+.cp-faq details {
+  border: 1px solid #e7e3d9;
+  border-radius: .8em;
+  background: #fff;
+  overflow: hidden;
+}
+.cp-faq summary {
+  padding: .82em 1.1em;
+  cursor: pointer;
+  font-weight: 700;
+  font-size: .94em;
+  color: var(--ink);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  transition: background .18s ease, color .18s ease;
+}
+.cp-faq summary::-webkit-details-marker { display: none; }
+.cp-faq summary::before {
+  content: "▸";
+  color: var(--green);
+  font-size: .95em;
+  transition: transform .18s ease;
+}
+.cp-faq details[open] summary::before { transform: rotate(90deg); }
+.cp-faq details[open] summary {
+  background: #f5f9f6;
+  color: #125d33;
+  border-bottom: 1px solid #e6ece7;
+}
+.cp-faq-body {
+  padding: .85em 1.15em;
+  font-family: var(--serif);
+  font-size: .92em;
+  line-height: 1.78;
+  color: #383834;
+}
+.cp-faq-body p { margin: 0 0 .55em; }
+.cp-faq-body p:last-child { margin: 0; }
+
+/* C-tier public rewrite note */
+.cp-c-note {
+  margin-top: 1.4em;
+  padding: .75em 1em;
+  border-radius: .75em;
+  background: #eef6f0;
+  color: #2b5a3c;
+  font-size: .86em;
+  display: flex;
+  align-items: center;
+  gap: .6em;
+}
+.cp-c-note .rewrite { margin: 0; flex: none; }
+
+/* Narrow desktop safeguard */
+@media (max-width: 1080px) {
+  .cp-stat { padding: .8em; }
+  .cp-stat-val { text-wrap: balance; }
+  .cp-combo-grid, .cp-grid-2, .cp-split { grid-template-columns: 1fr; }
+}
