@@ -885,6 +885,15 @@ def publish(args):
             receipt['preserved_unselected_html'] = sorted(rel for rel in retained if rel.endswith('.html'))
         else:
             published = publication_manifest(source, retained, previous, retained_keys)
+        if outages:
+            # A narrow --pages run cannot vouch for a different static page being released.
+            changed_html = {runtime.file_route(rel): row['sha256'] for rel, row in published['files'].items()
+                            if rel.endswith('.html') and row['sha256'] != previous['files'].get(rel, {}).get('sha256')}
+            required = glance.select_pages(args.dist, 'all', changed_html, {})
+            complete = glance.successful_routes(scan.get('selected_routes', ()), scan.get('pages', ()),
+                                                scan.get('dist_files_unchanged') is True)
+            if missing := set(required) - complete:
+                raise ValueError('静态改动尚未通过巡检：' + ', '.join(sorted(missing)))
         generated = {}
         if published is not source:
             folder = output/'publication'
