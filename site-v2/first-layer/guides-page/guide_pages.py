@@ -1,12 +1,16 @@
 """Build the public workbench exclusively from public files. Originals go to a separate archive."""
+from base64 import b64encode
 from hashlib import sha256
 from html import escape
 import json
+import mimetypes
 from pathlib import Path
 import re
 import shutil
 from string import Template
+from urllib.parse import unquote
 
+from bs4 import BeautifulSoup
 from markdown_it import MarkdownIt
 
 HERE = Path(__file__).resolve().parent
@@ -15,27 +19,89 @@ DEVICES = {'desktop': '台式机', 'laptop': '笔记本', 'both': '双机'}
 BADGES = {'B': '正文隐藏', 'C': '已改写'}
 STATUS = {'B': '正文仅本人可见', 'C': '部分内容已对外改写', 'D': '全部公开'}
 MARKDOWN = MarkdownIt('commonmark', {'html': False}).enable('table')
+LEVELS = {'A': '仅本人', 'B': '正文仅本人可见', 'C': '部分改写', 'D': '全部公开'}
+TEMP = '<small class="badge temporary">临时</small>'
+PART = re.compile('[a-z0-9][a-z0-9-]{0,63}')
+
+
+def local_file(root, name):
+    path = (root / name).resolve()
+    if not path.is_relative_to(root.resolve()) or not path.is_file():
+        raise ValueError('正文、样式和资源须在本册目录内')
+    return path
+
+
+def load_content(guide, folder, private):
+    if any(k.startswith('_') for k in guide):
+        raise ValueError('手册字段不能以下划线开头')
+    if not folder and ('body_file' in guide or 'style_file' in guide):
+        raise ValueError('独立正文与样式请放入本册子目录')
+    if folder:
+        if guide.get('body_file') or (folder / 'body.html').is_file():
+            guide['body_html'] = local_file(folder, guide.get('body_file', 'body.html')).read_text('utf-8-sig')
+        if style := guide.get('style_file'):
+            guide['_style'] = local_file(folder, style).read_text('utf-8-sig')
+        assets = folder / 'assets'
+        if assets.is_dir() and not private:
+            if not assets.resolve().is_relative_to(folder.resolve()):
+                raise ValueError('资源目录须在本册内')
+            guide['_assets'] = assets
+    if not private and guide['visibility'] == 'B':
+        if not guide.get('summary') or any(k in guide for k in ('sections', 'body_html', '_assets', '_style')):
+            raise ValueError('公开简介必须有用途说明且不能有正文或资源')
+    elif not (guide.get('sections') or guide.get('body_html')):
+        raise ValueError('缺少手册正文')
+    if private:
+        guide['_private'] = folder
+
+
+def resolve_assets(guide, text):
+    # 本人原稿直接携带图片字节，不把私有资源名当作站内请求发出去。
+    def replace(match):
+        name = match[1]
+        if '_private' in guide:
+            if not guide['_private']:
+                raise ValueError('私有图片须放入本册子目录')
+            path = local_file(guide['_private'], 'assets/' + unquote(name))
+            mime = mimetypes.guess_type(path.name)[0] or 'application/octet-stream'
+            return f'data:{mime};base64,' + b64encode(path.read_bytes()).decode('ascii')
+        return f'/guides/{guide["slug"]}/assets/{name}'
+    def attribute(match):
+        return match[1] + re.sub(r'(?:^|(?<=\s)|(?<=,))(?:\./)?assets/([^,\s?#]+)(?:\?[^,\s#]*)?', replace, match[2])
+    return re.sub(r'''((?:\b(?:src|srcset|href|poster)\s*=\s*|url\(\s*)["']?)([^"')>]+)''',
+                  attribute, text, flags=re.I)
+
+
+def order(guide):
+    return not guide.get('temporary'), guide['slug'] != DEFAULT, guide['slug']
 
 
 def read_guides(folder, *, private=False):
     result = {}
     if not folder.is_dir():
         raise ValueError('手册源目录不存在')
-    for path in sorted(folder.glob('*.json')):
+    for path in [*folder.glob('*.json'), *folder.glob('*/guide.json')]:
+        local_file(folder, path.relative_to(folder))
         guide = json.loads(path.read_text(encoding='utf-8-sig'))
         slug, level = guide['slug'], guide['visibility']
-        if not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*', slug) or slug in result:
+        if not re.fullmatch('[a-z0-9]+(?:-[a-z0-9]+)*', slug) or len(slug) > 64 or slug in result:
             raise ValueError('手册标识不合规或重复')
+        if path.parent != folder and path.parent.name != slug:
+            raise ValueError('手册子目录须与标识一致')
         if level not in (('A', 'B', 'C') if private else ('B', 'C', 'D')):
             raise ValueError('手册不属于当前目录的可见范围')
-        if not private and level == 'B' and ('sections' in guide or not guide.get('summary')):
-            raise ValueError('公开简介必须有用途说明且不能有正文')
+        if guide.get('layout', 'standard') not in ('standard', 'wide', 'canvas'):
+            raise ValueError('未知手册布局')
+        for key in ('temporary', 'requires_privacy_unlock'):
+            if key in guide and not isinstance(guide[key], bool):
+                raise ValueError(f'{key} 须为布尔值')
+        if 'retired' not in guide:
+            load_content(guide, path.parent if path.parent != folder else None, private)
         result[slug] = guide
     if not private:
-        if result[DEFAULT]['visibility'] != 'D':
+        if result[DEFAULT]['visibility'] != 'D' or 'retired' in result[DEFAULT]:
             raise ValueError('默认手册须全部公开')
-        result = {DEFAULT: result[DEFAULT], **result}
-    return result
+    return dict(sorted(result.items(), key=lambda pair: order(pair[1])))
 
 
 def href(guide):
@@ -56,16 +122,53 @@ def shortcut(row):
             f'<span>{escape(row["text"])}</span><small>{label}</small></li>')
 
 
-def render_sections(guide):
-    toc, body, count = [], [], 0
-    for index, section in enumerate(guide['sections'], 1):
-        number, title = f'{index:02}', escape(section['title'])
+def render_sections(guide, *, public_dir=None):
+    toc, body, seen, count = [], [], set(), 0
+    def chapter(part, title):
+        if not isinstance(part, str) or not PART.fullmatch(part) or part in seen:
+            raise ValueError('章节标识不合规或重复')
+        seen.add(part)
+        number = f'{len(toc) + 1:02}'
         mark = f'<span class="number">{number}</span>'
-        current = ' aria-current="location"' if index == 1 else ''
-        toc.append(f'<a href="#part-{number}"{current}>{mark}<span>{title}</span></a>')
-        body.append(f'<section id="part-{number}"><h2>{mark}{title}</h2>')
+        current = ' aria-current="location"' if not toc else ''
+        target = f'guide={guide["slug"]}&amp;part={part}' if guide['visibility'] == 'A' else part
+        toc.append(f'<a href="#{target}"{current}>{mark}<span>{escape(title)}</span></a>')
+        return mark
+    if css := guide.get('_style'):
+        scoped = f'@scope (.guide-body[data-slug="{guide["slug"]}"]) {{\n{css}\n}}'
+        if public_dir:
+            (public_dir / 'body.css').write_text(resolve_assets(guide, scoped), encoding='utf-8')
+            body.append(f'<link rel="stylesheet" href="{href(guide)}body.css">')
+        else:
+            body.append(f'<style>{scoped}</style>')
+    if html := guide.get('body_html'):
+        # 只补缺省锚点，不把 SVG 重新序列化，以免丢失大小写。
+        lines = html.splitlines(keepends=True)
+        additions = []
+        for block in BeautifulSoup(html, 'html.parser').select('section, [data-copy-section]'):
+            heading = block.find(re.compile('^h[1-6]$'))
+            if heading and heading.find_parent(lambda p: p.name == 'section' or p.has_attr('data-copy-section')) is not block:
+                heading = None
+            title = heading.get_text(strip=True) if heading else block.get('data-copy-section') or block.get('aria-label')
+            if title:
+                part = block.get('id', f'part-{len(toc)+1:02}')
+                chapter(part, title)
+                if 'id' not in block.attrs:
+                    additions.append((block.sourceline - 1, block.sourcepos + 1 + len(block.name), part))
+        for line, pos, part in reversed(additions):
+            lines[line] = lines[line][:pos] + f' id="{part}"' + lines[line][pos:]
+        body.extend(lines)
+        count += 1
+    for section in guide.get('sections', []):
+        part = section.get('id', f'part-{len(toc)+1:02}')
+        mark = chapter(part, section['title'])
+        copy = f' data-copy-text="{escape(section["copy_text"])}"' if section.get('copy_text') else ''
+        body.append(f'<section id="{part}"{copy}><h2>{mark}{escape(section["title"])}</h2>')
         if section.get('rewritten'):
             body.append('<span class="rewrite">对外换了说法</span>')
+        if custom := section.get('html'):
+            body.append(custom)
+            count += 1
         if prose := section.get('markdown'):
             body.append('<div class="prose">' + MARKDOWN.render(prose) + '</div>')
             count += 1
@@ -73,7 +176,7 @@ def render_sections(guide):
             body.append('<ul>' + ''.join(map(shortcut, rows)) + '</ul>')
             count += len(rows)
         body.append('</section>')
-    return ''.join(toc), ''.join(body), guide.get('item_count', count)
+    return ''.join(toc), resolve_assets(guide, ''.join(body)), guide.get('item_count', count)
 
 
 def owner_payload(public, private):
@@ -88,19 +191,28 @@ def owner_payload(public, private):
         else:
             if public.get(slug, {}).get('visibility') != level:
                 raise ValueError('受限原文缺少同档的公开定义')
-            originals[slug] = {**public[slug], **source, 'sections': source['sections']}
+            if 'retired' in public[slug]:
+                continue
+            base = {k: v for k, v in public[slug].items() if not k.startswith('_') and k not in
+                    ('sections', 'body_html', 'body_file', 'style_file')}
+            originals[slug] = {**base, **source}
     catalog, pages = [], {}
-    for slug in dict.fromkeys([*public, *private]):
-        if slug not in originals:
+    for guide in sorted(originals.values(), key=order):
+        if 'retired' in guide:
             continue
-        guide = originals[slug]
+        slug = guide['slug']
         toc, body, count = render_sections(guide)
         meta = {key: guide[key] for key in ('slug', 'title', 'visibility', 'updated_at')}
         meta.update(summary=guide.get('summary', ''), devices=guide.get('devices', []), item_count=count)
+        meta.update(layout=guide.get('layout', 'standard'), temporary=guide.get('temporary', False),
+                    requires_privacy_unlock=guide.get('requires_privacy_unlock', guide['visibility'] != 'D'))
         note = guide.get('public_diff_note', '')
-        if guide['visibility'] == 'C' and not note and not any(s.get('rewritten') for s in guide['sections']):
+        if guide['visibility'] == 'C' and not note and not any(s.get('rewritten') for s in guide.get('sections', [])):
             raise ValueError('请指出公开稿改写了哪一处')
         pages[slug] = dict(meta, toc_html=toc, body_html=body, public_diff_note=note)
+        for key in ('done_when', 'temporary_note'):
+            if key in guide:
+                pages[slug][key] = guide[key]
         catalog.append(dict(meta, href=href(guide)))
     payload = dict(schema='wly.owner-guides.v1', updated_at=max(row['updated_at'] for row in catalog),
                    catalog=catalog, pages=pages)
@@ -126,7 +238,7 @@ def catalog_link(guide, selected):
     badge = f'<small class="badge {level}">{BADGES[level]}</small>' if level in BADGES else ''
     current = ' aria-current="page"' if selected else ''
     return (f'<a href="{href(guide)}" data-slug="{guide["slug"]}"{current}>'
-            f'<span>{escape(guide["title"])}</span>{badge}</a>')
+            f'<span>{escape(guide["title"])}</span>{TEMP if guide.get("temporary") else ""}{badge}</a>')
 
 
 def veil(guide):
@@ -141,6 +253,8 @@ def veil(guide):
 
 
 def write_public(public, site, header, with_motion):
+    if any('_private' in guide or guide['visibility'] not in STATUS for guide in public.values()):
+        raise ValueError('本人原稿不能写入公开目录')
     folder = site / 'guides'
     folder.mkdir()
     for name in ('guides.css', 'guides.js'):
@@ -148,18 +262,41 @@ def write_public(public, site, header, with_motion):
     template = Template((HERE / 'template.html').read_text(encoding='utf-8'))
     for slug, guide in public.items():
         level, status = guide['visibility'], STATUS[guide['visibility']]
+        dest = site / href(guide).lstrip('/') / 'index.html'
+        dest.parent.mkdir(exist_ok=True)
+        title = escape(guide['title'])
+        if 'retired' in guide:
+            done = guide['retired']
+            head = Template(template.template.partition('<main ')[0]).substitute(header=header, title=title)
+            card = (f'<main class="guide archive" data-mo-rise><h1>{title}</h1><article>'
+                    f'<h2>已完成并归档</h2><time>{escape(done["done_at"])}</time>'
+                    f'<p>{escape(done["summary"])}</p><p>归档至 {escape(done["archive_ref"])}</p>'
+                    '<a href="/guides/">返回手册</a></article></main>'
+                    '<script src="/header/topbar.js"></script></body></html>')
+            dest.write_text(with_motion(head + card), encoding='utf-8')
+            continue
         if level == 'B':
             toc, body = '<p>本篇正文仅本人可见</p>', veil(guide)
         else:
-            toc, body, _ = render_sections(guide)
-        links = ''.join(catalog_link(g, key == slug) for key, g in public.items())
-        devices = ' · '.join(DEVICES[key] for key in guide.get('devices', []))
+            toc, body, _ = render_sections(guide, public_dir=dest.parent)
+            if assets := guide.get('_assets'):
+                for source in assets.rglob('*'):
+                    if source.is_file():
+                        relative = source.relative_to(assets)
+                        target = folder / slug / 'assets' / relative
+                        target.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.copyfile(local_file(assets, relative), target)
+        links = ''.join(catalog_link(g, key == slug) for key, g in public.items() if 'retired' not in g)
+        devices = escape(' · '.join(DEVICES.get(key, key) for key in guide.get('devices', [])))
         mark = '' if level == 'D' else f'<span>公开版</span><span>{status}</span>'
+        layout = guide.get('layout', 'standard')
+        temporary = guide.get('temporary', False)
+        note = guide.get('temporary_note') or guide.get('done_when', '')
         text = template.substitute(
-            header=header, slug=slug, title=escape(guide['title']), level=level, status=status,
+            header=header, slug=slug, title=title, level=level, status=status, layout=layout,
+            label=LEVELS[level], temp_hidden='' if temporary else 'hidden', note=escape(note) if temporary else '',
+            menu=links if layout != 'standard' else '', links=links if layout == 'standard' else '',
             date=escape(guide['updated_at']), devices=devices, devices_hidden='' if devices else 'hidden',
             summary=escape(guide['summary']) if level == 'B' else '', mark=mark,
-            filter_hidden='' if 'data-device=' in body else 'hidden', links=links, toc=toc, body=body)
-        dest = site / href(guide).lstrip('/') / 'index.html'
-        dest.parent.mkdir(exist_ok=True)
+            filter_hidden='' if 'class="shortcut"' in body else 'hidden', toc=toc, body=body)
         dest.write_text(with_motion(text), encoding='utf-8')

@@ -1,4 +1,5 @@
 """Run with python -B -X utf8 site-v2/first-layer/guides-page/test_guides.py."""
+from base64 import b64encode
 from hashlib import sha256
 import json
 import os
@@ -20,22 +21,52 @@ import guide_pages
 assembly = runpy.run_path(str(ROOT / 'site-v2/site-assembly/组装.py'))
 
 
+def private_image(level):
+    return f'<svg xmlns="http://www.w3.org/2000/svg"><text>专用图{level}</text></svg>'.encode()
+
+
 def fixtures(root):
     public, private = root / 'public', root / 'private'
     public.mkdir()
     private.mkdir()
     meta = dict(updated_at='2026-12-23', summary='核对设备维护顺序。', devices=[])
-    def put(folder, slug, title, level, **fields):
+    def put(folder, slug, title, level, *, bundle=False, **fields):
         data = dict(meta, slug=slug, title=title, visibility=level, **fields)
-        (folder / f'{slug}.json').write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        path = folder / slug / 'guide.json' if bundle else folder / f'{slug}.json'
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+        return path.parent
     (public / 'shortcuts.json').write_bytes((HERE / 'content/shortcuts.json').read_bytes())
     put(public, 'example-b', '个人设备维护备忘', 'B', subject='个人设备维护', item_count=12)
     put(public, 'example-c', '网络环境日常排查', 'C', sections=[dict(title='设置', markdown='示例改写正文')])
     for level in 'ABC':
-        put(private, 'example-' + level.lower(), '示例原题' + level, level,
-            sections=[dict(title='操作', markdown=f'示例原文{level}\n\n1. 开始\n2. 完成\n\n'
+        folder = put(private, 'example-' + level.lower(), '示例原题' + level, level, bundle=True,
+            layout='wide' if level == 'A' else 'canvas', style_file='body.css',
+            sections=[dict(title='操作', id='setup', html='<img src="assets/local-sheet.svg" alt="配套原图">',
+                           markdown=f'示例原文{level}\n\n1. 开始\n2. 完成\n\n'
                            '| 设备 | 结果 |\n| --- | --- |\n| 样例 | 好 |', rewritten=level == 'C')],
             public_diff_note='第一节示例已改写' if level == 'C' else '')
+        (folder / 'assets').mkdir()
+        (folder / 'assets/local-sheet.svg').write_bytes(private_image(level))
+        (folder / 'body.css').write_text('.owner-style { background: url(./assets/local-sheet.svg) }', encoding='utf-8')
+    wide = put(public, 'workflow', '设备与操作', 'D', bundle=True, layout='wide', style_file='body.css',
+               devices=['laptop', 'desktop'])
+    (wide / 'body.html').write_text('<section id="start"><h2>接入设备</h2><img src="assets/parts.svg"></section>'
+                                    '<div data-copy-section="检查结果" data-copy-text="指示灯常亮"></div>', encoding='utf-8')
+    (wide / 'body.css').write_text('h2 { letter-spacing: .1em }', encoding='utf-8')
+    (wide / 'assets').mkdir()
+    (wide / 'assets/parts.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+    put(public, 'work-once', '一次设置', 'D', layout='canvas', temporary=True,
+        done_when='机器回读成功', temporary_note='核对后撤下本篇。',
+        sections=[dict(title='先核对', id='2-check', html='<svg viewBox="0 0 20 20"></svg>',
+                       copy_text='选 "应用" & 回读\n确认成功'), dict(title='确认', markdown='检查读数。')])
+    put(public, 'device', '设备说明', 'B', requires_privacy_unlock=False)
+    original = put(private, 'device', '设备清单', 'B', bundle=True, body_file='custom.html', layout='wide')
+    (original / 'custom.html').write_text('<p>示例设备清单</p>', encoding='utf-8')
+    put(public, 'past', '操作记录', 'C', temporary=True,
+        retired=dict(done_at='2026-12-23', summary='设置完成', archive_ref='设备说明第三节'),
+        sections=[dict(title='旧步骤', markdown='已过期操作')])
+    put(private, 'past', '原记录', 'C', sections=[dict(title='旧原文', markdown='已过期原文')])
     return public, private
 
 
@@ -54,11 +85,15 @@ class GuideBuild(unittest.TestCase):
 
     def test_static_pages(self):
         text = '\n'.join(file.read_text(encoding='utf-8') for file in self.dist.rglob('*') if file.is_file())
-        for private in ('example-a', '示例原题', '示例原文', '第一节示例已改写'):
+        for private in ('example-a', '示例原题', '示例原文', '第一节示例已改写', '配套原图', 'local-sheet',
+                        '专用图', 'owner-style', '示例设备清单', '已过期操作', '已过期原文'):
             self.assertNotIn(private, text)
+        self.assertFalse(list(self.dist.rglob('local-sheet.svg')))
+        for level in 'ABC':
+            self.assertNotIn(b64encode(private_image(level)).decode(), text)
         self.assertFalse((self.dist / 'guides/example-a').exists())
         def page(route):
-            return BeautifulSoup((self.dist / 'guides' / route / 'index.html').read_bytes(), 'html.parser')
+            return BeautifulSoup((self.dist / 'guides' / route / 'index.html').read_text('utf-8'), 'html.parser')
         b, c, d = page('example-b'), page('example-c'), page('')
         self.assertIn('核对设备维护顺序', b.select_one('.summary').text)
         self.assertEqual(b.select_one('.live-veil .badge.B').text, '正文仅本人可见')
@@ -73,6 +108,70 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(d.select('.chapters a')), 6)
         self.assertEqual(len(d.select('.shortcut')), 29)
         self.assertIn('Ctrl+Win+/', d.article.text)
+
+    def test_layout_and_lifecycle(self):
+        def page(route):
+            return BeautifulSoup((self.dist / 'guides' / route / 'index.html').read_text('utf-8'), 'html.parser')
+        standard, wide, canvas = page(''), page('workflow'), page('work-once')
+        self.assertEqual(standard.main['data-layout'], 'standard')
+        self.assertEqual(standard.select_one('aside .guides a')['href'], '/guides/work-once/')
+        self.assertEqual(standard.select_one('aside .guides .temporary').text, '临时')
+        self.assertEqual(standard.select_one('aside [aria-current]')['href'], '/guides/')
+        for doc, mode in ((wide, 'wide'), (canvas, 'canvas')):
+            self.assertEqual(doc.main['data-layout'], mode)
+            self.assertEqual(doc.select_one('.eyebrow > :first-child summary').text, '全部手册 ▾')
+            self.assertEqual(doc.select_one('.switcher .guides a')['data-slug'], 'work-once')
+            self.assertEqual(doc.select_one('.switcher [aria-current]')['data-slug'], doc.main['data-slug'])
+            self.assertIsNone(doc.select_one('a[href="/guides/past/"]'))
+        self.assertEqual(wide.select_one('.guide-body')['data-slug'], 'workflow')
+        style = (self.dist / wide.article.link['href'].lstrip('/')).read_text('utf-8')
+        self.assertIn('@scope (.guide-body[data-slug="workflow"])', style)
+        self.assertEqual(wide.select_one('.chapters a')['href'], '#start')
+        self.assertEqual(wide.select_one('[data-copy-section]')['id'], 'part-02')
+        self.assertEqual(wide.article.img['src'], '/guides/workflow/assets/parts.svg')
+        self.assertTrue((self.dist / wide.article.img['src'].lstrip('/')).is_file())
+        self.assertEqual(canvas.select_one('.eyebrow > .temporary:not([hidden])').text, '临时 · 改完自动撤')
+        self.assertEqual(canvas.select_one('.temporary-note').text, '核对后撤下本篇。')
+        self.assertEqual(canvas.select_one('.chapters a')['href'], '#2-check')
+        self.assertEqual(canvas.article.section['data-copy-text'], '选 "应用" & 回读\n确认成功')
+        self.assertIsNotNone(canvas.find(id='part-02'))
+        self.assertIsNotNone(canvas.article.svg)
+        past = page('past')
+        for phrase in ('已完成并归档', '2026-12-23', '设置完成', '设备说明第三节'):
+            self.assertIn(phrase, past.article.text)
+        self.assertFalse(past.select('section, .guides, .temporary'))
+
+    def test_owner_layout_and_privacy(self):
+        payload = json.loads(Path(self.record['path']).read_bytes())
+        catalog, pages = payload['catalog'], payload['pages']
+        self.assertEqual(catalog[0]['slug'], 'work-once')
+        self.assertTrue(catalog[0]['temporary'])
+        self.assertEqual(pages['work-once']['done_when'], '机器回读成功')
+        self.assertNotIn('past', pages)
+        self.assertEqual(pages['device']['body_html'], '<p>示例设备清单</p>')
+        self.assertEqual(pages['device']['layout'], 'wide')
+        for row in catalog:
+            slug = row['slug']
+            for record in (row, pages[slug]):
+                self.assertIs(record['requires_privacy_unlock'], slug.startswith('example-'))
+                self.assertEqual(record['layout'], pages[slug]['layout'])
+        for level in 'ABC':
+            data = pages['example-' + level.lower()]
+            encoded = b64encode(private_image(level)).decode()
+            self.assertEqual(data['body_html'].count('data:image/svg+xml;base64,' + encoded), 2)
+            self.assertNotIn('local-sheet', data['body_html'])
+        self.assertIn('#guide=example-a&amp;part=setup', pages['example-a']['toc_html'])
+
+    def test_invalid_ids_and_duplicate_guide(self):
+        guide = self.public['work-once']
+        for part in ('', 'A', 'x&part=y', '-x', 'x' * 65, 'part-02'):
+            with self.subTest(part=part), self.assertRaises(ValueError):
+                guide_pages.render_sections(dict(guide, sections=[dict(id=part, title='甲'), dict(title='乙')]))
+        root = self.root / 'public'
+        (root / 'shortcuts').mkdir()
+        (root / 'shortcuts/guide.json').write_bytes((root / 'shortcuts.json').read_bytes())
+        with self.assertRaisesRegex(ValueError, '重复'):
+            guide_pages.read_guides(root)
 
     def test_originals_and_install(self):
         payload = Path(self.record['path']).read_bytes()
@@ -100,6 +199,9 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual((dest / 'current.json').read_bytes(), payload)
 
     def test_private_data_cannot_target_site(self):
+        originals = guide_pages.read_guides(self.root / 'private', private=True)
+        with self.assertRaisesRegex(ValueError, '本人原稿'):
+            guide_pages.write_public({'example-c': originals['example-c']}, self.dist, '', str)
         with patch.dict(os.environ, WLY_OWNER_GUIDES_OUT=str(self.dist / 'guides')):
             with self.assertRaises(ValueError):
                 assembly['build_owner_guides'](self.dist, self.public)
