@@ -1,13 +1,19 @@
 """在站点组装前运行本文件，同步本册。加 --check 只报告过期的文件。"""
 import argparse
 from html import escape
-from html.parser import HTMLParser
 import json
 import os
 from pathlib import Path
 import re
 
+from bs4 import BeautifulSoup
+
 HERE = Path(__file__).resolve().parent
+FAMILIES = {
+    'OPUS_55': 'opus', 'OPUS_56': 'opus_56', 'SONNET': 'sonnet', 'FABLE': 'fable',
+    'ASTRA': 'astra', 'SOL': 'sol', 'LUNA': 'luna',
+    'GEMINI_NEON': 'gemini_neon', 'GEMINI_HELIUM': 'gemini_hydrogen',
+}
 
 
 def display(model):
@@ -21,77 +27,76 @@ def display(model):
 
 
 def substitutions(roster):
-    routing = roster['routing']
-    families = routing['model_families']
-    names = {key: display(families[key]['current_model']) for key in (
-        'opus', 'sonnet', 'fable', 'astra', 'sol', 'luna', 'gemini_neon', 'gemini_hydrogen')}
-    host = names['opus']
-    work = display(families['opus_56']['current_model']) if 'opus_56' in families else host
+    families = roster['routing']['model_families']
+    models = {key: families[name]['current_model'] for key, name in FAMILIES.items()}
+    names = {key: display(model) for key, model in models.items()}
+    names['GEMINI_HELIUM'] = re.sub('hydrogen', 'Helium', names['GEMINI_HELIUM'], flags=re.I)
+    host, work = names['OPUS_55'], names['OPUS_56']
     badge = host
     roles = f'日常文稿、复杂代码与自动化、主持、高价值分析、审美和截图修错都用 {host}。'
     if work != host:
         badge = work + ' / ' + (host.removeprefix('Opus ') if work.startswith('Opus ') else host)
-        roles = f'日常文稿、复杂代码与自动化用 {work}。主持默认、高价值分析、审美与截图修错暂留 {host}。'
-
-    status = '当前为三家常规分工'
-    if routing.get('temporary_claude_wrapper'):
-        route = routing['temporary_b']['antigravity_opus']
-        channel = f"{display(route['model'])} {route['effort']}"
-        status = ('当前临时分工：本机跨家派单工具暂停外派 Claude 订阅，要走完整 Claude 常规分工请直接开 Claude 桌面。'
-                  f'从别家点名 Opus 默认走 Antigravity 订阅（{channel}）')
-    return {**{k.upper(): v for k, v in names.items()},
-            'CLAUDE_BADGE': badge, 'OPUS_ROLES': roles, 'STATUS': status,
-            'ROSTER_DATE': roster['updated_beijing_date']}
+        roles = f'日常文稿、复杂代码与自动化用 {work}。主持默认、高价值分析、审美与截图修错由 {host} 接手。'
+    return models, dict(names, CLAUDE_BADGE=badge, OPUS_ROLES=roles, ROSTER_DATE=roster['updated_beijing_date'])
 
 
-class CopyText(HTMLParser):
-    """从同一节正文提取纯文本，包含未展开的内容，保留表格分栏。"""
-    def __init__(self):
-        super().__init__()
-        self.parts = []
-        self.skip = 0
-        self.after = None
-
-    def handle_data(self, data):
-        if self.skip:
-            return
-        if not data.strip() and self.after in ('kbd', 'code'):
-            return
-        if data.strip():
-            if self.after in ('b', 'strong'):
-                data = '：' + data.lstrip()
-            self.after = None
-        self.parts.append(data)
-
-    def handle_endtag(self, tag):
-        if self.skip:
-            self.skip -= 1
-            return
-        self.after = tag
-        if tag in ('th', 'td'):
-            self.parts.append('｜')
-        elif tag in ('h3', 'p', 'li', 'summary', 'tr', 'div', 'caption'):
-            self.parts.append('\n')
-
-    def handle_starttag(self, tag, attrs):
-        if self.skip or 'data-no-copy' in dict(attrs):
-            if tag not in ('br', 'img', 'hr'):
-                self.skip += 1
-            return
-        if tag in ('kbd', 'code') and self.after in ('kbd', 'code'):
-            self.parts.append(' / ')
-        elif tag == 'br':
-            self.parts.append('\n')
-        self.after = None
+def demo(soup):
+    """问法、原地切换的答案和复制底稿共用同一份对照。"""
+    labels, answers = [], []
+    for i, pair in enumerate(soup.select('.comparison'), 1):
+        checked = ' checked' if i == 2 else ''
+        labels.append(f'<label><input type="radio" name="question" value="{i}"{checked}>'
+                      f'{pair.h4.strong}</label>')
+        answers.append(f'<div class="answer"><h4>{pair.h4.small.get_text()}</h4>'
+                       + ''.join(map(str, pair.find_all('p'))) + '</div>')
+    if len(labels) != 4:
+        raise ValueError('按钮示例需要四句完整对照')
+    return ('<div class="asks" role="radiogroup" aria-label="换一句话试试">\n'
+            + '\n'.join(labels) + '\n</div>\n<div class="answers" aria-live="polite">\n'
+            + '\n'.join(answers) + '\n</div>')
 
 
 def copy_section(match):
-    parser = CopyText()
-    parser.feed(match[1].split('</h2>', 1)[1])
-    parser.close()
-    lines = (line.strip().rstrip('｜') for line in ''.join(parser.parts).splitlines())
+    soup = BeautifulSoup(match[1], 'html.parser')
+    soup.h2.decompose()
+    for node in soup.select('[data-no-copy]'):
+        node.decompose()
+    for svg in soup.select('svg'):
+        svg.replace_with(svg.desc.get_text())
+    for link in soup.select('a[href]'):
+        link.append('（' + link['href'] + '）')
+    for cell in soup.select('td, th, .phone b, .relay span'):
+        cell.insert_after('｜')
+    for block in soup.select('h3, h4, h5, p, li, summary, tr, div, figcaption, figure, br'):
+        block.insert_after('\n')
+    lines = (line.strip().rstrip('｜') for line in soup.get_text().splitlines())
     text = '\n'.join(filter(None, lines))
     return match[0].replace('{{COPY_TEXT}}', escape(text).replace('\n', '&#10;'), 1)
+
+
+def render(template, models, values):
+    bound = set()
+
+    def evidence(match):
+        key, expected = match[1], match[2]
+        bound.add(key)
+        if models[key] == expected:
+            return match[0]
+        return match[0].replace(match[3], '型号已换代，待补新一代实测')
+
+    # 一张卡可能还引用了另一型号的对照分数。
+    body = re.sub(r'<span data-compare-for="([^"]+)">(.*?)</span>',
+                  lambda m: m[2] if m[1] in models.values() else '', template)
+    body = re.sub(r'<details data-model="(\w+)" data-evidence-for="([^"]+)">\s*'
+                  r'<summary>看实测依据</summary>\s*<p>(.*?)</p></details>', evidence, body, flags=re.S)
+    if bound != FAMILIES.keys():
+        raise ValueError('实测依据缺少型号绑定')
+    body = re.sub(r'{{(?!COPY_TEXT}}|DEMO}})(\w+)}}', lambda m: escape(values[m[1]]), body)
+    body = body.replace('{{DEMO}}', demo(BeautifulSoup(body, 'html.parser')))
+    body = re.sub(r'<section\b[^>]*>(.*?)</section>', copy_section, body, flags=re.S)
+    if re.search(r'{{|}}|hydrogen|temporary|暂停外派|临时分工', body, re.I):
+        raise ValueError('正文残留占位符、内部代号或不应展示的分工说明')
+    return body
 
 
 def main():
@@ -100,21 +105,10 @@ def main():
                      or r'E:\.agents\config\model-roster.json')
     cli.add_argument('--check', action='store_true')
     args = cli.parse_args()
-    values = substitutions(json.loads(args.roster.read_text('utf-8-sig')))
-    template = (HERE / 'template.html').read_text('utf-8')
-    body = re.sub(r'{{(?!COPY_TEXT}})(\w+)}}', lambda m: escape(values[m[1]]), template)
-    body = re.sub(r'<section\b[^>]*>(.*?)</section>', copy_section, body, flags=re.S)
-    guide = {
-        'slug': 'command-my-ai',
-        'title': '指挥我的 AI：找哪家、口令与开关',
-        'visibility': 'D',
-        'layout': 'wide',
-        'summary': '电脑三家桌面版与手机入口怎么选、直接喊就生效的口令与开关、三家常用斜杠命令，以及汇报页和实况联动闭环。',
-        'updated_at': values['ROSTER_DATE'],
-        'devices': ['desktop', 'laptop', '手机'],
-        'body_file': 'body.html',
-        'style_file': 'body.css',
-    }
+    models, values = substitutions(json.loads(args.roster.read_text('utf-8-sig')))
+    body = render((HERE / 'template.html').read_text('utf-8'), models, values)
+    guide = json.loads((HERE / 'guide.json').read_text('utf-8-sig'))
+    guide['updated_at'] = values['ROSTER_DATE']
     stale = []
     for name, content in [('body.html', body), ('guide.json', json.dumps(guide, ensure_ascii=False, indent=2) + '\n')]:
         path = HERE / name

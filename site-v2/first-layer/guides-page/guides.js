@@ -7,6 +7,13 @@
   const filters = find('.filters'), mark = find('.mark');
   const initial = main.cloneNode(true), publicTitle = document.title;
   const publicSlug = main.dataset.slug;
+  function oldShortcut() {
+    if (publicSlug !== 'command-my-ai' || !/^#part-0[1-6]$/.test(location.hash) ||
+        document.getElementById(location.hash.slice(1))) return false;
+    location.replace('/guides/shortcuts/' + location.hash);
+    return true;
+  }
+  if (oldShortcut()) return;
   let pinned, frame, rendered, controller, timer;
   const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
   const selectedGuide = () => selection()?.[1];
@@ -317,6 +324,7 @@
   });
   document.addEventListener('visibilitychange', read);
   addEventListener('hashchange', () => {
+    if (oldShortcut()) return;
     release();
     if (selectedGuide() === main.dataset.slug) locate();
     else if (selectedGuide() || main.dataset.slug !== publicSlug) read();

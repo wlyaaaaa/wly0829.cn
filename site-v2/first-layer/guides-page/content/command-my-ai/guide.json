@@ -1,11 +1,11 @@
 {
   "slug": "command-my-ai",
-  "title": "指挥我的 AI：找哪家、口令与开关",
+  "title": "如何和我的 AI 协作",
   "visibility": "D",
   "order": 1,
   "layout": "wide",
-  "summary": "电脑三家桌面版与手机入口怎么选、直接喊就生效的口令与开关、三家常用斜杠命令，以及汇报页和实况联动闭环。",
-  "updated_at": "2026-12-23",
+  "summary": "这一代多模型真实分工与避坑、开口怎么说（真开关与三家手势对照）、防返工与抓偷懒实操，以及汇报页、实况与断额速救。",
+  "updated_at": "2026-12-24",
   "devices": [
     "desktop",
     "laptop",
