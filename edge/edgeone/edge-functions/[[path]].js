@@ -366,13 +366,16 @@ export default async function onRequest({request, env = {}}) {
       if (url.searchParams.get('refresh') === '1') query.set('refresh', '1');
     }
     const target = old ? '/computer-access/api/status' : url.pathname, match = request.headers.get('If-None-Match');
+    const reqOrigin = request.headers.get('Origin'), reqFetchMode = request.headers.get('Sec-Fetch-Mode');
+    const safeOrigin = reqOrigin && origins.has(reqOrigin) ? reqOrigin : '';
+    const safeFetchMode = reqFetchMode && /^(cors|navigate|same-origin|no-cors)$/.test(reqFetchMode) ? reqFetchMode : '';
     // 新接口回源要 gzip：隧道里少传四五倍，回源那层也不再因替我们解压把 ETag 改成弱标签。
     // If-None-Match 按标准做弱比较，去掉 W/ 再交给源站（源站只认原样的标签）。
     const began = Date.now();
     let upstream, empty, bytes, stream = old;
     try {
       upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
-        method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
+        method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(safeOrigin ? {Origin: safeOrigin} : {}), ...(safeFetchMode ? {'Sec-Fetch-Mode': safeFetchMode} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
         // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
         ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);

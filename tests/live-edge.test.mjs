@@ -238,3 +238,19 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), null, path);
   }
 });
+
+test('origin fetch forwards allowed Origin and safe Sec-Fetch-Mode for REL2 viewer wake-up', async t => {
+  const seen = [];
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (!String(url).startsWith('https://mcp.wly0829.cn/')) return new Response('', {status: 404});
+    seen.push(init?.headers || {});
+    return Response.json({ok: true});
+  });
+  await call('home', 'GET', {Origin: 'https://wly0829.cn', 'Sec-Fetch-Mode': 'cors'});
+  await call('home', 'GET', {Origin: 'https://evil.example', 'Sec-Fetch-Mode': 'bogus'});
+  assert.equal(seen.length, 2);
+  assert.equal(seen[0].Origin, 'https://wly0829.cn');
+  assert.equal(seen[0]['Sec-Fetch-Mode'], 'cors');
+  assert.equal(seen[1].Origin, undefined);
+  assert.equal(seen[1]['Sec-Fetch-Mode'], undefined);
+});
