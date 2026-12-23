@@ -214,10 +214,12 @@
       if (row.privacy_locked || row.retired) continue;
       const link = document.createElement('a'), caption = document.createElement('span');
       link.dataset.slug = row.slug;
+      link.dataset.order = String(row.order ?? 999);
       link.href = row.href;
       caption.textContent = row.title;
       link.append(caption);
       if (row.temporary) {
+        link.dataset.temporary = 'true';
         const temp = document.createElement('small');
         temp.className = 'badge temporary';
         temp.textContent = '临时';
@@ -235,7 +237,11 @@
       if (a.dataset.slug === main.dataset.slug) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
-    const sorted = [...links.values()].sort((a, b) => Number(!!b.querySelector('.temporary')) - Number(!!a.querySelector('.temporary')));
+    const sorted = [...links.values()].sort((a, b) =>
+      (Number(!!b.querySelector('.temporary')) - Number(!!a.querySelector('.temporary'))) ||
+      (Number(a.dataset.order || 999) - Number(b.dataset.order || 999)) ||
+      a.dataset.slug.localeCompare(b.dataset.slug)
+    );
     const container = main.dataset.layout === 'standard' ? aside : menu;
     for (const slot of [aside, menu]) {
       const nav = slot.querySelector('.guides'), next = slot === container ? sorted : [];

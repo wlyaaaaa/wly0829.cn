@@ -2,6 +2,7 @@
   "slug": "shortcuts",
   "title": "台式机与笔记本快捷键",
   "visibility": "D",
+  "order": 3,
   "layout": "wide",
   "summary": "按使用场景查台式机和笔记本的快捷键、鼠标操作及适用设备。",
   "updated_at": "2026-12-23",

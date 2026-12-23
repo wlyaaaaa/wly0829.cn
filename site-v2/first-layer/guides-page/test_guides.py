@@ -37,8 +37,8 @@ def fixtures(root):
         path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
         return path.parent
     (public / 'shortcuts.json').write_bytes((HERE / 'content/shortcuts.json').read_bytes())
-    put(public, 'example-b', '个人设备维护备忘', 'B', subject='个人设备维护', item_count=12, maintenance='frozen')
-    put(public, 'example-c', '网络环境日常排查', 'C', maintenance='on_change', watch_sources=['demo-source-key'],
+    put(public, 'example-b', '个人设备维护备忘', 'B', subject='个人设备维护', item_count=12, maintenance='frozen', order=2)
+    put(public, 'example-c', '网络环境日常排查', 'C', maintenance='on_change', watch_sources=['demo-source-key'], order=1,
         sections=[dict(title='设置', markdown='示例改写正文')])
     for level in 'ABC':
         folder = put(private, 'example-' + level.lower(), '示例原题' + level, level, bundle=True,
@@ -117,6 +117,8 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(standard.main['data-layout'], 'standard')
         self.assertEqual(standard.select_one('aside .guides a')['href'], '/guides/work-once/')
         self.assertEqual(standard.select_one('aside .guides .temporary').text, '临时')
+        self.assertEqual([a['data-slug'] for a in standard.select('aside .guides a')[:3]],
+                         ['work-once', 'example-c', 'example-b'])
         self.assertEqual(standard.select_one('aside [aria-current]')['href'], '/guides/example-c/')
         shortcuts = page('')
         self.assertFalse(shortcuts.select('aside .guides a'))
@@ -185,6 +187,9 @@ class GuideBuild(unittest.TestCase):
             guide_pages.read_guides(bad)
         (bad / 'shortcuts.json').write_text(json.dumps(dict(json.loads((HERE / 'content/shortcuts.json').read_text('utf-8')), watch_sources=[''])), encoding='utf-8')
         with self.assertRaisesRegex(ValueError, 'watch_sources'):
+            guide_pages.read_guides(bad)
+        (bad / 'shortcuts.json').write_text(json.dumps(dict(json.loads((HERE / 'content/shortcuts.json').read_text('utf-8')), order=0)), encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, 'order'):
             guide_pages.read_guides(bad)
 
     def test_originals_and_install(self):

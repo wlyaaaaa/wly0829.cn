@@ -73,7 +73,7 @@ def resolve_assets(guide, text):
 
 
 def order(guide):
-    return not guide.get('temporary'), guide['slug'] != DEFAULT, guide['slug']
+    return not guide.get('temporary'), guide.get('order', 999), guide['slug'] != DEFAULT, guide['slug']
 
 
 def read_guides(folder, *, private=False):
@@ -98,6 +98,10 @@ def read_guides(folder, *, private=False):
             sources = guide['watch_sources']
             if not isinstance(sources, list) or not all(isinstance(s, str) and s.strip() for s in sources):
                 raise ValueError('watch_sources 须为非空字符串列表')
+        if 'order' in guide:
+            rank = guide['order']
+            if isinstance(rank, bool) or not isinstance(rank, int) or rank < 1:
+                raise ValueError('order 须为正整数')
         for key in ('temporary', 'requires_privacy_unlock'):
             if key in guide and not isinstance(guide[key], bool):
                 raise ValueError(f'{key} 须为布尔值')
@@ -212,6 +216,7 @@ def owner_payload(public, private):
         meta = {key: guide[key] for key in ('slug', 'title', 'visibility', 'updated_at')}
         meta.update(summary=guide.get('summary', ''), devices=guide.get('devices', []), item_count=count)
         meta.update(layout=guide.get('layout', 'standard'), temporary=guide.get('temporary', False),
+                    order=guide.get('order', 999),
                     requires_privacy_unlock=guide.get('requires_privacy_unlock', guide['visibility'] != 'D'))
         note = guide.get('public_diff_note', '')
         if guide['visibility'] == 'C' and not note and not any(s.get('rewritten') for s in guide.get('sections', [])):
@@ -244,7 +249,9 @@ def catalog_link(guide, selected):
     level = guide['visibility']
     badge = f'<small class="badge {level}">{BADGES[level]}</small>' if level in BADGES else ''
     current = ' aria-current="page"' if selected else ''
-    return (f'<a href="{href(guide)}" data-slug="{guide["slug"]}"{current}>'
+    rank = guide.get('order', 999)
+    temp_attr = ' data-temporary="true"' if guide.get('temporary') else ''
+    return (f'<a href="{href(guide)}" data-slug="{guide["slug"]}" data-order="{rank}"{temp_attr}{current}>'
             f'<span>{escape(guide["title"])}</span>{TEMP if guide.get("temporary") else ""}{badge}</a>')
 
 

@@ -2,6 +2,7 @@
   "slug": "pc-ports-cooler-disks",
   "title": "主机物理接口、机箱双屏与磁盘分工",
   "visibility": "D",
+  "order": 2,
   "layout": "wide",
   "requires_privacy_unlock": false,
   "summary": "对着机箱找接口，看懂竖屏告警与水冷屏通知，分清七个盘符和备份去向，按症状排查启动、显示与存储故障。",
