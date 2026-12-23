@@ -114,73 +114,6 @@ test('conversation wait labels require an explicit visible waiting state', () =>
   assert.equal(progress('asking', {...question, visibility: 'owner'}, 'public'), 'asking');
 });
 
-test('live home waits twenty minutes for the site package and honors confirmed shutdown', async () => {
-  const at = '2026-11-26T21:44:00Z', packedAt = '2026-11-26T22:23:00Z', now = '2026-11-27T14:00:00Z';
-  const viewer = {kind: 'public', device: 'none'};
-  const packet = (text, seq) => ({seq, rev: String(seq), at, now, viewer, data: {text}});
-  const waits = new Map();
-  let nextTimer = 0;
-  let failures = 0, packageReads = 0, mode = 'online', time = Date.parse(now);
-  const window = {};
-  vm.runInNewContext(source, {window, location: new URL('https://example.test/live/'), URLSearchParams, Intl,
-    Date: class extends Date { static now() { return time; } }, AbortSignal,
-    document: {hidden: false, addEventListener() {}}, localStorage: {getItem() {return null;}, setItem() {}},
-    setInterval: () => 0, setTimeout(fn, ms) { const id = ++nextTimer; if (ms === 10000) waits.set(id, fn); return id; },
-    clearTimeout(id) { waits.delete(id); },
-    fetch: async url => {
-      if (url.startsWith('/release-identity.json')) return Response.json({live_fallback: {path: '/live/_fallback.json'}});
-      if (url === '/live/_fallback.json') {
-        packageReads++;
-        return Response.json({at: packedAt, seq: 1, metadata_only: false,
-          publication: {policy: 'policy-11', audience: 'a'.repeat(64)}, resources: {
-            home: {...packet('随站内容', 1), at: packedAt},
-            'phone/charts': {...packet('', 1), at: packedAt, data: {range: '24h', series: [{group: 'usage'}]}}
-          }});
-      }
-      if (mode === 'online') return Response.json(packet('实时内容', 2));
-      if (mode === 'recovered') return Response.json({...packet('新内容', 3), at: now});
-      if (mode === 'confirmed') return Response.json({host_off_basis: 'external_dual_probe', host_off_at: now},
-        {status: 503, headers: {'X-Live-Connection': 'host-off'}});
-      failures++;
-      return Response.json({...packet('边缘旧内容', 1), link: {state: 'offline'}},
-        {status: 503, headers: {'X-Live-Source': 'oss', 'X-Live-Connection': 'unreachable'}});
-    }});
-  const shown = [], live = window.Live;
-  live.watch('home', null, {data: d => shown.push(d?.text)});
-  assert.equal((await live.get('home')).data.text, '实时内容');
-  mode = 'broken';
-  for (let count = 1; count <= 3; count++) {
-    const state = await live.get('home');
-    assert.equal(failures, count);
-    assert.equal(state.offline, false);
-  }
-  waits.values().next().value();
-  time += 1_199_999;
-  const reconnecting = await live.get('home');
-  assert.equal(reconnecting.conn.say, '连不上电脑，正在重连 · 这是 05:44 的数据');
-  assert.equal(packageReads, 0);
-  assert.equal(reconnecting.data.text, '实时内容');
-  time += 1;
-  const saved = await live.get('home');
-  assert.equal(packageReads, 1);
-  assert.equal(saved.conn.stage, 'lost');
-  assert.equal(saved.conn.say, '连不上电脑，正在重连 · 这是 06:23 的数据');
-  assert.equal(saved.shownAt, packedAt.replace('Z', '.000Z'));
-  assert.equal(saved.data.text, '随站内容');
-  assert.ok(!shown.includes('边缘旧内容'));
-  assert.equal((await live.get('phone/charts', {group: 'usage', range: '24h'})).meta.source, 'fallback');
-  assert.equal((await live.get('phone/charts', {group: 'usage', range: '7d'})).data, null);
-  mode = 'confirmed';
-  const shutdown = await live.get('home');
-  assert.equal(shutdown.link.basis, 'external_dual_probe');
-  assert.equal(shutdown.conn.say, '电脑关机了 · 22:00 起离线，这是 06:23 的数据');
-  mode = 'recovered';
-  const current = await live.get('home');
-  assert.equal(current.conn.stage, 'online');
-  assert.equal(current.data.text, '新内容');
-  assert.equal(shown.at(-1), '新内容');
-});
-
 test('offline screen holds readings only in its current page and drops them after device rejection', async () => {
   const at = '2026-11-19T00:00:00Z', viewer = {kind: 'owner', device: 'ok'};
   const stored = new Map([['wly-cockpit-device', 'a'.repeat(43)]]);
@@ -279,14 +212,13 @@ test('owner originals stay in the current page, and opening the client removes o
   assert.equal((await open('?fixture=sample').get('chats/sample')).data, null);
 });
 
-test('expired public directories go straight to origin, and offline previews require a validated site package', async () => {
+test('expired public directories go straight to origin and local previews keep only current-page data', async () => {
   const at = '2026-11-26T22:00:00Z', packedAt = '2026-11-26T21:23:00Z', viewer = {kind: 'public', device: 'none'};
   const packet = {seq: 1, rev: 'one', at, data: {text: 'stored in browser'}, viewer};
   const prefix = 'wly-live-v2:net:none:public:', stored = new Map([[prefix + 'backups', JSON.stringify(packet)]]);
   const localStorage = {get length() {return stored.size;}, key: i => [...stored.keys()][i], getItem: key => stored.get(key),
     setItem: (key, value) => stored.set(key, value), removeItem: key => stored.delete(key)};
-  const audience = 'a'.repeat(64);
-  let paused = false, offline = false, hostOff = false, packagedPolicy = 'policy-9', metadataOnly = true, time = Date.parse(at);
+  let paused = false, offline = false, hostOff = false, time = Date.parse(at);
   const requested = [];
   const sandbox = {window: {}, location: new URL('http://localhost:8829/live/backups/'), URLSearchParams, Intl,
     Date: class extends Date { static now() { return time; } }, AbortSignal, clearTimeout,
@@ -296,13 +228,6 @@ test('expired public directories go straight to origin, and offline previews req
       if (url === directory) return Response.json({
         direct_read: true, generations: [{at: packedAt, published_at: packedAt, routes: {backups: 'b'.repeat(64)}}]
       }, {headers: {Date: new Date(at).toUTCString(), 'Cache-Control': 'no-store'}});
-      if (url.startsWith('/release-identity.json')) {
-        return Response.json({live_fallback: {path: '/live/' + packagedPolicy + '.json'}});
-      }
-      if (url === '/live/' + packagedPolicy + '.json') {
-        return Response.json({at: packedAt, seq: 1, publication: {policy: packagedPolicy, audience}, metadata_only: metadataOnly,
-          resources: {backups: {...packet, at: packedAt, data: {text: 'from site package'}}}});
-      }
       if (paused) return Response.json({error: 'live_public_paused'}, {status: 503});
       if (!offline) return Response.json({...packet, data: {text: 'from computer'}});
       const headers = {'X-Live-Source': 'oss', 'X-Live-Connection': 'host-off'};
@@ -315,7 +240,6 @@ test('expired public directories go straight to origin, and offline previews req
   assert.deepEqual(requested.splice(0).filter(url => !url.startsWith('/release-identity.json')),
     [directory, 'https://live.wly0829.cn/computer-access/live/v1/backups']);
 
-  // 本地预览仍从同版随站包读取备用，独立验证原来的判旧和暂停规则。
   vm.runInNewContext(source, sandbox);
   const client = sandbox.window.Live, shown = [];
   client.watch('backups', null, {data: data => shown.push(data?.text)});
@@ -327,38 +251,17 @@ test('expired public directories go straight to origin, and offline previews req
   const unverified = await client.get('backups');
   assert.equal(unverified.data.text, 'from computer');
   assert.equal(unverified.conn.say, '连不上电脑，正在重连 · 这是 06:00 的数据');
-  assert.ok(!requested.includes('/live/policy-9.json'));
   time += 1_200_000;
-  await client.get('backups');
-  packagedPolicy = 'policy-11';
-  const metadata = await client.get('backups');
-  assert.equal(metadata.data, null);
-  assert.equal(metadata.shownAt, null);
-  assert.equal(metadata.conn.say, '连不上电脑，正在重连');
-  assert.ok(requested.includes('/live/policy-9.json'));
-  assert.ok(requested.includes('/live/policy-11.json'));
+  assert.equal((await client.get('backups')).data.text, 'from computer');
   delete sandbox.navigator;
-  metadataOnly = false;
-  const retrying = {...sandbox, window: {}, navigator: {onLine: false}};
-  offline = false;
-  vm.runInNewContext(source, retrying);
-  const retryClient = retrying.window.Live;
-  await retryClient.get('backups');
-  offline = true;
-  await retryClient.get('backups');
-  time += 1_200_000;
-  const saved = await retryClient.get('backups');
-  assert.equal(saved.conn.stage, 'lost');
-  assert.equal(saved.data.text, 'from site package');
-  assert.equal(saved.shownAt, '2026-11-26T21:23:00.000Z');
   hostOff = true;
   const reopened = {...sandbox, window: {}};
   vm.runInNewContext(source, reopened);
   const off = await reopened.window.Live.get('backups');
-  assert.equal(off.data.text, 'from site package');
+  assert.equal(off.data, null);
   assert.equal(off.conn.stage, 'off');
   assert.equal(off.link.basis, 'windows_poweroff');
-  assert.equal(off.conn.say, '电脑关机了 · 16:00 起离线，这是 05:23 的数据');
+  assert.equal(off.conn.say, '电脑关机了 · 16:00 起离线，暂无可用的缓存');
   assert.equal(off.link.offSince, '2026-11-27T08:00:00.000Z');
   hostOff = false;
   const noMarker = await reopened.window.Live.get('backups');
