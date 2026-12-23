@@ -1,6 +1,6 @@
 # 手册内容与交付
 
-共用页眉的「手册」打开 [快捷键](../site-v2/first-layer/guides-page/content/shortcuts.json)。内容和外观按[手册设计总纲](design/guides-blueprint.md)及[页内说明](../site-v2/first-layer/guides-page/AGENTS.md)。公开部分放在 `site-v2/first-layer/guides-page/content/`，本人稿及其图片放在本机私有目录，用环境变量 `WLY_PRIVATE_GUIDES_DIR` 指向它。
+共用页眉的「手册」默认打开[《如何和我的 AI 协作》](../site-v2/first-layer/guides-page/content/command-my-ai/guide.json)（`/guides/`，`/guides/command-my-ai/` 跳回首页）；[《台式机与笔记本快捷键》](../site-v2/first-layer/guides-page/content/shortcuts.json)位于 `/guides/shortcuts/`，旧首页 `#part-01`–`#part-06` 自动跳转至快捷键对应章节。内容和外观按[手册设计总纲](design/guides-blueprint.md)及[页内说明](../site-v2/first-layer/guides-page/AGENTS.md)。公开部分放在 `site-v2/first-layer/guides-page/content/`，本人稿及其图片放在本机私有目录，用环境变量 `WLY_PRIVATE_GUIDES_DIR` 指向它。
 
 | 档位 | 公开目录 | 本人稿目录 |
 | --- | --- | --- |
@@ -18,7 +18,7 @@
 | 值 | 打开后 |
 | --- | --- |
 | `standard`（未填时） | 左目录、中正文、右侧元信息与手册列表 |
-| `wide` | 左侧轻目录与右侧宽卡；快捷键首页用这一种，标题细眉下保留「全部 / 台式机 / 笔记本」筛选 |
+| `wide` | 左侧轻目录与右侧宽卡；默认协作手册与快捷键册用这一种，快捷键页在标题细眉下保留「全部 / 台式机 / 笔记本」筛选 |
 | `canvas` | 居中宽卡，最宽 1200 像素，无侧栏 |
 
 现有 8 册用后两种布局。「全部手册 ▾」在标题下细眉最左侧，右边依次是档位、可选临时签、核对日期和适用设备。两版都由 `guides.css` 统一章节标题、浅灰编号、常显的「复制给 AI」胶囊和子卡片边框、圆角与阴影。局部样式只安排图文和控件位置。手册白卡用不透明 `#fffefb`；与原理、规则共用的柔光在页面底层，只从留白处透出。

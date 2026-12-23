@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -37,6 +38,10 @@ def fixtures(root):
         path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
         return path.parent
     (public / 'shortcuts.json').write_bytes((HERE / 'content/shortcuts.json').read_bytes())
+    ai = public / 'command-my-ai'
+    ai.mkdir()
+    for name in ('guide.json', 'body.css', 'body.html'):
+        (ai / name).write_bytes((HERE / 'content/command-my-ai' / name).read_bytes())
     put(public, 'example-b', '个人设备维护备忘', 'B', subject='个人设备维护', item_count=12, maintenance='frozen', order=2)
     put(public, 'example-c', '网络环境日常排查', 'C', maintenance='on_change', watch_sources=['demo-source-key'], order=1,
         sections=[dict(title='设置', markdown='示例改写正文')])
@@ -95,7 +100,7 @@ class GuideBuild(unittest.TestCase):
         self.assertFalse((self.dist / 'guides/example-a').exists())
         def page(route):
             return BeautifulSoup((self.dist / 'guides' / route / 'index.html').read_text('utf-8'), 'html.parser')
-        b, c, d = page('example-b'), page('example-c'), page('')
+        b, c, d = page('example-b'), page('example-c'), page('shortcuts')
         self.assertIn('核对设备维护顺序', b.select_one('.summary').text)
         self.assertEqual(b.select_one('.live-veil .badge.B').text, '正文仅本人可见')
         self.assertIn('12 条', b.select_one('.live-veil b').text)
@@ -107,8 +112,86 @@ class GuideBuild(unittest.TestCase):
         self.assertFalse(d.select('.mark span, .guides [aria-current] .badge, input'))
         self.assertEqual(d.select_one('.visibility').text, '全部公开')
         self.assertEqual(len(d.select('.chapters a')), 6)
+        self.assertEqual([s['id'] for s in d.select('article section')], [f'part-{i:02}' for i in range(1, 7)])
+        self.assertEqual(d.select_one('.switcher [aria-current]')['href'], '/guides/shortcuts/')
         self.assertEqual(len(d.select('.shortcut')), 29)
         self.assertIn('Ctrl+Win+/', d.article.text)
+
+    def test_default_and_alias(self):
+        root = self.dist / 'guides'
+        doc = BeautifulSoup((root / 'index.html').read_text('utf-8'), 'html.parser')
+        self.assertEqual(doc.h1.text, '如何和我的 AI 协作')
+        self.assertEqual(doc.main['data-slug'], 'command-my-ai')
+        self.assertEqual(doc.main['data-level'], 'D')
+        self.assertEqual(doc.main['data-layout'], 'wide')
+        self.assertEqual(doc.select_one('.switcher [aria-current]')['href'], '/guides/')
+        self.assertFalse(doc.select('.mark span, .guides [aria-current] .badge, .filters:not([hidden])'))
+        self.assertEqual([a['href'] for a in doc.select('.chapters a')],
+                         ['#who-does-what', '#how-to-ask', '#after-handoff', '#finish-and-rescue'])
+        self.assertEqual(len(doc.select('article svg')), 3)
+        self.assertEqual(len(doc.select('article [data-evidence-for]')), 9)
+        self.assertEqual([q['value'] for q in doc.select('input[checked]')], ['2'])
+        self.assertEqual(len(doc.select('article input[type=radio]')), 4)
+        for section in doc.select('article section'):
+            copied = section['data-copy-text']
+            for link in section.select('a[href]'):
+                self.assertIn(link['href'], copied)
+                link.append('（' + link['href'] + '）')
+            for item in section.select('details p, .comparison strong, td, svg desc'):
+                self.assertIn(item.get_text(), copied)
+        self.assertNotRegex(str(doc.article), r'(?i){{|hydrogen|temporary|暂停外派|临时分工')
+        self.assertIsNone(doc.select_one('a[href="/guides/command-my-ai/"]'))
+        alias = BeautifulSoup((root / 'command-my-ai/index.html').read_text('utf-8'), 'html.parser')
+        self.assertEqual(alias.select_one('meta[http-equiv=refresh]')['content'], '0;url=/guides/')
+        self.assertIn('location.hash', alias.script.string)
+        self.assertEqual(alias.a['href'], '/guides/')
+        self.assertIsNone(alias.main)
+
+    def test_routing_review(self):
+        source = HERE / 'content/command-my-ai'
+        for name in ('guide.json', 'template.html', 'sync_from_roster.py'):
+            (self.root / name).write_bytes((source / name).read_bytes())
+        script = self.root / 'sync_from_roster.py'
+        template = BeautifulSoup((self.root / 'template.html').read_text('utf-8'), 'html.parser')
+        keys = runpy.run_path(str(script))['FAMILIES']
+        families = {keys[d['data-model']]: {'current_model': d['data-evidence-for']}
+                    for d in template.select('[data-evidence-for]')}
+        routing = dict(model_families=families, automation_roles={}, scenarios=[], profiles={})
+        roster = self.root / 'roster.json'
+
+        def run(*options):
+            roster.write_text(json.dumps(dict(routing=routing, updated_beijing_date='2026-12-24')), 'utf-8')
+            return subprocess.run([sys.executable, '-B', '-X', 'utf8', script, '--roster', roster, *options],
+                                  capture_output=True, encoding='utf-8')
+
+        run('--accept-routing').check_returncode()
+        routing.update(temporary_claude_wrapper='changed', temporary_b={'example': 'new'})
+        run('--check').check_returncode()
+        routing['automation_roles']['excerpt'] = {'model_family': 'luna'}
+        for args in [('--check',), (), ('--check',)]:
+            result = run(*args)
+            self.assertEqual(result.returncode, 1)
+            self.assertIn('本机清单正常分工已变动', result.stderr)
+            self.assertIn('--accept-routing', result.stderr)
+        run('--accept-routing').check_returncode()
+        run('--check').check_returncode()
+
+    def test_generation_change_drops_old_evidence(self):
+        folder = HERE / 'content/command-my-ai'
+        sync = runpy.run_path(str(folder / 'sync_from_roster.py'))
+        template = (folder / 'template.html').read_text('utf-8')
+        cards = BeautifulSoup(template, 'html.parser').select('[data-evidence-for]')
+        families = {sync['FAMILIES'][card['data-model']]: {'current_model': card['data-evidence-for']}
+                    for card in cards}
+        families['astra']['current_model'] = 'gpt-7-astra'
+        roster = dict(routing=dict(model_families=families), updated_beijing_date='2026-12-24')
+        body = sync['render'](template, *sync['substitutions'](roster))
+        self.assertIn('Astra 7', body)
+        self.assertNotIn('82.09', body)
+        self.assertNotIn('43.13%', body)
+        doc = BeautifulSoup(body, 'html.parser')
+        self.assertIn('型号已换代，待补新一代实测', doc.section['data-copy-text'])
+        self.assertIn('62.4', doc.select_one('[data-model=SOL]').text)
 
     def test_layout_and_lifecycle(self):
         def page(route):
@@ -117,10 +200,10 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(standard.main['data-layout'], 'standard')
         self.assertEqual(standard.select('aside .guides a')[-1]['href'], '/guides/work-once/')
         self.assertEqual(standard.select_one('aside .guides .temporary').text, '临时')
-        self.assertEqual([a['data-slug'] for a in standard.select('aside .guides a')[:2]],
-                         ['example-c', 'example-b'])
+        self.assertEqual([a['data-slug'] for a in standard.select('aside .guides a')[:3]],
+                         ['command-my-ai', 'example-c', 'example-b'])
         self.assertEqual(standard.select_one('aside [aria-current]')['href'], '/guides/example-c/')
-        shortcuts = page('')
+        shortcuts = page('shortcuts')
         self.assertFalse(shortcuts.select('aside .guides a'))
         self.assertEqual([b['data-filter'] for b in shortcuts.select('.filters:not([hidden]) button')],
                          ['all', 'desktop', 'laptop'])
@@ -152,6 +235,9 @@ class GuideBuild(unittest.TestCase):
     def test_owner_layout_and_privacy(self):
         payload = json.loads(Path(self.record['path']).read_bytes())
         catalog, pages = payload['catalog'], payload['pages']
+        self.assertEqual(catalog[0]['slug'], 'command-my-ai')
+        self.assertEqual(catalog[0]['href'], '/guides/')
+        self.assertEqual(next(row for row in catalog if row['slug'] == 'shortcuts')['href'], '/guides/shortcuts/')
         self.assertEqual(catalog[-1]['slug'], 'work-once')
         self.assertTrue(catalog[-1]['temporary'])
         self.assertEqual(pages['work-once']['done_when'], '机器回读成功')

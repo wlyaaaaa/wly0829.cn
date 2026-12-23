@@ -14,7 +14,7 @@ from bs4 import BeautifulSoup
 from markdown_it import MarkdownIt
 
 HERE = Path(__file__).resolve().parent
-DEFAULT = 'shortcuts'
+DEFAULT = 'command-my-ai'
 DEVICES = {'desktop': '台式机', 'laptop': '笔记本', 'both': '双机'}
 BADGES = {'B': '正文隐藏', 'C': '已改写'}
 STATUS = {'B': '正文仅本人可见', 'C': '部分内容已对外改写', 'D': '全部公开'}
@@ -109,7 +109,7 @@ def read_guides(folder, *, private=False):
             load_content(guide, path.parent if path.parent != folder else None, private)
         result[slug] = guide
     if not private:
-        if result[DEFAULT]['visibility'] != 'D' or 'retired' in result[DEFAULT]:
+        if DEFAULT not in result or result[DEFAULT]['visibility'] != 'D' or 'retired' in result[DEFAULT]:
             raise ValueError('默认手册须全部公开')
     return dict(sorted(result.items(), key=lambda pair: order(pair[1])))
 
@@ -271,6 +271,15 @@ def write_public(public, site, header, with_motion):
         raise ValueError('本人原稿不能写入公开目录')
     folder = site / 'guides'
     folder.mkdir()
+    # 旧的册名地址只保留跳转；目录始终指向唯一正文。
+    alias = folder / DEFAULT
+    alias.mkdir()
+    (alias / 'index.html').write_text(
+        '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=1440">'
+        '<title>手册</title><meta name="robots" content="noindex">'
+        '<script>location.replace("/guides/" + location.search + location.hash)</script>'
+        '<meta http-equiv="refresh" content="0;url=/guides/">'
+        '<a href="/guides/">打开手册</a></html>', encoding='utf-8')
     for name in ('guides.css', 'guides.js'):
         shutil.copyfile(HERE / name, folder / name)
     template = Template((HERE / 'template.html').read_text(encoding='utf-8'))
