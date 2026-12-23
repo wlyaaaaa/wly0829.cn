@@ -238,7 +238,7 @@
       else a.removeAttribute('aria-current');
     }
     const sorted = [...links.values()].sort((a, b) =>
-      (Number(!!b.querySelector('.temporary')) - Number(!!a.querySelector('.temporary'))) ||
+      (Number(!!a.querySelector('.temporary')) - Number(!!b.querySelector('.temporary'))) ||
       (Number(a.dataset.order || 999) - Number(b.dataset.order || 999)) ||
       a.dataset.slug.localeCompare(b.dataset.slug)
     );

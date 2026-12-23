@@ -73,7 +73,7 @@ def resolve_assets(guide, text):
 
 
 def order(guide):
-    return not guide.get('temporary'), guide.get('order', 999), guide['slug'] != DEFAULT, guide['slug']
+    return bool(guide.get('temporary')), guide.get('order', 999), guide['slug'] != DEFAULT, guide['slug']
 
 
 def read_guides(folder, *, private=False):

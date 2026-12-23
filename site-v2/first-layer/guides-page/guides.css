@@ -104,10 +104,10 @@ body {
 .guides { display: grid; gap: .86em; border-left: 1px solid #d6d2ca; padding-left: .8em; }
 .guides a { display: flex; align-items: center; flex-wrap: wrap; gap: .25em .45em; }
 .guides a span { min-width: 0; }
-.guides a[data-temporary]:has(+ a:not([data-temporary])) {
-  padding-bottom: .72em;
-  margin-bottom: .08em;
-  border-bottom: 1px solid var(--line);
+.guides a:not([data-temporary]) + a[data-temporary] {
+  padding-top: .72em;
+  margin-top: .08em;
+  border-top: 1px solid var(--line);
 }
 .guide article { min-width: 0; }
 .guide section { scroll-margin-top: var(--stick); }

@@ -115,10 +115,10 @@ class GuideBuild(unittest.TestCase):
             return BeautifulSoup((self.dist / 'guides' / route / 'index.html').read_text('utf-8'), 'html.parser')
         standard, wide, canvas = page('example-c'), page('workflow'), page('work-once')
         self.assertEqual(standard.main['data-layout'], 'standard')
-        self.assertEqual(standard.select_one('aside .guides a')['href'], '/guides/work-once/')
+        self.assertEqual(standard.select('aside .guides a')[-1]['href'], '/guides/work-once/')
         self.assertEqual(standard.select_one('aside .guides .temporary').text, '临时')
-        self.assertEqual([a['data-slug'] for a in standard.select('aside .guides a')[:3]],
-                         ['work-once', 'example-c', 'example-b'])
+        self.assertEqual([a['data-slug'] for a in standard.select('aside .guides a')[:2]],
+                         ['example-c', 'example-b'])
         self.assertEqual(standard.select_one('aside [aria-current]')['href'], '/guides/example-c/')
         shortcuts = page('')
         self.assertFalse(shortcuts.select('aside .guides a'))
@@ -127,7 +127,7 @@ class GuideBuild(unittest.TestCase):
         for doc, mode in ((shortcuts, 'wide'), (wide, 'wide'), (canvas, 'canvas')):
             self.assertEqual(doc.main['data-layout'], mode)
             self.assertEqual(doc.select_one('.eyebrow > :first-child summary').text, '全部手册 ▾')
-            self.assertEqual(doc.select_one('.switcher .guides a')['data-slug'], 'work-once')
+            self.assertEqual(doc.select('.switcher .guides a')[-1]['data-slug'], 'work-once')
             self.assertEqual(doc.select_one('.switcher [aria-current]')['data-slug'], doc.main['data-slug'])
             self.assertIsNone(doc.select_one('a[href="/guides/past/"]'))
         self.assertEqual(wide.select_one('.guide-body')['data-slug'], 'workflow')
@@ -152,8 +152,8 @@ class GuideBuild(unittest.TestCase):
     def test_owner_layout_and_privacy(self):
         payload = json.loads(Path(self.record['path']).read_bytes())
         catalog, pages = payload['catalog'], payload['pages']
-        self.assertEqual(catalog[0]['slug'], 'work-once')
-        self.assertTrue(catalog[0]['temporary'])
+        self.assertEqual(catalog[-1]['slug'], 'work-once')
+        self.assertTrue(catalog[-1]['temporary'])
         self.assertEqual(pages['work-once']['done_when'], '机器回读成功')
         self.assertNotIn('past', pages)
         self.assertEqual(pages['device']['body_html'], '<p>示例设备清单</p>')
