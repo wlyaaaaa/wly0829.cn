@@ -10,7 +10,6 @@
   const params = new URLSearchParams(location.search);
   // 已撤类别的旧轮仍可点开。
   const category = R.isCategoryId(params.get('type')) ? params.get('type') : '', id = params.get('run') || '';
-  if (!category || !id) { location.replace(T.path('/live/automation/') + location.hash); return; }
   // 已撤的类在自动任务页上没有“怎么干”那一节和它的提示词，指向那两处的链接不出
   const retired = category === R.RETIRED;
   // 从自动任务页点进来的，返回回进来时那个网址，三家、状态这些筛选原样留着（验收 11-24 06:40）；
@@ -662,7 +661,7 @@
   }
 
   let page;
-  page = T.boot({ resource: `automation/runs/${encodeURIComponent(category || '_')}/${encodeURIComponent(id || '_')}`, back,
+  page = T.boot({ resource: category && id ? `automation/runs/${encodeURIComponent(category)}/${encodeURIComponent(id)}` : 'automation', back,
     ask: () => `请看实况自动任务里这一轮（${name()}）：为什么开、做成了什么、哪里没做成、要不要我出面。先用大白话说，别动手。`,
     onState(next) { state = next; draw(); } });
   P.onWideChange(() => state && draw());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
