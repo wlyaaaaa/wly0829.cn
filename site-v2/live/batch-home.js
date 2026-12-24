@@ -76,18 +76,41 @@
     }
     return dots.join('');
   }
+  let choiceTrack;
   function positionChoices(panel) {
-    const r = panel.previousElementSibling.getBoundingClientRect(), center = r.left + r.width / 2;
+    const anchor = panel.previousElementSibling;
+    if (!anchor || !panel.isConnected) return;
+    const r = anchor.getBoundingClientRect(), center = r.left + r.width / 2;
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) {
+      if (panel.matches(':popover-open')) panel.hidePopover();
+      return;
+    }
     const width = Math.min(316, innerWidth - 24), left = Math.max(12, Math.min(innerWidth - width - 12, center - width / 2));
     const above = innerHeight - r.bottom < Math.min(440, panel.firstChild.childElementCount * 46 + 44) && r.top > innerHeight / 2;
     panel.toggleAttribute('data-above', above);
-    const bar = panel.closest('.b6-tb'), edge = bar.getBoundingClientRect();
-    const fits = left > bar.querySelector('.b6-tb__from').getBoundingClientRect().right
-      && left + width < bar.querySelector('.b6-tb__to').getBoundingClientRect().left;
-    const offset = above ? innerHeight - edge.top + 9 : fits ? r.bottom + 12 : edge.bottom + 9;
+    const offset = above ? innerHeight - r.top + 10 : r.bottom + 10;
     panel.style.cssText = `width:${width}px;left:${left}px;--tip:${center - left}px;${above ? 'bottom' : 'top'}:${offset}px`;
   }
+  function trackOpenChoices() {
+    if (choiceTrack) return;
+    choiceTrack = true;
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        for (const open of document.querySelectorAll('.b6-choices:popover-open')) positionChoices(open);
+      });
+    };
+    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.visualViewport?.addEventListener('scroll', schedule, { passive: true });
+    window.visualViewport?.addEventListener('resize', schedule, { passive: true });
+    const board = document.querySelector('.board');
+    if (board && window.ResizeObserver) new ResizeObserver(schedule).observe(board);
+  }
   function paintTimeline(el, view, viewer, ledger = false) {
+    trackOpenChoices();
     el._runWidth?.disconnect();
     if (!view.timeline) return U.html(el, ledger ? view.body : view.lead, ledger);
     if (!el._runWidth) {
