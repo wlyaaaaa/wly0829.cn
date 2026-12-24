@@ -724,7 +724,7 @@
   const BOARD = {
     working: { name: '在干', about: '按这一轮开工的时刻，新的在上；查不到开工时刻的排在最后' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
-    stopped: { name: '停下了，没归档', get about() { return `一般对话没归档就不算做完：接着做，或者归档。“进展待确认”：${unknownRule()}`; } },
+    stopped: { name: '停下了，没归档', about: '一般对话没归档就不算做完：接着做，或者归档' },
     archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天已归档的对话和做完的侧边对话` },
   };
   const colName = key => key === 'waiting' && viewer === 'public' ? '等本人' : BOARD[key].name;
@@ -751,7 +751,37 @@
     if (state?.readFailed) return U.againWord;
     return col?.q === 'warming' || !state || loadingPhase(state) ? U.waitWord : '';
   }
-  function countTiles(b, old) {
+  // 完整名单专口（chats）不带 running_sample 时，跨口取样必须直接核对样本自身时间 (sample.source_at || sample.at) === boardAt；
+  // 样本无自身时间或不等一律返回 null 退回当前名单列数，绝不用来源 board.as_of 顶替样本自身时间。
+  function runningSampleFor(b, reading) {
+    const boardAt = Date.parse(b?.as_of ?? reading?.source_at ?? reading?.at);
+    const sources = [
+      reading,
+      homeFullKind === viewer ? fullBoardStatus : null,
+      homeSources?.viewer === viewer ? homeChats : null,
+    ].filter(src => src?.running_sample && typeof src.running_sample === 'object');
+    let best = null, bestRank = -1;
+    for (const src of sources) {
+      const s = src.running_sample;
+      const partial = s.q === 'partial' || s.q === 'stale' && s.gap === '只显示有记录的部分';
+      if (!Number.isInteger(s.n) || ['unknown', 'warming'].includes(s.q) || partial && s.n === 0) continue;
+      const ownSampleAt = Date.parse(s.source_at || s.at);
+      if (src !== reading) {
+        if (!Number.isFinite(boardAt) || !Number.isFinite(ownSampleAt) || ownSampleAt !== boardAt) continue;
+      }
+      const rank = src === reading ? 2 : 1;
+      if (rank > bestRank) {
+        best = { n: s.n, partial, at: s.source_at || s.at || null };
+        bestRank = rank;
+      }
+    }
+    return best;
+  }
+  const sampleKeyOf = b => {
+    const s = b && runningSampleFor(b, (b === fullBoard ? fullBoardStatus : b === baseBoard ? pinData : homeChats));
+    return s ? `${s.n}|${s.partial ? 1 : 0}|${s.at || ''}` : '';
+  };
+  function countTiles(b, old, reading = null) {
     const cols = b?.columns || {}, work = matchingRows(columnRows(cols.working), 'working');
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
     const tile = (key, icon, name, value, extra = '') => `<a class="chat-tile" href="${JUMP[key]}" data-jump="${key}"${key === 'waiting' && totalOf(cols.waiting) > 0 ? ' data-on' : ''}><i aria-hidden="true">${window.LiveBoard.icon(icon)}</i><b${/^(?:至少 )?\d+$/.test(value) ? '' : ' class="is-word"'}>${value}</b><small>${esc(name)}${extra && ` · ${esc(extra)}`}</small><span class="chat-tile__go" aria-hidden="true">›</span></a>`;
@@ -759,7 +789,12 @@
     const state = activeListState || headerState, archived = b && archivedOf(b);
     const num = (value, col, name) => value != null ? esc(String(value))
       : U.waitCell((!state?.publicPaused && !listWithdrawal && columnStatus(col, state)) || `${name}没读到`, name);
-    return tile('working', 'play', '在干', num(workingNumber(cols.working, listedWorking(cols.working, work)) ?? old?.running, cols.working, '在干场数'), blocked ? `额度用完 ${blocked}` : '')
+    const sample = !quotaPick ? runningSampleFor(b, reading) : null;
+    const sampleN = sample ? sample.n : null;
+    const workColN = listedWorking(cols.working, work);
+    const workingVal = sampleN != null ? (sample.partial ? `已确认 ${sampleN}` : sampleN) : workingNumber(cols.working, workColN) ?? old?.running;
+    const workExtra = [sampleN != null && Number.isInteger(workColN) && workColN > sampleN ? `本栏共 ${workColN} 场` : '', blocked ? `额度用完 ${blocked}` : ''].filter(Boolean).join(' · ');
+    return tile('working', 'play', '在干', num(workingVal, cols.working, '在干场数'), workExtra)
       + tile('waiting', 'chat', colName('waiting'), num(totalOf(cols.waiting) ?? old?.waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
       + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), listed('stopped'))
       + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archived && archived.q !== 'warming' ? archiveCount(archived) : num(null, archived, `近 ${ARCHIVED_DAYS} 天做完的场数`));
@@ -768,7 +803,7 @@
     // 名单还在读时不写摘要的时刻，名单一到会往回倒（M1968）
     const settled = baseBoard || U.chatFields.hasChatList(b) || activeListState?.readFailed || U.offline?.();
     const time = settled && window.Live.automaticTime(b.as_of);
-    heading({ asOf: time ? `截至 ${time}` : '', tiles: countTiles(b), reading });
+    heading({ asOf: time ? `截至 ${time}` : '', tiles: countTiles(b, null, reading), reading });
   }
   // 每格锚定本栏。等数、空栏和缺数也使用同一个位置。
   const JUMP = { working: '#chat-running', waiting: '#chat-waiting-column', stopped: '#stopped', archived: '#recent' };
@@ -882,6 +917,11 @@
   function stoppedColumn() {
     if (stoppedCard) return stoppedCard;
     stoppedCard = recentBoard.card('stopped', { icon: 'moon', tint: 'blue', art: 'queued', ids: { el: 'stopped' } });
+    stoppedCard.sub.insertAdjacentHTML('afterend', `<details class="chat-archive-rule" data-fold-anchor hidden>
+      <summary class="more">“进展待确认”怎么算？<span class="more__chev" aria-hidden="true">›</span></summary>
+      <p class="row__sub"></p>
+    </details>`);
+    stoppedCard.rule = stoppedCard.sub.nextElementSibling;
     recentBoard.el.prepend(stoppedCard.el);
     stoppedCard.bound = true; U.fold(stoppedCard.more, stoppedCard.box, null, true);
     return stoppedCard;
@@ -901,6 +941,7 @@
     const archived = key === 'archived';
     if (!col || col.q === 'warming') {
       if (archived) archiveRule.hidden = true;
+      if (key === 'stopped' && card.rule) card.rule.hidden = true;
       U.html(card.title, `<b>${colName(key)}</b>`, false);
       U.html(card.sub, '');
       card.el.classList.remove('lb-card--quiet');
@@ -924,6 +965,10 @@
     const next = key === 'archived' ? nextArchived(col) : null;
     const countsOnly = completed && total > 0 && !all.length && next == null;
     if (archived) archiveRule.hidden = countsOnly;
+    if (key === 'stopped' && card.rule) {
+      card.rule.hidden = countsOnly;
+      U.html(card.rule.lastElementChild, esc(unknownRule()), false);
+    }
     const headingCount = key === 'working' ? workingNumber(col, listedWorking(col, picked)) : total;
     const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];
@@ -1203,12 +1248,14 @@
   window.LiveHeader.watch(null, { data(d, meta) {
     readViewer(meta);
     if (listWithdrawal || !acceptsList(d?.chats) || olderBoard(d?.chats?.board, homeChats?.board)) return;
+    const beforeSample = sampleKeyOf(boardOf());
     homeChats = d?.chats || null; headerBoard = readBoard(homeChats);
     headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
     if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) missing(listGap(activeListState || meta, activeListState?.data || d));
-    // 完整名单已经由专口接管。页眉只更新自己的数，不重排未变的名单和已展开的帮手。
+    // 完整名单已经由专口接管。页眉只在自身接管时重绘名单；若同版 running_sample 变化则仅刷新页头数字格，不重排已展开名单。
     const clear = !d || meta.withdrawn || meta.publicationRevoked;
     if (clear || !U.chatFields.hasChatList(baseBoard)) updateBoard(meta.at, clear);
+    else if (sampleKeyOf(boardOf()) !== beforeSample) renderHeading(currentList(homeChats));
     L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
   }, link(s) {
     reportList(s, headerBoard);
@@ -1228,7 +1275,7 @@
     if (homeFullKind !== viewer && (homeChats || activeChats || baseBoard) && !resumeOwner) return;
     readViewer(meta);
     drawBackground(d?.automation); statLinks();
-    const before = boardOf(), beforeArchived = archivedOf(before);
+    const before = boardOf(), beforeArchived = archivedOf(before), beforeSample = sampleKeyOf(before);
     if (listWithdrawal || !acceptsList(d?.chats) || olderBoard(d?.chats?.board, fullBoard)) return;
     fullBoardStatus = d?.chats ?? null;
     fullBoard = readBoard(fullBoardStatus);
@@ -1236,6 +1283,8 @@
     if (boardOf() !== before || archivedOf() !== beforeArchived) {
       setBar();
       updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
+    } else if (sampleKeyOf(boardOf()) !== beforeSample) {
+      renderHeading(currentList(homeChats));
     }
   }, link(s) {
     reportList(s, fullBoard);

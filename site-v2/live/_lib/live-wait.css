@@ -73,7 +73,7 @@ button .wait--cell { vertical-align: middle; }
 :is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action) {
   --owner-lock: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23565957' stroke-width='1.5'%3E%3Crect x='2' y='7' width='12' height='8' rx='2'/%3E%3Cpath d='M4.5 7V5a3.5 3.5 0 0 1 7 0v2M8 10v2'/%3E%3C/svg%3E");
 }
-:is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action):not(.au-switch,[data-slot="close"],[data-slot="later"])::before {
+:is(html[data-live-viewer="public"] :is(button[data-action-set], [data-owner-action], button.live-ask, [data-need-trusted], button[data-setting], button[data-copy-intent], button[data-plan-go]), .page--auth button.guest-action):not(.au-switch)::before {
   content: "" !important; display: inline-block !important; position: static !important;
   flex: none; width: .86em; height: .86em; margin-right: .22em; vertical-align: -.05em;
   background: var(--owner-lock) center / contain no-repeat !important;

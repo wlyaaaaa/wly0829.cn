@@ -1,6 +1,6 @@
 // 实况 · AI 账本：AI 答应了、还没了结的每一件（实时），下面是最近了结的和反复出现的，更早的翻页看；点一件看它的完整经过。
 // 本人 11-23 01:19 LED1123、ISS1123 定：首屏近 7 天新进和了结、平均几天了结、跟得最久那件；每件写第几次看、最多 3 次、怎么算完；
-// 一模一样的轮次并成一行。读 /computer-access/live/v1/ledger（?project= 只看一个项目），一件的经过读 ledger/<id>。
+// 最近了结的按发生时间降序一件一行展示，单件详情内连续相同的事件轮次合并。读 /computer-access/live/v1/ledger（?project= 只看一个项目），一件的经过读 ledger/<id>。
 (() => {
   'use strict';
   const T = window.LiveTape, U = window.LiveUI, Live = window.Live, { esc } = U;
@@ -262,16 +262,6 @@
     }
     return rows.sort((a, b) => (stamp(b.at) || 0) - (stamp(a.at) || 0));
   }
-  // 标题一样、结果一样的几件并成一行；交接目标、不修理由各自展示。
-  function groupRows(rows) {
-    const groups = [], byKey = new Map();
-    for (const r of rows) {
-      const t = titleOf(r), key = typeof t === 'string' && !['handed_off', 'not_worth'].includes(r.settled) ? `${r.settled}|${t.trim()}` : null;
-      const g = key && byKey.get(key);
-      if (g) g.rows.push(r); else { const n = { rows: [r] }; groups.push(n); if (key) byKey.set(key, n); }
-    }
-    return groups;
-  }
   // 一件只剩摘要、没有逐轮经过时，写一句为什么
   function gapText(s = up) {
     const got = s.state?.data;
@@ -320,8 +310,8 @@
         `<button type="button" data-filter="${k}" aria-pressed="${filter === k}">${k === 'fixed' ? '已办成' : settledLabel(k) + count(k)}</button>`).join('')}</div>
       <p class="tp-small lg-basis" id="lg-settled-basis">每件按最后的结局算一次。${breakdown}转交只算原单了结，问题是否解决要看接手记录。</p>
       ${weekly ? `<p class="tp-small lg-basis">近 7 天${weekly}。${known(week.repo_cleanup) ? why7 : '旧记录没有单列仓库整理。'}</p>` : ''}
-      <ul class="lg-settled">${groupRows(shown).map(({ rows: [r, ...rest] }) => `<li data-key="${esc(r.id)}" class="${[r, ...rest].some(x => x.id === up.id) ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
-        <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${F(titleOf(r), '事项标题')}</button>${titleMark(r)}${rest.length ? `<span class="lg-x">同样的 ${int(rest.length + 1)} 件</span>` : ''}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(rest.length ? span(rest.at(-1).at, r.at) : when(r.at))}</time></li>`).join('')
+      <ul class="lg-settled">${shown.map(r => `<li data-key="${esc(r.id)}" class="${r.id === up.id ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
+        <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${F(titleOf(r), '事项标题')}</button>${titleMark(r)}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(when(r.at))}</time></li>`).join('')
         || `<li class="tp-empty">${filter ? '已读到的记录里没有这一类。' : '已读到的记录里还没有了结的。'}</li>`}</ul>
       <div class="lg-done__foot">${moreButton(next)}<span class="tp-small">已读到 ${int(rows.length)} 件${next ? '，还有更早的' : ''}</span></div></section>`;
   }

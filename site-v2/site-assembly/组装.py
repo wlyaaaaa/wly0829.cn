@@ -600,13 +600,16 @@ def web_fonts():
             home_preloads.append(f'<link rel="preload" href="{ref}" as="font" type="font/woff2" crossorigin="anonymous">')
         assets.append(dict(file=ref, bytes=target.stat().st_size, characters=len(actual), group=group,
                            source=record['file'], part=name))
-    links = {}
+    links, async_links = {}, {}
     for group, faces in declarations.items():
         payload = ('\n'.join(faces) + '\n').encode('utf-8')
         target = css_folder / (group + '-' + hashlib.sha256(payload).hexdigest()[:16] + '.css')
         target.write_bytes(payload)
-        links[group] = '<link rel="stylesheet" href="/' + target.relative_to(SITE).as_posix() + '">'
-        assets.append(dict(file='/' + target.relative_to(SITE).as_posix(), bytes=len(payload), group=group))
+        href = '/' + target.relative_to(SITE).as_posix()
+        links[group] = f'<link rel="stylesheet" href="{href}">'
+        async_links[group] = (f'<link rel="stylesheet" href="{href}" media="print" data-async-font>'
+                              f'<noscript><link rel="stylesheet" href="{href}"></noscript>')
+        assets.append(dict(file=href, bytes=len(payload), group=group))
     for page, (raw, article, second_layer) in pages.items():
         relative = page.relative_to(SITE).as_posix()
         groups = ['ui'] if '/header/topbar.css' in raw else []
@@ -618,7 +621,9 @@ def web_fonts():
             groups += ['mono']
         if relative == 'index.html':
             groups += ['home']
-        head = '\n'.join(links[group] for group in groups)
+        use_async = '/motion/motion.js' in raw or '/header/topbar.js' in raw
+        table = async_links if use_async else links
+        head = '\n'.join(table[group] for group in groups)
         if relative == 'index.html':
             head += '\n' + '\n'.join(home_preloads)
         page.write_text(raw.replace('</head>', head + '\n</head>', 1), encoding='utf-8')

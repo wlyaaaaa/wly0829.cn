@@ -262,7 +262,7 @@ html[data-live-viewer="public"] .page--live #chats .row--chat > .row__acts { max
 .page--live #chats .chat-preview__toggle { margin: 2px 0 0; padding-inline: 0; translate: none; }
 /* 首页：说明和动作分行，名牌统一高度；共享灯与光规则由共用单维护。 */
 .page--live #needs .row__text:has(> .row__main) { display: contents; white-space: normal; }
-.page--live #needs .row__main { grid-column: 2; grid-row: 1; }
+.page--live #needs .row__main { grid-column: 2 / -1; grid-row: 1; }
 .page--live #needs .row__text > .row__sub { display: block; white-space: normal; margin-top: 4px; }
 .page--live #needs .needs-summary { margin: 12px 0 0 var(--gut); }
 .page--live #needs [data-part="status"]:not([hidden]) + .rows:has(> .notice-target:first-child) { margin-top: 5px; }
@@ -277,13 +277,8 @@ html[data-live-viewer="public"] .page--live #chats .row--chat > .row__acts { max
 .page--live #needs [data-part="main"] > .row:has(> .lamp) { padding-left: max(var(--gut), 25px); }
 .page--live #needs [data-part="main"] > .row > .lamp { position: absolute; grid-column: auto; left: 2px; top: 14px; margin: 0; }
 .page--live #needs [data-part="main"] > .row .row__main { grid-column: 1 / -1; grid-row: 1; min-width: 0; }
-.page--live #needs [data-part="main"] > .row > .row__acts { grid-column: 1 / -1; grid-row: 2; padding-left: 0; justify-content: flex-start; }
+.page--live #needs [data-part="main"] > .row > .row__acts { grid-column: 1 / -1; grid-row: 2; padding-left: 0; justify-content: flex-start; flex-wrap: wrap; }
 .page--live #needs [data-part="main"] > .row .row__text > :not(.row__main), .page--live #needs [data-part="main"] > .row > :not(.row__acts):not(.row__text):not(.lamp) { grid-column: 1 / -1; margin-top: 0; }
-@media (min-width: 1251px) {
-  .page--live #needs [data-part="main"] > .row:has(.row__acts) { grid-template-columns: fit-content(60%) minmax(0, 1fr); align-items: center; }
-  .page--live #needs [data-part="main"] > .row > .row__acts { grid-column: 1; padding-right: 14px; }
-  .page--live #needs [data-part="main"] > .row:has(.row__acts) .row__text > .row__sub { grid-area: 2 / 2; }
-}
 .page--live:not(.live-unreadable) .card__body:has(.card__head > .lamp) > :is([data-part="status"],[data-part="gap"],[data-part="why"],.live-fallback-note,.chat-background) { margin-inline-start: 25px; }
 .page--live #projects .card__body { padding-right: 0; }
 .page--live #projects .project-groups { display: grid; gap: 16px; margin-top: 20px; }

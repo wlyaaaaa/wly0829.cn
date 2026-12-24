@@ -203,7 +203,7 @@
         const parts = host ? kinds.map(([id]) => [id, host.color, a.cells[0].c.kinds[id]]) : a.cells.map(({h, c}) => [h.id, h.color, c.mins]);
         inner = `<span class="ag-h24-bar${grow ? ' is-grow' : ''}" style="height:${height}%">${parts.filter(([, , v]) => v > 0).map(([id, color, v]) => key(id, color, v / a.mins * 100)).join('')}</span>`;
       } else if (a.state === 'zero') inner = '<i class="ag-h24-zero"></i>';
-      const badge = a === peak && high > 0 ? `<em class="ag-h24-peak" style="bottom:calc(${height}% + 3px)">${high < .05 ? '&lt;0.1' : hrs(Math.round(a.mins / 6), a.mins)}</em>` : '';
+      const badge = a === peak && high > 0 ? `<em class="ag-h24-peak${grow ? ' is-grow' : ''}" style="bottom:calc(${height}% + 3px)">${high < .05 ? '&lt;0.1' : hrs(Math.round(a.mins / 6), a.mins)}</em>` : '';
       return `<button type="button" class="ag-h24-col is-${a.state}${a.hasGap ? ' has-gap' : a.partial ? ' has-part' : ''}${a.i === H.currentHour ? ' is-current' : ''}" data-h24="${a.i}" aria-label="${esc(tip)}">${inner}${badge}</button>`;
     }).join('');
     const xTicks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(t => `<span style="left:${t / 24 * 100}%">${t === 0 || t === 24 ? `${t} 点` : t}</span>`).join('');
@@ -305,7 +305,7 @@
         : note(...new Set(sources.map(g => g.text)), explain, avg + how + running + gaps);
       const right = isDay ? day24h(p, H, host, isToday) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack, H)}</div><div>${right}</div></div>
-        ${foot ? `<details class="tp-small ag-basis"><summary>同时进行的工作分别计时${incomplete ? '，缺记录的时段未计入' : ''} · <span>查看口径 ›</span></summary><p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p></details>` : ''}`;
+        ${foot ? `<details class="tp-small ag-basis"><summary class="live-disclosure">同时进行的工作分别计时${incomplete ? '，缺记录的时段未计入' : ''} · <span>查看口径 ›</span></summary><p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p></details>` : ''}`;
     }
     grow = false;
     return `<section class="tp-panel ag-hours" id="hours">${head}${body}</section>`;

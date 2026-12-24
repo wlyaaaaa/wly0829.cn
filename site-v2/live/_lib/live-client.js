@@ -329,7 +329,7 @@
     const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
       !groupRoute(e) && !sessionDetail(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
-      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/(?!(?:changes|artifacts)$))/.test(e.resource) &&
+      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/(?!(?:changes|artifacts)$)|computer\/(?:usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(e.resource) &&
       !new URLSearchParams(e.query).has('record');
   }
   // 只补传输已断的读请求。原来的取消和截止时间仍有效；HTTP 错误交给各读口处理。
@@ -477,10 +477,13 @@
         return row;
       }
       if (screenHistory) {
+        if (value.state !== 'ready' && !hostOff) throw Error('group-closed');
         const reading = value.last_today;
-        if ((value.state !== 'ready' && !hostOff) || reading?.day !== screenDay.format(clock.upper + performance.now()) ||
-            !/^[a-f0-9]{32}$/.test(reading.generation || '') || !validAudience(reading.rules) || !stampOf(reading.at) ||
-            value.rules && value.rules !== reading.rules) throw Error('screen-no-today');
+        const today = screenDay.format(clock.upper + performance.now());
+        if (!reading || reading.day !== today || (value.rules && value.rules !== reading.rules))
+          throw Error('screen-no-today');
+        if (!/^[a-f0-9]{32}$/.test(reading.generation || '') || !validAudience(reading.rules) || !stampOf(reading.at))
+          throw Error('group-state');
         return { ...row, reading };
       }
       if (hostOff) {
@@ -608,8 +611,13 @@
   async function screenHistory() {
     if (!screenGroup || !visitorHost || fixture !== null || publicPaused || directOverride === false) return null;
     const version = publicationVersion;
-    const result = await groupObject(AbortSignal.timeout(directBudget), true).catch(() => null);
-    return version === publicationVersion && !publicPaused ? result?.routes.screen.data : null;
+    try {
+      const result = await groupObject(AbortSignal.timeout(directBudget), true);
+      return version === publicationVersion && !publicPaused ? result?.routes.screen.data : null;
+    } catch (error) {
+      return error?.message === 'screen-no-today' && version === publicationVersion && !publicPaused
+        ? { cells: [], emptyToday: true } : null;
+    }
   }
   function sharedGroupRoute(state, path) {
     const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
@@ -2757,12 +2765,10 @@
                 !['stale', 'unavailable'].includes(m.state)))) cards.push('电脑硬件');
         else if (key === 'needs' && same.some(([e, r]) => itemDetail(e) && missed(r))) cards.push('事项详情');
       }
-      const notice = source('ai-messages');
-      const messages = notice && !excluded(notice) && (missed(notice) || !Array.isArray(notice.data?.items));
       const all = cards.length === Object.keys(names).length && same.every(([, r]) => missed(r));
       const kept = all && (s.readFailed || s.emptyReading) &&
         Object.keys(names).some(key => !hidden(s.data?.[key]) && !missedReading(s.data?.[key]));
-      if (cards.length || messages) result.homeMiss = { cards, messages, all, kept };
+      if (cards.length) result.homeMiss = { cards, all, kept };
       return cards.length;
     }
     let missing = 0;
