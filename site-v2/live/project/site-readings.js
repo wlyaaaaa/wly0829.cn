@@ -371,17 +371,47 @@
   const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }).catch(() => null);
   const startReadings = () => Object.fromEntries(visitSections.map(id => [id, readVisit(id)]));
 
+  let visitBlock, listeners, away = false;
+  const online = () => navigator.onLine !== false && !U.offline?.();
+  const retryReady = () => !away && !document.hidden && online();
+  function syncRetries(event) {
+    const state = visitBlock?.siteVisits;
+    if (!state) return;
+    if (event?.type === 'pagehide' || event?.type === 'pageshow') away = event.type === 'pagehide';
+    const ready = event?.type !== 'offline' && retryReady();
+    for (const id of visitSections) {
+      const slot = state[id];
+      clearTimeout(slot.timer);
+      if (event?.type === 'online' && slot.missing && !slot.due) slot.due = Date.now();
+      if (ready && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
+    }
+  }
+  function clearVisits() {
+    if (!visitBlock) return;
+    listeners.abort();
+    for (const id of visitSections) clearTimeout(visitBlock.siteVisits[id].timer);
+    visitBlock.signature = visitBlock.siteVisits = null;
+    visitBlock = null;
+  }
+
   function visitsCard(b, m, data, viewer, openingReadings) {
     const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
     const v = value('visitors'), p = value('pageviews'), dev = value('devices'), cohort = value('cohorts') || {};
     const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
     const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
     if (b.signature === signature) {
+      syncRetries();
       U.html(b.viz.querySelector('.site-visit-readings'), visitsReadings(data.automatic_results), false);
       return;
     }
     const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
-    const start = id => ({ rows: [], ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total, report: prior[id].report }), status: U.waitWord });
+    clearVisits();
+    visitBlock = b;
+    listeners = new AbortController();
+    document.addEventListener('visibilitychange', syncRetries, { signal: listeners.signal });
+    for (const event of ['pagehide', 'pageshow', 'offline', 'online'])
+      window.addEventListener(event, syncRetries, { signal: listeners.signal });
+    const start = id => ({ rows: [], failures: 0, ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total, report: prior[id].report }), status: U.waitWord });
     const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: sameAudience ? prior.top_pages.page : 0 } };
     b.signature = signature;
     const tags = [['dwell', '已观察的页面停留', 'file'], ['speed', '打开速度（按省份和运营商）', 'speed'], ['crawlers', '图片桶 AI 爬虫请求下限', 'picture']]
@@ -440,19 +470,37 @@
     async function receive(id, cursor, request = readVisit(id, cursor), report = { missed: true }) {
       const slot = state[id], draw = id === 'daily' ? drawDaily : drawRank;
       const incomplete = !slot.at || slot.report?.missed;
-      if (!cursor) slot.report = report;
+      if (!cursor) {
+        clearTimeout(slot.timer);
+        Object.assign(slot, { report, retry: null, due: 0, missing: false, awaitViewer: false });
+      }
       const result = await request, packet = result?.data;
       if (b.siteVisits !== state) return;
       if ((result?.meta?.viewer?.kind || 'public') !== viewer || result?.again || !Array.isArray(packet?.items)) {
         slot.status = result ? window.ProjectAdditions.readingStatus(result) : U.waitMissing(null, '', true);
-        // HTTP 成功但首批缺行时没有 again；只在下次项目主包回来时补这一张。
+        // 主包补缺、接通通知和定时器只让最早的一路补读，迟到的通知作废。
         if (!cursor && packet && [200, 304].includes(result.meta?.status) && result.meta.viewer?.kind === viewer) slot.missing = true;
-        if (!cursor && result?.again) {
-          slot.waiting = true;
-          result.again.then(() => {
-            slot.waiting = false;
-            if (b.siteVisits === state) void receive(id, null, undefined, slot.report);
-          });
+        const meta = result?.meta;
+        const sameViewer = !meta?.viewer?.kind || meta.viewer.kind === viewer;
+        const unavailable = !slot.at && !slot.rows.length && !meta?.withdrawn && !meta?.publicationRevoked &&
+          !result?.publicPaused && ![400, 401, 403, 404, 410].includes(meta?.status);
+        // 受众不符只等同版主包确认。失联时等网络恢复，不再往接通队列里加请求。
+        const empty = unavailable && sameViewer && !result?.offline && !result?.hostOff && online();
+        if (!cursor && unavailable && !sameViewer) slot.awaitViewer = true;
+        else if (!cursor && unavailable && !empty) slot.missing = true;
+        if (!cursor && sameViewer && (result?.again || slot.missing || empty)) {
+          const retry = slot.retry = () => {
+            if (b.siteVisits !== state || slot.retry !== retry) return;
+            if (!retryReady()) { slot.due = Date.now(); return; }
+            void receive(id, null, undefined, slot.report);
+          };
+          if (empty) {
+            const delay = [2000, 4000][slot.failures++] ?? 10000;
+            slot.due = Date.now() + delay;
+            slot.status = window.ProjectAdditions.retryStatus(new Date(slot.due).toISOString());
+            syncRetries();
+          }
+          result?.again?.then(retry);
         }
         draw();
         return;
@@ -471,12 +519,10 @@
       if (audience !== viewer) return;
       for (const id of visitSections) {
         const slot = state[id];
-        if (slot.missing) {
-          slot.missing = false;
-          void receive(id);
-        }
-        // again 由本次主读接通后唤醒。换一份结果，避免下一轮补到算进这一轮。
-        if (slot.waiting) slot.report = { missed: true };
+        // 给这次主读单独记结果，避免以后补到改写上一轮。
+        if (slot.retry) slot.report = { missed: true };
+        if (slot.awaitViewer && retryReady()) void receive(id);
+        else if (slot.missing || slot.due && slot.due <= Date.now()) slot.retry();
         if (slot.report?.missed) parts.push(slot.report);
       }
     };
@@ -529,6 +575,6 @@
     const rank = b => (order.indexOf(b.group || b.key) + 1) || order.length + 1;
     left.splice(0, left.length, ...left.filter(b => b.key !== 'external').sort((a, b) => rank(a) - rank(b)));
   }
-  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, startReadings, orderSections, columns: keys => keys.map(() => 0),
+  window.ProjectPages = Object.assign(window.ProjectPages || {}, { [ID]: { adapt, board, startReadings, clear: clearVisits, orderSections, columns: keys => keys.map(() => 0),
     interfaceAnchor: () => gallery.anchor, documentsAnchor: () => documents.anchor } });
 })();
