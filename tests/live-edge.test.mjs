@@ -290,6 +290,95 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   }
 });
 
+test('only a transport failure with matching, still published visitor content can bridge a restart', async t => {
+  const rules = 'b'.repeat(64), id = '1'.repeat(32), file = 'c'.repeat(64);
+  const now = Date.parse(at) + 20 * 60_000, checked_at = new Date(now).toISOString();
+  const packet = {viewer: {kind: 'public'}, data: {chats: {source_at: at}, text: 'visitor copy'}};
+  const marker = {host_off_at: at, host_off_basis: 'windows_poweroff'};
+  const probe = {state: 'offline', diagnosis: 'host_offline', host_off_at: at, checked_at};
+  const device = 'X-Cockpit-Device', generation = 'X-Live-Visitor-Content-Generation';
+  let scenario, calls, time;
+  t.mock.method(Date, 'now', () => time);
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url === oss) {
+      calls.metadata++;
+      return Response.json({v: 1, seq: 2, metadata_only: true, at, ...scenario.marker,
+        publication: {policy, audience, rules: scenario.badSnapshot ? undefined : rules}});
+    }
+    if (isProbe(url)) {
+      if (scenario.noProbe) throw Error('probe unavailable');
+      return Response.json(scenario.probe || {state: 'online', checked_at});
+    }
+    if (url === index) {
+      const headers = {ETag: '"version"'};
+      if (init.headers['If-None-Match']) {
+        calls.confirm++;
+        if (scenario.expires) time += 10 * 60_000;
+        return new Response(null, {status: scenario.revoked ? 404 : 304, headers});
+      }
+      calls.directory++;
+      if (scenario.network && calls.directory === 1) throw new TypeError('fetch failed');
+      if (scenario.missing) return new Response(null, {status: 404});
+      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : scenario.oldHome ? checked_at : at;
+      return Response.json({v: 1, policy: scenario.policy ?? policy, rules: scenario.rules ?? rules,
+        generations: [{id, at: published_at, published_at, routes: {home: file}}]}, {headers});
+    }
+    if (url.endsWith('/generations/' + id + '/' + file + '.json.gz')) {
+      calls.body++;
+      if (scenario.oldHome) return Response.json({data: {chats: {source_at: new Date(now - 31 * 60_000).toISOString()}}});
+      return Response.json(packet);
+    }
+    calls.origin++;
+    if (scenario.network) { time += 22_000; throw new TypeError('fetch failed'); }
+    if (scenario.broken503) return new Response(new ReadableStream({start(c) { c.error(Error('lost')); }}), {status: 503});
+    return Response.json({error: scenario.error}, {status: scenario.error ? 503 : scenario.status ?? 502});
+  });
+  for (scenario of [
+    {network: true, ok: true}, {status: 502, ok: true}, {status: 504, ok: true},
+    {marker}, {probe}, {marker, probe}, {noProbe: true}, {badSnapshot: true},
+    {probe: {state: 'online', checked_at: at}}, {probe: {}},
+    {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}}, {oldHome: true},
+    {method: 'HEAD'}, {headers: {[device]: 'a'.repeat(43)}}, {headers: {[device]: ''}},
+    {rules: rules.toUpperCase()}, {policy: 'policy-10'}, {missing: true}, {revoked: true},
+    {old: true}, {expires: true}, {status: 500}, {broken503: true}, {error: 'unknown'},
+    ...['live_public_paused', 'live_publication_revoked', 'live_detail_unavailable',
+      'live_source_unavailable', 'live_variant_unavailable'].map(error => ({error, preserved: true})),
+    {method: 'HEAD', status: 503, preserved: true},
+  ]) {
+    time = now;
+    calls = {directory: 0, metadata: 0, origin: 0, body: 0, confirm: 0};
+    const label = JSON.stringify(scenario), response = await call('home', scenario.method, scenario.headers);
+    const header = key => response.headers.get(key);
+    assert.equal(calls.origin, 1, label);
+    assert.equal(response.status, scenario.ok ? 200 : 503, label);
+    if (scenario.ok) {
+      assert.deepEqual(calls, {directory: 2, metadata: 2, origin: 1, body: 1, confirm: 1}, label);
+      assert.equal(header('X-Live-Source'), 'visitor-content');
+      assert.equal(header('X-Live-Connection'), null);
+      assert.equal(header('X-Live-Edge-Error'), null);
+      assert.equal(header('Date'), new Date(time).toUTCString());
+      assert.equal(header(generation), id);
+      assert.deepEqual(await response.json(), packet);
+      continue;
+    }
+    assert.notEqual(header('X-Live-Source'), 'visitor-content', label);
+    assert.equal(calls.body, scenario.oldHome ? 2 : scenario.revoked || scenario.expires ? 1 : 0, label);
+    const body = scenario.method === 'HEAD' ? null : await response.json();
+    if (!body) assert.equal(response.body, null);
+    if (scenario.preserved) {
+      assert.equal(header('X-Live-Source'), null);
+      if (body) assert.equal(body.error, scenario.error);
+    } else {
+      const off = scenario.marker || scenario.probe === probe;
+      assert.equal(header('X-Live-Connection'), off ? 'host-off' :
+        scenario.status === 500 || scenario.error ? 'service' : 'unreachable', label);
+      assert.equal(header('X-Live-Offline-Since'), off ? at : null);
+      if (body) assert.equal(body.error, 'snapshot_metadata_only');
+      if (off) assert.equal(body.host_off_basis, scenario.marker ? 'windows_poweroff' : 'external_dual_probe');
+    }
+  }
+});
+
 test('origin fetch forwards allowed Origin and safe Sec-Fetch-Mode for REL2 viewer wake-up', async t => {
   const seen = [];
   t.mock.method(globalThis, 'fetch', async (url, init) => {

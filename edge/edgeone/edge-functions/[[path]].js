@@ -174,9 +174,9 @@ const visitorGeneration = (manifest, pinned) => pinned
 const visitorFile = (generation, route) => Object.prototype.hasOwnProperty.call(generation?.routes || {}, route)
   ? generation.routes[route] : null;
 
-function visitorPublicationTime(generation, now) {
+function visitorPublicationTime(generation, now, maxAge) {
   const published = Date.parse(generation?.published_at ?? generation?.at);
-  return published <= now && now - published < MAX_VISITOR_AGE ? published : NaN;
+  return published <= now && now - published < maxAge ? published : NaN;
 }
 
 function homeReadingTime(packet) {
@@ -184,14 +184,15 @@ function homeReadingTime(packet) {
   return Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
 }
 
-async function visitorReadout(request, url, headers, instant, debug) {
+async function visitorReadout(request, url, headers, instant, debug, {allowStale, maxStaleAge, snapshot} = {}) {
+  const maxAge = allowStale ? maxStaleAge : MAX_VISITOR_AGE;
   debug.step = 'route';
   const pinned = request.headers.get(VISITOR_GENERATION);
   const route = visitorRoute(url, pinned);
   if (!route) return null;
   if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
   const expired = () => {
-    if (!pinned) return null;
+    if (!pinned || allowStale) return null;
     headers.set('Content-Type', 'application/json; charset=utf-8');
     visitorTiming(headers, debug, instant);
     return new Response(request.method === 'HEAD' ? null
@@ -206,7 +207,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
   const directoryUrl = VISITOR_CONTENT + 'index.json';
   try {
     debug.step = 'read-directory';
-    const online = visitorTimed(debug, 'live_metadata', cloudSnapshot)
+    const online = (allowStale ? Promise.resolve(snapshot) : visitorTimed(debug, 'live_metadata', cloudSnapshot))
       .then(status => status && !status.hostOffAt ? status : null)
       .catch(error => visitorException(debug, 'read-metadata', error));
     const index = await visitorTimed(debug, 'live_directory', () =>
@@ -219,16 +220,17 @@ async function visitorReadout(request, url, headers, instant, debug) {
     debug.step = 'parse-directory';
     const manifest = await visitorTimed(debug, 'live_directory_json', () => readOssJson(index));
     if (!validVisitorDirectory(manifest)) return null;
+    if (allowStale && manifest.rules !== snapshot.rules) return null;
     const admitted = online.then(status => status?.rules === manifest.rules);
     const selected = visitorGeneration(manifest, pinned);
     const at = Date.parse(selected?.at);
-    const published = visitorPublicationTime(selected, instant);
+    const published = visitorPublicationTime(selected, instant, maxAge);
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
         !Number.isFinite(at) || at > instant || !Number.isFinite(published)) return await admitted ? expired() : null;
     const file = visitorFile(selected, route);
     if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
     const etag = '"visitor-' + selected.id + '-' + file + '"';
-    const conditional = (request.headers.get('If-None-Match') || '').split(',')
+    const conditional = !allowStale && (request.headers.get('If-None-Match') || '').split(',')
       .some(value => ['*', etag].includes(value.trim().replace(/^W\//, '')));
     const sendBody = !conditional && request.method === 'GET';
     const homePack = route === 'pages/home-v1';
@@ -264,7 +266,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
             ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
             : [homeReadingTime(home)];
           const checkedAt = Date.now();
-          homeDeadline = Math.min(...times) + MAX_VISITOR_AGE;
+          homeDeadline = Math.min(...times) + maxAge;
           if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
         }
         if (sendBody) {
@@ -299,9 +301,10 @@ async function visitorReadout(request, url, headers, instant, debug) {
       if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
       const confirmed = visitorGeneration(latest, pinned);
       return !controller.signal.aborted && confirmed?.id === selected.id && Date.parse(confirmed.at) === at &&
-        visitorPublicationTime(confirmed, Date.now()) >= published && visitorFile(confirmed, route) === file;
+        visitorPublicationTime(confirmed, Date.now(), maxAge) >= published && visitorFile(confirmed, route) === file;
     });
-    if (!stillListed || Date.now() >= homeDeadline || controller.signal.aborted) {
+    if (!stillListed || Date.now() >= homeDeadline || controller.signal.aborted ||
+        allowStale && Date.now() >= published + maxAge) {
       controller.abort();
       return null;
     }
@@ -325,6 +328,9 @@ async function externalShutdown() {
     if (!response.ok) return null;
     const value = await response.json(), now = Date.now();
     const checked = Date.parse(value?.checked_at), off = Date.parse(value?.host_off_at);
+    // false 表示明确在线；读不到探针的 null 不能给断连兜底放行。
+    if (value?.state === 'online' && value.diagnosis !== 'host_offline' && value.host_off_at == null &&
+        Number.isFinite(checked) && checked <= now && now - checked <= 10 * 60_000) return false;
     if (value?.state !== 'offline' || !Number.isFinite(checked) || !Number.isFinite(off) ||
         checked > now || now - checked > 10 * 60_000 || checked < off) return null;
     // Only the legacy probe lacks a diagnosis and needs the 20-minute threshold here.
@@ -365,7 +371,7 @@ export default async function onRequest({request, env = {}}) {
   }
   if (homePack) return missingHomePack(); // The reader falls back to the original routes; the computer has no bundle route.
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
-  let connection = 'unreachable';
+  let connection = 'unreachable', transportFailure = false;
   try {
     let query = url.searchParams;
     if (old) {
@@ -389,6 +395,10 @@ export default async function onRequest({request, env = {}}) {
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
       stream ||= !empty && upstream.status === 200 && curveRoute(url);
       bytes = empty || stream ? null : new Uint8Array(await upstream.arrayBuffer());
+    } catch (error) {
+      // A broken error body is still an HTTP error, especially for 503.
+      transportFailure = !upstream || [200, 502, 504].includes(upstream.status);
+      throw error;
     } finally {
       const elapsed = (stream ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
       // 保留引号占位，只让引号外的逗号参与计时项匹配。
@@ -406,6 +416,7 @@ export default async function onRequest({request, env = {}}) {
         ['live_public_paused', 'live_publication_revoked', 'live_detail_unavailable', 'live_source_unavailable', 'live_variant_unavailable']
           .includes((bytes && await plain().catch(() => null))?.error));
       if (!preserve503) {
+        transportFailure = [502, 504].includes(upstream.status);
         if ([500, 503].includes(upstream.status)) connection = 'service';
         throw Error('origin');
       }
@@ -434,17 +445,29 @@ export default async function onRequest({request, env = {}}) {
     return new Response(body, {status: upstream.status, headers});
   } catch { if (old) return new Response('Upstream unavailable', {status: 504, headers}); }
   finally { clearTimeout(timer); }
-  headers.set('X-Live-Connection', screen ? 'unreachable' : connection);
   const query = new URLSearchParams(url.searchParams);
   query.delete('refresh');
   query.delete('opened');
   const variant = String(query);
   const resource = url.pathname.slice(prefix.length) + (variant ? '?' + variant : '');
-  // 回源已用掉最多 22 秒，两路云端读取并行（最长 5 秒），整笔落在浏览器单笔 28 秒等候之内。
+  // 回源失败后并行读取两路关机依据（最长 5 秒），确认在线才重读访客目录。
   const probe = externalShutdown();
   const snapshot = await cloudSnapshot(screen ? undefined : resource).catch(() => null);
   const windowsOff = screen || connection === 'unreachable' ? snapshot?.hostOffAt : null;
   const offAt = windowsOff || await probe;
+  if (offAt === false && transportFailure && !screen && request.method === 'GET' &&
+      !request.headers.has('X-Cockpit-Device') && typeof snapshot?.rules === 'string' && snapshot.rules) {
+    const debug = {timing: [headers.get('Server-Timing')]};
+    try {
+      const retryHeaders = new Headers(Array.from(headers.entries())), retryAt = Date.now();
+      retryHeaders.delete(VISITOR_ERROR);
+      retryHeaders.set('Date', new Date(retryAt).toUTCString());
+      const visitor = await visitorReadout(request, url, retryHeaders, retryAt, debug,
+        {allowStale: true, maxStaleAge: 30 * 60_000, snapshot});
+      if (visitor?.status === 200) return visitor;
+    } catch { /* Keep the original disconnection response. */ }
+  }
+  headers.set('X-Live-Connection', screen ? 'unreachable' : connection);
   const shutdown = offAt ? {host_off_basis: windowsOff ? 'windows_poweroff' : 'external_dual_probe', host_off_at: offAt} : null;
   if (shutdown) {
     headers.set('X-Live-Connection', 'host-off');
