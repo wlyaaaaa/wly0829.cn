@@ -379,7 +379,8 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     dist = ROOT / '.cache/site-build' / hashlib.sha256(str(destination).encode()).hexdigest()[:16]
     assembly = load('assembly_cache', 'site-v2/site-assembly/组装.py')
     assembly.build_owner_guides(destination, check_only=True)
-    assembled = (ROOT / cache_dir if cache_dir is not None else assembly.CACHE).resolve() / 'assembled'
+    cache_dir = (ROOT / cache_dir if cache_dir is not None else assembly.CACHE).resolve()
+    assembled = cache_dir / 'assembled'
 
     def trim_caches(key=None, stage=None):
         assembly.keep_recent_trees(assembled, r'[0-9a-f]{64}', key, marker='.complete')
@@ -437,7 +438,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
                 print(json.dumps({'status': 'built', 'cache': 'sealed-output', 'seconds': cached['seconds'],
                                   'timings': timings, 'output': str(destination)}, ensure_ascii=False))
                 return cached
-    options = (['--full'] if full else []) + (['--cache-dir', str(cache_dir)] if cache_dir else [])
+    options = (['--full'] if full else []) + ['--cache-dir', str(cache_dir)]
     dist.mkdir(parents=True, exist_ok=True)
     step('assembly', lambda: run(sys.executable, '-B', '-X', 'utf8', str(ROOT / 'site-v2/site-assembly/组装.py'),
                                  '--output', str(dist), '--不检查', '--defer-cache-prune', *options))

@@ -1,15 +1,17 @@
 """Cached WOFF2 subsets and mutually exclusive Unicode shards for site assembly."""
 import hashlib
-import shutil
 import subprocess
 import sys
+from io import BytesIO
 from functools import lru_cache
 from importlib.metadata import version
 from pathlib import Path
-from uuid import uuid4
 
 from fontTools import subset, __version__ as FONTTOOLS_VERSION
 from fontTools.ttLib import TTFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from 压图 import atomic_cache_write
 
 
 @lru_cache(maxsize=1)
@@ -51,7 +53,7 @@ def fixed_source(record, directory):
         raise ValueError(f'找不到登记原字体 {record["file"]}；SHA-256 {expected}；查找 {registered}'
                          + ('、同级版本目录及已登记的 Windows Terminal 安装位置' if terminal else ''))
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(source, target)
+    atomic_cache_write(target, source.read_bytes())
     print(f'原字体取回：{target.name} ← {source}', flush=True)
     return target
 
@@ -67,9 +69,9 @@ def _source(source, cache, font_number):
                     recalcTimestamp=False) as font:
             font.flavor = None
             font.flavorData = None
-            temporary = decoded.with_name(key + '.' + uuid4().hex + '.tmp.ttf')
-            font.save(temporary)
-        temporary.replace(decoded)
+            buffer = BytesIO()
+            font.save(buffer)
+        atomic_cache_write(decoded, buffer.getbuffer())
     with TTFont(decoded, recalcBBoxes=False, recalcTimestamp=False) as font:
         cmap = frozenset(font.getBestCmap())
     return key, decoded, cmap
@@ -130,15 +132,15 @@ def build_font(source, chars, cache, font_number=-1):
             for table in font['cmap'].tables:
                 if table.isUnicode() and table.format != 14:
                     table.cmap = {u: g for u, g in table.cmap.items() if u in expected}
-            temporary = target.with_name(key + '.' + uuid4().hex + '.tmp.woff2')
-            font.save(temporary)
-        with TTFont(temporary) as font:
+            buffer = BytesIO()
+            font.save(buffer)
+        data = buffer.getvalue()
+        with TTFont(BytesIO(data)) as font:
             actual = set(font.getBestCmap())
         if actual != expected:
-            temporary.unlink()
             raise ValueError(f'{Path(source).name} 字体子集 cmap 不符：'
                              f'缺 {sorted(expected - actual)}，多 {sorted(actual - expected)}')
-        temporary.replace(target)
+        atomic_cache_write(target, data)
     return target, expected
 
 
@@ -146,7 +148,7 @@ def main():
     source, target, characters = map(Path, sys.argv[1:])
     cached, _ = build_font(source, characters.read_text(encoding='utf-8'), target.parent)
     if cached.resolve() != target.resolve():
-        shutil.copy2(cached, target)
+        atomic_cache_write(target, cached.read_bytes())
 
 
 if __name__ == '__main__':

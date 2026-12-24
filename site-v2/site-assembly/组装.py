@@ -31,7 +31,7 @@ import shutil
 import subprocess
 import sys
 import time
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from concurrent.futures import ThreadPoolExecutor, ProcessPoolExecutor
 from importlib import import_module
 from importlib.metadata import version
@@ -50,9 +50,21 @@ from pygments.token import String
 
 HERE = Path(__file__).resolve().parent
 S = HERE.parent                                   # site-plan-20261111
+sys.path.insert(0, str(HERE))
+from 压图 import atomic_cache_write, optimize
+
+
+def default_cache_dir():
+    if override := os.environ.get('WLY_SITE_CACHE_DIR'):
+        return (S.parent / override).resolve()
+    common = subprocess.check_output(['git', 'rev-parse', '--path-format=absolute', '--git-common-dir'],
+                                     cwd=S.parent, encoding='utf-8').strip()
+    return Path(common).parent / '.cache/site-assembly'
+
+
 OUT = HERE.parents[1] / 'dist'                     # 仓库完整成品
 SITE = HERE / '.拼装中'                           # 每次先拼在这里，再只把变了的同步到 site/
-CACHE = HERE.parents[1] / '.cache' / 'site-assembly'
+CACHE = default_cache_dir()
 ART_CACHE = CACHE / 'art'
 FULL = False
 SETTINGS = json.loads((HERE / '站点设置.json').read_text(encoding='utf-8'))
@@ -95,13 +107,18 @@ PRIOR_SOURCES = json.loads((MATERIAL / '派生/来源.json').read_text(encoding=
 def input_key(paths):
     """只认内容，不认修改时间；目录清单也参与，新增和删掉输入都会失效。"""
     digest = hashlib.sha256()
-    ordered = sorted(set(paths))
+    def name(path):
+        source = rules_snapshot.source_key(path)
+        if source.startswith(rules_snapshot.PREFIX) or not path.is_relative_to(S.parent):
+            return source
+        return '@repo/' + path.relative_to(S.parent).as_posix()
+    ordered = sorted(set(paths), key=name)
     def content(path):
         return hashlib.sha256(path.read_bytes() if path.is_file() else b'<missing>').digest()
     with ThreadPoolExecutor(max_workers=8) as pool:
         hashes = list(pool.map(content, ordered))
     for path, hashed in zip(ordered, hashes):
-        digest.update(rules_snapshot.source_key(path).encode('utf-8') + b'\0')
+        digest.update(name(path).encode('utf-8') + b'\0')
         digest.update(hashed)
         digest.update(b'\0')
     return digest.hexdigest()
@@ -172,18 +189,32 @@ def signed_rule_pages():
     return proof_path, pages
 
 
+@contextmanager
+def stage_tree(cached):
+    cached.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=cached.parent, prefix='.tmp-') as folder:
+        pending = Path(folder)
+        yield pending
+        (pending / '.complete').write_text(cached.name, encoding='ascii')
+        try:
+            pending.rename(cached)
+        except OSError:
+            if not (cached / '.complete').is_file():
+                raise
+
+
 def cached_tree(name, key, destination, build):
     cached = CACHE / name / key
     marker = cached / '.complete'
     if not FULL and marker.is_file():
+        os.utime(marker)
         shutil.copytree(cached / 'files', destination)
         print(f'缓存命中：{name}', flush=True)
         return
     build()
     if not marker.is_file():
-        cached.mkdir(parents=True, exist_ok=True)
-        shutil.copytree(destination, cached / 'files', dirs_exist_ok=True)
-        marker.write_text(key, encoding='ascii')
+        with stage_tree(cached) as pending:
+            shutil.copytree(destination, pending / 'files')
 
 
 def keep_recent_trees(root, name_pattern, current=None, *, marker):
@@ -196,20 +227,17 @@ def keep_recent_trees(root, name_pattern, current=None, *, marker):
     try:
         entries = {p.name: p for p in resolved.iterdir()
                    if re.fullmatch(name_pattern, p.name) and p.is_dir() and p.resolve() == p}
-        recent = resolved / '.recent'
-        if recent.is_file():
-            previous = recent.read_text(encoding='ascii').splitlines()
-        else:
-            # Older caches only recorded when the tree was created.
-            dates = {name: path / marker for name, path in entries.items()}
-            previous = sorted((name for name, date in dates.items() if date.exists()),
-                              key=lambda name: dates[name].stat().st_mtime_ns, reverse=True)
-        keep = list(dict.fromkeys(name for name in [current, *previous] if name in entries))[:2]
-        pending = resolved / '.recent.tmp'
-        pending.write_text('\n'.join(keep), encoding='ascii')
-        pending.replace(recent)
+        if current in entries:
+            os.utime(entries[current])
+        def last_used(name):
+            entry = entries[name]
+            date = entry / marker
+            return max(entry.stat().st_mtime, date.stat().st_mtime if date.exists() else 0)
+        keep = sorted(entries, key=last_used, reverse=True)[:4]
+        atomic_cache_write(resolved / '.recent', '\n'.join(keep).encode('ascii'))
         for name in entries.keys() - set(keep):
-            shutil.rmtree(entries[name])
+            if last_used(name) < time.time() - 1800:
+                shutil.rmtree(entries[name])
     except OSError as error:
         print(f'清理旧缓存失败：{root}：{error}', file=sys.stderr)
 
@@ -403,6 +431,12 @@ def glow(im, ratio):
     return base
 
 
+def cache_image(path, image, **options):
+    output = BytesIO()
+    image.save(output, 'WEBP', **options)
+    atomic_cache_write(path, output.getbuffer())
+
+
 def make_art(src, name, maxw, ratio, pid):
     """列表页上这张卡片用的图。
     封面比例对（流水线第八节：项目 5:2、技能 3:1）就直接挂项目页里的同一个图文件，不另存一份——
@@ -412,19 +446,20 @@ def make_art(src, name, maxw, ratio, pid):
     if previous is not None: return previous
     out = SITE / 'wall' / 'img'
     out.mkdir(parents=True, exist_ok=True)
-    sig = hashlib.sha256(src.read_bytes() + f'{maxw}|{ratio}|{GW}|{version("Pillow")}|cover-v1'.encode()).hexdigest()
+    inline = (WEB / pid) in src.parents
+    sig = hashlib.sha256(src.read_bytes() + f'{maxw}|{ratio}|{GW}|{version("Pillow")}|cover-v1|{inline}'.encode()).hexdigest()
     cache = ART_CACHE / sig
     if not (cache / 'g.webp').exists():
-        cache.mkdir(parents=True, exist_ok=True)
         with Image.open(src) as raw:
-            direct = abs(raw.width / raw.height - ratio) / ratio < 0.03 and (WEB / pid) in src.parents
+            direct = abs(raw.width / raw.height - ratio) / ratio < 0.03 and inline
             im = to_ratio(raw.convert('RGB'), ratio)
         if im.width > maxw:
             im = im.resize((maxw, round(maxw / ratio)), Image.LANCZOS)
-        if not direct:
-            im.save(cache / 'a.jpg', quality=88)
-        (cache / 'size.json').write_text(json.dumps([im.width, im.height]), encoding='utf-8')
-        glow(im, ratio).save(cache / 'g.webp', 'WEBP', lossless=True, exact=True, method=6)
+        with stage_tree(cache) as pending:
+            if not direct:
+                im.save(pending / 'a.jpg', quality=88)
+            (pending / 'size.json').write_text(json.dumps([im.width, im.height]), encoding='utf-8')
+            glow(im, ratio).save(pending / 'g.webp', 'WEBP', lossless=True, exact=True, method=6)
     shutil.copy2(cache / 'g.webp', out / f'{name}-glow.compressed.webp')
     size = json.loads((cache / 'size.json').read_text(encoding='utf-8'))
     if (cache / 'a.jpg').exists():
@@ -444,7 +479,7 @@ def subset_fonts():
     cache = CACHE / 'fonts'
     cache.mkdir(parents=True, exist_ok=True)
     characters = cache / (hashlib.sha256(chars.encode('utf-8')).hexdigest() + '.txt')
-    characters.write_text(chars, encoding='utf-8')
+    atomic_cache_write(characters, chars.encode('utf-8'))
     def prepare(name):
         target = SITE / '公用/assets/fonts' / name
         source = WEB / '公用/assets/fonts' / name
@@ -484,7 +519,6 @@ def fixed_script_text(text):
 
 
 def font_sources():
-    sys.path.insert(0, str(HERE))
     fonts = import_module('font-subset')
     original = MATERIAL / '字体'
     records = json.loads((original / '登记.json').read_text(encoding='utf-8'))['fonts']
@@ -628,9 +662,11 @@ def web_fonts():
         if relative == 'index.html':
             head += '\n' + '\n'.join(home_preloads)
         page.write_text(raw.replace('</head>', head + '\n</head>', 1), encoding='utf-8')
-    (cache / 'web-fonts-report.json').write_text(json.dumps(dict(assets=assets, source_missing=missing,
-        core_characters=len(core), article_characters=len(codepoints(article_text))), ensure_ascii=False, indent=2), encoding='utf-8')
-    print(f'网页字体：{len(jobs)} 份 WOFF2，{len(links)} 份 CSS，源外字符见 {cache / "web-fonts-report.json"}', flush=True)
+    report = S.parent / '.cache/web-fonts-report.json'
+    report.parent.mkdir(exist_ok=True)
+    atomic_cache_write(report, json.dumps(dict(assets=assets, source_missing=missing,
+        core_characters=len(core), article_characters=len(codepoints(article_text))), ensure_ascii=False, indent=2).encode())
+    print(f'网页字体：{len(jobs)} 份 WOFF2，{len(links)} 份 CSS，源外字符见 {report}', flush=True)
 
 
 def list_thumbnails(card):
@@ -647,7 +683,8 @@ def list_thumbnails(card):
             key = hashlib.sha256(raw + f'list-{width}-q90-lanczos-v1'.encode()).hexdigest()
             cached = ART_CACHE / f'thumb-{key}.webp'
             if not cached.exists():
-                image.convert('RGB').resize((width, round(image.height * width / image.width)), Image.LANCZOS).save(cached, 'WEBP', quality=90, method=6)
+                thumb = image.convert('RGB').resize((width, round(image.height * width / image.width)), Image.LANCZOS)
+                cache_image(cached, thumb, quality=90, method=6)
             if cached.stat().st_size >= len(raw): continue
             name = f'/wall/img/thumb-{key}.webp'
             shutil.copy2(cached, SITE / name.lstrip('/'))
@@ -890,12 +927,11 @@ def generate_rule_pages():
         OWNER_RULES.mkdir(parents=True, exist_ok=True)
         atomic_write_bytes(owner_file, payload)
         owner_sha = hashlib.sha256(payload).hexdigest()
-        cached.mkdir(parents=True, exist_ok=True)
-        for path in generated:
-            shutil.copy2(path, cached / path.name)
-        owner_mark.write_text(owner_sha, encoding='ascii')
-        notes_file.write_text('\n'.join(notes), encoding='utf-8')
-        (cached / '.complete').write_text(key, encoding='ascii')
+        with stage_tree(cached) as pending:
+            for path in generated:
+                shutil.copy2(path, pending / path.name)
+            (pending / owner_mark.name).write_text(owner_sha, encoding='ascii')
+            (pending / notes_file.name).write_text('\n'.join(notes), encoding='utf-8')
     return generated, {'release': release.name, 'sha256': owner_sha, 'path': str(owner_file), 'common_case_notes': notes}
 
 
@@ -1165,7 +1201,8 @@ def button_thumbnail(folder, value):
         key = hashlib.sha256(raw + f'button-{width}-rgba-q90-lanczos-exact-v1'.encode()).hexdigest()
         cached = ART_CACHE / f'button-{key}.webp'
         if not cached.exists():
-            image.convert('RGBA').resize((width, round(image.height * width / image.width)), Image.LANCZOS).save(cached, 'WEBP', quality=90, method=6, exact=True)
+            thumb = image.convert('RGBA').resize((width, round(image.height * width / image.width)), Image.LANCZOS)
+            cache_image(cached, thumb, quality=90, method=6, exact=True)
         if cached.stat().st_size < len(raw):
             shutil.copy2(cached, folder / cached.name)
             value[0] = cached.name
@@ -1688,7 +1725,7 @@ def interface_thumb_variants(original_url):
             key = hashlib.sha256(raw + f'interface-{size}-{crop}-{budget}-webp-v3'.encode()).hexdigest()
             cached = ART_CACHE / f'thumb-{key}.webp'
             if not cached.exists():
-                atomic_write_bytes(cached, encode_interface_thumb(pixels, size, budget))
+                atomic_cache_write(cached, encode_interface_thumb(pixels, size, budget))
             byte_count = cached.stat().st_size
             if byte_count >= smallest_larger:
                 continue  # 尺寸更大的图同样省流量。
@@ -1811,8 +1848,7 @@ def assemble(rule_pages, previews, editor, fixed, hidden, public_guides):
     print(f'技能 {len(scards)} 个，做好的 {len(real_s)} 个：{"、".join(real_s) or "无"}')
     print(f'没做好的摆法：{SETTINGS["没做好的怎么摆"]}；列表页挂了 项目 {n_p} 张、技能 {n_s} 张')
     print(f'项目里的网页 {n_html} 张换上了真页眉')
-    compression = runpy.run_path(str(HERE / '压图.py'))
-    step(compression['optimize'], SITE, (), CACHE / 'compressed')
+    step(optimize, SITE, (), CACHE / 'compressed')
     step(compress_snapshot_images, previews)
     step(build_interface_thumbnails)
     step(finish_page_heads)
@@ -1890,7 +1926,7 @@ def run_assembly(args):
         external = external_fingerprints(values, (previews, editor))
         inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js', CONNECT_VIEWS]
         dependencies = '|'.join(version(name) for name in ('Pillow', 'fonttools', 'brotli', 'beautifulsoup4', 'markdown', 'markdown-it-py', 'mistune', 'Pygments'))
-        key = hashlib.sha256((step(input_key, inputs) + ''.join(external.values()) + dependencies).encode()).hexdigest()
+        key = hashlib.sha256((step(input_key, inputs) + json.dumps(external, sort_keys=True) + dependencies).encode()).hexdigest()
         signed = signed_rule_pages()
         rule_pages, owner_rules = (signed[1], None) if signed else step(generate_rule_pages)
         public_guides = guide_pages.read_guides(GUIDES_SRC / 'content')
