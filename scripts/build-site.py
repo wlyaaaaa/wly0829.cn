@@ -378,7 +378,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     destination = dist
     dist = ROOT / '.cache/site-build' / hashlib.sha256(str(destination).encode()).hexdigest()[:16]
     assembly = load('assembly_cache', 'site-v2/site-assembly/组装.py')
-    assembly.guide_dirs(destination)
+    assembly.build_owner_guides(destination, check_only=True)
     assembled = (ROOT / cache_dir if cache_dir is not None else assembly.CACHE).resolve() / 'assembled'
 
     def trim_caches(key=None, stage=None):

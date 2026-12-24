@@ -37,6 +37,7 @@ from importlib import import_module
 from importlib.metadata import version
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from zipfile import ZipFile
 from fontTools import __version__ as FONTTOOLS_VERSION
 from fontTools.ttLib import TTFont
 from pathlib import Path
@@ -76,7 +77,7 @@ WEB = PIPE / '网站示意'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import rules_snapshot
 sys.path.insert(0, str(HERE.parents[1] / 'scripts/content-refresh'))
-from editorial_ledger import atomic_write_bytes
+from editorial_ledger import atomic_write_bytes, companion_root
 sys.path.insert(0, str(PIPE / '工具'))
 from consistency_scan import load_public_policy, public_word_pattern, load_formal_public_policy, formal_public_word_pattern
 from consistency_scan import _policy as word_policy
@@ -929,6 +930,11 @@ def guide_dirs(output):
     root = S.parent
     private = os.environ.get('WLY_PRIVATE_GUIDES_DIR')
     source = Path(private).resolve() if private else None
+    if source and not source.is_dir():
+        raise ValueError('WLY_PRIVATE_GUIDES_DIR 指定的手册源目录不存在')
+    if not source and os.getenv('WLY_ALLOW_PUBLIC_ONLY_GUIDES') != '1':
+        if companion := companion_root(root):
+            source = (companion / 'files/.publish/private/guides').resolve()
     owner = Path(os.environ.get('WLY_OWNER_GUIDES_OUT') or root / '.publish/private/owner-guide-pages').resolve()
     for path in (source, owner):
         if not path:
@@ -941,10 +947,39 @@ def guide_dirs(output):
     return source, owner
 
 
-def build_owner_guides(output, public=None):
+def companion_guides(source, missing, temp):
+    # 从远端跟踪分支取缺的整册（含图片），保留工作区里已有的本地编辑。
+    companion = source.parents[3]  # files/.publish/private/guides
+    if not companion.is_dir():
+        return {}
+    relative = source.relative_to(companion)
+    archive = subprocess.run(['git', 'archive', '--format=zip', 'origin/main', '--', relative.as_posix()],
+                             cwd=companion, capture_output=True)
+    if archive.returncode:
+        return {}
+    with ZipFile(BytesIO(archive.stdout)) as bundle:
+        bundle.extractall(temp)
+    snapshot = guide_pages.read_guides(Path(temp) / relative, private=True)
+    return {slug: snapshot[slug] for slug in missing if slug in snapshot}
+
+
+def build_owner_guides(output, public=None, *, check_only=False):
     if public is None:
         public = guide_pages.read_guides(GUIDES_SRC / 'content')
-    return guide_pages.write_owner(public, *guide_dirs(output), atomic_write_bytes)
+    source, owner = guide_dirs(output)
+    private = guide_pages.read_guides(source, private=True) if source and source.is_dir() else {}
+    missing = [slug for slug in guide_pages.missing_restricted(public, private) if slug not in private]
+    supplement = missing and source and not os.getenv('WLY_PRIVATE_GUIDES_DIR')
+    with TemporaryDirectory(prefix='guide-originals-') if supplement else nullcontext() as temp:
+        if temp:
+            added = companion_guides(source, missing, temp)
+            private.update(added)
+            if added and not check_only:
+                print('手册同步提示：已从配套库 origin/main 临时补齐本人原稿：' + '、'.join(added), flush=True)
+        if check_only:
+            guide_pages.check_restricted(public, private)
+            return
+        return guide_pages.write_owner(public, private, owner, atomic_write_bytes)
 
 
 def check_guide_syncs():

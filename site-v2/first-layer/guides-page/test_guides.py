@@ -89,6 +89,42 @@ class GuideBuild(unittest.TestCase):
             self.record = assembly['build_owner_guides'](self.dist, self.public)
         guide_pages.write_public(self.public, self.dist, assembly['make_header']('手册'), assembly['with_motion'])
 
+    def test_missing_originals_and_public_only(self):
+        build = assembly['build_owner_guides']
+        with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR='', WLY_ALLOW_PUBLIC_ONLY_GUIDES='',
+                        WLY_OWNER_GUIDES_OUT=str(self.owner), WLY_EDITORIAL_ROOT=str(self.root / 'absent')):
+            with self.assertRaisesRegex(ValueError, 'example-b.*example-c'):
+                build(self.dist, self.public, check_only=True)
+            with self.assertRaisesRegex(ValueError, 'example-b.*example-c'):
+                guide_pages.owner_payload(self.public, {})
+            before = (self.owner / 'current.json').read_bytes()
+            os.environ['WLY_ALLOW_PUBLIC_ONLY_GUIDES'] = '1'
+            record = build(self.dist, self.public)
+            self.assertEqual(record['missing_restricted'], ['device', 'example-b', 'example-c'])
+            self.assertEqual((self.owner / 'current.json').read_bytes(), before)
+            os.environ['WLY_PRIVATE_GUIDES_DIR'] = str(self.root / 'absent')
+            with self.assertRaisesRegex(ValueError, 'WLY_PRIVATE_GUIDES_DIR'):
+                build(self.dist, self.public)
+
+    def test_stale_companion_recovers_full_bundle_without_editing_checkout(self):
+        source = self.root / 'files/.publish/private/guides'
+        source.parent.mkdir(parents=True)
+        (self.root / 'private').rename(source)
+        def git(*args):
+            return subprocess.check_output(['git', *args], cwd=self.root).decode().strip()
+        git('init', '-q')
+        git('add', '-f', 'files')
+        git('update-ref', 'refs/remotes/origin/main', git('write-tree'))
+        (source / 'example-c').rename(self.root / 'away')
+        with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR='', WLY_ALLOW_PUBLIC_ONLY_GUIDES='',
+                        WLY_OWNER_GUIDES_OUT=str(self.owner), WLY_EDITORIAL_ROOT=str(self.root)):
+            with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR=str(source), WLY_ALLOW_PUBLIC_ONLY_GUIDES='1'):
+                with self.assertRaisesRegex(ValueError, 'example-c'):
+                    assembly['build_owner_guides'](self.dist, self.public, check_only=True)
+            record = assembly['build_owner_guides'](self.dist, self.public)
+        self.assertEqual(record, self.record)
+        self.assertFalse((source / 'example-c').exists())
+
     def test_static_pages(self):
         text = '\n'.join(file.read_text(encoding='utf-8') for file in self.dist.rglob('*') if file.is_file())
         for private in ('example-a', '示例原题', '示例原文', '第一节示例已改写', '配套原图', 'local-sheet',
