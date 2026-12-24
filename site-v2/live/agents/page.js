@@ -198,14 +198,15 @@
     const W = 470, H = 214, pad = { l: 46, r: 62, t: 26, b: 28 }, w = W - pad.l - pad.r, h = H - pad.t - pad.b;
     const values = HOSTS.flatMap(hh => SIZES.map(([s]) => est(d, hh).size_ratios?.[s]).filter(r => r?.samples))
       .flatMap(r => [r.actual_over_estimate, r.p75]).filter(known);
-    const lo = Math.min(.4, band?.[0] ?? .4), hi = Math.max(2, Math.ceil((Math.max(...values, band?.[1] ?? 1) + .2) * 2) / 2);
+    const lo = Math.min(.4, band?.[0] ?? .4), peak = Math.max(...values, band?.[1] ?? 1) + .2;
+    const step = Math.ceil(peak / 3) / 2, hi = Math.max(5 * step, Math.ceil(peak * 2) / 2);
     const x = v => pad.l + (Math.max(lo, Math.min(hi, v)) - lo) / (hi - lo) * w;
     const rowY = i => pad.t + (i + .5) * h / 3;
     let out = band ? `<rect class="tp-band" x="${x(band[0])}" y="${pad.t - 6}" width="${x(band[1]) - x(band[0])}" height="${h + 6}" rx="3"/>
-      <text x="${(x(band[0]) + x(band[1])) / 2}" y="${pad.t - 11}" text-anchor="middle" style="fill:#00813f;font-weight:700">${esc(bandLabel)}</text>` : '';
+      <text x="${Math.max(8 * bandLabel.length, (x(band[0]) + x(band[1])) / 2)}" y="${pad.t - 11}" text-anchor="middle" style="fill:#00813f;font-weight:700">${esc(bandLabel)}</text>` : '';
     out += `<line class="tp-bandline" x1="${x(1)}" x2="${x(1)}" y1="${pad.t - 6}" y2="${pad.t + h}"/>`;
     out += `<text x="${W - 4}" y="${pad.t - 11}" text-anchor="end" style="fill:#6b6a63">这档准的</text>`;
-    for (let v = .5; v <= hi + 1e-9; v += .5) out += `<text x="${x(v)}" y="${H - 8}" text-anchor="middle">${dec(v)}×</text><line class="tp-gridline" x1="${x(v)}" x2="${x(v)}" y1="${pad.t}" y2="${pad.t + h}"/>`;
+    for (let v = step; v <= hi; v += step) out += `<text x="${x(v)}" y="${H - 8}" text-anchor="middle">${dec(v)}×</text><line class="tp-gridline" x1="${x(v)}" x2="${x(v)}" y1="${pad.t}" y2="${pad.t + h}"/>`;
     SIZES.forEach(([size, label], i) => {
       const y0 = rowY(i);
       out += `<text x="${pad.l - 10}" y="${y0 + 4}" text-anchor="end" style="font-size:12.5px;fill:#3d3d3a;font-weight:700">${label}</text><line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${y0}" y2="${y0}"/>`;
@@ -215,7 +216,8 @@
         if (!r?.samples || !known(r.actual_over_estimate) || missing(d, hh)) return;
         const y = y0 + (hosts.length === 1 ? 0 : (j - 1) * 13), v = r.actual_over_estimate;
         if (known(r.p25) && known(r.p75)) out += `<line x1="${x(r.p25)}" x2="${x(r.p75)}" y1="${y}" y2="${y}" stroke="${hh.color}" stroke-width="3" stroke-linecap="round" opacity=".45"/>`;
-        out += `<circle cx="${x(v)}" cy="${y}" r="5.5" fill="${hh.color}" stroke="#fff" stroke-width="1.5"/><text x="${x(v) + 9}" y="${y + 4}" style="font-weight:700;fill:#3d3d3a">${dec(v, 2)}×</text>`;
+        const flip = x(v) > pad.l + w - 48;
+        out += `<circle cx="${x(v)}" cy="${y}" r="5.5" fill="${hh.color}" stroke="#fff" stroke-width="1.5"/><text x="${x(v) + (flip ? -9 : 9)}" y="${y + 4}" text-anchor="${flip ? 'end' : 'start'}" style="font-weight:700;fill:#3d3d3a">${dec(v, 2)}×</text>`;
         if (known(r.accuracy)) out += `<text x="${W - 4}" y="${y + 4}" text-anchor="end" style="font-weight:700;fill:${hh.color}">准 ${pct(r.accuracy)}</text>`;
       });
     });

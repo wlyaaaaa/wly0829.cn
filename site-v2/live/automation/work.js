@@ -111,10 +111,8 @@
     rules: '/live/automation/types/rules.webp', materials: '/live/automation/types/materials.webp',
     improvements: '/live/automation/types/improvements.webp',
   };
-  const readonly = id => id === 'ai-review' || id === 'ai-stalled';
-  const readonlyNote = '<p class="aw-readonly">这一类只显示，不派人修</p>';
   // 已撤的类只从旧链接看历史，不套用在役类的数字、开关和来源。
-  const retired = id => id === 'improvements' || id === 'ai-review';
+  const retired = id => id === 'improvements' || id === 'ai-review' || id === 'ai-stalled';
   function control(action, id, label, config = {}) {
     // 后台回话之前开关留在原档，标上 aria-busy，由浮窗写“正在保存…”。
     const attrs = (config.checked == null ? '' : ` role="switch" aria-checked="${config.checked}"`) + (notices.waiting(id) ? ' aria-busy="true"' : '');
@@ -294,15 +292,14 @@
     }
     // 四句是本人审定的原句，本人版照写；访客版里指本人的“你”都称“本人”（M1141：“你自己的事项”“你和访客”整页换称呼接不住，“要你本人”会成“要本人本人”）
     const [description, example, off, boundary] = list(data.how_to?.description).map(guideCopy);
-    const readOnly = readonly(data.id);
-    const controls = readOnly ? readonlyNote : settingBar(data) + offReason(data);
+    const controls = settingBar(data) + offReason(data);
     const repairLabel = total(c.repo_cleanup) == null ? '7 天未分类'
       : c.repo_cleanup > 0 || data.id === 'projects' ? `7 天修好故障，另整理仓库 ${c.repo_cleanup} 件` : '7 天修好故障';
     const counters = stats([['在修', c.occupied ?? c.running, 'run'], ['等复查', c.followup, 'queue'], [`要${own()}`, c.owner, 'owner'], [repairLabel, c.repaired, 'done']]);
     const art = ART[data.id] || hero;
     const head = `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(art)}" class="aw-art">
       <div class="aw-lead"><div class="aw-type-top"><h1>${lamp(data, false)}${field(data.title, '类型名称')}</h1><div class="aw-type-settings">${controls}</div></div>
-      <div class="aw-type-top aw-type-top--lines">${description ? `<p class="aw-covers"><b>管：</b>${P.keepWords(esc(description))}</p>` : '<span></span>'}${!readOnly && off ? `<p class="aw-off"><b>关了：</b>${P.keepWords(esc(off))}</p>` : ''}</div>
+      <div class="aw-type-top aw-type-top--lines">${description ? `<p class="aw-covers"><b>管：</b>${P.keepWords(esc(description))}</p>` : '<span></span>'}${off ? `<p class="aw-off"><b>关了：</b>${P.keepWords(esc(off))}</p>` : ''}</div>
       ${counters}${example ? `<p class="aw-type-example"><span class="aw-example-tag">比如</span><span>${P.keepWords(esc(example))}</span></p>` : ''}</div></section>`;
     // 后台读不到来源时只给一行占位（label 就是“这里还看不到”、别的都没有），不当成一个来源画（M843：原来左右各写一遍）。
     const sources = list(data.sources).filter(row => row && (row.label ?? row.title) !== '这里还看不到');
@@ -311,7 +308,7 @@
       ? sourceRow(row, websiteHandoffs(data.automatic_results)) + websiteReadings(data.automatic_results)
       : sourceRow(row)).join('');
     const lower = `<div class="aw-pair aw-type-pair">${panel('这一类的活', work)}${panel('从哪里发现', sourceRows ? `<ul class="aw-sources">${sourceRows}</ul>` : empty(''), { symbol: 'search' })}
-      ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check', cls: readOnly ? 'aw-wide' : '' })}${!readOnly && log ? panel('设置记录', log, { symbol: 'gear' }) : ''}</div>`;
+      ${panel('结果和趋势 · 近 7 天', results(data, rows), { symbol: 'check' })}${log ? panel('设置记录', log, { symbol: 'gear' }) : ''}</div>`;
     return asOwner(head) + mechanism(data) + asOwner(lower + (boundary ? `<p class="glass aw-type-boundary"><b>不管：</b>${esc(boundary)}</p>` : ''));
   }
   // 新八类的一页：照类型页的样子摆开关、暂停、型号档位，现在怎样（暂停原因、下次、在等什么），最近几次和设置记录。

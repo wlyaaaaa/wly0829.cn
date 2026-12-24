@@ -233,6 +233,7 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
 
 .brand__word {
   display: inline-block;
+  overflow: clip;
   width: var(--w, auto);
   margin-left: 11px;
   white-space: nowrap;
@@ -266,6 +267,7 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
   opacity: 0;
   filter: blur(4px);
   transform: translateX(calc(var(--dx, 0) * -1px)) scale(.55);
+  transition-duration: .55s, .18s, .3s;
   /* 收进去：离灯最远的先动 */
   transition-delay: calc((var(--n) - 1 - var(--i)) * 12ms);
 }
