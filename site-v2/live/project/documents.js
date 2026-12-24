@@ -41,10 +41,10 @@ function owner(state) {
 }
 
 // 同一份列表或明细原地补数。来访人按详情地址、第几次来访按序号认，前面插入一行不借用原来的行。
-function refresh(frame, source, editing) {
+function refresh(frame, source, editing, switching) {
   const doc = frame.contentDocument, next = new DOMParser().parseFromString(source, 'text/html');
   const selection = doc.getSelection();
-  const selected = selection && !selection.isCollapsed ? selection.getRangeAt(0).commonAncestorContainer : null;
+  const selected = !switching && selection && !selection.isCollapsed ? selection.getRangeAt(0).commonAncestorContainer : null;
   const rect = frame.getBoundingClientRect();
   const mark = doc.querySelector('tbody tr:hover, article:hover') ||
     (rect.top < 0 && doc.elementFromPoint(frame.clientWidth / 2, 95 - rect.top)?.closest('tr, article, footer, form'));
@@ -62,7 +62,7 @@ function refresh(frame, source, editing) {
     for (const a of fresh.attributes) if (el.getAttribute(a.name) !== a.value) el.setAttribute(a.name, a.value);
     const old = new Map([...el.childNodes].map((node, i) => [key(node, i), node]));
     const children = [...fresh.childNodes];
-    if (el.matches('tbody,.timeline')) {
+    if (!switching && el.matches('tbody,.timeline')) {
       // 正在操作或圈选的那一行离开本页时，下一轮再换，别把焦点交给另一位访客。
       const ids = new Set(children.map(key));
       for (const [id, row] of old) {
@@ -113,8 +113,18 @@ export function mount(project, anchor, state, slot = false) {
     rendered = editing = requested = null;
   }
   function showNote(html) {
-    if (!note) { note = document.createElement('p'); note.className = 'row__sub'; note.style.margin = '16px 0'; anchor.before(note); }
-    note.innerHTML = html;
+    if (!note) {
+      note = document.createElement('p');
+      note.setAttribute('role', 'status');
+      note.className = frame ? 'site-document-status' : 'row__sub';
+      (frame || anchor).before(note);
+    }
+    note.innerHTML = frame ? `<span>${html}</span>` : html;
+  }
+  function select(url) {
+    requested = url;
+    frame.setAttribute('aria-busy', 'true');
+    void read(url);
   }
   const loadedNote = () => {
     const time = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -128,7 +138,7 @@ export function mount(project, anchor, state, slot = false) {
     if (state().offline || !navigator.onLine) due = 0;
     if (waiting) { const request = waiting; waiting = null; request.abort(); }
     if (document.hidden) return;
-    if (frame) showNote(loadedNote());
+    if (frame) showNote(requested ? '连上后再读所选记录，表中仍是上次的结果' : loadedNote());
     else if (slot && !absent || note) showNote(window.ProjectAdditions.readingHtml(window.LiveUI.againWord));
   }
 
@@ -172,12 +182,12 @@ export function mount(project, anchor, state, slot = false) {
           const action = button?.getAttribute('formaction') || form.getAttribute('action');
           const fields = new FormData(form, button);
           if (form.hasAttribute('data-document-autosubmit')) editing = false;
-          if (form.hasAttribute('data-document-back') && list) return void read(list);
+          if (form.hasAttribute('data-document-back') && list) return select(list);
           const target = connection();
           if (!target) return clear();
           const url = address(action, target);
           for (const [name, value] of fields) url.searchParams.set(name, value);
-          void read(url.pathname.slice(target.base.length) + url.search);
+          select(url.pathname.slice(target.base.length) + url.search);
         });
         doc.addEventListener('change', ({ target }) => {
           if (target.form?.hasAttribute('data-document-autosubmit') && !target.hasAttribute('data-document-manual')) {
@@ -193,7 +203,8 @@ export function mount(project, anchor, state, slot = false) {
     const doc = frame.contentDocument;
     if (doc?.URL === 'about:srcdoc' && current?.split('?')[0] === url.split('?')[0]) {
       if (doc.body.hasAttribute('data-document-list')) list = url;
-      if (source !== rendered) rendered = refresh(frame, source, editing) ? source : null;
+      if (source !== rendered) rendered = refresh(frame, source, editing, requested) ? source : null;
+      if (requested && !editing) doc.querySelector('[data-document-autosubmit]')?.reset();
       // 手填后 value 不再跟着默认属性变。回包途中又开始编辑时保留新草稿。
       if (!editing) for (const date of doc.querySelectorAll('input[type="date"]')) {
         const value = date.getAttribute('value');
@@ -207,7 +218,6 @@ export function mount(project, anchor, state, slot = false) {
   }
 
   async function read(url) {
-    if (url) requested = url; // 筛选、翻页或进明细途中切到后台，回来接着读刚选的那页。
     if (!active()) return update();
     const target = connection();
     if (!target) return clear();
@@ -216,6 +226,7 @@ export function mount(project, anchor, state, slot = false) {
     request.report = { missed: true };
     const valid = () => request === waiting && active() && target.token === connection()?.token;
     clearTimeout(timer); timer = null; due = 0;
+    if (requested) showNote(window.ProjectAdditions.readingLine(window.LiveUI.waitWord, '所选来访记录') + '，表中仍是上次的结果');
     if (slot && !absent && !frame) showNote(window.ProjectAdditions.readingHtml());
     try {
       let reconnected = false;
@@ -226,7 +237,7 @@ export function mount(project, anchor, state, slot = false) {
         const get = async () => {
           const result = await fetch(endpoint, { headers, cache: 'no-store', credentials: 'omit',
             redirect: 'error', referrerPolicy: 'no-referrer', signal });
-          if (!result.ok && result.status !== 400) throw Object.assign(new Error('Document unavailable'), { status: result.status });
+          if (!result.ok && (requested || result.status !== 400)) throw Object.assign(new Error('Document unavailable'), { status: result.status });
           return result.json();
         };
         try { return await get(); }
@@ -248,21 +259,29 @@ export function mount(project, anchor, state, slot = false) {
       const { html, scan_through_at, latest_visit_at } = await fetchDoc(url);
       if (valid()) {
         if (typeof html !== 'string') throw new Error('Invalid document');
-        note?.remove(); note = null; absent = false;
         const before = rendered;
         show(project === 'wly0829.cn' ? visitCutoff(html, scan_through_at, latest_visit_at) : html, url);
+        frame.removeAttribute('aria-busy');
+        note?.remove(); note = null; absent = false;
         Object.assign(request.report, { missed: false, changed: rendered !== before });
         failures = 0;
         requested = null;
       }
     } catch (error) {
-      if (valid() && (frame || slot) &&
+      const denied = [401, 403, 404].includes(error?.status);
+      if (valid() && requested && !denied && error?.name !== 'AbortError') {
+        // 回到表中实际展示的条件。下次静默轮询也只刷新这一页。
+        requested = null;
+        editing = false;
+        frame.contentDocument.querySelector('[data-document-autosubmit]')?.reset();
+        frame.removeAttribute('aria-busy');
+        showNote('这次切换没读到，仍显示上次的结果。可再试一次。' + loadedNote());
+      } else if (valid() && (frame || slot) &&
           (error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
         if (frame) showNote(loadedNote());
         waiting = null;
         schedule(url, true);
       } else if (request === waiting) {
-        const denied = [401, 403, 404].includes(error?.status);
         const retry = !denied && valid() && error?.name !== 'AbortError';
         if (denied) request.report.missed = false;
         clear();
