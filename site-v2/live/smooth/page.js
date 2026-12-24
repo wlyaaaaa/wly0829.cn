@@ -1378,8 +1378,11 @@
       const j = rounds.indexOf(selected);
       trigger.textContent = `当前查看：第 ${j+1} 场 · ${when(selected)}（${brief(selected)} · ${averageText(selected)}）`;
       trigger.title = range(selected);
-      picker.querySelector('[data-move="-1"]').disabled = j === 0;
-      picker.querySelector('[data-move="1"]').disabled = j === rounds.length - 1;
+      const prevBtn = picker.querySelector('[data-move="-1"]'), nextBtn = picker.querySelector('[data-move="1"]');
+      prevBtn.disabled = j === 0;
+      prevBtn.title = prevBtn.disabled ? '已是第一场' : '';
+      nextBtn.disabled = j === rounds.length - 1;
+      nextBtn.title = nextBtn.disabled ? '已是最后一场' : '';
       picker.querySelector('.round-all').textContent = `☷  展开全部 ${rounds.length} 场列表`;
       if (menu.matches(':popover-open')) renderList();
     }
