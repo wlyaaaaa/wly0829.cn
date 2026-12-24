@@ -38,7 +38,7 @@ JOBS = {
 SCENES = {
     '听懂需求': ('根主持把关', '短答直接给结论；长稿可派起草，根主持定稿，不换主持。'),
     '想设计': ('产品 @O* ＋ @N xhigh；技术第二路改 @A*', '常规另加 @H xhigh，重大方向四路。缺 Claude 保留其余路；缺 Gemini 补 @A*。'),
-    '读懂人的话': ('根主持直接读；工程需求由翻译角色整理', '材料过长才派 @H* 圈原文，字面摘录 medium；不可用改 @W*。'),
+    '读懂人的话': ('根主持直接读；工程需求由需求提炼整理', '材料过长才派 @H* 圈原文，字面摘录 medium；不可用改 @W*。'),
     '规则和约法': ('根主持定稿；材料多由 @O medium 起稿', '完整分析升 xhigh；不可用选 @N* 或 xhigh，再选 @A*。'),
     '写给本人': ('日常 @W*；高价值分析 @O*', '短稿可直写；Claude 不可用选 @A*，图表或音视频选 @N*。'),
     '正式': ('高风险正式书面材料由 Claude 根主持或 @O* 主笔', '法定期限且不可挽回时，先由根主持派 @A max 定一次核心思路；正文后备 @N xhigh 或 high。'),
@@ -53,7 +53,7 @@ SCENES = {
     '操作电脑': ('@A* 走指定设备与浏览器', '后备 @R medium 读单页、xhigh 多步；无可换账号且能重做，Chrome 可走命令行后备。'),
     '照清单': ('程序先量，再交 @A medium 或 @N*', '互为后备；争议处 @A* 复看，审美单交 @O medium。'),
     '内容已定': ('@H xhigh 出分页、图表、常规对比初稿', '笔记本优先，允许时台式机同档接；仍不可用由原负责人完成。'),
-    '文档、图文': ('@A medium 核清单、high 深查；@O medium 试读', '密集图表与音视频 @N*；读者后备 @N* 再 @A*，常规对照后备 @W*。'),
+    '文档、图文': ('@A medium 核清单、high 深查；@O medium 试读', '密集图表与音视频 @N*；读者后备 @N* 再 @A*，常规纯文字对照后备 @W*。'),
     '复核': ('代码与事实 @A*，按清单 medium；方案质量按作者分开', '非 Claude 稿由 @O* 评；Claude 稿由 @A* 评，重大升 xhigh；第三家 @N*。'),
     '笔记本和台式机': ('笔记本优先 @H*，台式机也可用', '仅路径与版本 medium；必须在指定设备实操，远程只读筛选不能替代。'),
     '复杂自动化': ('@W* 根据上一步结果操作多个工具', '原负责人继续；不可用选 @A*，重图表或音视频可选 @N*。'),
@@ -273,8 +273,8 @@ def matrix(rows, names, routing, levels):
         html.append(f'<th scope="row"><button type="button" data-row aria-pressed="false">{title}</button></th>')
         action, reason = cells.get('U', ('', ''))
         badge = f'<span class="owner">{escape(action)}</span>' if action else ''
-        label = escape(f'{title} · 本人 · {action or "AI 全程自理"}')
-        hint = '' if action else ' title="AI 全程自理，点此查看交付与例外"'
+        label = escape(f'{title} · 本人 · {action or "通常由 AI 自理"}')
+        hint = '' if action else ' title="通常由 AI 自理，点此查看交付与例外"'
         html.append(f'<td><button type="button" data-reason="{escape(reason)}" aria-label="{label}"{hint} '
                     f'aria-pressed="false">{badge}</button></td>')
         for alias, key in KEYS.items():
@@ -311,7 +311,7 @@ def matrix(rows, names, routing, levels):
 
 def copy_matrix(grid):
     columns = [b.get_text() for b in grid.select('[data-column]')]
-    lines = ['任务｜' + '｜'.join(columns), '本人留白即 AI 全程自理，型号留白表示平时不派。']
+    lines = ['任务｜' + '｜'.join(columns), '本人留白通常由 AI 自理，型号留白表示平时不派。']
     lines.extend(b.get_text() + '｜边界：' + b['data-limit'] for b in grid.select('[data-column]'))
     for row in grid.select('tbody tr'):
         title = row.th.get_text()

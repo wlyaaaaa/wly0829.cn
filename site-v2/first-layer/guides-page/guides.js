@@ -153,7 +153,7 @@
     }
     if (column?.dataset.column === 'U') {
       if (row) {
-        field(button.textContent || 'AI 全程自理', button.dataset.reason || row.dataset.result);
+        field(button.textContent || '通常由 AI 自理', button.dataset.reason || row.dataset.result);
         if (button.dataset.reason) field('交付标准', row.dataset.result);
       } else {
         const active = [], direct = [];
@@ -177,7 +177,7 @@
         return level ? [head.textContent + ' ' + level.textContent] : [];
       });
       field('主接与档位', leads.join('、'));
-      field('本人动作', row.cells[1].textContent || 'AI 全程自理');
+      field('本人动作', row.cells[1].textContent || '通常由 AI 自理');
       field('升级与切换', row.dataset.change);
       field('不可用后备', row.dataset.fallback);
       field('交付标准', row.dataset.result);
