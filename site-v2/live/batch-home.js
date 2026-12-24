@@ -401,7 +401,8 @@
       if (homeSafe(href)) return `<a ${attrs} data-mo-press title="${label}" aria-label="${label}" href="${esc(route(href))}"></a>`;
       return `<i ${attrs} aria-hidden="true"></i>`;
     };
-    return { text, field, reason, link, name, ask, point };
+    const nameTag = (row, what) => U.visitorLabel(row, ['$', row.name ? 'name' : 'title', 'display_name'], what, viewer);
+    return { text, field, reason, link, name, ask, point, nameTag };
   }
   const homeShort = (text, limit) => ([...text].length + (text.match(/\p{Script=Han}/gu) || []).length) / 2 <= limit ? text : '';
   // 自动任务毛病行的题名：那件活的短标题，依次取后台 short_title、subject、headline（3b1953c1 起 headline 是关联工作的标题、当轮主题或类别名）。
@@ -468,7 +469,7 @@
     if (fact && colon) inRow[0] = `<span class="hc-narrow">${fact}${inRow[0] ? '：' : ''}</span>${inRow[0] || ''}`;
     const meta = fact && !colon ? wrapPhrases([fact, ...inRow], 'hc-narrow') : wrapPhrases(inRow);
     return { key: row.id, cls: `hc-line${problem ? ' hc-problem' : ''}`, html:
-      `${ui.point(row, tone)}<div class="hc-row-name" title="${label}">${ui.link(target, label)}${fact ? `<span class="hc-wide hc-fact">${fact}</span>` : ''}</div>
+      `${ui.point(row, tone)}<div class="hc-row-name" title="${label}">${ui.link(target, label)}${ui.nameTag(row, /\/backup\//.test(target) ? '备份资料名称' : '任务名称')}${fact ? `<span class="hc-wide hc-fact">${fact}</span>` : ''}</div>
        ${rounds || question ? `<div class="hc-controls">${rounds}${question}</div>` : ''}
        ${meta ? `<div class="hc-meta">${meta}</div>` : ''}` };
   }
@@ -605,7 +606,7 @@
       // 访客跟旧卡一样能点公开的问题行，按钮走共用可信设备说明。
       const canAsk = tone === 'bad' && (row.question_ref || options.viewer !== 'owner' || !card && row.detail);
       const action = canAsk ? { href: taskTarget(row) } : null;
-      const reason = homeProblemText(row, tone, 'tasks', options, esc(ui.reason(row)));
+      const reason = U.labeledHtml(row, row.reason_short ? 'reason_short' : 'reason_long', '计划任务出错原因', options.viewer, homeProblemText(row, tone, 'tasks', options, esc(ui.reason(row))));
       const next = homeFollowup(row, tone, 'tasks', options, ui);
       return homeLine(row, ui, { tone, target: taskTarget(row), reason, next, question: ui.ask({ ...row, question_ref: action }), problem: true });
     });
@@ -639,7 +640,7 @@
       const [day, at] = clockOf(row), name = esc(ui.name(row)), live = !i && !options.offline;
       const soon = i ? '' : `<em class="hc-soon"${live ? ` data-soon-at="${esc(row.next_at)}"` : ''}>下一个${live ? soonText(Date.parse(row.next_at) - upcomingAfter) : ''}</em>`;
       return { key: row.id, cls: `hc-upcoming${i ? '' : ' is-next'}`, html: `<span class="hc-at">${day === planDay ? '' : `<small>${esc(day)}</small> `}${esc(at)}</span>`
-        + `<span class="hc-name" title="${name}">${ui.link(taskTarget(row), name)}</span>${soon}` };
+        + `<span class="hc-name" title="${name}">${ui.link(taskTarget(row), name)}${ui.nameTag(row, '即将运行的任务名')}</span>${soon}` };
     });
     const planHead = plan.length ? `<span class="hc-plan__title">接下来${planDay ? ` · ${esc(planDay)}` : ''}${priorNumber(old?.upcoming)}</span>` : '';
     const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
@@ -755,12 +756,12 @@
         row.counts_as_round === false && '还没叫 AI，不算一轮');
       const due = homeClock(row.next_at, options, ['weekly-rules', 'weekly-laptop', 'weekly-mcp', 'weekly-live'].includes(row.id));
       const fact = problem ? failure
-        : active ? `${offline || oldStatus ? '当时在干' : '在干'}${activity ? `：${esc(activity)}` : ''}`
+        : active ? `${offline || oldStatus ? '当时在干' : '在干'}${activity ? `：${U.labeledHtml(run || base, run?.headline ? 'headline' : run?.title ? 'title' : base.activity ? 'activity' : 'headline', '自动任务当前进展', viewer, esc(activity))}` : ''}`
           : tone === 'closed' ? base.state === 'paused' ? '暂停' : '关着' : tone === 'ok' ? '照常'
             : homeUnit(repairPlan(row, due) || due) || ui.field(row.waiting_for);
       // 说明先写题名再写原因，合成一段，首页最多两行、超出用省略号（样式见首页 .hc-say）；
       // 后面的“修好了，等验收 ›”“下一轮…”另起一段照常露出，全文点进详情看（M1216、M1263）。
-      const say = problem ? [esc(namedFailure ? '' : subject || ''), esc(ui.reason(row))].filter(Boolean).join('：') : '';
+      const say = problem ? [esc(namedFailure ? '' : subject || ''), U.labeledHtml(row, row.reason_short ? 'reason_short' : 'reason_long', '自动任务出错原因', viewer, esc(ui.reason(row)))].filter(Boolean).join('：') : '';
       const reason = say && `<span class="hc-say">${say}</span>`;
       const follow = problem ? homeFollowup(row, tone, 'automation', { ...options, statusAt }, ui, active) : '';
       const previous = problem && count(row.previous_version)

@@ -156,7 +156,7 @@ function render(proj, viewer, graph, board, ctx) {
   U.html(vertical.readings, `${started?.value ? `<p class="pj-note ph-start">这一轮从 ${esc(ctx.stamp(started.value))} 起</p>` : ''}
     ${row('这一轮没重启、已连续送出', reading('sent'))}${row('这一轮送失败', reading('failed'))}
     ${row('屏上', readingSummary ? reading('readings', { text: readingSummary, value: { ...screenReadings, text: readingSummary } }) : reading('readings'), details('reading_gaps'))}${timing(metrics, reading)}`, false);
-  U.html(curved.readings, `${row('最近一次刷新', reading('hs2_updated', { visitor_labels: null }))}
+  U.html(curved.readings, `${row('最近一次刷新', reading('hs2_updated'))}
     ${row('此刻的卡片', reading('hs2_count'), details('hs2_cards'))}
     ${row('正在显示的音乐', musicReading, music?.count > 0 ? details('hs2_music') : '')}
     <div class="ph-subhead"><h3>${viewer === 'owner' ? '替你收拾的' : '替本人收拾的'}</h3><span class="pj-cut">${at('moves') ? `截至 ${esc(ctx.stamp(at('moves')))}` : ''}</span></div>

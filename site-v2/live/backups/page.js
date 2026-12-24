@@ -184,7 +184,7 @@
   function setRow(s, d) {
     if (s.private_count) return { key: s.key || s.id, cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.privateSummary(s.private_count, { unit: '类资料' })}</p>` };
     const state = U.status(s, { small: true, cover: d }), name = U.fieldHtml(s.name, { name: '备份资料', place: 'title', kind: viewer }), nameNote = U.fieldHtml(s.name, { name: '名称', place: 'body', kind: viewer });
-    const sub = [whyLine(s) || state.note, nameNote !== name ? nameNote : ''].filter(Boolean).join(' · ');
+    const sub = [whyLine(s) || state.note, nameNote !== name ? nameNote : U.visitorLabel(s, ['$', 'name'], '这类备份资料的名称', viewer)].filter(Boolean).join(' · ');
     const category = protection(s), marks = new Set(['is-attention', `attention-${category}`]);
     if (hasBackupProblem(category)) marks.add('attention-gap');
     return { key: s.id, cls: ['row row--flat', ...marks].join(' '), html: `${state.tone === 'green' ? '' : state.lamp}<div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${name} <span class="more__chev">›</span></a></p>${sub ? `<p class="row__sub">${sub}</p>` : ''}</div><div class="row__acts">${actionHtml(s)}</div>` };
@@ -240,7 +240,7 @@
       };
       // M1790：后台在这条位置的 visitor_labels.path 标了 hidden 的，本人版原位挂“访客看不到”；访客回包里这条路径是空的（空串或 null）时写“这个位置仅本人可见”，不留空格子。
       // 定稿 11-29 是路径两版照给，后台放回以后标记和空串都没了，这两样自动不出现。
-      const entry = p => viewer !== 'owner' && (p?.path == null || p.path === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : `${path(p.path)}${U.visitorLabel(p, 'path', '这个位置', viewer) ? ` ${U.visitorLabel(p, 'path', '这个位置', viewer)}` : ''}`;
+      const entry = p => viewer !== 'owner' && (p?.path == null || p.path === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : U.labeledHtml(p, ['$', 'path'], '这份备份的本地位置', viewer, path(p.path));
       return `${entry(paths[0])}${paths.length > 1 ? `<details><summary>${tableText(`另有 ${paths.length - 1} 个`)}</summary>${paths.slice(1).map(entry).join('<br>')}</details>` : ''}`;
     };
     const copyCell = (s, key) => {
@@ -382,7 +382,7 @@
       const why = note && (s.why && note === field(s.why, '状态说明') ? explain(s.why, '备份说明') : `<small>${note}</small>`);
       const sizeAt = s.bytes == null ? '' : D.sizeEvidence(s, stamp);
       const sizeGap = D.imageBackupGaps(s).size || receiptField('大小', s.missing?.bytes);
-      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${textField(s.name, '备份资料')}&nbsp;›</a></span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
+      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${U.fieldHtml(s.name, {name:'备份资料', kind:viewer, place:'title'})}&nbsp;›</a>${U.visitorLabel(s, ['$', 'name'], '这类备份资料的名称', viewer) || U.visitorRewrittenField(s, 'name', '这类备份资料的名称', viewer)}</span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
     });
     if (!rows.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
     // 按需更新快核（M1332）：PCConfig 的 Invoke-CoreRecoveryMaintenance.ps1:1296–1311 排除 _staging，PersonalReplica.Cold.ps1:206–213、246–252 应用到 H 冷备。
@@ -393,7 +393,7 @@
     const retired = (d.retired_drive || []).filter(row => ['devconfig', 'wechat'].includes(row.id));
     const driveDate = at => at ? new Date(at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }) : '日期未核实';
     const driveHistory = retired.length ? `<p class="pj-note">Google 云盘旧备份（不计入今天的结果）：${retired.map(row =>
-      `${textField(row.name, '备份资料')}（停用：${tableUnit(driveDate(row.stopped_at))}，最后成功上传：${tableUnit(driveDate(row.last_success_at))}）`
+      `${U.labeledHtml(row, ['$', 'name'], '停用备份的资料名', viewer, textField(row.name, '备份资料'))}（停用：${tableUnit(driveDate(row.stopped_at))}，最后成功上传：${tableUnit(driveDate(row.last_success_at))}）`
     ).join('、')}。云端是否还有副本、何时到期都不清楚。</p>` : '';
     const countScopeNote = differentCounts ? '<p class="pj-note">G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。</p>' : '';
     // 资料名、本地位置和操作按比例分剩余宽度。
@@ -572,7 +572,7 @@
       const ownNote = line && own?.[2] && U.fieldHtml(D.backupRestoreNote(own[2]), { name: '恢复说明', kind: viewer });
       const subs = [scopes.length && `范围：${scopes.join('、')}`, line, ownNote, oldNote(g)].filter(Boolean).map(text => `<p class="row__sub">${text}</p>`).join('');
       const lines = 2 + (toggle ? 1 + newest.length - folded : newest.length) + (subs.match(/<p\b/g) || []).length;
-      restored.push({ key: `restore:${g.set}:${g.kind}`, cls: 'row row--flat backup-group', lines, folds: Boolean(toggle), html: `<span></span><div class="row__text"><p class="row__main backup-group__head"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(g.set)}`))}">${nameHtml(g, 'title')}</a><span class="row__meta">${kindText(g.kind)}点</span>${stale}</p>${dates ? `<ul class="backup-dates">${dates}</ul>` : ''}${subs}${toggle}</div>` });
+      restored.push({ key: `restore:${g.set}:${g.kind}`, cls: 'row row--flat backup-group', lines, folds: Boolean(toggle), html: `<span></span><div class="row__text"><p class="row__main backup-group__head"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(g.set)}`))}">${nameHtml(g, 'title')}</a>${U.visitorLabel((d.sets || []).find(s => s.id === g.set) || g, ['$', 'name'], '恢复点所属资料的名称', viewer)}<span class="row__meta">${kindText(g.kind)}点</span>${stale}</p>${dates ? `<ul class="backup-dates">${dates}</ul>` : ''}${subs}${toggle}</div>` });
     }
     if (groups.length) {
       const without = (d.sets || []).filter(s => s.name && !groups.some(g => g.set === s.id && g.points?.length)).length;

@@ -158,12 +158,13 @@
     return (item ? link(item, `登录过期，${how}`) : why) + since + copy;
   }
   const group = (rows, name) => list(rows).filter(row => row.group === name);
-  const rowTitle = (row, name = '这件活') => field(row.title, name);
+  const rowTitle = (row, name = '这件活的标题') => U.labeledHtml(row, ['$', 'title'], name, audience, field(row.title, name));
   const chatActivity = row => [row.actual_model, row.actual_effort, at(row.last_activity_at) && `上次动静 ${when(row.last_activity_at)}`, row.helper_activity];
   function workLine(row) {
     const target = route(row.href) || workHref(row.id), note = words(row.state_text, row.group === 'running' && row.repair_round > 0 && `第 ${row.repair_round} 次修理`,
       row.group === 'done' && row.verified && at(row.changed_at) && `已验 ${when(row.changed_at)}`, ...chatActivity(row));
-    return `<li>${line(target, `${lamp(row) || '<i class="aw-nolamp"></i>'}<b>${P.keepWords(asOwner(rowTitle(row)))}</b>${note ? `<small>${P.keepWords(note)}</small>` : ''}`)}</li>`;
+    const title = U.fieldHtml(row.title, {kind: audience, name: '这件活的标题', place: 'title'});
+    return `<li>${line(target, `${lamp(row) || '<i class="aw-nolamp"></i>'}<b>${P.keepWords(asOwner(title))}</b>${note ? `<small>${P.keepWords(note)}</small>` : ''}`)}${U.visitorLabel(row, ['$', 'title'], '这件活的标题', audience)}</li>`;
   }
   const workRows = (rows, name = '这里没有活') => rows.length
     ? `<ul class="aw-lines">${rows.map(workLine).join('')}</ul>` : empty(name);
@@ -247,7 +248,7 @@
     if (!rows.length) return empty('还没改过设置');
     return `${old ? `<p class="row__sub">${P.readingNote(old)}</p>` : ''}<ul class="aw-log aw-log--settings">${rows.map(row => {
       const session = /^(?:claude|codex|antigravity):[\w-]{12,}$/i.test(U.fieldText(row.device, audience));
-      return `<li><time>${when(row.at)}</time><span>${P.keepWords(field(row.text))}</span><small>${P.keepWords(words(session ? '' : row.device, row.result))}</small></li>`;
+      return `<li><time>${when(row.at)}</time><span>${U.labeledHtml(row, ['$', 'text'], '这次自动处理记录', audience, P.keepWords(field(row.text)))}</span><small>${P.keepWords(words(session ? '' : row.device, row.result))}</small></li>`;
     }).join('')}</ul>`;
   }
   function mechanism(data) {
@@ -347,8 +348,8 @@
   const facts = rows => list(rows).filter(row => row.text || row.text === 0).map(row => {
     const text = row.label === '原证据' && row.text === '结果连续读不到'
       ? '计划任务连续两次没有交回运行结果。' : row.text;
-    const tag = audience === 'owner' ? U.visitorLabel(row, 'text', row.label, audience) : '';
-    return `<div><dt>${field(row.label)}</dt><dd>${P.keepWords(U.fieldHtml(text, { kind: audience, name: row.label, tag: !tag }), 'fine')}${tag ? ` ${tag}` : ''}</dd></div>`;
+    const body = U.fieldHtml(text, { kind: audience, name: row.label });
+    return `<div><dt>${U.labeledHtml(row, 'label', '这一项的名称', audience, field(row.label))}</dt><dd>${U.labeledHtml(row, ['$', 'text'], row.label || '这次自动处理的记录', audience, P.keepWords(body, 'fine'))}</dd></div>`;
   }).join('');
   function roundOutcome(run, verification) {
     const business = run.proof?.business;
@@ -357,7 +358,7 @@
   }
   function roundResult(run, verification, prior) {
     const host = run.proof?.host || execution(run.execution), outcome = roundOutcome(run, verification);
-    const labels = facts([{ label: '运行结果', text: host }, { label: '这轮交出什么', text: run.deliverable || run.proof?.action },
+    const labels = facts([{ label: '运行结果', text: host }, { label: '这轮交出什么', text: run.deliverable || run.proof?.action, visitor_labels: { text: run.deliverable ? run.visitor_labels?.deliverable : run.proof?.visitor_labels?.action } },
       { label: verification ? '核实结论' : '原问题验收', text: outcome }, { label: '谁验的', text: run.verified_by }, { label: '结束时间', text: at(run.end_at) },
       { label: '上次原问题验收', text: !outcome && prior && roundOutcome(prior, false) },
       ...list(run.facts).filter(fact => !['这轮交付', '验收人'].includes(fact.label))]);
@@ -443,7 +444,7 @@
     const sameNext = sameText(data.next_step, stateText) || !closed && sameText(data.next_step, row.state_text);
     const status = `<p class="aw-work-state">${lamp(row, false)}<span>${field(stateText, '状态')}</span></p>
        <p class="aw-work-meta">${[words(shownStamp, ...chatActivity(row)), repaired(data, row, finished), words(nextCheck)].filter(Boolean).join(' ·&nbsp;')}</p>
-       ${data.next_step && !sameNext ? `<p class="aw-work-next"><b>接下来：</b>${field(data.next_step, '下一步')}</p>` : ''}`;
+       ${data.next_step && !sameNext ? `<p class="aw-work-next"><b>接下来：</b>${U.labeledHtml(data, 'next_step', '这件活的下一步', audience, field(data.next_step, '下一步'))}</p>` : ''}`;
     const related = [
       [route(data.task_href || data.source?.href), '来源', data.source?.label || '来源'],
       [route(data.owner_href), closed ? `交给${own()}的那件` : '要办的事', closed ? closedLine : `要${own()}出面的事`],
@@ -458,7 +459,7 @@
     const overview = said(lead) && ![row.title, problem].some(v => sameText(v, lead)) ? lead : '';
     const chip = `<p class="aw-chip">${lamp(row) || '<span class="aw-slot-dot"></span>'}一件活</p>`;
     return `<section class="glass aw-hero aw-work-hero"><img alt="" src="${esc(dossier)}" class="aw-art"><div class="aw-lead">${chip}<h1>${rowTitle(row, '这件活的标题')}</h1>
-      ${overview ? `<p class="automation-lead">${field(overview, '这件活的说明')}</p>` : ''}<p class="aw-work-where">${words(data.type_title, row.project_name, at(row.first_at) && `${when(row.first_at)} 发现`)}</p></div></section>`
+      ${overview ? `<p class="automation-lead">${U.labeledHtml(row, 'summary', '这件活的说明', audience, field(overview, '这件活的说明'))}</p>` : ''}<p class="aw-work-where">${words(data.type_title, row.project_name, at(row.first_at) && `${when(row.first_at)} 发现`)}</p></div></section>`
       + `<div class="aw-pair aw-work-pair">${panel('为什么要办', `<dl class="aw-facts">${workFacts(list(data.facts)) || '<dd>处理依据还没写下来</dd>'}</dl>`, { cls: 'aw-green' })}
       ${panel('状态', status, { symbol: 'check', cls: 'aw-green' })}${panel('经过', rounds(data, row), { symbol: 'flow' })}
       <div class="aw-side">${data.execution_seconds != null ? panel('这件花了多久', `<p class="aw-took">${workTime(data)}</p>`, { symbol: 'clock' }) : ''}

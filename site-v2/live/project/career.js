@@ -68,7 +68,7 @@
     const read = (key, label, extra = '') => row(label, count(value(m(key)), m(key)?.unit) + extra, detail(m(key)));
     const recent = line?.status === 'current' ? (art?.items || [])
       .filter(it => it.kind === '老师备好的讲义' && U.fieldText(it.title, viewer)).slice(0, 3) : [];
-    const recentList = recent.length ? `<ul class="career-lecture-recent" aria-label="最近准备的讲义">${recent.map(it => `<li>${esc(U.fieldText(it.title, viewer))}<time>${esc(date(it.at))}</time></li>`).join('')}</ul>` : '';
+    const recentList = recent.length ? `<ul class="career-lecture-recent" aria-label="最近准备的讲义">${recent.map(it => `<li>${esc(U.fieldText(it.title, viewer))}${U.visitorLabel(it, ['$', 'title'], '这份讲义的名称', viewer)}<time>${esc(date(it.at))}</time></li>`).join('')}</ul>` : '';
     const body = `<div class="career-lecture-count"><div class="career-hero-num">${count(lectures?.total ?? lectures?.count, '篇讲义')} <small>${esc(labels || '')}</small></div>${detail(lectureMetric)}</div>
       ${read('exercise_groups', '配套练习')}${row('题单', q + (line?.queue_at ? `<small>${esc(cutoff(line.queue_at))}</small>` : ''), detail(m('question_queue')))}
       ${row('题单问答记录', history?.questions != null ? `${count(history.questions, '题')} · ${count(history.records, '条')}（含初次授课）` : esc(text(m('question_history'))), detail(m('question_history')))}
@@ -110,9 +110,9 @@
     const pages = Math.ceil((total ?? (items.length + Number(!!next))) / PAGE);
     const rows = items.slice(artPage * PAGE, artPage * PAGE + PAGE).map((it, i) => {
       const title = U.fieldText(it.title || it.recent_title, viewer), target = U.artifactAction(it, viewer, x => x);
-      const tag = U.visitorHiddenMark(it, '这份成品', viewer, { keys: ['$'] });
+      const tag = U.visitorHiddenMark(it, '这份成品', viewer, { keys: ['$'] }) || U.visitorLabel(it, ['title', 'recent_title'], '这份成品的名称', viewer);
       const hasTime = it.at_precision !== 'date' && it.kind !== '我上过的课';
-      const description = it.recent_detail && U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer, tag: !tag });
+      const description = it.recent_detail && U.labeledHtml(it, 'recent_detail', '这份成品的说明', viewer, U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer }));
       return `<li><div>${artifactTitle(title)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
     });
     const { readingHtml, readingStatus } = window.ProjectAdditions;

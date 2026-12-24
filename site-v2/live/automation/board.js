@@ -409,6 +409,7 @@
     const resultMark = summaryShown ? P.resultTag(r, 'summary', viewer, title, '这一轮的结果',
       title !== F(R.oneVersion(r.summary), '这一轮做了什么')) : '';
     meta += R.roundTag(r, viewer, summaryShown);
+    if (c.kind === 'repair') meta += U.visitorLabel(c.subject, ['$', 'title'], '这件修理的名称', viewer);
     return `<article class="au-card" data-tone="${tone(r)}" data-key="${esc(c.key)}"><span class="au-card__dot${r.status === 'running' ? ' is-live' : ''}" aria-hidden="true"></span>
       <div class="au-card__body">${head}<h3 class="au-card__title">${r.href && !privateTitle ? `<a href="${esc(r.href)}">${title}</a>` : title}${resultMark}</h3>${progress ? `<p class="au-card__meta">${progress}</p>` : ''}${body}${why ? `<p class="au-card__meta">${why}</p>` : ''}<p class="au-card__meta">${meta}</p>${rounds}</div>${go(r.href)}</article>`;
   }

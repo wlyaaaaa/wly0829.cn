@@ -105,18 +105,19 @@ class WordGateTests(unittest.TestCase):
 
     def test_legal_review_reports_only_in_scope_and_skips_only_exact_sentences(self):
         reviewed = self.root/'legal-reviewed-sentences.txt'
-        (self.root/'legal-review-words.txt').write_text('外部机构', 'utf-8')
-        reviewed.write_text('外部机构公开开放时间。\n', 'utf-8')
-        html = '<main><p>外部机构公开开放时间。下一天<strong>外部机构</strong>发布新说明。</p></main>'
+        policy = self.root/'words.json'
+        policy.write_text(json.dumps({'legal': ['示例词']}), 'utf-8')
+        reviewed.write_text('示例词公开开放时间。\n', 'utf-8')
+        html = '<main><p>示例词公开开放时间。下一天<strong>示例词</strong>发布新说明。</p></main>'
         for folder in ('live', 'rules', 'principles'):
             (self.dist/folder).mkdir()
             (self.dist/folder/'index.html').write_text(html, 'utf-8')
-        with patch.object(publish.word_policy, 'LEGAL_REVIEW', self.root), \
+        with patch.dict('os.environ', WLY_SITE_REVIEW_WORDS=str(policy)), patch.object(publish.word_policy, 'LEGAL_REVIEW', self.root), \
              patch.object(publish, 'ROOT', self.source), contextlib.redirect_stdout(io.StringIO()):
             result = publish.check_publication_text(self.dist)
         self.assertEqual(result['blocking_hits'], [])
         self.assertEqual(result['legal_review'], {'errors': [], 'pending': [
-            {'page': f'/{folder}/index.html', 'sentence': '下一天外部机构发布新说明。'}
+            {'page': f'/{folder}/index.html', 'sentence': '下一天示例词发布新说明。'}
             for folder in ('rules', 'principles')
         ]})
 

@@ -247,7 +247,7 @@
     const titleText = document.createElement('template');
     titleText.innerHTML = shownTitle;
     document.title = `${titleText.content.textContent.trim() || '账本一件'} · 实况`;
-    U.html(head, `<span class="head__lead">${keepTitleWords(shownTitle)}</span>${(t => t ? ` ${t}` : '')(U.visitorLabel(d, ['$', 'title', 'plain_title', 'text'], '这件事的说法', viewer))}`);
+    U.html(head, `<span class="head__lead">${keepTitleWords(shownTitle)}</span>${(t => t ? ` ${t}` : '')(U.visitorLabel(d, ['$', 'title', 'plain_title', 'text'], '这件账本事项的标题', viewer))}`);
     head.classList.toggle('is-long', [...T(title)].length > 40);
 
     // 状态一行：灯和欠着／放着 · 在等什么（和“接下来”那句一样时不重复）· 下次几点看 · 第几次看
@@ -263,7 +263,7 @@
     const wait = paused && mode || savedMode && d.commitment?.mode === 'off' ? null
       : waitOf?.text ?? (d.wait?.kind === 'wait_claim' ? '等 AI 接手' : null);
     // 在等什么这句对外换了说法的，原位挂“对外换了说法”（两版都挂，M930；“接下来”那格是同一句时也挂）
-    const waitTag = (t => t ? ` ${t}` : '')(waitOf ? U.visitorLabel(waitOf, 'text', '在等什么这句', viewer) : '');
+    const waitTag = (t => t ? ` ${t}` : '')(waitOf ? U.visitorLabel(waitOf, ['$', 'text'], '这件事正在等什么', viewer) : '');
     // 看满次数不代表已经了结。自动修理仍可另有核对安排，约定的旧日期只作原定时间。
     const nextAt = !s.closed && !paused && timed(d.next_at) ? d.next_at : null;
     const original = full && !repair;
@@ -383,7 +383,7 @@
     const host = HOST[String(sc.host || '').toLowerCase()] || '';
     const hasLink = sc.available && site(sc.href);
     const body = hasLink ? go(sc.href, `${host ? `${esc(host)} · ` : ''}${T(sc.title) ? F(sc.title, '对话标题') : '那场对话'}`) : T(sc.unavailable_reason) ? F(sc.unavailable_reason, '来源') : '';
-    const tag = hasLink && sc.visitor_labels?.href === 'hidden' ? U.visitorLabel(sc, 'href', '这场来源对话的链接', viewer) : '';
+    const tag = hasLink ? U.visitorLabel(sc, 'href', '这场来源对话的链接', viewer) : '';
     const note = hasLink && T(sc.note) ? `<small class="iss-source-note">${F(sc.note, '来源说明')}</small>` : '';
     return body ? `<section class="dossier-card glass iss-side"><h2>来源</h2><p${tag ? ' class="iss-source-tagged"' : ''}>${keepWords(body)}${tag ? ` ${tag}` : ''}${note}</p></section>` : '';
   }

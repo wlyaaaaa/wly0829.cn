@@ -162,7 +162,7 @@
       + grid(3, [pair('docs_files', '文档文件'), pair('code_files', '代码文件'), pair('tracked_files', 'Git 跟踪的文件')]) + '</div>', false);
     const changes = card(graphBlock, 'changes', '最近改动', 'clock');
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
-      it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.fieldHtml(it.text, { kind: viewer }) + '</span></p>',
+      it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.changeHtml(it, viewer) + '</span></p>',
       (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
       { status: changeIssue === true ? U.waitWord : changeIssue || U.waitWord, stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];

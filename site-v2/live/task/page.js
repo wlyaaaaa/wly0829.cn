@@ -56,7 +56,7 @@
   const write = (el, html) => { U.html(el, html, false); el.hidden = !html; };
   // M783：本人版按后台给在这条任务（或这一轮）上的 visitor_labels 在原位挂“对外换了说法／访客看不到”，keys 是这个位置显示的字段；没标的不挂；访客版只挂“对外换了说法”（M930）
   const mark = (row, keys, what) => { const tag = U.visitorLabel(row, keys, what, viewer); return tag ? ` ${tag}` : ''; };
-  const marked = (html, row, keys, what) => html ? html + mark(row, keys, what) : html;
+  const marked = (html, row, keys, what) => U.labeledHtml(row, keys, what, viewer, html);
   const protectedField = d => viewer === 'public' && (d?.visibility === 'owner' || d?.public === 'owner' || d?.hidden === true);
   const variantOf = d => d.automation_group === 'ai-pickup' ? 'pickup' : d.automation_group === 'ai-schedule' ? 'schedule' : 'plan';
   const purpose = (d, kind) => {
@@ -178,7 +178,7 @@
     const groupLink = $('crumb-group');
     groupLink.hidden = !group;
     if (group) { groupLink.textContent = group; groupLink.href = route(list, { group: groupId }); }
-    write($('crumb-name'), kind === 'schedule' ? '' : marked(field(d.display_name ?? d.name, '任务名'), d, ['display_name', 'name'], '任务名'));
+    write($('crumb-name'), kind === 'schedule' ? '' : marked(field(d.display_name ?? d.name, '任务名'), d, ['$', 'display_name', 'name'], '计划任务名称'));
   }
   back.addEventListener('click', U.restoreBack);
   $('runs-rest').addEventListener('click', e => {
@@ -425,7 +425,7 @@
       && (Math.floor(runTime(weekly) / 1000) === Math.floor(runTime(runs[0]) / 1000)
         || (weekly.reason_code === 'operation_receipt' && runs[0].start != null && runs[0].start < time(d.windows_last_start) + 1000));
     const name = d.display_name ?? d.name, last = showWeekly ? weekly : runs[0];
-    U.html($('name'), (marked(field(name, '任务名'), d, ['display_name', 'name'], '任务名') || esc(miss('任务名称'))) + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
+    U.html($('name'), (marked(field(name, '任务名'), d, ['$', 'display_name', 'name'], '计划任务名称') || esc(miss('任务名称'))) + (kind === 'schedule' ? provider(d.scheduler) : ''), false);
     document.title = `${text(name) || '任务详情'} · 实况`;
     const showLast = last && runTime(last) != null && runTime(last) <= now;
     const state = showLast ? last.result : ['disabled', 'paused', 'never'].includes(d.state) ? d.state : null;

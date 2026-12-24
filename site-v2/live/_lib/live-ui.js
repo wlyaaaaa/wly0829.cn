@@ -533,8 +533,11 @@
   function visitorFieldKind(item, keys = ['$']) {
     const found = [], labels = item && typeof item === 'object' && item.visitor_labels && typeof item.visitor_labels === 'object' ? item.visitor_labels : null;
     for (const key of [].concat(keys)) {
+      if (typeof key !== 'string') continue;
       if (labels) found.push(labels[key]);
-      const own = key !== '$' && item && typeof item === 'object' ? item[key] : null;
+      const [parent, child] = key.split('.');
+      if (child) found.push(labels?.[parent]?.[child], item?.[parent]?.visitor_labels?.[child]);
+      const own = child ? item?.[parent]?.[child] : key !== '$' ? item?.[key] : null;
       if (own && typeof own === 'object' && own.visitor_labels && typeof own.visitor_labels === 'object') found.push(own.visitor_labels.$, own.visitor_labels.text, own.visitor_labels.value);
     }
     return found.includes('hidden') ? 'hidden' : found.includes('rewritten') ? 'rewritten' : '';
@@ -544,9 +547,9 @@
   function visitorHiddenMark(item, what = '这一条', kind = viewer, { keys = ['$', 'title'], rewrittenWhat = `${what}的标题` } = {}) {
     const whole = item?.visibility === 'owner' || item?.public === 'owner' || item?.content_locked === true || visitorFieldKind(item, '$') === 'hidden';
     const labeled = visitorFieldKind(item, keys);
-    if (!whole && labeled !== 'hidden') return labeled === 'rewritten' ? visitorRewrittenTag(rewrittenWhat, '', kind) : '';
-    if (kind !== 'owner') return '';
-    const why = typeof item.visitor_hidden_why === 'string' ? item.visitor_hidden_why.trim() : '';
+    if (!whole && labeled !== 'hidden') return visitorLabel(item, keys, rewrittenWhat, kind);
+    if (kind !== 'owner') return labeled === 'hidden' ? visitorPrivateTag(what + (whole ? '的标题和内容' : '的标题') + '仅本人可见', kind) : '';
+    const reason = item.visitor_hidden_why, why = typeof reason === 'string' ? reason.trim() : String(reason?.[whole ? '$' : 'title'] || '');
     return explanationButton('rewritten', '访客看不到', what, `访客版看不到${what}的${whole ? '标题和内容' : '标题'}。${why ? `原因：${why.replace(/[。.]?$/, '。')}` : ''}`);
   }
   // 访客版整条都看不到的：页面据此不再在这一条的各块上重复挂签。
@@ -560,18 +563,18 @@
   function visitorRewrittenTag(what, why = '', kind = viewer, label = '对外换了说法') {
     if (!what) return '';
     const reason = typeof why === 'string' && why.trim() ? why.trim().replace(/[。.]?$/, '。') : '';
-    if (kind !== 'owner') return explanationButton('reworded', label, what, reason || `${what}对外换了说法，本人版是原文。`);
+    if (kind !== 'owner') return explanationButton('reworded', label, what, `${what}对外换了说法，本人版是原文。${reason}`);
     return explanationButton('reworded', label, what, `访客版看到的${what}是换过的说法，本人这边是原文。${reason}`);
   }
   // 只在明确隐藏的字段旁用。本人看原值，访客保留能公开的说明和原来的圆点。
   function hiddenReadingTag(what, kind, why = '', ownerTitle = '访客看不到') {
-    if (kind === 'owner') return why ? explanationButton('rewritten', ownerTitle, what, why) : visitorHiddenTag(what, '', kind);
+    if (kind === 'owner') return visitorHiddenTag(what, why, kind, ownerTitle);
     const subject = fieldText(what, kind).replace(/仅本人可见$/, '') || '这项读数';
-    return visitorPrivateTag(subject + '仅本人可见', kind, subject, '', why || `只有本人能看到${subject}。`);
+    return visitorPrivateTag(subject + '仅本人可见', kind, subject);
   }
   function projectNameTag(item, kind) {
     if (item?.visibility === 'owner' || item?.public === 'owner' || visitorFieldKind(item, '$') === 'hidden') {
-      if (kind !== 'owner') return '';
+      if (kind !== 'owner') return visitorLabel(item, '$', '这个项目', kind);
       if (item.release_id && item.release_id !== item.id)
         return explanationButton('rewritten', '访客只能看成品版', '开发版', '你看到的是开发版。访客只能看到已发布的发行版，两版的改动、成品和统计分开记录。');
       if (item.links?.some(link => link.id === 'edition' && link.label === '发行版' && link.href))
@@ -606,10 +609,30 @@
   // 按 visitor_labels 在原位挂两种签之一；keys 是这个位置显示的字段名（整块的位置带上 '$'）。
   function visitorLabel(item, keys, what, kind = viewer, scope) {
     const type = visitorFieldKind(item, keys);
-    if (type === 'hidden') return visitorHiddenTag(what, item?.visitor_hidden_why, kind, scope && scope + '仅本人可见');
-    if (type !== 'rewritten') return '';
+    if (!type) return '';
+    const key = [].concat(keys).find(k => visitorFieldKind(item, k) === type);
+    const reason = type === 'hidden' ? 'visitor_hidden_why' : 'visitor_rewrite_why';
+    const why = item?.[reason]?.[key] ?? item?.[key]?.[reason] ?? item?.[reason];
+    if (type === 'hidden') return kind === 'owner'
+      ? visitorHiddenTag(what, why, kind, scope && scope + '仅本人可见')
+      : visitorPrivateTag((scope || what) + '仅本人可见', kind, what, '', '访客版看不到' + what + '。本人版能看到原文。');
     const label = scope && (kind === 'owner' ? scope + '对外改写' : scope + '已改写');
-    return visitorRewrittenTag(what, '', kind, label);
+    return visitorRewrittenTag(what, why, kind, label);
+  }
+  // 只给正在显示的这一个字段补签。已有占位或旧格式自带签的正文不再重复标记。
+  function labeledHtml(item, keys, what, kind, html) {
+    if (!html || /<button\b[^>]*\bdata-trust-view\b/.test(html)) return html;
+    return html + visitorLabel(item, keys, what, kind);
+  }
+  function changeMark(row, kind) {
+    const what = '这条项目变化';
+    if (privateField(row) || privateField(row.text)) return hiddenReadingTag(what, kind, row.visitor_hidden_why);
+    return visitorLabel(row, ['$', 'text'], what, kind) || visitorRewrittenField(row, ['$', 'text'], what, kind);
+  }
+  function changeHtml(row, kind) {
+    const value = privateField(row) || pendingField(row) ? row : row.text ?? row;
+    const html = fieldHtml(value, { name: '这条项目变化', kind });
+    return /<button\b[^>]*\bdata-trust-view\b/.test(html) ? html : html + changeMark(row, kind);
   }
   function artifactOpenTag(item, kind) {
     const note = fieldText(item.open_note, kind).trim();
@@ -624,7 +647,7 @@
       const field = key === '$' ? item : item?.[key];
       return field?.visibility === 'rewritten' || field?.public === 'rewrite';
     });
-    return rewritten ? visitorRewrittenTag(what, '', kind) : '';
+    return rewritten ? visitorLabel(item, keys, what, kind) || visitorRewrittenTag(what, '', kind) : '';
   }
   // 新私事规则：访客侧不再画“另有 N 条仅本人可见”。
   const hiddenMore = () => '';
@@ -793,6 +816,10 @@
       : hidden ? 'owner'
       : marked && /^(?:[^<>]*：)?可信设备可见$/.test(s) ? 'owner'
       : v.visibility === 'rewritten' || v.public === 'rewrite' || marked && /^(?:对外)?换了说法$/.test(s) ? 'rewritten' : '';
+    if (!type && !plain && tag && place === 'body' && v.visitor_labels) {
+      const mark = visitorLabel(v, ['$', 'text', 'value'], name || fieldText(v.hidden_what) || '这条记录的正文', kind);
+      if (mark) return esc(s) + mark;
+    }
     if (!type) return !plain && place === 'body' && s.includes('data-trust-explanation=') ? escapeNotes(s)
       : esc(place === 'title' && isMissingName(s) ? name : s);
     if (kind === 'owner' && type !== 'rewritten') {
@@ -807,7 +834,7 @@
     if (place !== 'body') return esc(visible && (place !== 'title' || !isMissingName(s)) ? s : name);
     const what = fieldText(v.hidden_what) || (typeof value === 'string' && s.includes('：') ? s.slice(0, s.indexOf('：')) : ''), label = what || name;
     if (type === 'owner' && !visible) return privacyLock(what, { name, block: v.hidden_block, tag: kind === 'public' && tag && !plain });
-    if (type === 'rewritten') return (visible ? esc(s) + ' ' : '') + rewriteNote(label, kind);
+    if (type === 'rewritten') return tag ? (visible ? esc(s) + ' ' : '') + rewriteNote(label, kind) : visible ? esc(s) : '';
     // 旧“待改”占位但原字照给的，只给字；没给字的写清藏的是哪一样。
     return visible ? esc(s) : privacyLock(what, { name, block: v.hidden_block, tag: kind === 'public' && tag && !plain });
   }
@@ -968,16 +995,16 @@
   function itemTitleMark(item, kind, fallback) {
     const key = item.text == null ? 'title' : 'text';
     if (visitorWholeHidden(item, '$')) return visitorHiddenMark(item, '这件事', kind);
-    const mark = visitorLabel(item, ['$', key], '这件事的标题', kind, '标题');
+    const mark = visitorLabel(item, ['$', key, 'title'], '这件事的标题', kind, '标题');
     const scoped = visitorFieldKind(item, ['now', 'detail_text']) || item.visitor_hidden_fields?.now || item.visitor_hidden_fields?.detail_text;
     return itemAmountTag(item, key, kind) + (mark || (scoped ? '' : fallback));
   }
   function itemExplanation(item, keys, html, kind, preview = false, kept = null) {
-    if (!html?.trim() || !keys.length || visitorWholeHidden(item, '$')) return html;
+    if (!html?.trim() || !keys.length || visitorWholeHidden(item, '$') && !visitorFieldKind(item, keys)) return html;
     // 截短副行只认本版本实际露出的改写起点、本人金额起点或访客明确的金额占位。
     const full = preview && capText(fieldText(item.now, kind), Infinity, true);
     const clipped = preview && [...full].length > 60;
-    const showRewrite = !clipped || previewIncludes(item, 'now', kind, 'visitor_rewrite_start');
+    const showRewrite = !clipped || visitorFieldKind(item, keys) || previewIncludes(item, 'now', kind, 'visitor_rewrite_start');
     const mark = showRewrite && !html.includes('live-mark') && visitorLabel(item, keys, '这件事的说明', kind, '说明');
     const amount = !html.includes('data-trust-view="private"') && itemAmountTag(item, keys, kind, clipped);
     // 访客的位置按自己的公开串给。先定位真实遮盖的占位，再按出现次序对应已排版的文字，绕开标签。
@@ -1278,7 +1305,7 @@
   // 某颗卡上按钮对应哪一件、哪个动作（等你的事页多选时，点勾上那一行的按钮只算选中办法，要先认出是哪种办法）
   function actionAt(btn) { const item = actionSets.get(btn?.dataset.actionSet); return item ? { item, action: item.actions[Number(btn.dataset.act)] } : null; }
 
-  // 等你的事卡上：登记带的去处（例：“登录外部站点”和它的网址）排第一个，绿底白字带 ↗，一眼看得出能点、点了新开那个网址（M491）
+  // 等你的事卡上：登记带的去处（例：“登录网站”和它的网址）排第一个，绿底白字带 ↗，一眼看得出能点、点了新开那个网址（M491）
   function goActions(item, list, formatLabel = label => label) {
     const open = a => a.kind === 'open' && typeof a.href === 'string' && /^https:\/\//i.test(a.href);
     return actions(item, [...list.filter(open), ...list.filter(a => !open(a))])
@@ -1299,8 +1326,8 @@
     };
     const stamp = at => at ? `${date(at)} ${time(at)}` : offline() ? '' : collectionText();
     if (!owner && (r.visibility === 'owner' || r.public === 'owner')) return [visibilityNote(r, 'public', '这项记录的内容'), '', stamp(r.at)];
-    const title = text(r.title || r.name || r.label, '这项记录的标题'), body = r.text ? text(r.text, '正文') : '';
-    const statements = (r.statements || []).map(s => `<p class="knowledge-prose">${text(s.text)}<small>${[s.at && stamp(s.at), s.until && `至 ${stamp(s.until)}`, s.state_text, s.role].filter(Boolean).map(value => text(value, '依据说明')).join(' · ')}</small></p>`).join('');
+    const title = labeledHtml(r, ['$', 'title', 'name', 'label'], '这项记录的标题', kind, text(r.title || r.name || r.label, '这项记录的标题')), body = r.text ? text(r.text, '正文') : '';
+    const statements = (r.statements || []).map(s => `<p class="knowledge-prose">${labeledHtml(s, ['$', 'text'], '这条记录的依据', kind, text(s.text))}<small>${[s.at && stamp(s.at), s.until && `至 ${stamp(s.until)}`, s.state_text, s.role].filter(Boolean).map(value => text(value, '依据说明')).join(' · ')}</small></p>`).join('');
     const period = [r.evidence_from, r.evidence_until].filter(Boolean).map(stamp).join(' 至 ');
     const detail = `${r.detail ? `<p class="knowledge-prose">${text(r.detail)}</p>` : ''}${statements}${period ? `<p>证据时段：${period}</p>` : ''}${r.tags?.length ? `<p>${r.tags.map(value => text(value, '标签')).join(' · ')}</p>` : ''}`;
     const buttons = r.correction_text ? actions(r, [{ kind: 'copy', label: '这条不对', text: r.correction_text }]) : '';
@@ -2941,5 +2968,5 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

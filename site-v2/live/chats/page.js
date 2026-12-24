@@ -252,7 +252,7 @@
     const timingHtml = timingParts.length > 1 ? phrases(timingParts) : timingParts[0] ? `<span class="live-unit">${timingParts[0]}</span>` : '';
     const { name, marked, title, href, privateTitle } = chatTitle(c, column === 'waiting', completed);
     // “访客看不到”小签只挂在标题那一行（同实况首页的事项、单场对话页），模型那一行不再重复挂一个（M692）
-    const titleMark = privateTitle || locked ? '' : U.visitorHiddenMark(c, '这场对话', viewer) || (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
+    const titleMark = privateTitle || locked && !U.visitorFieldKind(c, ['$', 'title']) ? '' : U.visitorHiddenMark(c, '这场对话', viewer) || (marked ? chatCell(name, '对话名', c) : viewer === 'owner' && name.visibility === 'owner' ? '' : U.visibilityNote(name, viewer, '对话名'));
     const waitLabel = !column && c.state === 'waiting' && stateText(c);
     const raw = locked ? null : U.chatProgressText(c.text ?? c.doing, c, viewer) ?? c.latest_reply;
     const status = statusKind(c);
@@ -266,7 +266,7 @@
     const snippet = chatCell(shown, '最新进展', c, 0, true);
     const retryText = retry && chatCell({ ...field(shown, c), text: retry }, '最新进展', c, 0, true);
     // 历史回复保留全文，卡片上仍看这场的短标题和状态。两版用同一套原始记录入口。
-    const previewTag = snippet && !U.visitorWholeHidden(c) ? U.visitorLabel(c, ['latest_reply', 'text', 'doing', 'progress'], '这句最新进展', viewer) : '';
+    const previewTag = snippet && !snippet.includes('data-trust-view') ? U.visitorLabel(c, shown === c.latest_reply ? 'latest_reply' : [c.text != null ? 'text' : 'doing', 'progress'], '这句最新进展', viewer) : '';
     const latest = !snippet || repeatsStatus ? '' : recorded || retryText && !c.detail
       ? `<details class="row__sub${completed ? ' chat-record' : ''}" data-fold-anchor><summary class="more">${recorded ? '原始记录' : retryText}${previewTag}</summary><p style="white-space:pre-wrap;overflow-wrap:anywhere">${snippet}</p></details>`
       : `<div class="chat-bubble"><p class="row__line">${retryText || snippet}${previewTag}</p></div>`;
@@ -278,7 +278,7 @@
     const thoughtFull = locked ? '' : chatCell(c.thinking, '思考摘要', c, 0, true);
     const thoughtShort = recorded ? '' : thoughtFull;
     const thought = thoughtFull ? `<div class="chat-think row__sub"${thoughtShort !== thoughtFull ? ' data-cut' : ''}>` +
-      '<span class="chat-think__label">思考摘要</span>' +
+      '<span class="chat-think__label">思考摘要</span>' + (thoughtFull.includes('data-trust-view') ? '' : U.visitorLabel(c, 'thinking', '这场对话的思考摘要', viewer)) +
       '<button class="more chat-think__toggle" type="button" aria-expanded="false"><span class="chat-think__open">展开摘要</span><span class="chat-think__shut">收起摘要</span> <span class="more__chev" aria-hidden="true">›</span></button>' +
       (thoughtShort ? `<span class="chat-think__preview">${thoughtShort}</span>` : '') +
       `<p class="chat-think__full">${thoughtFull}</p></div>` : '';
@@ -308,7 +308,7 @@
     const stage = locked && stageLabel(c), projectField = c.project_name || c.project;
     const project = locked && (projectField?.visibility === 'owner' ? '仅本人可见' : U.fieldText(projectField, viewer));
     const lockLine = locked ? `<p class="row__sub">${contentLock(viewer)}</p>` : '';
-    const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || esc(project)}`].filter(Boolean).join(' · ');
+    const lockedMeta = [stage && esc(stage), project && `所属项目 ${U.visitorPrivateText(project, viewer, '所属项目的名称') || U.labeledHtml(c, ['project_name', 'project'], '这场对话所属项目的名称', viewer, esc(project))}`].filter(Boolean).join(' · ');
     const meta = lockedMeta ? `<p class="row__sub">${lockedMeta}</p>` : '';
     const folds = (completed ? '' : latest) + thought + (locked ? '' : U.draw10?.compactionDisclosure?.(c, viewer) || '');
     const when = column ? whenCell(c) : lamp(c), acts = `<div class="row__acts">${rowActions}${detailAction}</div>`;

@@ -273,7 +273,10 @@
     const pieces = [m.checked_at && `最近检查成功 ${stamp(m.checked_at)}`, typeof m.scope === 'string' && metricNote(m.scope), note, id === 'agents' && m.id === 'release' && m.at && `${stamp(m.at)} 生效`, gap && (!windowDate || !metricNote(gap).includes(windowDate)) && gap, !windowAt && staleText(m, m.at), !windowAt && m.mode === 'static' && !isStale(m) && !U.offline?.() && m.at && `${shortDate(m.at)} 取的`];
     // 后台在这一项上标了 visitor_labels（整项 '$' 或读数字段）的，本人版在读数下面挂“访客看不到／对外换了说法”，访客版只挂后一种（M930）
     const labeled = U.visitorLabel(m, ['$', 'text', 'value'], m.hidden_what || '这项读数', projectViewer);
-    return { mark: (!isPrivate(m) && marker(m, projectViewer, m.hidden_what || '这项读数')) || labeled || '', lead: lead ? html(lead) : '', all: [...new Set(pieces.filter(Boolean).map(html))] };
+    return { mark: (!isPrivate(m) && marker(m, projectViewer, m.hidden_what || '这项读数')) || labeled || '', lead: lead ? U.labeledHtml(m, 'note', '这项读数的说明', projectViewer, html(lead)) : '', all: [...new Set(pieces.filter(Boolean).map(piece => {
+      const key = piece === note ? 'note' : piece === gap ? 'gap' : m.scope && piece === metricNote(m.scope) ? 'scope' : '';
+      return key ? U.labeledHtml(m, key, key === 'gap' ? '读数缺失的原因' : '这项读数的说明', projectViewer, html(piece)) : html(piece);
+    }))] };
   }
   function sub(m) {
     const p = subPieces(m);
@@ -348,21 +351,21 @@
     const status = projectStatus(it, { small: true });
     if (it.title && ('statements' in it || 'detail' in it || 'correction_text' in it)) {
       const text = s => U.fieldHtml(s);
-      const statements = (it.statements || []).map(s => `<p class="knowledge-prose">${text(s.text)}<small>${[s.at && stamp(s.at), s.until && `至 ${stamp(s.until)}`, s.state_text, s.role].filter(Boolean).map(text).join(' · ')}</small></p>`).join('');
+      const statements = (it.statements || []).map(s => `<p class="knowledge-prose">${U.labeledHtml(s, ['$', 'text'], '这条记录的依据', projectViewer, text(s.text))}<small>${[s.at && stamp(s.at), s.until && `至 ${stamp(s.until)}`, s.state_text, s.role].filter(Boolean).map(text).join(' · ')}</small></p>`).join('');
       const period = [it.evidence_from, it.evidence_until].filter(Boolean).map(stamp).join(' 至 ');
-      const detail = `${it.detail ? `<p class="knowledge-prose">${text(it.detail)}</p>` : ''}${statements}${period ? `<p>证据时段：${period}</p>` : ''}${it.tags?.length ? `<p>${it.tags.map(text).join(' · ')}</p>` : ''}`;
+      const detail = `${it.detail ? `<p class="knowledge-prose">${U.labeledHtml(it, 'detail', '这项记录的详细说明', projectViewer, text(it.detail))}</p>` : ''}${statements}${period ? `<p>证据时段：${period}</p>` : ''}${it.tags?.length ? `<p>${it.tags.map(text).join(' · ')}</p>` : ''}`;
       const buttons = it.correction_text ? U.actions(it, [{ kind: 'copy', label: '这条不对', text: it.correction_text }]) : '';
-      return { key: it.id || `record-${index}`, cls: 'row row--flat pj-item', html: `${status.lamp || '<span></span>'}<div class="row__text"><p class="row__main"><span class="row__title">${text(it.title)}</span></p>${it.text || marker(it, projectViewer, it.hidden_what || '这项资料') ? `<p class="row__sub">${[it.text ? text(it.text) : '', marker(it, projectViewer, it.hidden_what || '这项资料')].filter(Boolean).join(' · ')}</p>` : ''}${detail ? `<details><summary class="live-disclosure"><span class="disclosure-closed">展开</span><span class="disclosure-open">收起</span><span class="disclosure-chev">›</span></summary>${detail}</details>` : ''}${buttons}</div><span class="pj-at">${stamp(it.at)}</span>` };
+      return { key: it.id || `record-${index}`, cls: 'row row--flat pj-item', html: `${status.lamp || '<span></span>'}<div class="row__text"><p class="row__main"><span class="row__title">${U.labeledHtml(it, ['$', 'title'], '这项记录的标题', projectViewer, text(it.title))}</span></p>${it.text || marker(it, projectViewer, it.hidden_what || '这项资料') ? `<p class="row__sub">${[it.text ? U.labeledHtml(it, 'text', '这项记录的正文', projectViewer, text(it.text)) : '', marker(it, projectViewer, it.hidden_what || '这项资料')].filter(Boolean).join(' · ')}</p>` : ''}${detail ? `<details><summary class="live-disclosure"><span class="disclosure-closed">展开</span><span class="disclosure-open">收起</span><span class="disclosure-chev">›</span></summary>${detail}</details>` : ''}${buttons}</div><span class="pj-at">${stamp(it.at)}</span>` };
     }
     const stateText = sp(it.state_text);
     const finished = ['ready', 'done'].includes(it.state) && /^(?:状态(?:不明|未知)|未记录状态|未知)[。！]?$/.test(stateText);
     const said = finished ? STATE[it.state] : sp(STATE[it.state_text] || it.state_text || STATE[it.state] || '未记录状态');
-    const detail = [status.note, marker(it, projectViewer, it.hidden_what || '这项资料'), it.text && (it.name || it.label) && U.fieldHtml(it.text, { name: '条目说明', kind: projectViewer }), it.version != null && `版本 ${U.fieldHtml(it.version, { name: '版本', kind: projectViewer })}`, it.bytes != null && esc(U.gb.scaled(it.bytes))].filter(Boolean).join(' · ');
+    const detail = [status.note, marker(it, projectViewer, it.hidden_what || '这项资料'), it.text && (it.title || it.name || it.label) && U.labeledHtml(it, 'text', '条目说明', projectViewer, U.fieldHtml(it.text, { name: '条目说明', kind: projectViewer })), it.version != null && `版本 ${U.fieldHtml(it.version, { name: '版本', kind: projectViewer })}`, it.bytes != null && esc(U.gb.scaled(it.bytes))].filter(Boolean).join(' · ');
     return {
       key: it.id || `record-${index}`,
       group: STATE[it.state] || it.state || '',
       cls: `row row--flat pj-item${attention(it) ? ' is-attention' : ''}`,
-      html: `${status.lamp || '<span></span>'}<div class="row__text"><p class="row__main"><span class="row__title">${U.fieldHtml(it.name || it.label || it.text || '')}</span>${said ? `<span class="row__meta">${U.fieldHtml(said)}</span>` : ''}</p>${detail ? `<p class="row__sub">${detail}</p>` : ''}</div><span class="pj-at">${esc(stamp(it.file_at || it.at))}</span>`,
+      html: `${status.lamp || '<span></span>'}<div class="row__text"><p class="row__main"><span class="row__title">${U.labeledHtml(it, ['$', it.name ? 'name' : it.label ? 'label' : it.title ? 'title' : 'text'], '这项记录的名称', projectViewer, U.fieldHtml(it.name || it.label || it.title || it.text || ''))}</span>${said ? `<span class="row__meta">${U.fieldHtml(said)}</span>` : ''}</p>${detail ? `<p class="row__sub">${detail}</p>` : ''}</div><span class="pj-at">${esc(stamp(it.file_at || it.at))}</span>`,
     };
   }
   function pcActions(item, list) {
@@ -462,7 +465,7 @@
     return {
       key: item.id,
       cls: 'row row--flat pj-item',
-      html: `${custom?.artifactThumb?.(it) || `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span>`}<div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer }) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
+      html: `${custom?.artifactThumb?.(it) || `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span>`}<div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.labeledHtml(it, publicRule && it.public_detail != null ? 'public_detail' : 'recent_detail', '这份成品的说明', projectViewer, U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer })) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
     };
   }
 
@@ -640,7 +643,7 @@
     const b = block(`records-${m.section || m.id}`, 'rows');
     b.el.classList.add('pj-sec--array'); b.array = true; b.metric = m;
     // 签已挂在类名后（ownerTag），收起的“说明”里不再挂第二个
-    const href = m.section ? records(m.section) : '', { line, extra } = lineOf({ ...m, moment_shared: true, visitor_labels: null });
+    const href = m.section ? records(m.section) : '', { line, extra } = lineOf({ ...m, moment_shared: true, visitor_labels: { text: m.visitor_labels?.text, value: m.visitor_labels?.value } });
     const name = U.fieldHtml(m.label, { name: '逐项明细名称', place: 'label', kind: projectViewer });
     const count = m.count == null ? '' : `${lower(m, 'count') ? '至少 ' : ''}${num(m.count)} 条`;
     const at = m.at && stamp(m.at, m.at_precision);
@@ -651,7 +654,7 @@
     // 说明书各类（资料速查 group-4 除外）：后台给访客的明细只有一句“这里是 N 条……所以不予展示”（两条以内的只给每条标题，cockpit_projects 里 group 那段）。
     // 本人版在类名后挂“访客看不到”；访客版在卡上照定稿卡第 3 种写法写清几条、哪一类。后台在这一项上标了 visitor_labels 的照后台。
     const knowledgeHidden = id === 'daily-preferences' && /^group-[0-5]$/.test(m.section || '') && m.section !== 'group-4';
-    const ownerTag = projectViewer !== 'owner' ? '' : U.visitorLabel(m, ['$', 'label'], '这一类', projectViewer)
+    const ownerTag = U.visitorLabel(m, ['$', 'label'], '这一类记录的名称', projectViewer)
       || (knowledgeHidden ? U.visitorHiddenTag(`这一类的认识原文，只看到${m.count > 2 ? '一句说明' : '每条的标题'}`, '', projectViewer) : '');
     U.html(b.head, `<b>${name}${ownerTag ? ` ${ownerTag}` : ''}</b>${meta || b.moment ? `<span class="pj-record-meta">${esc(meta)}${b.moment ? `<span class="pj-record-moment">${meta ? ' · ' : ''}${esc(b.moment)}</span>` : ''}</span>` : ''}${href ? `<a class="more pj-record-link" href="${esc(href)}" aria-label="${esc(linkLabel)}">明细 <span class="more__chev">›</span></a>` : ''}`);
     const hidden = m.value?.hidden_block || m.hidden_block || (isPrivate(m) ? m.value?.hidden_what || m.hidden_what : '');
@@ -665,13 +668,13 @@
     b.explain.hidden = !about; U.html(b.explain, about);
     return b;
   }
-  function fill(b, { label, about, rows, unread = [], total, recordGroup, link, note, explain = [], hidden, hiddenText, hiddenWhat, empty, emptyHtml, headOnly = false, limit, moment = '' }, animate) {
+  function fill(b, { section, label, about, rows, unread = [], total, recordGroup, link, note, explain = [], hidden, hiddenText, hiddenWhat, empty, emptyHtml, headOnly = false, limit, moment = '' }, animate) {
     if (b.main) b.main.hidden = headOnly;
     b.headOnly = headOnly;
     b.head.hidden = !label && !about;
     const headingIcon = custom?.headingIcon?.(b.key) || '';
     if (headingIcon) b.head.classList.add('eq-heading');
-    U.html(b.head, `${label ? `<b>${headingIcon}${U.fieldHtml(label, { name: '项目资料', place: 'label' })}</b>` : ''}${about ? `<span${headingIcon ? ' class="pj-part__about"' : ''}>${keepWords(U.fieldHtml(about))}</span>` : ''}`);
+    U.html(b.head, `${label ? `<b>${headingIcon}${U.labeledHtml(section, ['$', 'label'], '这组项目资料的标题', projectViewer, U.fieldHtml(label, { name: '项目资料', place: 'label' }))}</b>` : ''}${about ? `<span${headingIcon ? ' class="pj-part__about"' : ''}>${keepWords(U.labeledHtml(section, section?.about ? 'about' : section?.scope ? 'scope' : 'note', '这组项目资料的说明', projectViewer, U.fieldHtml(about, {name:'项目资料说明', kind:projectViewer})))}</span>` : ''}`);
     const rowCount = rows.length;
     if (b.kind === 'rows') {
       b.groupSrc = rows; b.groupPreview = b.changes ? b.preview : b.artifacts ? custom?.artifactPreview ?? (id === 'work-delivery-copilot' ? 6 : SHOW.rows) : SHOW.rows;
@@ -949,11 +952,10 @@
     reads.push(reading.read);
   }
   function changeRow(it, index) {
-    const protectedRow = restricted(it), locked = protectedRow || restricted(it.text), field = protectedRow ? it : it.text ?? it;
-    const note = field === it ? '' : marker(it, projectViewer, it.hidden_what || '改动说明');
-    const title = U.fieldHtml(field, { name: '改动说明', kind: projectViewer });
+    const locked = restricted(it) || restricted(it.text);
+    const title = U.changeHtml(it, projectViewer);
     const count = Number.isFinite(it.count) && (it.count > 1 || locked) ? `<span class="row__meta">${esc(num(it.count))} 次提交</span>` : '';
-    return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(historyStamp(it.at, it.at_precision))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}${note ? ` ${note}` : ''}</span></p></div><span></span>` };
+    return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(historyStamp(it.at, it.at_precision))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}</span></p></div><span></span>` };
   }
   async function loadChanges(b) {
     const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
@@ -1361,7 +1363,7 @@
         }
         if (readings && s.id === 'site_update_todo') {
           const b = block(s.id, 'kv'), rows = readings.todoRows(s, kvRow, stamp);
-          fill(b, { label: s.label || '下次更新网站要补什么', rows, limit: rows.length, empty: '没有记录' }, animate);
+          fill(b, { section: s, label: s.label || '下次更新网站要补什么', rows, limit: rows.length, empty: '没有记录' }, animate);
           into.push(b);
           continue;
         }
@@ -1395,13 +1397,13 @@
           const [common = '', times = 0] = [...said].sort((a, b) => b[1] - a[1])[0] || [], moment = times > 1 && times * 2 > metrics.length ? common : '';
           const rows = metrics.map(m => moment && m.moment === moment ? { ...m, moment_shared: true } : m).map(kind === 'kv' ? kvRow : figRow);
           if (intro) rows.splice(Math.min(rows.length, SHOW.figs - 1), 0, readings.introRow(intro, metricHref(intro)));
-          fill(b, { label: s.label || '', about, explain, rows, note: '', hidden: s.items ? 0 : s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.items ? '' : s.hidden_text, empty: window.ProjectAdditions.missing(U.fieldText(s.text || s.gap, projectViewer)), moment }, animate);
+          fill(b, { section: s, label: s.label || '', about, explain, rows, note: '', hidden: s.items ? 0 : s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.items ? '' : s.hidden_text, empty: window.ProjectAdditions.missing(U.fieldText(s.text || s.gap, projectViewer)), moment }, animate);
           into.push(b); headed = true; }
         }
         // 这一段只有逐项清单或图：卡头单独一块，写段名和那一句
         if (!headed && s.label && !s.items && (arrays.length || s.rule_history)) {
           const b = block(s.id, 'figs'); b.group = s.id; b.quiet = false;
-          fill(b, { label: s.label, about, explain, rows: [], empty: '', headOnly: true }, animate);
+          fill(b, { section: s, label: s.label, about, explain, rows: [], empty: '', headOnly: true }, animate);
           into.push(b);
         }
         for (const metric of arrays) {
@@ -1421,7 +1423,7 @@
         if (s.items) {
           // 逐项清单：前几行在这里，全部的逐项明细在第三层（卡右上角“看全部 ›”）
           const b = block(hasMetrics ? `${s.id}-items` : s.id, 'rows'); b.group = s.id;
-          fill(b, { label: hasMetrics ? '' : s.label || '', about: hasMetrics ? '' : about, explain: hasMetrics ? [] : explain, rows: U.mergePrivateRows(U.order(s.items.filter(it => it.title || it.name || it.label || it.text), attention, `project:${b.key}`, recordKey), { value: it => it.title || it.name || it.label || it.text || it, kind: projectViewer }).map(itemRow), total: s.total, recordGroup: s.id, link: { href: records(s.id), text: '逐项明细' }, note: '', hidden: s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.hidden_text, empty: s.text || '没有条目' }, animate);
+          fill(b, { section: s, label: hasMetrics ? '' : s.label || '', about: hasMetrics ? '' : about, explain: hasMetrics ? [] : explain, rows: U.mergePrivateRows(U.order(s.items.filter(it => it.title || it.name || it.label || it.text), attention, `project:${b.key}`, recordKey), { value: it => it.title || it.name || it.label || it.text || it, kind: projectViewer }).map(itemRow), total: s.total, recordGroup: s.id, link: { href: records(s.id), text: '逐项明细' }, note: '', hidden: s.hidden, hiddenWhat: s.hidden_what, hiddenText: s.hidden_text, empty: s.text || '没有条目' }, animate);
           into.push(b);
         }
       }
@@ -1520,7 +1522,7 @@
         const changed = !changeLog && proj.changed?.at ? proj.changed : null;
         const hasText = changed?.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(changed.text, projectViewer));
         b.reading.hidden = !changed;
-        U.html(b.reading, changed ? `${U.nowrap(`最近一次提交 ${historyStamp(changed.at, changed.at_precision)}`)}${hasText ? ` · ${U.fieldHtml(restricted(changed) ? changed : changed.text, { name: '提交说明', kind: projectViewer })}` : ''}` : '');
+        U.html(b.reading, changed ? `${U.nowrap(`最近一次提交 ${historyStamp(changed.at, changed.at_precision)}`)}${hasText ? ` · ${U.changeHtml(changed, projectViewer)}` : ''}` : '');
         syncPage(b);
         right.push(b);
       }
@@ -1867,11 +1869,11 @@
     const sourceAt = d.source_at ?? d.at;
     const cutoff = !stale && !/数据截[至止]|最后读到/.test(note) &&
       Number.isFinite(Date.parse(sourceAt)) && `数据截至 ${dayStamp(sourceAt, d.at_precision)}`;
-    const line = [ch?.at && `<span class="pj-when">最近一次提交：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.fieldHtml(say, { name: '项目说明', kind: projectViewer }))}</span>`, (stale || cutoff) && `<small class="pj-stale">${esc(stale || cutoff)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
+    const line = [ch?.at && `<span class="pj-when">最近一次提交：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.labeledHtml(d, d.about ? 'about' : 'note', '项目说明', projectViewer, U.fieldHtml(say, { name: '项目说明', kind: projectViewer })))}</span>`, (stale || cutoff) && `<small class="pj-stale">${esc(stale || cutoff)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
     part('about').hidden = !line; U.html(part('about'), line);
     // 详情补充提交内容、计数说明及缺口，已有读数留在读数条。
     // 提交时刻页头那行已写，这里只写这次改了什么
-    const changed = !ch ? U.offline?.() ? '' : `<span class="pj-none">${esc(window.ProjectAdditions.missing())}</span>` : ch.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(ch.text, projectViewer)) ? `<span>${U.fieldHtml(restricted(ch) ? ch : ch.text, { name: '提交说明', kind: projectViewer })}</span>` : '';
+    const changed = !ch ? U.offline?.() ? '' : `<span class="pj-none">${esc(window.ProjectAdditions.missing())}</span>` : ch.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(ch.text, projectViewer)) ? `<span>${U.changeHtml(ch, projectViewer)}</span>` : '';
     // 一行字里同一字号，代码先写字数、再写行数；没量字数的只写行数
     const codeText = !size ? '' : Number.isFinite(size.code_chars) ? `代码 ${[big(size.code_chars, '字'), big(size.code_lines, '行')].filter(Boolean).join('、')}` : size.code_lines != null ? `代码 ${big(size.code_lines, '行')}` : '';
     const sizeText = size && (size.text || [size.docs_chars != null && `文档 ${big(size.docs_chars, '字')}`, codeText].filter(Boolean).join(' · '));

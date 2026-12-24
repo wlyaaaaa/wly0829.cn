@@ -24,8 +24,9 @@
   const cell = (m, key) => m[key]?.value;
   const metricText = (m, key, viewer) => {
     const field = m[key], value = field?.value;
-    if (Number.isFinite(value)) return esc([fmt(value), field.unit].filter(Boolean).join(' '));
-    return safe(U.fieldText(field?.text ?? value?.text ?? value, viewer) || pending());
+    const html = Number.isFinite(value) ? esc([fmt(value), field.unit].filter(Boolean).join(' '))
+    : safe(U.fieldText(field?.text ?? value?.text ?? value, viewer) || pending());
+    return U.labeledHtml(field, ['$', 'text', 'value'], '这项项目读数', viewer, html);
   };
   const rows = (m, specs, viewer) => specs.map(([key, label]) => row(label, metricText(m, key, viewer))).join('');
 
@@ -231,8 +232,8 @@
         const title = U.fieldText(a.title ?? a.name, viewer);
         const imageCarrier = title.includes('图片载体原处保存');
         const text = imageCarrier ? '在加密图片里直接改字，保存回原处。' : safe(U.fieldText(a.summary ?? a.text, viewer) || '');
-        return `<article class="pp-artifact"><div><b>${esc(title || '成品')}</b><time>${safe(date(a.at, stamp))}</time></div>
-          <p>${text}</p>${imageCarrier ? link(vaultIntro, '怎么用 · 讲解') : ''}</article>`;
+        return `<article class="pp-artifact"><div><b>${esc(title || '成品')}</b>${U.visitorLabel(a, ['$', 'title', 'name'], '这份成品的名称', viewer)}<time>${safe(date(a.at, stamp))}</time></div>
+          <p>${U.labeledHtml(a, ['summary', 'text'], '这份成品的说明', viewer, text)}</p>${imageCarrier ? link(vaultIntro, '怎么用 · 讲解') : ''}</article>`;
       }).join('') });
     history(add, ctx, 4);
     const legacy = cell(m, 'legacy_ops'), counts = m.legacy_ops?.count;

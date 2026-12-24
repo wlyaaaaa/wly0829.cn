@@ -195,7 +195,7 @@
     $('questions').hidden = !qs.length;
     const closedQuestion = !issue && d.closed;
     const askHtml = q => {
-      const question = say(q.text && typeof q.text === 'object' ? q.text : q, '问题内容');
+      const question = U.labeledHtml(q, ['$', 'text'], '这道待答问题', viewer, say(q.text && typeof q.text === 'object' ? q.text : q, '这道待答问题'));
       const options = !Array.isArray(q.options) || !q.options.length ? '' : closedQuestion
         ? q.options.map(option => {
           const shown = say(option);
@@ -276,7 +276,7 @@
       // 这一步已经挂了“哪一轮 ›”或本身就是那一轮的，不再挂来源
       const src = own || e.run ? '' : source(e) || '', why = src ? '' : sourceWhy(e);
       const who = src && rawActor(e) ? '' : actor;
-      return { key: e.event_id || `${e.id || ''}:${e.at || ''}:${i}`, cls: `run${i === 0 ? ' is-now' : ''}`, html: `${U.status(e, { small: true }).lamp}<p class="run__main"><span class="run__when">${e.at ? esc(when(e.at)) : U.offline?.() ? '' : U.collectionText("时刻")}</span><span class="run__what"${why ? ` title="${esc(why)}"` : ''}><b>${e.run ? runLink(e.run) : say(historyLabel)}</b>${who}${src}${runAt}</span></p>${body ? runOut(body) : ''}${extra}` };
+      return { key: e.event_id || `${e.id || ''}:${e.at || ''}:${i}`, cls: `run${i === 0 ? ' is-now' : ''}`, html: `${U.status(e, { small: true }).lamp}<p class="run__main"><span class="run__when">${e.at ? esc(when(e.at)) : U.offline?.() ? '' : U.collectionText("时刻")}</span><span class="run__what"${why ? ` title="${esc(why)}"` : ''}><b>${U.labeledHtml(e, ['$', 'label'], '这一步的名称', viewer, e.run ? runLink(e.run) : say(historyLabel))}</b>${who}${src}${runAt}</span></p>${body ? U.labeledHtml(e, 'text', '这一步的处理记录', viewer, runOut(body)) : ''}${extra}` };
     });
     const noHistory = d.archiveWithoutHistory ? `<p class="run__none item-read-note">${ARCHIVE_MISSING}</p>`
       : `<p class="run__none">${U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText('经过')}</p>`;

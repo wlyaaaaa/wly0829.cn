@@ -97,16 +97,17 @@
   }
   // 标题后半写的是哪一个字段，访客那边换了说法（或看不到）就在标题后挂全站同一个签；暂缓、在跑又有这件活名字的后半不取后台字段，不挂。
   // 后台的 headline 自成一句、拿来当了大标题时，看 headline 那个键
-  // summary 的签说的是整段换了说法；标题只留了第一句时，换掉的可能在后半句，签挂到写全这段的“收到结论”上（主控 11-26 11:02，331 轮）
+  // 标题只留第一句时，标明换了说法的是整段摘要。
   function titleTag(r, shown) {
-    if (r.excerptFallback) return '';
+    const wholeTag = U.visitorLabel(r, '$', '这一轮自动任务', viewer);
+    if (r.excerptFallback) return wholeTag;
     const key = ownHeadline(r) ? 'headline' : r.deferred ? '' : r.status === 'incomplete' ? 'reason' : r.status === 'running' && r.subject ? '' : 'summary';
     let firstOnly = false;
     if (key === 'summary') {
       const whole = withoutScan(R.withoutSubject(F(r.summary, '这一轮做了什么'), r.subject ? F(r.subject.title, '这件活') : ''), r);
       firstOnly = whole && firstSentence(whole) !== whole.replace(/。$/, '');
     }
-    return key ? P.resultTag(r, key, viewer, shown, '这一轮的标题', firstOnly) : '';
+    return wholeTag + (key ? P.resultTag(r, key, viewer, shown, '这一轮的标题', firstOnly) : '');
   }
   const longerThanChat = (r, d) => {
     const span = R.minutesBetween(d?.turn_started_at, r.finishedAt);
@@ -212,13 +213,13 @@
       const href = o.href || (o.labels?.href !== 'hidden' || viewer === 'owner' ? matching.map(x => T.path(x?.href)).find(Boolean) : '');
       const file = o.kind === 'document' && viewer === 'owner' && (o.file || matching.find(x => typeof x?.local_path === 'string')?.local_path);
       const fileName = file && file.split(/[\\/]/).filter(Boolean).at(-1);
-      const title = F(o.title, '做成的东西'), titlePrivate = title.includes('data-trust-view="private"');
-      return `<li><span class="ar-num">${i + 1}</span><p><b>${title || esc(o.where)}</b>${o.title && !titlePrivate ? U.visitorLabel({ visitor_labels: o.labels }, 'title', '这件东西的名字', viewer) : ''}${o.action || o.where ? ` <span class="ar-arrow">→</span> ${esc(o.action)}${o.where && o.title ? esc(o.where) : ''}${R.versionTail(o, viewer)}` : ''}</p>
+      const title = F(o.title, '做成的东西'), titlePrivate = title.includes('data-trust-view');
+      return `<li><span class="ar-num">${i + 1}</span><p><b>${title || esc(o.where)}</b>${o.title && !titlePrivate ? U.visitorLabel({ visitor_labels: o.labels }, ['$', 'title'], '这件成品的名称', viewer) : ''}${o.action || o.where ? ` <span class="ar-arrow">→</span> ${esc(o.action)}${o.where && o.title ? esc(o.where) : ''}${R.versionTail(o, viewer)}` : ''}</p>
       ${href || o.github ? `<span class="ar-out-go"><a class="tp-link" href="${esc(href || o.githubHref)}"${o.github && viewer !== 'owner' ? ' data-need-trusted="看提交"' : ''}>${esc(o.go)} ›</a>${o.github ? cantOpenTag() : U.visitorLabel({ visitor_labels: o.labels }, 'href', '这件东西的链接', viewer)}</span>`
         : `<span class="tp-small">${fileName ? esc(fileName) : o.kind === 'commit' ? '还没发布，没有能打开的地址' : receipt.href ? '' : '没有能打开的地址'}</span>`}</li>`;
     }).join('');
-    const extra = [patrol, mine.length && `<p class="ar-sub">回执里记下的：</p><ul class="ar-recorded">${mine.map(x => `<li>${noOriginal(x) ? '后台没给这件的原文' : F(x?.title ?? x?.text ?? x, '记下的事')}${U.visitorLabel(x, 'title', '这条记下的事', viewer)}</li>`).join('')}</ul>`,
-      receipt.told && `<p class="ar-sub">告诉${you()}的：${F(receipt.told, '回执')}</p>`,
+    const extra = [patrol, mine.length && `<p class="ar-sub">回执里记下的：</p><ul class="ar-recorded">${mine.map(x => `<li>${noOriginal(x) ? '后台没给这件的原文' : F(x?.title ?? x?.text ?? x, '记下的事')}${U.visitorLabel(x, ['$', x?.title != null ? 'title' : 'text'], '这条回执记录', viewer)}</li>`).join('')}</ul>`,
+      receipt.told && `<p class="ar-sub">告诉${you()}的：${U.labeledHtml(receipt, ['$', 'told'], '回执中的通知', viewer, F(receipt.told, '回执'))}</p>`,
       receipt.href && `<p>${link(receipt.href, '打开业务回执 ›')}</p>`].filter(Boolean).join('');
     const count = !rows && r.outputCount > 0 ? `<p class="ar-none">做出 ${int(r.outputCount)} 样，后台这一版没列出是哪几样。</p>` : '';
     const empty = !rows && !count && !extra && (r.status === 'running' ? '还在跑，做完再写。' : '这一轮没做出要记下的东西。');
@@ -306,14 +307,14 @@
   function opening(r, d) {
     const start = r.queuedAt || r.startedAt, program = r.who?.program;
     const trigger = list(board?.data?.categories).find(c => c.id === category)?.how_to?.trigger;
-    const reason = r.why ? F(r.why, '为什么开这一轮') : [r.trigger && `按“${F(r.trigger, '为什么开这一轮')}”开的这一轮。`, r.subject && `修的是“${F(r.subject.title, '这件活')}”${nth(r) ? `，这是第 ${int(nth(r))} 轮` : ''}。`, trigger && `这一类什么时候开：${esc(trigger)}`].filter(Boolean).join('') || '后台没写为什么开这一轮。';
+    const reason = r.why ? U.labeledHtml(r, 'why_text', '启动这一轮的原因', viewer, F(r.why, '为什么开这一轮')) : [r.trigger && `按“${F(r.trigger, '为什么开这一轮')}”开的这一轮。`, r.subject && `修的是“${U.labeledHtml(r.subject, ['$', 'title'], '这件修理的名称', viewer, F(r.subject.title, '这件活'))}”${nth(r) ? `，这是第 ${int(nth(r))} 轮` : ''}。`, trigger && `这一类什么时候开：${esc(trigger)}`].filter(Boolean).join('') || '后台没写为什么开这一轮。';
     const look = r.ledger?.look ? `${/[。！？.!?]$/.test(U.fieldText(r.why || '', viewer)) || !r.why ? '' : '。'}第 ${int(r.ledger.look)} 次看。` : '';
     const before = r.resumes ? other(r.resumes) : null;
     const resumes = r.resumes ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, r.resumes))}">接着${before ? ` ${esc(clockOf(r, before.startedAt))} ` : '前'}那一轮做${before?.reason ? `（那一轮${F(before.reason, '原因')}）` : ''} ›</a></p>` : '';
     // 原话：这一轮的提示词（prompt_text）、对话的任务原文（task_prompt）；都没有时，Codex 自动任务对话的标题就是派给它的那段话（顶层页拿它当标题），照它给
     const asTitle = !r.prompt && !d?.task_prompt && d && CV.visibleText(d.title) ? `<div class="ar-prompt">${bodyOf(d.title, '交给 AI 的原话')}</div>` : '';
     const promptText = r.prompt ? `<pre class="ar-prompt">${F(r.prompt, '提示词')}</pre>` : d?.task_prompt ? `<div class="ar-prompt">${bodyOf(d.task_prompt, '任务原文')}</div>` : asTitle;
-    const promptTag = asTitle && !U.visitorWholeHidden(d) ? U.visitorLabel(d, 'title', '交给 AI 的原话', viewer) : '';
+    const promptTag = promptText.includes('data-trust-view') ? '' : U.visitorLabel(r.prompt ? r : d, r.prompt ? 'prompt_text' : asTitle ? 'title' : 'task_prompt', '交给 AI 的原话', viewer);
     const prompt = program ? '' : !promptText && retired ? '' : promptText ? `<details class="ar-say-fold" id="ar-prompt" data-fold-anchor><summary class="live-disclosure"><span class="ar-open">交给 AI 的原话 ›</span><span class="ar-shut">收起交给 AI 的原话 ‹</span>${promptTag}</summary>${R.original(promptText)}</details>`
       : `<p class="ar-msg__more"><a href="${esc(T.path('/live/automation/', { type: category }) + `#prompt-${category}`)}">这一类交给 AI 的原话 ›</a></p>`;
     const intro = translatorProgram(r) ? '那次由程序直接办，没叫 AI，不算一轮。' : program ? '这一轮由程序直接办，没叫 AI。' : '';
@@ -324,9 +325,9 @@
   function closing(r, lastWords, items) {
     const end = r.finishedAt || r.lastAt, after = r.resumedBy ? other(r.resumedBy) : null;
     const later = r.resumedBy ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, r.resumedBy))}">${after ? `${esc(clockOf(r, after.startedAt))} ` : '后来'}那一轮接着做 ›</a></p>` : '';
-    const note = programCopy(r, F(r.receipt.closingNote, '结局'));
+    const note = U.labeledHtml(r.receipt, 'closing_note', '这轮任务的结论', viewer, programCopy(r, F(r.receipt.closingNote, '结局')));
     const stopText = programCopy(r, F(r.stop?.text, '原因'));
-    const stopTag = viewer === 'owner' && stopText ? U.visitorLabel(r.stop, 'text', '这次停止的原因', viewer) : '';
+    const stopTag = stopText && !stopText.includes('data-trust-view') ? U.visitorLabel(r.stop, ['$', 'text'], '这次停止的原因', viewer) : '';
     const taggedStop = html => stopTag ? withTag(html.replace(/\p{Script=Han}{2,6}[。！？]?$/u, '<span class="live-unit">$&</span>'), stopTag) : html;
     let body, tone, original = '', used = '', inlineReply;
     if (r.excerptFallback && r.receipt.originalText.trim()) {
@@ -560,7 +561,7 @@
       ended_unknown: '对话已结束', unknown: `对话${CV.STATE.unknown}` }[conversationState] || '';
     // 本人版：后台标了这份对话对访客藏着（unavailable_reason=private 或给了 hidden_why），在原位挂“访客看不到”；标 rewritten 的挂“对外换了说法”（M684）
     const labeled = U.visitorFieldKind(r, 'conversation');
-    const tag = viewer !== 'owner' ? (c.reason === 'private' || c.why || labeled !== 'rewritten' ? '' : U.visitorRewrittenTag('这一轮的对话', '', viewer)) : c.reason === 'private' || c.why || labeled === 'hidden' ? U.visitorHiddenTag('这一轮的对话', c.why.replace(/^访客看不到[：:]\s*/, ''), viewer)
+    const tag = viewer !== 'owner' ? U.visitorLabel(r, 'conversation', '这一轮的对话', viewer) : c.reason === 'private' || c.why || labeled === 'hidden' ? U.visitorHiddenTag('这一轮的对话', c.why.replace(/^访客看不到[：:]\s*/, ''), viewer)
       : labeled === 'rewritten' ? U.visitorRewrittenTag('这一轮的对话', '', viewer) : '';
     const count = items.filter(x => x.html.startsWith('<li class="ar-msg')).length;
     let meta = '', plan = '';
@@ -620,9 +621,9 @@
     };
     const li = r.ledger, group = li && GROUP[li.group];
     const look = li && [li.look ? `第 ${int(li.look)} 次看` : '', !li.look && li.lookMax ? `最多看 ${int(li.lookMax)} 次` : '', group].filter(Boolean).join('，');
-    const doing = [li?.title && (li.href ? `<a href="${esc(li.href)}">属于账本：${F(li.title, '账本那件')} <i>›</i></a>` : `<p>属于账本：${F(li.title, '账本那件')}</p>`), look && `<p>${look}</p>`,
+    const doing = [li?.title && (li.href ? `<a href="${esc(li.href)}">属于账本：${F(li.title, '账本那件')} <i>›</i></a>` : `<p>属于账本：${F(li.title, '账本那件')}</p>`) + U.visitorLabel(li, ['$', 'title'], '账本里的事项名称', viewer), look && `<p>${look}</p>`,
       r.subject?.href && `<a href="${esc(r.subject.href)}">这件修理的全部几轮 <i>›</i></a>`,
-      r.promisedBy?.title && `<p>谁约的：${r.promisedBy.href ? `<a class="ar-inline" href="${esc(r.promisedBy.href)}">${F(r.promisedBy.title, '约的那场对话')} ›</a>` : F(r.promisedBy.title, '约的那场对话')}${r.who?.text ? ` → 谁做的：<span class="live-unit">${esc(r.who.text)}</span>` : ''}</p>`].filter(Boolean);
+      r.promisedBy?.title && `<p>谁约的：${r.promisedBy.href ? `<a class="ar-inline" href="${esc(r.promisedBy.href)}">${F(r.promisedBy.title, '约的那场对话')} ›</a>` : F(r.promisedBy.title, '约的那场对话')}${U.visitorLabel(r.promisedBy, ['$', 'title'], '约定这件事的对话标题', viewer)}${r.who?.text ? ` → 谁做的：<span class="live-unit">${esc(r.who.text)}</span>` : ''}</p>`].filter(Boolean);
     return `<aside class="ar-side">${doing.length ? `<section class="tp-panel ar-sidecard"><h2>这一轮在办</h2>${doing.join('')}</section>` : ''}
       <section class="tp-panel ar-sidecard">${retired ? `<p>${esc(name())}</p>` : `<a href="${esc(T.path('/live/automation/', { category }))}">${esc(name())} <i>›</i></a><a href="${esc(T.path('/live/automation/', { type: category }) + `#cat-${category}`)}">这一类怎么干 <i>›</i></a>`}</section>
       <section class="tp-panel ar-sidecard"><p class="ar-steps">${step(prevId, `上一${unit}`, true)}${step(nextId, `下一${unit}`, false)}</p></section></aside>`;

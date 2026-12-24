@@ -137,7 +137,7 @@
       renderRows: visible => visible.length ? `<ol class="companion-changes">${visible.map(row => {
         const project = row.companion_projects?.join('、') || '本库';
         return `<li><time>${esc(date(row.at))}</time><span class="tag companion-tag" data-tone="ok" title="${esc(project)}">${esc(project)}</span>
-          <span class="companion-change-copy">${keepWords(U.fieldHtml(row.text, { name: '改动说明', kind: viewer }))}</span></li>`;
+          <span class="companion-change-copy">${keepWords(U.changeHtml(row, viewer))}</span></li>`;
       }).join('')}</ol>`
         : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING() : window.ProjectAdditions.changeReadingHtml(changeIssue)}</p>`,
       foot: buttons => footer(buttons, cut(changeLog?.source_at || changeLog?.at))

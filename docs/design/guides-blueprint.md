@@ -117,7 +117,7 @@
 
 ```text
 你负责独立设计与交付 wly0829.cn 的一本手册：<slug>（名称：《……》）。
-- 先读 C:\ExampleWorkspace\Projects\wly0829.cn\docs\design\guides-blueprint.md 与 docs/guides.md。
+- 先读 仓库里的 docs/design/guides-blueprint.md 与 docs/guides.md。
 - 类型：<长期 / 临时（完成判据：……）>；维护口径：`maintenance` 标为 `frozen`（不随更新网页维护）或 `on_change`（填 `watch_sources` 关联源头作索引，每轮「更新网页」必核全部非 `frozen` 册，有实质变动才改、公私双稿同更）；内容口径：<实操明确型 / 攻略阅读型>；全面性盘点本机真实场景、多设备差异、决策取舍、卡点分支与真退路，绝不写浅薄泛泛的弱智教程；公开档位（A/B/C/D）由你在本对话中与本人单独确认（C 档无额外维护负担，不必回避；禁止写密码、密钥、恢复码与漏洞）。
 - 介质与布局自由选最优解（纯文字 / 代码可视化 / 单纯生图 / 混搭；布局可选 standard / wide / canvas），动手写正文前先给本人看首屏设计图并经独立审图。
 - 只改本册独立目录与清单，不擅改共用外壳和别的手册；外壳确缺能力时另列需求交网站线统一补齐。

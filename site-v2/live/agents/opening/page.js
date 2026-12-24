@@ -46,8 +46,8 @@
       const a = Math.max(1, Math.round(p.first_line)), b = Math.min(lines.length, Math.round(p.last_line));
       for (let i = a; i <= b; i++) marks[i] = { kind: String(p.kind || ''), shared: list(p.shared_with) };
     }
-    const textMark = U.visitorFieldKind(f, 'text') ? U.visitorLabel(f, 'text', '这份文件的正文', viewer)
-      : f?.visitor_text_rewritten === true ? U.visitorRewrittenTag('这一份', '', viewer) : '';
+    const textMark = U.visitorFieldKind(f, ['$', 'text']) ? U.visitorLabel(f, ['$', 'text'], '这份文件的正文', viewer)
+      : f?.visitor_text_rewritten === true ? U.visitorRewrittenTag('这份文件的正文', '', viewer) : '';
     return { name: plain(f?.name), path: plain(f?.path) || plain(f?.resolved_path) || null, characters: characters(f), tokens: num(f?.tokens),
       readable: text != null, blocks: blocks(lines, marks, h), textMark };
   }
@@ -342,7 +342,7 @@
       const mark = f.readable && f.blocks.length ? f.textMark : '';
       const file = f.path || f.name || '没写文件名';
       const path = pathParts(esc(file));
-      const top = many || on || f.path ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${mark}${[words(f.characters),
+      const top = many || on || f.path || mark ? `<p class="op-file"><b>第 ${i + 1} 份 · ${path}</b><span>${mark}${[words(f.characters),
         on && known(f.tokens) && `${int(f.tokens)} token`].filter(Boolean).join(' · ')}</span></p>` : '';
       if (!f.readable) return `${top}<p class="tp-empty">这一份的原文暂时不可用。</p>`;
       if (!f.blocks.length) return `${top}<p class="tp-empty">这一份是空的。</p>`;

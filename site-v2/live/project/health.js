@@ -42,7 +42,7 @@
   let viewing = 'public';
   const hid = m => !!m && viewing !== 'owner' && m.value == null && U.privateField(m);
   const lock = (m, name) => U.fieldHtml({ ...m, hidden_what: m.hidden_what || name }, { name, kind: 'public' });
-  const tag = (m, name) => m && typeof m === 'object' ? U.visitorLabel(m, ['$', 'value'], name, viewing) : '';
+  const tag = (m, name) => m && typeof m === 'object' ? U.visitorLabel(m, ['$', 'value', 'text'], name, viewing) : '';
 
   // —— 数据 ——
   function read(raw) {
@@ -256,7 +256,7 @@
     const row = x => {
       const share = x.count / scaleMax * 100;
       const fill = share > 0 ? `<i style="--hl-share:${share}%"></i>` : '';
-      return `<li><span class="hl-kind__name">${esc(x.label)}</span><span class="hl-kind__bar" aria-hidden="true">${fill}</span><b${x.count >= 1e5 ? tip(`${int(x.count)} 条`) : ''}>${esc(wan(x.count))}</b></li>`;
+      return `<li><span class="hl-kind__name">${esc(x.label)}${U.visitorLabel(x, ['$', 'label'], '这类记录的名称', viewing)}</span><span class="hl-kind__bar" aria-hidden="true">${fill}</span><b${x.count >= 1e5 ? tip(`${int(x.count)} 条`) : ''}>${esc(wan(x.count))}</b></li>`;
     };
     const shown = Math.max(TOP, shownKinds), rest = items.length - shown;
     out.push(`<ul class="hl-kinds">${items.slice(0, open || rest <= 0 ? items.length : shown).map(row).join('')}</ul>`);

@@ -136,7 +136,7 @@
       return U.chatShortName(source, viewer) || '没有标题';
     }
     const when = at => at ? stamp(at) : U.collectionText("时刻");
-    const projectInfo = d => { const p = d.project, n = d.project_name, hidden = [p, n].find(v => v?.visibility === 'owner' || v?.public === 'owner'); if (viewer === 'public' && hidden) return marker({ visibility: 'owner' }, viewer, '项目名称'); const id = text(p), name = text(n); return id && name ? `<a href="${esc(route(`/live/project/?id=${encodeURIComponent(id)}`))}">${U.fieldHtml(name)} ›</a>` : U.offline?.() ? '' : `<span class="rec-none">${U.collectionText()}</span>`; };
+    const projectInfo = d => { const p = d.project, n = d.project_name, hidden = [p, n].find(v => v?.visibility === 'owner' || v?.public === 'owner'); if (viewer === 'public' && hidden) return marker({ visibility: 'owner' }, viewer, '项目名称'); const id = text(p), name = text(n); return id && name ? `<a href="${esc(route(`/live/project/?id=${encodeURIComponent(id)}`))}">${U.fieldHtml(name)} ›</a>${U.visitorLabel(d, 'project_name', '对话所属项目', viewer)}` : U.offline?.() ? '' : `<span class="rec-none">${U.collectionText()}</span>`; };
     function actions(d) {
       const list = [...(d.actions?.length ? d.actions : [{ kind: 'copy', label: '问情况', intent: 'ask' }])].map(a => a.href?.startsWith('/live/') ? { ...a, href: route(a.href) } : a);
       if (d.open && !list.some(a => a.kind === 'open')) {
@@ -445,7 +445,7 @@
       if (prompt && once(chatCell(chat.task_prompt, '任务原文', chat, 0, true))) facts.push(['', prompt, '', '任务原文']);
       return facts;
     }
-    // M930：“对外换了说法”访客版同一处也挂（visitorLabel 给访客只出这一种，“访客看不到”照旧只给本人）
+    // M930：“对外换了说法”访客版同一处也挂（整场不公开时沿用标题上的说明）
     const blockTag = (key, what) => !U.visitorWholeHidden(chat) ? U.visitorLabel(chat, key, what, viewer) : '';
 
     const api = { marker, model, who, text, pending, field, replyBody, fieldTag, withTag, flatWords, chatCell, said, privateSaid, headerNote, chatTitle, when, projectInfo, actions,

@@ -41,7 +41,7 @@
 
   const foot = (body, times) => `<div class="docs-foot">${body}<div class="docs-times">${times}</div></div>`;
   const note = (section, viewer) => section?.note ?
-    `<details><summary class="live-disclosure">说明 <span class="more__chev">›</span></summary><p>${esc(section.note)} ${U.visitorLabel(section, 'note', '说明', viewer)}</p></details>` : '';
+    `<details><summary class="live-disclosure">说明 <span class="more__chev">›</span></summary><p>${esc(section.note)} ${U.visitorLabel(section, ['$', 'note'], '这组文书的统计说明', viewer)}</p></details>` : '';
 
   function made(metrics, section, viewer) {
     const m = key => metrics[key]?.value;
@@ -93,7 +93,7 @@
     const bodyHidden = view === 'owner' && (openNote || U.visitorFieldKind(row, 'open') === 'hidden');
     const body = view === 'owner' ? (bodyHidden ? U.visitorHiddenTag('定稿正文', openNote, view)
       : U.visitorLabel(row, 'open', '定稿正文', view)) : '';
-    return { bodyHidden, body, title: U.visitorLabel(row, 'title', '定稿名称', view) };
+    return { bodyHidden, body, title: U.visitorLabel(row, ['$', 'title'], '定稿名称', view) };
   }
   function finalRow(row, marks) {
     const action = U.artifactAction(row, view, href => href);
@@ -196,8 +196,8 @@
 
     const related = data.related_items;
     const link = related?.href && related.label ?
-      `<div class="docs-items"><b>${esc(related.label)}</b> ${U.visitorLabel(related, 'label', '事项入口', viewer)}
-        <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a></div>` : '<p class="docs-unavailable">待补读数</p>';
+      `<div class="docs-items"><b>${esc(related.label)}</b> ${U.visitorLabel(related, ['$', 'label'], '事项入口名称', viewer)}
+        <span>进展、期限和下一步在原事项里</span><a class="more" href="${esc(related.href)}">去看 ›</a>${U.visitorLabel(related, "href", "相关事项链接", viewer)}</div>` : '<p class="docs-unavailable">待补读数</p>';
     return [card('docs-made', '做成了多少', made(metrics, summary, viewer)), recent,
       card('docs-more', '更多数据', moreData(metrics, more, data.size, viewer, visitorAt)),
       card('docs-items', '', link)];

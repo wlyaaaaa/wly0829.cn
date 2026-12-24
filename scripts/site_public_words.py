@@ -3,11 +3,24 @@ import hashlib
 import html
 from io import StringIO
 import json
+import os
 from pathlib import Path
 import re
 
 DEFAULT_PATH = Path('E:/PCConfig/registries/site_public_words.json')
 LEGAL_REVIEW = Path(__file__).resolve().parents[1] / 'config'
+
+def review_words(section):
+    path = Path(os.environ.get('WLY_SITE_REVIEW_WORDS', DEFAULT_PATH.with_name('site_review_words.json')))
+    if not path.exists() and 'WLY_SITE_REVIEW_WORDS' not in os.environ:
+        path = LEGAL_REVIEW.parent / '.publish/private/site_review_words.json'
+    if not path.is_file():
+        return []
+    words = json.loads(path.read_text('utf-8-sig')).get(section)
+    if not isinstance(words, list) or not words or not all(isinstance(w, str) and w.strip() for w in words):
+        raise ValueError(f'本机审查词单无效：{section}')
+    return words
+
 
 # Credential formats and numeric checks follow PCConfig's display_restrictions /
 # public_rewrite.RestrictedValues; money and health readings are not this gate.
@@ -139,9 +152,9 @@ def legal_review_report(root, blocked=()):
                        if matcher.search(sentence) and sentence not in reviewed)
 
     try:
-        words = (LEGAL_REVIEW / 'legal-review-words.txt').read_text('utf-8-sig').split()
+        words = review_words('legal')
         if not words:
-            raise ValueError('法律相关词单为空')
+            return {'pending': [], 'errors': [], 'skipped': '未配置本机审查词单'}
         matcher = re.compile(word_pattern({'words': words}))
         reviewed = {normalize(line) for line in (LEGAL_REVIEW / 'legal-reviewed-sentences.txt').read_text('utf-8-sig').splitlines()
                     if not line.startswith('#')}

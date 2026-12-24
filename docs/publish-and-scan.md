@@ -66,7 +66,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 `npm run verify:public` 单独扫描成品和仓库中的密钥类内容。组装和发布使用 `scripts/repair-release-navigation.py` 换算页面地址。导航脚本用 `scripts/rule_original_contract.py` 识别规则原文链接，其中 `config/assembled-rules-pin.json` 供旧规则工作台的索引识别使用。
 
-构建、组装检查和发布另用仓库里的 [法律相关词单](../config/legal-review-words.txt)，只查成品里的项目与技能讲解页（含内容脚本）、规则页和原理页。构建日志和发布报告的 `legal_review` 给出页面及命中的整句。负责发版或更新网页的 AI 按公开边界读整句判断；确认可以原样保留的公开句子，逐句原样记入 [已判清单](../config/legal-reviewed-sentences.txt)，每行一句，同一句下次不再提示。这份检查只提示，不拦截或自动改字；实况不读这两份表。
+构建、组装检查和发布另用本机私有词单（环境变量 `WLY_SITE_REVIEW_WORDS` 指向 JSON 文件，默认 `E:/PCConfig/registries/site_review_words.json`，也可放在工作副本的 `.publish/private/site_review_words.json`；`legal` 和 `guide` 分别是提示词与协作手册检查词的字符串数组，未配置时跳过这两项）。其中 `legal` 只查成品里的项目与技能讲解页（含内容脚本）、规则页和原理页。构建日志和发布报告的 `legal_review` 给出页面及命中的整句。负责发版或更新网页的 AI 按公开边界读整句判断；确认可以原样保留的公开句子，逐句原样记入 [已判清单](../config/legal-reviewed-sentences.txt)，每行一句，同一句下次不再提示。这份检查只提示，不拦截或自动改字；实况不读这两份表。
 
 ## 发布前浏览器检查
 

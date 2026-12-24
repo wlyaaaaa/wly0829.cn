@@ -54,7 +54,7 @@
   const vtag = (obj, keys, what) => { const t = obj && typeof obj === 'object' ? U.visitorLabel(obj, keys, what, viewer) : ''; return t ? ` ${t}` : ''; };
   const titleKey = it => U.fieldText(it.plain_title, viewer).trim() ? 'plain_title' : it.text != null ? 'text' : 'title';
   const titleOf = it => it[titleKey(it)];
-  const titleMark = it => U.itemAmountTag(it, titleKey(it), viewer) + vtag(it, ['$', titleKey(it)], '这件事的说法');
+  const titleMark = it => U.itemAmountTag(it, titleKey(it), viewer) + vtag(it, ['$', titleKey(it)], '这件账本事项的标题');
   // 还欠着的只算在做、在等、暂时不修这三种（后台 summary.open 也这样算）；本人定了不修的不算欠着，放进“最近了结的”
   const owed = d => list(d.items).filter(it => it.state);
   const decided = d => list(d.items).filter(it => !it.state && it.outcome === 'wont_fix');
@@ -167,7 +167,7 @@
     // “谁记的”访客照样看得到（访客版同一行也写“Codex 记的”），签只说那场对话的内容看不到，点开的说明照这个意思写，免得读成谁记的被藏了（主控 11-26 10:27）
     const mark = U.visitorFieldKind({ visitor_labels: it.registered_by_visitor_labels }, 'conversation');
     // 签上的字写“对话访客看不到”（全站“访客看不到”那个样子），一眼看出藏的是对话、不是谁记的（主控 11-26 11:02）
-    const tag = mark === 'hidden' ? U.visitorHiddenTag('记下这件事的那场对话', '', viewer).replace(/data-trust-explanation="[^"]*"/, `data-trust-explanation="${esc(RECORDER_HIDDEN)}"`)
+    const tag = mark === 'hidden' && viewer === 'owner' ? U.visitorHiddenTag('记下这件事的那场对话', '', viewer).replace(/data-trust-explanation="[^"]*"/, `data-trust-explanation="${esc(RECORDER_HIDDEN)}"`)
       .replace('title="访客看不到 ·', 'title="对话访客看不到 ·').replace('<span class="live-mark__label">访客看不到</span>', '<span class="live-mark__label">对话访客看不到</span>')
       : U.visitorLabel({ visitor_labels: it.registered_by_visitor_labels }, 'conversation', '记下这件事的那场对话', viewer);
     if (T.path(it.registered_by_href)) return link(it.registered_by_href, `${label} ›`) + tag;
@@ -740,7 +740,7 @@
 
   // —— 快讯 ——
   function feed(d) {
-    if (Array.isArray(d.feed)) return d.feed.map(r => ({ at: r.at, actor: U.fieldText(r.actor, viewer), text: U.fieldText(r.text, viewer), mark: U.itemAmountTag(r, 'text', viewer) + U.visitorLabel(r, 'text', '这条快讯', viewer), href: r.href, tone: r.tone }));
+    if (Array.isArray(d.feed)) return d.feed.map(r => ({ at: r.at, actor: U.fieldText(r.actor, viewer), text: U.fieldText(r.text, viewer), mark: U.itemAmountTag(r, 'text', viewer) + U.visitorLabel(r, ['$', 'text'], '这条账本快讯', viewer), href: r.href, tone: r.tone }));
     const rows = [], short = v => { const t = U.fieldText(v, viewer); return t.length > 34 ? t.slice(0, 33) + '…' : t; };
     for (const e of list(d.history)) {
       const out = outcomeOf(e);
