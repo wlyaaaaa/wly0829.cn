@@ -582,7 +582,7 @@
     K.put(document.getElementById('cleanup-pill'), (g ? pill(g) : '') + (old ? `（${hm(old)} 的数） · ${K.waitMissing(nextAt, current?.c, 'runs', viewer)}`
       : !g && !withheld ? K.waitMissing(nextAt, d?.cleanup, 'runs', viewer) : ''));
     K.put(document.getElementById('cleanup-policy'), g?.c.quarantine || g?.last?.quarantine
-      ? '临时文件等先挪到同盘待删区，通常留 30 天。挪走不腾空间，刚开始实际删除量会少。可重建的缓存直接删。'
+      ? '可重建的缓存直接删。临时文件等先挪到同盘待删区，暂不腾空间，通常留 30 天。每盘上限取 150 GB 和该盘总容量的 20% 中较小者。超限或空闲空间低于警戒线时，只提前清这块盘，从最老的一批开始。G、H 盘的备份后悔期目录另算。'
       : '按各自的保留期处理缓存、临时目录和旧 AI 对话。');
     const bin = d?.recycle_bin;
     K.put(document.getElementById('recycle-policy'), bin?.retention_days === 30 && bin.ai_retention_hours === 720

@@ -695,10 +695,11 @@
   const checks = (n, said = '') => known(n) && !said.includes('期间看了') ? ` · 期间看了 ${int(n)} 次` : '';
   function pauses(d) {
     const names = ids => list(d.categories).filter(c => list(ids).includes(c.id)).map(c => U.fieldText(cn(c.title, c.id), viewer)).join('、');
-    // Claude 额度用完、新消息改由 GPT 代看时后台把那一类从 categories 拿掉（fallback_works）：没有停着的类也照样出这一条，写明谁在代看
+    const review = list(d.categories).find(c => c.id === 'message-review');
     const now = list(d.provider_pauses).filter(p => list(p.categories).length || p.fallback_works).map(p => {
+      const backup = P.reviewBackup(p, review);
       const body = pauseText(p), what = list(p.categories).length ? `${esc(names(p.categories))}停着：${body}` : body;
-      return `<p class="tp-note au-pause" data-tone="warn">${what}${checks(p.check_count, body)}${p.fallback_works ? '；当前由 GPT 代看新消息' : ''}${copyLogin(p)}</p>`;
+      return `<p class="tp-note au-pause" data-tone="warn">${what}${checks(p.check_count, body)}${backup ? '；' + backup : p.fallback_works ? '；有任务由后备模型接手' : ''}${copyLogin(p)}</p>`;
     });
     const waiting = new Set(list(d.provider_pauses).map(p => `${p.provider}|${p.started_at}`));
     const back = list(d.feed).filter(f => f.kind === 'resumed' && f.provider && T.stamp(f.started_at) && T.stamp(f.resumed_at || f.at) > Date.now() - 86400000

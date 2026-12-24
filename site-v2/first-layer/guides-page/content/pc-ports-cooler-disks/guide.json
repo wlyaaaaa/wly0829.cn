@@ -6,7 +6,7 @@
   "layout": "wide",
   "requires_privacy_unlock": false,
   "summary": "对着机箱找接口，看懂竖屏告警与水冷屏通知，分清七个盘符和备份去向，按症状排查启动、显示与存储故障。",
-  "updated_at": "2026-12-23",
+  "updated_at": "2026-12-24",
   "devices": ["desktop"],
   "maintenance": "on_change",
   "watch_sources": ["pcconfig", "pc-panel-hub"],

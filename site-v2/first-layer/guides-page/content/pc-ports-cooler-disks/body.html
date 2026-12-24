@@ -636,18 +636,18 @@
   </div>
 </section>
 
-<section id="disks" data-copy-text="本机按型号和容量认盘，盘符指台式机日常 Windows 环境。C 系统镜像和 E 核心目录 → G 机内热备 → H 外接冷备，G/H 待删区各留 30 天。D 游戏库、F 急救盘、V 虚拟盘、G/H 的 01_随手放 不走此链路。&#10;C: 系统盘 约 600 GB · NTFS · 宏碁掠夺者 GM7000 · 4 TB NVMe。CPU 直连。放 Windows 11、驱动和基础运行环境。Veeam 整盘系统镜像存到 G，再同步到 H。&#10;E: 主数据与工作盘 约 3.2 TB · NTFS · 宏碁掠夺者 GM7000 · 4 TB NVMe，与 C 共盘。放日常软件、个人文件、既有项目、电脑配置 PCConfig、AI 规则 .agents 和 V 的宿主文件。核心目录每天自动备份到 G。&#10;G: 机内热备 约 1.9 TB · NTFS · 威刚 XPG GAMMIX S50 Lite · 2 TB NVMe。80_Backup 收系统镜像和 E 的每日备份。原件删掉后，备份转到待删区留 30 天。换机看盘根的 换机恢复.txt。临时文件放 01_随手放，这里不同步，也不自动清理。&#10;H: 外接冷备 约 1.9 TB · NTFS · 致态 灵·先锋版 · 2 TB USB 移动固态盘。自动解锁已关。插后置 40 Gbps USB4，手动解锁后把 G 的备份同步到 80_自动备份区。待删也留 30 天。90_人工保留区 放恢复工具包，01_随手放 临时用。校验成功再安全弹出。每隔几个月通电更新、校验，减少长期断电丢数据的风险。&#10;D: 游戏盘 约 3.7 TB · NTFS · 日立 HGST Ultrastar 7K4000 · 4 TB SATA 机械盘。游戏本体可以重新下载，安装库不自动备份。保存在「文档」里的本地游戏存档随文档备份到 G 和 H。&#10;F: 急救 U 盘 RECOVER · 28.2 GB · FAT32 · 金士顿 DataTraveler 3.0 · 32 GB。另有 300 MB 隐藏的 WEPE UEFI 启动分区。只做急救启动和 BIOS 盲刷。盲刷插后置下方 USB4 右侧标 BIOS 的单颗红口。盘根留 GIGABYTE.bin（F4b）、风扇曲线 F:\fan 和 F:\救急先看.txt。不存个人资料、4 GB 及以上的单个镜像或杂文件。&#10;V: 虚拟开发盘 300 GB · ReFS Dev Drive · E 盘上的 VHDX 文件 E:\DevDriveVHD\Dev Drive.vhdx。开机由计划任务自动挂载。新项目源码放 C:\ExampleWorkspace\Projects，临时工作树放 C:\ExampleWorkspace\Worktrees，工作目录是 V:\Work，包缓存也放 V。它和 E 共用一块实体盘，唯一代码必须推送到 Git 远端并核对提交。&#10;本机 C / E / G / H / V 五卷均已启用 BitLocker，只有 D 游戏盘和 F 急救 U 盘未加密。C 由 TPM（可信平台模块）解锁，E / G / V 随本机系统自动解锁，H 必须手动解锁。&#10;改 BIOS、调核显内存、刷固件、清 CMOS 或挪硬件前 能进 Windows 时，在管理员 PowerShell 暂停 C 盘下一次重启的校验。完成后运行第二条命令，看「保护状态」恢复为开启。&#10;Suspend-BitLocker -MountPoint C: -RebootCount 1&#10;manage-bde -status C:&#10;离线解锁 进不了 Windows、没能提前暂停而出现恢复蓝屏，或在 WEPE、笔记本上遇到锁定卷，按密钥 ID 从电脑或手机的密码中心、离线恢复凭据中取对应的 48 位恢复密钥。公开手册不保存密钥。蓝屏时直接按提示输入。WEPE 下按型号、容量认盘，把下面的占位符换为当前盘符和对应密钥，解锁后确认能读到备份目录。缺凭据就退出，不要格式化。&#10;manage-bde -unlock &lt;当前盘符&gt;: -RecoveryPassword &lt;48位恢复密钥&gt;&#10;恢复依据 F4b、CPU 的 PBO / Curve Optimizer / Curve Shaper（自动超频、曲线优化与整形）、DDR5-6200 C28（28-36-36-48）已通过压力测试，零错误，保留这套设置，无须日常升级 BIOS。完整基线见 E:\PCConfig\docs\recovery\bios-settings.md，G、H、F 均留副本。风扇曲线在 F:\fan。&#10;别把虚拟盘当第二份备份。V 卸载或离线压缩后，Windows 自带的开机自动挂载会失效。实际靠计划任务 \PCConfig Dev Drive Boot Mount 恢复。先确认宿主文件还在，再用管理员 PowerShell 运行 E:\PCConfig\tools\Invoke-DevDriveBootMount.ps1，以 V 盘出现并能读取项目为准。WSL2 的 Linux 系统盘 E:\WSL\Ubuntu\ext4.vhdx 同样在 E 上。&#10;系统坏了，进不了 Windows&#10;插 F，开机按 F12 进 Boot Menu（启动菜单），选 UEFI Kingston DataTraveler 3.0，从 300 MB 隐藏分区进 WEPE 急救系统。&#10;WEPE 会重新分配盘符，严禁照 C / E / G 字母选盘。按型号和容量确认源盘及目标分区。看急救 U 盘根目录的 救急先看.txt，先解锁原 G 或 H，再选 Veeam 系统镜像，仅还原 GM7000 上原 C 系统分区。目标不明就退出，勿覆盖同盘 E。拔 F 后从内置盘启动 Windows，复核 C 盘保护。&#10;硬件坏了，先从笔记本取数据&#10;台式机关机拔电，拆 M2A_CPU 的 GM7000 4 TB，装进 10G NVMe 硬盘盒。用笔记本自己的 Windows 11 启动后直连，默认不拆 G 盘。&#10;不从外置盘启动，初始化或格式化弹窗立即点「取消」，不写原盘，不改台式机登记路径。按容量找到约 3.2 TB 的原 E 卷，先解 BitLocker，再只读复制 PCConfig、.agents 和项目代码。需要 V 时，用有 Hyper-V 模块的管理员 PowerShell 只读挂载，替换为原 E 在笔记本上的实际盘符。&#10;Mount-VHD -Path &quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; -ReadOnly&#10;未装 Hyper-V 模块时，用管理员命令行进 diskpart 依次执行 select vdisk file=&quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; 与 attach vdisk readonly。&#10;挂载后若 V 仍锁定，另用该卷的恢复凭据解锁。打开目标盘上的副本核对，保留原盘。">
+<section id="disks" data-copy-text="本机按型号和容量认盘，盘符指台式机日常 Windows 环境。C 系统镜像和 E 核心目录 → G 机内热备 → H 外接冷备，G、H 盘的备份后悔期各留 30 天，不算进普通待删区。普通待删区通常留 30 天，每盘上限取总容量的 20% 和 150 GB 中较小者，超限或空闲低于警戒线时从该盘最老一批提前清。D 游戏库、F 急救盘、V 虚拟盘、G/H 的 01_随手放 不走此链路。&#10;C: 系统盘 约 600 GB · NTFS · 宏碁掠夺者 GM7000 · 4 TB NVMe。CPU 直连。放 Windows 11、驱动和基础运行环境。Veeam 整盘系统镜像存到 G，再同步到 H。&#10;E: 主数据与工作盘 约 3.2 TB · NTFS · 宏碁掠夺者 GM7000 · 4 TB NVMe，与 C 共盘。放日常软件、个人文件、既有项目、电脑配置 PCConfig、AI 规则 .agents 和 V 的宿主文件。核心目录每天自动备份到 G。&#10;G: 机内热备 约 1.9 TB · NTFS · 威刚 XPG GAMMIX S50 Lite · 2 TB NVMe。80_Backup 收系统镜像和 E 的每日备份。原件删掉后，备份另留 30 天，不计入普通待删区。普通待删区通常留 30 天，超过盘容量的 20% 或 150 GB，或空闲低于警戒线，就从本盘最老批次提前清。换机看盘根的 换机恢复.txt。临时文件放 01_随手放，这里不同步，也不自动清理。&#10;H: 外接冷备 约 1.9 TB · NTFS · 致态 灵·先锋版 · 2 TB USB 移动固态盘。自动解锁已关。插后置 40 Gbps USB4，手动解锁后把 G 的备份同步到 80_自动备份区。备份后悔期也留 30 天，另算。普通待删区上限取盘容量的 20% 和 150 GB 中较小者，超限或空闲低于警戒线时先清本盘最老批次。90_人工保留区 放恢复工具包，01_随手放 临时用。校验成功再安全弹出。每隔几个月通电更新、校验，减少长期断电丢数据的风险。&#10;D: 游戏盘 约 3.7 TB · NTFS · 日立 HGST Ultrastar 7K4000 · 4 TB SATA 机械盘。游戏本体可以重新下载，安装库不自动备份。保存在「文档」里的本地游戏存档随文档备份到 G 和 H。&#10;F: 急救 U 盘 RECOVER · 28.2 GB · FAT32 · 金士顿 DataTraveler 3.0 · 32 GB。另有 300 MB 隐藏的 WEPE UEFI 启动分区。只做急救启动和 BIOS 盲刷。盲刷插后置下方 USB4 右侧标 BIOS 的单颗红口。盘根留 GIGABYTE.bin（F4b）、风扇曲线 F:\fan 和 F:\救急先看.txt。不存个人资料、4 GB 及以上的单个镜像或杂文件。&#10;V: 虚拟开发盘 300 GB · ReFS Dev Drive · E 盘上的 VHDX 文件 E:\DevDriveVHD\Dev Drive.vhdx。开机由计划任务自动挂载。新项目源码放 C:\ExampleWorkspace\Projects，临时工作树放 C:\ExampleWorkspace\Worktrees，工作目录是 V:\Work，包缓存也放 V。它和 E 共用一块实体盘，唯一代码必须推送到 Git 远端并核对提交。&#10;本机 C / E / G / H / V 五卷均已启用 BitLocker，只有 D 游戏盘和 F 急救 U 盘未加密。C 由 TPM（可信平台模块）解锁，E / G / V 随本机系统自动解锁，H 必须手动解锁。&#10;改 BIOS、调核显内存、刷固件、清 CMOS 或挪硬件前 能进 Windows 时，在管理员 PowerShell 暂停 C 盘下一次重启的校验。完成后运行第二条命令，看「保护状态」恢复为开启。&#10;Suspend-BitLocker -MountPoint C: -RebootCount 1&#10;manage-bde -status C:&#10;离线解锁 进不了 Windows、没能提前暂停而出现恢复蓝屏，或在 WEPE、笔记本上遇到锁定卷，按密钥 ID 从电脑或手机的密码中心、离线恢复凭据中取对应的 48 位恢复密钥。公开手册不保存密钥。蓝屏时直接按提示输入。WEPE 下按型号、容量认盘，把下面的占位符换为当前盘符和对应密钥，解锁后确认能读到备份目录。缺凭据就退出，不要格式化。&#10;manage-bde -unlock &lt;当前盘符&gt;: -RecoveryPassword &lt;48位恢复密钥&gt;&#10;恢复依据 F4b、CPU 的 PBO / Curve Optimizer / Curve Shaper（自动超频、曲线优化与整形）、DDR5-6200 C28（28-36-36-48）已通过压力测试，零错误，保留这套设置，无须日常升级 BIOS。完整基线见 E:\PCConfig\docs\recovery\bios-settings.md，G、H、F 均留副本。风扇曲线在 F:\fan。&#10;别把虚拟盘当第二份备份。V 卸载或离线压缩后，Windows 自带的开机自动挂载会失效。实际靠计划任务 \PCConfig Dev Drive Boot Mount 恢复。先确认宿主文件还在，再用管理员 PowerShell 运行 E:\PCConfig\tools\Invoke-DevDriveBootMount.ps1，以 V 盘出现并能读取项目为准。WSL2 的 Linux 系统盘 E:\WSL\Ubuntu\ext4.vhdx 同样在 E 上。&#10;系统坏了，进不了 Windows&#10;插 F，开机按 F12 进 Boot Menu（启动菜单），选 UEFI Kingston DataTraveler 3.0，从 300 MB 隐藏分区进 WEPE 急救系统。&#10;WEPE 会重新分配盘符，严禁照 C / E / G 字母选盘。按型号和容量确认源盘及目标分区。看急救 U 盘根目录的 救急先看.txt，先解锁原 G 或 H，再选 Veeam 系统镜像，仅还原 GM7000 上原 C 系统分区。目标不明就退出，勿覆盖同盘 E。拔 F 后从内置盘启动 Windows，复核 C 盘保护。&#10;硬件坏了，先从笔记本取数据&#10;台式机关机拔电，拆 M2A_CPU 的 GM7000 4 TB，装进 10G NVMe 硬盘盒。用笔记本自己的 Windows 11 启动后直连，默认不拆 G 盘。&#10;不从外置盘启动，初始化或格式化弹窗立即点「取消」，不写原盘，不改台式机登记路径。按容量找到约 3.2 TB 的原 E 卷，先解 BitLocker，再只读复制 PCConfig、.agents 和项目代码。需要 V 时，用有 Hyper-V 模块的管理员 PowerShell 只读挂载，替换为原 E 在笔记本上的实际盘符。&#10;Mount-VHD -Path &quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; -ReadOnly&#10;未装 Hyper-V 模块时，用管理员命令行进 diskpart 依次执行 select vdisk file=&quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; 与 attach vdisk readonly。&#10;挂载后若 V 仍锁定，另用该卷的恢复凭据解锁。打开目标盘上的副本核对，保留原盘。">
   <h2><span class="number">03</span>磁盘盘符与备份</h2>
-  <p class="lead">C 和 E 分在同一块固态盘上，V 又存在 E 里。<b>这块盘一坏，三个盘符一起受影响。</b>找回误删的原件，先查 G 和 H 的待删区。</p>
+  <p class="lead">C 和 E 分在同一块固态盘上，V 又存在 E 里。<b>这块盘一坏，三个盘符一起受影响。</b>找回误删的原件，先查 G 和 H 的备份后悔期目录。</p>
   <div class="routes panel">
-    <h3>从机内原件到外接冷备 <small>G、H 的待删区各留 30 天</small></h3>
+    <h3>从机内原件到外接冷备 <small>普通待删区每盘上限取容量 20% 和 150 GB 中较小者，超限先清该盘最老批次</small></h3>
     <div class="flow">
       <div class="tray">
         <b>宏碁 GM7000 · 4 TB NVMe</b>
         <div class="volume"><strong>C:</strong> 系统 <small>600 GB</small></div>
         <div class="volume"><strong>E:</strong> 主数据 <small>3.2 TB</small><span>V:　300 GB（VHDX）</span></div>
       </div>
-      <div class="transfer"><b>C 系统镜像<br>E 核心目录每日热备</b><i></i>待删 30 天</div>
+      <div class="transfer"><b>C 系统镜像<br>E 核心目录每日热备</b><i></i>备份留 30 天</div>
       <div class="tray backup">
         <svg viewBox="0 0 168 52" aria-hidden="true">
           <path d="M3 5h147v5h15v12h-6v4h6v16h-15v5H3V33a7 7 0 0 0 0-14Z" fill="#41494d"/>
@@ -660,7 +660,7 @@
         <b><strong>G:</strong> 机内热备</b>
         <small>S50 Lite · 2 TB</small><code>80_Backup</code>
       </div>
-      <div class="transfer manual"><b><svg viewBox="0 0 16 19" aria-hidden="true"><rect x="1" y="8" width="14" height="10" rx="2" fill="currentColor"/><path d="M4 9V6a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>后置 USB4<br>手动解锁后同步</b><i></i>待删 30 天</div>
+      <div class="transfer manual"><b><svg viewBox="0 0 16 19" aria-hidden="true"><rect x="1" y="8" width="14" height="10" rx="2" fill="currentColor"/><path d="M4 9V6a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>后置 USB4<br>手动解锁后同步</b><i></i>备份留 30 天</div>
       <div class="tray backup">
         <svg viewBox="0 0 168 52" aria-hidden="true">
           <rect x="29" y="3" width="110" height="46" rx="11" fill="url(#pc-edge)" stroke="#828990"/>
@@ -696,7 +696,7 @@
       <div class="specs"><span>NVMe M.2</span><span class="locked">BitLocker · 随系统自动解锁</span></div>
       <div class="capacity" style="--size:47.5%" aria-hidden="true"></div>
       <h4>威刚 XPG GAMMIX S50 Lite · 2 TB NVMe</h4>
-      <p><code>80_Backup</code> 收系统镜像和 E 的每日备份。原件删掉后，备份转到待删区留 30 天。</p>
+      <p><code>80_Backup</code> 收系统镜像和 E 的每日备份。原件删掉后，备份另留 30 天，不计入普通待删区。普通待删区通常留 30 天，超过盘容量的 20% 或 150 GB，或空闲低于警戒线，就从本盘最老批次提前清。</p>
       <p>换机看盘根的 <code>换机恢复.txt</code>。临时文件放 <code>01_随手放</code>，这里不同步，也不自动清理。</p>
     </div>
     <div class="panel">
@@ -704,7 +704,7 @@
       <div class="specs"><span>USB SSD · 接后置 USB4</span><span class="locked">BitLocker · 手动解锁</span></div>
       <div class="capacity" style="--size:47.5%" aria-hidden="true"></div>
       <h4>致态 灵·先锋版 · 2 TB USB 移动固态盘</h4>
-      <p>自动解锁已关。插后置 40 Gbps USB4，手动解锁后把 G 的备份同步到 <code>80_自动备份区</code>。待删也留 30 天。</p>
+      <p>自动解锁已关。插后置 40 Gbps USB4，手动解锁后把 G 的备份同步到 <code>80_自动备份区</code>。备份后悔期也留 30 天，另算。普通待删区上限取盘容量的 20% 和 150 GB 中较小者，超限或空闲低于警戒线时先清本盘最老批次。</p>
       <p><code>90_人工保留区</code> 放恢复工具包，<code>01_随手放</code> 临时用。校验成功再安全弹出。每隔几个月通电更新、校验，减少长期断电丢数据的风险。</p>
     </div>
     <div class="panel">

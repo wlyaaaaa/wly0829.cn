@@ -58,9 +58,10 @@
     if (ok) U.flash(btn, '已复制');
     window.SiteNotice?.(ok ? '已复制登录命令' : '没复制成')?.set(ok ? 'ok' : 'fail', ok ? '已复制登录命令，粘到电脑终端回车' : '没复制成，请再点一次');
   }
-  // Claude 额度用完、新消息改由 GPT 代看时这一类不算停着，页顶照总览挂同一条停等条
-  const fallbackNote = d => id !== 'message-review' ? '' : list(d.provider_pauses).filter(p => p.provider === 'claude' && p.fallback_works && !list(p.categories).includes(id))
-    .map(p => `<p class="tp-note au-pause" data-tone="warn">${pauseText(p)}；当前由 GPT 代看新消息${copyLogin(p)}</p>`).join('');
+  const fallbackNote = (d, c) => list(d.provider_pauses).map(p => {
+    const backup = P.reviewBackup(p, c);
+    return backup ? `<p class="tp-note au-pause" data-tone="warn">${pauseText(p)}；${backup}${copyLogin(p)}</p>` : '';
+  }).join('');
 
   // —— 一轮的样子：灯、几个字的结局 ——
   function tag(r) {
@@ -486,7 +487,7 @@
     document.title = `${U.fieldText(cn(c.title), viewer)} · 自动任务 · 实况`;
     const info = allRuns(), old = P.staleAt(state);
     paint(page.root, `<nav class="ak-crumb" aria-label="当前位置"><a href="/live/">实况</a><a href="/live/automation/">自动任务</a><strong aria-current="page">${F(cn(c.title), '类别')}</strong></nav>
-      ${T.stateNote(state)}${fallbackNote(d)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}${repairDays(d)}
+      ${T.stateNote(state)}${fallbackNote(d, c)}${when(old) ? `<p class="tp-note" data-tone="off">${esc(when(old))} 的数。</p>` : ''}${hero(d, c, info.rows)}${stats(c)}${repairDays(d)}
       <div class="ak-grid">${recent(info.rows, info)}<div class="ak-side">${upcoming(d, c)}${about(d, c)}</div></div>`);
     const news = R.ticker(d, info.rows, viewer);
     page.tick.set(news, { off: state.offline, state });

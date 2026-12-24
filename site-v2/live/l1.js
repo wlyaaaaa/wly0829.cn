@@ -1711,7 +1711,9 @@
       : quantity(m.screen_on, 'value', n => n > 0 && n < 60 ? `${Math.floor(n)} 秒` : U.minutes(Math.floor(n / 60)));
     const usage = value('screen_on') == null ? duration : `${screenLabel} ${duration}`;
     const unlocks = value('unlocks') == null ? U.collectionText("解锁", m.unlocks) : `解锁 ${quantity(m.unlocks, 'value')} 次`;
-    const batteryStatus = U.status(m.battery), storageStatus = U.status(m.storage_free);
+    const low = U.lowBatteryLevel(m.battery, m.charging);
+    const battery = low && !['red', 'blue'].includes(m.battery.level) ? { ...m.battery, level: low } : m.battery;
+    const batteryStatus = U.status(battery), storageStatus = U.status(m.storage_free);
     const batteryHot = ['amber', 'red'].includes(batteryStatus.tone), storageHot = ['amber', 'red'].includes(storageStatus.tone);
     const received = d?.received;
     const connection = phoneConnection(d)?.replace(/^手机((?:上次)?经)/, '电脑$1');
@@ -1777,9 +1779,8 @@
     const days = value('storage_days_to_full');
     const growth = days != null && days <= 60 ? textPhrases([value('storage_week_growth') != null && `这周涨 ${quantity(m.storage_week_growth, 'value', U.gb.scaled)}`, `照这样${isLower(m.storage_days_to_full, 'value') || days < 1 ? '' : '约'} ${quantity(m.storage_days_to_full, 'value', daysText)}满`]) : '';
     const pendingStorage = textPhrases([...new Set(['storage_week_growth', 'storage_days_to_full'].filter(id => m[id]?.value === null && m[id]?.accumulating).map(id => U.accumulatingText(m[id].accumulating)))]);
-    // 没有总量的不画条；电量、存储照后台给的灯变橙，电量没给灯时 20% 以下又没在充也变橙
+    // 没有总量的不画条；电量、存储按提醒灯变橙；只有确定没在充电时才按电量补灯
     const read = (id, format) => quantity(m[id], 'value', format), gap = (label, id) => `<span class="kv-miss">${esc(sp(U.collectionText(label, m[id])))}</span>`;
-    const batteryLow = batteryHot || charging !== true && value('battery') <= 20 && value('battery') != null;
     const total = id => `<span class="kv-total">共 ${read(id, U.gb.scaled)}</span>`;
     const batterySide = join([charging == null ? '' : charging ? '在充电' : '没充电', temp == null ? '' : read('battery_temp', n => `${n}℃`)]);
     const netLine = wrapPhrases([...net, ...vpn]), hasTraffic = value(trafficId) != null;
@@ -1787,9 +1788,9 @@
     const cells = [
       offline && { label: screenLabel, group: 'usage', wide: true, at: usageAt, size: 'sm', notes: usageNotes,
         main: [value('screen_on') == null ? gap('亮屏', 'screen_on') : bigNumber(duration), value('unlocks') == null ? gap('解锁', 'unlocks') : `<span class="kv-side">${esc(unlocks)}</span>`].join(' ') },
-      { label: '电量', group: 'battery', id: 'battery', status: m.battery, at: sampleMark([['电量', sampled('battery')], ['充电', sampled('charging')], ['温度', sampled('battery_temp')]], newest),
-        main: (value('battery') == null ? gap('电量', 'battery') : bigNumber(read('battery', n => `${n}%`), batteryLow)) + (batterySide && ` <span class="kv-side kv-side--plain">${esc(batterySide)}</span>`),
-        bar: value('battery') != null && meter(value('battery'), 100, batteryLow ? 'hot' : 'green') },
+      { label: '电量', group: 'battery', id: 'battery', status: battery, at: sampleMark([['电量', sampled('battery')], ['充电', sampled('charging')], ['温度', sampled('battery_temp')]], newest),
+        main: (value('battery') == null ? gap('电量', 'battery') : bigNumber(read('battery', n => `${n}%`), batteryHot)) + (batterySide && ` <span class="kv-side kv-side--plain">${esc(batterySide)}</span>`),
+        bar: value('battery') != null && meter(value('battery'), 100, batteryHot ? 'hot' : 'green') },
       { label: '存储', group: 'storage', id: 'storage_free', status: m.storage_free, at: sampleMark([['剩余', sampled('storage_free')], ['总量', sampled('storage_total')]], newest),
         main: (value('storage_free') == null ? gap('剩余空间', 'storage_free') : `<span class="kv-lead">还剩</span> ${bigNumber(read('storage_free', U.gb.scaled), storageHot)}`) + ' ' + (value('storage_total') == null ? gap('总容量', 'storage_total') : total('storage_total')),
         bar: value('storage_free') != null && value('storage_total') != null && meter(...used, storageHot ? 'hot' : 'blue'),

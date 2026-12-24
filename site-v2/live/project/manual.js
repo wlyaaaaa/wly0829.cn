@@ -1,6 +1,6 @@
 // 我的说明书（/live/project/?id=daily-preferences）自己的几块；page.js 只在四处接进来：adapt 改这一页的数据、strip 加关键数字第一格、board 加卡、columns 定卡放哪一栏。
 // 本人 11-27 定的样子：第一格“AI 共用的主题卡”；左栏“整理成主题卡的认识”（六类、明细、协作约定三条对外说法）＋最近改动（page.js 画），
-// 右栏“最近改过的 5 张”（四个小读数、月度总更新进度条、五行）＋“材料和依据”。原来“新不新”“最近产物”“更多数据”“材料攒了多少”“根据什么”不画。
+// 右栏“最近改过的主题卡”（四个小读数、月度总更新进度条，本人最多 7 张、访客最多 5 张）＋“材料和依据”。原来“新不新”“最近产物”“更多数据”“材料攒了多少”“根据什么”不画。
 // 访客版没有 details_hidden 时类名旁照旧不挂签；本人版仍挂“访客看不到”。
 // 每个数、每个“截止／更新”都照接口给的字段写，字段没给的那块不画（本人 11-27 14:41 禁令：不显示没人维护的标识）。
 // 数在哪：项目详情顶层 manual，见 read。
@@ -8,7 +8,7 @@
   'use strict';
   const U = window.LiveUI, esc = U.esc;
   const DROP = new Set(['understanding', 'freshness', 'basis', 'more-data', 'materials']);   // 这页不按通用卡画的几节
-  const HIDDEN = new Set(['group-0', 'group-1', 'group-2', 'group-3', 'group-5']);   // 访客看不到认识原文的五类（资料速查访客能看原文）
+  const HIDDEN = new Set(['group-0', 'group-1', 'group-2', 'group-3', 'group-5']);   // 访客看不到认识原文的五类（资料速查 group-4 给访客看公开改写）
   const TITLED = new Set(['group-0', 'group-4']);   // 最近改过的几张里，访客也看得到标题的两类
   const COLUMNS = { 'manual-groups': 0, changes: 0, 'manual-recent': 1, 'manual-materials': 1 };
   const RECENT = 7;
@@ -110,7 +110,7 @@
     const mark = viewer === 'public' ? U.visitorRewrittenTag('这几条约定', '这几条是根据原约定整理的对外说法，两版显示相同。', viewer) : '';
     const conv = v.conventions.length ? `<div class="mn-conv">${mark}<ul>${v.conventions.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     return `<ul class="mn-groups">${v.groups.map(g => {
-      const tag = viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${g.count > 2 ? '一句说明' : '每条的标题'}`, '', viewer)
+      const tag = viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${TITLED.has(g.section) && finite(g.count) && g.count > 0 ? '每条的标题' : '一句说明'}`, '', viewer)
         : g.details_hidden === true ? U.visitorPrivateTag('明细仅本人可见', viewer) : '';
       const meta = [finite(g.count) && `${int(g.count)} 张`, md(g.updated) && `本组更新 ${md(g.updated)}`].filter(Boolean).join(' · ');
       const rules = g.section === 'group-5' ? `<a class="more mn-rules" href="${RULES}">看通用规则 <span class="more__chev">›</span></a>` : '';
@@ -119,7 +119,7 @@
     }).join('')}</ul>`;
   }
 
-  // —— 右栏：最近改过的 5 张 ——
+  // —— 右栏：最近改过的主题卡（本人最多 7 张，访客最多 5 张） ——
   function recentHtml(v, viewer) {
     const r = v.recent, tiles = [];
     if (mdTime(r.latest)) tiles.push(['最近一次整理认识', esc(mdTime(r.latest))]);

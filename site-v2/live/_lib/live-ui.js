@@ -2818,6 +2818,14 @@
   }
   // 手机统一灯色判定：断连、过期、未确认连接、核心读数缺读一律判灰；保留全部真实红黄蓝告警；
   // 仅在确认在线且核心读数有效正常、只缺过去 24h 历史统计时保持绿灯（PHONE_PARTIAL24=A）。
+  const badPhoneMetric = m => !m || m.value == null || m.stale === true || m.read_error === true || m.read_failed === true ||
+    ['read_failed', 'missing', 'not_recorded', 'unavailable', 'error', 'failed'].includes(m.missing) ||
+    ['stale', 'unknown', 'unavailable', 'error', 'failed', 'read_failed', 'computing'].includes(m.q) ||
+    ['stale', 'unknown', 'unavailable', 'error', 'failed', 'read_failed', 'computing'].includes(m.state);
+  function lowBatteryLevel(bat, chg) {
+    if (badPhoneMetric(bat) || !Number.isFinite(bat.value) || badPhoneMetric(chg) || chg.value !== false) return null;
+    return bat.value <= 10 ? 'red' : bat.value <= 20 ? 'yellow' : null;
+  }
   function phoneLampLevel(d, isOffline = false) {
     if (!d) return null;
     const offlineState = isOffline || d.offline === true || d.presence?.state === 'offline' ||
@@ -2836,6 +2844,10 @@
     const coreGroupGray = groups.some(g => ['battery', 'storage'].includes(g.key) &&
       (['gray', 'off'].includes(g.level) || g.read_error === true || g.q === 'stale'));
     if (d.level === 'red' || d.level === 'blue') return d.level;
+    const metrics = Array.isArray(d.metrics) ? d.metrics : [];
+    const byId = id => metrics.find(m => m.id === id);
+    const low = lowBatteryLevel(byId('battery'), byId('charging'));
+    if (low === 'red' || metrics.some(m => m.id === 'battery' && !badPhoneMetric(m) && m.level === 'red')) return 'red';
     if (d.attention_count > 0 || nonCollectAlarm) return ['red', 'yellow', 'amber', 'blue'].includes(d.level) ? d.level : 'yellow';
     const CORE_KEY = /^(?:battery|charging|storage|storage_free|battery_temp|电量|充电|充电状态|存储|存储剩余|电池温度)$/i;
     const isCoreKey = v => CORE_KEY.test(String(typeof v === 'object' ? v?.id ?? v?.key ?? v?.name ?? '' : v ?? '').trim());
@@ -2847,20 +2859,14 @@
     const hasCoreGap = partialKeys.some(isCoreKey) || unreadKeys.some(isCoreKey) || grayKeys.some(isCoreKey) ||
       missingKeys.some(isCoreKey) || d.core_missing === true || d.core_complete === false;
     if (Array.isArray(d.metrics)) {
-      const byId = id => d.metrics.find(m => m.id === id);
-      const badMetric = m => !m || m.value == null || m.stale === true || m.read_error === true || m.read_failed === true ||
-        ['read_failed', 'missing', 'not_recorded', 'unavailable', 'error', 'failed'].includes(m.missing) ||
-        ['stale', 'unknown', 'unavailable', 'error', 'failed', 'read_failed', 'computing'].includes(m.q) ||
-        ['stale', 'unknown', 'unavailable', 'error', 'failed', 'read_failed', 'computing'].includes(m.state);
       const coreValid = (id, checkVal) => {
         const m = byId(id);
-        return !badMetric(m) && checkVal(m.value) && !['yellow', 'red', 'amber'].includes(m.level);
+        return !badPhoneMetric(m) && checkVal(m.value) && !['yellow', 'red', 'amber'].includes(m.level);
       };
-      const bat = byId('battery'), chg = byId('charging');
       const coreAlarm = ['battery', 'storage_free', 'battery_temp'].some(id => {
         const m = byId(id);
-        return m && !badMetric(m) && ['yellow', 'red', 'amber'].includes(m.level);
-      }) || (!badMetric(bat) && Number.isFinite(bat.value) && bat.value <= 20 && !badMetric(chg) && chg.value === false);
+        return m && !badPhoneMetric(m) && ['yellow', 'red', 'amber'].includes(m.level);
+      }) || low;
       if (coreAlarm) return ['red', 'yellow', 'amber'].includes(d.level) ? d.level : 'yellow';
       // 严格对齐后端四项核心读数（电量、充电状态、存储、电池温度；charging === false 属于有效布尔值）。
       const coreHealthy = !hasCoreGap && !coreGroupGray &&
@@ -2935,5 +2941,5 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

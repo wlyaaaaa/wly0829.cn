@@ -150,5 +150,13 @@
     if (firstOnly && !preview || html.includes('class="trust-note live-mark live-mark--reworded')) return part;
     return part + U.visitorLabel(row, key, preview ? '这一轮的结果' : what, viewer);
   }
-  window.AutomationPresentation = { lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, onDayChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote, resultTag };
+  // 备用型号跟着任务走。停等条的 fallback_works 只说明有任务被接手，不一定是新消息。
+  function reviewBackup(p, category) {
+    if (!p.fallback_works || category?.id !== 'message-review' || p.categories?.includes(category.id)
+        || ['off', 'paused'].includes(category.setting?.mode) || p.provider !== category.provider) return '';
+    const backup = category.fallback;
+    const who = backup?.model && [backup.model, backup.effort].filter(Boolean).map(window.LiveUI.esc).join(' · ');
+    return who ? `当前由 ${who} 代看新消息` : '当前由后备模型代看新消息';
+  }
+  window.AutomationPresentation = { reviewBackup, lamp, tag, kinds, keepWords, keepRowWords, keepDates, onWideChange, onDayChange, settingNotices, settingReadback, retrying, staleAt, reading, readingNote, resultTag };
 })();

@@ -316,14 +316,17 @@
   // 新八类的一页：照类型页的样子摆开关、暂停、型号档位，现在怎样（暂停原因、下次、在等什么），最近几次和设置记录。
   function categoryPage(data, c) {
     const pause = pauseFor(data, c.id), running = c.running === true;
+    const backup = list(data.provider_pauses).find(p => P.reviewBackup(p, c));
     const now = pause ? `停着，${pauseText(pause)}` : running ? '正在跑'
       : at(c.next_at) ? `下次 ${when(c.next_at)}` : c.waiting_for ? field(c.waiting_for, '在等什么') : '';
+    const review = backup ? `${pauseText(backup)}；${P.reviewBackup(backup, c)}` : '';
     const text = field(c.last_result?.text, '结果');
     const last = c.last_result && at(c.last_result.at) ? `${when(c.last_result.at)} · ${text}${P.resultTag(c.last_result, 'text', audience, text, '上次结果')}` : '';
     const controls = c.setting ? settingBar(c) : modelText(c) ? `<p class="aw-type__model">${modelText(c)}</p>` : '';
+    const status = [now, review].filter(Boolean).join(' · ');
     const head = `<section class="glass aw-hero aw-type-hero"><img alt="" src="${esc(ART[c.id] || hero)}" class="aw-art">
       <div class="aw-lead"><div class="aw-type-top"><h1>${field(c.title, '类别名称')}</h1><div class="aw-type-settings">${controls}</div></div>
-      <div class="aw-type-top aw-type-top--lines">${now ? `<p class="aw-covers"><b>现在：</b>${now}</p>` : '<span></span>'}${last ? `<p class="aw-off"><b>上一次：</b>${last}</p>` : ''}</div></div></section>`;
+      <div class="aw-type-top aw-type-top--lines">${status ? `<p class="aw-covers"><b>现在：</b>${status}</p>` : '<span></span>'}${last ? `<p class="aw-off"><b>上一次：</b>${last}</p>` : ''}</div></div></section>`;
     const [recent, old] = P.reading(readings, 'recent', Array.isArray(c.recent_runs) ? c.recent_runs : null, state?.shownAt);
     const runs = !recent ? '' : !recent.length ? empty('最近还没跑过')
       : `${old ? `<p class="row__sub">${P.readingNote(old)}</p>` : ''}<ul class="aw-log">${recent.map(run => {

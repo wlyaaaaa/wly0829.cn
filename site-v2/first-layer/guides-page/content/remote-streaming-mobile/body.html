@@ -8,7 +8,7 @@
   <div class="node host">
     <strong><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="1.5"/><path d="M12 18v3M8 21h8"/></svg>家里台式机（主驾驶）</strong>
     <span>Sunshine 抓主屏 / 备用屏</span>
-    <span>ToDesk 登录前兜底<wbr><em> · </em>独立插座硬重启</span>
+    <span><a href="/computer-access/#cell-win">授权页公网解锁</a><wbr><em> · </em><a href="/computer-access/#standby-title">备用远控限时启</a></span>
   </div>
   <div class="link"><span>无线调试</span><i></i><i class="both"></i><span>三端文字剪贴板</span></div>
   <div class="node">
@@ -19,24 +19,24 @@
 </div>
 
 <section id="stream-blackout" data-copy-text="用笔记本上的自维护版 Moonlight 6.2.0 连家里台式机 wly 的 Desktop（桌面），台式机用 Sunshine 送画面。先问在哪里、声音和画面是否还在、别的远控能不能动。别盲改台式机 HDR、分辨率、缩放，台式机和笔记本都别关防火墙或 Clash Verge：Tailscale 的 UDP 流量已直连，关代理反而会断 AI 和网页。
-1. 在家，Moonlight 暴卡但 UU 远程流畅：先断开笔记本 Wi-Fi，等 2 秒重连，切回 5 GHz。别动路由器。笔记本按 Ctrl+Alt+Shift+S 看统计，延迟回到 4–9 ms、网络丢帧 0% 就好，再按收起。仍卡先用 UU 远程。
+1. 在家，Moonlight 暴卡但 UU 远程流畅：笔记本回家连网自动锁定 5 GHz，离家恢复全频段。仍卡或掉回 2.4 GHz 时，断开 Wi-Fi，等 2 秒重连。别动路由器。笔记本按 Ctrl+Alt+Shift+S 看统计，延迟回到 4–9 ms、网络丢帧 0% 就好，再按收起。仍卡先去「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开 UU 远程。UU 远程和 ToDesk 开机时默认停用。选 0.5–72 小时（默认 2 小时），输 6 位动态码开启或延长。到期或重启自动停用，用完可在已配对设备上一键停用。
 2. 在公司、外网 Wi-Fi 或 5G 热点卡：按 Ctrl+Alt+Shift+S 区分网络丢帧和解码耗时抖动。家里上行约 32 Mbps，局域网用的 53 Mbps 超过上行。在笔记本 Moonlight 设置 → 视频码率，临时改为 15–25 Mbps，重连看丢帧和延迟是否下降；如果网络不丢帧、只是解码耗时忽高忽低，别当成丢包，优先检查笔记本是否接通电源、关掉占显卡的重负荷标签页，或在 Moonlight 设置里换一个视频解码器，仍掉帧就先切 UU 远程。若外网限制 UDP、经中继仍卡，改用约 2.5 Mbps 的 UU 远程。看完再按 Ctrl+Alt+Shift+S 收起统计，回家把码率调回 53 Mbps。
-3. 黑屏、有声无画或连不上桌面：首帧最多等 60 秒，断流 4 秒后自动重试最多 2 次，Esc 取消等待。仍黑屏立刻切 UU 远程或 ToDesk。实体主屏黑幕只黑家里显示器、不会遮挡远程画面（默认排除串流捕获），远程黑屏别盲按 Ctrl+Win+R。
-4. 刚连上就定格，或 AI 在台式机后台桌面（另一个 Windows 会话）注销切换约 1 秒后画面冻住：按 Ctrl+Alt+Shift+D 最小化串流窗口再切回。仍定格按 Ctrl+Alt+Shift+Q 断开，再连 wly → Desktop；仍不动换 UU 远程或 ToDesk。只重连画面，不退出台式机游戏或程序，不改显示排列。
-5. 主屏关掉或掉线：优先抓物理主屏，离线自动改抓 2880×1800 HDR 备用虚拟屏 MTT1337 VDD。刚出过显卡内核故障会暂停自动换屏 15 分钟以免再次蓝屏，这段时间用 UU 远程或 ToDesk。
+3. 黑屏、有声无画或连不上桌面：首帧最多等 60 秒，断流 4 秒后自动重试最多 2 次，Esc 取消等待。仍黑屏就从「备用远控」限时开启 UU 远程或 ToDesk 再连。实体主屏黑幕只黑家里显示器、不会遮挡远程画面（默认排除串流捕获），远程黑屏别盲按 Ctrl+Win+R。
+4. 刚连上就定格，或 AI 在台式机后台桌面（另一个 Windows 会话）注销切换约 1 秒后画面冻住：按 Ctrl+Alt+Shift+D 最小化串流窗口再切回。仍定格按 Ctrl+Alt+Shift+Q 断开，再连 wly → Desktop；仍不动就从「备用远控」限时开启 UU 远程或 ToDesk。只重连画面，不退出台式机游戏或程序，不改显示排列。
+5. 主屏关掉或掉线：优先抓物理主屏，离线自动改抓 2880×1800 HDR 备用虚拟屏 MTT1337 VDD。刚出过显卡内核故障会暂停自动换屏 15 分钟以免再次蓝屏，这段时间从「备用远控」限时开启 UU 远程或 ToDesk。
 6. 远程画面正常，想让家里 OLED 主屏全黑防烧屏：在远程桌面按 Ctrl+Win+R，或点台式机开始菜单 → 主屏息屏切换。顶部居中白卡闪 1.5 秒；绿点是黑幕开，远程仍见桌面和光标。再按一次，灰点是黑幕关，实体屏恢复。
 7. 游戏鼠标移动异常或点不到菜单底边：松开鼠标键、让串流窗口获得焦点，按 Ctrl+Alt+Shift+M 手动切换游戏鼠标。手动切换后，在当前这个游戏窗口里不会被后台再自动改回原模式，试点菜单下沿。退游戏或切回桌面自动恢复原模式，不改 DPI 和灵敏度。
-8. 重启停在 Windows 登录页用 ToDesk 解锁。正在跑的 AI 对话（Codex、Claude、Antigravity 等）都卡住但画面还能动，先等约 90 秒至 2 分钟，在远控软件顶部工具栏点「发送 Ctrl+Alt+Del」（别直接按笔记本键盘，那只会打开笔记本界面），点右下角电源 → 重启。只有整机彻底无响应才考虑断电：先等约 2 分钟让系统自动保存卡死诊断现场（等满即可，无弹窗提示）。强断电会丢未保存内容，可能把正在写的文件截成 0 字节。BIOS 来电开机 AC BACK = Memory 仍待核对，没生效就得回家按电源键。用手机独立智能插座 App 断电几秒再通电；能自启时约 1 分 40 秒恢复个人实况网页（wly0829.cn）和登录前 ToDesk，开机后让 AI 核对刚改的文件。">
+8. 重启停在登录页：主机在线时到「授权与状态 → Windows」（/computer-access/#cell-win）点「解锁」，输 6 位动态码从公网远程解锁，或从「备用远控」限时开启 ToDesk 再连入登录。正在跑的 AI 对话（Codex、Claude、Antigravity 等）都卡住但画面还能动，先等约 90 秒至 2 分钟，在远控软件顶部工具栏点「发送 Ctrl+Alt+Del」（别直接按笔记本键盘，那只会打开笔记本界面），点右下角电源 → 重启。只有整机彻底无响应才考虑断电：先等约 2 分钟让系统自动保存卡死诊断现场（等满即可，无弹窗提示）。强断电会丢未保存内容，可能把正在写的文件截成 0 字节。BIOS 来电开机 AC BACK = Memory 仍待核对，没生效就得回家按电源键。用手机独立智能插座 App 断电几秒再通电；能自启时约 1 分 40 秒恢复个人实况网页（wly0829.cn）和授权页服务，开机后让 AI 核对刚改的文件。">
   <h2><span class="number">01</span>串流黑屏与卡顿</h2>
   <div class="triage">
     <div class="case">
       <h3>在家突然暴卡 / 高丢帧<small>UU 远程不卡</small></h3>
-      <p class="act"><strong>笔记本 Wi-Fi 断开 2 秒再连，切回 <b>5 GHz</b></strong>。别动路由器、防火墙，也别关 Clash Verge。</p>
+      <p class="act">笔记本回家连网自动锁定 <b>5 GHz</b>，离家恢复全频段。仍卡或掉回 2.4 GHz，<strong>断开 Wi-Fi，等 2 秒再连</strong>。别动路由器、防火墙，也别关 Clash Verge。</p>
       <div class="signal good"><b>✓</b><span>按 <kbd>Ctrl+Alt+Shift+S</kbd>，延迟回到 <b>4–9 ms</b>，网络丢帧 <b>0%</b></span></div>
     </div>
     <div class="case">
       <h3>黑屏 / 有声无画 / 连不上桌面</h3>
-      <p class="act">等自维护版 Moonlight 自动重连，<strong>仍黑屏就切 UU 远程或 ToDesk</strong>。首帧最多等 60 秒；断流 4 秒后最多重试 2 次，<kbd>Esc</kbd> 取消。</p>
+      <p class="act">Moonlight 首帧最多等 60 秒，断流 4 秒后最多重试 2 次，<kbd>Esc</kbd> 取消。仍黑屏，去<a href="/computer-access/#standby-title">授权与状态 → 备用远控</a>限时开启 UU 远程或 ToDesk 再连。</p>
       <div class="signal"><b>!</b><span>家里主屏黑幕只黑实体显示器、不遮挡远程画面，别盲按 <kbd>Ctrl+Win+R</kbd></span></div>
     </div>
     <div class="case">
@@ -46,28 +46,28 @@
     </div>
     <div class="case">
       <h3>重启卡在登录页 / 整机彻底卡死</h3>
-      <p class="act">登录页<strong>用 ToDesk 解锁</strong>。整机卡死先等约 <b>2 分钟</b>让现场写完。<a href="#backup-wake">先看断电条件</a>，再用手机独立插座断电几秒后通电。</p>
-      <div class="signal"><b>!</b><span>BIOS 来电开机<b>待核对</b>，没生效得回家按电源键。能自启时约 <b>1 分 40 秒</b>恢复实况和登录前远控</span></div>
+      <p class="act">主机在线，停在登录页就去<a href="/computer-access/#cell-win">授权与状态 → Windows</a>，点「解锁」，输 6 位动态码，从公网远程解锁。也可去<a href="/computer-access/#standby-title">授权与状态 → 备用远控</a>限时开启 ToDesk 再登录。整机卡死先等约 <b>2 分钟</b>让现场写完。<a href="#backup-wake">先看断电条件</a>，再用手机独立插座断电几秒后通电。</p>
+      <div class="signal"><b>!</b><span>BIOS 来电开机<b>待核对</b>，没生效得回家按电源键。能自启时约 <b>1 分 40 秒</b>恢复实况和授权页服务</span></div>
     </div>
   </div>
   <details>
     <summary>在外面用公司网、外网 Wi-Fi 或 5G 热点暴卡？<span>先看丢帧，码率从 53 降到 15–25 Mbps</span></summary>
     <ol>
-      <li>在笔记本按 <kbd>Ctrl+Alt+Shift+S</kbd>。看「网络丢帧」是否升高；如果网络不丢帧、只是解码耗时忽高忽低，那是解码抖动——优先检查笔记本是否接通电源、关掉占显卡的重负荷标签页，或在 Moonlight 设置里换一个视频解码器，仍掉帧先切 UU 远程。</li>
+      <li>在笔记本按 <kbd>Ctrl+Alt+Shift+S</kbd>。看「网络丢帧」是否升高；如果网络不丢帧、只是解码耗时忽高忽低，那是解码抖动——优先检查笔记本是否接通电源、关掉占显卡的重负荷标签页，或在 Moonlight 设置里换一个视频解码器，仍掉帧先从<a href="/computer-access/#standby-title">备用远控</a>开启 UU 远程。</li>
       <li>家里宽带上行约 <b>32 Mbps</b>，扛不住局域网的 <b>53 Mbps</b>。在 <strong>Moonlight 设置 → 视频码率</strong> 临时调到 <b>15–25 Mbps</b>，重连再看延迟和丢帧。看完再按 <kbd>Ctrl+Alt+Shift+S</kbd> 收起，回家调回 <b>53 Mbps</b>。</li>
-      <li>外网限制 UDP、绕中继仍卡，直接切 <strong>UU 远程</strong>，码率可低至约 2.5 Mbps。</li>
+      <li>外网限制 UDP、绕中继仍卡，从<a href="/computer-access/#standby-title">备用远控</a>限时开启 <strong>UU 远程</strong>，码率可低至约 2.5 Mbps。</li>
     </ol>
     <p>黑屏或卡顿都别盲改台式机的 HDR、分辨率、缩放，台式机和笔记本都别关防火墙或代理。Tailscale 的 UDP 流量已直连，关 Clash Verge 反而会断 AI 和网页。</p>
   </details>
   <details>
     <summary>刚连上就冻住，或 AI 在后台桌面注销约 1 秒后画面停住？</summary>
-    <p>AI 在台式机后台桌面（另一个 Windows 会话）注销切换时可能白屏或黑屏约 1 秒。若画面停住，按 <kbd>Ctrl+Alt+Shift+D</kbd> 最小化串流窗口再切回。还不动，按 <kbd>Ctrl+Alt+Shift+Q</kbd> 断开，重连 <strong>wly → Desktop（桌面）</strong>。仍不恢复，换 UU 远程或 ToDesk。</p>
+    <p>AI 在台式机后台桌面（另一个 Windows 会话）注销切换时可能白屏或黑屏约 1 秒。若画面停住，按 <kbd>Ctrl+Alt+Shift+D</kbd> 最小化串流窗口再切回。还不动，按 <kbd>Ctrl+Alt+Shift+Q</kbd> 断开，重连 <strong>wly → Desktop（桌面）</strong>。仍不恢复，从<a href="/computer-access/#standby-title">备用远控</a>开启 UU 远程或 ToDesk。</p>
     <p>只重连笔记本上的画面，不会退出台式机的游戏或程序，也不改显示排列。</p>
   </details>
   <details>
     <summary>家里物理主屏关着或掉线，远程还能看到吗？</summary>
     <p>能。Sunshine 优先抓物理主屏，主屏离线会自动切到 <b>2880×1800 HDR</b> 备用虚拟屏（MTT1337 VDD），连接不受影响。</p>
-    <p>台式机刚发生过显卡内核故障时，为防再次蓝屏，自动换屏会暂停 <b>15 分钟</b>。这时直接用 UU 远程或 ToDesk 接手。</p>
+    <p>台式机刚发生过显卡内核故障时，为防再次蓝屏，自动换屏会暂停 <b>15 分钟</b>。这时可从<a href="/computer-access/#standby-title">备用远控</a>限时开启 UU 远程或 ToDesk。</p>
   </details>
   <details>
     <summary>想熄灭家里 OLED 主屏防烧屏，又保留远程画面？</summary>
@@ -116,25 +116,27 @@
   </details>
 </section>
 
-<section id="backup-wake" data-copy-text="在外用笔记本或手机处理家里台式机。先分清远控断了、卡在登录页、只有 AI 卡住，还是整机彻底没反应。不要因为 Moonlight 连不上就断电。
-1. 台式机还在运行：从笔记本打开 UU 远程或 ToDesk 连台式机，两者均为开机自启服务。弱网先用 UU 远程（码率可低至约 2.5 Mbps），桌面能操作就停在这一步。
-2. 重启后卡在 Windows 登录页：Sunshine 需要桌面会话，Moonlight 进不去。直接用 ToDesk 连台式机，已配登录前看门狗，在 Session 0 启动，不必先登录 Windows。自己登录，看到桌面再用 Moonlight。人在家近距离可用手机 PulseUnlock 自动解锁。
+<section id="backup-wake" data-copy-text="在外用笔记本或手机处理家里台式机。授权与状态页：/computer-access/。先分清远控断了、卡在登录页、只有 AI 卡住，还是整机彻底没反应。不要因为 Moonlight 连不上就断电。
+1. 台式机还在运行：先打开「授权与状态 → 备用远控」（/computer-access/#standby-title）。UU 远程和 ToDesk 开机时默认停用。选 0.5–72 小时（默认 2 小时），输 6 位动态码开启或延长。到期或重启自动停用，用完可在已配对设备上一键停用。确认服务在运行，再从笔记本连台式机。弱网先用 UU 远程（码率可低至约 2.5 Mbps），桌面能操作就停在这一步。
+2. 重启后卡在 Windows 登录页：Sunshine 需要桌面会话，Moonlight 进不去。主机在线时，先到「授权与状态 → Windows」（/computer-access/#cell-win）点「解锁」，输入 6 位动态码从公网远程解锁。看到「Windows 已解锁」再连；提示登录界面还没就绪就稍后再试。也可从「备用远控」限时开启 ToDesk，再连入登录。看到桌面再用 Moonlight。人在家近距离可用手机 PulseUnlock 自动解锁。
 3. 正在跑的 AI 对话（Codex、Claude、Antigravity 等）都卡住但画面还能动：先等约 90 秒至 2 分钟，在远控软件顶部工具栏点「发送 Ctrl+Alt+Del」（别直接按笔记本键盘，那只会打开笔记本自己的界面），点右下角电源 → 重启。蓝屏会自动重启，纯卡死不会。
-4. 整机彻底无响应：从发现卡死起等约 2 分钟，让系统自动保存卡死诊断现场（等满即可，不会弹窗提示）。强断电会丢未保存文档，还可能把那几秒正在写入的文件截成 0 字节。BIOS「停电后来电开机」AC BACK = Memory 仍待进 BIOS 核对；若未生效，断电后得回家按主机电源键。接受这些后果后，用手机独立智能插座 App 只断台式机电源，几秒后重新通电。插座和家里路由器都独立供电，不依赖台式机。能自动开机时约 1 分 40 秒恢复个人实况网页（wly0829.cn）和登录前 ToDesk。开机后让 AI 核对刚改过的文件。
-在外要为台式机做本人验证、资料解锁或无限制授权：主机在线时在笔记本双击 V:\电脑授权.lnk 或点开始菜单 → 电脑授权，切到「主机」页办理，确认是主机的结果。也可用手机网页。别在台式机桌面找弹窗。平时在笔记本 AI 对话里说「去主驾驶」就行，不用手填地址或端口。
+4. 整机彻底无响应：从发现卡死起等约 2 分钟，让系统自动保存卡死诊断现场（等满即可，不会弹窗提示）。强断电会丢未保存文档，还可能把那几秒正在写入的文件截成 0 字节。BIOS「停电后来电开机」AC BACK = Memory 仍待进 BIOS 核对；若未生效，断电后得回家按主机电源键。接受这些后果后，用手机独立智能插座 App 只断台式机电源，几秒后重新通电。插座和家里路由器都独立供电，不依赖台式机。能自动开机时约 1 分 40 秒恢复个人实况网页（wly0829.cn）和授权页服务。开机后让 AI 核对刚改过的文件。
+在外要为台式机做本人验证、资料解锁或无限制授权：主机在线时用手机或笔记本打开「授权与状态」（/computer-access/），临时验证在已配对设备上看顶部绿卡，解锁资料或开无限制授权点对应卡片，核对主机的结果。也可在笔记本双击 V:\电脑授权.lnk 或点开始菜单 → 电脑授权，切到「主机」页办理，确认是主机的结果。别在台式机桌面找弹窗。平时在笔记本 AI 对话里说「去主驾驶」就行，不用手填地址或端口。
 主机彻底离线：笔记本本机 Clash Verge 有本地缓存订阅（默认开 TUN、关系统代理）；用本机独立 Codex 或 Gemini，打开定时同步到笔记本的学习和工作仓库。Claude 依赖台式机固定住宅出口，会主动断开，不必改代理。取密码双击 V:\密码中心.lnk 或从桌面、开始菜单打开「密码中心」，用自己的方式验证，本机加密库完全断网也能开。本机库不可用则接上 H 盘，运行根目录的密码中心.exe 开冷备库。
 笔记本：接电合盖不动作，电池供电合盖完整休眠。装包前短按电源键或点开始菜单 → 休眠，防误碰内置键盘唤醒；再按电源键恢复。电池剩 20% 只提醒，剩 2% 自动休眠。接电连续 15 分钟无键鼠输入且无有效声音输出，OLED 内屏自动盖黑幕防烧屏，动鼠标或按任意键半秒内亮回，不锁屏、不断流。">
   <h2><span class="number">03</span>远控备用与唤醒</h2>
+  <p class="jump">主机还在线，先从公网办理。<a href="/computer-access/">打开「授权与状态」页 →</a></p>
   <div class="route recovery">
     <div>
       <span class="step">阶段 1 · 仅串流断开</span>
       <h3>台式机还在运行</h3>
-      <p>切到 <strong>UU 远程</strong>或 <strong>ToDesk</strong>，两款服务都随台式机开机启动。弱网先用 UU 远程，码率可低至约 <b>2.5 Mbps</b>。能操作桌面就不用重启。</p>
+      <p>先去<a href="/computer-access/#standby-title">授权与状态 → 备用远控</a>。UU 远程和 ToDesk 开机时默认停用。选 0.5–72 小时（默认 2 小时），输 6 位动态码开启或延长。到期或重启自动停用，用完可在已配对设备上一键停用。</p>
+      <p>确认服务在运行，再从笔记本连接。弱网先用 UU 远程，码率可低至约 <b>2.5 Mbps</b>。能操作桌面就不用重启。</p>
     </div>
     <div>
       <span class="step">阶段 2 · 刚重启</span>
       <h3>停在 Windows 登录页</h3>
-      <p>直接用 <strong>ToDesk</strong> 连入并登录。它有登录前看门狗，可在系统会话（Session 0）启动。Sunshine 要等进了桌面才能串流。</p>
+      <p>主机在线时，优先去<a href="/computer-access/#cell-win">授权与状态 → Windows</a>，点「解锁」，输 6 位动态码，从公网远程解锁。也可先从<a href="/computer-access/#standby-title">备用远控</a>限时开启 ToDesk 再连入登录。看到「Windows 已解锁」再连 Moonlight。提示登录界面还没就绪就稍后再试。Sunshine 要等进了桌面才能串流。</p>
       <p>人在家、离电脑近，也可用手机 <b>PulseUnlock</b> 自动解锁。</p>
     </div>
     <div>
@@ -144,14 +146,15 @@
       <p>先看下方来电条件，再用手机<strong>独立智能插座 App</strong> 断电几秒，重新通电。</p>
     </div>
   </div>
-  <p class="note"><strong>断电前</strong>　插座和路由器都独立供电，但台式机 BIOS「停电后来电开机」（AC BACK = Memory）<strong>仍待进 BIOS 核对</strong>。没生效就得回家按电源键。若能自启，约 <b>1 分 40 秒</b>恢复个人实况网页（wly0829.cn）和登录前 ToDesk。开机后让 AI 核对刚改过的文件。</p>
+  <p class="note"><strong>断电前</strong>　插座和路由器都独立供电，但台式机 BIOS「停电后来电开机」（AC BACK = Memory）<strong>仍待进 BIOS 核对</strong>。没生效就得回家按电源键。若能自启，约 <b>1 分 40 秒</b>恢复个人实况网页（wly0829.cn）和授权页服务。开机后让 AI 核对刚改过的文件。</p>
   <details>
     <summary>正在跑的 AI 对话都卡住，台式机画面却还能动？</summary>
-    <p>先等约 <b>90 秒至 2 分钟</b>，在远控软件顶部工具栏点<strong>「发送 Ctrl+Alt+Del」</strong>（别直接按笔记本键盘，那只会打开笔记本界面），点右下角<strong>电源 → 重启</strong>。能这样重启就不用断电。回到登录页，用 ToDesk 接手。</p>
+    <p>先等约 <b>90 秒至 2 分钟</b>，在远控软件顶部工具栏点<strong>「发送 Ctrl+Alt+Del」</strong>（别直接按笔记本键盘，那只会打开笔记本界面），点右下角<strong>电源 → 重启</strong>。能这样重启就不用断电。回到登录页，去<a href="/computer-access/#cell-win">Windows 卡远程解锁</a>。</p>
   </details>
   <details>
     <summary>在外要给主机办本人验证、资料解锁或无限制授权，桌面却没弹窗？</summary>
-    <p><strong>不用在台式机桌面找。</strong>主机在线时，在笔记本双击 <code>V:\电脑授权.lnk</code>，或点<strong>开始菜单 → 电脑授权</strong>。切到<strong>「主机」</strong>页办理，在这页看结果。也能从手机网页办。</p>
+    <p><strong>不用在台式机桌面找。</strong>主机在线时，用手机或笔记本办理。临时验证在已配对设备上看顶部绿卡，解锁资料或开无限制授权点对应卡片，确认主机上的状态已更新。<a href="/computer-access/">打开「授权与状态」页 →</a></p>
+    <p>也可在笔记本双击 <code>V:\电脑授权.lnk</code>，或点<strong>开始菜单 → 电脑授权</strong>。切到<strong>「主机」</strong>页办理，在这页看结果。</p>
     <p>平时在笔记本 AI 对话里直接说<strong>「去主驾驶」</strong>，不用手配地址和端口。</p>
   </details>
   <details>
@@ -227,10 +230,11 @@
 ① 家里同一 Wi-Fi（局域网）最快最稳。通知、来电、剪贴板、投屏「在电脑上看」和每 30 分钟全量收取都开启。
 ② 离家或关了 Wi-Fi 但在电脑旁，蓝牙不花手机流量。通知栏常驻「电脑经蓝牙连接中」，约 110 KB/s，10 MB 约 1 分半。投屏会很卡，要投屏先打开 Wi-Fi。
 ③ 在外 5G 或外网 Wi-Fi 走 TailSocks，不占手机 VPN 位。已经走这条线，靠近电脑不会自动切蓝牙；连上家里 Wi-Fi 就回局域网，或当前连接断开后才会在近处选蓝牙。为省流量每 60 秒读一次电量，台式机水冷屏为防闪烁故意不显示手机电量。低电量电脑弹窗（20%、15%、10%、5%、3%、1%）、通知、来电照常。
-【外出后重启过手机】重启会关掉远程调试的 5555 端口。即使 TailSocks 在线，在外也无法靠它恢复直连，不必反复开关。回家连上家里 Wi-Fi 后，电脑后台通常几分钟内会自动重开 5555 端口恢复（也可以直接叫电脑 AI 查一下手机连接确认）。在外急用文件或截图先用钉钉或微信文件传输助手。
+【外出后重启过手机】重启会关掉远程调试的 5555 端口。即使 TailSocks 在线，在外也无法靠它恢复直连，不必反复开关。回家连上家里 Wi-Fi，保持无线调试开启。手机桥确认局域网连通后会立即在后台检查并重开 5555，不用等下一轮收件。端口关闭会标为 remote_port_closed，连接超时则是 remote_unreachable。在外急用文件或截图先用钉钉或微信文件传输助手。
+【通知还能收到吗】即使 5555 关闭，在电脑旁仍能通过蓝牙接收实况通知和撤回，不依赖 Wi-Fi。收到通知不代表文件传输和剪贴板已恢复。手机通知失联时，急件首轮发送失败就转发到飞书个人群机器人，普通件等 30 秒补发。到 120 秒手机和飞书都没确认，再补发邮件。
 【在外没重启却断联】先看电量并关省电模式，约 1 分钟内可恢复。vivo「掉到 20% 自动开省电模式」原已关闭，手动打开或升级复位仍会冻结 TailSocks 和个人采集 App。低于 5% 可能进微电模式，程序停、网络断。再看 TailSocks，断开就点连接；也可等 15 分钟让 MacroDroid「TailSocks保活」宏拉起，真要手动停就先关该宏。再核对是否处在手机刚重启还没连过家里 Wi-Fi 的时段。按上面排查完仍连不上，急用文件或截图先改用钉钉或微信文件传输助手。
 【在外取文件或传图慢】部分手机代理即便设了直连规则也可能绕海外中继，只有约 55–177 KB/s、延迟三百多毫秒，甚至慢过蓝牙。把手机 VPN 切换到支持应用访问控制、能绕过指定应用的客户端。例如 Clash Meta：设置 → 网络 → 访问控制模式 → 不允许已选择的应用 → 访问控制应用包列表勾选 TailSocks，断开并重连 VPN。用 5G 再传，直连约 500–1800 KB/s、延迟约 25 ms。切回原代理恢复原状。
-【手机往回连电脑】TailSocks 走代理模式、不占安卓唯一的 VPN 位，开官方 Tailscale 时不用先关 TailSocks；但官方 Tailscale 会临时顶掉手机常用代理 VPN（如 Clash Meta）。打开备用的官方 Tailscale App 开启 VPN，确认开关变绿、台式机节点显示在线后，再开 Artemis 或 Moonlight 连 wly → Desktop；仍连不上就改用手机上的 UU 远程或 ToDesk。官方 Tailscale 节点平时显示离线很正常，别当旧手机删。结束后关闭官方 Tailscale，重新打开常用代理 VPN（如 Clash Meta）。
+【手机往回连电脑】TailSocks 走代理模式、不占安卓唯一的 VPN 位，开官方 Tailscale 时不用先关 TailSocks；但官方 Tailscale 会临时顶掉手机常用代理 VPN（如 Clash Meta）。打开备用的官方 Tailscale App 开启 VPN，确认开关变绿、台式机节点显示在线后，再开 Artemis 或 Moonlight 连 wly → Desktop；仍连不上，先到「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开启 UU 远程或 ToDesk，再用手机连。官方 Tailscale 节点平时显示离线很正常，别当旧手机删。结束后关闭官方 Tailscale，重新打开常用代理 VPN（如 Clash Meta）。
 【在家无线调试连不上】手机连家里 Wi-Fi，进设置 → 开发者选项 → 无线调试，确认已开。若弹「允许无线调试」，勾始终允许，点「允许」。还连不上，在同页点「使用配对码配对设备」，弹窗别切走也别关（切屏可能让配对码立刻失效，可分屏或用另一台设备拍下来），把弹窗里的地址、配对端口和 6 位配对码仅当次原样交给电脑 AI 配对，不要用连接端口，不要存档。让电脑 AI 确认已连上。
 【系统升级后】电池设置核对「掉到 20% 自动开省电模式」仍关；别凭通知栏旧的「需要权限」提示判断，去系统无障碍设置确认「MacroDroid」和「MacroDroid UI 交互」都开着。手机发烫可能推迟后台任务，降温后会补跑，不必急着重装。">
   <h2><span class="number">05</span>手机断联与在外连</h2>
@@ -258,8 +262,13 @@
     <p>这条线为省流量每 60 秒才读一次电量，水冷屏为了不闪烁特意不显示。手机电量到 <b>20%、15%、10%、5%、3%、1%</b> 时，电脑仍会弹提醒。</p>
   </details>
   <details>
+    <summary>手机收不到实况通知，还能从哪里看到？</summary>
+    <p>手机通知失联时，急件首轮发送失败就转发到飞书个人群机器人，普通件等 30 秒补发。到 120 秒手机和飞书都没确认，再补发邮件。</p>
+  </details>
+  <details>
     <summary>在外重启过手机，TailSocks 在线，电脑 AI 还是连不上？</summary>
-    <p>重启会关闭远程调试的 <b>5555</b> 端口。<strong>在外无法靠 TailSocks 恢复直连</strong>，不用反复开关。回家连上家里 Wi-Fi 后，电脑后台通常几分钟内会自动重开端口恢复（也可以直接叫电脑 AI 查一下手机连接确认）。</p>
+    <p>重启会关闭远程调试的 <b>5555</b> 端口。<strong>在外无法靠 TailSocks 恢复直连</strong>，不用反复开关。回家连上家里 Wi-Fi，保持无线调试开启。手机桥确认局域网连通后会立即在后台检查并重开 5555，不用等下一轮收件。端口关闭会标为 remote_port_closed，连接超时则是 remote_unreachable。</p>
+    <p>即使 5555 关闭，在电脑旁仍能通过蓝牙接收实况通知和撤回，不依赖 Wi-Fi。收到通知不代表文件传输和剪贴板已恢复。</p>
     <p>在外急需发文件或截图，先用<strong>钉钉</strong>或<strong>微信文件传输助手</strong>转给电脑。</p>
   </details>
   <details>
@@ -279,7 +288,7 @@
   <details>
     <summary>在外用手机 Artemis / Moonlight 串流家里台式机，为什么连不上？</summary>
     <p>常驻的 TailSocks 只管<strong>电脑连手机</strong>（走代理模式，不占手机唯一的 VPN 位，开官方 Tailscale 时不用先关它）。手机在外往回串流，要打开备用的<strong>官方 Tailscale App</strong>。它的节点平时显示离线很正常，别当旧手机删掉。</p>
-    <p>在官方 Tailscale 里开启 VPN（会临时顶掉常用代理 VPN，如 Clash Meta）→ 确认开关变绿、台式机节点显示在线 → 打开 Artemis 或 Moonlight 连接 <strong>wly → Desktop</strong>（仍连不上就改用手机上的 UU 远程或 ToDesk）。结束串流后关闭官方 Tailscale，重新打开常用代理 VPN。</p>
+    <p>在官方 Tailscale 里开启 VPN（会临时顶掉常用代理 VPN，如 Clash Meta）→ 确认开关变绿、台式机节点显示在线 → 打开 Artemis 或 Moonlight 连接 <strong>wly → Desktop</strong>（仍连不上，先到<a href="/computer-access/#standby-title">授权与状态 → 备用远控</a>限时开启 UU 远程或 ToDesk 再连）。结束串流后关闭官方 Tailscale，重新打开常用代理 VPN。</p>
   </details>
   <details>
     <summary>在家连不上无线调试，或电脑提示要重新配对、授权？</summary>

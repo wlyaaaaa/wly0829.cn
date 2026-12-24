@@ -1,41 +1,67 @@
 {
   "week": {
-    "from": "2026-12-14",
-    "to": "2026-12-20"
+    "from": "2026-12-21",
+    "to": "2026-12-24"
   },
   "items": [
     {
+      "skill": "news-quickcheck",
+      "change": "分站列出读到什么、漏了什么",
+      "say": "查下这台显示器的口碑，分站告诉我哪些读到了原帖，哪些没能查完。",
+      "href": "/agents/news-quickcheck.html#news-quickcheck-06"
+    },
+    {
       "skill": "report-page",
-      "change": "AI 正忙也能马上收到汇报页答复",
-      "say": "这道题我刚答完，先照这个决定往下做。",
+      "change": "关掉汇报页，已交的答复接着送",
+      "say": "我答完就关了汇报页，把已经交的选择送回原对话。",
       "href": "/agents/report-page.html#report-page-02"
     },
     {
-      "skill": "news-quickcheck",
-      "change": "登录后接着查上次没查完的内容",
-      "say": "我登好了，按刚才的条件把漏掉的帖子查完。",
-      "href": "/agents/news-quickcheck.html#news-quickcheck-09"
-    },
-    {
-      "skill": "reply-as-me",
-      "change": "代写回复时保留我说话的轻重",
-      "say": "照着我刚改的那句话写，别把商量写成催促。",
-      "href": "/agents/reply-as-me.html#reply-as-me-03"
-    },
-    {
-      "skill": "browser-control-continuity",
-      "change": "网页点了没反应，先查有没有办成",
-      "say": "刚才点提交没反应，先查对方收到没有，别交两遍。",
-      "href": "/agents/browser-control-continuity.html#browser-control-continuity-06"
-    },
-    {
-      "skill": "timeaudit-diagnostics",
-      "change": "查蓝屏时自动限制读多少数据",
-      "say": "看看上次蓝屏是怎么回事，先读最要紧的线索。",
-      "href": "/pcconfig/timeaudit-diagnostics.html#timeaudit-diagnostics-03"
+      "skill": "cockpit",
+      "change": "汇报页首次交回答复，实况跟着收题",
+      "say": "这道题我在汇报页答过了，把实况里那条提醒收起来。",
+      "href": "/wly0829-cn/cockpit.html#cockpit-06"
     }
   ],
   "history": [
+    {
+      "week": {
+        "from": "2026-12-14",
+        "to": "2026-12-20"
+      },
+      "items": [
+        {
+          "skill": "report-page",
+          "change": "AI 正忙也能马上收到汇报页答复",
+          "say": "这道题我刚答完，先照这个决定往下做。",
+          "href": "/agents/report-page.html#report-page-02"
+        },
+        {
+          "skill": "news-quickcheck",
+          "change": "登录后接着查上次没查完的内容",
+          "say": "我登好了，按刚才的条件把漏掉的帖子查完。",
+          "href": "/agents/news-quickcheck.html#news-quickcheck-09"
+        },
+        {
+          "skill": "reply-as-me",
+          "change": "代写回复时保留我说话的轻重",
+          "say": "照着我刚改的那句话写，别把商量写成催促。",
+          "href": "/agents/reply-as-me.html#reply-as-me-03"
+        },
+        {
+          "skill": "browser-control-continuity",
+          "change": "网页点了没反应，先查有没有办成",
+          "say": "刚才点提交没反应，先查对方收到没有，别交两遍。",
+          "href": "/agents/browser-control-continuity.html#browser-control-continuity-06"
+        },
+        {
+          "skill": "timeaudit-diagnostics",
+          "change": "查蓝屏时自动限制读多少数据",
+          "say": "看看上次蓝屏是怎么回事，先读最要紧的线索。",
+          "href": "/pcconfig/timeaudit-diagnostics.html#timeaudit-diagnostics-03"
+        }
+      ]
+    },
     {
       "week": {
         "from": "2026-12-06",

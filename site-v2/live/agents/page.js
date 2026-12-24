@@ -68,7 +68,10 @@
   const hostHooks = (d, h) => inventory(d)?.filter(hook => hook.host === h.name);
   const stationOf = hook => STATION_OF[hook.key?.split(':')[0]] || 'other';
   const compactStamp = x => x?.compact_stale_at ? `<small>这是 ${esc(when(x.compact_stale_at))} 读到的</small>` : '';
+  const medianNote = '按压缩前最后一次模型调用的用量估算，含缓存，不是固定触发线。';
   function compactReadout(config, host) {
+    if (host === 'antigravity' && known(config?.compact_median_tokens))
+      return F(config.compact) + medianNote;
     const limit = config?.compact_tokens;
     if (config?.compact_tokens_basis === 'configured_estimate' || !Number.isSafeInteger(limit) || limit <= 0) {
       const value = F(config?.compact);
@@ -483,7 +486,7 @@
     if (!count) {
       cellsBefore.delete(key);
       if (key === 'compact/antigravity' && notes.length && known(hostData(d, h).compact_median_tokens))
-        notes[0] = `<strong>${notes[0]}</strong>`;
+        notes[0] = `<strong>${notes[0]}</strong>${medianNote}`;
       return `<td class="ag-heat ag-heat--none${dim(h.id)}" data-host="${h.id}">${notes.join('<br>') || '这家没设这个钩子'}</td>`;
     }
     const retry = count === 1 && group[0].retry_receipts;
