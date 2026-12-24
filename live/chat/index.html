@@ -1,0 +1,350 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin"><link rel="expect" href="#topbar" blocking="render">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>详情 · 实况</title>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/977083a352d82d8ad4d8e519dd06b8ee1ccd4ac1f5aad0f338854315a8e1636f/connect-auth/glass.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20f97365ca1481423641b0873cfcdbc09a3d6ac3744e48f66e0bdb3cefa48fbe/live/_lib/live-wait.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5693786f27246a597b8defd8ce958b78d81f8f90e2063e715a9fdf7295d3cd98/live/_lib/live.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/975a7dce5df317b4f5a21d9a0b84bcd308066cab88da48b374d0026e99cf1c79/live/_lib/live-page.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f59c4ed581f856978cd4769c65b2ef28a331ff05f9f8cfb1bae6cd129ab80df6/live/_lib/live-record.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a6bcc30062a0d1a7ea5a24bac65479766f49bc8515a9bcd47ba61cb2db0096d4/live/_lib/live-route.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5a5e8c9da4c72f42ab54ca43186825214528d3846ad60fa045368c08f173f72f/live/chats/family.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<style>
+#hero [data-part="privacy"] { padding-top: 8px; }
+/* 标题随页出现，等数和重试只让下面的提示沿用共用淡入。 */
+#hero .card__body > .fog, #chat-loading > .fog { opacity: 1 !important; }
+#hero .card__body > .fog > .fog__stage, #chat-loading > .fog > .fog__stage { animation: inherit; }
+.route-say__text > .trust-note.live-mark--owner { flex-direction: row-reverse; padding: 0; background: transparent; border: 0; box-shadow: none; }
+.route-say__text > .trust-note.live-mark--owner:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.route-cols { align-items: start; }
+.route-mid > .route-crew { flex: none; }
+#helpers-box { container-type: inline-size; }
+#helpers { display: grid; align-items: start; }
+#helpers .route-row__name { white-space: normal; overflow-wrap: anywhere; text-wrap: pretty; }
+#helpers .route-row__sub { white-space: normal; overflow: visible; text-overflow: clip; }
+@container (min-width: 900px) {
+  #helpers { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #helpers > .route-row { padding-inline-end: 16px; border-bottom: 1px solid var(--route-rule); }
+}
+@container (900px <= width < 1350px) {
+  #helpers > .route-row:nth-child(2n) { padding-inline-start: 16px; border-inline-start: 1px solid var(--route-rule); }
+}
+@container (min-width: 1350px) {
+  #helpers { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  #helpers > .route-row:not(:nth-child(3n + 1)) { padding-inline-start: 16px; border-inline-start: 1px solid var(--route-rule); }
+}
+.route-cols:has(> .route-mid[hidden]) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.route-mid[hidden] { display: none; }
+#log-more:not(:empty) { margin-top: 8px; padding-top: 6px; border-top: 1px dashed var(--route-line); }
+#log-more .route-more:not(.route-more--quiet) { height: 32px; padding: 0; background: none; box-shadow: none; color: var(--route-accent-deep); font-weight: 700; }
+#log-more .route-more:not(.route-more--quiet) .route-ico { color: inherit; }
+#facts [data-clip] { --clip-lines: 6; }
+#log [data-clip] { display: block; -webkit-line-clamp: unset; }
+#log [data-clip]:not(.is-open) { max-height: 4lh; overflow: hidden; }
+#log .route-round { margin-top: 10px; padding: 12px; border: 1px solid var(--route-rule); border-radius: 14px; background: rgb(255 255 255 / .58); }
+.route-round__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 3px 14px; padding-bottom: 7px; border-bottom: 1px solid var(--route-rule); font-size: 15px; }
+.route-round__head time { color: var(--route-muted); font-size: 13px; white-space: nowrap; }
+.route-round__line { display: grid; grid-template-columns: 3em minmax(0, 1fr); align-items: start; gap: 8px; margin-top: 8px; font-size: 14px; line-height: 22px; }
+.route-round__line > b { text-align: center; border-radius: 999px; background: var(--route-chip-bg); color: var(--route-muted); white-space: nowrap; }
+.route-round__line.is-work > b { background: #e4effc; color: #245890; }
+.route-round__line.is-reply > b { background: var(--route-accent-soft); color: var(--route-accent-deep); }
+.route-round__text, .route-round__helper { white-space: pre-line; overflow-wrap: anywhere; }
+.route-round__helper { margin-top: 4px; color: var(--route-muted); }
+.route-round .is-failed { color: #b52929; }
+.route-round__helpers summary { display: inline-block; }
+.route-round__helpers:not([open]) summary span:last-child, .route-round__helpers[open] summary span:first-child { display: none; }
+#plan-box { scroll-margin-top: 70px; }
+/* “现在”那张卡收掉跟页头重复的字以后一个字不剩时整张不出（page.js drawNow），剩下的栏照原来的比例排开 */
+.route-cols:has(> .route-now[hidden]) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.route-cols:has(> .route-now[hidden]):has(> .route-mid[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.route-body.route-body--locked .route-cols { grid-template-columns: minmax(0, 1fr); }
+@media (width > 1100px) {
+  /* 横向裁切留给页面，纵向继续沿浏览器视口滚动。 */
+  body.page--route:has(#rec[data-chat-full]) { overflow-x: clip; }
+  #rec[data-chat-full] .route-cols { --chat-sticky-top: calc(var(--bar-bottom) + 16px); }
+  #rec[data-chat-full] #now-box {
+    position: sticky;
+    top: var(--chat-sticky-top);
+    max-height: calc(84dvh - var(--chat-sticky-top));
+    overflow: auto;
+    scrollbar-gutter: stable;
+    overscroll-behavior-y: contain;
+    overflow-anchor: none;
+  }
+  #rec[data-chat-full] .route-now__art {
+    mask-image: radial-gradient(circle closest-side, #000 62%, transparent 100%);
+  }
+  #rec[data-chat-full] .route-cols:has(> #now-box[hidden]) { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+  #rec[data-chat-full] .route-mid { grid-column: -3 / -1; grid-row: 1; }
+  #rec[data-chat-full] #log-box {
+    grid-column: -2;
+    grid-row: 1;
+    /* 阴影在栏间空隙里淡完，避免被下方的帮手卡截成一块方底。 */
+    box-shadow: 0 1px 0 rgb(255 255 255 / .95) inset, 0 3px 8px -4px rgb(30 60 45 / .18);
+  }
+  #rec[data-chat-full] #think-box { margin-inline-end: var(--chat-log-track); }
+  #rec[data-chat-full] #helpers-box {
+    display: block;
+    container-type: normal;
+    overflow: clip;
+  }
+  #rec[data-chat-full] #helpers-box[data-log-overlap] {
+    --crew-edge: calc(100% - var(--chat-log-track));
+    --crew-cut: var(--chat-log-cut);
+    --crew-radius: min(var(--route-r), calc(var(--crew-cut) / 2));
+    clip-path: shape(from 0 0,
+      line to calc(var(--crew-edge) - var(--crew-radius)) 0,
+      curve to var(--crew-edge) var(--crew-radius) with var(--crew-edge) 0,
+      line to var(--crew-edge) calc(var(--crew-cut) - var(--crew-radius)),
+      curve to calc(var(--crew-edge) + var(--crew-radius)) var(--crew-cut) with var(--crew-edge) var(--crew-cut),
+      line to calc(100% - var(--route-r)) var(--crew-cut),
+      curve to 100% calc(var(--crew-cut) + var(--route-r)) with 100% var(--crew-cut),
+      line to 100% 100%, line to 0 100%, close);
+  }
+  /* 右侧浮动留给过程记录。帮手各行在自己的位置自动取可用宽度。 */
+  #rec[data-chat-full] #helpers-box::before {
+    content: '';
+    float: right;
+    width: var(--chat-log-track);
+    height: max(0px, calc(var(--chat-log-cut) - 23px));
+  }
+  #rec[data-chat-full] #helpers { display: block; }
+  #rec[data-chat-full] #helpers > .route-row { container: chat-helper / inline-size; }
+}
+.chat-helper-line { display: contents; }
+@container chat-helper (width < 635px) {
+  #helpers .route-row__sub {
+    --chat-helper-gap: .85em;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: var(--chat-helper-gap);
+    overflow-x: clip;
+  }
+  #helpers .chat-helper-meta { white-space: nowrap; }
+  #helpers .chat-helper-dot {
+    display: inline-block;
+    inline-size: var(--chat-helper-gap);
+    margin-inline-start: calc(-1 * var(--chat-helper-gap));
+    text-align: center;
+  }
+}
+:where([data-chat-full]) #helpers .chat-helper-disclosures {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  column-gap: 12px;
+}
+:where([data-chat-full]) #helpers .chat-helper-disclosures > details { display: contents; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures summary { grid-area: 1 / 1; justify-self: start; margin-inline-start: 0; white-space: nowrap; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures details + details summary { grid-column: 2; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures details::details-content { grid-area: 2 / 1 / auto / -1; }
+:where([data-chat-full]) #helpers .chat-helper-disclosures details + details::details-content { grid-row: 3; }
+@container chat-helper (min-width: 635px) {
+  #helpers .chat-helper-line {
+    flex: 1 1 200px;
+    min-width: 0;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto auto;
+  }
+  #helpers .route-row__line { grid-area: 1 / 1; align-self: end; padding-block: 3px; }
+  #helpers .route-row__main > .route-row__sub { grid-area: 2 / 1; }
+  #helpers :is(.route-row__main, .chat-helper-disclosures, .chat-helper-disclosures > details) { display: contents; }
+  #helpers .route-row__acts { grid-area: 1 / 4; align-self: end; margin: 0 0 1px 12px; }
+  #helpers .chat-helper-disclosures summary {
+    grid-area: 1 / 3;
+    align-self: end;
+    justify-self: auto;
+    margin-top: 0;
+    margin-inline-start: 14px;
+    white-space: nowrap;
+  }
+  #helpers .chat-helper-disclosures > details:first-child:not(:last-child) summary { grid-column: 2; }
+  #helpers .chat-helper-disclosures details + details summary { grid-column: 3; }
+  #helpers .chat-helper-disclosures details::details-content {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+  #helpers .chat-helper-disclosures details + details::details-content { grid-row: 4; }
+}
+/* 窄电脑窗口让各卡顺次占满一行。手机仍用 1440 的页面视口。 */
+@media (max-width: 1100px) {
+  #rec .route-cols { grid-template-columns: minmax(0, 1fr); }
+  .route-now { min-height: 126px; padding-bottom: 26px; }
+  .route-now #words, .route-now__text { padding-right: 100px; }
+  .route-now__art { position: absolute; right: 14px; bottom: 8px; width: 112px; height: 94px; min-height: 0; margin: 0; background-position: center; }
+}
+@media (max-width: 1080px) {
+  .route-round__line:last-child .route-round__text { text-wrap: balance; }
+}
+#plan .route-stop__text { -webkit-line-clamp: unset; }
+.route-say__text, .route-fact, .route-think__text { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* 思考摘要“原句 · 译文”每段一块（page.js thoughtSegments）：放得下整段挪到下一行，比一行还长的在块里照常折 */
+.route-think__seg { display: inline-block; max-width: 100%; }
+/* 对话来自某一轮自动任务时，头卡里写“来源：替你看新消息 · 11-23 22:30 那一轮 ›”，样子跟等你的事一样 */
+.item-source a { color:#00A650; font-weight:600; text-decoration:none; }
+.item-source a:hover { text-decoration:underline; }
+/* H1（本人 HEADS1125：“标题有个框比没有好看”）：标题收进一张页头卡，用全站页头卡的玻璃（.card__glass.glass，同 AI 对话页页头卡）；
+   返回留在卡外，插画收进卡右边、往左淡进玻璃；卡里的字和下面四张卡不动 */
+.route-head--card { min-height: 0; margin-bottom: 18px; }
+.route-head--card > .card__glass { min-height: 218px; padding: 28px 40px 26px; }
+.route-head--card .route-head__art { top: 0; right: 0; bottom: 0; height: auto; width: min(980px, 60%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgb(0 0 0 / .35) 16%, #000 42%); mask-image: linear-gradient(90deg, transparent 0%, rgb(0 0 0 / .35) 16%, #000 42%); }
+.route-head--card .card__body { padding-top: 0; }
+/* 设计第 9 节：状态标签后面接“从几点起”和原因；标签的颜色跟 AI 对话页同一套（chats/family.css） */
+.route-head .card__head > .head__tail:has(+ .head__since), .page--route .route-head .card__head > .head__tail[data-tone] { display: inline-flex; align-items: center; height: 30px; padding: 0 14px; border-radius: 999px; background: var(--tone-bg, var(--route-accent-soft)); color: var(--tone-ink, var(--route-accent-deep)); font-size: 15px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+.route-head .card__head > .head__since { font-size: 15px; line-height: 30px; letter-spacing: .02em; color: var(--route-muted); }
+/* LINK1125：型号那项点了去智能体页这一家、“开场读的规矩”点了去开场页这一家；样子同“压缩过 N 次 ›”，字色不变 */
+.route-head .route-head__go { color: inherit; font-weight: inherit; text-decoration: none; }
+.route-head .route-head__go:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* “· 开场读的规矩 ›”接在“压缩过 N 次 ›”同一行；展开压缩记录时它留在摘要那一行右边 */
+.route-head [data-compaction]:has(> [data-opening]) { display: flex; align-items: baseline; column-gap: 6px; }
+.route-head [data-compaction] > details { min-width: 0; }
+/* 展开压缩时刻时，时刻那行放到下面一行、不把摘要撑宽，“开场读的规矩”留在“压缩过 N 次”旁边 */
+.route-head [data-compaction]:has(> [data-opening]) { position: relative; }
+.route-head [data-compaction]:has(> [data-opening]):has(> details[open]) { padding-bottom: 30px; }
+.route-head [data-compaction]:has(> [data-opening]) > details[open] > p { position: absolute; left: 0; bottom: 2px; margin: 0; white-space: nowrap; }
+.route-head [data-compaction] > [data-opening] { flex: none; white-space: nowrap; }
+/* 四张卡跟 AI 对话页同一种彩色栏头，右边一幅小插画；“最新回复”用同一种绿气泡（M1932，本人 2026-12-09 批准） */
+.page--route .route-card { padding-top: 14px; }
+.page--route .route-plan { padding-top: 24px; }
+.page--route .route-plan.is-empty { padding-top: 18px; }
+.page--route :is(#now-box, #think-box, #helpers-box, #log-box) { --band-h: 64px; --route-card-fill: var(--route-card-bg);
+  background: linear-gradient(100deg, var(--band), color-mix(in srgb, var(--band) 52%, #fff) var(--band-mid, 48%), rgb(255 255 255 / .35) var(--band-end, 92%)) no-repeat local 0 0 / 100% var(--band-h), var(--route-card-fill); }
+.page--route #now-box { --band: var(--band-green); --route-card-fill: linear-gradient(180deg, rgb(255 255 255 / .86) 0%, rgb(255 255 255 / .86) 40%, rgb(232 248 239 / .9) 100%); }
+.page--route #think-box { --band: var(--band-sky); --badge: var(--glow-cyan); --badge-ink: #2c7690; }
+.page--route #helpers-box { --band: var(--band-lilac); --badge: var(--glow-lilac); --badge-ink: #7a4a9d; --band-mid: 26%; --band-end: 50%; }
+.page--route #log-box { --band: var(--band-blue); --badge: var(--glow-blue); --badge-ink: #46589f; }
+.page--route :is(#now-box, #think-box, #helpers-box, #log-box) > .route-h { min-height: 54px; margin: -8px 0 6px; }
+.page--route .route-badge { width: 44px; height: 44px; }
+.page--route :is(#think-box, #helpers-box, #log-box) .route-badge { background: radial-gradient(circle at 32% 28%, #fff, rgb(var(--badge) / .28)); box-shadow: 0 0 0 1px rgb(255 255 255 / .8) inset, 0 4px 10px -6px rgb(20 28 36 / .2); color: var(--badge-ink); }
+.page--route .route-h__tail { margin-left: 0; font-weight: 700; color: #00A650; }
+.route-h__art { flex: none; align-self: stretch; width: 112px; height: 62px; margin: -6px -8px -8px auto; background: no-repeat 100% 50% / contain; }
+#now-box .route-h__art { background-image: url("https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b7534fff179af8a1e05dff20719888d94a5943f7f260e88fa756582672ac8067/live/img/chats-col-running.webp"); }
+#helpers-box .route-h__art { background-image: url("https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a178d0566eb1beb659870ffa764094cf4d77ef4bbb6cd931d0671151a53a187c/live/img/chats-col-done.webp"); }
+#log-box .route-h__art { background-image: url("https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/486a114c0035ad93a643e5731096f3f8e250dad1aeb3202613cf50282f0c1ddc/live/img/chats-col-queued.webp"); }
+#now-box .route-h__art { margin-right: -22px; }
+.page--route .route-head__meta > .chat-app { align-self: center; }
+.page--route #thinking { margin-top: 14px; padding-left: 0; }
+.page--route .route-fact-reply { grid-column: 1 / -1; margin-top: 8px; }
+/* 按钮：页头绿边，帮手行灰边，同 AI 对话页 */
+.page--route .route-head__acts .btn { height: 30px; padding: 0 14px; border: 1px solid #00A650; border-radius: 999px; background: #fff; box-shadow: none; color: #00A650; font-size: 13.5px; font-weight: 600; }
+.page--route .route-head__acts .btn:is(:hover, :focus-visible) { border-color: #008a43; background: #effaf3; color: #008a43; }
+.page--route .route-row__acts .btn { height: 28px; padding: 0 12px; border: 1px solid rgb(20 20 19 / .14); border-radius: 999px; background: transparent; box-shadow: none; color: #6b6a64; font-size: 13px; font-weight: 500; }
+.page--route .route-row__acts .btn:is(:hover, :focus-visible) { border-color: rgb(20 20 19 / .3); background: #fff; color: var(--ink); }
+</style>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/37ac4cd2411c2d19045128d475ca57378633f553dcbe46fcba09246ee128ef87/live/_lib/live-motion.js"></script>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/live/chat/">
+<meta property="og:url" content="https://wly0829.cn/live/chat/">
+<meta name="description" content="查看一个 AI 对话说了什么、接下来怎么做和参与的全部帮手。">
+<meta property="og:title" content="详情 · 实况">
+<meta property="og:description" content="查看一个 AI 对话说了什么、接下来怎么做和参与的全部帮手。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body class="page page--live page--l3 page--route">
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/" aria-current="page">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right"><button id="wly-preview-view" class="pill live-view-pill" type="button" disabled>确认中</button><button class="pill live-at" type="button" aria-live="polite" title="点一下重读" disabled></button><button class="pill live-ask" type="button" disabled>问情况</button>
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
+<main class="stage" id="stage">
+  <div class="field" aria-hidden="true"></div>
+  <a class="back" href="/live/chats/" data-back data-mo-rise hidden>AI 对话</a>
+  <ul class="notices" id="notices" aria-live="polite"></ul>
+  <div id="chat-loading" role="status" aria-label="正在读详情" hidden></div>
+  <article class="card route-head route-head--card" id="hero" data-tone="off" data-pic="right" data-mo-rise hidden>
+    <div class="card__glow" aria-hidden="true"></div>
+    <div class="card__glass glass">
+    <span class="route-art route-head__art" aria-hidden="true"></span>
+    <div class="card__body">
+      <p class="card__head" data-part="head"></p>
+      <p class="row__sub" data-part="privacy" hidden></p>
+      <p class="row__sub item-source" data-part="source" hidden></p>
+      <p class="route-head__meta" data-part="meta" hidden></p>
+      <div class="route-head__row">
+        <div class="route-say"><span class="route-say__icon" aria-hidden="true"></span><p class="route-say__text" data-part="say" data-clip="say" hidden></p><button type="button" class="route-clip__more" data-clip-for="say" hidden>展开</button></div>
+        <div class="route-head__acts" data-part="acts" hidden></div>
+      </div>
+    </div>
+    </div>
+  </article>
+  <div class="route-body" id="rec" hidden>
+    <div class="route-veil" id="chat-veil" data-mo-rise hidden></div>
+    <section class="route-card route-plan" id="plan-box" data-mo-rise>
+      <div class="route-plan__label"><span class="route-badge" data-ico="plan" aria-hidden="true"></span><div><h2 class="route-h__text rec-part">计划</h2><p class="route-plan__sub" id="plan-sub"></p></div></div>
+      <div class="route-plan__line"><ol class="route-line" id="plan"></ol><p class="route-plan__note" id="plan-note" hidden></p></div>
+    </section>
+    <div class="route-cols" data-mo-rise>
+      <section class="route-card route-now" id="now-box">
+        <h2 class="route-h"><span class="route-badge" data-ico="now" aria-hidden="true"></span><span class="route-h__text" id="now-label">正在执行</span><span class="route-h__art" aria-hidden="true"></span></h2>
+        <p class="route-now__step" id="now-step"></p>
+        <p class="route-now__text" id="now-text"></p>
+        <section id="words"><div class="route-facts" id="facts"></div></section>
+        <span class="route-art route-now__art" aria-hidden="true"></span>
+      </section>
+      <div class="route-mid">
+        <section class="route-card route-think" id="think-box" hidden>
+          <h2 class="route-h"><span class="route-badge" data-ico="think" aria-hidden="true"></span><span class="route-h__text">思考摘要</span><button type="button" class="route-h__fold" data-clip-for="thinking" data-clip-icon aria-label="展开思考摘要" hidden></button></h2>
+          <p class="route-think__text" id="thinking" data-clip="thinking"></p>
+          <span class="route-art route-corner" aria-hidden="true"></span>
+        </section>
+        <section class="route-card route-crew" id="helpers-box">
+          <h2 class="route-h"><span class="route-badge" data-ico="crew" aria-hidden="true"></span><span class="route-h__text">帮手（子任务）</span><span class="route-h__tail" id="helpers-part"></span><span class="route-h__art" aria-hidden="true"></span></h2>
+          <p class="route-tally" id="helpers-tally" hidden></p>
+          <ol class="route-rows" id="helpers"></ol>
+          <p class="route-note" id="helpers-note" hidden></p>
+          <div class="route-foot" id="helpers-more"></div>
+          <span class="route-art route-corner" aria-hidden="true"></span>
+        </section>
+      </div>
+      <section class="route-card route-log" id="log-box">
+        <h2 class="route-h"><span class="route-badge" data-ico="log" aria-hidden="true"></span><span class="route-h__text">过程记录</span><span class="route-h__tail" id="log-part"></span><span class="route-h__art" aria-hidden="true"></span></h2>
+        <ol class="route-rows route-rows--log" id="log"></ol>
+        <p class="route-note" id="log-note" hidden></p>
+        <div class="route-foot" id="log-more"></div>
+      </section>
+    </div>
+  </div>
+</main>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7209971682ecefe1af906ae8b616141bb9b4239be5331d2002ffeda1e6de835a/live/_lib/live-client.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c92be3bb7315ea9df0329160b6c7ad080d89ef2a08048ab47f98c387977a0d3/live/_lib/live-wait.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5580af2ed81882819afe36ae85e0d73c9334b16c0dcc04ece24384e96fb42026/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/818dc211f0c1bb09b3ca14283230198118e65a14730809c06645e09654a045e2/live/item/record-text.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8dc22845d06edeff65e1e6728fd5597fcb0aa5c706242eb97bd3c70a68a8ce6d/live/_lib/live-light.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ce210c3d3ecac0373e714ef40dd5e59f34ddbf8af14780fc78b75646a52f9405/live/_lib/live-route.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e22621619ed44d628047a7e892e4789fd0261b9cc0e49b89b471b72bf7c56e78/live/_lib/live-runs.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/86ce5323ff4030285c8bfe0b0d30220a196d9945ef41341cf98a76fbd433af19/live/chats/draw10.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bc9d755f614c8a7f73b7b5727426a4675688118445704568c676cb76c1075e7b/live/chats/helper-purpose.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/fd394e3d25c177e4bc78cfec7a7594f0068a52920a4dcc0dbf7efa578235881f/live/_lib/live-chat-view.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f41bd769bd767e7204e01bc4aaeea084a30797b226d1f7fbe0133487a81b08e3/live/chat/page.js"></script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body>
+</html>

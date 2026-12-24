@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin"><link rel="expect" href="#topbar" blocking="render">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>笔记本 · 实况</title>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/977083a352d82d8ad4d8e519dd06b8ee1ccd4ac1f5aad0f338854315a8e1636f/connect-auth/glass.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20f97365ca1481423641b0873cfcdbc09a3d6ac3744e48f66e0bdb3cefa48fbe/live/_lib/live-wait.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5693786f27246a597b8defd8ce958b78d81f8f90e2063e715a9fdf7295d3cd98/live/_lib/live.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/975a7dce5df317b4f5a21d9a0b84bcd308066cab88da48b374d0026e99cf1c79/live/_lib/live-page.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/503a55057b02a65a55cce334714d6ed3002a95bf9e4b36c3664d7d3b971e4c9f/live/laptop/page.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/live/laptop/">
+<meta property="og:url" content="https://wly0829.cn/live/laptop/">
+<meta name="description" content="查看笔记本是否在线、电量、资源占用、连接和需要注意的问题。">
+<meta property="og:title" content="笔记本 · 实况">
+<meta property="og:description" content="查看笔记本是否在线、电量、资源占用、连接和需要注意的问题。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body class="page page--live page--l2 page--data page--laptop">
+<svg class="laptop-symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="li-laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="m4 16-2 4h20l-2-4M9 20h6"/></symbol>
+  <symbol id="li-battery" viewBox="0 0 24 24"><rect x="2" y="7" width="17" height="10" rx="2"/><path d="M22 10v4M6 10v4m3-4v4m3-4v4"/></symbol>
+  <symbol id="li-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="9" y="9" width="6" height="6" rx="1"/><path d="M9 3v3m6-3v3m-6 12v3m6-3v3M3 9h3m-3 6h3m12-6h3m-3 6h3"/></symbol>
+  <symbol id="li-memory" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="10" rx="2"/><path d="M6 10v2m4-2v2m4-2v2m4-2v2M6 16v3m4-3v3m4-3v3m4-3v3"/></symbol>
+  <symbol id="li-disk" viewBox="0 0 24 24"><path d="M3 15l3-9h12l3 9m-5 2h2"/><rect x="3" y="13" width="18" height="6" rx="2"/></symbol>
+  <symbol id="li-network" viewBox="0 0 24 24"><path d="M2 8a16 16 0 0 1 20 0M5 12a11 11 0 0 1 14 0m-11 4a6 6 0 0 1 8 0m-4 4h.01"/></symbol>
+  <symbol id="li-remote" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="13" rx="2"/><path d="M8 21h8m-4-5v5m-3-11h6m-2-2 2 2-2 2"/></symbol>
+  <symbol id="li-apps" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></symbol>
+  <symbol id="li-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 5-2 6-2 8h16c0-2-2-3-2-8m-8 12a2 2 0 0 0 4 0"/></symbol>
+  <symbol id="li-terminal" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/></symbol>
+  <symbol id="li-browser" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></symbol>
+  <symbol id="li-shield" viewBox="0 0 24 24"><path d="M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6Zm-3 9 2 2 4-4"/></symbol>
+</svg>
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/" aria-current="page">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right"><button id="wly-preview-view" class="pill live-view-pill" type="button" disabled>确认中</button><button class="pill live-at" type="button" aria-live="polite" title="点一下重读" disabled></button><button class="pill live-ask" type="button" disabled>问情况</button>
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
+<main class="stage" id="stage">
+  <nav class="laptop-trail" aria-label="所在位置"><a class="back" href="/live/computer/" data-back>电脑</a></nav>
+  <section id="laptop" data-device-state="loading">
+    <header class="glass laptop-hero">
+      <div class="laptop-hero__info">
+        <span class="laptop-hero__icon" aria-hidden="true"><svg class="laptop-icon"><use href="#li-laptop"/></svg></span>
+        <div><h1>笔记本</h1><p id="laptop-state" aria-live="polite"><span data-wait></span></p>
+          <p id="laptop-hardware"></p><p id="laptop-system"></p></div>
+      </div>
+    </header>
+    <dl class="laptop-metrics" id="laptop-metrics">
+      <div class="glass" data-metric="battery"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-battery"/></svg>电量</dt><dd></dd></div>
+      <div class="glass" data-metric="cpu"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-cpu"/></svg>CPU</dt><dd></dd></div>
+      <div class="glass" data-metric="memory"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-memory"/></svg>内存</dt><dd></dd></div>
+      <div class="glass" data-metric="disk"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-disk"/></svg>磁盘剩余</dt><dd></dd></div>
+      <div class="glass" data-metric="network"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-network"/></svg>网络</dt><dd></dd></div>
+      <div class="glass" data-metric="remote"><dt><svg class="laptop-icon" aria-hidden="true"><use href="#li-remote"/></svg>远程连接</dt><dd></dd><dd><button type="button" class="more laptop-remote-toggle" id="laptop-remote-toggle" aria-expanded="false" aria-controls="laptop-remote" hidden>查看各入口<span class="disclosure-chev" aria-hidden="true">›</span></button></dd></div>
+    </dl>
+    <section class="glass laptop-panel laptop-remote" id="laptop-remote" aria-labelledby="laptop-remote-title" hidden>
+      <h2 id="laptop-remote-title">远程连接的各个入口</h2>
+      <table aria-labelledby="laptop-remote-title"><thead><tr><th scope="col">名字</th><th scope="col">状态</th><th scope="col">说明</th></tr></thead><tbody id="laptop-remote-rows"></tbody></table>
+    </section>
+    <div class="laptop-panels">
+      <section class="glass laptop-panel" aria-labelledby="laptop-apps-title">
+        <header><h2 id="laptop-apps-title"><svg class="laptop-icon" aria-hidden="true"><use href="#li-apps"/></svg>正在跑的程序 <small>（按 CPU 占用）</small></h2></header>
+        <table aria-labelledby="laptop-apps-title"><thead><tr><th scope="col">程序</th><th scope="col">CPU</th><th scope="col">内存</th></tr></thead><tbody id="laptop-apps"></tbody></table>
+      </section>
+      <section class="glass laptop-panel" aria-labelledby="laptop-notes-title">
+        <header><h2 id="laptop-notes-title"><svg class="laptop-icon" aria-hidden="true"><use href="#li-bell"/></svg>需要注意</h2></header><ul class="laptop-notes" id="laptop-notes"></ul>
+      </section>
+    </div>
+  </section>
+</main>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7209971682ecefe1af906ae8b616141bb9b4239be5331d2002ffeda1e6de835a/live/_lib/live-client.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c92be3bb7315ea9df0329160b6c7ad080d89ef2a08048ab47f98c387977a0d3/live/_lib/live-wait.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5580af2ed81882819afe36ae85e0d73c9334b16c0dcc04ece24384e96fb42026/live/_lib/live-ui.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8dc22845d06edeff65e1e6728fd5597fcb0aa5c706242eb97bd3c70a68a8ce6d/live/_lib/live-light.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c4bf13975e31ddf5850772c30ce9be64d42b7ba3b5dfdb9f9487202b9345d680/live/laptop/page.js"></script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body></html>

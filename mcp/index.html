@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>连接电脑</title>
+<!-- 页眉用的是定稿的原件，一个字不改 -->
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20f97365ca1481423641b0873cfcdbc09a3d6ac3744e48f66e0bdb3cefa48fbe/live/_lib/live-wait.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/977083a352d82d8ad4d8e519dd06b8ee1ccd4ac1f5aad0f338854315a8e1636f/connect-auth/glass.css">
+<style>[data-name="who"] .seg__opt { padding-inline: 12px; }</style>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/mcp/">
+<meta property="og:url" content="https://wly0829.cn/mcp/">
+<meta name="description" content="连接电脑">
+<meta property="og:title" content="连接电脑">
+<meta property="og:description" content="连接电脑">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/958c323baf3f1017a1c2e12a63678a872156b73dccb89863387ca4d917802452/connect-auth/img/remote.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body class="page page--connect">
+
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right">
+    <a class="pill" href="/mcp/" aria-current="page">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+  <!-- 玻璃后面的光场 -->
+  <div class="field" aria-hidden="true"></div>
+
+  <div class="pick" style="--d:0" data-mo-rise>
+    <div class="seg glass" role="radiogroup" aria-labelledby="lbl-who" data-name="who">
+      <span class="seg__label" id="lbl-who">接谁</span>
+      <div class="seg__track">
+        <span class="seg__thumb" aria-hidden="true"></span>
+        <button class="seg__opt" type="button" role="radio" data-v="chatgpt" data-mo-press>ChatGPT</button>
+        <button class="seg__opt" type="button" role="radio" data-v="claude_cloud" data-mo-press>Claude</button>
+        <button class="seg__opt" type="button" role="radio" data-v="muse" data-mo-press>Muse</button>
+        <button class="seg__opt" type="button" role="radio" data-v="claude" data-mo-press>Claude Code</button>
+        <button class="seg__opt" type="button" role="radio" data-v="codex" data-mo-press>Codex</button>
+        <button class="seg__opt" type="button" role="radio" data-v="agent" data-mo-press>Agent</button>
+        <button class="seg__opt" type="button" role="radio" data-v="self" data-mo-press>我自己看桌面</button>
+      </div>
+    </div>
+    <div class="seg glass" role="radiogroup" aria-labelledby="lbl-pc" data-name="pc">
+      <span class="seg__label" id="lbl-pc">接哪台</span>
+      <div class="seg__track">
+        <span class="seg__thumb" aria-hidden="true"></span>
+        <button class="seg__opt" type="button" role="radio" data-v="main" data-mo-press>主机</button>
+        <button class="seg__opt" type="button" role="radio" data-v="sub" data-mo-press>副机</button>
+      </div>
+    </div>
+  </div>
+
+  <section class="sheet" style="--d:1" aria-live="polite" data-mo-rise>
+    <div class="sheet__glow" aria-hidden="true"></div>
+    <div class="sheet__glass glass">
+      <div class="sheet__body">
+        <div class="sheet__content" id="sheet"></div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="links links--two" aria-label="介绍" style="--d:2" data-mo-rise>
+    <a class="link" href="/pcconfig/remote.html#remote-01" data-mo-press>
+      <img class="link__glow" src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/958c323baf3f1017a1c2e12a63678a872156b73dccb89863387ca4d917802452/connect-auth/img/remote.webp" alt="" aria-hidden="true" style="--gx:62%">
+      <span class="link__glass glass">
+        <span class="link__pic" style="--x0:.5; --x1:.82; --yc:.58">
+          <img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/958c323baf3f1017a1c2e12a63678a872156b73dccb89863387ca4d917802452/connect-auth/img/remote.webp" width="2172" height="724" alt="">
+        </span>
+        <span class="link__text">
+          <span class="link__kicker">电脑大本营</span>
+          <span class="link__title">AI 远程操作</span>
+        </span>
+        <svg class="link__arrow" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 14 14 4M6.2 4H14v7.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+    </a>
+    <a class="link" href="/sunshine-remote-streaming/project.html#project-02" data-mo-press>
+      <img class="link__glow" src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bb846bcb369e6b6a50159f873c155cbad43973a92267033e41d1fea08599800d/connect-auth/img/desk.webp" alt="" aria-hidden="true" style="--gx:70%">
+      <span class="link__glass glass">
+        <span class="link__pic" style="--x0:.5547; --x1:.795; --yc:.425">
+          <img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bb846bcb369e6b6a50159f873c155cbad43973a92267033e41d1fea08599800d/connect-auth/img/desk.webp" width="1983" height="793" alt="">
+        </span>
+        <span class="link__text">
+          <span class="link__kicker">远程串流</span>
+          <span class="link__title">随身桌面</span>
+        </span>
+        <svg class="link__arrow" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 14 14 4M6.2 4H14v7.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+    </a>
+  </nav>
+</main>
+
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c92be3bb7315ea9df0329160b6c7ad080d89ef2a08048ab47f98c387977a0d3/live/_lib/live-wait.js"></script>
+<script type="application/json" id="connect-fixed">{"endpoints":{"main":{"address":"https://mcp.wly0829.cn/mcp","plans":{"agent":{"rows":[["地址","https://mcp.wly0829.cn/mcp",true],["认证","OAuth"],["客户端 ID","先找电脑上的 AI 要一个",false,true],["权限范围","desktop:control",true]]},"chatgpt":{"rows":[["地址","https://mcp.wly0829.cn/mcp",true],["认证","OAuth"],["客户端 ID","https://chatgpt.com/oauth/client.json",true],["客户端密钥","留空",false,true],["令牌端点认证","none"],["权限范围","desktop:control",true]]},"claude_cloud":{"rows":[["地址","https://mcp.wly0829.cn/mcp",true],["认证","OAuth（使用自己的客户端）"],["客户端 ID","claude-mobile",true],["客户端密钥","留空",false,true],["权限范围","desktop:control",true]]},"muse":{"rows":[["地址","https://mcp.wly0829.cn/mcp",true],["认证","OAuth"],["客户端 ID","muse-jingjing",true],["客户端密钥","留空",false,true],["权限范围","desktop:control",true]]},"codex":{"where":"副机上的 Codex","cmds":["codex mcp login main_desktop"]},"self":{"say":"打开 Moonlight，点主机；串流是否成功要在 Moonlight 内确认。","quiet":true}}},"sub":{"address":"https://laptop-e48n0drj.tailbe620b.ts.net/computer/mcp","plans":{"agent":{"rows":[["地址","https://laptop-e48n0drj.tailbe620b.ts.net/computer/mcp",true],["认证","OAuth"],["客户端 ID","先找电脑上的 AI 要一个",false,true],["权限范围","desktop:control",true]]},"chatgpt":{"rows":[["地址","https://laptop-e48n0drj.tailbe620b.ts.net/computer/mcp",true],["认证","OAuth"],["客户端 ID","https://chatgpt.com/oauth/client.json",true],["客户端密钥","留空",false,true],["令牌端点认证","none"],["权限范围","desktop:control",true]]},"claude_cloud":{"rows":[["地址","https://laptop-e48n0drj.tailbe620b.ts.net/computer/mcp",true],["认证","OAuth（使用自己的客户端）"],["客户端 ID","claude-mobile",true],["客户端密钥","留空",false,true],["权限范围","desktop:control",true]]},"claude":{"where":"主机上的 Claude Code","cmds":["claude mcp add -s user --transport http --client-id claude-main-desktop --callback-port 33418 secondary_laptop https://laptop-e48n0drj.tailbe620b.ts.net/computer/mcp","claude mcp login secondary_laptop"]}}}}}</script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b81fa552e017cd7f3756f7c8b17b9ccfc3f48e01e52d266e55e9a0267f018c29/connect-auth/connect.js"></script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body>
+</html>

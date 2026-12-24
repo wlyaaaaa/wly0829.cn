@@ -1,0 +1,948 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>主机物理接口、机箱双屏与磁盘分工 · 手册</title>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2f6d1b901f1257ebd96ae3f7f86d8852d099449b7dc19179cb6fb26ff2986fe8/guides/guides.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/guides/pc-ports-cooler-disks/">
+<meta property="og:url" content="https://wly0829.cn/guides/pc-ports-cooler-disks/">
+<meta name="description" content="技嘉 X870E AORUS PRO ICE（Rev. 1.0）机械大师 C34PRO 大视界耕升 RTX 5090 D 踏雪 OC">
+<meta property="og:title" content="主机物理接口、机箱双屏与磁盘分工 · 手册">
+<meta property="og:description" content="技嘉 X870E AORUS PRO ICE（Rev. 1.0）机械大师 C34PRO 大视界耕升 RTX 5090 D 踏雪 OC">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd5a18697ecf237ce82b32fdc62c4d9872ad370626e2bcebc2acd77f92b651a0/%E5%85%AC%E7%94%A8/fonts/article-95b828e99349b052.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd5a18697ecf237ce82b32fdc62c4d9872ad370626e2bcebc2acd77f92b651a0/%E5%85%AC%E7%94%A8/fonts/article-95b828e99349b052.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body>
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/" aria-current="page">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right">
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
+<main class="rules-page guide" data-slug="pc-ports-cooler-disks" data-level="D" data-layout="wide">
+  <div class="guide-title" data-mo-rise>
+    <h1>主机物理接口、机箱双屏与磁盘分工</h1>
+    <div class="eyebrow">
+      <details class="switcher">
+        <summary>全部手册 ▾</summary>
+        <nav class="guides" aria-label="全部手册"><a href="/guides/" data-slug="command-my-ai" data-order="1"><span>如何和我的 AI 协作</span></a><a href="/guides/pc-ports-cooler-disks/" data-slug="pc-ports-cooler-disks" data-order="2" aria-current="page"><span>主机物理接口、机箱双屏与磁盘分工</span></a><a href="/guides/shortcuts/" data-slug="shortcuts" data-order="3"><span>台式机与笔记本快捷键</span></a><a href="/guides/auth-lock-encryption/" data-slug="auth-lock-encryption" data-order="4"><span>验证弹窗、资料锁与加密边界速查</span><small class="badge C">已改写</small></a><a href="/guides/remote-streaming-mobile/" data-slug="remote-streaming-mobile" data-order="5"><span>外出、双机串流与手机联动卡点速查</span><small class="badge C">已改写</small></a><a href="/guides/monthly-export-paths/" data-slug="monthly-export-paths" data-order="6"><span>每月各 App 流水导出与截图视觉路径</span><small class="badge C">已改写</small></a><a href="/guides/cyberpunk-2077-guide/" data-slug="cyberpunk-2077-guide" data-order="7"><span>赛博朋克 2077 游玩指南（带 MOD）</span><small class="badge C">已改写</small></a><a href="/guides/bios-igpu-ac-back/" data-slug="bios-igpu-ac-back" data-order="999" data-temporary="true"><span>BIOS 核显、来电与休眠改动</span><small class="badge temporary">临时</small></a></nav>
+      </details>
+      <span class="level">D 档 · 全部公开</span>
+      <span class="badge temporary" hidden>临时 · 改完自动撤</span>
+      <span>核对 <time>2026-12-24</time></span>
+      <span class="applies" >台式机</span>
+    </div>
+    <p class="mark"></p>
+    <p class="lock-note" role="status"></p>
+    <p class="summary"></p>
+    <div class="filters" role="group" aria-label="适用设备" hidden>
+      <button type="button" aria-pressed="true" data-filter="all">全部</button>
+      <button type="button" aria-pressed="false" data-filter="desktop">台式机</button>
+      <button type="button" aria-pressed="false" data-filter="laptop">笔记本</button>
+    </div>
+  </div>
+  <div class="workspace">
+    <nav class="chapters" aria-label="本篇目录" data-mo-rise><a href="#ports" aria-current="location"><span class="number">01</span><span>物理接口方位</span></a><a href="#screens"><span class="number">02</span><span>机箱双屏读法</span></a><a href="#disks"><span class="number">03</span><span>磁盘盘符与备份</span></a><a href="#pitfalls"><span class="number">04</span><span>插槽与排障避坑</span></a></nav>
+    <article class="guide-body" data-slug="pc-ports-cooler-disks" data-mo-rise><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9e0dd13d892a9f55604ac334ab44d4c3d72f154ae97ca3252cec2430a1d75d1d/guides/pc-ports-cooler-disks/body.css"><section id="ports" data-copy-text="本机技嘉 X870E AORUS PRO ICE（Rev. 1.0）。面对机箱背面，左为主板背板侧，右为侧透玻璃主舱侧。白色主板挡板由上至下如下。&#10;顶部 · Q-Flash Plus 盲刷键　S5 关机保留供电。F 盘插入标 BIOS 的红口后按左上按钮。正下方 QFLED 闪烁时切勿断电或拔盘，约 3–6 分钟后彻底熄灭才拔盘；持续常亮不转闪烁或一直不亮即未开始刷写，再核对端口、文件名和 FAT32。后置没有清 CMOS 键。&#10;第一排左 · HDMI 核显应急　左侧竖向 HDMI 2.1 走 CPU 核显，最高 4096×2160@60Hz。主屏要跑 4K 240Hz，接下方独显 DP 2.1b。&#10;第一排右 · USB 2.0 ×2　右侧两颗竖插浅灰白口走上级 X870E 芯片组，480 Mbps。2.4 GHz 无线接收器首选这里，仍卡顿就用延长线远离蓝口。&#10;第二排 · USB 3.2 Gen 1 ×4　四颗竖插蓝口横排成一行，均为 USB 3.2 Gen 1（5 Gbps），走上级 X870E 芯片组。高速传输时，2.4 GHz 接收器应远离这组口。&#10;第三组左 · USB4 40G ×2 · 接 H 盘首选　左列双 Type-C 各 40 Gbps，CPU + ASMedia 控制。致态 H 盘手动解锁，校验后安全弹出。DP 1.4 Alt Mode 走核显，支持 4K 240Hz HDR。&#10;第三组右 · BIOS 盲刷口 · 插 F 盘　下方 USB4 右侧、标 BIOS 的单颗红口是唯一盲刷口。F 盘用 FAT32，根目录放 GIGABYTE.bin。CPU 直连 USB 3.2 Gen 2（10 Gbps），低延迟。&#10;第四排左 · 10G 红口 ×2 · 芯片组　网口左边两颗竖插红口并排，均走上级 X870E 芯片组，USB 3.2 Gen 2（10 Gbps）。两颗都不能盲刷。高速读卡器也可用上方 CPU 直连红口。&#10;第四排右 · 2.5G 有线网口　右侧 Realtek 2.5GbE 网口（RJ-45）。连通后看速度灯，橙色 2.5G、绿色 1G、熄灭 100M。活动灯闪烁表示正在收发。&#10;第五排 · Wi-Fi 7 快插天线　白色 EZ-Plug 快插头对准两孔推入，免拧。高通 QCNCM865（FastConnect 7800）提供 Wi-Fi 7（2T2R）和蓝牙 5.4，缺天线也会导致蓝牙断连。&#10;最下排左 · 光纤音频　最左带盖方口是光纤数字音频输出（S/PDIF Out）。&#10;最下排中 · 粉红 · 麦克风　底排中间粉红色 3.5 mm 圆孔为 Realtek ALC1220 麦克风输入（Mic In）。&#10;最下排右 · 浅绿 · 耳机 / 音箱　底排最右浅绿色 3.5 mm 圆孔为 Realtek ALC1220 模拟输出（Line Out）。&#10;机械大师 C34PRO 大视界极地白机箱前右下由上至下为两颗 USB 3.2 Gen 1（5 Gbps）蓝口、机箱前置 Type-C（10 Gbps）、3.5 mm 耳麦二合一孔、带白色电源灯的金属开机键。H 盘实测后置 USB4 更快。前置 USB 与水冷屏、蓝牙共用下级 X870E 总线 18，频繁拔插的手柄接后置主板口。&#10;耕升 RTX 5090 D 踏雪 OC 的独显挡板横排 3 个 DP 2.1b 和 1 个 HDMI 2.1b。优先用独显 DP 2.1b 接飞利浦 Evnia 32M2N8800（31.5 寸 QD-OLED），在「设置 → 系统 → 屏幕 → 高级显示器」确认 4K 240Hz。无画面时核对独显输出口和显示器输入源，主板 HDMI 只供应急。显卡有 32 GB 显存，支持 DSC 显示流压缩，最高可选 4K 480Hz 或 8K 165Hz，取决于屏幕。&#10;面对主板元件面，后置接口在左。挪 G 盘前，能进 Windows 就先暂停 C 盘 BitLocker 校验一次。关机拔电，先拆下 RTX 5090 D 显卡，再拆显卡下方散热甲。从上往下是 C → D → B，目标是中间印着 M2D_SB 的槽。&#10;A1 / A2 / B1 / B2 从 CPU 向右数，本机 2 × 32 GB 插第二、第四槽 A2 + B2，组成双通道。&#10;M2A_CPU 主槽上方，PCIe 5.0 x4 独立直连 CPU。宏碁 GM7000 4 TB（C / E）留这里，不占显卡通道。&#10;M2C_CPU 和 M2B_CPU 两条都是 PCIe 5.0 x4，任一占用都会让 PCIEX16 降到 x8。G 盘威刚 S50 Lite 2 TB 现占其中一条。&#10;M2D_SB 夹在 C、B 两槽之间，当前空闲，走芯片组 PCIe 4.0 x4。下次开箱顺手把 G 挪到这里，显卡就能彻底独享 x16。&#10;PCIEX16 唯一 CPU 直连的 PCIe 5.0 x16 显卡主槽。下方两条全长槽都走芯片组，PCIEX4_1 为 4.0 x4，PCIEX4_2 为 3.0 x4。&#10;独显供电 华硕 ROG Loki 1000W Platinum SFX-L 原生 12V-2×6 供电。耕升 RTX 5090 D 踏雪 OC 32 GB 没接主板 ARGB 灯光同步线，灯带独立循环彩虹色属正常。&#10;右上 POWER / RESET 开机和复位键下方是两位 Debug 数码管、CPU / DRAM / VGA / BOOT 四颗自检灯。&#10;右边 FU3C_20G 支持 20 Gbps，受 C34PRO 线材限制，机箱前置 Type-C（10 Gbps）只有排针带宽的一半。F_HDMI 最高 1080p 30Hz（本机空置，两块机箱屏均走 USB）。下方四口 SATA 6 Gb/s 接 D 盘日立 4 TB。前置蓝口排针 FU3A_5G_1 在右下边，FU3A_5G_2 在底边。&#10;底边 电池左下角是 CLR_CMOS 两针，关机拔电后按机箱开机键数秒放完余电，才能短接。底边中段左 FUSB_2、右 FUSB_1 都是原生 USB 2.0 九针。联力 HS2 直连其一，禁用一分二线。&#10;挪槽前用管理员 PowerShell 运行 Suspend-BitLocker -MountPoint C: -RebootCount 1，回系统用 manage-bde -status C: 核对保护开启。重插显卡后确认 G 可读，nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv 第二列在 G 仍占 B/C 时应为 8，已挪到 D 槽时须为 16。G 丢失先关机拔电复查卡扣，必要时装回原槽。">
+  <h2><span class="number">01</span>物理接口方位</h2>
+  <p class="models"><span>技嘉 X870E AORUS PRO ICE（Rev. 1.0）</span><span>机械大师 C34PRO 大视界</span><span>耕升 RTX 5090 D 踏雪 OC</span></p>
+  <div class="map">
+    <div class="rear panel">
+      <svg viewBox="0 0 760 560" role="img" aria-label="面对机箱背面，左为主板背板侧，右为侧透玻璃主舱侧。下方 USB4 右侧的单颗红口标 BIOS，接 F 盘。再往下左侧并排两颗红口，右侧为网口。">
+        <defs>
+          <linearGradient id="pc-ice" x2=".92" y2=".38">
+            <stop stop-color="#abb2b9"/><stop offset=".05" stop-color="#f8fafc"/><stop offset=".19" stop-color="#e3e7ec"/>
+            <stop offset=".42" stop-color="#fff"/><stop offset=".59" stop-color="#e9edf1"/><stop offset=".92" stop-color="#c4cbd1"/><stop offset="1" stop-color="#f3f5f7"/>
+          </linearGradient>
+          <linearGradient id="pc-edge" x2=".84" y2=".54">
+            <stop stop-color="#707983"/><stop offset=".16" stop-color="#fcfdff"/><stop offset=".4" stop-color="#8f969e"/>
+            <stop offset=".55" stop-color="#e8edf2"/><stop offset=".8" stop-color="#fff"/><stop offset="1" stop-color="#727c84"/>
+          </linearGradient>
+          <linearGradient id="pc-well" x2="0" y2="1">
+            <stop stop-color="#030406"/><stop offset=".55" stop-color="#171a20"/><stop offset="1" stop-color="#373c42"/>
+          </linearGradient>
+          <radialGradient id="pc-black"><stop offset=".6" stop-color="#050608"/><stop offset="1" stop-color="#323940"/></radialGradient>
+          <pattern id="pc-brush" width="40" height="4" patternUnits="userSpaceOnUse">
+            <path d="M0 .5h40M6 3h30" stroke="#738094" opacity=".16" stroke-width=".65"/><path d="M0 2h40" stroke="white" opacity=".38"/>
+          </pattern>
+          <g id="pc-screw"><circle r="6" fill="url(#pc-edge)" stroke="#747d85"/><circle r="4.6" fill="url(#pc-ice)"/><path d="M-3 0h6M0-3v6" stroke="#4f575d" stroke-width="1.8"/></g>
+          <g id="pc-usb">
+            <rect x="-12.5" y="-22.5" width="25" height="45" rx="2.5" fill="url(#pc-edge)" stroke="#646970"/>
+            <rect x="-10.5" y="-20.5" width="21" height="41" rx="1.5" fill="url(#pc-well)" stroke="#15171a"/>
+            <path d="M-8-18H0V18H-8Z" fill="currentColor"/>
+            <path d="M-7-17H-1V17" fill="none" stroke="white" opacity=".5"/>
+            <path d="M-4-13v27" stroke="#e8c480" stroke-width="3" stroke-dasharray="3 5"/>
+            <path d="M8-13v27" stroke="#737b83" stroke-width="2" stroke-dasharray="5 6"/>
+          </g>
+          <g id="pc-c">
+            <rect x="-9.5" y="-18.5" width="19" height="37" rx="9.5" fill="url(#pc-edge)" stroke="#6a7177"/>
+            <rect x="-7.5" y="-16.5" width="15" height="33" rx="7.5" fill="url(#pc-well)" stroke="#15171a"/>
+            <path d="M0-11v22" stroke="#a2a5a5" stroke-width="4" stroke-linecap="round"/>
+            <path d="M0-11v22" stroke="#f1d494" stroke-width="2" stroke-dasharray="1 1"/>
+          </g>
+          <g id="pc-jack">
+            <circle r="15" stroke="#74797b" fill="url(#pc-edge)"/><circle r="13.5" fill="currentColor"/>
+            <circle r="9.8" stroke="#fff" fill="url(#pc-black)"/><path d="M-6 3a7 7 0 0 0 10 3" fill="none" stroke="#c0a572"/>
+          </g>
+          <circle id="pc-dot" r="4" fill="#00A650"/>
+        </defs>
+        <g transform="translate(33)">
+          <rect x="257" y="18" width="180" height="524" rx="4" fill="url(#pc-edge)" stroke="#8f908e"/>
+          <rect x="264" y="5" width="166" height="550" rx="7" fill="url(#pc-ice)" stroke="#878887" stroke-width="1.5"/>
+          <rect x="268" y="9" width="158" height="542" rx="5" fill="url(#pc-brush)" stroke="white" stroke-width="2"/>
+          <path d="M274 161H420M274 228H420M274 348H420M274 432H420M274 489H338" stroke="#8e9398" opacity=".48"/>
+          <g fill="#4b4d4d" font-size="11" font-weight="700">
+            <text x="285" y="33">Q-FLASH PLUS</text>
+            <text x="302" y="84">QFLED</text>
+            <text x="373" y="62" font-size="15" font-style="italic" transform="rotate(90 396 56)">AORUS</text>
+            <text x="282" y="235">USB4</text><text x="363" y="273">BIOS</text>
+          </g>
+          <circle cx="308" cy="55" r="14" fill="url(#pc-edge)" stroke="#6a6965"/><circle cx="308" cy="55" r="9" fill="#252524"/>
+          <circle cx="291" cy="80" r="4" fill="#484947"/>
+          <path d="M320 100h-22l-7 7v36l7 7h22Z" fill="#171817" stroke="#868780" stroke-width="2"/>
+          <path d="M316 104h-16l-5 5v32l5 5h16Z" fill="none" stroke="#d9d8cf"/>
+          <path d="M307 110v30" stroke="#a49065" stroke-width="4"/><path d="M307 110v30" stroke="#ffe3a1" stroke-width="2" stroke-dasharray="1 2"/>
+          <g color="#e5e5df"><use href="#pc-usb" x="360" y="125"/><use href="#pc-usb" x="394" y="125"/></g>
+          <rect x="275" y="163" width="144" height="61" rx="4" fill="url(#pc-ice)" stroke="#adada9"/>
+          <g color="#0084d2">
+            <use href="#pc-usb" x="295" y="193"/><use href="#pc-usb" x="330" y="193"/>
+            <use href="#pc-usb" x="365" y="193"/><use href="#pc-usb" x="400" y="193"/>
+          </g>
+          <use href="#pc-c" x="302" y="263"/><use href="#pc-c" x="302" y="308"/>
+          <g color="#ef2335">
+            <use href="#pc-usb" x="378" y="308"/>
+            <use href="#pc-usb" x="295" y="388"/><use href="#pc-usb" x="330" y="388"/>
+          </g>
+          <g fill="none" stroke="#00A650" stroke-width="3">
+            <rect x="281" y="240" width="42" height="93" rx="9"/>
+            <rect x="357" y="279" width="42" height="58" rx="7"/>
+          </g>
+          <g transform="translate(88)">
+            <rect x="277" y="361" width="52" height="53" rx="3" fill="url(#pc-ice)" stroke="#8f8f8b"/>
+            <path d="M281 373h13v-7h18v7h13v33h-44Z" fill="#171818" stroke="#555"/>
+            <path d="M288 399h30" stroke="#ddb46c" stroke-width="9" stroke-dasharray="2 2"/>
+            <path d="M281 368h8" class="lamp" stroke="#ed9725" stroke-width="4"/><path d="M317 368h8" class="lamp activity" stroke="#00A650" stroke-width="4"/>
+          </g>
+          <rect x="292" y="442" width="112" height="39" rx="9" fill="url(#pc-edge)" stroke="#878884"/>
+          <path d="M298 449h39l4-4h14l4 4h39v26H298Z" fill="white" stroke="#b4b5b4"/>
+          <path d="M340 467h16v10h-16Z" fill="#dddeda" stroke="#a9a9a6"/>
+          <g stroke="#b9b9b5" stroke-width="4" fill="#474845">
+            <circle cx="317" cy="462" r="7"/><circle cx="379" cy="462" r="7"/>
+            <path d="M315 462h4m58 0h4" stroke="#dbb567"/>
+          </g>
+          <rect x="283" y="500" width="38" height="38" rx="2" stroke="#121212" stroke-width="2" fill="#4a4b4a"/>
+          <path d="M288 506h28v17l-5 9h-18l-5-9Z" fill="#292a2a" stroke="#111"/>
+          <use href="#pc-jack" x="357" y="519" color="#f498ae"/><use href="#pc-jack" x="397" y="519" color="#a1d679"/>
+          <g class="leaders" stroke="#00A650" fill="none" stroke-linejoin="round">
+            <g class="flash"><path d="M238 55h50"/><use href="#pc-dot" x="288" y="55"/><rect x="289" y="36" width="38" height="38" rx="7"/></g>
+            <g class="hdmi"><path d="M238 125h44"/><use href="#pc-dot" x="282" y="125"/><rect x="286" y="95" width="40" height="60" rx="7"/></g>
+            <g class="slow"><path d="M421 125h42"/><use href="#pc-dot" x="421" y="125"/><rect x="342" y="96" width="72" height="58" rx="7"/></g>
+            <g class="blue"><path d="M419 193h44"/><use href="#pc-dot" x="419" y="193"/><rect x="275" y="163" width="144" height="61" rx="7"/></g>
+            <g class="usb4"><path d="M238 286h38"/><use href="#pc-dot" x="276" y="286"/><rect x="281" y="240" width="42" height="93" rx="7"/></g>
+            <g class="bios"><path d="M405 308h58"/><use href="#pc-dot" x="405" y="308"/><rect x="357" y="279" width="42" height="58" rx="7"/></g>
+            <g class="red"><path d="M238 388h37"/><use href="#pc-dot" x="275" y="388"/><rect x="279" y="358" width="68" height="60" rx="7"/></g>
+            <g class="lan"><path d="M423 388h40"/><use href="#pc-dot" x="423" y="388"/><rect x="360" y="356" width="62" height="63" rx="7"/></g>
+            <g class="wifi"><path d="M238 462h47"/><use href="#pc-dot" x="285" y="462"/><rect x="287" y="437" width="122" height="49" rx="7"/></g>
+            <g class="opt"><path d="M238 519h39"/><use href="#pc-dot" x="277" y="519"/><rect x="278" y="495" width="48" height="48" rx="7"/></g>
+            <g class="mic"><path d="M357 500v-9h106"/><use href="#pc-dot" x="357" y="500"/><rect x="338" y="500" width="38" height="38" rx="19"/></g>
+            <g class="line"><path d="M416 519h10l14 16h23"/><use href="#pc-dot" x="416" y="519"/><rect x="378" y="500" width="38" height="38" rx="19"/></g>
+          </g>
+        </g>
+      </svg>
+      <div class="side-note">← 主板侧　侧透玻璃 →</div>
+      <div class="hint">点上方接口标签查看接法与速率，再点一次收起</div>
+      <details name="pc-port" data-port="flash" class="left" style="--y:55"><summary>Q-Flash Plus 盲刷键</summary><p>S5 关机保留供电。F 盘插入标 BIOS 的红口后按左上按钮。正下方 QFLED 闪烁时切勿断电，约 3–6 分钟后彻底熄灭才拔盘。后置没有清 CMOS 键。</p></details>
+      <details name="pc-port" data-port="hdmi" class="left" style="--y:125"><summary>HDMI 核显应急</summary><p>左侧竖向 HDMI 2.1 走 CPU 核显，最高 4096×2160@60Hz。主屏要跑 4K 240Hz，接下方独显 DP 2.1b。</p></details>
+      <details name="pc-port" data-port="slow" style="--y:125"><summary>USB 2.0 ×2</summary><p>右侧两颗竖插浅灰白口走上级 X870E 芯片组，480 Mbps。2.4 GHz 无线接收器首选这里，仍卡顿就用延长线远离蓝口。</p></details>
+      <details name="pc-port" data-port="blue" style="--y:193"><summary>USB 3.2 Gen 1 ×4</summary><p>四颗竖插蓝口横排成一行，均为 USB 3.2 Gen 1（5 Gbps），走上级 X870E 芯片组。高速传输时，2.4 GHz 接收器应远离这组口。</p></details>
+      <details name="pc-port" data-port="usb4" class="left primary" style="--y:286"><summary>USB4 40G ×2 · 接 H 盘首选</summary><p>左列双 Type-C 各 40 Gbps，CPU + ASMedia 控制。致态 H 盘手动解锁，校验后安全弹出。DP 1.4 Alt Mode 走核显，支持 4K 240Hz HDR。</p></details>
+      <details name="pc-port" data-port="bios" class="primary" style="--y:308"><summary>BIOS 盲刷口 · 插 F 盘</summary><p>下方 USB4 右侧、标 BIOS 的单颗红口是唯一盲刷口。F 盘用 FAT32，根目录放 GIGABYTE.bin。CPU 直连 USB 3.2 Gen 2（10 Gbps），低延迟。</p></details>
+      <details name="pc-port" data-port="red" class="left" style="--y:388"><summary>10G 红口 ×2 · 芯片组</summary><p>网口左边两颗竖插红口并排，均走上级 X870E 芯片组，USB 3.2 Gen 2（10 Gbps）。两颗都不能盲刷。高速读卡器也可用上方 CPU 直连红口。</p></details>
+      <details name="pc-port" data-port="lan" style="--y:388"><summary>2.5G 有线网口</summary><p>右侧 Realtek 2.5GbE 网口（RJ-45）。连通后看速度灯，橙色 2.5G、绿色 1G、熄灭 100M。活动灯闪烁表示正在收发。</p></details>
+      <details name="pc-port" data-port="wifi" class="left" style="--y:462"><summary>Wi-Fi 7 快插天线</summary><p>白色 EZ-Plug 快插头对准两孔推入，免拧。高通 QCNCM865（FastConnect 7800）提供 Wi-Fi 7（2T2R）和蓝牙 5.4，缺天线也会导致蓝牙断连。</p></details>
+      <details name="pc-port" data-port="opt" class="left" style="--y:519"><summary>光纤音频</summary><p>最左带盖方口是光纤数字音频输出（S/PDIF Out）。</p></details>
+      <details name="pc-port" data-port="mic" style="--y:491"><summary>粉红 · 麦克风</summary><p>底排中间粉红色 3.5 mm 圆孔为 Realtek ALC1220 麦克风输入（Mic In）。</p></details>
+      <details name="pc-port" data-port="line" style="--y:535"><summary>浅绿 · 耳机 / 音箱</summary><p>底排最右浅绿色 3.5 mm 圆孔为 Realtek ALC1220 模拟输出（Line Out）。</p></details>
+    </div>
+    <div class="front panel">
+      <h3>机箱前右下接口（C34PRO）</h3>
+      <div class="front-io">
+        <svg viewBox="0 0 340 200" role="img" aria-label="极地白机箱前右下方，从上到下是两个蓝色 USB 口、Type-C、耳麦孔和带白灯的金属开机键。">
+          <rect x="25" y="5" width="90" height="190" rx="8" fill="url(#pc-edge)" stroke="#aaa9a6"/>
+          <rect x="32" y="5" width="83" height="190" rx="7" fill="url(#pc-ice)" stroke="#a3a4a2"/>
+          <rect x="35" y="8" width="77" height="184" rx="5" fill="url(#pc-brush)" stroke="white"/>
+          <g color="#0084d2">
+            <use href="#pc-usb" transform="translate(73 30) rotate(90)"/>
+            <use href="#pc-usb" transform="translate(73 63) rotate(90)"/>
+          </g>
+          <use href="#pc-c" transform="translate(73 95) rotate(90)"/>
+          <circle cx="73" cy="127" r="10" fill="url(#pc-black)" stroke="url(#pc-edge)" stroke-width="4"/>
+          <circle cx="73" cy="165" r="19" fill="url(#pc-edge)" stroke="#82827e" stroke-width="2"/>
+          <circle cx="73" cy="165" r="15" class="power" fill="url(#pc-ice)" stroke="white" stroke-width="3"/>
+          <path d="M68 159a8 8 0 1 0 10 0M73 155v10" stroke="#353534" stroke-width="2" fill="none"/>
+          <path d="M99 30h25v33H99M124 46h41M116 95h49M116 127h49M116 165h49" fill="none" stroke="#00A650" stroke-width="2.5"/>
+          <g font-size="21" font-weight="600" fill="currentColor">
+            <text x="174" y="53">蓝口 ×2</text><text x="174" y="102">Type-C</text>
+            <text x="174" y="134" font-size="18">3.5mm 耳麦二合一</text><text x="174" y="172" font-size="19">金属开机键 · 白灯</text>
+          </g>
+        </svg>
+        <div><p>USB 3.2 Gen 1（5 Gbps）<br><small>与水冷屏、蓝牙共用总线 18</small></p><p>机箱前置 Type-C（10 Gbps）<br><small>H 盘实测后置 USB4 更快</small></p></div>
+      </div>
+    </div>
+    <div class="gpu panel">
+      <h3>独显输出口（RTX 5090 D）</h3>
+      <details name="pc-port">
+        <summary>主屏 4K 240Hz 插这里 · 别插主板 HDMI</summary>
+        <p>优先用独显 DP 2.1b 接飞利浦 Evnia 32M2N8800（31.5 寸 QD-OLED），在「设置 → 系统 → 屏幕 → 高级显示器」确认 4K 240Hz。无画面时核对独显输出口和显示器输入源，主板 HDMI 只供应急。显卡有 32 GB 显存，支持 DSC 显示流压缩，最高可选 4K 480Hz 或 8K 165Hz，取决于屏幕。</p>
+      </details>
+      <svg viewBox="0 0 650 145" role="img" aria-label="独显横排四口。三个 DP 2.1b 和一个 HDMI 2.1b。">
+        <defs>
+          <g id="pc-dp">
+            <path d="M-39-14h78v28h-69l-9-9Z" fill="url(#pc-well)" stroke="#666c72" stroke-width="3"/>
+            <path d="M-35-10h70v20h-63l-7-7Z" fill="none" stroke="#c8c7c4"/>
+            <path d="M-26 0h52" stroke="#b3a07a" stroke-width="4"/>
+            <path d="M-25 0h50" stroke="#f6e0a9" stroke-width="2" stroke-dasharray="1 2"/>
+          </g>
+          <g id="pc-wire"><path d="M0 76v27" stroke="#00A650" stroke-width="2.5"/><use href="#pc-dot" y="76"/></g>
+        </defs>
+        <path d="M17 6h588q7 0 11 10h18q8 0 8 8v12c-24 4-24 26 0 30v17q0 10-8 10h-47l-32-20H58L42 96H17Z" fill="url(#pc-ice)" stroke="#a2a2a1" stroke-width="1.6"/>
+        <rect x="11" y="6" width="24" height="90" rx="5" fill="url(#pc-edge)" stroke="#929391"/>
+        <use href="#pc-screw" x="23" y="17"/><use href="#pc-screw" x="23" y="84"/>
+        <path d="M40 10H603L614 19M45 72H551" fill="none" stroke="white" stroke-width="2"/>
+        <rect x="58" y="17" width="461" height="49" rx="8" fill="url(#pc-brush)" stroke="#a6adb3"/>
+        <use href="#pc-dp" x="110" y="41"/><use href="#pc-dp" x="230" y="41"/><use href="#pc-dp" x="350" y="41"/>
+        <path d="M432 28h76v17l-10 9h-56l-10-9Z" fill="url(#pc-well)" stroke="#666c72" stroke-width="3"/>
+        <path d="M436 32h68v11l-8 7h-52l-8-7Z" fill="none" stroke="#cccac5"/>
+        <path d="M445 40h50" stroke="#f3ce8b" stroke-width="3" stroke-dasharray="2 1"/>
+        <path d="M538 41l15-21m2 21 15-21m2 21 15-21m-44 47 15-21m2 21 15-21m2 21 15-21" stroke="url(#pc-well)" stroke-width="6" stroke-linecap="round"/>
+        <use href="#pc-wire" x="110"/><use href="#pc-wire" x="230"/><use href="#pc-wire" x="350"/><use href="#pc-wire" x="470"/>
+        <g font-size="21" font-weight="600" text-anchor="middle" fill="currentColor">
+          <text x="110" y="130">DP 2.1b</text><text x="230" y="130">DP 2.1b</text>
+          <text x="350" y="130">DP 2.1b</text><text x="470" y="130">HDMI 2.1b</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <!-- 只有文档根节点可以控制视口的锚点滚动，限定在本册两条链接操作时。 -->
+  <style>html:has(.guide-body[data-slug="pc-ports-cooler-disks"] .jumps a:is(:focus,:hover)) { scroll-behavior: smooth }</style>
+  <div class="jumps">
+    <a href="#screens"><span><b>下一节　02 机箱双屏</b>　TURZX 8.8 寸指标竖屏 + 联力 HS2 水冷曲面屏</span></a>
+    <a href="#disks"><span><b>03 磁盘分工</b>　C/D/E/F/G/H/V 七盘映射与自动备份链路</span></a>
+  </div>
+  <div class="panel board">
+    <h3>主板内部 · 插槽、通道共享与排针 <small>X870E AORUS PRO ICE · Rev. 1004 图 1-1、1-2</small></h3>
+    <p>面对主板元件面，后置接口在左。挪 G 盘前，能进 Windows 就先暂停 C 盘 BitLocker 校验一次。关机拔电，<b>先拆下 RTX 5090 D 显卡，再拆显卡下方散热甲</b>。从上往下是 C → D → B，目标是中间印着 <b>M2D_SB</b> 的槽。</p>
+    <div class="board-grid">
+      <figure class="board-view">
+        <svg viewBox="0 0 618 678" role="img" aria-label="主板俯视，显卡上方 M2A_CPU 现插 C/E 系统盘，显卡下方自上而下为 M2C_CPU（共享，G 现占 C 或 B 之一）、M2D_SB（现空，建议挪 G 到此）、M2B_CPU（共享，G 现占 C 或 B 之一）。内存从 CPU 向右插第 2 和第 4 槽，底边右侧电池左下方是 CLR_CMOS 两针。">
+          <defs>
+            <pattern id="pc-trace" width="82" height="58" patternUnits="userSpaceOnUse">
+              <path d="M0 3h22l13 13h24L72 3H82M0 7h20l13 13h28L74 7h8M0 27h40l15 15h27M0 31h38l15 15h29M12 58V47l9-9h8M68 0v28" stroke="#c7d0d5" fill="none" stroke-width=".9"/>
+              <g fill="#acb6be"><circle cx="68" cy="28" r="2"/><circle cx="29" cy="38" r="2"/><circle cx="40" cy="50" r="1.6"/></g>
+            </pattern>
+            <pattern id="pc-fins" width="6" height="8" patternUnits="userSpaceOnUse" patternTransform="skewX(-28)">
+              <rect width="6" height="8" fill="url(#pc-edge)"/>
+            </pattern>
+            <pattern id="pc-hatch" width="9" height="9" patternUnits="userSpaceOnUse" patternTransform="rotate(40)">
+              <rect width="4" height="9" fill="#a4abb1"/>
+            </pattern>
+            <g id="pc-dimm">
+              <rect width="13" height="269" rx="2" fill="#bec5ca" stroke="#75818c"/>
+              <path d="M6.5 7v138m0 7v110" stroke="#303439" stroke-width="6"/>
+              <path d="M6 9v135m0 9v107" stroke="#c9a877" stroke-dasharray="1 2" stroke-width="2"/>
+              <path d="M0 0v7h13V0M0 269v-7h13v7" fill="#fff" stroke="#7d868d"/>
+            </g>
+            <g id="pc-ram">
+              <rect x="-1" width="16" height="269" rx="3" fill="url(#pc-edge)" stroke="#68727a"/>
+              <path d="M1 9h11v250H1Z" fill="white" stroke="#d5dce1"/>
+              <path d="M3 11v39m7 171v35" stroke="#c3cbd1" stroke-width="3"/>
+              <text transform="translate(11 135) rotate(-90)" text-anchor="middle" font-size="12" letter-spacing="2" fill="#505c65">32 GB</text>
+            </g>
+            <g id="pc-slot">
+              <rect width="238" height="20" rx="3" fill="url(#pc-edge)" stroke="#677079" stroke-width="1.6"/>
+              <path d="M5 10h27m5 0h189" stroke="#252a30" stroke-width="7"/>
+              <path d="M6 9h26m5 0h188" stroke="#dfb774" stroke-width="3" stroke-dasharray="1 2"/>
+              <path d="M227 0l15-3v26l-15-3Z" fill="#e9eef2" stroke="#71797f"/>
+            </g>
+            <g id="pc-m2">
+              <rect width="228" height="35" rx="4" fill="currentColor" stroke="#899198"/>
+              <use href="#pc-screw" x="13" y="17.5"/>
+              <path d="M209 5v25" stroke="#c9a66a" stroke-dasharray="2 1" stroke-width="10"/>
+              <path d="M216 3v29" stroke="#424950" stroke-width="8"/>
+            </g>
+            <g id="pc-9pin">
+              <rect width="33" height="18" rx="2" fill="#393e43"/>
+              <path d="M3 5h28M3 12h22" stroke="#f0d299" stroke-width="3.6" stroke-dasharray="3.5 2.5"/>
+            </g>
+            <g id="pc-eight" fill="none" stroke="#ff4c4c" stroke-width="2.5" stroke-linejoin="bevel">
+              <path d="M0 0h10v18H0ZM0 9h10"/><path d="M0 0h10v18H0ZM0 9h10" stroke="white" stroke-width=".7"/>
+            </g>
+            <g id="pc-cap">
+              <circle r="6" fill="url(#pc-edge)" stroke="#616a70"/><circle r="4" fill="#e0e4e8" stroke="white"/>
+            </g>
+            <g id="pc-caps"><use href="#pc-cap" x="0"/><use href="#pc-cap" x="14"/><use href="#pc-cap" x="28"/><use href="#pc-cap" x="42"/><use href="#pc-cap" x="56"/><use href="#pc-cap" x="70"/></g>
+          </defs>
+          <!-- 浅色 PCB、供电装甲与 AM5 扣具。槽位以元件面为准。 -->
+          <rect x="14" y="13" width="478" height="595" rx="8" fill="#f2f4f6" stroke="#929ca2" stroke-width="2"/>
+          <rect x="17" y="16" width="472" height="589" rx="6" fill="url(#pc-trace)"/>
+          <path d="M9 39h79v27h52v188l-33 34H9Z" fill="url(#pc-ice)" stroke="#929ba3" stroke-width="2"/>
+          <path d="M12 43h72v27h52v182l-29 31H12Z" fill="url(#pc-brush)" stroke="white" stroke-width="2"/>
+          <path d="M25 61h46L26 137ZM58 268l65-112v46l-40 66Z" fill="url(#pc-fins)"/>
+          <path d="M108 76h26L43 248H17Z" fill="#fff" opacity=".77"/>
+          <path d="M152 58h172v42H193Z" fill="url(#pc-ice)" stroke="#89939a"/>
+          <path d="M172 63h141v17H188Z" fill="url(#pc-fins)"/>
+          <g fill="#3a3e42">
+            <rect x="97" y="20" width="38" height="17" rx="2"/><rect x="138" y="20" width="38" height="17" rx="2"/>
+            <path d="M100 25h32M100 32h32M141 25h32M141 32h32" stroke="#f4cf87" stroke-width="4" stroke-dasharray="5 4"/>
+          </g>
+          <rect x="466" y="135" width="18" height="106" fill="#3a3e42" stroke="#a2a9ae" stroke-width="3"/>
+          <path d="M471 141v100M479 141v100" stroke="#f4cf87" stroke-width="4" stroke-dasharray="4 4.5"/>
+          <use href="#pc-caps" transform="translate(157 115) rotate(90)"/><use href="#pc-caps" transform="translate(157 199) rotate(90)"/>
+          <use href="#pc-caps" x="220" y="111"/><use href="#pc-caps" transform="translate(29 309) scale(.7)"/>
+          <use href="#pc-caps" transform="translate(35 418) rotate(90)"/>
+          <g fill="#5d6267" stroke="#91999f">
+            <rect x="191" y="122" width="126" height="15" rx="4"/><rect x="191" y="246" width="126" height="15" rx="4"/>
+            <rect x="194" y="139" width="120" height="105" rx="7" fill="url(#pc-edge)"/>
+            <rect x="204" y="144" width="100" height="95" rx="6" fill="#353a40"/>
+            <path d="M215 148h78v12h7v14h-8v34h8v14h-7v12h-78v-12h-7v-14h8v-34h-8v-14h7Z" fill="url(#pc-ice)"/>
+            <path d="M197 144h-11v93q0 5 5 5h116" stroke="#747e87" stroke-width="5" fill="none"/>
+            <path d="M197 143h-11v93q0 5 5 5h116" stroke="white" stroke-width="2" fill="none"/>
+          </g>
+          <use href="#pc-screw" x="201" y="129"/><use href="#pc-screw" x="307" y="129"/>
+          <use href="#pc-screw" x="201" y="253"/><use href="#pc-screw" x="307" y="253"/>
+          <path d="M354 400h92v77l-33 33h-59Z" fill="url(#pc-ice)" stroke="#9199a1"/>
+          <path d="M358 407h81v14h-81Zm0 68h76l-27 27h-49Z" fill="url(#pc-fins)"/>
+          <circle cx="427" cy="548" r="26" fill="url(#pc-edge)" stroke="#656d75" stroke-width="3"/><circle cx="427" cy="548" r="22" fill="url(#pc-ice)" stroke="white"/>
+          <use href="#pc-screw" x="29" y="26"/><use href="#pc-screw" x="28" y="595"/><use href="#pc-screw" x="477" y="594"/>
+          <use href="#pc-dimm" x="349" y="60"/><use href="#pc-ram" x="373" y="60"/>
+          <use href="#pc-dimm" x="397" y="60"/><use href="#pc-ram" x="421" y="60"/>
+          <use href="#pc-slot" x="78" y="361"/><use href="#pc-slot" x="54" y="530"/><use href="#pc-slot" x="54" y="565"/>
+          <use href="#pc-m2" x="88" y="304" color="#f6f9fa"/><use href="#pc-m2" x="88" y="391" color="#e9edf1"/>
+          <use href="#pc-m2" x="88" y="435" color="#e4f8eb"/><use href="#pc-m2" x="88" y="479" color="#e9edf1"/>
+          <path d="M89 392h202v33H89ZM89 480h202v33H89Z" fill="url(#pc-hatch)" opacity=".59"/>
+          <path d="M108 397h170v23H108ZM108 485h170v23H108Z" fill="#f9fafb"/>
+          <rect x="86" y="433" width="232" height="39" rx="6" fill="none" stroke="#00A650" stroke-width="3" stroke-dasharray="8 4"/>
+          <g fill="url(#pc-edge)" stroke="#41484f" stroke-width="2">
+            <circle cx="452" cy="29" r="8"/><circle cx="476" cy="29" r="8"/>
+            <rect x="450" y="47" width="38" height="28" rx="3" fill="#25171b"/>
+          </g>
+          <use href="#pc-eight" x="456" y="52" class="digits"/><use href="#pc-eight" x="471" y="52" class="digits"/>
+          <path d="M458 86h24M458 99h24" stroke="#6a7075" stroke-width="9" stroke-dasharray="9 5"/>
+          <path d="M460 86h20M460 99h20" stroke="white" stroke-width="5" stroke-dasharray="5 9"/>
+          <rect x="466" y="267" width="15" height="30" rx="3" fill="url(#pc-well)"/><path d="M473 271v22" stroke="#ddd9cc" stroke-width="3"/>
+          <rect x="466" y="367" width="25" height="35" rx="2" fill="url(#pc-edge)" stroke="#797e85"/>
+          <path d="M486 371h-10l-4 4v18l4 4h10Z" fill="url(#pc-well)" stroke="#737b82"/>
+          <path d="M480 374v20" stroke="#dfbe77" stroke-width="2" stroke-dasharray="1 1"/>
+          <path d="M466 412h25v30h-25zM466 445h25v30h-25z" fill="#4c545d" stroke="#949da3" stroke-width="2"/>
+          <path d="M470 417h17v9h-17zm0 13h17v8h-17zm0 20h17v9h-17zm0 13h17v8h-17z" fill="#0c1115"/>
+          <path d="M473 423h11v-3m-11 16h11v-3m-11 23h11v-3m-11 16h11v-3" stroke="#c9b083" stroke-width="1.8" fill="none"/>
+          <path d="M470 504h20v42h-20zM306 587h44v16h-44z" fill="#39424b" stroke="#475059" stroke-width="3"/>
+          <path d="M476 506v38M484 506v34M309 592h38M309 598h34" stroke="#efce8e" stroke-width="2.6" stroke-dasharray="2 2"/>
+          <use href="#pc-9pin" x="226" y="587"/><use href="#pc-9pin" x="264" y="587"/>
+          <rect x="387" y="572" width="10" height="18" rx="2" fill="#3f464c"/><path d="M392 575v13" stroke="#e7be74" stroke-width="5" stroke-dasharray="5 3"/>
+          <g fill="none" stroke="#77848c" stroke-width="1.6">
+            <path d="M486 29h16M489 61h13M484 93h18M481 282h21M491 385h11M491 443h11M490 525h12"/>
+            <path d="M397 581h49v45h-15M328 604v48M243 605v13h-19M279 605v38h-55"/>
+            <path d="M321 371h21v38h-26M342 409v87h-26" stroke-width="2.2"/>
+          </g>
+          <g font-size="16" font-weight="700" fill="#293338">
+            <text transform="translate(87 223) rotate(-90)">后置 I/O 挡板</text>
+            <text x="136" y="53" text-anchor="middle" font-size="14">CPU 供电</text>
+            <text x="254" y="197" text-anchor="middle" font-size="21">AM5</text>
+            <text x="508" y="35">电源 / 重启</text><text x="508" y="67">Debug</text>
+            <text x="508" y="98">自检灯</text><text x="508" y="119" font-size="14">CPU / DRAM</text><text x="508" y="137" font-size="14">VGA / BOOT</text>
+            <text x="508" y="288">FU3C_20G</text><text x="508" y="391">F_HDMI</text>
+            <text x="508" y="449">SATA ×4</text><text x="508" y="531">FU3A_5G_1</text>
+            <text x="425" y="632" text-anchor="end">CLR_CMOS</text>
+            <text x="328" y="668" text-anchor="middle">FU3A_5G_2</text>
+            <text x="217" y="624" text-anchor="end">FUSB_2</text><text x="217" y="649" text-anchor="end">FUSB_1</text>
+            <text x="400" y="455" text-anchor="middle">X870E</text><text x="427" y="554" text-anchor="middle">电池</text>
+            <g text-anchor="middle" font-size="15"><text x="356" y="351">A1</text><text x="380" y="351" fill="#007138">A2</text>
+              <text x="404" y="351">B1</text><text x="428" y="351" fill="#007138">B2</text></g>
+            <text x="112" y="327">M2A_CPU · C / E</text><text x="78" y="356" font-size="15">PCIEX16 · 显卡主槽</text>
+            <text x="112" y="414">M2C_CPU · 显卡 x8</text>
+            <text x="110" y="458" fill="#006e36">M2D_SB · 空 → 挪 G</text>
+            <text x="112" y="502">M2B_CPU · 显卡 x8</text>
+            <text x="304" y="546">PCIEX4_1</text><text x="304" y="581">PCIEX4_2</text>
+          </g>
+          <g class="targets">
+            <g class="ram"><rect x="369" y="54" width="23" height="282" rx="5"/><rect x="417" y="54" width="23" height="282" rx="5"/></g>
+            <g class="boot"><rect x="84" y="300" width="236" height="43" rx="5"/></g>
+            <g class="share"><rect x="84" y="388" width="236" height="41" rx="5"/><rect x="84" y="476" width="236" height="41" rx="5"/><rect x="74" y="358" width="250" height="26" rx="5"/></g>
+            <g class="target"><rect x="81" y="430" width="242" height="45" rx="5"/></g>
+            <g class="main"><rect x="74" y="356" width="250" height="30" rx="5"/></g>
+            <g class="extra"><rect x="50" y="525" width="252" height="30" rx="5"/><rect x="50" y="560" width="252" height="30" rx="5"/></g>
+            <g class="post"><rect x="440" y="16" width="54" height="93" rx="5"/></g>
+            <g class="typec"><rect x="461" y="262" width="25" height="40" rx="5"/></g>
+            <g class="internal"><rect x="462" y="363" width="33" height="43" rx="5"/></g>
+            <g class="sata"><rect x="462" y="408" width="33" height="71" rx="5"/></g>
+            <g class="bluepins"><rect x="465" y="499" width="30" height="52" rx="5"/><rect x="301" y="582" width="54" height="26" rx="5"/></g>
+            <g class="cmos"><rect x="381" y="566" width="22" height="30" rx="5"/></g>
+            <g class="usb"><rect x="222" y="583" width="79" height="26" rx="5"/></g>
+          </g>
+        </svg>
+        <figcaption><span>斜纹：G 现占其中一条，显卡降至 x8</span><span>虚线：空槽，建议挪 G 到这里</span></figcaption>
+      </figure>
+      <div class="location">
+        <h4>核心插槽 <small>鼠标指向条目，在图上定位</small></h4>
+        <p tabindex="0" data-part="ram"><b>A1 / A2 / B1 / B2</b>　从 CPU 向右数，本机 2 × 32 GB 插第二、第四槽 <b>A2 + B2</b>，组成双通道。</p>
+        <p tabindex="0" data-part="boot"><b>M2A_CPU</b>　显卡主槽上方，PCIe 5.0 x4 独立直连 CPU。宏碁 GM7000 4 TB（C / E）留这里，不占显卡通道。</p>
+        <p tabindex="0" data-part="share"><b>M2C_CPU / M2B_CPU</b>　两条都是 PCIe 5.0 x4，任一占用都会让 PCIEX16 降到 x8。G 盘威刚 S50 Lite 2 TB 现占其中一条。</p>
+        <p tabindex="0" data-part="target"><b>M2D_SB</b>　夹在 C、B 两槽之间，<b>当前空闲</b>，走芯片组 PCIe 4.0 x4。下次开箱顺手把 G 挪到这里，显卡就能彻底独享 x16。</p>
+        <p tabindex="0" data-part="main"><b>PCIEX16</b>　唯一 CPU 直连的 PCIe 5.0 x16 显卡主槽。</p>
+        <p tabindex="0" data-part="extra"><b>PCIEX4_1 / PCIEX4_2</b>　下方两条全长槽都走芯片组，分别为 PCIe 4.0 x4、3.0 x4。</p>
+        <h4>板边与排针 <small>沿右边向下，再沿底边向左找</small></h4>
+        <p tabindex="0" data-part="post"><b>右上 · 开机与自检</b>　POWER / RESET 开机和复位键下方是两位 Debug 数码管、CPU / DRAM / VGA / BOOT 四颗自检灯。</p>
+        <p tabindex="0" data-part="typec"><b>FU3C_20G</b>　支持 20 Gbps，受 C34PRO 线材限制，机箱前置 Type-C（10 Gbps）只有排针带宽的一半。</p>
+        <p tabindex="0" data-part="internal"><b>F_HDMI</b>　最高 1080p 30Hz。本机空置，两块机箱屏均走 USB。</p>
+        <p tabindex="0" data-part="sata"><b>SATA ×4</b>　右边下方四口 SATA 6 Gb/s 接 D 盘日立 4 TB。</p>
+        <p tabindex="0" data-part="bluepins"><b>FU3A_5G_1 / 2</b>　前置蓝口排针 FU3A_5G_1 在右下边，FU3A_5G_2 在底边。</p>
+        <p tabindex="0" data-part="cmos"><b>CLR_CMOS</b>　电池左下角的两针。关机拔电后按机箱开机键数秒放完余电，才能短接。</p>
+        <p tabindex="0" data-part="usb"><b>FUSB_2 / FUSB_1</b>　底边中段左 FUSB_2、右 FUSB_1 都是原生 USB 2.0 九针。联力 HS2 直连其一，禁用一分二线。</p>
+      </div>
+    </div>
+    <p class="feed"><b>独显供电</b>　华硕 ROG Loki 1000W Platinum SFX-L 原生 12V-2×6 供电。耕升 RTX 5090 D 踏雪 OC 32 GB 没接主板 ARGB 灯光同步线，灯带独立循环彩虹色属正常。</p>
+  </div>
+</section>
+
+<section id="screens" data-copy-text="PC Panel Hub 统一驱动两屏，亮度默认 100%。机箱前右 TURZX 8.8 寸 IPS 竖屏（480×1920）左上时钟正常时每秒跳动。自上而下七区如下。&#10;1. 顶栏 北京时间精确到秒，旁边是日期星期、天气、空气质量（AQI）、湿度、前台程序或游戏名、刷新秒数。&#10;2. 状态条 绿勾表示系统正常。高亮后先看哪一项超限，再看持续了几秒。&#10;3. 左 CPU，右 GPU 处理器是 AMD Ryzen 9 9950X3D（16 核 32 线程），显卡是 RTX 5090 D。圆弧看负载，负载和温度各有 60 秒曲线。下方看功耗（W）、主频（GHz）和电压（V）。&#10;4. 帧率（FPS） 先辨前台或后台。当前值含插帧，和 10 秒平均、1% 低帧一起看。卡顿时查帧时间（ms）和近 60 秒峰值曲线。&#10;5. 内存和板温 内存 RAM 64 GB DDR5-6200，显存 VRAM 32 GB。再看显存频率、主板和两条内存（DIMM A / B）的温度。&#10;6. 网络和系统 下载、上传速率，延迟与抖动（ms），丢包率和 Windows 延迟过程调用（DPC）占用百分比。&#10;7. 四块物理盘与应用前三名 逐行看盘符、温度、容量、已用、剩余、实时读写及 60 秒活动率。应用按（CPU% + GPU%）÷ 2 排序。&#10;状态条告警门槛&#10;以下前五项持续至少 5 秒 才高亮，同时显示持续秒数。&#10;CPU 温度 ≥ 90°C&#10;GPU 温度 ≥ 85°C&#10;物理盘活动率 ≥ 95% 看哪一行磁盘旁亮起绿竖条。&#10;内存或显存 ≥ 90%&#10;CPU 或 GPU 负载 ≥ 95% 高负载持续时间本身不能说明故障。&#10;字段旁标「旧」 超过 3 秒 该传感器没更新。断采满 20 秒会报采集异常。&#10;1 Hz 混合刷新。启动后第 60、120、180 帧各重建一次串口，之后每 900 帧（约 15 分钟）重建一次，整帧重画约 2.5 秒。&#10;联力隐流二代 360 HS2 水冷头 6.67 寸曲面 OLED（2288×1048）。左上时钟格式 HH:mm。&#10;左边约 2/3 看主卡，右边约 1/3 满载才用。最多同时 6 张，没有卡片跨折线。&#10;左上是北京时间和手机电量环。闪电表示充电，15 秒没新采样就隐藏电量。画面会微移，防止烧屏。&#10;动态卡片按优先级从高到低如下。&#10;来电和正在传的文件 排在最前。&#10;手机通知 最新 3 条从下往上排，显示满 60 秒才收起。&#10;手机验证码 只把 4–8 位纯数字放大居中，隐藏来源和正文。显示满 15 秒收起。和普通通知一样，只算看得见的时间。&#10;网易云音乐 看歌名、歌手和封面，不显示进度条或歌词。&#10;Steam 游戏 玩时看游戏状态，退出后留 60 秒总结。&#10;设备与提醒 耳机和音箱切换、断网与恢复显示 12 秒，AI 等你回答时提醒 15 秒。&#10;Win+F1　清临时卡。清通知、系统事件、游戏总结和待答提醒。音乐、游戏、传输和来电还在继续。收起提醒不会代你答题。&#10;Win+F2　切换左上角。时钟和手机电量一起隐藏，再按恢复。开关状态会记住。&#10;Win+F3　查 AI 待答。显示 15 秒。多题每 5 秒翻页，想快一点就再按一次。&#10;Win+F4　回看通知。显示 15 秒，列出近 5 分钟最新 3 条和原北京时间。验证码与手动清掉的通知不会再出现。&#10;竖屏短暂停秒　重画期间停 2–3 秒后继续跳，属于自动恢复。睡眠或正常关机时，亮度归零、黑屏。硬卡死后强制重启没执行黑屏脚本，进桌面接管前留着上一帧也正常。&#10;竖屏一直是出厂图　换 USB 口后查串口驱动。旧 UNISOC rdavcom.inf 可能抢占微软 usbser.inf。双击桌面 TURZX SideScreen Start，确认左上角恢复跳秒。仍停刷就核对驱动，别重置共用集线器。&#10;水冷屏能亮，模式变了　常态为 Windows 扩展副屏，亮度由扩展显示驱动接管。开机或唤醒后若处于原生模式，守护程序先稳亮 30 秒，再自动尝试提升到 Windows 扩展副屏一次。扩展副屏工作正常就保持该模式。不要为调亮度在 L-Connect 里反复切模式。&#10;水冷屏单独掉线　若设备显示 A108:EAEF，屏处于 Boot ROM（启动固件）阶段，守护程序会转为只读等待。严禁强删设备或强刷。仅磁吸 OLED 屏盖可热插拔，动 USB 九针排针前必须关机拔电。&#10;水冷屏和蓝牙一起掉　先怀疑共用的 AMD USB 控制器挂起。正常重启 Windows（开启快速启动时改为彻底关机断电再开），确认水冷屏和蓝牙都恢复。严禁反复热拔插屏盖或强制重置 USB 控制器。&#10;手柄插哪里　机箱前置 USB（FU3C_20G、FU3A_5G_1/2）、底边 FUSB_1/2（HS2）和板载 M.2 蓝牙共用下级 X870E 芯片组的 AMD USB 控制器（本机总线 18，1022:43FD）。后置主板 USB 走 CPU 或上级芯片组，常拔插的有线手柄和外设接后置，避开总线 18。用 pnputil /enum-devicetree 核对设备树。&#10;只有主屏游戏浮窗变了　主屏左上角由 TimeAudit 和 RTSS 管。按 Ctrl+Shift+1 显示，Ctrl+Shift+2 隐藏。机箱双屏的快捷键不控制它。&#10;串口修复脚本 E:\Projects\Tools\TURZX-SideScreen\scripts\repair-panel.ps1。只有 HS2 掉线且非 A108:EAEF 时，在管理员 PowerShell 运行 E:\Projects\Tools\TURZX-SideScreen\scripts\repair-hs2.ps1 只读核对，确认后加 -Apply，检查时钟与通知是否恢复。">
+  <h2><span class="number">02</span>机箱双屏读法</h2>
+  <p class="lead">先看竖屏左上角的秒钟。每秒跳一次是正常刷新，偶尔停两三秒再跳通常在重画。水冷屏常驻时钟与电量，来消息才弹卡。两屏由 PC Panel Hub 驱动，默认亮度都是 100%。</p>
+  <div class="panel monitor">
+    <h3>机箱前右 · TURZX 8.8 寸指标竖屏 <small>模拟读数 · IPS · 480 × 1920</small></h3>
+    <div class="readout">
+      <svg class="turzx" viewBox="0 0 294 984" role="img" aria-label="竖屏七区模拟读数，从顶部时钟、状态条读到最下方的磁盘与应用。可点右侧阈值查看告警示例。">
+        <defs>
+          <linearGradient id="pc-oled" x2=".9" y2=".7">
+            <stop stop-color="#22292e"/><stop offset=".3" stop-color="#0b1014"/><stop offset=".7" stop-color="#12191d"/><stop offset="1" stop-color="#050709"/>
+          </linearGradient>
+          <linearGradient id="pc-fade" x2="0" y2="1">
+            <stop stop-color="#00a650" stop-opacity=".58"/><stop offset="1" stop-color="#00a650" stop-opacity=".03"/>
+          </linearGradient>
+          <pattern id="pc-grid" width="18" height="12" patternUnits="userSpaceOnUse">
+            <path d="M0 12V0H18" fill="none" stroke="#92a3b1" opacity=".33" stroke-width=".8"/>
+          </pattern>
+          <g id="pc-index"><path d="M-26 0h18" stroke="#00a650" stroke-width="2"/><circle r="12" fill="#00a650" stroke="white" stroke-width="2"/></g>
+          <path id="pc-arc" d="M-32 26a41 41 0 1 1 64 0" pathLength="100" stroke-linecap="round" stroke-width="7" fill="none"/>
+          <g id="pc-meter">
+            <use href="#pc-arc" stroke="#364046"/>
+            <use href="#pc-arc" stroke="#9fadb0" stroke-dasharray=".2 4.8" transform="scale(.82)" opacity=".44"/>
+          </g>
+          <path id="pc-frame" d="M0,30L9,29 14,30 20,27 24,28 26,13 29,28 36,30 47,27 50,29 57,26 63,28 68,24 72,26 79,25 83,28 95,26 98,24 102,27 108,25 113,28 119,26 124,7 127,24 135,29 145,27 153,29 157,27 161,29 170,28 178,24 182,25 187,21 191,27 197,27 199,23 203,26 212,25"/>
+          <path id="pc-wave-a" d="M0 25l7-3 5 2 6-8 5 3 6-9 6 2 3 8 7 1 5 5 4-6 4 1 5-10 4 3 3-9 5 7 3-1 4 7 5-2 5 6 7-4"/>
+          <path id="pc-wave-b" d="M0 16l7 3 6-5 5 4 6-10 8 8 4-3 3 7 7-2 4 6 5-2 5 3 5-4 3 1 3-5 6 2 5-9 3 5 6-4 4 3 5-6"/>
+        </defs>
+        <rect x="2" y="2" width="260" height="980" rx="21" fill="url(#pc-edge)" stroke="#aab0b7"/>
+        <rect x="6" y="6" width="252" height="972" rx="18" fill="#fff" stroke="#eef0f3" stroke-width="3"/>
+        <rect x="12" y="12" width="240" height="960" rx="13" fill="url(#pc-oled)" stroke="#101316" stroke-width="2"/>
+        <g transform="translate(12 12)" fill="#fafbfd">
+          <g class="z1">
+            <rect class="spot" width="240" height="89" rx="11"/>
+            <text x="13" y="37" font-size="33" font-weight="700">20:48<tspan class="tick">:16</tspan></text>
+            <text x="226" y="23" text-anchor="end">12 / 23</text><text x="226" y="41" class="sub" text-anchor="end">周三</text>
+            <text x="14" y="63">晴　12°C　 AQI 38　 湿度 56%</text>
+            <text x="14" y="82" class="sub">前台　赛车游戏</text><text x="226" y="82" text-anchor="end" class="sub">1 s</text>
+          </g>
+          <g class="z2" transform="translate(0 90)">
+            <rect class="spot" width="240" height="42" rx="6"/>
+            <rect class="status" x="8" y="3" width="224" height="36" rx="7"/>
+            <g class="normal"><circle cx="29" cy="21" r="10" fill="#00a650"/><path d="M24 21l4 4 6-8" fill="none" stroke="white" stroke-width="2.5"/>
+              <text x="48" y="27" font-size="17" font-weight="700">系统正常</text><path d="M167 22h14l4-9 5 16 5-10 4 3h16" stroke="#00a650" stroke-width="2" fill="none"/>
+            </g>
+            <g class="alerts" fill="#081610" font-size="15" font-weight="700" text-anchor="middle">
+              <text class="cpu" x="120" y="26">CPU 温度　92°C　·　8 秒</text>
+              <text class="gpu-temp" x="120" y="26">GPU 温度　87°C　·　6 秒</text>
+              <text class="io" x="120" y="26">G 盘活动　98%　·　9 秒</text>
+              <text class="memory" x="120" y="26">内存占用　94%　·　7 秒</text>
+              <text class="load" x="120" y="26">GPU 负载　97%　·　8 秒</text>
+              <text class="stale" x="120" y="26">主板温度　旧　·　4 秒</text>
+            </g>
+          </g>
+          <g class="z3" transform="translate(0 134)">
+            <rect class="spot" width="240" height="235" rx="8"/>
+            <g text-anchor="middle">
+              <text x="63" y="22" font-weight="700">CPU · 9950X3D</text><text x="177" y="22" font-weight="700">GPU · 5090 D</text>
+              <g transform="translate(63 82)"><use href="#pc-meter"/><use href="#pc-arc" stroke="#00a650" stroke-dasharray="42 100"/>
+                <text y="6" class="big">42%</text><text y="29" class="cpu-default">63°C</text><text y="29" class="sim cpu">92°C</text>
+              </g>
+              <g transform="translate(177 82)"><use href="#pc-meter"/><use class="gpu-arc" href="#pc-arc" stroke="#00a650" stroke-dasharray="76 100"/>
+                <text y="6" class="big load-default">76%</text><text y="6" class="big sim load">97%</text>
+                <text y="29" class="gpu-temp-default">68°C</text><text y="29" class="sim gpu-temp">87°C</text>
+              </g>
+              <g transform="translate(14 122)">
+                <rect width="212" height="36" fill="url(#pc-grid)"/>
+                <g fill="none" stroke-width="2" stroke-linejoin="round">
+                  <use href="#pc-wave-a" stroke="#00a650"/><use href="#pc-wave-b" x="113" stroke="#00a650"/>
+                  <path d="M0 28l12-3 15 2 15-5 15 1 9-4 11 1 12 5 10-1M113 28l18-4 11 2 19-1 11-6 16 1 12-4 12 1" stroke="#c3cdd1" stroke-width="1.4"/>
+                </g>
+              </g>
+              <text x="120" y="174" class="sub"><tspan fill="#00a650">━ </tspan>负载　━ 温度　/　60 s</text>
+              <text x="63" y="197" font-size="16">112 W</text><text x="177" y="197" font-size="16">396 W</text>
+              <text x="63" y="217" class="sub">5.2 GHz · 1.18 V</text><text x="177" y="217" class="sub">2.6 GHz · 0.98 V</text>
+            </g>
+          </g>
+          <g class="z4" transform="translate(0 369)">
+            <rect class="spot" width="240" height="113" rx="8"/>
+            <text x="14" y="31" class="big">165 <tspan font-size="14">FPS</tspan></text><text x="226" y="30" text-anchor="end">前台　6.1 ms</text>
+            <text x="14" y="52" class="sub">10 s 均值 162　·　1% 低帧 128</text>
+            <g transform="translate(14 60)">
+              <rect width="212" height="44" fill="url(#pc-grid)"/>
+              <path d="M0 30L26 19 55 26 90 25 124 13 145 27 177 25 212 25V44H0Z" fill="url(#pc-fade)"/>
+              <use href="#pc-frame" stroke="#00a650" fill="none" stroke-width="2" stroke-linejoin="round"/>
+              <circle class="tick" cx="124" cy="7" r="3" fill="white"/>
+            </g>
+          </g>
+          <g class="z5" transform="translate(0 482)">
+            <rect class="spot" width="240" height="117" rx="8"/>
+            <text x="14" y="24">RAM</text><text x="226" y="24" text-anchor="end" class="memory-default">28 / 64 GB</text><text x="226" y="24" text-anchor="end" class="sim memory">60 / 64 GB</text>
+            <text x="14" y="58">VRAM</text><text x="226" y="58" text-anchor="end">18 / 32 GB</text>
+            <g stroke-width="5" stroke-linecap="round">
+              <path d="M16 35h208M16 69h208" stroke="#384146"/><path d="M16 69h117" stroke="#00a650"/>
+              <path d="M16 35h91" class="memory-default" stroke="#00a650"/><path d="M16 35h195" class="sim memory" stroke="#00a650"/>
+            </g>
+            <text x="14" y="96" class="stale-default">板温 41°C</text><text x="14" y="96" class="sim stale">41°C · 旧</text><text x="226" y="96" text-anchor="end" class="sub">A 43°　B 45°</text>
+          </g>
+          <g class="z6" transform="translate(0 599)">
+            <rect class="spot" width="240" height="100" rx="8"/>
+            <text x="14" y="30" font-size="18" font-weight="700"><tspan fill="#00a650">↓ </tspan>8.4 <tspan font-size="12">MB/s</tspan></text>
+            <text x="226" y="30" text-anchor="end" font-size="18" font-weight="700"><tspan fill="#00a650">↑ </tspan>1.2 <tspan font-size="12">MB/s</tspan></text>
+            <text x="14" y="57">延迟 16 ms</text><text x="226" y="57" text-anchor="end" class="sub">抖动 2 ms</text>
+            <text x="14" y="81">丢包 0%</text><text x="226" y="81" text-anchor="end" class="sub">DPC 0.4%</text>
+          </g>
+          <g class="z7" transform="translate(0 699)">
+            <rect class="spot" width="240" height="261" rx="11"/>
+            <text x="14" y="25" font-weight="700">物理盘</text><text x="226" y="25" text-anchor="end" class="sub">活动率 · 60 s</text>
+            <path d="M15 55h210M15 85h210M15 115h210M15 145h210" stroke="#354045" stroke-width="4"/>
+            <path d="M15 55h80M15 115h17M15 145h42" stroke="#00a650" stroke-width="4"/>
+            <text x="14" y="47">GM7000　C/E</text><text x="226" y="47" text-anchor="end">38%</text>
+            <text x="14" y="77">S50 Lite　G</text>
+            <g class="io-default"><text x="226" y="77" text-anchor="end">12%</text><path d="M15 85h25" stroke="#00a650" stroke-width="4"/></g>
+            <g class="sim io"><text x="226" y="77" text-anchor="end">98%</text><path d="M15 85h206M7 63v24" stroke="#00a650" stroke-width="4"/></g>
+            <text x="14" y="107">HGST　D</text><text x="226" y="107" text-anchor="end">8%</text>
+            <text x="14" y="137">致态灵　H</text><text x="226" y="137" text-anchor="end">20%</text>
+            <text x="14" y="173" font-weight="700">应用前三名</text><text x="226" y="173" text-anchor="end" class="sub">CPU / GPU</text>
+            <text x="14" y="196">01　赛车游戏</text><text x="14" y="219">02　浏览器</text><text x="14" y="242">03　网易云音乐</text>
+            <g text-anchor="end" class="sub"><text x="226" y="196">32 / 70%</text><text x="226" y="219">6 / 3%</text><text x="226" y="242">1 / 1%</text></g>
+          </g>
+          <path d="M14 369h212M14 482h212M14 599h212M14 699h212" stroke="#343c41"/>
+        </g>
+        <g fill="white" font-size="15" font-weight="700" text-anchor="middle">
+          <g transform="translate(280 56)"><use href="#pc-index"/><text y="5">1</text></g>
+          <g transform="translate(280 123)"><use href="#pc-index"/><text y="5">2</text></g>
+          <g transform="translate(280 264)"><use href="#pc-index"/><text y="5">3</text></g>
+          <g transform="translate(280 437)"><use href="#pc-index"/><text y="5">4</text></g>
+          <g transform="translate(280 553)"><use href="#pc-index"/><text y="5">5</text></g>
+          <g transform="translate(280 661)"><use href="#pc-index"/><text y="5">6</text></g>
+          <g transform="translate(280 837)"><use href="#pc-index"/><text y="5">7</text></g>
+        </g>
+      </svg>
+      <ol class="zones" aria-label="指向说明，查看竖屏对应区域">
+        <li tabindex="0"><b>顶栏</b>　北京时间精确到秒，旁边是日期星期、天气、空气质量（AQI）、湿度、前台程序或游戏名、刷新秒数。</li>
+        <li tabindex="0"><b>状态条</b>　绿勾表示系统正常。高亮后先看哪一项超限，再看持续了几秒。</li>
+        <li tabindex="0"><b>左 CPU，右 GPU</b>　处理器是 AMD Ryzen 9 9950X3D（16 核 32 线程），显卡是 RTX 5090 D。圆弧看负载，负载和温度各有 60 秒曲线。下方看功耗（W）、主频（GHz）和电压（V）。</li>
+        <li tabindex="0"><b>帧率（FPS）</b>　先辨前台或后台。当前值含插帧，和 10 秒平均、1% 低帧一起看。卡顿时查帧时间（ms）和近 60 秒峰值曲线。</li>
+        <li tabindex="0"><b>内存和板温</b>　内存 RAM 64 GB DDR5-6200，显存 VRAM 32 GB。再看显存频率、主板和两条内存（DIMM A / B）的温度。</li>
+        <li tabindex="0"><b>网络和系统</b>　下载、上传速率，延迟与抖动（ms），丢包率和 Windows 延迟过程调用（DPC）占用百分比。</li>
+        <li tabindex="0"><b>四块物理盘与应用前三名</b>　逐行看盘符、温度、容量、已用、剩余、实时读写及 60 秒活动率。应用按（CPU% + GPU%）÷ 2 排序。</li>
+      </ol>
+      <div class="limits" role="radiogroup" aria-label="模拟竖屏告警">
+        <h4>状态条亮了，看这六项</h4>
+        <p>点一项模拟告警，看竖屏第 2 区，再点还原。前五项持续至少 <b>5 秒</b>才高亮，同时显示持续秒数。</p>
+        <label class="restore"><input type="radio" id="pc-normal" name="pc-alert" value="normal" aria-label="恢复正常" checked>恢复正常</label>
+        <ul>
+          <li><label><input type="radio" name="pc-alert" value="cpu">CPU 温度 <b>≥ 90°C</b></label><label class="again" for="pc-normal" aria-label="恢复正常"></label></li>
+          <li><label><input type="radio" name="pc-alert" value="gpu-temp">GPU 温度 <b>≥ 85°C</b></label><label class="again" for="pc-normal" aria-label="恢复正常"></label></li>
+          <li><label><input type="radio" name="pc-alert" value="io">物理盘活动率 <b>≥ 95%</b><small>看哪一行磁盘旁亮起绿竖条。</small></label><label class="again" for="pc-normal" aria-label="恢复正常"></label></li>
+          <li><label><input type="radio" name="pc-alert" value="memory">内存或显存 <b>≥ 90%</b></label><label class="again" for="pc-normal" aria-label="恢复正常"></label></li>
+          <li><label><input type="radio" name="pc-alert" value="load">CPU 或 GPU 负载 <b>≥ 95%</b><small>高负载持续时间本身不能说明故障。</small></label><label class="again" for="pc-normal" aria-label="恢复正常"></label></li>
+          <li><label><input type="radio" name="pc-alert" value="stale">字段旁标「旧」<b>超过 3 秒</b><small>该传感器没更新。断采满 20 秒会报采集异常。</small></label><label class="again" for="pc-normal" aria-label="恢复正常"></label></li>
+        </ul>
+        <p>1 Hz 混合刷新。启动后第 60、120、180 帧各重建一次串口，之后每 900 帧（约 15 分钟）重建一次，整帧重画约 2.5 秒。</p>
+      </div>
+    </div>
+  </div>
+  <div class="panel cooler">
+    <h3>水冷头 · 联力隐流二代 360 HS2 曲面屏 <small>6.67 寸 OLED · 2288 × 1048</small></h3>
+    <div class="notifications">
+      <div>
+        <svg class="hs2" viewBox="0 0 660 320" role="img" aria-label="水冷屏模拟通知。左侧三分之二为主阅读区，右侧三分之一满载才接短卡，卡片不跨折线。下方可切换快捷键示例。">
+          <defs>
+            <linearGradient id="pc-ceramic" x2=".14" y2="1">
+              <stop stop-color="#e4e9ee"/><stop offset=".05" stop-color="#fff"/><stop offset=".63" stop-color="#f6f7f9"/>
+              <stop offset=".94" stop-color="white"/><stop offset="1" stop-color="#abb4bc"/>
+            </linearGradient>
+            <linearGradient id="pc-fold">
+              <stop stop-color="white" stop-opacity="0"/><stop offset=".34" stop-color="#cad9df" stop-opacity=".04"/>
+              <stop offset=".52" stop-color="#efeff2" stop-opacity=".22"/><stop offset=".68" stop-color="#bdcdd8" stop-opacity=".06"/>
+              <stop offset="1" stop-color="#12171c" stop-opacity="0"/>
+            </linearGradient>
+            <linearGradient id="pc-glass" x1=".08" y1="0" x2=".5" y2="1">
+              <stop stop-color="#fff" stop-opacity=".08"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/>
+            </linearGradient>
+            <g id="pc-music">
+              <rect width="352" height="64" rx="12" fill="#293237" stroke="#465056"/>
+              <rect x="9" y="8" width="48" height="48" rx="6" fill="#c9d7d3"/>
+              <circle cx="42" cy="21" r="7" fill="#fff"/>
+              <path d="M9 43l15-18 20 19 13-8v15q0 5-5 5H14q-5 0-5-5Z" fill="#739387"/>
+              <path d="M9 51l11-14 11 7 14-13 12 15v5q0 5-5 5H14q-5 0-5-5Z" fill="#204a3a"/>
+              <text x="73" y="28" font-size="21" font-weight="700">沿海公路</text><text x="73" y="49" class="frost">远山　/　网易云音乐</text>
+              <path class="tick" d="M298 28v9m7-16v22m7-28v34m7-26v19m7-14v8" stroke="#00a650" stroke-width="4" stroke-linecap="round"/>
+            </g>
+          </defs>
+          <path d="M40 9H400Q475 9 627 49Q651 54 651 81V243Q651 264 628 270Q477 313 400 313H40Q6 313 6 276V47Q6 9 40 9Z" fill="url(#pc-edge)" stroke="#8b949e" stroke-width="2"/>
+          <path d="M39 4H400Q476 4 625 44Q646 49 646 73V239Q646 259 624 265Q475 306 400 306H39Q5 306 5 272V39Q5 4 39 4Z" fill="url(#pc-ceramic)" stroke="#c7ccd2" stroke-width="2"/>
+          <path d="M42 16H400Q470 16 615 54Q634 59 634 76V234Q634 251 616 256Q475 294 400 294H42Q17 294 17 269V41Q17 16 42 16Z" fill="url(#pc-oled)" stroke="#bcc5cb" stroke-width="2"/>
+          <g fill="#fafbfd" font-size="18">
+            <g class="clock">
+              <text x="44" y="61" font-size="37" font-weight="700">20:48</text>
+              <circle cx="175" cy="48" r="17" fill="none" stroke="#41494e" stroke-width="4"/>
+              <circle cx="175" cy="48" r="17" fill="none" stroke="#00a650" stroke-width="4" stroke-dasharray="86 108" transform="rotate(-90 175 48)"/>
+              <path d="M178 36l-10 14h6l-2 10 10-14h-6Z" fill="white"/><text x="204" y="54">81%</text>
+            </g>
+            <g class="stack">
+              <g class="transient">
+                <rect x="42" y="78" width="352" height="48" rx="11" fill="#263036" stroke="#434b50"/>
+                <path d="M58 93h24v15H68l-6 6v-6h-4Z" fill="none" stroke="#00a650" stroke-linejoin="round" stroke-width="2.5"/>
+                <text x="98" y="109">手机通知　文件已接收</text><text x="379" y="107" class="frost" text-anchor="end">20:47</text>
+                <rect x="42" y="134" width="352" height="64" rx="11" fill="#1b332b" stroke="#325847"/>
+                <text x="222" y="180" text-anchor="middle" font-size="39" font-weight="700" letter-spacing="7">123456</text>
+                <g transform="translate(453 77) skewY(5)">
+                  <rect width="155" height="65" rx="11" fill="#252e33" stroke="#454d50"/>
+                  <text x="16" y="23" font-weight="700">Steam</text><text x="16" y="53" class="frost">游戏已结束</text>
+                </g>
+                <g transform="translate(453 174) skewY(-5)">
+                  <rect width="155" height="65" rx="11" fill="#19372b" stroke="#315545"/>
+                  <text x="16" y="23" font-weight="700">AI 待答</text><text x="16" y="53" class="frost">有 2 个问题</text>
+                </g>
+              </g>
+              <use href="#pc-music" x="42" y="206"/>
+            </g>
+            <g class="questions-demo">
+              <rect x="42" y="86" width="352" height="184" rx="13" fill="#182721" stroke="#325f4a"/>
+              <circle cx="68" cy="114" r="6" fill="#00a650"/><text x="85" y="121" font-weight="700">AI 等你回答</text>
+              <g class="page-one"><text x="369" y="121" text-anchor="end">1 / 2</text>
+                <text x="62" y="175" font-size="23" font-weight="700">要把图例放到右边吗？</text><text x="62" y="208" class="frost">手册插图布局</text>
+                <path d="M63 243h82" stroke="#00a650" stroke-width="4"/>
+              </g>
+              <g class="page-two"><text x="369" y="121" text-anchor="end">2 / 2</text>
+                <text x="62" y="175" font-size="23" font-weight="700">要保留两种尺寸吗？</text><text x="62" y="208" class="frost">手册插图尺寸</text>
+                <path d="M155 243h82" stroke="#00a650" stroke-width="4"/>
+              </g>
+            </g>
+            <g class="history-demo">
+              <text x="44" y="103" font-weight="700">通知回看　·　近 5 分钟</text>
+              <g fill="#253037"><rect x="42" y="118" width="352" height="46" rx="9"/><rect x="42" y="171" width="352" height="46" rx="9"/><rect x="42" y="224" width="352" height="46" rx="9"/></g>
+              <g class="frost"><text x="57" y="147">20:47</text><text x="57" y="200">20:46</text><text x="57" y="253">20:44</text></g>
+              <text x="131" y="148">文件已接收</text><text x="131" y="201">日历　明天有新日程</text><text x="131" y="254">天气　夜间有小雨</text>
+            </g>
+          </g>
+          <path d="M42 17H400Q473 17 612 55L23 267V40Q23 17 42 17" fill="url(#pc-glass)"/>
+          <path d="M370 16H400Q449 16 500 28V282Q447 294 400 294H370Z" fill="url(#pc-fold)"/>
+          <path d="M423 23V288" fill="none" stroke="#00a650" stroke-dasharray="6 6" stroke-width="2"/>
+        </svg>
+        <p>左边约 2/3 看主卡，右边约 1/3 满载才用。<b>最多 6 张卡，都不跨折线。</b></p>
+        <p>左上是北京时间和手机电量环。闪电表示充电，15 秒没新采样就隐藏电量。画面会微移，防止烧屏。</p>
+      </div>
+      <div>
+        <h4>来电最优先，其他卡按顺序让位</h4>
+        <ol class="zones">
+          <li><b>来电和正在传的文件</b>　排在最前。</li>
+          <li><b>手机通知</b>　最新 3 条从下往上排，显示满 60 秒才收起。</li>
+          <li><b>手机验证码</b>　只把 4–8 位纯数字放大居中，隐藏来源和正文。显示满 15 秒收起。和普通通知一样，只算看得见的时间。</li>
+          <li><b>网易云音乐</b>　看歌名、歌手和封面，不显示进度条或歌词。</li>
+          <li><b>Steam 游戏</b>　玩时看游戏状态，退出后留 60 秒总结。</li>
+          <li><b>设备与提醒</b>　耳机和音箱切换、断网与恢复显示 12 秒，AI 等你回答时提醒 15 秒。</li>
+        </ol>
+      </div>
+    </div>
+    <div class="demo-head"><span>点键帽预览，点「综合示例」还原。屏内消息均为示例。</span>
+      <label class="restore"><input type="radio" name="pc-hs" value="all" checked>综合示例</label>
+    </div>
+    <div class="hotkeys">
+      <label><input type="radio" name="pc-hs" value="f1"><kbd>Win + F1</kbd><b>清临时卡</b><span>清通知、系统事件、游戏总结和待答提醒。音乐、游戏、传输和来电还在继续。收起提醒不会代你答题。</span></label>
+      <label><input type="radio" name="pc-hs" value="f2"><kbd>Win + F2</kbd><b>切换左上角</b><span>时钟和手机电量一起隐藏，再按恢复。开关状态会记住。</span></label>
+      <label><input type="radio" name="pc-hs" value="f3"><kbd>Win + F3</kbd><b>查 AI 待答</b><span>显示 15 秒。多题每 5 秒翻页，想快一点就再按一次。</span></label>
+      <label><input type="radio" name="pc-hs" value="f4"><kbd>Win + F4</kbd><b>回看通知</b><span>显示 15 秒，列出近 5 分钟最新 3 条和原北京时间。验证码与手动清掉的通知不会再出现。</span></label>
+    </div>
+  </div>
+  <div class="panel symptoms">
+    <h3>画面不动时，先分清是哪一层</h3>
+    <table aria-label="机箱双屏与主屏异常判别">
+      <tbody>
+        <tr><th>竖屏短暂停秒</th><td>重画期间停 2–3 秒后继续跳，属于自动恢复。睡眠或正常关机时，亮度归零、黑屏。硬卡死后强制重启没执行黑屏脚本，进桌面接管前留着上一帧也正常。</td></tr>
+        <tr><th>竖屏一直是出厂图</th><td>换 USB 口后查串口驱动。旧 UNISOC <code>rdavcom.inf</code> 可能抢占微软 <code>usbser.inf</code>。双击桌面 TURZX SideScreen Start，确认左上角恢复跳秒。仍停刷就核对驱动，别重置共用集线器。</td></tr>
+        <tr><th>水冷屏能亮，模式变了</th><td>常态为 Windows 扩展副屏，亮度由扩展显示驱动接管。开机或唤醒后若处于原生模式，守护程序先稳亮 30 秒，再自动尝试提升到 Windows 扩展副屏一次。扩展副屏工作正常就保持该模式。不要为调亮度在 L-Connect 里反复切模式。</td></tr>
+        <tr><th>水冷屏单独掉线</th><td>若设备显示 <code>A108:EAEF</code>，屏处于 Boot ROM（启动固件）阶段，守护程序会转为只读等待。严禁强删设备或强刷。仅磁吸 OLED 屏盖可热插拔，动 USB 九针排针前必须关机拔电。</td></tr>
+        <tr><th>水冷屏和蓝牙一起掉</th><td>先怀疑共用的 AMD USB 控制器挂起。正常重启 Windows（开启快速启动时改为彻底关机断电再开），确认水冷屏和蓝牙都恢复。严禁反复热拔插屏盖或强制重置 USB 控制器。</td></tr>
+        <tr><th>手柄插哪里</th><td>机箱前置 USB（FU3C_20G、FU3A_5G_1/2）、底边 FUSB_1/2（HS2）和板载 M.2 蓝牙共用下级 X870E 芯片组的 AMD USB 控制器（本机总线 18，1022:43FD）。后置主板 USB 走 CPU 或上级芯片组，常拔插的有线手柄和外设接后置，避开总线 18。用 <code>pnputil /enum-devicetree</code> 核对设备树。</td></tr>
+        <tr><th>只有主屏游戏浮窗变了</th><td>主屏左上角由 TimeAudit 和 RTSS 管。按 <b>Ctrl+Shift+1</b> 显示，<b>Ctrl+Shift+2</b> 隐藏。机箱双屏的快捷键不控制它。</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section id="disks" data-copy-text="本机按型号和容量认盘，盘符指台式机日常 Windows 环境。C 系统镜像和 E 核心目录 → G 机内热备 → H 外接冷备，G、H 盘的备份后悔期各留 30 天，不算进普通待删区。普通待删区通常留 30 天，每盘上限取总容量的 20% 和 150 GB 中较小者，超限或空闲低于警戒线时从该盘最老一批提前清。D 游戏库、F 急救盘、V 虚拟盘、G/H 的 01_随手放 不走此链路。&#10;C: 系统盘 约 600 GB · NTFS · 宏碁掠夺者 GM7000 · 4 TB NVMe。CPU 直连。放 Windows 11、驱动和基础运行环境。Veeam 整盘系统镜像存到 G，再同步到 H。&#10;E: 主数据与工作盘 约 3.2 TB · NTFS · 宏碁掠夺者 GM7000 · 4 TB NVMe，与 C 共盘。放日常软件、个人文件、既有项目、电脑配置 PCConfig、AI 规则 .agents 和 V 的宿主文件。核心目录每天自动备份到 G。&#10;G: 机内热备 约 1.9 TB · NTFS · 威刚 XPG GAMMIX S50 Lite · 2 TB NVMe。80_Backup 收系统镜像和 E 的每日备份。原件删掉后，备份另留 30 天，不计入普通待删区。普通待删区通常留 30 天，超过盘容量的 20% 或 150 GB，或空闲低于警戒线，就从本盘最老批次提前清。换机看盘根的 换机恢复.txt。临时文件放 01_随手放，这里不同步，也不自动清理。&#10;H: 外接冷备 约 1.9 TB · NTFS · 致态 灵·先锋版 · 2 TB USB 移动固态盘。自动解锁已关。插后置 40 Gbps USB4，手动解锁后把 G 的备份同步到 80_自动备份区。备份后悔期也留 30 天，另算。普通待删区上限取盘容量的 20% 和 150 GB 中较小者，超限或空闲低于警戒线时先清本盘最老批次。90_人工保留区 放恢复工具包，01_随手放 临时用。校验成功再安全弹出。每隔几个月通电更新、校验，减少长期断电丢数据的风险。&#10;D: 游戏盘 约 3.7 TB · NTFS · 日立 HGST Ultrastar 7K4000 · 4 TB SATA 机械盘。游戏本体可以重新下载，安装库不自动备份。保存在「文档」里的本地游戏存档随文档备份到 G 和 H。&#10;F: 急救 U 盘 RECOVER · 28.2 GB · FAT32 · 金士顿 DataTraveler 3.0 · 32 GB。另有 300 MB 隐藏的 WEPE UEFI 启动分区。只做急救启动和 BIOS 盲刷。盲刷插后置下方 USB4 右侧标 BIOS 的单颗红口。盘根留 GIGABYTE.bin（F4b）、风扇曲线 F:\fan 和 F:\救急先看.txt。不存个人资料、4 GB 及以上的单个镜像或杂文件。&#10;V: 虚拟开发盘 300 GB · ReFS Dev Drive · E 盘上的 VHDX 文件 E:\DevDriveVHD\Dev Drive.vhdx。开机由计划任务自动挂载。新项目源码放在 项目源码目录（Projects），临时工作树放在 临时工作树目录（Worktrees），工作目录是 V:\Work，包缓存也放 V。它和 E 共用一块实体盘，唯一代码必须推送到 Git 远端并核对提交。&#10;本机 C / E / G / H / V 五卷均已启用 BitLocker，只有 D 游戏盘和 F 急救 U 盘未加密。C 由 TPM（可信平台模块）解锁，E / G / V 随本机系统自动解锁，H 必须手动解锁。&#10;改 BIOS、调核显内存、刷固件、清 CMOS 或挪硬件前 能进 Windows 时，在管理员 PowerShell 暂停 C 盘下一次重启的校验。完成后运行第二条命令，看「保护状态」恢复为开启。&#10;Suspend-BitLocker -MountPoint C: -RebootCount 1&#10;manage-bde -status C:&#10;离线解锁 进不了 Windows、没能提前暂停而出现恢复蓝屏，或在 WEPE、笔记本上遇到锁定卷，按密钥 ID 从电脑或手机的密码中心、离线恢复凭据中取对应的 48 位恢复密钥。公开手册不保存密钥。蓝屏时直接按提示输入。WEPE 下按型号、容量认盘，把下面的占位符换为当前盘符和对应密钥，解锁后确认能读到备份目录。缺凭据就退出，不要格式化。&#10;manage-bde -unlock &lt;当前盘符&gt;: -RecoveryPassword &lt;48位恢复密钥&gt;&#10;恢复依据 F4b、CPU 的 PBO / Curve Optimizer / Curve Shaper（自动超频、曲线优化与整形）、DDR5-6200 C28（28-36-36-48）已通过压力测试，零错误，保留这套设置，无须日常升级 BIOS。完整基线见 E:\PCConfig\docs\recovery\bios-settings.md，G、H、F 均留副本。风扇曲线在 F:\fan。&#10;别把虚拟盘当第二份备份。V 卸载或离线压缩后，Windows 自带的开机自动挂载会失效。实际靠计划任务 \PCConfig Dev Drive Boot Mount 恢复。先确认宿主文件还在，再用管理员 PowerShell 运行 E:\PCConfig\tools\Invoke-DevDriveBootMount.ps1，以 V 盘出现并能读取项目为准。WSL2 的 Linux 系统盘 E:\WSL\Ubuntu\ext4.vhdx 同样在 E 上。&#10;系统坏了，进不了 Windows&#10;插 F，开机按 F12 进 Boot Menu（启动菜单），选 UEFI Kingston DataTraveler 3.0，从 300 MB 隐藏分区进 WEPE 急救系统。&#10;WEPE 会重新分配盘符，严禁照 C / E / G 字母选盘。按型号和容量确认源盘及目标分区。看急救 U 盘根目录的 救急先看.txt，先解锁原 G 或 H，再选 Veeam 系统镜像，仅还原 GM7000 上原 C 系统分区。目标不明就退出，勿覆盖同盘 E。拔 F 后从内置盘启动 Windows，复核 C 盘保护。&#10;硬件坏了，先从笔记本取数据&#10;台式机关机拔电，拆 M2A_CPU 的 GM7000 4 TB，装进 10G NVMe 硬盘盒。用笔记本自己的 Windows 11 启动后直连，默认不拆 G 盘。&#10;不从外置盘启动，初始化或格式化弹窗立即点「取消」，不写原盘，不改台式机登记路径。按容量找到约 3.2 TB 的原 E 卷，先解 BitLocker，再只读复制 PCConfig、.agents 和项目代码。需要 V 时，用有 Hyper-V 模块的管理员 PowerShell 只读挂载，替换为原 E 在笔记本上的实际盘符。&#10;Mount-VHD -Path &quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; -ReadOnly&#10;未装 Hyper-V 模块时，用管理员命令行进 diskpart 依次执行 select vdisk file=&quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; 与 attach vdisk readonly。&#10;挂载后若 V 仍锁定，另用该卷的恢复凭据解锁。打开目标盘上的副本核对，保留原盘。">
+  <h2><span class="number">03</span>磁盘盘符与备份</h2>
+  <p class="lead">C 和 E 分在同一块固态盘上，V 又存在 E 里。<b>这块盘一坏，三个盘符一起受影响。</b>找回误删的原件，先查 G 和 H 的备份后悔期目录。</p>
+  <div class="routes panel">
+    <h3>从机内原件到外接冷备 <small>普通待删区每盘上限取容量 20% 和 150 GB 中较小者，超限先清该盘最老批次</small></h3>
+    <div class="flow">
+      <div class="tray">
+        <b>宏碁 GM7000 · 4 TB NVMe</b>
+        <div class="volume"><strong>C:</strong> 系统 <small>600 GB</small></div>
+        <div class="volume"><strong>E:</strong> 主数据 <small>3.2 TB</small><span>V:　300 GB（VHDX）</span></div>
+      </div>
+      <div class="transfer"><b>C 系统镜像<br>E 核心目录每日热备</b><i></i>备份留 30 天</div>
+      <div class="tray backup">
+        <svg viewBox="0 0 168 52" aria-hidden="true">
+          <path d="M3 5h147v5h15v12h-6v4h6v16h-15v5H3V33a7 7 0 0 0 0-14Z" fill="#41494d"/>
+          <path d="M158 11v11m0 5v14" stroke="#ebc487" stroke-width="12" stroke-dasharray="2 1"/>
+          <path d="M15 17h124v18H15Z" fill="url(#pc-well)"/>
+          <rect x="19" y="9" width="118" height="34" rx="2" fill="url(#pc-ice)"/>
+          <path d="M31 12h28L40 40H26Z" fill="url(#pc-fins)"/>
+          <text x="67" y="31" font-size="14" font-weight="700" fill="#343c42">S50 Lite</text>
+        </svg>
+        <b><strong>G:</strong> 机内热备</b>
+        <small>S50 Lite · 2 TB</small><code>80_Backup</code>
+      </div>
+      <div class="transfer manual"><b><svg viewBox="0 0 16 19" aria-hidden="true"><rect x="1" y="8" width="14" height="10" rx="2" fill="currentColor"/><path d="M4 9V6a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none"/></svg>后置 USB4<br>手动解锁后同步</b><i></i>备份留 30 天</div>
+      <div class="tray backup">
+        <svg viewBox="0 0 168 52" aria-hidden="true">
+          <rect x="29" y="3" width="110" height="46" rx="11" fill="url(#pc-edge)" stroke="#828990"/>
+          <rect x="30" y="4" width="106" height="41" rx="10" fill="url(#pc-ice)" stroke="white"/>
+          <rect x="32" y="6" width="102" height="37" rx="9" fill="url(#pc-brush)"/>
+          <text x="84" y="30" text-anchor="middle" font-size="14" font-weight="700" fill="#343c42">致态 灵</text>
+          <circle cx="121" cy="25" r="2.5" fill="#00a650"/>
+        </svg>
+        <b><strong>H:</strong> 外接冷备</b>
+        <small>致态灵 · 2 TB</small><code>80_自动备份区</code>
+      </div>
+    </div>
+    <div class="outside"><b>不进这条备份链</b><span>D 游戏库</span><span>F 急救 U 盘</span><span>V 虚拟开发盘</span><span>G / H → 01_随手放</span></div>
+  </div>
+  <p class="scale-note">七个盘符 <small>细条按 4 TB 作满格，比较各卷容量，不代表已用空间。</small></p>
+  <div class="drives">
+    <div class="panel">
+      <h3><strong>C:</strong> 系统盘 <small>约 600 GB · NTFS</small></h3>
+      <div class="specs"><span>NVMe M.2</span><span class="locked">BitLocker · TPM 解锁</span></div>
+      <div class="capacity" style="--size:14.65%" aria-hidden="true"></div>
+      <h4>宏碁掠夺者 GM7000 · 4 TB NVMe</h4>
+      <p>CPU 直连。放 Windows 11、驱动和基础运行环境。Veeam 整盘系统镜像存到 G，再同步到 H。</p>
+    </div>
+    <div class="panel">
+      <h3><strong>E:</strong> 主数据与工作盘 <small>约 3.2 TB · NTFS</small></h3>
+      <div class="specs"><span>NVMe M.2</span><span class="locked">BitLocker · 随系统自动解锁</span></div>
+      <div class="capacity" style="--size:80%" aria-hidden="true"></div>
+      <h4>宏碁掠夺者 GM7000 · 4 TB NVMe，与 C 共盘</h4>
+      <p>放日常软件、个人文件、既有项目、电脑配置 PCConfig、AI 规则 .agents 和 V 的宿主文件。核心目录每天自动备份到 G。</p>
+    </div>
+    <div class="panel">
+      <h3><strong>G:</strong> 机内热备 <small>约 1.9 TB · NTFS</small></h3>
+      <div class="specs"><span>NVMe M.2</span><span class="locked">BitLocker · 随系统自动解锁</span></div>
+      <div class="capacity" style="--size:47.5%" aria-hidden="true"></div>
+      <h4>威刚 XPG GAMMIX S50 Lite · 2 TB NVMe</h4>
+      <p><code>80_Backup</code> 收系统镜像和 E 的每日备份。原件删掉后，备份另留 30 天，不计入普通待删区。普通待删区通常留 30 天，超过盘容量的 20% 或 150 GB，或空闲低于警戒线，就从本盘最老批次提前清。</p>
+      <p>换机看盘根的 <code>换机恢复.txt</code>。临时文件放 <code>01_随手放</code>，这里不同步，也不自动清理。</p>
+    </div>
+    <div class="panel">
+      <h3><strong>H:</strong> 外接冷备 <small>约 1.9 TB · NTFS</small></h3>
+      <div class="specs"><span>USB SSD · 接后置 USB4</span><span class="locked">BitLocker · 手动解锁</span></div>
+      <div class="capacity" style="--size:47.5%" aria-hidden="true"></div>
+      <h4>致态 灵·先锋版 · 2 TB USB 移动固态盘</h4>
+      <p>自动解锁已关。插后置 40 Gbps USB4，手动解锁后把 G 的备份同步到 <code>80_自动备份区</code>。备份后悔期也留 30 天，另算。普通待删区上限取盘容量的 20% 和 150 GB 中较小者，超限或空闲低于警戒线时先清本盘最老批次。</p>
+      <p><code>90_人工保留区</code> 放恢复工具包，<code>01_随手放</code> 临时用。校验成功再安全弹出。每隔几个月通电更新、校验，减少长期断电丢数据的风险。</p>
+    </div>
+    <div class="panel">
+      <h3><strong>D:</strong> 游戏盘 <small>约 3.7 TB · NTFS</small></h3>
+      <div class="specs"><span>SATA 机械</span><span class="unlocked">BitLocker · 未加密</span></div>
+      <div class="capacity" style="--size:92.5%" aria-hidden="true"></div>
+      <h4>日立 HGST Ultrastar 7K4000 · 4 TB SATA 机械盘</h4>
+      <p>游戏本体可以重新下载，安装库不自动备份。保存在「文档」里的本地游戏存档随文档备份到 G 和 H。</p>
+    </div>
+    <div class="panel">
+      <h3><strong>F:</strong> 急救 U 盘 <small>RECOVER · 28.2 GB · FAT32</small></h3>
+      <div class="specs"><span>FAT32 U 盘</span><span class="unlocked">BitLocker · 未加密</span></div>
+      <div class="capacity" style="--size:0.69%" aria-hidden="true"></div>
+      <h4>金士顿 DataTraveler 3.0 · 32 GB</h4>
+      <p>另有 300 MB 隐藏的 WEPE UEFI 启动分区。只做急救启动和 BIOS 盲刷。盲刷插后置下方 USB4 右侧标 BIOS 的单颗红口。</p>
+      <p>盘根留 <code>GIGABYTE.bin</code>（F4b）、风扇曲线 <code>F:\fan</code> 和 <code>F:\救急先看.txt</code>。不存个人资料、4 GB 及以上的单个镜像或杂文件。</p>
+    </div>
+    <div class="panel">
+      <h3><strong>V:</strong> 虚拟开发盘 <small>300 GB · ReFS Dev Drive</small></h3>
+      <div class="specs"><span>VHDX 虚拟盘</span><span class="locked">BitLocker · 随系统自动解锁</span></div>
+      <div class="capacity" style="--size:7.32%" aria-hidden="true"></div>
+      <h4>E 盘上的 VHDX 文件 <code>E:\DevDriveVHD\Dev Drive.vhdx</code></h4>
+      <p>开机由计划任务自动挂载。新项目源码放在 <code>项目源码目录（Projects）</code>，临时工作树放在 <code>临时工作树目录（Worktrees）</code>，工作目录是 <code>V:\Work</code>，包缓存也放 V。它和 E 共用一块实体盘，<b>唯一代码必须推送到 Git 远端并核对提交。</b></p>
+    </div>
+  </div>
+  <div class="panel recovery">
+    <h3>BitLocker · 哪些卷上了锁，换环境怎么读</h3>
+    <p>本机 C / E / G / H / V 五卷均已启用 BitLocker，只有 D 游戏盘和 F 急救 U 盘未加密。C 由 TPM（可信平台模块）解锁，E / G / V 随本机系统自动解锁，H 必须手动解锁。</p>
+    <p><b>改 BIOS、调核显内存、刷固件、清 CMOS 或挪硬件前</b>　能进 Windows 时，在管理员 PowerShell 暂停 C 盘下一次重启的校验。完成后运行第二条命令，看「保护状态」恢复为开启。</p>
+    <code class="command">Suspend-BitLocker -MountPoint C: -RebootCount 1</code>
+    <code class="command">manage-bde -status C:</code>
+    <p><b>离线解锁</b>　进不了 Windows、没能提前暂停而出现恢复蓝屏，或在 WEPE、笔记本上遇到锁定卷，按密钥 ID 从电脑或手机的密码中心、离线恢复凭据中取对应的 48 位恢复密钥。公开手册不保存密钥。蓝屏时直接按提示输入。WEPE 下按型号、容量认盘，把下面的占位符换为当前盘符和对应密钥，解锁后确认能读到备份目录。缺凭据就退出，不要格式化。</p>
+    <code class="command">manage-bde -unlock &lt;当前盘符&gt;: -RecoveryPassword &lt;48位恢复密钥&gt;</code>
+    <p><b>恢复依据</b>　F4b、CPU 的 PBO / Curve Optimizer / Curve Shaper（自动超频、曲线优化与整形）、DDR5-6200 C28（28-36-36-48）已通过压力测试，零错误，保留这套设置，无须日常升级 BIOS。完整基线见 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，G、H、F 均留副本。风扇曲线在 <code>F:\fan</code>。</p>
+    <p><b>别把虚拟盘当第二份备份。</b>V 卸载或离线压缩后，Windows 自带的开机自动挂载会失效。实际靠计划任务 <code>\PCConfig Dev Drive Boot Mount</code> 恢复。先确认宿主文件还在，再用管理员 PowerShell 运行 <code>E:\PCConfig\tools\Invoke-DevDriveBootMount.ps1</code>，以 V 盘出现并能读取项目为准。WSL2 的 Linux 系统盘 <code>E:\WSL\Ubuntu\ext4.vhdx</code> 同样在 E 上。</p>
+  </div>
+  <div class="rescue">
+    <div class="panel">
+      <h3>系统坏了，进不了 Windows</h3>
+      <p>插 F，开机按 <b>F12</b> 进 Boot Menu（启动菜单），选 <b>UEFI Kingston DataTraveler 3.0</b>，从 300 MB 隐藏分区进 WEPE 急救系统。</p>
+      <p><b>WEPE 会重新分配盘符，严禁照 C / E / G 字母选盘。</b>按型号和容量确认源盘及目标分区。看急救 U 盘根目录的 <code>救急先看.txt</code>，先解锁原 G 或 H，再选 Veeam 系统镜像，仅还原 GM7000 上原 C 系统分区。目标不明就退出，勿覆盖同盘 E。拔 F 后从内置盘启动 Windows，复核 C 盘保护。</p>
+    </div>
+    <div class="panel">
+      <h3>硬件坏了，先从笔记本取数据</h3>
+      <p>台式机关机拔电，拆 M2A_CPU 的 GM7000 4 TB，装进 10G NVMe 硬盘盒。用笔记本自己的 Windows 11 启动后直连，默认不拆 G 盘。</p>
+      <p><b>不从外置盘启动，初始化或格式化弹窗立即点「取消」，不写原盘，不改台式机登记路径。</b>按容量找到约 3.2 TB 的原 E 卷，先解 BitLocker，再只读复制 PCConfig、.agents 和项目代码。需要 V 时，用有 Hyper-V 模块的管理员 PowerShell 只读挂载，替换为原 E 在笔记本上的实际盘符。</p>
+      <code class="command">Mount-VHD -Path "&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx" <span class="flag">-ReadOnly</span></code>
+      <p>未装 Hyper-V 模块时，改用管理员命令行进 <code>diskpart</code>，依次执行 <code>select vdisk file="&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx"</code> 与 <code>attach vdisk readonly</code>。挂载后若 V 仍锁定，另用该卷的恢复凭据解锁。打开目标盘上的副本核对，保留原盘。</p>
+    </div>
+  </div>
+</section>
+
+<section id="pitfalls" data-copy-text="本机主板为技嘉 X870E AORUS PRO ICE，显卡为耕升 RTX 5090 D 踏雪 OC。&#10;开箱先关机拔电，Q-Flash Plus 盲刷要关机保留供电。动硬件、改 BIOS、盲刷或清 CMOS 前，能进 Windows 时先在管理员 PowerShell 运行 Suspend-BitLocker -MountPoint C: -RebootCount 1，只暂停 C 盘一次校验。回到系统后用 manage-bde -status C: 确认保护已开启。&#10;本机 BitLocker 覆盖 C（TPM）、E / G / V（随系统自动解锁）、H（手动解锁），D / F 未加密。来不及暂停而出现恢复蓝屏，或 WEPE、笔记本读原卷时遇锁，按密钥 ID 到电脑或手机的密码中心、离线恢复凭据处取 48 位恢复密钥。公开手册不含密钥。蓝屏按提示输入，WEPE 下认准型号、容量后替换当前盘符和密钥。&#10;manage-bde -unlock &lt;当前盘符&gt;: -RecoveryPassword &lt;48位恢复密钥&gt;&#10;1. 显卡只跑 PCIe 5.0 x4，重插后应是 x8 还是 x16？&#10;RTX 5090 D 插在主槽 PCIEX16。如果 G 盘占了 M2B_CPU 或 M2C_CPU，显卡共享通道后会降到 x8。再遇到下垂或接触不良，本机实测会掉到 x4，4K 游戏约慢 2%，本地大模型跨显存搬运明显变慢。&#10;按本节开头的 Suspend-BitLocker 暂停 C 盘校验。关机拔电，先拆下 RTX 5090 D 显卡。要恢复 x16，再拆显卡下方散热甲，从上到下认准 C → D → B，把 G 盘（威刚 S50 Lite）挪到中间的 M2D_SB，只留 M2A_CPU 和 M2D_SB 占用。&#10;检查显卡金手指，重插 PCIEX16 到底，听到卡扣声后加装支架。核对 12V-2×6 供电插头插平插紧。&#10;接电开机，在 BIOS 的 Settings → IO Ports → PCIEX16 Bifurcation（主槽通道拆分）确认是 Auto（自动）。&#10;验收 进入 Windows 后确认 G 盘能读。运行下面的命令看第二列宽度。空闲时第一列代数会降低，属于正常省电。&#10;nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv&#10;只重插显卡，G 仍在 M2B_CPU 或 M2C_CPU 宽度回到 8，掉到 x4 的问题就已修好。&#10;G 已挪到 M2D_SB 并重插显卡 宽度必须为 16。仍是 8 不达标，关机拔电复查槽位与显卡接触。&#10;G 盘不见了 关机拔电，检查 M.2 卡扣和接触，必要时先装回原槽排查。&#10;2. 开机点不亮、Debug 数码管停在两位码，或超频锁死要清 CMOS？&#10;先看技嘉 X870E AORUS PRO ICE 右上角红白两位数码管和旁边的 CPU（处理器）、DRAM（内存）、VGA（显卡）、BOOT（启动）四颗自检灯。附近还有 POWER 开机键和 RESET 重启键。&#10;A0　正常进入系统。&#10;15　AM5 平台正在训练内存。冷启动或改设置后可能停数十秒，等它走完，切勿强行断电。&#10;50–55　内存初始化报错。关机拔电后把内存重插到 A2、B2 槽，仍失败再考虑清 CMOS。&#10;d6　无显示输出。查显卡供电，视频线插在下方独显挡板上。重插供电前先关机拔电。&#10;00 / D0　CPU 初始化异常。关机拔电，查主板顶部双 8 针 CPU 供电，重插 A2/B2 内存，查水冷扣具是否过紧、接触是否均匀。仍卡住再清 CMOS。&#10;还能启动 开机按 Del 进 BIOS，F2 切高级模式。F12 打开启动菜单。Windows 下先保存工作，用管理员终端运行 shutdown /r /fw /t 0 会立即重启进固件设置。&#10;超频锁死或重新插内存仍报错 背面没有清 CMOS 键。完全关机，拔掉电源线，按机箱开机键数秒放完余电，再用螺丝刀短接主板底部 CLR_CMOS 两针数秒。移开工具再通电。首启停在 15 是训练内存，等数十秒，勿强行断电。&#10;这会清掉 PBO（自动超频）、Curve Optimizer（电压曲线优化）和 DDR5-6200 内存超频设置。启动恢复后按 E:\PCConfig\docs\recovery\bios-settings.md 恢复已验稳的 CPU 设置（含 Curve Shaper）和 DDR5-6200 C28（28-36-36-48），从 F:\fan 恢复风扇曲线。G、H、F 上均有文字副本。若复现卡死，退回默认值逐项定位。&#10;3. 进不了 BIOS 要盲刷，或 Windows 崩了要从 F 盘进隐藏 WEPE？&#10;主板固件需恢复 → Q-Flash Plus 关机盲刷&#10;F4b 已验稳，无须日常升级。刷写前先按本节开头暂停 C 盘校验。刷写会清空超频设置与风扇曲线，先备好 E:\PCConfig\docs\recovery\bios-settings.md 和 F:\fan。确需恢复时，先确认金士顿 F 盘是 FAT32，根目录有匹配技嘉 X870E AORUS PRO ICE 的 GIGABYTE.bin。&#10;电脑关机到 S5，保持机背电源开关通电，主板 24 针和顶部 CPU 双 8 针供电线接好。不要按开机键。&#10;面对机箱背面，找到左列上下两个 USB4。F 盘插在下方 USB4 右侧、标 BIOS 的单颗红口。网口左边的两颗芯片组红口都不能盲刷。&#10;按左上 Q-Flash Plus，按钮下方 QFLED 闪烁表示匹配与刷写，通常需 3–6 分钟，超时闪烁也切勿按预计时间强断电或拔盘。等灯闪完并完全熄灭、主板结束刷写关机或自启后再拔 F 盘。&#10;灯持续常亮不转闪烁或始终不亮 即未开始刷写。先核对是否为下方 USB4 旁的 BIOS 红口，再拔盘查文件名是否精确为 GIGABYTE.bin、文件系统是否为 FAT32。&#10;首次开机数码管停在 15 是 AM5 内存训练，等待数十秒，勿强断电。自检通过后核对 BIOS 版本，按记录恢复超频和风扇曲线。&#10;固件能自检，Windows 无法启动 → 从 F 盘进 WEPE&#10;插 F 后正常开机按 F12，选 UEFI Kingston DataTraveler 3.0，从 300 MB 隐藏分区进入 WEPE 桌面。按急救盘根目录 救急先看.txt 操作，不按盲刷键。&#10;WEPE 会重排盘符，严禁按 C / E / G 字母盲选。按型号、容量认盘，先解锁威刚 S50 Lite 2 TB（原 G）或致态灵 2 TB（原 H），再选 Veeam 镜像。仅还原 GM7000 4 TB 上约 600 GB 的原 C 系统分区，勿覆盖原 E。目标不明就退出。拔掉 F 后从内置盘进入 Windows，并用 manage-bde -status C: 复核 C 盘 BitLocker 保护。&#10;4. 8.8 寸竖屏卡住、换口变出厂图，或水冷曲面屏和蓝牙一起消失？&#10;竖屏停了 先看左上角的秒钟。自动重画停 2–3 秒会自己恢复。换口后一直是出厂图，用下列命令看当前绑定的驱动，确认是否被旧 UNISOC rdavcom.inf 抢占。&#10;pnputil /enum-devices /connected /deviceid &quot;USB\VID_0525&amp;PID_A4A7&quot; /drivers&#10;在管理员 PowerShell 用 pnputil /enum-drivers 查 rdavcom.inf 对应的发布名，再用下列第一条命令查使用该包的设备。只有确认该包正在抢占、且没有其他设备依赖它时，才执行第二条卸载。两条都要替换为现场实查的发布名，勿套旧号。无法确认就保留驱动。&#10;Get-CimInstance Win32_PnPSignedDriver | Where-Object InfName -eq &#x27;&lt;实查oemXX.inf&gt;&#x27; | Select-Object DeviceName, DeviceID&#10;pnputil /delete-driver &lt;实查oemXX.inf&gt; /uninstall&#10;在设备管理器确认串口回落到微软 usbser.inf，再双击桌面 TURZX SideScreen Start，或在管理员 PowerShell 运行下列脚本重新识别串口。以时钟恢复每秒一跳为准，别重置共用集线器。&#10;E:\Projects\Tools\TURZX-SideScreen\scripts\repair-panel.ps1&#10;只有联力 HS2 掉线 设备显示 A108:EAEF 是 Boot ROM，守护程序只读等待，严禁强删设备或强刷。其他情况在管理员 PowerShell 先执行下列命令只读核对，确认修复对象和动作后，再在末尾加 -Apply 执行。确认恢复时钟和通知。若是原生模式，开机或唤醒稳亮 30 秒后才尝试切到扩展副屏一次。已正常扩展就不切换，别在 L-Connect 里反复切模式。&#10;E:\Projects\Tools\TURZX-SideScreen\scripts\repair-hs2.ps1&#10;联力 HS2 和蓝牙一起消失 多半是共享的控制器挂起。正常重启 Windows（开启快速启动时改为彻底关机断电再开），确认水冷屏和蓝牙都恢复。严禁反复热拔插屏盖或强制重置 USB 控制器。&#10;下级 X870E（总线 18，1022:43FD）同时接机箱前置 FU3C_20G、FU3A_5G_1/2、底边 FUSB_1/2 的 HS2 和板载 M.2 蓝牙。手柄等常拔插外设改接后置主板 USB（CPU 或上级芯片组），避开总线 18，与无线接收器分口。用 pnputil /enum-devicetree 核对。&#10;仍要查接线 只有磁吸屏盖能热插拔。动机箱内部排针前先关机拔电，直连主板 USB 2.0 九针排针，不用附带的一分二线。供电不足再补 SATA 辅助供电。&#10;5. 开机后 V 盘消失，或外接 H 盘、NVMe 硬盘盒掉速或提示初始化、格式化？&#10;弹出「初始化磁盘」或「格式化」，立即点「取消」。尤其是用外接 NVMe 硬盘盒把原主盘 GM7000 接到笔记本救急时。不要点确定，避免破坏分区表或原数据。&#10;笔记本接管 GM7000 台式机关机拔电，拆 M2A_CPU 上的 GM7000 4 TB，默认不拆 G。笔记本用自身 Windows 11 启动，再直连 10G NVMe 盒。不外置启动，不初始化或格式化，不写原盘，不改台式机登记路径。先解原 E 的 BitLocker，再只读复制 PCConfig、.agents 和项目。需要 V 时在有 Hyper-V 模块的管理员 PowerShell 换成实际盘符运行，V 若锁定需单独解锁。&#10;Mount-VHD -Path &quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; -ReadOnly&#10;未装 Hyper-V 模块时，用管理员命令行进 diskpart 依次执行 select vdisk file=&quot;&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx&quot; 与 attach vdisk readonly。&#10;开机掉 V 卸载或离线压缩会让系统自动挂载失效。先核对 E:\DevDriveVHD\Dev Drive.vhdx 和计划任务 \PCConfig Dev Drive Boot Mount，再用管理员 PowerShell 运行下面的脚本。V 盘重新出现且能打开 项目源码目录（Projects） 才算恢复。宿主文件不在时先查 E，别新建空盘覆盖。&#10;E:\PCConfig\tools\Invoke-DevDriveBootMount.ps1&#10;只有速度慢 致态 H 盘换到主板后置 40G USB4 Type-C，这台机器实测明显快于机箱前置 Type-C（10 Gbps）。手动解锁 BitLocker，等 G 到 H 同步并校验成功，从系统托盘安全弹出再拔线。校验没通过就保留原件和 G 盘备份，再逐项查线和接口。&#10;偶发 UASP 129 重置 USB 存储传输中断时，先同口换数据线，再用同一根线换口，一次只动一项。复传并校验，观察事件 129 是否再出现。不要拆致态一体盘，不要全局禁用 UASP。&#10;6. 无线键鼠卡顿、满亮 RGB 外设闪断，或独显灯带独自循环彩虹色？&#10;2.4 GHz 接收器卡顿 USB 3.2 Gen 1（5 Gbps）蓝口附近可能有射频干扰。优先用后置顶部竖向 HDMI 右边两颗浅灰白 USB 2.0 之一。用同一距离、同一负载复测。仍卡就用延长线远离蓝口，把手柄和接收器分开。&#10;满亮才闪断 高耗电 RGB 键鼠垫先排查线损和供电。保留满亮，用能传数据的短线直连主板，再单独换口。灯光持续稳定、设备不再断开重连才算恢复。仍闪断就换回已知稳定的线和口，别靠降亮度掩盖。&#10;只有独显自己变色 耕升 RTX 5090 D 踏雪 OC 没接主板 ARGB 同步线。其他设备正常、只有显卡独立循环彩虹色，符合接线现状，无须重装灯控或拆卡。拆机复查时须关机拔电。">
+  <h2><span class="number">04</span>插槽与排障避坑</h2>
+  <p class="lead"><b>开箱先关机拔电，Q-Flash Plus 盲刷要关机保留供电。</b>动硬件、改 BIOS、盲刷或清 CMOS 前，能进 Windows 时先在管理员 PowerShell 运行 <code>Suspend-BitLocker -MountPoint C: -RebootCount 1</code>，只暂停 C 盘一次校验。回到系统后用 <code>manage-bde -status C:</code> 确认保护已开启。</p>
+  <p class="lead">本机 BitLocker 覆盖 C（TPM）、E / G / V（随系统自动解锁）、H（手动解锁），D / F 未加密。来不及暂停而出现恢复蓝屏，或 WEPE、笔记本读原卷时遇锁，按密钥 ID 到电脑或手机的密码中心、离线恢复凭据处取 48 位恢复密钥。公开手册不含密钥。蓝屏按提示输入，WEPE 下认准型号、容量后替换当前盘符和密钥。</p>
+  <code class="command">manage-bde -unlock &lt;当前盘符&gt;: -RecoveryPassword &lt;48位恢复密钥&gt;</code>
+  <details>
+    <summary>显卡只跑 PCIe 5.0 x4，重插后应是 x8 还是 x16？</summary>
+    <div>
+      <p>RTX 5090 D 插在主槽 <code>PCIEX16</code>。如果 G 盘占了 <code>M2B_CPU</code> 或 <code>M2C_CPU</code>，显卡共享通道后会降到 x8。再遇到下垂或接触不良，本机实测会掉到 x4，4K 游戏约慢 2%，本地大模型跨显存搬运明显变慢。</p>
+      <ol>
+        <li>按本节开头的 Suspend-BitLocker 暂停 C 盘校验。关机拔电，先拆下 RTX 5090 D 显卡。要恢复 x16，再拆显卡下方散热甲，从上到下认准 C → D → B，把 G 盘（威刚 S50 Lite）挪到中间的 <b>M2D_SB</b>，只留 M2A_CPU 和 M2D_SB 占用。</li>
+        <li>检查显卡金手指，重插 PCIEX16 到底，听到卡扣声后加装支架。核对 12V-2×6 供电插头插平插紧。</li>
+        <li>接电开机，在 BIOS 的 <b>Settings → IO Ports → PCIEX16 Bifurcation</b>（主槽通道拆分）确认是 <b>Auto</b>（自动）。</li>
+      </ol>
+      <p><b>验收</b>　进入 Windows 后确认 G 盘能读。运行下面的命令看第二列宽度。空闲时第一列代数会降低，属于正常省电。</p>
+      <code class="command">nvidia-smi --query-gpu=pcie.link.gen.current,pcie.link.width.current --format=csv</code>
+      <p><b>只重插显卡，G 仍在 M2B_CPU 或 M2C_CPU</b>　宽度回到 <b>8</b>，掉到 x4 的问题就已修好。</p>
+      <p><b>G 已挪到 M2D_SB 并重插显卡</b>　宽度必须为 <b>16</b>。仍是 8 不达标，关机拔电复查槽位与显卡接触。</p>
+      <p><b>G 盘不见了</b>　关机拔电，检查 M.2 卡扣和接触，必要时先装回原槽排查。</p>
+    </div>
+  </details>
+  <details>
+    <summary>开机点不亮、Debug 数码管停在两位码，或超频锁死要清 CMOS？</summary>
+    <div>
+      <p>先看技嘉 X870E AORUS PRO ICE 右上角红白两位数码管和旁边的 CPU（处理器）、DRAM（内存）、VGA（显卡）、BOOT（启动）四颗自检灯。附近还有 POWER 开机键和 RESET 重启键。</p>
+      <table aria-label="主板常见自检代码与处理">
+        <tbody>
+          <tr><th>A0</th><td>正常进入系统。</td></tr>
+          <tr><th>15</th><td>AM5 平台正在训练内存。冷启动或改设置后可能停数十秒，等它走完，切勿强行断电。</td></tr>
+          <tr><th>50–55</th><td>内存初始化报错。关机拔电后把内存重插到 A2、B2 槽，仍失败再考虑清 CMOS。</td></tr>
+          <tr><th>d6</th><td>无显示输出。查显卡供电，视频线插在下方独显挡板上。重插供电前先关机拔电。</td></tr>
+          <tr><th>00 / D0</th><td>CPU 初始化异常。关机拔电，查主板顶部双 8 针 CPU 供电，重插 A2/B2 内存，查水冷扣具是否过紧、接触是否均匀。仍卡住再清 CMOS。</td></tr>
+        </tbody>
+      </table>
+      <p><b>还能启动</b>　开机按 Del 进 BIOS，F2 切高级模式。F12 打开启动菜单。Windows 下先保存工作，用管理员终端运行 <code>shutdown /r /fw /t 0</code> 会立即重启进固件设置。</p>
+      <p><b>超频锁死或重新插内存仍报错</b>　背面没有清 CMOS 键。完全关机，拔掉电源线，按机箱开机键数秒放完余电，再用螺丝刀短接主板底部 <code>CLR_CMOS</code> 两针数秒。移开工具再通电。首启停在 15 是训练内存，等数十秒，勿强行断电。</p>
+      <p>这会清掉 PBO（自动超频）、Curve Optimizer（电压曲线优化）和 DDR5-6200 内存超频设置。启动恢复后按 <code>E:\PCConfig\docs\recovery\bios-settings.md</code> 恢复已验稳的 CPU 设置（含 Curve Shaper）和 DDR5-6200 C28（28-36-36-48），从 <code>F:\fan</code> 恢复风扇曲线。G、H、F 上均有文字副本。若复现卡死，退回默认值逐项定位。</p>
+    </div>
+  </details>
+  <details>
+    <summary>进不了 BIOS 要盲刷，或 Windows 崩了要从 F 盘进隐藏 WEPE？</summary>
+    <div>
+      <h4>主板固件需恢复 → Q-Flash Plus 关机盲刷</h4>
+      <p><b>F4b 已验稳，无须日常升级。</b>刷写前先按本节开头暂停 C 盘校验。刷写会清空超频设置与风扇曲线，先备好 <code>E:\PCConfig\docs\recovery\bios-settings.md</code> 和 <code>F:\fan</code>。确需恢复时，先确认金士顿 F 盘是 FAT32，根目录有匹配技嘉 X870E AORUS PRO ICE 的 <code>GIGABYTE.bin</code>。</p>
+      <ol>
+        <li>电脑关机到 S5，保持机背电源开关通电，主板 24 针和顶部 CPU 双 8 针供电线接好。不要按开机键。</li>
+        <li>面对机箱背面，找到左列上下两个 USB4。F 盘插在<b>下方 USB4 右侧、标 BIOS 的单颗红口</b>。网口左边的两颗芯片组红口都不能盲刷。</li>
+        <li>按左上 Q-Flash Plus，按钮下方 QFLED 闪烁表示匹配与刷写，通常需 <b>3–6 分钟</b>，超时闪烁也切勿按预计时间强断电或拔盘。等灯闪完并完全熄灭、主板结束刷写关机或自启后再拔 F 盘。</li>
+      </ol>
+      <p><b>灯持续常亮不转闪烁或始终不亮</b>　即未开始刷写。先核对是否为下方 USB4 旁的 BIOS 红口，再拔盘查文件名是否精确为 <code>GIGABYTE.bin</code>、文件系统是否为 FAT32。</p>
+      <p>首次开机数码管停在 15 是 AM5 内存训练，等待数十秒，勿强断电。自检通过后核对 BIOS 版本，按记录恢复超频和风扇曲线。</p>
+      <h4>固件能自检，Windows 无法启动 → 从 F 盘进 WEPE</h4>
+      <p>插 F 后正常开机按 F12，选 <b>UEFI Kingston DataTraveler 3.0</b>，从 300 MB 隐藏分区进入 WEPE 桌面。按急救盘根目录 <code>救急先看.txt</code> 操作，不按盲刷键。</p>
+      <p><b>WEPE 会重排盘符，严禁按 C / E / G 字母盲选。</b>按型号、容量认盘，先解锁威刚 S50 Lite 2 TB（原 G）或致态灵 2 TB（原 H），再选 Veeam 镜像。仅还原 GM7000 4 TB 上约 600 GB 的原 C 系统分区，勿覆盖原 E。目标不明就退出。拔掉 F 后从内置盘进入 Windows，并用 <code>manage-bde -status C:</code> 复核 C 盘 BitLocker 保护。</p>
+    </div>
+  </details>
+  <details>
+    <summary>8.8 寸竖屏卡住、换口变出厂图，或水冷曲面屏和蓝牙一起消失？</summary>
+    <div>
+      <p><b>竖屏停了</b>　先看左上角的秒钟。自动重画停 2–3 秒会自己恢复。换口后一直是出厂图，用下列命令看当前绑定的驱动，确认是否被旧 UNISOC <code>rdavcom.inf</code> 抢占。</p>
+      <code class="command">pnputil /enum-devices /connected /deviceid "USB\VID_0525&amp;PID_A4A7" /drivers</code>
+      <p>在管理员 PowerShell 用 <code>pnputil /enum-drivers</code> 查 rdavcom.inf 对应的发布名，再用下列第一条命令查使用该包的设备。只有确认该包正在抢占、且没有其他设备依赖它时，才执行第二条卸载。两条都要替换为现场实查的发布名，勿套旧号。无法确认就保留驱动。</p>
+      <code class="command">Get-CimInstance Win32_PnPSignedDriver | Where-Object InfName -eq '&lt;实查oemXX.inf&gt;' | Select-Object DeviceName, DeviceID</code>
+      <code class="command">pnputil /delete-driver &lt;实查oemXX.inf&gt; /uninstall</code>
+      <p>在设备管理器确认串口回落到微软 <code>usbser.inf</code>，再双击桌面 TURZX SideScreen Start，或在管理员 PowerShell 运行下列脚本重新识别串口。以时钟恢复每秒一跳为准，别重置共用集线器。</p>
+      <code class="command">E:\Projects\Tools\TURZX-SideScreen\scripts\repair-panel.ps1</code>
+      <p><b>只有联力 HS2 掉线</b>　设备显示 <code>A108:EAEF</code> 是 Boot ROM，守护程序只读等待，严禁强删设备或强刷。其他情况在管理员 PowerShell 先执行下列命令只读核对，确认修复对象和动作后，再在末尾加 <code>-Apply</code> 执行。确认恢复时钟和通知。若是原生模式，开机或唤醒稳亮 30 秒后才尝试切到扩展副屏一次。已正常扩展就不切换，别在 L-Connect 里反复切模式。</p>
+      <code class="command">E:\Projects\Tools\TURZX-SideScreen\scripts\repair-hs2.ps1</code>
+      <p><b>联力 HS2 和蓝牙一起消失</b>　多半是共享的控制器挂起。正常重启 Windows（开启快速启动时改为彻底关机断电再开），确认水冷屏和蓝牙都恢复。严禁反复热拔插屏盖或强制重置 USB 控制器。</p>
+      <p>下级 X870E（总线 18，1022:43FD）同时接机箱前置 FU3C_20G、FU3A_5G_1/2、底边 FUSB_1/2 的 HS2 和板载 M.2 蓝牙。手柄等常拔插外设改接后置主板 USB（CPU 或上级芯片组），避开总线 18，与无线接收器分口。用 <code>pnputil /enum-devicetree</code> 核对。</p>
+      <p><b>仍要查接线</b>　只有磁吸屏盖能热插拔。动机箱内部排针前先关机拔电，直连主板 USB 2.0 九针排针，不用附带的一分二线。供电不足再补 SATA 辅助供电。</p>
+    </div>
+  </details>
+  <details>
+    <summary>开机后 V 盘消失，或外接 H 盘、NVMe 硬盘盒掉速或提示初始化、格式化？</summary>
+    <div>
+      <p><b>弹出「初始化磁盘」或「格式化」，立即点「取消」。</b>尤其是用外接 NVMe 硬盘盒把原主盘 GM7000 接到笔记本救急时。不要点确定，避免破坏分区表或原数据。</p>
+      <p><b>笔记本接管 GM7000</b>　台式机关机拔电，拆 M2A_CPU 上的 GM7000 4 TB，默认不拆 G。笔记本用自身 Windows 11 启动，再直连 10G NVMe 盒。不外置启动，不初始化或格式化，不写原盘，不改台式机登记路径。先解原 E 的 BitLocker，再只读复制 PCConfig、.agents 和项目。需要 V 时在有 Hyper-V 模块的管理员 PowerShell 换成实际盘符运行，V 若锁定需单独解锁。</p>
+      <code class="command">Mount-VHD -Path "&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx" <span class="flag">-ReadOnly</span></code>
+      <p>未装 Hyper-V 模块时，用管理员命令行进 <code>diskpart</code> 依次执行 <code>select vdisk file="&lt;原E当前盘符&gt;:\DevDriveVHD\Dev Drive.vhdx"</code> 与 <code>attach vdisk readonly</code>。</p>
+      <p><b>开机掉 V</b>　卸载或离线压缩会让系统自动挂载失效。先核对 <code>E:\DevDriveVHD\Dev Drive.vhdx</code> 和计划任务 <code>\PCConfig Dev Drive Boot Mount</code>，再用管理员 PowerShell 运行下面的脚本。V 盘重新出现且能打开 <code>项目源码目录（Projects）</code> 才算恢复。宿主文件不在时先查 E，别新建空盘覆盖。</p>
+      <code class="command">E:\PCConfig\tools\Invoke-DevDriveBootMount.ps1</code>
+      <p><b>只有速度慢</b>　致态 H 盘换到主板后置 40G USB4 Type-C，这台机器实测明显快于机箱前置 Type-C（10 Gbps）。手动解锁 BitLocker，等 G 到 H 同步并校验成功，从系统托盘安全弹出再拔线。校验没通过就保留原件和 G 盘备份，再逐项查线和接口。</p>
+      <p><b>偶发 UASP 129 重置</b>　USB 存储传输中断时，先同口换数据线，再用同一根线换口，一次只动一项。复传并校验，观察事件 129 是否再出现。不要拆致态一体盘，不要全局禁用 UASP。</p>
+    </div>
+  </details>
+  <details>
+    <summary>无线键鼠卡顿、满亮 RGB 外设闪断，或独显灯带独自循环彩虹色？</summary>
+    <div>
+      <p><b>2.4 GHz 接收器卡顿</b>　USB 3.2 Gen 1（5 Gbps）蓝口附近可能有射频干扰。优先用后置顶部竖向 HDMI 右边两颗浅灰白 USB 2.0 之一。用同一距离、同一负载复测。仍卡就用延长线远离蓝口，把手柄和接收器分开。</p>
+      <p><b>满亮才闪断</b>　高耗电 RGB 键鼠垫先排查线损和供电。保留满亮，用能传数据的短线直连主板，再单独换口。灯光持续稳定、设备不再断开重连才算恢复。仍闪断就换回已知稳定的线和口，别靠降亮度掩盖。</p>
+      <p><b>只有独显自己变色</b>　耕升 RTX 5090 D 踏雪 OC 没接主板 ARGB 同步线。其他设备正常、只有显卡独立循环彩虹色，符合接线现状，无须重装灯控或拆卡。拆机复查时须关机拔电。</p>
+    </div>
+  </details>
+</section>
+</article>
+    <aside aria-label="手册信息" data-mo-rise>
+      <dl>
+        <div><dt>可见</dt><dd><span class="visibility">全部公开</span> <span class="badge temporary" hidden>临时</span></dd></div>
+        <div><dt>核对</dt><dd><time>2026-12-24</time> <span>北京时间</span></dd></div>
+        <div ><dt>设备</dt><dd class="devices">台式机</dd></div>
+        <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册"></nav></dd></div>
+      </dl>
+    </aside>
+  </div>
+  <p class="temporary-note"></p>
+</main>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/490ba1871652ad002b708005f1b2e80d1d45595ecccc77c5a69595c7941d8c45/guides/guides.js"></script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body>
+</html>

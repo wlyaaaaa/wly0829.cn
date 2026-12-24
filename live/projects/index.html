@@ -1,0 +1,277 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin"><link rel="expect" href="#topbar" blocking="render"><meta charset="utf-8"><meta name="viewport" content="width=1440"><title>项目 · 实况</title>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/977083a352d82d8ad4d8e519dd06b8ee1ccd4ac1f5aad0f338854315a8e1636f/connect-auth/glass.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20f97365ca1481423641b0873cfcdbc09a3d6ac3744e48f66e0bdb3cefa48fbe/live/_lib/live-wait.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5693786f27246a597b8defd8ce958b78d81f8f90e2063e715a9fdf7295d3cd98/live/_lib/live.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/975a7dce5df317b4f5a21d9a0b84bcd308066cab88da48b374d0026e99cf1c79/live/_lib/live-page.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6411bb465eed8a48b818b801c414ecb2073bc9e9327170c5b2d9b27e6a90c7ac/live/_lib/live-project-look.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/fe6aec866016e26739645665bf9a8d8d431deef65d72c0a60228c15f5ef0a744/live/_lib/live-viz.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css"><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<style>
+#active { min-height: 182px; }
+#pj-summary { display: grid; gap: 5px; }
+#hero.card--hero[data-pic] { --win: clamp(320px, 40%, 690px); }
+.pj-summary__sizes { justify-self: start; width: min(620px, 100%); table-layout: fixed; border-collapse: collapse; margin-top: 4px; text-align: left; font-size: 14px; line-height: 1.25; font-variant-numeric: tabular-nums; }
+.pj-summary__sizes col:nth-child(1) { width: 24%; }
+.pj-summary__sizes col:nth-child(2) { width: 34%; }
+.pj-summary__sizes :is(th, td) { padding: 4px 4px 4px 0; text-align: left; vertical-align: top; }
+.pj-summary__sizes thead th, .pj-summary__sizes small { color: var(--muted); font-size: 12px; font-weight: 400; }
+.pj-summary__sizes tbody th { color: var(--ink-soft); font-weight: 600; }
+.pj-summary__sizes tbody tr + tr > * { border-top: 1px solid rgb(20 20 19 / .09); }
+.pj-summary__sizes b { display: block; color: var(--ink); font-size: 17px; }
+.pj-summary__sizes small { display: block; margin-top: 2px; }
+.pj-summary__sizes thead small { margin: 0; }
+.pj-summary__sizes b small { display: inline-block; margin: 0; white-space: nowrap; }
+@media (max-width: 1279px) {
+  .pj-summary__sizes b small { display: block; white-space: normal; }
+}
+/* 开场的字先各自走到位再显，收拢时先淡出再移动，保留逐字顺序及绿灯动效。 */
+#topbar .brand__word .ch {
+  transition-duration: .30s, .14s, .30s;
+  transition-delay: calc(var(--i) * 12ms + 90ms), calc(var(--i) * 12ms + 390ms), calc(var(--i) * 12ms + 90ms);
+}
+#topbar[data-state="compact"] .brand:not(:hover):not(:focus-visible) .ch {
+  transition-delay: calc((var(--n) - 1 - var(--i)) * 12ms + 140ms), calc((var(--n) - 1 - var(--i)) * 12ms), calc((var(--n) - 1 - var(--i)) * 12ms);
+}
+#topbar[data-fit-first] .brand__word .ch { transition: none; }
+.pj-list-group { grid-column:1 / -1; list-style:none; min-width:0; break-inside:avoid; }
+#stage .pj-list-group > details > .live-disclosure { margin-top: 8px; font-size: 13px; font-weight: 400; color: var(--muted); }
+.pj-short > summary { display:flex; align-items:baseline; gap:8px; cursor:pointer; }
+.pj-short > summary > span:first-child { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.pj-short > summary .more { flex:none; }
+.pj-short > summary .more__chev { margin-left: 0; }
+.pj-short[open] > summary .more__chev { rotate: 90deg; }
+#changes .pj-changes-columns { columns: auto; }
+#changes :is(#changes-list, #changes-rest) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px 38px; align-items: start; }
+#changes .pj-list-group { grid-column: auto; }
+#changes .pj-list-group > .part { display: flex; align-items: center; gap: 8px; min-height: 30px; margin: 0 0 6px; }
+#changes .pj-item--change { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 14px; }
+#changes .pj-item--change .row__text { grid-column: 1; }
+#changes .pj-item--change .pj-at { grid-column: 2; padding-inline-start: 0; }
+.pj-short[open] > summary > span:first-child { display:none; }
+#frozen .row__title, #changes .row__title { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.pj-private-title { display:inline-flex; align-items:baseline; gap:6px; min-width:0; max-width:100%; }
+.page--l2 .card--hero[data-pic] .card__glass { min-height: 192px; }
+:is(#active, #frozen) .pj-figs { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#active .pj-grid-ghost .fog__text { display: block; white-space: nowrap; overflow: hidden; }
+#active .pj-grid-ghost .pj-fig__v { margin-top: 4px; }
+#activity > .part { margin-left: 0; }
+#board { grid-template-columns: minmax(0, 1fr); }
+#activity { max-width: 1360px; margin-inline: auto; margin-top: 24px; }
+/* 把背景模糊和热力图正文分开绘制，滚动时 Chrome 才能画全下方各行。 */
+#activity::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: var(--r-big);
+  pointer-events: none;
+  -webkit-backdrop-filter: blur(24px) saturate(170%) brightness(1.04);
+  backdrop-filter: blur(24px) saturate(170%) brightness(1.04);
+}
+#activity > .card__glass {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.pj-heat-halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(28px, calc(100% - 1060px), 72px); }
+#activity .pj-heat { grid-template-columns: min(170px, calc(100% - 12px * var(--days))) repeat(var(--days), minmax(9px, 1fr)); }
+/* 窗口不到 1280 宽：左右两半放不下 30 天的格子（11-14 往后被截掉），改成上下两半，格子不超过 16px；1440 宽不变（M250） */
+@media (max-width: 1279px) { .pj-heat-halves { grid-template-columns: minmax(0, 1fr); gap: 18px; } #activity .pj-heat { grid-template-columns: 170px repeat(var(--days), minmax(9px, 16px)); } }
+#activity .pj-heat-name { white-space: normal; flex-wrap: wrap; row-gap: 1px; }
+@media (min-width: 1280px) { #activity .pj-heat-name { justify-content: flex-end; text-align: right; } }
+#activity .pj-heat-label { overflow: visible; overflow-wrap: anywhere; text-overflow: clip; }
+#activity .pj-heat-private { white-space: normal; }
+/* 本地还没推的改动多了才分批（R147）：“展开（还有 N 个项目）”在小卡下面，和成品那块“更多成品 ›”一样靠左 */
+#unpushed > .pj-unpushed-more { margin: 12px 0 0; translate: none; }
+#unpushed > .pj-unpushed-more .more__chev { rotate: 90deg; }
+#unpushed > .pj-unpushed-more[aria-expanded="true"] .more__chev { rotate: -90deg; }
+.pj-changes-footer { display: grid; gap: 10px; padding-top: 16px; }
+.pj-changes-footer:not(:has(.pj-changes-actions > :not([hidden]), > .row__sub:not([hidden]))) { display: none; }
+.pj-changes-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.pj-changes-actions:not(:has(> :not([hidden]))) { display: none; }
+.pj-changes-footer > .row__sub { margin: 0; line-height: 20px; }
+#active .pj-fig__mark { white-space: normal; overflow: visible; }
+/* 画册（2026-11-20 本人选“二 画册”）：在用的排三列白卡，顶上一条 4:1 插画（照本人选的那张图），下面名字、说明、大数、一行补充，最底下绿点和改动时间；
+   变化按项目一张白卡，顶上一条细插画。图没到时先铺占位色，字照常先出。 */
+:is(#active, #frozen) .pj-figs { gap: 24px; }
+#active > .part, #changes > .part { display: flex; align-items: center; gap: 12px; margin: 30px 0 16px; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: .06em; color: #141413; }
+#active > .part::before, #changes > .part::before { content: ""; flex: none; width: 5px; height: 22px; border-radius: 3px; background: #00A650; }
+#active .pj-list-group > .part { margin: 24px 0 12px; font-size: 17px; line-height: 24px; font-weight: 700; color: #3d3d3a; }
+#active-list > .pj-list-group:first-child > .part { margin-top: 0; }
+#stage #active .pj-list-group > details > .live-disclosure, #stage #changes .pj-list-group > details > .live-disclosure { margin-top: 14px; font-size: 14px; color: #3d3d3a; }
+:is(#active, #frozen) details > .pj-figs { margin-top: 24px; }
+.pj-card, #changes .pj-list-group { border: 1px solid rgb(20 20 19 / .06); border-radius: 18px; background: #fff; box-shadow: 0 1px 2px rgb(20 20 19 / .05), 0 16px 34px -20px rgb(70 55 30 / .32); overflow: hidden; }
+:is(#active, #frozen) .pj-fig.pj-card { display: flex; flex-direction: column; padding: 0; }
+.pj-band-link { display: block; flex: none; }
+.pj-band { display: block; overflow: hidden; }
+.pj-band > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pj-band--card { aspect-ratio: 4 / 1; }
+.pj-band--strip { height: 84px; }
+.pj-band--strip > img { object-position: center 42%; }
+.pj-card__body { display: flex; flex: 1; flex-direction: column; min-width: 0; padding: 14px 20px 16px; }
+#active .pj-card :is(.pj-fig__link, .pj-fig__k), #frozen .pj-card .row__title { font-size: 20px; line-height: 28px; font-weight: 700; letter-spacing: .03em; color: #141413; }
+:is(#active, #frozen) .pj-card .pj-fig__sub { margin-top: 2px; font-size: 13.5px; line-height: 20px; letter-spacing: .02em; color: #6b6a64; }
+#active .pj-card :is(.pj-fig__link, .pj-fig__k) + .pj-fig__sub { font-size: 14.5px; line-height: 22px; color: #3d3d3a; }
+#active .pj-card .pj-fig__v { margin-top: 6px; font-size: 28px; line-height: 36px; font-weight: 700; letter-spacing: .01em; color: #141413; }
+#active .pj-card .pj-fig__v.is-long { font-size: 19px; line-height: 27px; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+/* 画册卡上代表数下面那句说明、读数名、读取时刻这几行小字照常换行写全，不截成“…”（M880）；卡跟着长，同一排的卡一样高，底下“N 天前改动”照旧对齐 */
+#active .pj-card .pj-fig__scope { margin-top: 4px; }
+/* 说明折行时末尾不单掉一两个字（如“面。”），浏览器自己把上一行匀一个过来 */
+#active .pj-card .pj-fig__scope { text-wrap: pretty; }
+#active .pj-card .pj-recent { order: 9; display: flex; align-items: center; gap: 7px; margin-top: auto; padding-top: 10px; font-size: 13.5px; line-height: 20px; color: #3d3d3a; }
+#active .pj-card .pj-recent::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #00A650; }
+#changes :is(#changes-list, #changes-rest) { gap: 24px; }
+#changes .pj-list-group { display: flex; flex-direction: column; padding: 0 20px 12px; }
+#changes .pj-list-group > .pj-band-link { margin: 0 -20px; }
+#changes .pj-list-group > .part { margin: 12px 0 4px; min-height: 0; }
+#changes .pj-list-group > .part .row__title { font-size: 18px; line-height: 26px; font-weight: 700; letter-spacing: .03em; color: #141413; }
+#changes .pj-item--change { padding-block: 11px; border-top: 1px solid rgb(20 20 19 / .08); }
+#changes .pj-item--change .row__sub { margin: 0; font-size: 15px; line-height: 23px; letter-spacing: .02em; color: #262522; }
+@media (max-width: 1279px) {
+  #changes .pj-item--change .row__sub { text-wrap: balance; }
+  #changes .pj-change-word { white-space: nowrap; }
+  #changes .pj-short > summary > span:first-child { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+}
+#changes .pj-item--change .pj-at { font-size: 13px; line-height: 23px; color: #6b6a64; }
+#changes .pj-list-group .list { border-bottom: 0; }
+#active .pj-card .pj-fig__v.is-long .pj-stat-piece { display: inline; white-space: normal; }
+/* 卡上一句话只在标点和空格处换行，不把“一起”这类词拆到两行；一段长过整行才硬断（M1240） */
+#active .pj-card .pj-fig__v.is-long .pj-stat-piece { word-break: keep-all; overflow-wrap: anywhere; }
+/* 窗口不到 1280 宽时，整句读数不再两行截断，按正文字号写、不加粗；一句短话放不下也换行，不切掉（M248）。1440 宽和手机（按 1440 等比缩小）不受影响 */
+@media (max-width: 1279px) { #active .pj-card .pj-fig__v.is-long { display: block; -webkit-line-clamp: unset; font-size: 14px; font-weight: 400; line-height: 21px; } #active .pj-card .pj-fig__v:not(.is-long) { white-space: normal; overflow-wrap: anywhere; } #active .pj-card .pj-fig__v:not(.is-long) .pj-stat-piece { display: inline; white-space: normal; } }
+/* 下面几块和画册一套：大标题加绿条；本地还没推的改动排成小卡，有没推提交的放大排前；成品按项目一张卡；变化卡片按内容多少自然排两栏。 */
+.pj-extra { margin-top: 44px; }
+.pj-extra > .part, #activity .card__body > .part { display: flex; align-items: center; gap: 12px; margin: 0 0 6px; font-size: 22px; line-height: 30px; font-weight: 700; letter-spacing: .06em; color: #141413; }
+.pj-extra > .part::before, #activity .card__body > .part::before { content: ""; flex: none; width: 5px; height: 22px; border-radius: 3px; background: #00A650; }
+#activity .card__body > .part { margin-bottom: 14px; }
+.pj-extra__note { margin: 0 0 16px 17px; font-size: 13.5px; line-height: 20px; color: #6b6a64; }
+.pj-extra__note:empty { margin: 0 0 10px; }
+.pj-extra__list { list-style: none; margin: 0; padding: 0; }
+.pj-extra__more[hidden] { display: none; }
+.pj-extra__more > .pj-extra__list { margin-top: 16px; }
+#stage .pj-extra__more > .live-disclosure, #stage .pj-art > details > .live-disclosure { font-size: 14px; color: #3d3d3a; }
+.pj-mini__pic { flex: none; width: 48px; height: 48px; border-radius: 12px; overflow: hidden; }
+.pj-mini__pic > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+#unpushed .pj-extra__list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px; }
+@media (max-width: 1599px) { #unpushed .pj-extra__list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 1099px) { #unpushed .pj-extra__list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.pj-mini, .pj-art { border: 1px solid rgb(20 20 19 / .06); background: #fff; box-shadow: 0 1px 2px rgb(20 20 19 / .05), 0 14px 30px -20px rgb(70 55 30 / .32); }
+.pj-mini { display: flex; align-items: center; gap: 14px; min-width: 0; padding: 14px 16px; border-radius: 16px; }
+.pj-mini .pj-mini__pic { width: 64px; height: 64px; }
+.pj-mini__text { min-width: 0; }
+.pj-mini__name { margin: 0; font-size: 16px; line-height: 23px; font-weight: 700; letter-spacing: .03em; color: #141413; overflow-wrap: anywhere; }
+.pj-mini__sub { margin: 2px 0 0; font-size: 13.5px; line-height: 20px; color: #4a4944; }
+.pj-mini__sub > span { display: inline-block; max-width: 100%; overflow-wrap: anywhere; }
+.pj-mini__big { margin: 2px 0 0; font-size: 15px; line-height: 32px; color: #141413; }
+.pj-mini__big b { margin-right: 4px; font-size: 28px; font-weight: 700; color: #00A650; font-variant-numeric: tabular-nums; }
+#recent-artifacts .pj-extra__list { container: project-artifacts / inline-size; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 24px; align-items: start; }
+/* 排法在 _lib/live-pack.js：每张卡放进最矮的一栏、卡贴着卡排；“再看几个项目”展开后接着上面几栏排，“收起”挪到展开的卡下面（M487） */
+#recent-artifacts .pj-extra__more[open] { position: relative; padding-bottom: 34px; }
+#recent-artifacts .pj-extra__more[open] > summary { position: absolute; left: 0; bottom: 0; }
+.pj-art { min-width: 0; padding: 16px 20px 6px; border-radius: 18px; }
+.pj-art__head { display: flex; align-items: center; gap: 12px; padding-bottom: 10px; }
+.pj-art__head .pj-mini__pic { width: 40px; height: 40px; border-radius: 10px; }
+.pj-art__head .row__title { min-width: 0; overflow-wrap: anywhere; font-size: 17px; line-height: 24px; font-weight: 700; letter-spacing: .03em; color: #141413; }
+.pj-art__rows { list-style: none; margin: 0; padding: 0; }
+.pj-art__row { padding: 11px 0; border-top: 1px solid rgb(20 20 19 / .08); }
+.pj-art__title { margin: 0; font-size: 15px; line-height: 22px; font-weight: 600; color: #1f1e1c; overflow-wrap: anywhere; }
+.pj-art__count { display: inline-block; margin-left: 4px; padding: 0 8px; border-radius: 999px; background: #e7f5ec; font-size: 12.5px; line-height: 20px; font-weight: 700; color: #00A650; vertical-align: 1px; }
+.pj-art__sub { margin: 2px 0 0; font-size: 13.5px; line-height: 20px; color: #4a4944; overflow-wrap: anywhere; }
+.pj-art .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.pj-art__caption { margin-right: 2px; font-size: 13px; color: #6b6a64; }
+.pj-art__time { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.pj-art .pj-at { padding: 0; font-size: 13px; line-height: 22px; color: #6b6a64; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pj-art__row:not(.is-many) .pj-art__text { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 12px; }
+.pj-art__text > * { grid-column: 1; }
+/* 窄版沿用共用 .pj-at 的第三列及原列间距。 */
+.pj-art__text > .pj-at { display: block; grid-area: 1 / 3; }
+/* LivePack 的五列最少要 5 × 330px + 4 × 24px。 */
+@container project-artifacts (min-width: 1746px) {
+  .pj-art__row:not(.is-many) .pj-art__text { display: block; }
+  .pj-art__text > .pj-at:empty { display: none; }
+}
+.pj-art > details > .live-disclosure { padding: 4px 0 10px; }
+#changes :is(#changes-list, #changes-rest) { display: block; columns: 2; column-gap: 24px; }
+#changes :is(#changes-list, #changes-rest) > .pj-list-group { margin: 0 0 24px; break-inside: avoid; }
+#changes .pj-changes-actions .more { margin: 0; translate: none; }
+/* 冻结入口接在在用名册下面，和分组的展开按钮共用左边线。 */
+#frozen-head { display: flex; flex-direction: column; align-items: flex-start; width: max-content; max-width: 100%; }
+#frozen-head > .more { height: auto; margin: 0; }
+#frozen-head > .row__sub { margin: 2px 0 0; }
+#frozen-rest { padding-top: 24px; }
+/* 全部变化、成品标题右边的“近 7 天｜近 30 天｜全部”：和智能体页工期、工作量、钩子那三排同一个样子（_lib/live-tape.css 的 .tp-seg，选中绿底白字照 agents/page.css 的 .ag-tseg）。
+   项目页不加载 live-tape.css，只照抄这几条；那边改了样子，这里跟着改。 */
+.pj-tseg { display: inline-flex; flex-wrap: wrap; gap: 4px; margin-left: auto; padding: 3px; border-radius: 10px; background: rgb(20 20 19 / .05); font-size: 13px; font-weight: 400; line-height: normal; letter-spacing: 0; }
+.pj-tseg button { padding: 4px 12px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 13px; color: #4a4944; cursor: pointer; transition: background .2s ease, color .2s ease; }
+.pj-tseg button[aria-pressed="true"] { background: #00a650; color: #fff; font-weight: 700; }
+.pj-tseg button:hover { color: var(--ink); }
+.pj-tseg button[aria-pressed="true"]:hover { color: #fff; }
+.pj-tseg button:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+#recent-artifacts > .pj-extra__next { margin: 10px 0 0; translate: none; }
+#recent-artifacts > .pj-extra__next[hidden] { display: none; }
+/* 名册各组、冻结名册、全部变化每组底下的“展开（还有 N 条）／收起”：点一次多露一批（R97、R147）；字号颜色照原来那行“展开（还有 N 条）”，箭头朝下、露到底变“收起”箭头朝上 */
+#stage .pj-list-group > .pj-step { margin: 14px 0 0; font-size: 14px; color: #3d3d3a; }
+#changes .pj-list-group > .pj-step { margin: 6px 0 0; }
+.pj-art > .pj-step { margin: 2px 0 8px; font-size: 14px; color: #3d3d3a; }
+#recent-artifacts > .pj-art-more { margin: 14px 0 0; font-size: 14px; color: #3d3d3a; }
+.pj-step .more__chev { rotate: 90deg; }
+.pj-step[data-open] .more__chev { rotate: -90deg; }
+#changes-more .more__chev { rotate: 90deg; }
+#changes-more[aria-expanded="true"] .more__chev { rotate: -90deg; }
+</style><meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/live/projects/">
+<meta property="og:url" content="https://wly0829.cn/live/projects/">
+<meta name="description" content="查看各个项目的当前状态和需要关注的进展。">
+<meta property="og:title" content="项目 · 实况">
+<meta property="og:description" content="查看各个项目的当前状态和需要关注的进展。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body class="page page--live page--l2"><header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/" aria-current="page">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right"><button id="wly-preview-view" class="pill live-view-pill" type="button" disabled>确认中</button><button class="pill live-at" type="button" aria-live="polite" title="点一下重读" disabled></button><button class="pill live-ask" type="button" disabled>问情况</button>
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
+<main class="stage" id="stage"><div class="field" aria-hidden="true"></div>
+<a class="back" href="/live/#projects" data-back data-mo-rise>实况</a><ul class="notices" id="notices" aria-live="polite"></ul>
+<article class="card card--hero card--project" id="hero" data-pic="right" data-tone="none" data-mo-rise>
+  <div class="card__glow" aria-hidden="true"></div><img class="card__tint" src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/82cdaf68ea75f13295b5c59d47ad4172549c3bd061c8a75459e458ea209e2942/live/img/projects.webp" alt="" aria-hidden="true">
+  <div class="card__glass glass"><span class="card__pic" aria-hidden="true"><img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/82cdaf68ea75f13295b5c59d47ad4172549c3bd061c8a75459e458ea209e2942/live/img/projects.webp" width="1000" height="1000" alt=""></span>
+  <div class="card__body fog-bare"><p class="card__head" id="head"></p><div class="pj-summary" id="pj-summary"></div><p class="hero__note" id="published"></p>
+  <div class="hero__links"><a class="more more--link" href="/live/projects/" id="all-link">在用和冻结的 ›</a><a class="more more--link" href="/live/projects/?state=frozen" id="frozen-link">只看冻结的 ›</a></div></div></div>
+</article>
+<div class="l2-board pj-board is-single" id="board">
+<section class="l2-col"><div class="pj-sec pj-sec--flat" id="active"><h2 class="part" data-keep>在用的</h2><ul class="pj-figs" id="active-list"></ul>
+    <button class="more" id="active-more" type="button" hidden></button><div class="fold" id="active-box"><div><ul class="pj-figs" id="active-rest"></ul></div></div>
+</div></section>
+</div>
+<div class="pj-sec pj-sec--flat pj-roster-section" id="frozen"><div class="pj-frozen-head" id="frozen-head"><button class="more" id="frozen-more" type="button" hidden></button></div><ul class="pj-figs" id="frozen-list"></ul>
+    <div class="fold" id="frozen-box"><div><ul class="pj-figs" id="frozen-rest"></ul></div></div></div>
+<section class="pj-sec card" id="activity"><div class="card__glass glass"><div class="card__body"><p class="part">近 30 天项目活跃</p><div id="activity-chart"></div></div></div></section>
+<section class="pj-sec pj-changes-wide" id="changes" data-mo-rise><p class="part" data-keep>全部变化</p><div class="pj-changes-columns"><ul class="rows list" id="changes-list"></ul>
+  <div class="fold" id="changes-box"><div><ul class="rows list" id="changes-rest"></ul></div></div></div>
+  <footer class="pj-changes-footer" id="changes-footer"><div class="pj-changes-actions"><button class="more" id="changes-more" type="button" hidden></button><button class="more" id="next" type="button" hidden>更多变化 ›</button></div></footer></section></main>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7209971682ecefe1af906ae8b616141bb9b4239be5331d2002ffeda1e6de835a/live/_lib/live-client.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/aa62314b4c497d60f8fc692df1b753c316106d01345ec06d3d890c380255ca2d/live/_lib/live-header.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c92be3bb7315ea9df0329160b6c7ad080d89ef2a08048ab47f98c387977a0d3/live/_lib/live-wait.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5580af2ed81882819afe36ae85e0d73c9334b16c0dcc04ece24384e96fb42026/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8dc22845d06edeff65e1e6728fd5597fcb0aa5c706242eb97bd3c70a68a8ce6d/live/_lib/live-light.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8d3043fd650d163cf501b0c67da5e35eefeb0aa05feb9e2cff1e0e6e39b6eba9/live/_lib/live-chart.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4f4fd315239675fa5ae280630c9bb2ab44daf1415aa82461cb36408791f87309/live/_lib/live-viz.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/007a0ed507d770aa430898a27221fff0d4db04828fcf17061ee84ddf3534084d/live/_lib/live-project-viz.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/93cd2cea08bfe5261ab3ff4ed6436010b8a857281956991b381a666afac7c638/live/_lib/live-project-look.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/60181e912e5e7f07669cbeee783b5044911e1b065467e7574988f98babba2143/live/_lib/live-project-moments.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ed0bc2287fab6310bf093f782754ea3853dd3e04adf6d8cebf7def34cdf4e01f/live/_lib/live-pack.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bdb43b44ac1f5062c0f7fb72c165451a463186e4b1ecc6bc2aa988663c0a1688/live/projects/page.js"></script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body></html>

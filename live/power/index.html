@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin"><link rel="expect" href="#topbar" blocking="render">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>功耗 · 实况</title>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/977083a352d82d8ad4d8e519dd06b8ee1ccd4ac1f5aad0f338854315a8e1636f/connect-auth/glass.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20f97365ca1481423641b0873cfcdbc09a3d6ac3744e48f66e0bdb3cefa48fbe/live/_lib/live-wait.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5693786f27246a597b8defd8ce958b78d81f8f90e2063e715a9fdf7295d3cd98/live/_lib/live.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/975a7dce5df317b4f5a21d9a0b84bcd308066cab88da48b374d0026e99cf1c79/live/_lib/live-page.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/fe6aec866016e26739645665bf9a8d8d431deef65d72c0a60228c15f5ef0a744/live/_lib/live-viz.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/live/power/">
+<meta property="og:url" content="https://wly0829.cn/live/power/">
+<meta name="description" content="查看电脑用了多少电（kWh）、什么时候用得多、哪些程序最费电。">
+<meta property="og:title" content="功耗 · 实况">
+<meta property="og:description" content="查看电脑用了多少电（kWh）、什么时候用得多、哪些程序最费电。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body class="page page--live page--l2 page--data page--power">
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/" aria-current="page">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right"><button id="wly-preview-view" class="pill live-view-pill" type="button" disabled>确认中</button><button class="pill live-at" type="button" aria-live="polite" title="点一下重读" disabled></button><button class="pill live-ask" type="button" disabled>问情况</button>
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header>
+<main class="stage" id="stage">
+  <div class="field" aria-hidden="true"></div>
+  <a class="back" href="/live/computer/" data-back data-mo-rise>电脑</a>
+  <ul class="notices" id="notices" aria-live="polite"></ul>
+  <article class="card card--hero" id="hero" data-pic="right" data-tone="none" data-mo-rise style="--pic-y:52%">
+    <div class="card__glow" aria-hidden="true"></div>
+    <img class="card__tint" src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6d60a361bdc60c014a73d107e66bd2bc54090e14f2a12a780eed68e85c7b5a27/live/img/head-power.webp" alt="" aria-hidden="true">
+    <div class="card__glass glass">
+      <span class="card__pic" aria-hidden="true"><img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/6d60a361bdc60c014a73d107e66bd2bc54090e14f2a12a780eed68e85c7b5a27/live/img/head-power.webp" width="900" height="900" alt=""></span>
+      <div class="card__body">
+        <p class="card__head" data-part="head"><span class="head__lead"><span data-wait></span></span></p>
+        <p class="hero__count" data-part="count" hidden></p>
+        <p class="hero__note" data-part="note" hidden></p>
+        <div class="hero__links" data-part="links"><a class="more more--link" href="/live/computer/">电脑 <span class="more__chev">›</span></a></div>
+      </div>
+    </div>
+  </article>
+  <nav class="l2-nav l2-nav--data" aria-label="查看各组"><span class="l2-nav__groups"><span>功耗</span></span></nav>
+  <section class="vz-board" id="board" data-mo-rise aria-label="功耗各组"></section>
+</main>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7209971682ecefe1af906ae8b616141bb9b4239be5331d2002ffeda1e6de835a/live/_lib/live-client.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c92be3bb7315ea9df0329160b6c7ad080d89ef2a08048ab47f98c387977a0d3/live/_lib/live-wait.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5580af2ed81882819afe36ae85e0d73c9334b16c0dcc04ece24384e96fb42026/live/_lib/live-ui.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8dc22845d06edeff65e1e6728fd5597fcb0aa5c706242eb97bd3c70a68a8ce6d/live/_lib/live-light.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8d3043fd650d163cf501b0c67da5e35eefeb0aa05feb9e2cff1e0e6e39b6eba9/live/_lib/live-chart.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4f4fd315239675fa5ae280630c9bb2ab44daf1415aa82461cb36408791f87309/live/_lib/live-viz.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2d581748c072cb53320d48880cc7dea8f34f99e4af0e8e89fb75718aeb4fb702/live/_lib/live-stat.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/59632c2aa5ccab0815e866fcfdf8deacc18415e5c0c05cc1e6bcec6be6881775/live/smooth/detail.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7dedc073350e16efdd891580565dcc48859067fe24f06da8465541cf984b1f63/live/computer/adaptive.js"></script><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8a127fc248ad0f86b1b9966871b6c27774bf8e68262ee66054650545b35c9d37/live/power/page.js"></script>
+<style>
+.page--power .hero__warns { display: flex; flex-wrap: wrap; gap: 4px 20px; }
+.page--power .hero__warns li { display: flex; flex-wrap: wrap; gap: 4px 8px; }
+.page--power .hero__note { display: block; }
+.page--power .hero__note > span { display: inline; }
+.page--power .hero__note > span + span::before { content: ' · '; }
+.page--power .hero__note .stat-gap { margin-left: 0; }
+.page--power .grp[data-key="power"] .vz-chips { grid-template-columns: minmax(0, 1fr); }
+.page--power .vz-fig[data-key="month"] .vz-fig__k { margin-inline-end: -26px; white-space: normal; }
+.page--power .grp:is([data-key="power"], [data-key="scenes"]) .grp__chapter { container-type: inline-size; }
+.page--power .grp[data-key="scenes"] .grp-split { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+.page--power .power-scenes-empty :is(.grp__fold, .grp__figs, .grp__status) { display: none; }
+.page--power .power-efficiency-empty { text-align: center; text-wrap: pretty; }
+.page--power .power-efficiency-retry { margin-left: 0; }
+.efficiency-bars { display: grid; gap: 17px; margin-block: 8px 18px; font-variant-numeric: tabular-nums; }
+.efficiency-bars > div { display: grid; align-items: center; grid-template-columns: 7em minmax(0,1fr) 5em; gap: 12px; font-size: clamp(16px,1.15vw,20px); }
+.efficiency-bars > div:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: clamp(16px,1.2vw,21px); }
+.efficiency-bars > div:first-child span { color: var(--ink-soft); font-size: .9em; }
+.efficiency-bars b { color: #38314e; text-align: right; font-size: 1.2em; }
+.efficiency-bars i { height: clamp(18px,1.7vw,29px); display: block; background: #7a63e816; border-radius: 7px; }
+.efficiency-bars i i { background: #7a63e8; min-width: 2px; animation: live-swap var(--t-swap) ease both; }
+.efficiency-gaps { margin: 8px 0 0; font-size: clamp(15px,1vw,17px); line-height: 1.65; color: var(--ink-soft); }
+.efficiency-gaps > div { display: flex; gap: 0 16px; flex-wrap: wrap; padding: 6px 0; }
+.efficiency-gaps > div + div { border-top: 1px solid #38314e14; }
+.efficiency-gaps dt { font-weight: 550; color: var(--ink); }
+.efficiency-gaps dd { margin: 0; text-wrap: pretty; }
+.page--power .grp[data-key="scenes"] .vz-rank__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  column-gap: 24px;
+}
+.page--power .grp[data-key="scenes"] .vz-rank__row--empty { grid-column: 1 / -1; }
+.page--power [data-key="carbon"] .vz-rank__list { width: fit-content; max-width: 40em; }
+.page--power [data-key="carbon"] .vz-rank__name { white-space: normal; overflow-wrap: anywhere; }
+.page--power [data-key="carbon"] .vz-rank__label { flex-shrink: 0; }
+@container (max-width: 640px) {
+  .page--power .grp[data-key="power"] .grp__main { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+}
+.page--power .grp[data-key="supply"] .grp-split > :last-child { grid-column: 1 / -1; }
+.page--power .grp[data-key="supply"] [data-rank="1"] :is(.vz-rank__name, .vz-rank__label) {
+  white-space: normal; text-wrap: balance; overflow-wrap: anywhere;
+}
+.page--power .grp[data-key="supply"] [data-rank="2"] > .vz-rank__list { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; }
+.page--power .grp[data-key="apps"] .grp__fig { grid-template-rows: auto 30px 30px; }
+.page--power .grp[data-key="apps"] .grp__fk { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
+.page--power :is([data-key="apps"], [data-key="supply"] [data-rank="2"]) .vz-rank__name { display: block; white-space: normal; overflow-wrap: anywhere; }
+.page--power .grp[data-key="apps"] .vz-rank__label { white-space: normal; }
+.page--power [data-app-rank] .vz-rank__name { padding-inline-start: 25px; }
+.page--power .power-app-icon { position: absolute; inset-inline-start: 0; }
+.page--power .grp[data-key="supply"] [data-rank="2"] .vz-rank__row { align-content: start; row-gap: 4px; }
+.page--power .grp[data-key="supply"] [data-rank="2"] .vz-rank__name { display: contents; }
+.page--power .grp[data-key="supply"] [data-rank="2"] .vz-rank__name small { grid-column: 1 / -1; grid-row: 2; margin: 0; }
+.page--power .grp[data-key="supply"] [data-rank="2"] .vz-rank__v { grid-column: 2; grid-row: 1; }
+</style>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body>
+</html>
+

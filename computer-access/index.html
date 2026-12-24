@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><meta name="referrer" content="strict-origin-when-cross-origin">
+<meta charset="utf-8">
+<meta name="viewport" content="width=1440">
+<title>授权与状态</title>
+<!-- 页眉用的是定稿的原件，一个字不改 -->
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/913b74d415059fd6179d21c4de9360ef36b3655676682a2201e963b6b4c6f8a8/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/20f97365ca1481423641b0873cfcdbc09a3d6ac3744e48f66e0bdb3cefa48fbe/live/_lib/live-wait.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/977083a352d82d8ad4d8e519dd06b8ee1ccd4ac1f5aad0f338854315a8e1636f/connect-auth/glass.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<style>
+.page--auth:not(.live-off) .stage {
+  width: min(calc(var(--col) * 1.15), calc(100% - 48px));
+  min-height: calc(100dvh - var(--bar-bottom));
+  margin-top: var(--bar-bottom);
+  padding-block: 24px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.page--auth:not(.live-off) .cell__glass { min-height: 184px; }
+.page--auth:not(.live-off) .cell__acts { margin-top: 0; padding-top: 14px; }
+/* 断线说明只在页顶写，没留存状态的一格仍只摆原先那根灰细条。 */
+.cell__state[data-wait="offline"] .wait__track { width: 52px; background: #aaa59a; }
+.cell__state[data-wait="offline"] .wait__track > i { display: none; }
+.temporary {
+  margin-bottom: var(--gap);
+  padding: 27px 32px;
+  color: #20382c;
+  background: linear-gradient(120deg, #fffefaee, #f0fff5ee);
+  box-shadow: 0 18px 54px #1329190a, inset 0 0 0 1px white;
+  overflow-wrap: anywhere;
+  overflow: clip;
+  animation: mo-rise calc(var(--mo-rise) * var(--mo-speed)) var(--mo-out) both;
+}
+.temporary__info::after {
+  content: ""; position: absolute; inset: 0; z-index: 3; border-radius: var(--r-big); pointer-events: none;
+  background: linear-gradient(104deg, transparent 40%, rgb(255 255 255 / .62) 50%, transparent 60%) no-repeat 100% 0 / 260% 100%;
+  animation: auth-sweep 1.2s cubic-bezier(.35, .1, .3, 1) .38s both;
+}
+p.temporary { display: grid; align-items: center; min-height: 220px; margin-top: 0; color: #546458; }
+.temporary__choice:active { transform: scale(.96); }
+.temporary__info, .temporary__actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.temporary__info { justify-content: space-between; font-size: 15px; color: #546458; }
+.temporary__info strong { display: flex; align-items: center; gap: 12px; color: #185c36; font-size: 17px; }
+.temporary__info strong::before {
+  content: ""; width: 10px; height: 10px; border-radius: 50%;
+  background: #00a650; box-shadow: 0 0 0 5px #00a65018;
+}
+.temporary time { font-variant-numeric: tabular-nums; font-size: 17px; color: #145f36; }
+.temporary h2 { margin: 9px 0; font-size: 27px; font-weight: 700; letter-spacing: -.6px; }
+.temporary p { margin: 0; font-size: 16px; line-height: 1.7; color: #526158; white-space: pre-wrap; }
+.temporary__actions { margin-top: 19px; }
+.temporary__actions small { margin-left: auto; font-size: 14px; color: #647368; }
+.temporary__choice {
+  border: 0; cursor: pointer; padding: 11px 20px; border-radius: 99px; font: 600 16px/1.4 var(--sans);
+  color: inherit; background: #ffffffbf; box-shadow: 0 0 0 1px #2945361c; transition: .15s;
+}
+.temporary__choice:hover { filter: brightness(.94); transform: translateY(-1px); }
+.temporary__choice[data-mode="once"] { background: #00a650; color: white; box-shadow: 0 3px 12px #00a65019; }
+.temporary__choice[data-mode="back"], .temporary__choice[data-mode="reject"] { background: transparent; box-shadow: none; color: #61675e; }
+.temporary .deal { flex-wrap: wrap; row-gap: 12px; flex: 1 1 370px; }
+.temporary .deal__end { display: flex; align-items: center; }
+.temporary .hours { flex-wrap: wrap; }
+.temporary .deal.is-lock .go { margin-left: 12px; }
+.temporary .go__btn { white-space: nowrap; }
+</style>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/computer-access/">
+<meta property="og:url" content="https://wly0829.cn/computer-access/">
+<meta name="description" content="看个人资料、无限制授权和 Windows 现在各是什么状态；本人在可信设备上可以直接在这里办。">
+<meta property="og:title" content="授权与状态">
+<meta property="og:description" content="看个人资料、无限制授权和 Windows 现在各是什么状态；本人在可信设备上可以直接在这里办。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9f07073e00bab17f1ec0b3c92c28976b0011c497027f02f6796c334ea8ed61a9/connect-auth/img/pass.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81dfdc3227369121e0898402399f7e5800f38a62bef2e3909b2e84ce92928ed7/%E5%85%AC%E7%94%A8/fonts/ui-012139fd6f959a4d.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/443bfa16aaa3e160c8a64693362fb303ca8b0c805299c84056d6072d3cba4b8f/%E5%85%AC%E7%94%A8/fonts/live-d388339844c3d1c3.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body class="page page--auth">
+
+<header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right">
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/" aria-current="page">授权与状态</a>
+  </div>
+</header>
+
+<main class="stage" id="stage">
+  <!-- 玻璃后面的光场 -->
+  <div class="field" aria-hidden="true"></div>
+  <div class="auth-offline glass" role="status" hidden><strong></strong><span></span></div>
+
+  <p style="margin:0 0 18px;color:var(--muted);text-align:center">本人设备实时权限 · 访客只读，操作须本人验证</p>
+  <section class="cells" aria-label="授权与状态">
+
+    <article class="cell" id="cell-pd" data-key="pd" style="--d:0" data-mo-rise>
+      <div class="cell__glow" aria-hidden="true"></div>
+      <div class="cell__glass glass">
+        <span class="lamp" aria-hidden="true"></span>
+        <h2 class="cell__name">个人资料</h2>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
+        <p class="cell__state" data-directory-fault role="status" hidden></p>
+        <details class="cell__state" data-directory-error hidden>
+          <summary>原始报错 ›</summary>
+          <code></code>
+        </details>
+        <div class="cell__acts"></div>
+      </div>
+    </article>
+
+    <article class="cell" id="cell-ur" data-key="ur" style="--d:1" data-mo-rise>
+      <div class="cell__glow" aria-hidden="true"></div>
+      <div class="cell__glass glass">
+        <span class="lamp" aria-hidden="true"></span>
+        <h2 class="cell__name">无限制授权</h2>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
+        <div class="cell__acts"></div>
+      </div>
+    </article>
+
+    <article class="cell" id="cell-win" data-key="win" style="--d:2" data-mo-rise>
+      <div class="cell__glow" aria-hidden="true"></div>
+      <div class="cell__glass glass">
+        <span class="lamp" aria-hidden="true"></span>
+        <h2 class="cell__name">Windows</h2>
+        <p class="cell__state" aria-live="polite">&nbsp;</p>
+        <div class="cell__acts"></div>
+      </div>
+    </article>
+
+  </section>
+
+  <!-- 办的时候：三块下面横着展开的一整条 -->
+  <div class="dealbar" id="dealbar">
+    <div class="dealbar__inner">
+      <div class="dealbar__wrap">
+        <span class="dealbar__notch" aria-hidden="true"></span>
+        <div class="dealbar__glass glass">
+          <div class="dealbar__deals"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <section class="standby" data-key="remote" aria-labelledby="standby-title" style="--d:3" data-mo-rise>
+    <div class="standby__glass glass">
+      <div class="standby__head">
+        <h2 id="standby-title">备用远控</h2>
+        <div class="cell__state standby__meta" role="status"></div>
+      </div>
+      <div class="standby__slots">
+        <div class="standby__slot" data-target="uu">
+          <div class="cell__glow standby__slot-glow" aria-hidden="true"></div>
+          <div class="standby__slot-glass">
+            <span class="lamp" aria-hidden="true"></span>
+            <span class="standby__slot-name">网易 UU</span>
+            <span class="standby__slot-state cell__state" aria-live="polite"></span>
+            <div class="standby__slot-acts"></div>
+          </div>
+        </div>
+        <div class="standby__slot" data-target="todesk">
+          <div class="cell__glow standby__slot-glow" aria-hidden="true"></div>
+          <div class="standby__slot-glass">
+            <span class="lamp" aria-hidden="true"></span>
+            <span class="standby__slot-name">ToDesk</span>
+            <span class="standby__slot-state cell__state" aria-live="polite"></span>
+            <div class="standby__slot-acts"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <nav class="links" aria-label="介绍" style="--d:3" data-mo-rise>
+    <a class="link" href="/password-center/限时通行证.html#限时通行证-05" data-mo-press>
+      <img class="link__glow" src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9f07073e00bab17f1ec0b3c92c28976b0011c497027f02f6796c334ea8ed61a9/connect-auth/img/pass.webp" alt="" aria-hidden="true" style="--gx:8%">
+      <span class="link__glass glass">
+        <span class="link__pic" style="--x0:.014; --x1:.414; --yc:.45">
+          <img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9f07073e00bab17f1ec0b3c92c28976b0011c497027f02f6796c334ea8ed61a9/connect-auth/img/pass.webp" width="2172" height="724" alt="">
+        </span>
+        <span class="link__text">
+          <span class="link__kicker">密码中心</span>
+          <span class="link__title">限时通行证</span>
+        </span>
+        <svg class="link__arrow" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 14 14 4M6.2 4H14v7.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+    </a>
+  </nav>
+</main>
+
+<template id="temporary-tpl">
+  <section class="temporary glass" aria-label="临时验证">
+    <div class="temporary__info">
+      <strong>临时验证</strong>
+      <span><span data-origin></span><span data-left hidden>　　剩余 <time></time></span></span>
+    </div>
+    <h2></h2>
+    <p></p>
+    <div class="temporary__actions"></div>
+  </section>
+</template>
+
+<!-- 办的时候那一条里排成一行的东西：多久、补充到上限、（结果那一句）、6 位码、验证 -->
+<template id="deal-tpl">
+  <div class="deal">
+    <div class="hours" role="radiogroup">
+      <button class="chip" type="button" role="radio" data-h="0.5" data-mo-press>0.5 小时</button>
+      <button class="chip" type="button" role="radio" data-h="2" data-mo-press>2 小时</button>
+      <button class="chip" type="button" role="radio" data-h="8" data-mo-press>8 小时</button>
+      <button class="chip" type="button" role="radio" data-h="24" data-mo-press>24 小时</button>
+      <label class="chip chip--own" role="radio" data-mo-press><input type="text" inputmode="decimal" maxlength="5" autocomplete="off" aria-label="自己填几小时，0.5 到 72">小时</label>
+    </div>
+    <button class="chip chip--fill" type="button" data-mo-press>补充到上限</button>
+    <span class="go__msg" aria-live="polite"></span>
+    <div class="deal__end">
+      <div class="code" role="group" aria-label="6 位码">
+        <input inputmode="numeric" autocomplete="one-time-code" aria-label="第 1 位">
+        <input inputmode="numeric" autocomplete="off" aria-label="第 2 位">
+        <input inputmode="numeric" autocomplete="off" aria-label="第 3 位">
+        <input inputmode="numeric" autocomplete="off" aria-label="第 4 位">
+        <input inputmode="numeric" autocomplete="off" aria-label="第 5 位">
+        <input inputmode="numeric" autocomplete="off" aria-label="第 6 位">
+      </div>
+      <div class="go">
+        <button class="btn btn--ink go__btn" type="button" disabled data-mo-press>验证</button>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ac1a5129405115358e7154f8fe802d1347a0a0ad9a27d08de5fb8072cbf734df/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c92be3bb7315ea9df0329160b6c7ad080d89ef2a08048ab47f98c387977a0d3/live/_lib/live-wait.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ddce36e547165685390182b09f5ea4025eb257c33cd8da30677ae13e95e3ba36/connect-auth/auth.js"></script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body>
+</html>
