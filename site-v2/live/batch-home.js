@@ -57,7 +57,12 @@
         return link(p, '', `${attrs(pos, p.kind, reach)} title="${esc(p.tip)}" aria-label="${esc(p.tip)}"`);
       }
       const action = ledger ? '选一件' : '选一轮';
-      const label = ledger ? `${rows.length} 件，${failed ? failed + ' 件到点未核，' : ''}${action}` : `${rows.length} 轮，${failed ? failed + ' 轮没做成' : '都做成了'}，选一轮`;
+      const mixed = failed > 0 && failed < rows.length;
+      const dotKind = !failed ? 'ok' : mixed ? 'mixed' : 'bad';
+      const mixStyle = mixed ? `;--bad:${Math.max(20, Math.min(80, Math.round(failed / rows.length * 100)))}%` : '';
+      const label = ledger
+        ? `${rows.length} 件，${!failed ? '' : mixed ? `${failed} 件到点未核、${rows.length - failed} 件未到点，` : '全部到点未核，'}${action}`
+        : `${rows.length} 轮，${!failed ? '都做成了' : mixed ? `${rows.length - failed} 轮做成了、${failed} 轮没做成` : '都没做成'}，选一轮`;
       const choices = rows.map(r => {
         const same = rows.filter(o => o.clock === r.clock && o.name === r.name);
         const suffix = same.length > 1 ? `（${ledger ? '同名' : '同秒'}第 ${same.indexOf(r) + 1} 条）` : '';
@@ -67,7 +72,7 @@
         }
         return link(r, `<time>${r.clock}</time><span>${esc(r.name)}${suffix}</span><b>${r.kind === 'bad' ? '没做成' : '做成了'}</b>`, `data-kind="${r.kind}"`);
       });
-      return `<button type="button" ${attrs(pos, failed ? 'bad' : 'ok')} popovertarget="${id}" aria-label="${label}" title="${label}">${rows.length}</button>`
+      return `<button type="button" ${attrs(pos, dotKind, mixStyle)} popovertarget="${id}" aria-label="${label}" title="${label}">${rows.length}</button>`
         + `<div popover id="${id}" class="b6-choices" role="group" aria-label="${action}"><div>${choices.join('')}</div></div>`;
     });
     if (next) {
