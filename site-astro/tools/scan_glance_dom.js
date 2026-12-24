@@ -13,11 +13,20 @@ window.scanGlance = config => {
   const folded = e => { for (let d = e.closest('details:not([open])'); d; d = d.parentElement && d.parentElement.closest('details:not([open])')) { const own = [...d.children].find(c => c.tagName === 'SUMMARY'); if (!own || !own.contains(e)) return true; }
     let a = e; while (a && css(a).display === 'contents') a = a.parentElement; return !!a && typeof a.checkVisibility === 'function' && !a.checkVisibility({ contentVisibilityAuto: true }); };
   const state = e => { if (states.has(e)) return states.get(e); let skip = !!e.closest('script,style,noscript,template') || folded(e), why = [], alpha = 1;
-    for (let a = e; a; a = a.parentElement) { const s = css(a), r = a.getBoundingClientRect(); if (s.display === 'none' || (r.width <= t.clip_px && r.height <= t.clip_px && /absolute|fixed/u.test(s.position) && /hidden|clip/u.test(s.overflow))) skip = true; alpha *= Number(s.opacity); if (Number(s.opacity) === 0) why.push('opacity=0: ' + sel(a)); if (/hidden|collapse/u.test(s.visibility)) why.push('visibility=' + s.visibility); }
+    for (let a = e; a; a = a.parentElement) { const s = css(a); if (s.display === 'contents') continue; const r = a.getBoundingClientRect(); if (s.display === 'none' || (r.width <= t.clip_px && r.height <= t.clip_px && /absolute|fixed/u.test(s.position) && /hidden|clip/u.test(s.overflow))) skip = true; alpha *= Number(s.opacity); if (Number(s.opacity) === 0) why.push('opacity=0: ' + sel(a)); if (/hidden|collapse/u.test(s.visibility)) why.push('visibility=' + s.visibility); }
     const value = { skip, why, alpha }; states.set(e, value); return value; };
   const visible = e => { const s = state(e), r = e.getBoundingClientRect(); return !s.skip && !s.why.length && r.width > 0 && r.height > 0 && r.right > 0 && r.left < vw && !!paint(r, e); };
+  // 根元素和传递 overflow 给视口的 body 使用视口边界，不能拿 body 的外边距当裁剪线。
+  const root = document.documentElement;
+  const viewportBody = css(root).overflowX === 'visible' && css(root).overflowY === 'visible' && document.body;
+  const clipBox = (a, s) => {
+    if (s.display === 'contents') return null;
+    if (a !== root && a !== viewportBody) return a.getBoundingClientRect();
+    const height = /^(hidden|clip)$/u.test(s.overflowY) ? root.clientHeight || innerHeight : root.scrollHeight;
+    return new DOMRect(0, 0, vw, height);
+  };
   const paint = (q, e) => { let left = q.left, right = q.right, top = q.top, bottom = q.bottom;
-    for (let a = e; a; a = a.parentElement) { const s = css(a), b = a.getBoundingClientRect(); if (/^(hidden|clip|auto|scroll)$/u.test(s.overflowX)) { left = Math.max(left, b.left + parseFloat(s.borderLeftWidth || 0)); right = Math.min(right, b.right - parseFloat(s.borderRightWidth || 0)); } if (/^(hidden|clip|auto|scroll)$/u.test(s.overflowY)) { top = Math.max(top, b.top + parseFloat(s.borderTopWidth || 0)); bottom = Math.min(bottom, b.bottom - parseFloat(s.borderBottomWidth || 0)); } }
+    for (let a = e; a; a = a.parentElement) { const s = css(a), b = clipBox(a, s); if (!b) continue; if (/^(hidden|clip|auto|scroll)$/u.test(s.overflowX)) { left = Math.max(left, b.left + parseFloat(s.borderLeftWidth || 0)); right = Math.min(right, b.right - parseFloat(s.borderRightWidth || 0)); } if (/^(hidden|clip|auto|scroll)$/u.test(s.overflowY)) { top = Math.max(top, b.top + parseFloat(s.borderTopWidth || 0)); bottom = Math.min(bottom, b.bottom - parseFloat(s.borderBottomWidth || 0)); } }
     return right > left && bottom > top ? { left, right, top, bottom, width: right - left, height: bottom - top } : null; };
   const controlRect = e => [...e.getClientRects()].map(r => paint(r, e)).filter(Boolean).sort((a,b) => b.width*b.height-a.width*a.height)[0];
   const marquee = e => !!(q.marquee && e.closest(q.marquee));
@@ -39,7 +48,7 @@ window.scanGlance = config => {
   // 裁切和重叠都按实际字形判断：先用文字行框找候选，再逐字用 Range 取字框，按 canvas 字形度量缩到墨迹范围复核。
   const ink = document.createElement('canvas').getContext('2d'), inkCache = new WeakMap();
   const glyphs = r => { if (inkCache.has(r.node)) return inkCache.get(r.node); const s = css(r.e), text = r.node.nodeValue, range = document.createRange(), out = []; ink.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-    for (let i = 0; i < text.length;) { const ch = String.fromCodePoint(text.codePointAt(i)); if (/\S/u.test(ch)) { range.setStart(r.node, i); range.setEnd(r.node, i + ch.length); const m = ink.measureText(ch), fa = m.fontBoundingBoxAscent, fd = m.fontBoundingBoxDescent;
+    for (let i = 0; i < text.length;) { const ch = String.fromCodePoint(text.codePointAt(i)); if (/[^\s\u200B-\u200D\u2060\uFEFF]/u.test(ch)) { range.setStart(r.node, i); range.setEnd(r.node, i + ch.length); const m = ink.measureText(ch), fa = m.fontBoundingBoxAscent, fd = m.fontBoundingBoxDescent;
       for (const z of range.getClientRects()) { if (z.width <= 0 || z.height <= 0) continue; const ky = fa + fd > 0 ? z.height / (fa + fd) : 1, kx = m.width > 0 ? z.width / m.width : 1;
         out.push({ left: z.left - m.actualBoundingBoxLeft * kx, right: z.left + m.actualBoundingBoxRight * kx, top: z.top + (fa - m.actualBoundingBoxAscent) * ky, bottom: z.top + (fa + m.actualBoundingBoxDescent) * ky }); } } i += ch.length; }
     inkCache.set(r.node, out); return out; };
@@ -57,8 +66,9 @@ window.scanGlance = config => {
     for (const a of new Set([r.block, r.block.parentElement].filter(Boolean))) { if (!groups.has(a)) groups.set(a, []); groups.get(a).push(r.text); } }
     // 走马灯（实况页顶上的实时快讯）靠位移让字从窗口里滚过，横向露半截是设计如此，只免横向；纵向裁字照查。
     const inMarquee = marquee(r.e);
-    let scrollLeft = -Infinity, scrollRight = Infinity, verticalPort;
-    for (let a = r.e; a; a = a.parentElement) { const s = css(a), b = a.getBoundingClientRect(), left = b.left + parseFloat(s.borderLeftWidth || 0), right = b.right - parseFloat(s.borderRightWidth || 0), top = b.top + parseFloat(s.borderTopWidth || 0), bottom = b.bottom - parseFloat(s.borderBottomWidth || 0);
+    let scrollLeft = -Infinity, scrollRight = Infinity, verticalPort, clampBottom = Infinity;
+    for (let a = r.e; a; a = a.parentElement) { const s = css(a), b = clipBox(a, s); if (!b) continue;
+      const left = b.left + parseFloat(s.borderLeftWidth || 0), right = b.right - parseFloat(s.borderRightWidth || 0), top = b.top + parseFloat(s.borderTopWidth || 0), bottom = b.bottom - parseFloat(s.borderBottomWidth || 0);
       // 文字必须在原生横滚的完整范围内可达；只裁当前窗口之外的横向部分，内部及纵向裁字照查。
       if (/^(auto|scroll)$/u.test(s.overflowX) && a.scrollWidth > a.clientWidth + t.clip_tolerance_px && r.rs.every(z => z.left >= left - a.scrollLeft - t.clip_tolerance_px && z.right <= right + a.scrollWidth - a.clientWidth - a.scrollLeft + t.clip_tolerance_px)) {
         scrollLeft = Math.max(scrollLeft, left); scrollRight = Math.min(scrollRight, right);
@@ -68,20 +78,37 @@ window.scanGlance = config => {
           r.rs.every(z => z.height <= a.clientHeight && z.top >= top - a.scrollTop - t.clip_tolerance_px && z.bottom <= top - a.scrollTop + a.scrollHeight + t.clip_tolerance_px)) {
         verticalPort = { top, bottom: top + a.clientHeight };
       }
-      // 自动任务的三行预览仅在确有可用的展开按钮时允许纵向截断。
-      const toggle = a.matches('.au-last-summary.is-clipped[id]') && a.nextElementSibling;
-      const expandable = toggle && toggle.matches('button[data-last-result][aria-expanded="false"]:enabled') &&
-        toggle.getAttribute('aria-controls')?.split(/\s+/u).includes(a.id) && visible(toggle);
-      const reachableY = expandable || verticalPort && verticalPort.top >= top - t.clip_tolerance_px && verticalPort.bottom <= bottom + t.clip_tolerance_px;
+      // 只认能展开的完整行预览。固定高度压到行中间、无入口或按钮禁用，仍查裁字。
+      const lines = Number(s.webkitLineClamp), lineHeight = parseFloat(s.lineHeight);
+      let expandable = false;
+      if (lines > 0 && a.clientHeight >= lines * lineHeight + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) - 1) {
+        const toggle = a.matches('.au-last-summary.is-clipped[id]') && a.nextElementSibling;
+        const more = a.dataset.clip && document.querySelector('button[data-clip-for="' + CSS.escape(a.dataset.clip) + '"]');
+        const book = a.matches('.book-clip,.book-cell--say > p:first-child') && a.closest('.book-row')?.querySelector('button[data-book-open]');
+        const control = more || book || (toggle && toggle.matches('button[data-last-result]') &&
+          toggle.getAttribute('aria-controls')?.split(/\s+/u).includes(a.id) && toggle);
+        expandable = control && control.matches(':enabled[aria-expanded="false"]') && visible(control);
+      }
+      const reachableY = verticalPort && verticalPort.top >= top - t.clip_tolerance_px && verticalPort.bottom <= bottom + t.clip_tolerance_px;
       // 标签有意省略，所属按钮仍提供完整名称；只豁免横向省略，不放过纵向裁字。
       const buttonLabel = norm(a.closest('button[aria-label]')?.getAttribute('aria-label'));
       const taskRow = a.matches('.task-purpose[title]') && a.closest('.task-compact');
       const taskTooltip = taskRow && taskRow.querySelector('a.row__title[href]') ? norm(a.title) : '';
       const ellipsis = s.textOverflow === 'ellipsis' && (buttonLabel.includes(r.text) || taskTooltip.includes(r.text));
       const withinScroll = scrollLeft >= left - t.clip_tolerance_px && scrollRight <= right + t.clip_tolerance_px;
-      const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX)), y = !reachableY && (bounded || /^(hidden|clip)$/u.test(s.overflowY)), out = z => { const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, r = withinScroll ? Math.min(z.right, scrollRight) : z.right; return (x && r > l && (l < left - t.clip_tolerance_px || r > right + t.clip_tolerance_px)) || (y && (z.top < top - t.clip_tolerance_px || z.bottom > bottom + t.clip_tolerance_px)); }, escaped = r.rs.some(out) && glyphs(r).some(out);
-      const scrollExcess=(!ellipsis&&!inMarquee&&/^(hidden|clip)$/u.test(s.overflowX)&&a.scrollWidth>a.clientWidth+t.clip_tolerance_px)||(!expandable&&/^(hidden|clip)$/u.test(s.overflowY)&&a.scrollHeight>a.clientHeight+t.clip_tolerance_px), scaled=s.transform!=='none'||[...a.children].some(e=>css(e).transform!=='none');
-      if ((x || y) && (escaped || (scrollExcess&&!scaled&&a===r.e))) { const key = sel(r.e) + '|' + sel(a); if (!clippedSeen.has(key)) { clippedSeen.add(key); clipped.push(pack(r.e, r.text, '文字越出画布、卡片或裁剪容器: ' + sel(a), { clipSelector: sel(a), clipRect: rect(b), scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,scrollHeight:a.scrollHeight,clientHeight:a.clientHeight }, r.r)); } } }
+      const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX));
+      const y = !reachableY && (bounded || /^(hidden|clip)$/u.test(s.overflowY));
+      // Range 也包含折叠后的行；它们不会再被外层裁一次。装饰撑大滚动区本身不证明裁了字。
+      const out = z => {
+        if (z.top >= clampBottom) return false;
+        const l = withinScroll ? Math.max(z.left, scrollLeft) : z.left, rightEdge = withinScroll ? Math.min(z.right, scrollRight) : z.right;
+        return (x && rightEdge > l && (l < left - t.clip_tolerance_px || rightEdge > right + t.clip_tolerance_px)) ||
+          (y && (z.top < top - t.clip_tolerance_px || (!expandable || z.top < bottom - t.clip_tolerance_px) &&
+            Math.min(z.bottom, clampBottom) > bottom + t.clip_tolerance_px));
+      };
+      const escaped = (x || y) && r.rs.some(out) && glyphs(r).some(out);
+      if (lines > 0 && /^(hidden|clip)$/u.test(s.overflowY)) clampBottom = Math.min(clampBottom, bottom);
+      if (escaped) { const key = sel(r.e) + '|' + sel(a); if (!clippedSeen.has(key)) { clippedSeen.add(key); clipped.push(pack(r.e, r.text, '文字越出画布、卡片或裁剪容器: ' + sel(a), { clipSelector: sel(a), clipRect: rect(b), scrollWidth:a.scrollWidth,clientWidth:a.clientWidth,scrollHeight:a.scrollHeight,clientHeight:a.clientHeight }, r.r)); } } }
     if (!exposed.has(r)) continue; const rx = /(?<![\p{L}\p{N}_])(?:TODO|undefined|NaN|null|lorem)(?![\p{L}\p{N}_])|\{\{|\uFFFD/giu; let match;
     while ((match = rx.exec(r.text))) placeholders.push(pack(r.e, r.text.slice(Math.max(0, match.index - 75), match.index + match[0].length + 90), '可见正文中的占位词或损坏字符', { match: match[0] }, r.r)); }
   if (config.clipOnly) return clipped;
