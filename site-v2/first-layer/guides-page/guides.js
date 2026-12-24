@@ -18,9 +18,16 @@
   const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
   const selectedGuide = () => selection()?.[1];
   const target = hash => article.querySelector('[id="' + CSS.escape(hash.split('&part=').at(-1).replace(/^#/, '')) + '"]');
+  // 矩阵只读折叠栏里的原文；只有跳到具体依据时才展开。
+  function revealEvidence(hash) {
+    if (article.dataset.slug !== 'command-my-ai' || !hash.startsWith('#ev-')) return;
+    const details = target(hash)?.closest('#evidence-details');
+    if (details) details.open = true;
+  }
   function locate() {
     if (!location.hash || (selectedGuide() && selectedGuide() !== main.dataset.slug)) return;
     if (selectedGuide() && !selection()[2]) return scrollTo(0, 0);
+    revealEvidence(location.hash);
     target(location.hash)?.scrollIntoView();
   }
 
@@ -83,8 +90,14 @@
   }
   // 读静态表格生成检查器；跨手册切换替换正文时，事件仍只绑定一次。
   article.addEventListener('click', event => {
+    if (article.dataset.slug !== 'command-my-ai') return;
+    const link = event.target.closest('.reading a.source');
+    if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+      revealEvidence(link.hash);
+      return;
+    }
     const button = event.target.closest('button');
-    if (!button || article.dataset.slug !== 'command-my-ai') return;
+    if (!button) return;
     const swim = button.closest('.swim');
     if (swim) return selectLane(swim, button);
     const roster = button.closest('.roster');
@@ -126,10 +139,17 @@
       heading.textContent = label;
       item.append(heading, text);
       reading.append(item);
+      return heading;
     }
     const names = { main: '主接', alt: '协同后备', ban: '明确禁区' };
-    function proof(id) {
-      return article.querySelector('#' + id).textContent;
+    function proof(label, id) {
+      const metric = target('#' + id);
+      const heading = field(label, metric.textContent);
+      const link = document.createElement('a');
+      link.className = 'source';
+      link.href = '#' + id;
+      link.textContent = '看第 04 节 →';
+      heading.append(link);
     }
     if (column?.dataset.column === 'U') {
       if (row) {
@@ -148,7 +168,7 @@
     } else if (row && column) {
       const badges = [...button.children].map(b => names[b.className] + ' ' + b.textContent);
       field(badges.join(' · '), button.dataset.reason);
-      if (button.dataset.fact) field('实测依据', proof(button.dataset.fact));
+      if (button.dataset.fact) proof('实测依据', button.dataset.fact);
       field('切换条件', row.dataset.change);
       field('不可用后备', row.dataset.fallback);
     } else if (row) {
@@ -172,7 +192,7 @@
         field(kind === 'main' ? '默认主接' : '协同后备', list.join('；') || '当前分类未列');
       }
       field('型号边界', column.dataset.limit);
-      field('实测拐点', proof(column.dataset.fact));
+      proof('实测拐点', column.dataset.fact);
     }
     // 大屏让说明完整入镜；窄屏保留被点的格子，避免滚出视野。
     const tray = reading.closest('.inspector').getBoundingClientRect();
@@ -194,6 +214,7 @@
   }
 
   function enhanceArticle() {
+    revealEvidence(location.hash);
     // 本册最长目录项为 11 字，留出编号与左右内边距；换册时恢复外壳默认字号。
     chapters.style.fontSize = article.dataset.slug === 'command-my-ai' ? 'clamp(13px, .9vw, 17px)' : '';
     const swim = article.querySelector('#collaboration-live .swim');
@@ -440,7 +461,7 @@
   addEventListener('hashchange', () => {
     if (oldShortcut()) return;
     release();
-    if (selectedGuide() === main.dataset.slug) locate();
+    if (selectedGuide() === main.dataset.slug || (article.dataset.slug === 'command-my-ai' && location.hash.startsWith('#ev-'))) locate();
     else if (selectedGuide() || main.dataset.slug !== publicSlug) read();
   });
   addEventListener('storage', event => {
