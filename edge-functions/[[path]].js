@@ -7,7 +7,7 @@ const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';
 const VISITOR_ERROR = 'X-Live-Edge-Error';
 const MAX_VISITOR_AGE = 15 * 60_000;
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
-const HOST_WATCH_URL = 'https://script.google.com/macros/s/AKfycbwxbVyy0EAmNy3WPr6C0ngEy1WaUOSakCzlAlleLWkEE2TgFGT6vu1bL-Kz0wxAi5O7Nw/exec';
+const HOST_WATCH_URL = 'https://wly-host-watch.password-factor-service.workers.dev/';
 async function transformBytes(stream, bytes) {
   const writer = stream.writable.getWriter(), reader = stream.readable.getReader();
   const reading = async () => {
@@ -63,19 +63,25 @@ async function curveStream(response, request, headers) {
   return body;
 }
 
+async function readOssJson(response) {
+  // OSS 预压缩对象即使请求 identity 也可能返回 gzip；运行时解压后仍可能保留响应头。
+  const bytes = new Uint8Array(await response.arrayBuffer());
+  const plain = bytes[0] === 0x1f && bytes[1] === 0x8b ? await gunzip(bytes) : bytes;
+  return JSON.parse(new TextDecoder().decode(plain));
+}
+
 async function cloudSnapshot(resource) {
   // The fixed OSS address cannot prove that its audience is still current.
-  // OSS 上这份按 gzip 存，不管请求头一律回压缩字节（Content-Encoding: gzip）；运行时没替我们解压时开头是 1f 8b，自己解（M817）。
   // 限时用 AbortController：EdgeOne 运行时文档只列了它和 AbortSignal.abort()，没列 AbortSignal.timeout()。
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000);
-  let bytes, modified;
+  let value, modified;
   try {
     const response = await fetch(OSS_FALLBACK_URL, {cache: 'no-store', signal: controller.signal});
     if (!response.ok) throw Error('snapshot');
     modified = response.headers.get('Last-Modified');
-    bytes = new Uint8Array(await response.arrayBuffer());
+    value = await readOssJson(response);
   } finally { clearTimeout(timer); }
-  const value = JSON.parse(new TextDecoder().decode(bytes[0] === 0x1f && bytes[1] === 0x8b ? await gunzip(bytes) : bytes)), proof = value?.publication;
+  const proof = value?.publication;
   if (value?.metadata_only !== true || proof?.policy !== FALLBACK_POLICY ||
       typeof proof.audience !== 'string' || !/^[a-f0-9]{64}$/.test(proof.audience) ||
       typeof value.at !== 'string' || !Number.isFinite(Date.parse(value.at))) throw Error('snapshot');
@@ -193,7 +199,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
       {status: 409, headers});
   };
   debug.step = 'start';
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 4800);
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 7000);
   const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
   // OSS's automatic gzip representation drops the stored object's ETag.
   const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
@@ -211,7 +217,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
     const indexVersion = index.headers.get('ETag');
     if (!indexVersion) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
     debug.step = 'parse-directory';
-    const manifest = await visitorTimed(debug, 'live_directory_json', () => index.json());
+    const manifest = await visitorTimed(debug, 'live_directory_json', () => readOssJson(index));
     if (!validVisitorDirectory(manifest)) return null;
     const admitted = online.then(status => status?.rules === manifest.rules);
     const selected = visitorGeneration(manifest, pinned);
@@ -289,7 +295,7 @@ async function visitorReadout(request, url, headers, instant, debug) {
       if (refresh.status === 304) return refreshedVersion === indexVersion;
       if (!refresh.ok || !refreshedVersion) return false;
       if (refreshedVersion === indexVersion) return true;
-      const latest = await refresh.json();
+      const latest = await readOssJson(refresh);
       if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
       const confirmed = visitorGeneration(latest, pinned);
       return !controller.signal.aborted && confirmed?.id === selected.id && Date.parse(confirmed.at) === at &&
@@ -320,7 +326,9 @@ async function externalShutdown() {
     const value = await response.json(), now = Date.now();
     const checked = Date.parse(value?.checked_at), off = Date.parse(value?.host_off_at);
     if (value?.state !== 'offline' || !Number.isFinite(checked) || !Number.isFinite(off) ||
-        checked > now || now - checked > 30 * 60_000 || checked - off < 20 * 60_000) return null;
+        checked > now || now - checked > 10 * 60_000 || checked < off) return null;
+    // Only the legacy probe lacks a diagnosis and needs the 20-minute threshold here.
+    if (value.diagnosis === undefined ? checked - off < 20 * 60_000 : value.diagnosis !== 'host_offline') return null;
     return new Date(off).toISOString();
   } catch { return null; }
   finally { clearTimeout(timer); }
