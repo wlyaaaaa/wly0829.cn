@@ -112,19 +112,28 @@ export function mount(project, anchor, state, slot = false) {
     frame = size = route = list = current = waiting = note = loadedAt = timer = null;
     rendered = editing = requested = null;
   }
-  function showNote(html) {
+  function showNote(html, sub = '') {
     if (!note) {
       note = document.createElement('p');
-      note.setAttribute('role', 'status');
       note.className = frame ? 'site-document-status' : 'row__sub';
       (frame || anchor).before(note);
     }
+    // 等数部件自带 status，只有纯文字提示需要外层播报。
+    if (frame && !sub) note.setAttribute('role', 'status');
+    else note.removeAttribute('role');
+    if (sub) html += `<span class="site-document-status__sub">${sub}</span>`;
     note.innerHTML = frame ? `<span>${html}</span>` : html;
   }
   function select(url) {
     requested = url;
     frame.setAttribute('aria-busy', 'true');
     void read(url);
+  }
+  function cancelSelection() {
+    requested = null;
+    editing = false;
+    frame.contentDocument.querySelector('[data-document-autosubmit]')?.reset();
+    frame.removeAttribute('aria-busy');
   }
   const loadedNote = () => {
     const time = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -226,7 +235,7 @@ export function mount(project, anchor, state, slot = false) {
     request.report = { missed: true };
     const valid = () => request === waiting && active() && target.token === connection()?.token;
     clearTimeout(timer); timer = null; due = 0;
-    if (requested) showNote(window.ProjectAdditions.readingLine(window.LiveUI.waitWord, '所选来访记录') + '，表中仍是上次的结果');
+    if (requested) showNote(window.ProjectAdditions.readingLine(window.LiveUI.waitWord, '所选来访记录'), '表中仍是上次的结果');
     if (slot && !absent && !frame) showNote(window.ProjectAdditions.readingHtml());
     try {
       let reconnected = false;
@@ -252,7 +261,10 @@ export function mount(project, anchor, state, slot = false) {
         const { url: found } = await fetchDoc(prefix + '?' + new URLSearchParams({ project }));
         if (!valid()) return;
         address(found, target);
-        if (found !== route) current = list = requested = null;
+        if (found !== route) {
+          current = list = null;
+          if (requested) cancelSelection();
+        }
         route = found;
         url = requested || current || route;
       }
@@ -271,11 +283,8 @@ export function mount(project, anchor, state, slot = false) {
       const denied = [401, 403, 404].includes(error?.status);
       if (valid() && requested && !denied && error?.name !== 'AbortError') {
         // 回到表中实际展示的条件。下次静默轮询也只刷新这一页。
-        requested = null;
-        editing = false;
-        frame.contentDocument.querySelector('[data-document-autosubmit]')?.reset();
-        frame.removeAttribute('aria-busy');
-        showNote('这次切换没读到，仍显示上次的结果。可再试一次。' + loadedNote());
+        cancelSelection();
+        showNote('这次切换没读到，仍显示上次的结果。可再试一次。 ' + loadedNote());
       } else if (valid() && (frame || slot) &&
           (error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
         if (frame) showNote(loadedNote());

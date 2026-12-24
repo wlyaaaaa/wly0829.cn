@@ -371,25 +371,28 @@
   const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }).catch(() => null);
   const startReadings = () => Object.fromEntries(visitSections.map(id => [id, readVisit(id)]));
 
-  let visitBlock, away = false;
-  function syncRetries() {
+  let visitBlock, listeners, away = false;
+  const online = () => navigator.onLine !== false && !U.offline?.();
+  const retryReady = () => !away && !document.hidden && online();
+  function syncRetries(event) {
     const state = visitBlock?.siteVisits;
     if (!state) return;
+    if (event?.type === 'pagehide' || event?.type === 'pageshow') away = event.type === 'pagehide';
+    const ready = event?.type !== 'offline' && retryReady();
     for (const id of visitSections) {
       const slot = state[id];
       clearTimeout(slot.timer);
-      if (!away && !document.hidden && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
+      if (event?.type === 'online' && slot.missing && !slot.due) slot.due = Date.now();
+      if (ready && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
     }
   }
   function clearVisits() {
     if (!visitBlock) return;
+    listeners.abort();
     for (const id of visitSections) clearTimeout(visitBlock.siteVisits[id].timer);
     visitBlock.signature = visitBlock.siteVisits = null;
     visitBlock = null;
   }
-  document.addEventListener('visibilitychange', syncRetries);
-  window.addEventListener('pagehide', () => { away = true; syncRetries(); });
-  window.addEventListener('pageshow', () => { away = false; syncRetries(); });
 
   function visitsCard(b, m, data, viewer, openingReadings) {
     const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
@@ -397,12 +400,17 @@
     const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
     const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
     if (b.signature === signature) {
+      syncRetries();
       U.html(b.viz.querySelector('.site-visit-readings'), visitsReadings(data.automatic_results), false);
       return;
     }
     const prior = b.siteVisits, sameAudience = prior?.viewer === viewer;
     clearVisits();
     visitBlock = b;
+    listeners = new AbortController();
+    document.addEventListener('visibilitychange', syncRetries, { signal: listeners.signal });
+    for (const event of ['pagehide', 'pageshow', 'offline', 'online'])
+      window.addEventListener(event, syncRetries, { signal: listeners.signal });
     const start = id => ({ rows: [], failures: 0, ...(sameAudience && { rows: prior[id].rows, at: prior[id].at, total: prior[id].total, report: prior[id].report }), status: U.waitWord });
     const state = b.siteVisits = { viewer, daily: start('daily'), top_pages: { ...start('top_pages'), page: sameAudience ? prior.top_pages.page : 0 } };
     b.signature = signature;
@@ -464,7 +472,7 @@
       const incomplete = !slot.at || slot.report?.missed;
       if (!cursor) {
         clearTimeout(slot.timer);
-        Object.assign(slot, { report, retry: null, due: 0, missing: false });
+        Object.assign(slot, { report, retry: null, due: 0, missing: false, awaitViewer: false });
       }
       const result = await request, packet = result?.data;
       if (b.siteVisits !== state) return;
@@ -473,12 +481,17 @@
         // 主包补缺、接通通知和定时器只让最早的一路补读，迟到的通知作废。
         if (!cursor && packet && [200, 304].includes(result.meta?.status) && result.meta.viewer?.kind === viewer) slot.missing = true;
         const meta = result?.meta;
-        const empty = !slot.at && !slot.rows.length && !meta?.withdrawn && !meta?.publicationRevoked &&
+        const sameViewer = !meta?.viewer?.kind || meta.viewer.kind === viewer;
+        const unavailable = !slot.at && !slot.rows.length && !meta?.withdrawn && !meta?.publicationRevoked &&
           !result?.publicPaused && ![400, 401, 403, 404, 410].includes(meta?.status);
-        if (!cursor && (result?.again || slot.missing || empty)) {
+        // 受众不符只等同版主包确认。失联时等网络恢复，不再往接通队列里加请求。
+        const empty = unavailable && sameViewer && !result?.offline && !result?.hostOff && online();
+        if (!cursor && unavailable && !sameViewer) slot.awaitViewer = true;
+        else if (!cursor && unavailable && !empty) slot.missing = true;
+        if (!cursor && sameViewer && (result?.again || slot.missing || empty)) {
           const retry = slot.retry = () => {
             if (b.siteVisits !== state || slot.retry !== retry) return;
-            if (away || document.hidden) { slot.due = Date.now(); return; }
+            if (!retryReady()) { slot.due = Date.now(); return; }
             void receive(id, null, undefined, slot.report);
           };
           if (empty) {
@@ -508,7 +521,8 @@
         const slot = state[id];
         // 给这次主读单独记结果，避免以后补到改写上一轮。
         if (slot.retry) slot.report = { missed: true };
-        if (slot.missing) slot.retry();
+        if (slot.awaitViewer && retryReady()) void receive(id);
+        else if (slot.missing || slot.due && slot.due <= Date.now()) slot.retry();
         if (slot.report?.missed) parts.push(slot.report);
       }
     };

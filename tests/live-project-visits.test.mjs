@@ -10,7 +10,11 @@ const noop = () => {};
 
 test('visit charts retry only the missing section, pause when hidden and ignore late reconnects', async t => {
   t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: 10000 });
-  const events = {}, addEventListener = (name, cb) => { events[name] = cb; };
+  const navigator = { onLine: true }, events = {};
+  const addEventListener = (name, cb, { signal }) => {
+    events[name] = () => cb({ type: name });
+    signal.addEventListener('abort', () => { delete events[name]; });
+  };
   const node = () => ({ appendChild: x => x, append: noop, prepend: noop, firstChild: { setAttribute: noop },
     childNodes: [], children: [{}, {}, {}], contains: () => false, replaceChildren: noop,
     parentElement: { querySelector: noop }, querySelector: node });
@@ -26,7 +30,7 @@ test('visit charts retry only the missing section, pause when hidden and ignore 
   const window = { addEventListener, Live: { get }, LiveViz: { rank: () => ({ set: rows => { ranks = rows; } }) },
     LiveUI: { html: noop, esc: String, waitWord: 'wait', waitMissing: noop, isStale: () => false, dottedParts: noop, visitorRewrittenTag: noop },
     ProjectAdditions: { missing: noop, readingLine: noop, readingStatus: noop, retryStatus: String } };
-  vm.runInNewContext(source('site-readings'), { window, document, URL, URLSearchParams, Date, setTimeout, clearTimeout,
+  vm.runInNewContext(source('site-readings'), { window, document, navigator, AbortController, URL, URLSearchParams, Date, setTimeout, clearTimeout,
     location: { search: '?id=' + id, href: 'https://example.org/' } });
   const page = window.ProjectPages[id], visits = { head: {}, viz: node() };
   const draw = () => page.board({ siteMetrics: {} }, 'public', key => key === 'visits' ? visits : { head: {}, viz: node() }, { dataset: {} }, {});
@@ -56,6 +60,37 @@ test('visit charts retry only the missing section, pause when hidden and ignore 
   window.Live.get = get;
   page.clear(); t.mock.timers.tick(10000);
   assert.equal(calls.length, 7);
+  assert.deepEqual(Object.keys(events), []);
+
+  for (const state of [{ offline: true }, { hostOff: true }, { meta: { viewer: { kind: 'owner' } } }]) {
+    const back = Promise.withResolvers();
+    window.Live.get = async () => ({ meta: { status: 0 }, ...state, again: back.promise });
+    draw(); await settle();
+    window.Live.get = get;
+    t.mock.timers.tick(60000); await settle();
+    assert.equal(calls.length, 7);
+    if (state.meta) { back.resolve(); await settle(); assert.equal(calls.length, 7); }
+    page.clear();
+  }
+  window.Live.get = async () => ({ meta: { status: 503 } });
+  draw(); await settle(); window.Live.get = get;
+  navigator.onLine = false; events.offline(); t.mock.timers.tick(60000);
+  assert.equal(calls.length, 7);
+  navigator.onLine = true; window.LiveUI.offline = () => true;
+  events.online(); t.mock.timers.tick(60000);
+  assert.equal(calls.length, 7);
+  window.LiveUI.offline = () => false;
+  events.online(); t.mock.timers.tick(1); await settle();
+  assert.equal(calls.length, 9);
+  page.clear();
+  window.Live.get = async () => ({ meta: { viewer: { kind: 'owner' } } });
+  draw(); await settle(); window.Live.get = get;
+  visits.siteVisits.retryMissing('owner', []);
+  assert.equal(calls.length, 9);
+  visits.siteVisits.retryMissing('public', []);
+  await settle();
+  assert.equal(calls.length, 11);
+  page.clear();
 });
 
 test('visitor filter shows progress, rolls back on timeout and polls the displayed page silently', async t => {
@@ -65,29 +100,37 @@ test('visitor filter shows progress, rolls back on timeout and polls the display
   const form = { period: '7', reset() { this.period = '7'; }, getAttribute: () => list, querySelector: noop,
     hasAttribute: key => key === 'data-document-autosubmit', requestSubmit: () => events.submit({ target: form, preventDefault: noop }) };
   const doc = { body: { hasAttribute: () => true }, addEventListener, querySelector: () => form, querySelectorAll: () => [] };
-  const document = { addEventListener, querySelector: s => s.startsWith('meta') ? { content: '8123' } : null,
+  const document = { addEventListener, body: { matches: () => true }, querySelectorAll: () => [],
+    querySelector: s => s.startsWith('meta') ? { content: '8123' } : null,
     createElement: tag => nodes[tag] = { addEventListener, style: {}, contentDocument: doc, remove() { delete nodes[tag]; },
       setAttribute(k, v) { attrs[k] = v; }, removeAttribute(k) { delete attrs[k]; }, before: noop } };
-  const window = { Live: { readWait: 28000 }, LiveUI: { esc: String }, ProjectAdditions: { readingHtml: noop, readingLine: () => 'busy' } };
+  const window = { Live: { readWait: 28000 }, LiveUI: { esc: String } };
+  vm.runInNewContext(source('../_lib/live-wait'), { window, document, performance: { now: () => 3000 }, setTimeout });
+  Object.assign(window.LiveUI, window.LiveWait);
+  vm.runInNewContext(source('additions'), { window });
+  const responses = [];
   const fetch = async url => {
     requests.push(url.searchParams.get('period'));
     if (requests.length === 3) return pending.promise;
+    if (responses.length) return responses.shift();
     return { ok: true, json: () => ({ url: list, html: '<body>list</body>' }) };
   };
   const mount = vm.runInNewContext(source('documents').replace('export function mount', 'function mount') + '\nmount',
     { window, document, navigator: { onLine: true }, location: { protocol: 'http:', hostname: 'localhost' }, fetch,
-      FormData: class { constructor(f) { return [['period', f.period]]; } }, ResizeObserver: class { observe() {} },
+      FormData: class { constructor(f) { return [['period', f.period]]; } }, ResizeObserver: class { observe() {} disconnect() {} },
       URL, URLSearchParams, AbortSignal, AbortController, addEventListener, setTimeout, clearTimeout });
-  mount(id, { before: noop }, () => ({ viewer: { kind: 'owner' }, meta: { source: 'net' }, data: {} }), true);
+  const update = mount(id, { before: noop }, () => ({ viewer: { kind: 'owner' }, meta: { source: 'net' }, data: {} }), true);
   await settle(); doc.URL = 'about:srcdoc'; events.load();
-  const change = () => { form.period = '30'; events.input(); events.change({ target: { form, hasAttribute: () => false } }); };
+  const change = (period = '30') => { form.period = period; events.input(); events.change({ target: { form, hasAttribute: () => false } }); };
   change();
   assert.equal(attrs['aria-busy'], 'true');
-  assert.match(nodes.p.innerHTML, /busy/);
+  assert.equal(attrs.role, undefined);
+  assert.equal(nodes.p.innerHTML.match(/role="status"/g).length, 1);
+  assert.match(nodes.p.innerHTML, /wait__say">正在读所选来访记录<.*wait__track.*site-document-status__sub">表中仍是上次的结果</);
   pending.reject(new DOMException('timeout', 'TimeoutError')); await settle();
   assert.equal(form.period, '7');
   assert.equal(attrs['aria-busy'], undefined);
-  assert.match(nodes.p.innerHTML, /没读到/);
+  assert.match(nodes.p.innerHTML, /没读到.*。 页面载入于/);
   t.mock.timers.tick(60000);
   assert.equal(attrs['aria-busy'], undefined);
   await settle();
@@ -95,4 +138,29 @@ test('visitor filter shows progress, rolls back on timeout and polls the display
   form.requestSubmit(); await settle();
   assert.equal(nodes.p, undefined);
   assert.equal(attrs['aria-busy'], undefined);
+
+  const first = Promise.withResolvers(), last = Promise.withResolvers();
+  responses.push(first.promise, last.promise);
+  change(); change('today');
+  first.resolve({ ok: false, status: 403 }); await settle();
+  assert.equal(form.period, 'today');
+  assert.equal(attrs['aria-busy'], 'true');
+  last.resolve({ ok: false, status: 503 }); await settle();
+  assert.equal(form.period, '7');
+  assert.equal(attrs['aria-busy'], undefined);
+
+  responses.push(new Promise(noop), { ok: true, json: () => ({ url: list + '2' }) }, { ok: false, status: 500 });
+  change(); document.hidden = true; events.visibilitychange();
+  document.hidden = false; events.visibilitychange(); await settle();
+  assert.equal(attrs['aria-busy'], undefined);
+  assert.equal(form.period, '7');
+  for (const status of [401, 403]) {
+    responses.push({ ok: false, status });
+    change(); await settle();
+    assert.deepEqual(Object.keys(nodes), []);
+    const count = requests.length;
+    t.mock.timers.tick(60000);
+    assert.equal(requests.length, count);
+    if (status === 401) { update(); await settle(); events.load(); }
+  }
 });
