@@ -197,9 +197,13 @@ def missing_restricted(public, private):
                   and (private.get(slug, {}).get('visibility') != item['visibility'] or 'retired' in private[slug]))
 
 
+def public_only():
+    return not os.getenv('WLY_PRIVATE_GUIDES_DIR') and os.getenv('WLY_ALLOW_PUBLIC_ONLY_GUIDES') == '1'
+
+
 def check_restricted(public, private):
     missing = missing_restricted(public, private)
-    if missing and (os.getenv('WLY_PRIVATE_GUIDES_DIR') or os.getenv('WLY_ALLOW_PUBLIC_ONLY_GUIDES') != '1'):
+    if missing and not public_only():
         raise ValueError('缺少手册本人原稿：' + '、'.join(missing) + '；请核对 WLY_PRIVATE_GUIDES_DIR 或配套库')
 
 
@@ -242,6 +246,11 @@ def owner_payload(public, private):
         catalog.append(dict(meta, href=href(guide)))
     payload = dict(schema='wly.owner-guides.v1', updated_at=max(row['updated_at'] for row in catalog),
                    catalog=catalog, pages=pages)
+    if public_only():
+        payload['installable'] = False
+    retired = sorted(k for k, v in private.items() if v['visibility'] == 'A' and 'retired' in v)
+    if retired:
+        payload['retired_private'] = retired
     def encode():
         return json.dumps(payload, ensure_ascii=False, separators=(',', ':'), sort_keys=True).encode('utf-8')
     payload['version'] = 'G-' + sha256(encode()).hexdigest()[:12]
@@ -253,10 +262,12 @@ def write_owner(public, private, output, atomic_write_bytes):
     missing = missing_restricted(public, private)
     output.mkdir(parents=True, exist_ok=True)
     target = output / f'{version}.json'
-    for path in ([target] if missing else [target, output / 'current.json']):
+    installable = not missing and not public_only()
+    for path in ([target, output / 'current.json'] if installable else [target]):
         if not path.is_file() or path.read_bytes() != data:
             atomic_write_bytes(path, data)
-    return dict(version=version, sha256=sha256(data).hexdigest(), path=str(target), missing_restricted=missing)
+    return dict(version=version, sha256=sha256(data).hexdigest(), path=str(target),
+                missing_restricted=missing, installable=installable)
 
 
 def catalog_link(guide, selected):

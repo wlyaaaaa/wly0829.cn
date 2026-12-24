@@ -36,13 +36,16 @@ class PublishTests(unittest.TestCase):
 
     def test_only_verified_font_links_skip_live_scan(self):
         with tempfile.TemporaryDirectory() as temporary:
-            def build(label, extra='', css='', group='ui'):
+            def build(label, extra='', css='', group='ui', example=''):
                 dist = Path(temporary)/label
                 font = f'公用/fonts/{group}-{label*16}.css'
+                file = f'公用/assets/fonts/Test-{label*16}.woff2'
                 link = f'<link rel="stylesheet" href="/{font}"'
-                page = link + ' media="print" data-async-font' + extra + '><noscript>' + link + '></noscript>'
+                page = '<head>' + link + ' media="print" data-async-font' + extra + '><noscript>' + link + '></noscript>'
+                page += f'<link rel="preload" href="/{file}" as="font" type="font/woff2" crossorigin="anonymous">'
+                page += example.replace('@', link + '>') + '</head><body></body>'
                 for rel, value in {'index.html': page, 'live/index.html': page, 'live/page.js': 'void 0',
-                                   font: '@font-face{font-family:SiteSans}\n' + css}.items():
+                                   file: label, font: f'@font-face{{font-family:SiteSans;src:url("/{file}")}}\n' + css}.items():
                     path = dist/rel
                     path.parent.mkdir(parents=True, exist_ok=True)
                     path.write_text(value, 'utf-8')
@@ -57,6 +60,27 @@ class PublishTests(unittest.TestCase):
             self.assertEqual(publisher.live_scope(build('c', extra=' disabled')[0], previous, [old]), changed)
             self.assertEqual(publisher.live_scope(build('d', css='body{margin:0}')[0], previous, [old]), changed)
             self.assertEqual(publisher.live_scope(build('e', group='live')[0], previous, [old]), changed)
+            self.assertEqual(publisher.live_scope(dist, build('f', css='body{color:red}')[1], [Path(temporary)/'f']), changed)
+            for i, example in enumerate(("<script>const link='@';</script>", "</head><body>@", "<!-- @ -->")):
+                before, prior = build(str(i*2), example=example)
+                self.assertEqual(publisher.live_scope(build(str(i*2+1), example=example)[0], prior, [before]), changed)
+            for root, manifest in ((old, previous), (dist, current)):
+                for suffix in ('.css', '.woff2'):
+                    cloud = manifest['oss']
+                    rel = next(k for k in cloud['objects'] if k.endswith(suffix))
+                    path = root/rel
+                    raw = path.read_bytes()
+                    path.write_bytes(b'corrupt')
+                    self.assertFalse(publisher.font_only_html_change('index.html', dist, previous, current, [old]))
+                    path.write_bytes(raw)
+                    row = cloud['objects'].pop(rel)
+                    cloud['reference_keys'] = [row['key']]
+                    release = manifest['release_id']
+                    manifest['release_id'] = publisher.oss.release_identifier(cloud['source_release_id'],
+                        cloud['asset_base_url'], cloud['prefix'], manifest['files'], cloud['objects'])
+                    self.assertFalse(publisher.font_only_html_change('index.html', dist, previous, current, [old]))
+                    manifest['release_id'] = release
+                    cloud['objects'][rel] = row
             current['oss']['asset_base_url'] += '/other'
             self.assertFalse(publisher.font_only_html_change('index.html', dist, previous, current, [old]))
             (old/'live/index.html').write_bytes(b'stale')

@@ -51,6 +51,35 @@ class AssemblyInputs(unittest.TestCase):
                     assembly.atomic_cache_write(entry, b'other')
             self.assertFalse(list(root.glob('.tmp-*')))
 
+    def test_assembled_reader_rechecks_missing_and_busy_trees(self):
+        with tempfile.TemporaryDirectory() as temp, patch.object(assembly, 'CACHE', Path(temp)):
+            root, dst = Path(temp) / 'assembled', Path(temp) / 'out'
+            for key in 'abcdef':
+                with assembly.stage_tree(root / key) as pending:
+                    (pending / 'files').mkdir()
+                    (pending / 'files/page').write_text(key)
+                for p in (root / key, root / key / '.complete'):
+                    os.utime(p, (1, 1))
+            for key in 'cdef':
+                os.utime(root / key)
+            def build():
+                dst.mkdir()
+                (dst / 'page').write_text('rebuilt')
+            with patch.object(assembly.shutil, 'copytree', side_effect=PermissionError):
+                assembly.cached_tree('assembled', 'a', dst, build)
+            self.assertEqual((dst / 'page').read_text(), 'rebuilt')
+            (root / 'b/.complete').unlink()
+            assembly.cached_tree('assembled', 'b', dst.with_name('next'), lambda: dst.rename(dst.with_name('next')))
+            self.assertEqual((root / 'b/files/page').read_text(), 'rebuilt')
+            os.utime(root / 'a/.complete', (1, 1))
+            lock = assembly.tree_lock
+            def refresh(tree):
+                os.utime(tree / '.complete')
+                return lock(tree)
+            with patch.object(assembly, 'tree_lock', refresh):
+                assembly.keep_recent_trees(root, '[a-f]', marker='.complete')
+            self.assertTrue((root / 'a/files/page').exists())
+
     def test_editor_notes_are_not_fingerprinted_but_build_inputs_are(self):
         editor = assembly.PIPE / 'agents'
         with tempfile.TemporaryDirectory(prefix='draft-fixture-', dir=editor) as scratch:

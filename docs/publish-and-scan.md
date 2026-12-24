@@ -48,7 +48,7 @@ python -B -X utf8 site-astro/tools/scan_glance.py --dist <dist> --pages /project
 python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 ```
 
-扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML。本机能核实旧版原文、资源域名相同、字体样式只有字体声明且仅字体链接指纹变化时，跳过这类页面；外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。扫描提示在线上现版同样出现、这一版又没碰到那一处的，拿同一批页面在线上现版和这一版各扫一次比对，再写 `scan-review.json`：`scan_sha256` 填这份 `scan-result.json` 的 SHA-256，`findings` 逐条写 `index`（`failures` 里的序号，从 1 起）和比对后的理由；正式发布加 `--scan-review <文件>`，没写理由的条目照旧拦。按需更新批次用 `tools/update.py --batch <批次> publish --scan-review <文件>` 原样转给发布器。
+扫描默认 `published-diff`，按 Git 共享目录 `wly-oss/published.json` 比较上次成功发布与当前 HTML。本机核实新旧两版原文、资源域名相同，且只有页头字体样式或预加载链接的地址指纹变化时，跳过这类页面。两版都须有可核对的字体样式和字库文件、对象记录及摘要，样式只含字体声明；缺证据就照常扫描。外壳、排版引擎或共享脚本变化时用 `--pages all`。缺少成功记录时工具提示回退 `changed`，此时核实真实前版和累计范围。默认结果在 dist 同级 `scan-glance`，查看 `scan-result.json` 的逐页结果、截图、计时和 `dist_files_sha256`；`live_unavailable` 单列为实时接口不可用。扫描提示在线上现版同样出现、这一版又没碰到那一处的，拿同一批页面在线上现版和这一版各扫一次比对，再写 `scan-review.json`：`scan_sha256` 填这份 `scan-result.json` 的 SHA-256，`findings` 逐条写 `index`（`failures` 里的序号，从 1 起）和比对后的理由；正式发布加 `--scan-review <文件>`，没写理由的条目照旧拦。按需更新批次用 `tools/update.py --batch <批次> publish --scan-review <文件>` 原样转给发布器。
 
 扫描等页眉回顶过渡和讲解图对焦播完再取样，不把图牌正常接替备用字、备用字牌显示时暂未出现的数字、快讯横向滚动和卡图的装饰光晕当成遮挡或溢出。控件中心实际命中自己或子元素时，不因外层禁止指针事件报遮挡。自动任务的上次结果在收起且有可见可用的展开按钮时，不把预览下方的正文当作纵向裁字。卡内纵向列表能滚到看全的文字不报裁字，滚到底仍读不全、被内层或外框裁掉的照查。规则正文里借历史出处碰巧命中的日期、智能体页正常的「截至」读数也不算陈旧，来源滞后和技能汇总仍提示核对。
 
@@ -56,9 +56,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 扫描依赖 Playwright、Pillow 和 urllib3。电脑用 1536×860 的桌面上下文，手机用 390×844 的移动设备上下文（支持触摸、识别页面视口）；本站 `width=1440` 的页面在手机上按整页等比缩小，不按 390 宽重新排版。复用同一扫描输出目录可复用其中的 `oss-cache`；`proxy_stats`、`proxy_requests` 和 `attempts` 保存传输、缓存与重试证据。仅扫描静态稳定画面，不录屏。
 
-同一输出目录同时只跑一场扫描。每完成一个视口写入 `scan-progress.jsonl`，整场完成后替换 `scan-result.json` 并清掉进度。中断或有失败时，原命令加 `--retry-failed`，成品和扫描设置一致才复用已有截图的成功视口。
+同一输出目录同时只跑一场扫描。每完成一个视口写入 `scan-progress.jsonl`，整场完成后替换 `scan-result.json` 并清掉进度。中断或有失败时，原命令加 `--retry-failed`，成品和扫描设置一致才复用已有截图的成功视口。含 `live_unavailable` 的视口必须重扫，包括上次仅提示的接口故障。
 
-扫描用公开预览。实况页、旧 `/cockpit/` 跳转页、根首页、授权与状态、连接电脑的加载与滚动取数仍串行，页面测量和截图可并行。同一场内相同网址的成功实况读数默认复用 120 秒，`--live-cache-ttl 0` 关闭，`proxy_stats.live_cache_hits` 记录命中次数。检查实时接口失败时，看各场的 `live_unavailable`。代理返回错误时，`observed_at_beijing` 是浏览器收到响应的北京时间，`proxy_seconds` 包含代理排队和重试时间。`EmptyPoolError` 表示本机代理没等到可用连接，不能把这笔 502 算成源站返回的错误。按网址汇总的 `proxy_requests` 只保留最后一次结果。
+扫描用公开预览，预览 Cookie 只发给本机 `/guides/`。实况页、旧 `/cockpit/` 跳转页、根首页、授权与状态、连接电脑的加载与滚动取数仍串行，页面测量和截图可并行。同一场内相同网址的成功实况读数默认复用 120 秒，`--live-cache-ttl 0` 关闭，`proxy_stats.live_cache_hits` 记录命中次数。实况接口返回 200 但正文为空、截断或不是 JSON 对象或列表时，按读取失败处理，不缓存，静态改动也不能豁免。检查实时接口失败时，看各场的 `live_unavailable`。代理返回错误时，`observed_at_beijing` 是浏览器收到响应的北京时间，`proxy_seconds` 包含代理排队和重试时间。`EmptyPoolError` 表示本机代理没等到可用连接，不能把这笔 502 算成源站返回的错误。按网址汇总的 `proxy_requests` 只保留最后一次结果。
 
 用 `python -B -X utf8 scripts/check-visible-text.py <预览地址> --details` 扫两版的可见文字。输出按页面和版本列出 `issues`；其中“拼行残留列表符”标出疑似在句末拼入的列表符及附近原文。
 

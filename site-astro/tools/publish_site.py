@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import time
+from html.parser import HTMLParser
 from http.client import IncompleteRead, RemoteDisconnected
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
@@ -163,8 +164,8 @@ def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/sta
         return {'status': 'skipped', 'reason': '本机没有电脑服务运行目录'}
     if not record:
         return {'status': 'skipped', 'reason': '成品没有手册本人稿记录'}
-    if record.get('missing_restricted'):
-        return {'status': 'skipped', 'reason': '受限手册原稿不全，保留现用本人版'}
+    if record.get('missing_restricted') or record.get('installable') is False:
+        return {'status': 'skipped', 'reason': '纯公开包或受限手册原稿不全，保留现用本人版'}
     version = record.get('version', '')
     if not re.fullmatch(r'G-[a-f0-9]{12}', version):
         return {'status': 'skipped', 'reason': '手册本人稿版号无效'}
@@ -176,10 +177,18 @@ def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/sta
         package = json.loads(payload)
         if package.get('version') != version or package.get('schema') != 'wly.owner-guides.v1':
             return {'status': 'skipped', 'version': version, 'reason': '手册本人稿与记录版本不符'}
+        if package.get('installable') is False:
+            return {'status': 'skipped', 'reason': '纯公开包不安装'}
+        current = destination / 'current.json'
+        if current.is_file():
+            required = {row['slug'] for row in json.loads(current.read_bytes())['catalog'] if row['visibility'] == 'A'}
+            active = {row['slug'] for row in package['catalog'] if row['visibility'] == 'A' and row['slug'] in package['pages']}
+            if required - active - set(package.get('retired_private', ())):
+                return {'status': 'skipped', 'reason': '仅本人可见的手册原稿不全，保留现用本人版'}
         destination.mkdir(exist_ok=True)
         atomic_write_bytes(destination / f'{version}.json', payload)
         atomic_write_bytes(destination / 'current.json', payload)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         return {'status': 'skipped', 'version': version, 'reason': f'手册本人稿读写失败：{error}'}
     return {'status': 'installed', 'version': version, 'sha256': digest}
 
@@ -222,49 +231,103 @@ def previous_roots(saved=None, explicit=None):
     return [Path(p) for p in (explicit, saved.get('site_dist', {}).get('root'), saved.get('dist_root')) if p]
 
 
-def font_indexes(dist, old, new):
-    if old['asset_base_url'] != new['asset_base_url']:
-        return None
-    for rel, row in new['objects'].items():
-        if not (rel.startswith('公用/fonts/') and rel.endswith('.css')) or old['objects'].get(rel) == row:
+def font_index(roots, manifest):
+    # Only objects bind a URL to bytes. Retained reference_keys alone are not evidence.
+    cloud = oss.verify_manifest(manifest, require_remote=False)['oss']
+    fonts, sheets = {}, {}
+    for rel, row in cloud['objects'].items():
+        font = selected_publish.FONT.fullmatch(rel)
+        if not font or not row['bytes']:
             continue
-        lines = [line.strip() for line in (dist/rel).read_bytes().splitlines() if line.strip()]
-        if not lines or not all(re.fullmatch(rb'@font-face\{[^{}]+\}', line) for line in lines):
-            return None
-    return tuple(selected_publish.known_addresses(cloud) for cloud in (old, new))
+        path = next((root/rel for root in roots if (root/rel).is_file()
+                     and (root/rel).stat().st_size == row['bytes'] and oss.digest(root/rel) == row['sha256']), None)
+        if not path:
+            continue
+        if rel.startswith('公用/assets/fonts/') and font[2] == '.woff2':
+            fonts[row['url']] = font[1] + font[2]
+        elif rel.startswith('公用/fonts/') and font[2] == '.css':
+            sheets[row['url']] = path, font[1] + font[2]
+    def face(line):
+        match = re.fullmatch(r'@font-face\{font-family:[^;{}]+;src:url\("([^"]+)"\)'
+                             r'(?: format\("woff2"\))?(?:;font-(?:weight|style|display):[^;{}]+)*'
+                             r'(?:;unicode-range:[U+0-9A-Fa-f, -]+)?;?\}', line)
+        return match and match[1] in fonts
+    index = fonts.copy()
+    for url, (path, identity) in sheets.items():
+        lines = path.read_text('utf-8').strip().splitlines()
+        if lines and all(face(line.strip()) for line in lines):
+            index[url] = identity
+    return index
+
+
+class FontLinks(HTMLParser):
+    # Keep original bytes, including quote style, all script data and the entire body.
+    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'title', 'textarea')
+    def normalized(self, raw, index):
+        self.index, self.parts, self.start = index, [], 0
+        self.raw, self.head, self.done = raw.decode('latin1'), False, False
+        self.lines = [0] + [m.end() for m in re.finditer('\n', self.raw)]
+        self.feed(self.raw)
+        self.close()
+        return [*self.parts, self.raw[self.start:]]
+
+    def handle_endtag(self, tag):
+        if tag == 'head':
+            self.done = True
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'head':
+            self.head = True
+        if tag not in ('html', 'head', 'meta', 'link', 'title', 'base', 'script', 'style', 'noscript'):
+            self.done = True
+        if not self.head or self.done or tag != 'link':
+            return
+        text = self.get_starttag_text()
+        match = re.fullmatch(r'<link rel="stylesheet" href="([^"]+)"(?: media="print" data-async-font)?>', text)
+        if not match:
+            match = re.fullmatch(r'<link rel="preload" href="([^"]+)" as="font" type="font/woff2" crossorigin="anonymous">', text)
+        if not match:
+            return
+        if not (identity := self.index.get(match[1])):
+            if '/公用/fonts/' in unquote(match[1]) or 'rel="preload"' in text:
+                raise ValueError('未核实字体资源')
+            return
+        if not identity.endswith('.woff2' if 'rel="preload"' in text else '.css'):
+            return
+        line, col = self.getpos()
+        offset = self.lines[line-1] + col
+        self.parts.extend((self.raw[self.start:offset + match.start(1)], identity))
+        self.start = offset + match.end(1)
 
 
 def font_only_html_change(rel, dist, previous, current, prev_roots, cache=None):
     """Only fold known font link addresses. Cache belongs to this manifest pair."""
     if not prev_roots or not rel.endswith('.html') or not previous or not current:
         return False
-    def normalized(raw, index):
-        def link(match):
-            font = selected_publish.FONT.fullmatch(index.get(match[2], ''))
-            if not font or not match[1].lower().startswith(b'<link'):
-                return match[0]
-            return match[1] + b'\0' + (font[1] + font[2]).encode() + match[3]
-        return selected_publish.HTML_ASSET.sub(link, raw)
     try:
         expected = previous['files'][rel]['sha256']
         if rel not in current['files']:
             return False
         if cache is None:
             cache = {}
-        if 'fonts' not in cache:
-            cache['fonts'] = font_indexes(dist, previous['oss'], current['oss'])
-        if not cache['fonts']:
+        if previous['oss']['asset_base_url'] != current['oss']['asset_base_url']:
             return False
-        old, new = cache['fonts']
-        for root in prev_roots:
-            if not (Path(root)/rel).is_file():
+        def index(roots, manifest):
+            key = (roots, manifest['release_id'])
+            if key not in cache:
+                cache[key] = font_index(roots, manifest)
+            return cache[key]
+        roots = tuple(map(Path, prev_roots))
+        for root in roots:
+            if not (root/rel).is_file():
                 continue
-            before = (Path(root)/rel).read_bytes()
+            before = (root/rel).read_bytes()
             if hashlib.sha256(before).hexdigest() == expected:
                 after = (dist/rel).read_bytes()
                 return (before != after and hashlib.sha256(after).hexdigest() == current['files'][rel]['sha256']
-                        and normalized(before, old) == normalized(after, new))
-    except (OSError, KeyError, TypeError, ValueError):
+                        and FontLinks().normalized(before, index(roots, previous))
+                        == FontLinks().normalized(after, index((dist,), current)))
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
         pass
     return False
 

@@ -11,7 +11,7 @@
 
 长期手册按清单里的正整数 `order`（访客视角价值）排序，省略时以默认册开头、其余按 `slug` 排；临时手册排在目录最底端，并用细分隔线与长期手册区隔。入口始终是 `/guides/`，其余公开篇目各有 `/guides/<slug>/`。配对设备才从本人目录读到 A，地址为 `/guides/#guide=<slug>`。B、C 的本人稿可沿用公开元信息，须另给正文。
 
-构建优先读 `WLY_PRIVATE_GUIDES_DIR` 指定的目录，路径无效或缺稿即报错。未指定时自动读登记的私有配套库；本地缺的 B、C 档原稿从该库的 `origin/main` 临时补齐，不改工作区。仍缺稿就停止构建。只需公开稿时，不设原稿目录并设 `WLY_ALLOW_PUBLIC_ONLY_GUIDES=1`；构建记录在 `owner_guides.missing_restricted` 列出缺稿，缺稿包不替换本地或电脑服务的 `current.json`。
+构建优先读 `WLY_PRIVATE_GUIDES_DIR` 指定的目录，路径无效或缺稿即报错。未指定时自动读登记的私有配套库；从该库的 `origin/main` 临时补齐缺册，不改工作区。除公开目录登记的 B、C 档外，配套库或现用本人包登记的 A 档也必须齐全（明确退役除外）；缺稿就停止构建。只需公开稿时，不设原稿目录并设 `WLY_ALLOW_PUBLIC_ONLY_GUIDES=1`；构建记录的 `owner_guides.missing_restricted` 只列公开目录可见的缺稿。纯公开包始终标记 `installable: false`，即使这份清单为空，也不替换本地或电脑服务的 `current.json`。
 
 ## 一册一个目录
 

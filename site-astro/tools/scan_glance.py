@@ -140,8 +140,20 @@ class Preview(http.server.SimpleHTTPRequestHandler):
             self.close_connection = True
     def upstream(self, url, headers, head):
         s = self.server
-        if head or "Range" in headers or not is_live(url) or not s.live_cache_ttl:
+        if head or "Range" in headers or not is_live(url):
             return self.fetch(url, headers, head)
+        def read_live():
+            status, info, raw = self.fetch(url, headers, head)
+            if status == 200 and urlsplit(url).path.startswith(("/computer-access/live/v1/", "/__live/")):
+                try:
+                    value = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+                    if not isinstance(value, (dict, list)):
+                        raise ValueError
+                except (ValueError, RecursionError):
+                    return 502, {**info, "X-Glance-Object-Error": "invalid_live_json"}, b""
+            return status, info, raw
+        if not s.live_cache_ttl:
+            return read_live()
         with s.cache_lock:
             expires, cached = s.live_cache.get(url, (0, None))
             if expires > time.monotonic():
@@ -151,7 +163,7 @@ class Preview(http.server.SimpleHTTPRequestHandler):
             if pending is None: s.inflight[url] = flight = Future()
         if pending is not None: return pending.result()
         try:
-            result = self.fetch(url, headers, head)
+            result = read_live()
             if result[0] == 200:
                 with s.cache_lock: s.live_cache[url] = time.monotonic() + s.live_cache_ttl, result
             flight.set_result(result)
@@ -261,7 +273,12 @@ class Preview(http.server.SimpleHTTPRequestHandler):
     do_HEAD = do_GET
 def is_live(url):
     parts = urlsplit(url)
-    return parts.hostname in ("mcp.wly0829.cn", "live.wly0829.cn") or parts.path.startswith(("/__status", "/__live/", "/__proxy/mcp/", "/__proxy/live/"))
+    return (parts.hostname in ("mcp.wly0829.cn", "live.wly0829.cn")
+            or url.startswith(UPSTREAMS["live"] + "/computer-access/live/v1/")
+            or parts.path.startswith(("/__status", "/__live/", "/__proxy/mcp/", "/__proxy/live/")))
+
+def reject_constant(value):
+    raise ValueError(value)
 
 def transient_live(item):
     if (item.get("http_status") not in (502, 503) or item.get("request_method") != "GET"
@@ -349,7 +366,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                 context = scan_context(pw.chromium, scratch / f"chrome-{worker}-{width}", args.chrome, width, height)
                 context.set_default_timeout(30000)
                 if hasattr(context, "add_cookies"):
-                    context.add_cookies([dict(name="wly-preview-view", value="public", url=base + "/")])
+                    context.add_cookies([dict(name="wly-preview-view", value="public", domain=urlsplit(base).hostname, path="/guides/")])
                 context.add_init_script("try { sessionStorage.setItem('wly-live-view','public'); localStorage.setItem('wly-site-self','1'); } catch {}")
                 context.route("**/*", lambda route: route.continue_() if route.request.method in ("GET", "HEAD", "OPTIONS") else route.abort())
                 contexts[width, height] = context
@@ -488,7 +505,7 @@ def resume_rows(prior, links, static_update):
         key = row["page"], row["viewport"]
         if (key[1] in views and key[0] not in bad_links and key not in failures and (key[0], "offline") not in failures
                 and not row["failures"] and Path(row.get("screenshot", "")).is_file()
-                and (not row["live_unavailable"] or static_update and all(map(transient_live, row["live_unavailable"])))):
+                and not row["live_unavailable"]):
             good[key] = row
     return list(good.values())
 

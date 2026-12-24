@@ -176,10 +176,20 @@ window.scanGlance = config => {
   for (const [text, es] of headings) if (es.length > 1) duplicateHeadings.push(pack(es[0], text, '可见标题原文相同', { count: es.length, selectors: es.map(sel), rects: es.map(e => rect(e.getBoundingClientRect())) }));
   const parents = new Map(); for (const e of body.querySelectorAll('a,article,li,section')) { const text = fullText(e); if (text.length <= t.duplicate_card_chars || !visible(e)) continue; if (!parents.has(e.parentElement)) parents.set(e.parentElement, new Map()); const map = parents.get(e.parentElement), key = e.tagName + '\u0000' + text; if (!map.has(key)) map.set(key, []); map.get(key).push(e); }
   for (const map of parents.values()) for (const es of map.values()) if (es.length > 1) duplicateCards.push(pack(es[0], fullText(es[0]), '同父、同类型卡片完整可见文字相同', { count: es.length, selectors: es.map(sel), rects: es.map(e => rect(e.getBoundingClientRect())) }));
-  for (const e of new Set([...texts.map(r => r.e), ...body.querySelectorAll('img')])) { if (!visible(e) || marquee(e) || e.matches('img.piece__glow[aria-hidden="true"]')) continue; const b = e.getBoundingClientRect(); if (b.left >= -t.clip_px && b.right <= vw + t.clip_px) continue;
-    const probes = texts.filter(r => r.e === e).flatMap(r => r.rs); if (e.tagName === 'IMG') probes.push(b); if (!probes.some(q => { const p = paint(q, e); return p && p.right > 0 && p.left < vw; })) continue;
-    let scrollable = false; for (let a = e; a && a !== body; a = a.parentElement) if (/^(auto|scroll)$/u.test(css(a).overflowX) && a.scrollWidth > a.clientWidth + t.clip_px) scrollable = true;
-    if (!scrollable) overflowElements.push(pack(e, texts.filter(r => r.e === e).map(r => r.text).join(' ') || e.alt || '', '可见正文或图片元素越出页面左右范围')); }
+  const outside = p => p && (p.left < -t.clip_px || p.right > vw + t.clip_px);
+  const overflowSeen = new Set();
+  for (const r of exposed) {
+    if (overflowSeen.has(r.e) || marquee(r.e) || !r.rs.some(outside)) continue;
+    // 行框可能越过窄块，甚至没有父盒。只报穿过内层裁剪和滚动窗口后仍在视口外的字。
+    if (inkPaint(r).some(outside)) {
+      overflowSeen.add(r.e);
+      overflowElements.push(pack(r.e, r.text, '可见正文越出页面左右范围', {}, r.r));
+    }
+  }
+  for (const e of body.querySelectorAll('img')) {
+    if (visible(e) && !marquee(e) && !e.matches('img.piece__glow[aria-hidden="true"]') && outside(paint(e.getBoundingClientRect(), e)))
+      overflowElements.push(pack(e, e.alt, '可见图片越出页面左右范围'));
+  }
   const images = [...body.querySelectorAll('img')].filter(e => visible(e) && (!e.complete || !e.naturalWidth)).map(e => pack(e, e.alt || '', '稳定后可见 img 未加载成功', { currentSrc: e.currentSrc, src: e.getAttribute('src') ? e.src : '', complete: e.complete, naturalWidth: e.naturalWidth }));
   const imageSources = e => [...(e.matches('img') ? [e] : e.querySelectorAll('img'))].filter(i => visible(i) && (!i.complete || !i.naturalWidth)).map(i => i.currentSrc || (i.getAttribute('src') ? i.src : ''));
   for(const e of body.querySelectorAll(q.loading)) if(visible(e)) images.push(pack(e,e.textContent,'稳定后加载占位仍可见',{imageSources:imageSources(e.parentElement)}));

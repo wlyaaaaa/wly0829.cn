@@ -81,6 +81,8 @@ class GuideBuild(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
+        env = patch.dict(os.environ, WLY_EDITORIAL_ROOT=str(self.root))
+        env.start(); self.addCleanup(env.stop)
         self.dist, self.owner = self.root / 'dist', self.root / 'owner'
         self.dist.mkdir()
         public, private = fixtures(self.root)
@@ -102,6 +104,12 @@ class GuideBuild(unittest.TestCase):
             record = build(self.dist, self.public)
             self.assertEqual(record['missing_restricted'], ['device', 'example-b', 'example-c'])
             self.assertEqual((self.owner / 'current.json').read_bytes(), before)
+            unrestricted = {k: v for k, v in self.public.items() if v['visibility'] == 'D'}
+            record = build(self.dist, unrestricted)
+            self.assertFalse(record['installable'] or record['missing_restricted'])
+            self.assertFalse(json.loads(Path(record['path']).read_bytes())['installable'])
+            self.assertEqual(publish_site.install_owner_guides(record, self.owner)['status'], 'skipped')
+            self.assertEqual((self.owner / 'current.json').read_bytes(), before)
             os.environ['WLY_PRIVATE_GUIDES_DIR'] = str(self.root / 'absent')
             with self.assertRaisesRegex(ValueError, 'WLY_PRIVATE_GUIDES_DIR'):
                 build(self.dist, self.public)
@@ -116,14 +124,33 @@ class GuideBuild(unittest.TestCase):
         git('add', '-f', 'files')
         git('update-ref', 'refs/remotes/origin/main', git('write-tree'))
         (source / 'example-c').rename(self.root / 'away')
+        (source / 'example-a').rename(self.root / 'away-a')
+        (self.owner / 'current.json').unlink()
         with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR='', WLY_ALLOW_PUBLIC_ONLY_GUIDES='',
                         WLY_OWNER_GUIDES_OUT=str(self.owner), WLY_EDITORIAL_ROOT=str(self.root)):
             with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR=str(source), WLY_ALLOW_PUBLIC_ONLY_GUIDES='1'):
                 with self.assertRaisesRegex(ValueError, 'example-c'):
                     assembly['build_owner_guides'](self.dist, self.public, check_only=True)
+                (self.root / 'away').rename(source / 'example-c')
+                with self.assertRaisesRegex(ValueError, '仅本人'):
+                    assembly['build_owner_guides'](self.dist, self.public)
+                (source / 'example-c').rename(self.root / 'away')
             record = assembly['build_owner_guides'](self.dist, self.public)
         self.assertEqual(record, self.record)
         self.assertFalse((source / 'example-c').exists())
+        self.assertFalse((source / 'example-a').exists())
+
+    def test_active_private_guide_requires_original_or_retirement(self):
+        private = self.root / 'private'
+        guide = private / 'example-a/guide.json'
+        raw = json.loads(guide.read_bytes())
+        guide.unlink()
+        with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR=str(private), WLY_OWNER_GUIDES_OUT=str(self.owner)):
+            with self.assertRaisesRegex(ValueError, '仅本人'):
+                assembly['build_owner_guides'](self.dist, self.public)
+            guide.write_text(json.dumps(raw | {'retired': {'done_at': '2026-12-24'}}))
+            record = assembly['build_owner_guides'](self.dist, self.public)
+            self.assertNotIn('example-a', json.loads(Path(record['path']).read_bytes())['pages'])
 
     def test_static_pages(self):
         text = '\n'.join(file.read_text(encoding='utf-8') for file in self.dist.rglob('*') if file.is_file())

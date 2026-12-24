@@ -37,6 +37,7 @@ from importlib import import_module
 from importlib.metadata import version
 from io import BytesIO
 from tempfile import TemporaryDirectory
+from uuid import uuid4
 from zipfile import ZipFile
 from fontTools import __version__ as FONTTOOLS_VERSION
 from fontTools.ttLib import TTFont
@@ -203,18 +204,54 @@ def stage_tree(cached):
                 raise
 
 
+@contextmanager
+def tree_lock(tree):
+    # 按键分槽；文件数固定，进程退出由系统释放锁。
+    tree.parent.mkdir(parents=True, exist_ok=True)
+    slot = hashlib.sha256(tree.name.encode()).hexdigest()[:2]
+    with (tree.parent / ('.lock-' + slot)).open('a+b') as handle:
+        if os.name == 'nt':
+            import msvcrt
+            handle.seek(0)
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
+def detach_tree(tree):
+    retired = tree.with_name('.tmp-' + uuid4().hex)
+    tree.rename(retired)
+    return retired
+
+
 def cached_tree(name, key, destination, build):
     cached = CACHE / name / key
     marker = cached / '.complete'
-    if not FULL and marker.is_file():
-        os.utime(marker)
-        shutil.copytree(cached / 'files', destination)
-        print(f'缓存命中：{name}', flush=True)
-        return
+    if not FULL and cached.is_dir():
+        try:
+            with tree_lock(cached), TemporaryDirectory(dir=destination.parent, prefix='.tmp-', ignore_cleanup_errors=True) as temp:
+                staged = Path(temp) / 'files'
+                if marker.read_bytes() == key.encode('ascii'):
+                    os.utime(marker)
+                    shutil.copytree(cached / 'files', staged)
+                    staged.rename(destination)
+                    print(f'缓存命中：{name}', flush=True)
+                    return
+        except OSError as error:
+            print(f'缓存不可读，重新组装：{error}', file=sys.stderr)
     build()
-    if not marker.is_file():
-        with stage_tree(cached) as pending:
-            shutil.copytree(destination, pending / 'files')
+    try:
+        with tree_lock(cached):
+            if cached.exists() and (not marker.is_file() or marker.read_bytes() != key.encode('ascii')
+                                    or not (cached / 'files').is_dir()):
+                shutil.rmtree(detach_tree(cached))
+            if not cached.exists():
+                with stage_tree(cached) as pending:
+                    shutil.copytree(destination, pending / 'files')
+    except OSError as error:
+        print(f'写入组装缓存失败：{error}', file=sys.stderr)
 
 
 def keep_recent_trees(root, name_pattern, current=None, *, marker):
@@ -236,8 +273,13 @@ def keep_recent_trees(root, name_pattern, current=None, *, marker):
         keep = sorted(entries, key=last_used, reverse=True)[:4]
         atomic_cache_write(resolved / '.recent', '\n'.join(keep).encode('ascii'))
         for name in entries.keys() - set(keep):
-            if last_used(name) < time.time() - 1800:
-                shutil.rmtree(entries[name])
+            if last_used(name) >= time.time() - 1800:
+                continue
+            with tree_lock(entries[name]):
+                if last_used(name) >= time.time() - 1800:
+                    continue
+                retired = detach_tree(entries[name])
+            shutil.rmtree(retired)
     except OSError as error:
         print(f'清理旧缓存失败：{root}：{error}', file=sys.stderr)
 
@@ -968,9 +1010,9 @@ def guide_dirs(output):
     source = Path(private).resolve() if private else None
     if source and not source.is_dir():
         raise ValueError('WLY_PRIVATE_GUIDES_DIR 指定的手册源目录不存在')
-    if not source and os.getenv('WLY_ALLOW_PUBLIC_ONLY_GUIDES') != '1':
-        if companion := companion_root(root):
-            source = (companion / 'files/.publish/private/guides').resolve()
+    companion = None if guide_pages.public_only() else companion_root(root)
+    registered = (companion / 'files/.publish/private/guides').resolve() if companion else None
+    source = source or registered
     owner = Path(os.environ.get('WLY_OWNER_GUIDES_OUT') or root / '.publish/private/owner-guide-pages').resolve()
     for path in (source, owner):
         if not path:
@@ -980,10 +1022,10 @@ def guide_dirs(output):
         if path.is_relative_to(root) and subprocess.run(
                 ['git', 'check-ignore', '-q', '--', str(path / 'current.json')], cwd=root).returncode:
             raise ValueError('手册本人稿须放在工作树外或本机忽略目录')
-    return source, owner
+    return source, owner, registered
 
 
-def companion_guides(source, missing, temp):
+def companion_guides(source, temp):
     # 从远端跟踪分支取缺的整册（含图片），保留工作区里已有的本地编辑。
     companion = source.parents[3]  # files/.publish/private/guides
     if not companion.is_dir():
@@ -992,28 +1034,45 @@ def companion_guides(source, missing, temp):
     archive = subprocess.run(['git', 'archive', '--format=zip', 'origin/main', '--', relative.as_posix()],
                              cwd=companion, capture_output=True)
     if archive.returncode:
+        tracked = subprocess.run(['git', 'ls-tree', 'origin/main', '--', relative.as_posix()],
+                                 cwd=companion, capture_output=True)
+        if tracked.stdout:
+            raise ValueError('无法提取配套库 origin/main 已登记的手册，请核对后重新构建')
         return {}
     with ZipFile(BytesIO(archive.stdout)) as bundle:
         bundle.extractall(temp)
-    snapshot = guide_pages.read_guides(Path(temp) / relative, private=True)
-    return {slug: snapshot[slug] for slug in missing if slug in snapshot}
+    return guide_pages.read_guides(Path(temp) / relative, private=True)
 
 
 def build_owner_guides(output, public=None, *, check_only=False):
     if public is None:
         public = guide_pages.read_guides(GUIDES_SRC / 'content')
-    source, owner = guide_dirs(output)
+    source, owner, registered = guide_dirs(output)
     private = guide_pages.read_guides(source, private=True) if source and source.is_dir() else {}
-    missing = [slug for slug in guide_pages.missing_restricted(public, private) if slug not in private]
-    supplement = missing and source and not os.getenv('WLY_PRIVATE_GUIDES_DIR')
-    with TemporaryDirectory(prefix='guide-originals-') if supplement else nullcontext() as temp:
-        if temp:
-            added = companion_guides(source, missing, temp)
-            private.update(added)
-            if added and not check_only:
-                print('手册同步提示：已从配套库 origin/main 临时补齐本人原稿：' + '、'.join(added), flush=True)
-        if check_only:
+    with TemporaryDirectory(prefix='guide-originals-') if registered else nullcontext() as temp:
+        snapshot = companion_guides(registered, temp) if temp else {}
+        expected = {k for k, v in snapshot.items() if v['visibility'] == 'A'}
+        if not guide_pages.public_only():
+            current = [owner / 'current.json']
+            if not os.getenv('WLY_OWNER_GUIDES_OUT'):
+                current.append(Path('E:/Data/RemoteComputerMCP/state/owner-guide-pages/current.json'))
+            for path in current:
+                if path.is_file():
+                    expected.update(row['slug'] for row in json.loads(path.read_bytes())['catalog']
+                                    if row['visibility'] == 'A')
+            for slug in expected:
+                if 'retired' in snapshot.get(slug, {}):
+                    private[slug] = snapshot[slug]
+            if not os.getenv('WLY_PRIVATE_GUIDES_DIR'):
+                missing = expected.union(guide_pages.missing_restricted(public, private)) - private.keys()
+                added = missing & snapshot.keys()
+                private.update((k, snapshot[k]) for k in added)
+                if added and not check_only:
+                    print(f'手册同步提示：已从配套库 origin/main 临时补齐 {len(added)} 册本人原稿', flush=True)
             guide_pages.check_restricted(public, private)
+            if any(private.get(k, {}).get('visibility') != 'A' for k in expected):
+                raise ValueError('缺少仅本人可见的手册原稿，请核对 WLY_PRIVATE_GUIDES_DIR 或配套库')
+        if check_only:
             return
         return guide_pages.write_owner(public, private, owner, atomic_write_bytes)
 
