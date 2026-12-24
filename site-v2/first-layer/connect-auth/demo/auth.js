@@ -35,7 +35,10 @@
   const targets = Object.keys(remoteNames);
   const standby = document.querySelector('.standby'), remoteBar = document.getElementById('dealbar').cloneNode(true);
   remoteBar.id = 'standby-deal'; remoteBar.classList.add('standby-deal'); standby.after(remoteBar);
-  let remoteChoice = null;
+  const standbySlots = Object.fromEntries([...standby.querySelectorAll('.standby__slot')].map(el => [el.dataset.target, el]));
+  let remoteChoice = null, remoteBusyTarget = null;
+  let remoteStopArmed = null, remoteStopTimer = 0;
+  const remoteStopBack = { uu: 0, todesk: 0 };
   const kinds = { pd: 'personal-data', ur: 'unrestricted', win: 'windows' };
   const cells = Object.fromEntries([...document.querySelectorAll('.cell')].map(e => [e.dataset.key, e]));
   const bar = document.getElementById('dealbar'), wrap = bar.querySelector('.dealbar__wrap');
@@ -214,6 +217,9 @@
   // 等结果：那一块的边框绕一圈绿光、码格里一道光流过，直到出结果
   function waiting(keys, on) {
     for (const k of Object.keys(cells)) cells[k].classList.toggle('is-waiting', on && keys.includes(k));
+    for (const [t, slot] of Object.entries(standbySlots)) {
+      slot.classList.toggle('is-waiting', on && keys.includes('remote') && (!remoteBusyTarget || remoteBusyTarget.target === t));
+    }
     for (const k of Object.keys(deals)) {
       const root = deals[k].root, active = on && keys.includes(k);
       root.classList.toggle('is-waiting', active);
@@ -232,8 +238,13 @@
     code.querySelector('input')?.focus();   // 没办成要重输：码格已清空，光标回第一格
   }
   // 办成那一刻：灯荡开光波、卡片泛起绿光、时间翻到位（1 秒，一次）
-  function celebrate(keys) {
-    for (const k of keys) { const cell = cells[k]; cell.classList.remove('is-success'); void cell.offsetWidth; cell.classList.add('is-success'); setTimeout(() => cell.classList.remove('is-success'), 1400); }
+  function celebrate(keys, remoteTarget = null) {
+    for (const k of keys) {
+      const cell = k === 'remote' ? (remoteTarget && standbySlots[remoteTarget]) || standby : cells[k];
+      if (!cell) continue;
+      cell.classList.remove('is-success'); void cell.offsetWidth; cell.classList.add('is-success');
+      setTimeout(() => cell.classList.remove('is-success'), 1400);
+    }
   }
   // 刚办成：照回执先把新状态画上，新读数跟上之前不退回旧的（本人 11-24：授权成功刷新很慢）
   function settle(value) {
@@ -594,7 +605,7 @@
         const stop = remoteChoice?.stop, wait = cooldownText();
         go.disabled = !remoteChoice || busy || !!pending || disconnected || !!wait || !/^\d{6}$/.test(code())
           || !stop && (!remoteReady(remoteChoice.target) || durationMinutes(hours) === null);
-        root.querySelector('.go__msg').textContent = wait || (stop ? '输入六位动态码' : '输入六位动态码（重启后自动停用）');
+        root.querySelector('.go__msg').textContent = wait || (stop ? '输 6 位动态码' : '输 6 位动态码 · 重启自动停');
         return;
       }
       // 可用不足的预设置灰；“补充到上限”和自己填的格子写明还能加几小时（本人 11-24：上限 72 小时）
@@ -658,6 +669,10 @@
       remoteChoice = null; remoteBar.classList.remove('is-open');
       deals.remote.root.classList.remove('is-active'); deals.remote.reset();
     }
+    if (remoteStopArmed) {
+      if (Date.now() - remoteStopArmed.at < LOCK_CONFIRM + LOCK_SLIDE) remoteStopBack[remoteStopArmed.target] = Date.now();
+      remoteStopArmed = null; clearTimeout(remoteStopTimer);
+    }
     inlineAction = null; windowsHint = '';
     unlock = key === 'win' && !!unlock;
     if (openKey === 'win' && (key !== 'win' || unlock !== winUnlock)) deals.win.root.querySelectorAll('.code input').forEach(box => { box.value = ''; });
@@ -680,41 +695,70 @@
     return remoteRow(target).current && fresh('remote');
   }
   function pointRemote() {
-    const button = standby.querySelector('[aria-expanded="true"]');
+    const button = standby.querySelector('[data-remote-open="true"]');
     if (button) remoteBar.style.setProperty('--nx', (button.getBoundingClientRect().left + button.offsetWidth / 2 - remoteBar.getBoundingClientRect().left) + 'px');
+  }
+  function slideRemoteStop(button, choice) {
+    const armed = remoteStopArmed?.target === choice.target ? remoteStopArmed : null;
+    const since = Date.now() - (armed ? armed.at : remoteStopBack[choice.target] || 0);
+    button.classList.add('btn--slide');
+    button.style.setProperty('--slide-t', `${-since}ms`); button.style.setProperty('--confirm', `${LOCK_CONFIRM}ms`);
+    if (armed || since < LOCK_SLIDE) {
+      const text = document.createElement('span'), more = document.createElement('span');
+      more.className = 'btn__more'; more.textContent = '确认'; text.append(more, button.textContent); button.replaceChildren(text);
+      if (!armed) { more.setAttribute('aria-hidden', 'true'); more.addEventListener('animationend', () => { more.remove(); button.classList.remove('is-disarming'); }, { once: true }); }
+      button.classList.add(armed ? 'is-armed' : 'is-disarming');
+    }
+    button.onclick = () => {
+      if (armed) { remoteStopArmed = null; clearTimeout(remoteStopTimer); sendRemote(choice); return; }
+      if (state?.policy?.actions?.remote_control !== true) { setOpen(null); render(); return toast(false, '备用远控开关未开启'); }
+      setOpen(null);
+      const now = remoteStopArmed = { target: choice.target, at: Date.now() };
+      clearTimeout(remoteStopTimer);
+      remoteStopTimer = setTimeout(() => {
+        if (remoteStopArmed === now) { remoteStopBack[choice.target] = Date.now(); remoteStopArmed = null; render(); }
+      }, LOCK_CONFIRM);
+      render();
+      standby.querySelector(`[data-remote-stop="${choice.target}"]`)?.focus();
+    };
   }
   function chooseRemote(choice) {
     const { target, stop, label } = choice;
     const close = remoteChoice?.target === target && remoteChoice.stop === stop;
-    setOpen(null);
+    const switching = !!remoteChoice && !close;
+    if (!switching) setOpen(null);
+    else if (remoteStopArmed) {
+      if (Date.now() - remoteStopArmed.at < LOCK_CONFIRM + LOCK_SLIDE) remoteStopBack[remoteStopArmed.target] = Date.now();
+      remoteStopArmed = null; clearTimeout(remoteStopTimer);
+    }
     if (close) return render();
-    if (state?.policy?.actions?.remote_control !== true) { render(); return toast(false, '备用远控开关未开启'); }
+    if (state?.policy?.actions?.remote_control !== true) { setOpen(null); render(); return toast(false, '备用远控开关未开启'); }
     if (local) return entry();
     if (stop && meta.viewer?.kind === 'owner') return sendRemote(choice);
     remoteChoice = choice;
     const form = deals.remote;
     form.reset(); form.root.classList.toggle('is-stop', stop); form.root.classList.add('is-active');
     form.root.querySelector('.go__btn').textContent = label;
-    form.root.setAttribute('aria-label', label + remoteNames[target]);
+    form.root.setAttribute('aria-label', label + ' ' + remoteNames[target]);
     remoteBar.classList.add('is-open'); render(); refreshCooldown();
     form.root.querySelector('.code input').focus({ preventScroll: true });
   }
   function renderRemote() {
-    const line = standby.querySelector('.cell__state'), actions = standby.querySelector('.standby__actions');
+    const metaLine = standby.querySelector('.standby__meta');
     const remote = state?.remote_control, enabled = state?.policy?.actions?.remote_control === true;
     const rows = targets.map(remoteRow);
     const running = rows.filter(row => row.running);
-    // 只有两款来自同一次读数时才能合写时间，缺一款时保留各自的原时刻。
+    // 只有两款来自同一次读数时才能合写总读取时刻，缺一款时各自在微槽内保留原时刻。
     const together = rows.every(row => row.data && row.data.installed !== false && row.current === rows[0].current
       && row.data.observed_at_unix === rows[0].data.observed_at_unix);
     if (remoteChoice && !busy) {
       const row = rows.find(r => r.target === remoteChoice.target);
       if (!enabled || row.data?.installed === false || row.running !== remoteChoice.running) setOpen(null);
     }
+    if (remoteStopArmed && (!enabled || disconnected || !rows.find(r => r.target === remoteStopArmed.target)?.running)) {
+      remoteStopArmed = null; clearTimeout(remoteStopTimer);
+    }
     standby.classList.toggle('is-on', !!running.length);
-    line.replaceChildren(); actions.replaceChildren();
-    const add = (...parts) => { if (line.childNodes.length) line.append(' · '); line.append(...parts); };
-    const stamp = row => { const seen = observation(row.data, false, !row.current); if (seen) add(seen); };
     const wait = () => {
       const W = window.LiveWait, node = document.createElement('span');
       if (W && (disconnected || showRead)) {
@@ -723,36 +767,57 @@
       }
       return node;
     };
-    line.dataset.wait = disconnected ? 'offline' : '';
-    if (together && !running.length) add('均已停用（冷备）');
     const hasData = rows.some(row => row.data);
-    if (!hasData) add(wait());
+    metaLine.replaceChildren();
+    metaLine.dataset.wait = disconnected && !hasData ? 'offline' : '';
+    if (!hasData) metaLine.append(wait());
+    else if (together) {
+      const seen = observation(rows[0].data, false, !rows[0].current);
+      if (seen) metaLine.append(seen);
+    } else if (pending?.target) metaLine.textContent = remoteNames[pending.target] + ' 待确认';
+    else metaLine.textContent = '状态分项显示';
     for (const { target, data, current, running: active } of rows) {
-      const name = target === 'uu' ? 'UU' : 'ToDesk', missing = data?.installed === false;
+      const slot = standbySlots[target];
+      if (!slot) continue;
+      const stateEl = slot.querySelector('.standby__slot-state'), actsEl = slot.querySelector('.standby__slot-acts');
+      const missing = data?.installed === false;
       const at = current && !disconnected ? clock() : data?.observed_at_unix;
       const end = data?.expires_at_unix > 0 ? untilText(data.expires_at_unix * 1000, at) : '';
-      if (active) add(running.length === 2 && end ? name + ' ' + end : remoteNames[target] + ' 运行中' + (end ? '（' + end + '）' : ''));
-      else if (!together && data) add(name + (missing ? ' 未安装' : ' 已停用'));
-      else if (!data && hasData && (showRead || disconnected)) add(name + ' ', wait());
-      if (data && !together) stamp({ data, current });
-      const group = document.createElement('span');
-      actions.append(group);
+      slot.classList.toggle('is-on', active);
+      stateEl.replaceChildren(); actsEl.replaceChildren();
+      if (pending?.target === target) stateEl.textContent = '结果待确认';
+      else if (missing) stateEl.textContent = '未安装';
+      else if (active) stateEl.textContent = end || '运行中';
+      else if (data) stateEl.textContent = '冷备';
+      else if (hasData && (showRead || disconnected)) stateEl.append(wait());
+      else stateEl.textContent = '\u00a0';
+      if (data && !together) {
+        const seen = observation(data, false, !current);
+        if (seen) stateEl.append(' · ', seen);
+      }
       for (const stop of active ? [false, true] : [false]) {
         const label = stop ? '停用' : active ? '延长' : '开启';
         const selected = remoteChoice?.target === target && remoteChoice.stop === stop && remoteChoice.label === label;
+        const spinning = busy && remoteBusyTarget?.target === target && remoteBusyTarget.stop === stop && !remoteChoice;
         const button = document.createElement('button');
-        button.className = 'btn'; button.textContent = (label === '开启' ? '开' : label) + ' ' + name;
+        button.type = 'button'; button.className = 'btn'; button.dataset.moPress = '';
+        button.textContent = label;
+        button.setAttribute('aria-label', label + ' ' + remoteNames[target]);
+        if (stop) button.dataset.remoteStop = target;
         button.classList.toggle('guest-action', meta.viewer?.kind === 'public' && !local && !remoteChoice);
-        button.setAttribute('aria-expanded', String(selected)); button.setAttribute('aria-controls', remoteBar.id);
+        button.classList.toggle('is-busy', spinning);
+        if (selected) button.dataset.remoteOpen = 'true';
+        button.setAttribute('aria-expanded', String(selected || (stop && remoteStopArmed?.target === target)));
+        button.setAttribute('aria-controls', remoteBar.id);
         const why = disconnected ? offlineNote.lastElementChild.textContent : missing ? '未安装' : busy ? '正在办理'
           : pending ? '正在核对上次请求' : !state || enabled && !stop && (!current || !fresh('remote')) ? '请等状态更新后再办' : '';
         if (why) { button.disabled = true; button.title = button.dataset.disabledReason = why; }
-        button.onclick = () => chooseRemote({ target, stop, label, running: active });
-        group.append(button);
+        const choice = { target, stop, label, running: active };
+        if (stop && meta.viewer?.kind === 'owner' && !local) slideRemoteStop(button, choice);
+        else button.onclick = () => chooseRemote(choice);
+        actsEl.append(button);
       }
     }
-    if (together) stamp(rows[0]);
-    if (pending?.target) add(remoteNames[pending.target] + ' 结果待确认');
     if (remoteChoice) pointRemote();
   }
   async function sendRemote({ target, stop }, hours, totp) {
@@ -762,38 +827,42 @@
     if (item?.installed === false || !stop && (!remoteReady(target) || durationMinutes(hours) === null)) return;
     const op = stop ? 'stop' : 'start', action = 'remote-control-' + op, request_id = requestId();
     const body = { request_id, target, ...(!stop && { duration_hours: Number(hours) }), ...(totp && { totp }) };
-    busy = true; actionSequence++; begin(['remote']);
+    busy = true; remoteBusyTarget = { target, stop }; actionSequence++; begin(['remote']);
     try {
       remember({ request_id, target, action, state: 'pending' }); render();
       let value;
-      try { value = await apiRequest(base, `/remote-control/${op}`, { method: 'POST', body }); }
+      try { value = await apiRequest(base, `/remote-control/${op}`, { method: 'POST', body, timeout: 35000 }); }
       catch (error) {
         value = reductionFailureResult(error, request_id, action);
         if (error.httpStatus >= 400 && error.httpStatus < 500 && error.data?.error && !error.data.state) value.state = 'failed';
       }
       remoteReceipt(value);
     } finally {
-      busy = false; waiting([], false); refreshAccess(); render(); if (pending) recovery.start();
+      busy = false; remoteBusyTarget = null; waiting([], false); refreshAccess(); render(); if (pending) recovery.start();
     }
   }
   function remoteReceipt(value) {
+    if (!pending) return;
     const { request_id, target, action } = pending;
-    if (value.request_id && value.request_id !== request_id || value.target && value.target !== target || value.action && value.action !== action) return;
+    const inFlight = ['verifying', 'pending', 'unknown'].includes(value.state);
+    if (value.request_id && value.request_id !== request_id || value.target && value.target !== target
+      || value.action && value.action !== action && !(inFlight && value.action === 'remote-control')) return;
     waiting([], false);
     if (value.status === 'pass' && value.state === 'succeeded' && value.request_id === request_id && value.target === target && value.action === action) {
       const remote_control = value.remote_control;
       if (remote_control && state && !(state.remote_control?.observed_at_unix > remote_control.observed_at_unix)) {
         state = { ...state, remote_control }; rememberReading({ remote_control }, meta.viewer?.kind);
+        shown = { at: clock(), parts: { ...(shown?.parts || {}), remote_control } };
       }
       const verb = action === 'remote-control-stop' ? '已停用' : remoteChoice?.running ? '已延长' : '已开启';
-      remember(null); setOpen(null);
+      remember(null); setOpen(null); celebrate(['remote'], target);
       const end = action === 'remote-control-start' && value.expires_at_unix > 0 ? ' · ' + untilText(value.expires_at_unix * 1000) : '';
       toast(true, remoteNames[target] + ' ' + verb + end);
     } else if (value.status === 'blocked' || ['failed', 'expired', 'cancelled'].includes(value.state)) {
       remember(null);
       if (Number.isFinite(value.cooldown_until_unix)) cooldownUntil = value.cooldown_until_unix;
       failed('remote', value.message || errorMessages[value.error] || '备用远控这次没办成', cooldownText());
-    } else setOpen(null);
+    } else if (!inFlight) setOpen(null);
   }
   const offlineNote = document.querySelector('.auth-offline');
   const directoryFault = document.querySelector('[data-directory-fault]');

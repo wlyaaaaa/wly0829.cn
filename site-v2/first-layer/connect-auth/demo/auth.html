@@ -150,11 +150,33 @@ p.temporary { display: grid; align-items: center; min-height: 220px; margin-top:
     </div>
   </div>
 
-  <section class="standby glass" aria-labelledby="standby-title" style="--d:3" data-mo-rise>
-    <span class="lamp" aria-hidden="true"></span>
-    <h2 id="standby-title">备用远控</h2>
-    <div class="cell__state" role="status"></div>
-    <div class="standby__actions"></div>
+  <section class="standby" data-key="remote" aria-labelledby="standby-title" style="--d:3" data-mo-rise>
+    <div class="standby__glass glass">
+      <div class="standby__head">
+        <h2 id="standby-title">备用远控</h2>
+        <div class="cell__state standby__meta" role="status"></div>
+      </div>
+      <div class="standby__slots">
+        <div class="standby__slot" data-target="uu">
+          <div class="cell__glow standby__slot-glow" aria-hidden="true"></div>
+          <div class="standby__slot-glass">
+            <span class="lamp" aria-hidden="true"></span>
+            <span class="standby__slot-name">网易 UU</span>
+            <span class="standby__slot-state cell__state" aria-live="polite"></span>
+            <div class="standby__slot-acts"></div>
+          </div>
+        </div>
+        <div class="standby__slot" data-target="todesk">
+          <div class="cell__glow standby__slot-glow" aria-hidden="true"></div>
+          <div class="standby__slot-glass">
+            <span class="lamp" aria-hidden="true"></span>
+            <span class="standby__slot-name">ToDesk</span>
+            <span class="standby__slot-state cell__state" aria-live="polite"></span>
+            <div class="standby__slot-acts"></div>
+          </div>
+        </div>
+      </div>
+    </div>
   </section>
 
   <nav class="links" aria-label="介绍" style="--d:3" data-mo-rise>

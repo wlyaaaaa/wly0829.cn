@@ -34,11 +34,12 @@ function setup(owner = false) {
 
 function remoteSetup(owner) {
   const result = setup(owner), { context: c, calls, messages } = result;
-  const stored = new Map();
+  const stored = new Map(), celebrated = [];
   Object.assign(c, {
     durationMinutes, reductionFailureResult, grantResultNeedsQuery, needsQuery: grantResultNeedsQuery,
     errorMessages: dailyLimits, remoteNames: { uu: '网易 UU', todesk: 'ToDesk' },
-    lastGood: { owner: {}, public: {} }, remoteChoice: null, rememberReading() {}, cancelling: false, recheckLater() {},
+    lastGood: { owner: {}, public: {} }, remoteChoice: null, remoteBusyTarget: null, shown: null,
+    rememberReading() {}, cancelling: false, recheckLater() {}, celebrate: keys => celebrated.push(...keys),
     toast: (ok, text) => messages.push({ ok, text }), storageKey: 'pending',
     sessionStorage: { setItem: (k, v) => stored.set(k, JSON.parse(v)), removeItem: k => stored.delete(k) },
     apiRequest: async (_, path, options = {}) => {
@@ -52,7 +53,7 @@ function remoteSetup(owner) {
   for (const [start, end] of [['function remember(', 'function receipt('], ['async function query(', 'function canRetryPending('],
     ['function validRemote(', 'function pointRemote('], ['async function sendRemote(', 'const offlineNote =']])
     vm.runInContext(source.slice(source.indexOf('  ' + start), source.indexOf('  ' + end)), c);
-  return { ...result, stored };
+  return { ...result, stored, celebrated };
 }
 
 test('remote fallback keeps each original reading separate by target and viewer and never enables start', () => {
@@ -87,7 +88,7 @@ test('remote start and extension require a code and 0.5–72 hours on either dev
       const request_id = c.requestId();
       c.response = { status: 'pass', state: 'succeeded', action: 'remote-control-start', request_id, target };
       await c.sendRemote({ target, stop: false }, String(duration_hours), totp);
-      assert.deepEqual(calls.at(-1), { path: '/remote-control/start', method: 'POST', body: { request_id, target, duration_hours, totp } });
+      assert.deepEqual(calls.at(-1), { path: '/remote-control/start', method: 'POST', timeout: 35000, body: { request_id, target, duration_hours, totp } });
       assert.equal(c.pending, null);
     }
   }
@@ -95,7 +96,7 @@ test('remote start and extension require a code and 0.5–72 hours on either dev
 
 test('remote stop omits time and paired code; an uncertain receipt only queries the original request', async () => {
   for (const owner of [true, false]) {
-    const { context: c, calls, stored, messages } = remoteSetup(owner);
+    const { context: c, calls, stored, messages, celebrated } = remoteSetup(owner);
     const target = 'todesk', choice = { target, stop: true }, request_id = c.requestId(), action = 'remote-control-stop';
     const totp = '0'.repeat(6);
     c.error = new Error('timeout');
@@ -103,12 +104,17 @@ test('remote stop omits time and paired code; an uncertain receipt only queries 
     if (!owner) { assert.equal(calls.length, 0); await c.sendRemote(choice, '', totp); }
     assert.deepEqual(calls[0].body, { request_id, target, ...(!owner && { totp }) });
     assert.equal(calls[0].path, '/remote-control/stop');
+    assert.equal(calls[0].timeout, 35000);
     assert.deepEqual(stored.get('pending'), { request_id, action, state: 'pending', target });
-    c.error = null; c.response = { status: 'pass', state: 'succeeded', request_id, action, target: 'uu' };
+    c.error = null;
+    c.response = { status: 'pass', state: 'verifying', request_id, action: 'remote-control' };
+    await c.query(); assert.equal(messages.length, 0); assert.equal(stored.size, 1);
+    c.response = { status: 'pass', state: 'succeeded', request_id, action, target: 'uu' };
     await c.query(); assert.equal(messages.length, 0);
     c.response.target = target;
     await c.query(); assert.equal(stored.size, 0); assert.equal(messages[0].ok, true);
-    assert.deepEqual(calls.slice(1), Array(2).fill({ path: '/requests/' + request_id }));
+    assert.deepEqual(celebrated, ['remote']);
+    assert.deepEqual(calls.slice(1), Array(3).fill({ path: '/requests/' + request_id }));
   }
 });
 
