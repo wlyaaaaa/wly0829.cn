@@ -110,15 +110,11 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
 .sheet tr > :first-child { width: 21%; }
 .scenarios tr > :first-child { width: 25%; }
 .scenarios tr > :nth-child(2) { width: 31%; }
-.record tr > :first-child { width: 13%; color: var(--leaf); font-variant-numeric: tabular-nums; }
-.record tr > :nth-child(2) { width: 17%; }
-.record tr > :nth-child(4) { width: 23%; }
 .record code { display: inline-block; font: 600 .94em Consolas, monospace; }
 .automation tr > :first-child { width: 18%; }
 .automation tr > :nth-child(2) { width: 36%; }
 .commands tr > :first-child, .hosts tr > :first-child { width: 16%; }
 .commands tr > :nth-child(2) { width: 38%; }
-.commands :is(th, td) { padding-block: .42em; }
 .slash code, .commands code { display: inline-block; margin-block: .1em; }
 .sheet tbody tr:hover { background: #f7fbf5; }
 .panel { padding: 1em 1.1em; }
@@ -199,6 +195,79 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
 .timeline li:last-child::before { display: none; }
 .timeline li::after { width: .55em; height: .55em; margin-left: -.25em; border-radius: 50%; background: var(--green); }
 .links { border-top: 1px solid var(--line); padding-top: 1em; color: #50564f; font-size: .87em; }
+/* 快查区：同一行对齐入口和结果，后两节的长表仍用共用表格。 */
+.capabilities, .around, .delivery {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75em;
+  font-size: clamp(14px, 1.18cqw, 17px); line-height: 1.52; color: #393e38;
+}
+.capabilities .panel, .around .panel { padding: .75em 1em; }
+.capabilities h4, .around h4, .delivery h4 { font-size: 1.06em; color: var(--ink); margin-bottom: .3em; }
+.capabilities p, .around p, .delivery p, .thresholds span { text-wrap: pretty; }
+.around { margin-top: .75em; }
+.delivery {
+  border-block: 1px solid var(--line); padding-block: .8em;
+  grid-template-columns: 1fr 1.65fr 1.12fr;
+}
+.delivery > div { padding-inline: .8em; }
+.delivery > div + div { border-left: 1px solid var(--line); }
+.delivery strong, .delivery div:nth-child(2) h4 { color: var(--leaf); }
+.thresholds {
+  display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); list-style: none;
+  padding: 0; font-size: clamp(14px, 1.12cqw, 17px); line-height: 1.45;
+}
+.thresholds li { position: relative; padding: .72em .6em 0 0; margin-top: .32em; border-top: 2px solid #badfc8; }
+.thresholds li:last-child { border-color: transparent; }
+.thresholds li::before {
+  content: ""; position: absolute; top: calc(-.32em - 1px); left: 0;
+  width: .64em; height: .64em; border-radius: 50%; background: var(--green);
+}
+.thresholds b { display: block; color: var(--leaf); }
+.thresholds span { color: #43473f; }
+.timing, .jobs { font-size: clamp(14px, 1.1cqw, 17px); line-height: 1.55; }
+.timing { background: var(--soft); border-radius: .7em; padding: .6em .95em; }
+.timing p + p { margin-top: .32em; }
+.timing a { white-space: nowrap; }
+.protocol, .forks {
+  display: grid; grid-template-columns: 10.6em minmax(0, 1fr);
+  font-size: clamp(14px, 1.19cqw, 17px); line-height: 1.5;
+}
+.protocol > *, .forks > * { padding: .42em .55em; border-top: 1px solid var(--line); }
+.protocol dt, .forks dt { color: var(--leaf); }
+.record tr > :first-child { width: 17%; color: var(--leaf); }
+.record tr > :last-child { width: 19%; }
+.clients tr > :first-child { width: 17%; }
+.clients tr > :nth-child(2) { width: 39%; }
+.clients code { display: inline-block; }
+.clients tbody th, .record tbody th, .around h4 { text-wrap: balance; }
+.record, .clients, .commands, .gates { font-size: clamp(14px, 1.18cqw, 17px); line-height: 1.5; }
+.record :is(td, th), .clients :is(td, th), .commands :is(td, th), .gates :is(td, th) { padding-block: .41em; }
+.gates tr > :first-child { width: 15%; }
+.sheet thead th, .lane thead th { white-space: nowrap; }
+.metric { scroll-margin-top: calc(var(--stick) + 3em); }
+.metric:target { background: var(--mint); box-shadow: -4px 0 var(--green); }
+.reading .source { display: block; font-size: .9em; width: fit-content; color: var(--leaf); font-weight: 600; }
+.reading .source:hover { text-decoration-thickness: 2px; }
+#evidence-failover > h3:first-of-type { margin-top: 0; }
+#evidence-failover details + h3 { margin-top: .9em; }
+#evidence-failover .exceptions { font-size: clamp(14px, 1.16cqw, 17px); line-height: 1.5; }
+@container (max-width: 1050px) {
+  .capabilities .panel, .around .panel { padding: .68em .8em; }
+  .protocol, .forks { grid-template-columns: 9.3em minmax(0, 1fr); }
+  .record tr > :last-child { width: 15%; }
+  .thresholds { font-size: clamp(13px, 1.62cqw, 14px); }
+  .delivery > div { padding-inline: .38em; }
+}
+@container (max-width: 775px) {
+  .capabilities, .around, .delivery { gap: .5em; }
+  .thresholds b { white-space: nowrap; letter-spacing: -.02em; }
+  .thresholds span { display: block; text-wrap: balance; }
+  .thresholds li { padding-right: .24em; }
+  .record tr > :last-child { width: 16%; }
+  .record code { padding-inline: .2em; }
+  .hosts tr > :first-child { width: 14%; }
+  .hosts tr > :nth-child(3) { width: 24%; }
+  .lane thead th { font-size: .93em; }
+}
 @container (max-width: 1170px) {
   .matrix [scope=colgroup] span { display: none; }
   .matrix col:nth-child(1) { width: 20.3%; }
@@ -239,8 +308,6 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
   .lane :is(td, th) { padding: .5em; }
   .lane tr > :first-child { width: 13%; }
   .lane thead th::after { display: none; }
-  .record tr > :first-child { width: 16%; }
-  .record tr > :nth-child(4) { width: 21%; }
 }
 @container (max-width: 775px) {
   .matrix tbody th button { padding: .4em .24em; }
@@ -254,8 +321,6 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
   .swim, .rights { font-size: 14px; }
   .lane :is(td, th) { padding: .45em .33em; }
   .lane tr > :first-child { width: 12%; }
-  .record tr > :first-child { width: 17%; }
-  .record tr > :nth-child(2) { width: 15%; }
   .slash code, .commands code { max-width: 100%; }
   .evidence { grid-template-columns: 1fr; grid-auto-rows: auto; }
   .exceptions { grid-template-columns: 1fr; }

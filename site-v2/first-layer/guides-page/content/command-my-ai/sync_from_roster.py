@@ -69,7 +69,7 @@ ROWS = [
     (1, '日常起稿与资料分析', '短答由根主持直写；高价值分析改 @O*。', '@A*；密集图表用 @N*。',
      '给出结论、原文位置和未查实处，根主持定稿。', {
          'W': ('+*', '负责日常稿、资料归纳和常规核对；重要判断另派。'),
-         'A': ('~*', '日常写作不可用时接手，事实逐项对回原材料。')}),
+         'A': ('~*', '日常写作不可用时接手，事实逐项对回原材料。', 'fact')}),
     (4, '读者试读与看图审美', '另开未参与的对话；两版换序再看，不透露作者。', '@N*；读者试读还可转 @A*。',
      '标出读不懂的位置或画面差异；根主持筛出需要本人取舍的地方。', {
          'U': ('终拍板', '本人看去名换序后的差异，定最终读感或外观；不用逐字校对。'),
@@ -329,7 +329,7 @@ def copy_section(match):
     soup.h2.decompose()
     for node in soup.select('[data-no-copy]'):
         node.decompose()
-    for commands in soup.select('.commands'):
+    for commands in soup.select('.clients'):
         commands.insert_before('以下为口令示例，仅供参考，不代表已下达或授权。\n')
     for grid in soup.select('.matrix'):
         grid.replace_with(copy_matrix(grid))
@@ -337,7 +337,7 @@ def copy_section(match):
         svg.replace_with(svg.desc.get_text())
     for link in soup.select('a[href]'):
         link.append('（' + link['href'] + '）')
-    for cell in soup.select('td, th, time, dt'):
+    for cell in soup.select('td, th, time, dt, .thresholds b'):
         cell.insert_after('｜')
     for block in soup.select('h3, h4, p, li, summary, tr, caption, dd, div, figcaption, figure, br, .metric'):
         block.insert_after('\n')
@@ -347,14 +347,25 @@ def copy_section(match):
 
 
 def validate(body):
-    # 复制稿由同一份正文生成；第一人称只允许出现在口令原话里。
-    prose = re.sub(r' data-copy-text="[^"]*"|<code>.*?</code>', '', body, flags=re.S)
-    if re.search(r'我(?!知道了)', prose):
+    # 仅放行界面按钮和示例中的原话，普通代码标签不能绕过人称检查。
+    doc = BeautifulSoup(body, 'html.parser')
+    quotes = {'我知道了', '这场只给我看', '改成我一步步给方向', '我问的是…… / 不是……'}
+    for code in doc.select('.gates code, .commands code, .strip code'):
+        if code.get_text() in quotes:
+            code.decompose()
+    for section in doc.select('section'):
+        del section['data-copy-text']
+    if '我' in str(doc):
         raise ValueError('口令之外的正文须用第三人称')
     if re.search(r'{{|}}|@[A-Z]|hydrogen|temporary|暂停外派|临时分工|/run-workflow|我可能这样说|我会看到|留神：|真实脾气|'
-                 r'抓偷懒|晚点提(?!醒)|同一颗按钮|这就是为什么不只用一家模型|四扇门|私密话题|专项事务|专项交流|专项事务|专项复核|专项事务|专项事务|'
+                 r'抓偷懒|晚点提(?!醒)|同一颗按钮|这就是为什么不只用一家模型|四扇门|私密话题|专项事务|专项交流|专项事务|专项复核|专项事务|专项事务|财务|健康|'
                  r'[A-Z]:[\\/]', body, re.I):
         raise ValueError('正文仍含未替换字段、非公开用语或禁用措辞')
+    evidence = doc.select('#evidence-details .metric[id]')
+    ids = {item['id'] for item in evidence}
+    linked = {b['data-fact'] for b in doc.select('.matrix [data-fact]')}
+    if len(ids) != 13 or len(evidence) != len(ids) or linked != ids:
+        raise ValueError('矩阵与实测依据须逐项对应')
     diagrams = re.findall(r'<svg\b.*?</svg>', body, re.S)
     if len(diagrams) not in (2, 3):
         raise ValueError('需要两至三幅结构图')
