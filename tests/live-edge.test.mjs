@@ -317,17 +317,19 @@ test('only a transport failure with matching, still published visitor content ca
         return new Response(null, {status: scenario.revoked ? 404 : 304, headers});
       }
       calls.directory++;
+      if (scenario.network && calls.directory === 1) throw new TypeError('fetch failed');
       if (scenario.missing) return new Response(null, {status: 404});
-      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : at;
+      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : scenario.oldHome ? checked_at : at;
       return Response.json({v: 1, policy: scenario.policy ?? policy, rules: scenario.rules ?? rules,
-        generations: [{id, at: published_at, routes: {home: file}}]}, {headers});
+        generations: [{id, at: published_at, published_at, routes: {home: file}}]}, {headers});
     }
     if (url.endsWith('/generations/' + id + '/' + file + '.json.gz')) {
       calls.body++;
+      if (scenario.oldHome) return Response.json({data: {chats: {source_at: new Date(now - 31 * 60_000).toISOString()}}});
       return Response.json(packet);
     }
     calls.origin++;
-    if (scenario.network) throw new TypeError('fetch failed');
+    if (scenario.network) { time += 22_000; throw new TypeError('fetch failed'); }
     if (scenario.broken503) return new Response(new ReadableStream({start(c) { c.error(Error('lost')); }}), {status: 503});
     return Response.json({error: scenario.error}, {status: scenario.error ? 503 : scenario.status ?? 502});
   });
@@ -335,6 +337,7 @@ test('only a transport failure with matching, still published visitor content ca
     {network: true, ok: true}, {status: 502, ok: true}, {status: 504, ok: true},
     {marker}, {probe}, {marker, probe}, {noProbe: true}, {badSnapshot: true},
     {probe: {state: 'online', checked_at: at}}, {probe: {}},
+    {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}}, {oldHome: true},
     {method: 'HEAD'}, {headers: {[device]: 'a'.repeat(43)}}, {headers: {[device]: ''}},
     {rules: rules.toUpperCase()}, {policy: 'policy-10'}, {missing: true}, {revoked: true},
     {old: true}, {expires: true}, {status: 500}, {broken503: true}, {error: 'unknown'},
@@ -352,12 +355,14 @@ test('only a transport failure with matching, still published visitor content ca
       assert.deepEqual(calls, {directory: 2, metadata: 2, origin: 1, body: 1, confirm: 1}, label);
       assert.equal(header('X-Live-Source'), 'visitor-content');
       assert.equal(header('X-Live-Connection'), null);
+      assert.equal(header('X-Live-Edge-Error'), null);
+      assert.equal(header('Date'), new Date(time).toUTCString());
       assert.equal(header(generation), id);
       assert.deepEqual(await response.json(), packet);
       continue;
     }
     assert.notEqual(header('X-Live-Source'), 'visitor-content', label);
-    assert.equal(calls.body, scenario.revoked || scenario.expires ? 1 : 0, label);
+    assert.equal(calls.body, scenario.oldHome ? 2 : scenario.revoked || scenario.expires ? 1 : 0, label);
     const body = scenario.method === 'HEAD' ? null : await response.json();
     if (!body) assert.equal(response.body, null);
     if (scenario.preserved) {

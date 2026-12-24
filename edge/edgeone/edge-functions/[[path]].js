@@ -329,8 +329,8 @@ async function externalShutdown() {
     const value = await response.json(), now = Date.now();
     const checked = Date.parse(value?.checked_at), off = Date.parse(value?.host_off_at);
     // false 表示明确在线；读不到探针的 null 不能给断连兜底放行。
-    if (value?.state === 'online' && value.diagnosis !== 'host_offline' &&
-        (value.checked_at === undefined || checked <= now && now - checked <= 10 * 60_000)) return false;
+    if (value?.state === 'online' && value.diagnosis !== 'host_offline' && value.host_off_at == null &&
+        Number.isFinite(checked) && checked <= now && now - checked <= 10 * 60_000) return false;
     if (value?.state !== 'offline' || !Number.isFinite(checked) || !Number.isFinite(off) ||
         checked > now || now - checked > 10 * 60_000 || checked < off) return null;
     // Only the legacy probe lacks a diagnosis and needs the 20-minute threshold here.
@@ -459,7 +459,10 @@ export default async function onRequest({request, env = {}}) {
       !request.headers.has('X-Cockpit-Device') && typeof snapshot?.rules === 'string' && snapshot.rules) {
     const debug = {timing: [headers.get('Server-Timing')]};
     try {
-      const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), Date.now(), debug,
+      const retryHeaders = new Headers(Array.from(headers.entries())), retryAt = Date.now();
+      retryHeaders.delete(VISITOR_ERROR);
+      retryHeaders.set('Date', new Date(retryAt).toUTCString());
+      const visitor = await visitorReadout(request, url, retryHeaders, retryAt, debug,
         {allowStale: true, maxStaleAge: 30 * 60_000, snapshot});
       if (visitor?.status === 200) return visitor;
     } catch { /* Keep the original disconnection response. */ }

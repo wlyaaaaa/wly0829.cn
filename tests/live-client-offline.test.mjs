@@ -288,7 +288,7 @@ test('only a confirmed shutdown shows the banner and uses the authorized offline
       publication: {policy, rules, audience}, ...(basis === 'windows_poweroff' && {host_off_basis: basis, host_off_at: at})});
     if (url.includes('wly-host-watch.')) return Response.json(basis === 'external_dual_probe'
       ? {state: 'offline', diagnosis: 'host_offline', checked_at: new Date(now).toISOString(), host_off_at: at}
-      : {state: 'online'});
+      : {state: 'online', checked_at: new Date(now).toISOString()});
     if (url.endsWith('/generations/' + id + '/' + file + '.json.gz')) {
       bodyReads++;
       return Response.json({v: 1, seq: 1, at, viewer: {kind: 'public'}, link: {state: 'online'}, data: {text: 'last'}});
