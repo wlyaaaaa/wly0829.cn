@@ -1,4 +1,4 @@
-// 备份：各类副本安静排一行，内容时间和核对时间分开，恢复不推断起算日前的历史。
+// 备份：按大类看全局，按成员查异常；内容时间、核对时间和恢复点各看自己的记录。
 (() => {
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, D = window.LiveDataViz, $ = id => document.getElementById(id), { esc, sp } = U;
@@ -9,20 +9,38 @@
   const route = href => { const u = new URL(href, location.href); if (p.has('fixture')) u.searchParams.set('fixture', p.get('fixture')); return u.pathname + u.search + u.hash; };
   const empty = text => [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.fieldHtml(text, { name: '备份', place: 'body', kind: viewer })}</p>` }];
   const names = { local: '本机', g: 'G 盘', h: 'H 盘', photos: '照片云' };
-  const protection = s => s.protection ?? D.protection(s.g?.retired === true ? { ...s, g: null } : s);
+  const protection = s => s.protection ?? D.protection(s);
   const hasBackupProblem = state => ['gap', 'local_copy_no_cloud', 'stale'].includes(state);
   const TIER = { success: ['complete', '齐了'], mostly_successful: ['mostly', '大部分成功'], partial_success: ['partial', '部分成功'], failed: ['failed', '备份失败'] };
-  // 20 类资料按重要性固定排（本人 11-25 选的 A），恢复点区以此为起点分栏：
-  // 丢了找不回的 → 自己做的和记下的 → 重装电脑和 AI 时用的 → 旧存档和能重新下载的。后台新加的类排最后，更新网站时照重要性排进来（docs/update.md 第九节）
-  const IMPORTANCE = [
-    'password_center_recovery_sets', 'personal_data', 'personal_media', 'wechat', 'documents_and_local_saves',
-    'g_projects', 'timeaudit', 'ai_usage_ledger', 'codex_conversations', 'clipboard_history',
-    'core_recovery_context', 'recovery-kit', 'devconfig', 'system_images', 'local_toolbox', 'software_environment',
-    'other_ai_memory', 'codex_memory', 'g_software', 'downloads_personal_data',
-  ];
-  const byImportance = (list, key = x => x.id) => list.map((x, i) => [x, IMPORTANCE.indexOf(key(x)), i])
-    .sort((a, b) => (a[1] < 0 ? IMPORTANCE.length : a[1]) - (b[1] < 0 ? IMPORTANCE.length : b[1]) || a[2] - b[2]).map(([x]) => x);
-  // 总表每格最后画成什么（状态、字），左栏“为什么”和右栏“副本旧了”照它说，和总表同一个说法
+  // 旧回包按与 data.groups 相同的顺序归组。未登记的成员也必须进总表。
+  const legacy = [
+    ['password_center_recovery_sets', '密码中心恢复副本'], ['personal_data', '个人资料'], ['personal_media', '照片视频音乐录音'],
+    ['wechat', '微信聊天记录'], ['documents_and_local_saves', '文档和本地存档'], ['timeaudit', '电脑使用记录'],
+    ['ai_usage_ledger', 'AI 使用记录'], ['codex_conversations', 'Codex 对话'], ['clipboard_history', '剪贴板记录'],
+    ['recovery_kit', '电脑恢复套件', ['recovery-kit', 'core_recovery_context', 'software_environment']],
+    ['devconfig', '开发配置'], ['system_images', '系统盘整盘镜像'], ['local_toolbox', '本地工具', ['local_toolbox', 'aida64']],
+    ['downloads_personal_data', '下载和安装包'], ['g_projects', '历史项目', null, 'cold_archive'],
+    ['ai_memory_archive', 'AI 历史记忆', ['codex_memory', 'other_ai_memory'], 'cold_archive'],
+    ['g_software', '离线安装包与固件', null, 'cold_archive'],
+  ].map(([id, name, ids, lifecycle = 'active']) => ({ id, name, member_ids: ids || [id], lifecycle }));
+  function groupSets(d) {
+    const remaining = new Map((d.sets || []).map(s => [s.id, s])), groups = [];
+    for (const group of d.groups?.length ? d.groups : legacy) {
+      const members = group.member_ids.map(id => remaining.get(id)).filter(Boolean);
+      if (!members.length) continue;
+      members.forEach(s => remaining.delete(s.id));
+      groups.push({ ...group, members, cold: group.lifecycle === 'cold_archive' });
+    }
+    for (const s of remaining.values()) groups.push({ id: s.id, name: s.name || s.id, members: [s] });
+    return groups;
+  }
+  const retiredG = s => s.g?.retired === true || s.id === 'codex_memory' && s.g?.state === 'disabled';
+  const detail = s => esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`));
+  const label = (s, name = s.name || s.id) => U.fieldHtml(U.privateField(s.name) || s.name?.visibility === 'pending' ? s.name : name,
+    { name: '备份资料', place: 'title', kind: viewer });
+  const nameTag = s => U.visitorLabel(s, ['$', 'name'], '这类备份资料的名称', viewer) || U.visitorRewrittenField(s, 'name', '这类备份资料的名称', viewer);
+  const groupName = g => g.members.length === 1 ? label(g.members[0], g.name) : U.fieldHtml(g.name, {name:'资料名', kind:viewer});
+  // 同一份单格结论供大类、头图和恢复点使用。
   const cells = new Map(), cellOf = (id, key) => cells.get(`${id}:${key}`);
   const BAD = ['stale', 'gap', 'mostly', 'partial', 'failed'];
   const plain = text => { const note = D.backupRestoreNote(text); return note !== text ? note : ''; };
@@ -42,9 +60,9 @@
     addEventListener(event, () => { restorePending = false; }, { passive: true });
   }
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '备份' });
-  const detailReads = [U.reading($('sets').closest('.l2-col'), { ghost: U.ghost.rows(4), name: '各类备份副本' }), U.reading($('restore'), { ghost: U.ghost.rows(3), name: '恢复点和最近一次恢复', slow: false })];
+  const detailReads = [U.reading($('attention'), { ghost: U.ghost.rows(4), name: '各类备份副本' }), U.reading($('restore'), { ghost: U.ghost.rows(3), name: '恢复点和最近一次恢复', slow: false })];
   const bar = U.topbar({ ask: () => `请看实况备份：${headline || U.collectionText()}。请说明现在的情况。` });
-  L.add(hero); U.fold($('more'), $('rest-box'), null, true); document.querySelector('[data-back]').href = route('/live/#backups');
+  L.add(hero); document.querySelector('[data-back]').href = route('/live/#backups');
   // 恢复点类别的“展开／收起”：状态记在按钮的 aria-expanded 上，刷新重画时保留
   $('points').addEventListener('click', e => {
     const btn = e.target.closest('.backup-toggle');
@@ -88,7 +106,7 @@
     isWordLike && /\p{Script=Han}/u.test(segment) ? tableUnit(segment) : esc(segment)).join('');
   const tableNumber = String.raw`\d+(?:[.,]\d+)*`;
   const copyNotChecked = '这一轮没核对成';
-  const hMedia = item => item?.h_media === 'offline' ? '未接入' : item?.h_media === 'locked' ? '已锁定' : '';
+  const hMedia = item => ({ offline: '未接入', locked: '已锁定' })[item?.h_media || item?.state] || '';
   const hSkipped = item => Number.isFinite(Date.parse(item?.h_skipped_at)) ? `${stamp(item.h_skipped_at).trim()} 跳过冷备` : '';
   const tableUnits = new RegExp('(' + [
     String.raw`(?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?(?: 清单|[。，、；）])?|· 按`,
@@ -122,26 +140,21 @@
   };
   // 在队与稳定期互不重叠。合计用来判断是否有等待项，旧回包仍显示合计。
   const waiting = cloud => { const values = ['waiting', 'stable'].map(k => cloud?.[k]).filter(n => n != null); return { count: values.length ? values.reduce((sum, n) => sum + n, 0) : null, q: values.length < 2 || D.partial(cloud, 'waiting') || D.partial(cloud, 'stable') ? 'partial' : 'ok' }; };
-  const hasPhotoCounts = sets => sets.some(s => Number.isFinite(s.photos?.unconfirmed));
   const photoWait = (cloud, pending) => [
     D.photoQueue(cloud, pending) || (pending.count === 0 && !D.partial(pending, 'count') ? '没有在等上传的'
       : pending.count != null ? `${D.count(pending, 'count')} 项在等上传` : D.photoUploadWait(pending)),
     cloud.unconfirmed > 0 && `${cloud.unconfirmed} 项已上传、等下次备份核对`,
   ].filter(Boolean);
-  function uncheckedNames(sets, total) {
-    const names = byImportance(sets).map(s => {
-      if (s.private_count || viewer !== 'owner' && (U.visitorWholeHidden(s, ['$', 'name']) || U.privateField(s.name) || s.name?.visibility === 'pending')) return '';
-      return U.fieldText(s.name, viewer).trim();
-    }).filter(Boolean);
-    const hidden = total - names.length;
-    return names.join('、') + (hidden > 0 ? `${names.length ? '和另 ' : ''}${hidden} 类` : '');
-  }
   const gap = (item, keepWords = false) => {
     if (item?.q !== 'partial' || !item.gap || offline() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|未读/.test(item.gap)) return '';
     const note = U.fieldHtml(item.gap, { name: '备份说明', place: 'body', kind: viewer });
     return `<small>${keepWords && note === esc(item.gap) ? tableText(item.gap) : note}</small>`;
   };
-  const actionHtml = s => { const list = s.actions?.length ? s.actions : [{ kind: 'copy', label: '问情况', intent: 'ask' }]; return U.actions(s, list).replace(/<(button|a)\b([^>]*data-(?:act|open)="(\d+)"[^>]*)>/g, (tag, kind, attrs, i) => list[i].kind === 'open' || /^(我办完了|不办了|晚点提醒|在电脑上打开|打开对话|打开汇报|Grafana)/.test(list[i].label || '') ? `<${kind}${attrs} data-needs-pc>` : tag); };
+  const actionHtml = s => {
+    const list = [...(s.actions || [])];
+    if (!list.some(a => a.intent === 'ask' || a.label === '问情况')) list.push({ kind: 'copy', label: '问情况', intent: 'ask' });
+    return U.actions(s, list).replace(/<(button|a)\b([^>]*data-(?:act|open)="(\d+)"[^>]*)>/g, (tag, kind, attrs, i) => list[i].kind === 'open' || /^(我办完了|不办了|晚点提醒|在电脑上打开|打开对话|打开汇报|Grafana)/.test(list[i].label || '') ? `<${kind}${attrs} data-needs-pc>` : tag);
+  };
   const emptyWord = value => /^(?:没有记录|未记录|不适用|—)$/.test(sp(U.fieldText?.(value, viewer) ?? value).trim());
   function notApplicableLabel(s, key) {
     if (key === 'photos') return '不适用：这类备份不往云端传';
@@ -154,49 +167,67 @@
     }
     return '不适用';
   }
-  // 左栏只列要留意的几类：总表里有一格标了颜色（副本旧了、这轮没备全或失败），或后台判了有备份问题
-  const noticed = s => !s.private_count && (hasBackupProblem(protection(s)) || ['g', 'h', 'photos'].some(k => BAD.includes(cellOf(s.id, k)?.state)));
-  // 一句为什么：先说出问题的去处，再说哪里已备好、哪里没核实；字和总表那一格同一个说法
-  function whyLine(s) {
-    const problems = [], fine = [], confirmed = [], unchecked = [];
-    for (const key of ['g', 'h', 'photos']) {
-      const c = cellOf(s.id, key); if (!c) continue;
-      const copy = s[key] || {}, o = copy.outcome || {}, where = names[key], n = v => o.exact === true && Number.isInteger(v);
-      const run = key === 'h' && (hMedia(copy) || hSkipped(copy)) ? '上次' : '这轮';
-      if (c.label === '上次确认有副本') confirmed.push(`${where}${c.label}`);
-      else if (c.state === 'stale') problems.push(`${where}${c.label}${copy.content_at ? `，停在 ${stamp(copy.content_at).trim()}` : ''}`);
-      else if (c.state === 'mostly') problems.push(`${where}${run}大部分成功${n(o.failed) ? `，${o.failed} 份没备上` : ''}`);
-      else if (c.state === 'partial') problems.push(`${where}${run}部分成功${n(o.ok) && n(o.failed) ? `，备上 ${o.ok} 份、没备上 ${o.failed} 份` : ''}`);
-      else if (c.state === 'failed') problems.push(`${where}${run}备份失败`);
-      else if (c.state === 'gap') {
-        const located = c.label.includes(where);
-        problems.push(`${located ? '' : where}${run === '上次' ? '上次记录：' : ''}${c.label}`);
-      }
-      else if (c.state === 'complete' && c.label === '齐了') fine.push(where);
-      else if (c.state === 'complete') confirmed.push(`${where}${c.label}`);
-      else if (c.state === 'unknown' && (key === 'g' || key === 'h')) unchecked.push(`${where}${c.label}`);
+  const dot = tone => `<span class="lamp lamp--sm" data-tone="${tone}" aria-hidden="true"></span>`;
+  function qualify(group, s, d) {
+    const issues = [], waits = [], offlineH = hMedia(s.h) || hMedia(d.summary);
+    let red = false, pendingH = false;
+    for (const [key, where] of Object.entries(names)) {
+      const c = cellOf(s.id, key), copy = s[key];
+      if (!c || ['none', 'retired'].includes(c.state) || key === 'local' && !copy) continue;
+      const skipped = key === 'h' && (offlineH || hSkipped(copy));
+      if (c.state === 'waiting') waits.push(where);
+      if (skipped && c.state === 'unknown') pendingH = true;
+      if (!BAD.includes(c.state) && (skipped || c.state !== 'unknown')) continue;
+      const failed = c.state === 'failed' || /失败/.test(c.label);
+      red ||= failed;
+      const o = copy?.outcome, missed = o?.exact && o.failed > 0 ? `，${o.failed} 份没备上` : '';
+      const reason = copy?.why || D.backupFailureReason(copy?.failure_reason) || copy?.gap || (failed && copy?.status_text);
+      const streak = failed && copy?.failure_streak > 1 && !reason ? `，连续 ${copy.failure_streak} 次` : '';
+      const when = c.state === 'stale' && copy?.content_at ? `，停在 ${stamp(copy.content_at)}` : '';
+      const problem = c.state === 'unknown' && c.label === '上次确认有副本' ? `${copyNotChecked}（${c.label}）` : c.label;
+      const note = reason && !emptyWord(reason) && !problem.includes(U.fieldText(reason, viewer)) ? `（${U.fieldHtml(reason, {name:'副本说明', kind:viewer})}）` : '';
+      issues.push(esc(`${where}${skipped ? '上次记录：' : ''}${problem}${missed}${streak}${when}`) + note);
     }
-    if (!problems.length) return '';
-    const other = fine.filter(where => !problems.some(text => text.includes(where)));
-    const tail = [other.length && `${other.join('、')}已备好`, ...confirmed, ...unchecked].filter(Boolean);
-    return esc([...problems, ...tail].reduce((line, text) => line + (/[。！？]$/.test(line) ? '' : '；') + text));
+    const state = protection(s), waiting = pendingH || waits.length > 0 || state === 'waiting' || group.waiting_member_ids?.includes(s.id);
+    const retired = s.id === 'codex_memory' && retiredG(s) && ['complete','ready'].includes(s.h?.state) && !issues.length;
+    const flagged = group.problem_member_ids?.includes(s.id) || group.members.length === 1 && ['failed','gap','stale','unknown'].includes(group.q);
+    const unverified = ['unknown','partial','stale','gap','failed'].includes(s.q) || state === 'unknown';
+    if (!issues.length && !retired && !pendingH && (flagged || hasBackupProblem(state) || state === 'single' || !waiting && unverified && !offlineH)) {
+      const fallback = { single: '只有一份', local_copy_no_cloud: '云端还没有副本', stale: '副本旧了', gap: '副本有缺' };
+      issues.push(U.fieldHtml(s.why || s.gap || fallback[state] || '副本尚未核实', {name:'备份说明', kind:viewer}));
+      red ||= s.q === 'failed' || s.level === 'red';
+    }
+    return { s, reason: issues.join('；'), tone: red ? 'red' : issues.length ? 'amber' : '', waiting, waits, pendingH };
   }
-  function setRow(s, d) {
-    if (s.private_count) return { key: s.key || s.id, cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.privateSummary(s.private_count, { unit: '类资料' })}</p>` };
-    const state = U.status(s, { small: true, cover: d }), name = U.fieldHtml(s.name, { name: '备份资料', place: 'title', kind: viewer }), nameNote = U.fieldHtml(s.name, { name: '名称', place: 'body', kind: viewer });
-    const sub = [whyLine(s) || state.note, nameNote !== name ? nameNote : U.visitorLabel(s, ['$', 'name'], '这类备份资料的名称', viewer)].filter(Boolean).join(' · ');
-    const category = protection(s), marks = new Set(['is-attention', `attention-${category}`]);
-    if (hasBackupProblem(category)) marks.add('attention-gap');
-    return { key: s.id, cls: ['row row--flat', ...marks].join(' '), html: `${state.tone === 'green' ? '' : state.lamp}<div class="row__text"><p class="row__main"><a class="row__title" href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${name} <span class="more__chev">›</span></a></p>${sub ? `<p class="row__sub">${sub}</p>` : ''}</div><div class="row__acts">${actionHtml(s)}</div>` };
+  const disclose = (face, body) => body ? `<details class="backup-info"><summary>${face}</summary>${body}</details>` : face;
+  function photoCounts(cloud) {
+    return [cloud.waiting > 0 && `${D.count(cloud, 'waiting')} 排队`, cloud.stable > 0 && `${D.count(cloud, 'stable')} 等稳定`,
+      cloud.unconfirmed > 0 && `${cloud.unconfirmed} 等核对`, cloud.external_unreadable > 0 && `${cloud.external_unreadable} 读不到`,
+      cloud.failed > 0 && `上传失败 ${D.count(cloud,'failed')} 项`].filter(Boolean).join(' · ');
   }
-  function mergedTable(d, confirmedH, emptySets, retainedTime) {
+  const photoTag = (cloud, state, label) => tableText(`照片云 · ${BAD.includes(state) || state === 'unknown' ? label : photoCounts(cloud) || label}`);
+  const toggle = (id, text, expanded = '') => `<button type="button" class="more backup-disclosure" aria-controls="backup-${esc(id)}"><span class="more__chev" aria-hidden="true">▸</span><span class="more__shut">${text}</span>${expanded ? `<span class="more__open">${expanded}</span>` : ''}</button>`;
+  const fold = (id, content) => `<div id="backup-${esc(id)}" class="fold"><div>${content}</div></div>`;
+  function showMatrix(html, autoOpen) {
+    const root = $('backup-matrix');
+    if (root._html === html) return;
+    const opened = new Set([...root.querySelectorAll('.fold.is-open')].map(el => el.id));
+    const sheet = document.createElement('div');
+    U.html(sheet, html, false);
+    root.replaceChildren(...sheet.childNodes);
+    root._html = html;
+    for (const button of root.querySelectorAll('.backup-disclosure')) {
+      const box = $(button.getAttribute('aria-controls'));
+      U.fold(button, box, null, true);
+      if (opened.has(box.id) || autoOpen.has(box.id)) box._liveOpen();
+    }
+  }
+  function mergedTable(d, groups, confirmedH, emptySets, retainedTime) {
     const field = (value, name) => U.fieldHtml(value, { name, place: 'body', kind: viewer });
     const textField = (value, name) => {
       const html = field(value, name), text = U.fieldText(value, viewer);
       return html === esc(text) ? tableText(text) : html;
     };
-    // 说明整句摆出来：不截成“…”，也不做成点开只是同一句话的展开。
-    const explain = (value, name) => `<small>${textField(value, name)}</small>`;
     const batchFailed = d.read_error === true;
     const local = d.columns?.local;
     const localNote = local?.note ?? (local?.has_inventory_gaps ? '现有备份记录没有完整的本机原件库存' : !local ? d.coverage?.local_note : '');
@@ -208,10 +239,8 @@
     // 表里出现备份结果分档时，在表头说明确数和估档的区别。
     // 按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
     let tierSeen = false;
-    const caption = () => {
-      const tierNote = tierSeen ? '<span>G、H 盘各按最近一次备上多少分档：没备上的不超过一半写“大部分成功”（黄），超过一半写“部分成功”（橙），一份也没备上才写“备份失败”（红）。份数没数全时照备份程序报的档位写，比例说不准；一点结果都没收到的，不算失败。</span>' : '';
-      return batchNote || localCaption || tierNote ? `<caption class="pj-note">${batchNote}${localCaption}${tierNote}</caption>` : '';
-    };
+    const caption = () => batchNote || localCaption ? `<caption class="pj-note">${batchNote}${localCaption}</caption>` : '';
+    const tierNote = () => tierSeen ? '<p class="pj-note">G、H 盘各按最近一次备上多少分档：没备上的不超过一半写“大部分成功”，超过一半写“部分成功”，一份也没备上才写“备份失败”。份数没数全时照备份程序报的档位写，比例说不准；一点结果都没收到的，不算失败。</p>' : '';
     const refreshLabels = { read: '本次已核对清单', failed: '清单核对失败', not_recorded: '没有核对记录', not_applicable: '本次无需核对清单' };
     const columnHead = (key, name) => {
       const { observed_at, refresh_counts } = d.columns?.[key] || {};
@@ -220,7 +249,7 @@
         .filter(([state]) => refresh_counts?.[state] > 0).map(([state, label]) => `${refresh_counts[state]} 类${label}`);
       // 核对时刻和各类计数排成一行小字，窄列里自然折行，不再一项一行（M1636）
       const parts = [media, skipped, reads.length && !media && (!skipped || refresh_counts.read) && !batchFailed && observed_at && `${stamp(observed_at).trim()} 核对`, ...reads].filter(Boolean);
-      return `<th scope="col">${esc(name)}${parts.length ? `<small>${parts.map(tableText).join('&nbsp;· ')}</small>` : ''}</th>`;
+      return `<th scope="col">${disclose(esc(name) + (media ? ` · ${media}` : ''), parts.length ? `<small>${parts.map(tableText).join(' · ')}</small>` : '')}</th>`;
     };
     const reasons = { generated_from_system_inventory: '由系统信息生成，没有原件目录', task_profile_binding_unavailable: '没登记来源目录', backup_manifest_unavailable: '备份清单无法使用', source_config_unavailable: '来源配置无法使用', read_failed: '核对失败' };
     const reason = value => {
@@ -241,28 +270,38 @@
       // M1790：后台在这条位置的 visitor_labels.path 标了 hidden 的，本人版原位挂“访客看不到”；访客回包里这条路径是空的（空串或 null）时写“这个位置仅本人可见”，不留空格子。
       // 定稿 11-29 是路径两版照给，后台放回以后标记和空串都没了，这两样自动不出现。
       const entry = p => viewer !== 'owner' && (p?.path == null || p.path === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : U.labeledHtml(p, ['$', 'path'], '这份备份的本地位置', viewer, path(p.path));
-      return `${entry(paths[0])}${paths.length > 1 ? `<details><summary>${tableText(`另有 ${paths.length - 1} 个`)}</summary>${paths.slice(1).map(entry).join('<br>')}</details>` : ''}`;
+      return paths.length < 2 ? entry(paths[0]) : `${entry(paths[0])}<details class="backup-paths"><summary>另 ${paths.length - 1} 个</summary>${paths.slice(1).map(entry).join('<br>')}</details>`;
     };
     const copyCell = (s, key) => {
-      const copy = s[key], retired = key === 'g' && copy?.retired === true;
+      const copy = s[key], retired = key === 'g' && retiredG(s);
       const cloud = key === 'photos', original = key === 'local', cold = key === 'h';
-      const earlier = cold && (hMedia(copy) || hSkipped(copy));
+      const earlier = cold && (hMedia(copy) || hMedia(d.summary) || hSkipped(copy));
       // G、H 盘这一格自己的副本证据（copy_evidence，M382）：只看同一去处的，不拿 H 盘的证据说 G 盘有副本；
       // latest_usable.basis=backup_completed 是备份完成的时刻，不当内容日期；旧随站包没有这个字段时照原来的判法
       const ev = !cloud && !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
       const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
-      const cell = (state, label, lines = [], details = '', lead = '') => `<td data-copy="${key}" data-state="${state}"><b>${tableText(label)}</b>${lead}${lines.filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('')}${details}</td>`;
+      const cell = (state, label, lines = [], details = '') => {
+        cells.set(`${s.id}:${key}`, { state, label });
+        const short = { '已确认有原件': '已确认', '上次确认有副本': '上次确认', '只核实部分副本': '部分核实',
+          '不适用：以 G 盘那份为准': '以 G 盘为准', '不适用：历史存档只放在 G 盘': '仅存档', '不适用：按系统清单现生成': '按清单生成' };
+        const count = key === 'g' && state === 'complete' && label === '齐了' && copy?.count > 1 && copy.count < 100 ? ` ${D.count(copy, 'count')}份` : '';
+        const text = cloud ? photoTag(copy, state, label) : tableText((short[label] || label) + count);
+        const info = [short[label] && label, ...lines].filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('') + details;
+        const tag = cloud ? 'div' : 'td';
+        return `<${tag} data-copy="${key}" data-state="${state}">${disclose(`<b>${text}</b>`, info)}</${tag}>`;
+      };
       if (!retired && (copy?.required === false || original && copy?.original_state === 'not_applicable')) return cell('none', notApplicableLabel(s, key));
       const current = copy?.state, complete = ['ready', 'complete', 'completed'], queued = ['waiting', 'queued', 'stable'];
       const problem = state => ({
         failed: cloud ? '上传失败' : original ? '原件读取失败' : '备份失败',
         missing: original ? '已确认原件缺失' : '已确认没有副本',
-        stale: original ? '原件记录已过期' : '副本旧了', partial: original ? '只核实部分原件' : '只核实部分副本',
+        gap: '副本有缺', stale: original ? '原件记录已过期' : '副本旧了', partial: original ? '只核实部分原件' : '只核实部分副本',
       })[state];
       const photoCounts = cloud && Number.isFinite(copy?.unconfirmed);
       const awaitingConfirmation = photoCounts && copy.unconfirmed > 0 && current === 'partial';
-      const anomaly = problem(copy?.failed > 0 && !['missing', 'stale'].includes(current) ? 'failed' : awaitingConfirmation ? '' : current);
-      const refresh = batchFailed ? 'failed' : copy?.refresh_state ?? (s.read_error === true ? 'failed' : '');
+      const anomaly = problem(copy?.failed > 0 && !['missing', 'stale'].includes(current) || copy?.error || copy?.outcome?.state === 'failed'
+        ? 'failed' : awaitingConfirmation ? '' : current);
+      const refresh = batchFailed && !retainedAt ? 'failed' : copy?.refresh_state ?? (s.read_error === true ? 'failed' : '');
       const prior = refresh === 'failed' || refresh === 'not_recorded' || refresh === 'not_applicable';
       const originalConfirmed = original && (copy?.original_state ?? (current === 'ready' ? 'confirmed' : 'unverified')) === 'confirmed';
       const legacyCloud = cloud && copy && !Object.hasOwn(copy, 'confirmed_state') && !Object.hasOwn(copy, 'confirmed_at');
@@ -275,7 +314,7 @@
       const pending = cloud ? waiting(copy) : null, inQueue = cloud && (pending.count > 0 || queued.includes(current) || prior && queued.includes(historical));
       const knownCloud = cloud && (confirmed || !prior && complete.includes(current));
       const knownState = originalConfirmed || cold && confirmed || knownCloud ? 'complete' : '';
-      const state = retired ? 'retired' : currentState || (historicalProblem ? (historical === 'stale' ? 'stale' : 'gap') : '')
+      const state = retired ? 'retired' : currentState || (ev?.state === 'gap' ? 'gap' : '') || (historicalProblem ? (historical === 'stale' ? 'stale' : 'gap') : '')
         || (inQueue ? 'waiting' : knownState) || (awaitingConfirmation ? 'unknown' : '')
         || (key === 'g' && (evReady ? 'complete' : ev?.state === 'unknown' ? 'unknown' : ''))
         || (original || cold ? 'unknown' : D.copyState(copy));
@@ -287,8 +326,8 @@
       // 当前副本没核对成时，上次核对的时刻仍照实显示。
       const hLabel = confirmed ? '上次确认有副本' : earlier ? '副本尚未核实' : copyNotChecked;
       const image = D.imageBackupResult(s.id, key, copy, stamp), gaps = key === 'g' ? D.imageBackupGaps(s) : {};
-      const label = retired ? '已停用，保留旧副本' : image?.label || anomaly || (original ? (originalConfirmed ? '已确认有原件' : '没核实原件')
-        : cold ? hLabel : (historicalProblem && `上次记录：${historicalProblem}`) || waitNote || uploadNote
+      const label = retired ? 'G 盘已停用，保留旧副本' : image?.label || anomaly || (original ? (originalConfirmed ? '已确认有原件' : '没核实原件')
+        : cold ? (state === 'gap' ? '副本有缺' : hLabel) : (historicalProblem && `上次记录：${historicalProblem}`) || waitNote || uploadNote
           || ({ complete: '齐了', gap: '有缺', stale: '副本旧了', waiting: '在等', unknown: copyNotChecked })[state]);
       const showLastCheck = label === copyNotChecked || (earlier || showConfirmation) && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at));
       const lastCheck = confirmedAt && showLastCheck && `上次核对 ${stamp(confirmedAt).trim()}`;
@@ -331,11 +370,11 @@
         const failure = label === '备份失败' && U.fieldText(D.backupFailureReason(copy.failure_reason), viewer);
         const summary = failure || usageSentences[1];
         const note = [...new Set([textField(priorText(usageNote), '副本说明'), ...causes])];
-        cells.set(`${s.id}:${key}`, { state, label });
         return cell(state, label, [summary !== label && priorText(summary), ...(earlier ? lines : [label === copyNotChecked && lastCheck])], `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`);
       };
       const legacyTier = o?.state === 'warn' && /^本轮大部分成功(?:[，。]|$)/.test(told) && TIER.mostly_successful;
-      const tier = !image && (key === 'g' || cold) && (told || anomaly === problem('failed')) && (TIER[o?.state] || legacyTier);
+      const useOutcome = o?.state !== 'success' || state === 'complete' && told;
+      const tier = !image && !retired && (key === 'g' || cold) && useOutcome && (TIER[o?.state] || legacyTier);
       if (tier) {
         const exactCounts = o?.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
         const split = ['mostly', 'partial'].includes(tier[0]) && exactCounts;
@@ -345,12 +384,8 @@
         const counts = split ? `${earlier ? '上次' : '这轮'}备上 ${o.ok} 份、没备上 ${o.failed} 份` : '';
         // 没备全、失败的那一档，后台给的这一轮说明（如“这轮未备份……”）也写上
         const said = !told && copy.status_text != null && priorText(sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim());
-        const narrowFailure = cold && s.id === 'devconfig' && tier[0] === 'failed' && said;
-        const failureNote = narrowFailure ? `<small class="backup-failure-long">${tableText(said)}</small>` : '';
-        const link = narrowFailure ? `<a class="backup-narrow-detail" href="${esc(route('/live/backup/?id=devconfig#copies-section'))}">详情 ›</a>` : '';
         const note = causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '';
-        cells.set(`${s.id}:${key}`, { state: tier[0], label: tierLabel });
-        return cell(tier[0], tierLabel, [told !== tier[1] && priorText(told), !narrowFailure && said, counts, ...lines], note + link, failureNote);
+        return cell(tier[0], tierLabel, [told !== tier[1] && priorText(told), said, counts, ...lines], note);
       }
       const countMissing = copy?.count == null && countCode !== 'not_applicable';
       const gEvidenceOnly = key === 'g' && state === 'complete' && (refresh === 'failed' || countMissing);
@@ -361,30 +396,81 @@
         if (countMissing && !receiptField('份数', countReason)) lines.unshift(countCode ? `份数：${U.fieldText(reason(countReason), viewer)}` : '没有份数记录');
       }
       // 证据说这一格有缺（如有文件跳过），不因为原状态是齐的就标绿（M382）
-      const evGap = ev?.state === 'gap' && !told && !gEvidenceOnly && state === 'complete';
-      const shownState = told || evGap ? 'gap' : gEvidenceOnly ? 'unknown' : state;
-      if (usageSentences.length > 1) return compactUsage(shownState, (told || evGap) && state === 'complete' ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
-      const shownLabel = priorText(told) || (gEvidenceOnly && evidenceLabel) || (evGap && '有缺') || label;
-      cells.set(`${s.id}:${key}`, { state: shownState, label: shownLabel });
-      return cell(shownState, shownLabel, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
+      const unchecked = !earlier && (refresh === 'failed' || copy?.read_error || current === 'unknown' || copy?.q === 'unknown');
+      const shownState = told ? 'gap' : gEvidenceOnly || unchecked && state === 'complete' ? 'unknown' : state;
+      if (usageSentences.length > 1) return compactUsage(shownState, told ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
+      return cell(shownState, priorText(told) || (gEvidenceOnly && evidenceLabel) || (unchecked && state === 'complete' && copyNotChecked) || label, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
     };
     cells.clear();
-    const sets = U.mergePrivateRows(byImportance((d.sets || []).filter(s => s.name)), { value: s => s.name, kind: viewer });
-    const rows = sets.map(s => {
-      if (s.private_count) return `<tr><td colspan="9">${U.privateSummary(s.private_count, { unit: '类资料' })}</td></tr>`;
-      const state = U.status(s, { small: true, cover: d }), ps = points(d, s.id).sort((a, b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
+    const sets = groups.flatMap(g => g.members), autoOpen = new Set();
+    const table = (body, head = '') => `<table class="backup-grid">${head ? caption() : ''}<colgroup>${'<col>'.repeat(8)}</colgroup>${head}<tbody>${body}</tbody></table>`;
+    const memberRow = (g, s) => {
+      if (s.private_count) return `<tr><td colspan="8">${U.privateSummary(s.private_count, {unit:'类资料'})}</td></tr>`;
+      const child = g.members.length > 1, state = U.status(s, {small:true, cover:d});
+      const copies = ['local','g','h'].map(k => copyCell(s, k)).join('');
+      const photos = s.photos && s.photos.required !== false ? copyCell(s, 'photos') : '';
+      const item = qualify(g, s, d);
+      g.items.push(item);
+      const ps = points(d, s.id).sort((a,b) => (Date.parse(b.at) || 0) - (Date.parse(a.at) || 0));
       const links = ps.map(pt => `<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}&point=${encodeURIComponent(pt.id)}`))}">${esc(pt.at ? stamp(pt.at) : '恢复点时间未登记')}</a>`);
-      const restore = links.length ? links[0] + (links.length > 1 ? `<details><summary>${tableText(`共 ${links.length} 个，`)}${tableUnit('查看其余')}</summary>${links.slice(1).join('')}</details>` : '<small>共 1 个</small>') : textField(restoreText(d, s), '恢复点');
-      const notes = [...new Set((d.restore || []).filter(g => g.set === s.id)
-        .flatMap(g => [g.gap, !Number.isFinite(Date.parse(g.restore_sessions?.last_at)) && g.restore_sessions?.text])
-        .filter(note => note && !emptyWord(note)))];
-      const note = d.read_error === true ? cutoffParts(state.note).join(' · ') : state.note;
-      const why = note && (s.why && note === field(s.why, '状态说明') ? explain(s.why, '备份说明') : `<small>${note}</small>`);
+      const notes = [...new Set((d.restore || []).filter(r => r.set === s.id)
+        .flatMap(r => [r.gap, !Number.isFinite(Date.parse(r.restore_sessions?.last_at)) && r.restore_sessions?.text])
+        .filter(note => note && !emptyWord(note)))].map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('');
+      const restoreReason = restoreText(d, s), short = typeof restoreReason === 'string' && (
+        /镜像和近期删除/.test(restoreReason) ? '镜像保留' : /按工具取回/.test(restoreReason) ? '按工具取回' : /不能按日期回退|不能据此选备份版本/.test(restoreReason) ? '保留当前副本'
+        : /以前各家的资料原样留着/.test(restoreReason) ? '保留历史副本' : /没有逐日归档/.test(restoreReason) ? '最近一次写入' : /保留原来/.test(restoreReason) ? '保留旧副本' : /最近一次核对/.test(restoreReason) ? '最近一次核对' : '');
+      const restore = links.length ? links[0] + disclose(`<span class="backup-total">共 ${links.length} 个</span>`, links.slice(1).join('') + notes)
+        : disclose(short || textField(restoreReason, '恢复点'), (short ? `<small>${textField(restoreReason, '恢复点')}</small>` : '') + notes);
       const sizeAt = s.bytes == null ? '' : D.sizeEvidence(s, stamp);
       const sizeGap = D.imageBackupGaps(s).size || receiptField('大小', s.missing?.bytes);
-      return `<tr data-set="${esc(s.id)}"><th scope="row"><span class="backup-name">${state.tone === 'green' ? '' : state.lamp}<a href="${esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`))}">${U.fieldHtml(s.name, {name:'备份资料', kind:viewer, place:'title'})}&nbsp;›</a>${U.visitorLabel(s, ['$', 'name'], '这类备份资料的名称', viewer) || U.visitorRewrittenField(s, 'name', '这类备份资料的名称', viewer)}</span>${why}</th><td class="backup-location">${localPaths(s)}</td><td>${s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小') : U.nowrap(D.count(s, 'bytes', U.gb))}${sizeAt ? `<small>${tableText(sizeAt)}</small>` : ''}</td>${Object.keys(names).map(key => copyCell(s, key)).join('')}<td class="backup-restore">${restore}${notes.map(note => `<small>${textField(D.backupRestoreNote(note), '恢复说明')}</small>`).join('')}</td><td>${actionHtml(s)}</td></tr>`;
-    });
-    if (!rows.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
+      const size = s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小')
+        : disclose(U.nowrap(D.count(s, 'bytes', U.gb)), sizeAt && `<small>${tableText(sizeAt)}</small>`);
+      const why = d.read_error ? cutoffParts(state.note).join(' · ') : state.note;
+      const name = label(s, child ? s.name || s.id : g.name);
+      return `<tr data-set="${esc(s.id)}" data-key="${esc(s.id)}" class="${child ? 'backup-child' : ''}" data-alert="${item.tone}">
+        <th scope="row">${item.tone ? dot(item.tone) : ''}<a href="${detail(s)}">${name}&nbsp;›</a>${nameTag(s)}${why ? `<small>${why}</small>` : ''}${photos}</th>
+        <td class="backup-location">${localPaths(s)}</td><td>${size}</td>${copies}<td class="backup-restore">${restore}</td><td>${actionHtml(s)}</td></tr>`;
+    };
+    const row = g => {
+      g.items = [];
+      const rows = g.members.map(s => memberRow(g, s)).join('');
+      g.problems = g.items.filter(i => i.tone);
+      g.waiting = !g.problems.length && g.items.some(i => i.waiting);
+      if (g.members.length === 1) return rows;
+      const tone = g.problems.find(i => i.tone === 'red')?.tone || g.problems[0]?.tone || '';
+      const n = g.members.length, id = `members-${g.id}`;
+      if (tone || g.waiting) autoOpen.add(`backup-${id}`);
+      const groupCell = key => {
+        const values = g.members.map(s => cellOf(s.id, key)).filter(Boolean);
+        const worst = values.find(c => c.state === 'failed') || values.find(c => BAD.includes(c.state)) || values.find(c => ['unknown','waiting'].includes(c.state));
+        const ready = values.filter(c => c.state === 'complete').length;
+        const consistent = g.cold && key === 'h' && ready === n && !tone && !g.waiting;
+        const text = consistent ? 'G/H 一致' : (worst?.label === '只核实部分副本' ? '部分核实' : worst?.label) || (ready === n ? (key === 'local' ? '已确认' : key === 'h' ? '上次确认' : `齐了 ${n}项`)
+          : ready ? `${ready} 项齐了` : key === 'local' && g.id === 'recovery_kit' ? '以 G 盘为准' : '不适用');
+        return `<td data-copy="${key}" data-state="${worst?.state || (ready ? 'complete' : 'none')}"><b>${esc(text)}</b></td>`;
+      };
+      const bytes = g.members.every(s => Number.isFinite(s.bytes)) ? U.trafficBytes(g.members.reduce((total,s) => total + s.bytes, 0)) : '分项查看';
+      const button = toggle(id, `含 ${n} 项`, '收起');
+      const locations = g.members.flatMap(s => s.local_paths || []);
+      const base = typeof locations[0]?.path === 'string' && locations[0].path.match(/^(.+)[\\/][^\\/]+$/)?.[1];
+      const sameFolder = base && g.members.every(s => s.local_paths?.length) && locations.every(p => typeof p.path === 'string' && p.path.startsWith(base + '\\') && !p.visitor_labels);
+      const location = sameFolder ? esc(base) : g.id === 'recovery_kit' ? '恢复材料与清单' : g.members.map(s => label(s) + nameTag(s)).join('、');
+      return `<tr class="backup-parent" data-group="${esc(g.id)}" data-alert="${tone}"><th scope="row">${tone ? dot(tone) : ''}${groupName(g)} ${button}</th>
+        <td class="backup-location">${location}</td><td>${esc(bytes)}</td>${['local','g','h'].map(groupCell).join('')}
+        <td>分项查看</td><td>${actionHtml(g)}</td></tr><tr class="backup-nest"><td colspan="8">${fold(id, table(rows))}</td></tr>`;
+    };
+    const shown = [], extra = [], cold = [], flagged = [];
+    // 前三类固定位置，其他异常组紧跟照片视频，避免排在首屏以下。
+    let active = 0;
+    for (const g of groups) {
+      const html = row(g);
+      if (!g.cold) active++;
+      g.visible = g.problems.length || g.waiting || g.default_visible || !g.cold && active <= 7;
+      const prominent = !g.cold && active <= 3;
+      (g.problems.length && !prominent ? flagged : g.visible ? shown : g.cold ? cold : extra).push(html);
+    }
+    shown.splice(3, 0, ...flagged);
+    if (!sets.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
     // 按需更新快核（M1332）：PCConfig 的 Invoke-CoreRecoveryMaintenance.ps1:1296–1311 排除 _staging，PersonalReplica.Cold.ps1:206–213、246–252 应用到 H 冷备。
     // G 热镜像的份数由 public_dashboard_storage.py:303–318 汇总选中映射的 post_destination_files，H 盘的核对份数在同文件 1287–1307 汇总。
     const differentCounts = sets.some(({ private_count, g, h }) => !private_count && (g?.required !== false || g.retired === true) && h?.required !== false
@@ -396,59 +482,60 @@
       `${U.labeledHtml(row, ['$', 'name'], '停用备份的资料名', viewer, textField(row.name, '备份资料'))}（停用：${tableUnit(driveDate(row.stopped_at))}，最后成功上传：${tableUnit(driveDate(row.last_success_at))}）`
     ).join('、')}。云端是否还有副本、何时到期都不清楚。</p>` : '';
     const countScopeNote = differentCounts ? '<p class="pj-note">G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。</p>' : '';
-    // 资料名、本地位置和操作按比例分剩余宽度。
-    const columns = [.419, .353, 0, 0, 0, 0, 0, 0, .228];
-    const colgroup = columns.map(share => `<col style="--backup-col-share:${share}">`).join('');
-    U.html($('backup-matrix'), `<table class="backup-grid">${caption()}<colgroup>${colgroup}</colgroup><thead><tr><th scope="col">资料名</th><th scope="col">本地位置</th><th scope="col">大小</th>${Object.entries(names).map(([key, name]) => columnHead(key, name)).join('')}<th scope="col">恢复点</th><th scope="col">操作</th></tr></thead><tbody>${rows.join('')}</tbody></table>${history}${countScopeNote}${driveHistory}`);
+    const head = `<thead><tr><th scope="col">资料名</th><th scope="col">本地位置</th><th scope="col">大小</th>${['local','g','h'].map(k => columnHead(k, names[k])).join('')}<th scope="col">恢复点</th><th scope="col">操作</th></tr></thead>`;
+    const more = extra.length ? toggle('extra', `另有 ${extra.length} 类活跃资料全部齐了（点开查看）`, `收起这 ${extra.length} 类活跃资料`) + fold('extra', table(extra.join(''))) : '';
+    const archives = groups.filter(g => g.cold && !g.visible).map(groupName).join('、');
+    const drawer = cold.length ? `<div class="backup-sheet backup-cold">${toggle('cold', `已折叠 · ${cold.length} 类静态冷档（${archives}） · G/H 一致 · 点开查看 ›`, `收起 ${cold.length} 类静态冷档`)}${fold('cold', table(cold.join(''), head))}</div>` : '';
+    showMatrix(`<div class="backup-sheet">${table(shown.join(''), head)}${more}</div>${drawer}${tierNote()}${history}${countScopeNote}${driveHistory}`, autoOpen);
   }
-  function summary(d, retainedTime) {
+  function summary(d, groups, hCopies, emptySets, retainedTime) {
     const sets = d.sets || [], supplied = d.summary || {};
-    const fullList = Array.isArray(d.sets) && (supplied.sets == null || supplied.sets === sets.length);
-    const buckets = fullList ? sets.map(protection) : null;
-    const fromRows = (...states) => buckets?.filter(state => states.includes(state)).length;
-    const value = (key, fallback) => Object.hasOwn(supplied, key) ? supplied[key] : fallback;
-    const total = value('sets', fullList ? sets.length : null), unknown = value('unknown', fromRows('unknown'));
-    const unchecked = hasPhotoCounts(sets) && unknown > 0 && uncheckedNames(sets.filter(s => protection(s) === 'unknown'), unknown);
-    const number = (key, n) => D.partial(supplied, key) ? (n === 0 ? '已读范围内 0' : `至少 ${n}`) : String(n);
-    const retained = d.read_error === true && retainedTime;
-    // Latest copy dates are described on their own cards, including when the dates cover only part of the inventory.
-    const partial = d.partial?.filter(key => !['g_latest_at', 'h_latest_at'].includes(key) && !(retained && key === 'source'));
-    const dataForLamp = { ...d, attention_count: 0, gray_count: retained ? 0 : d.gray_count, partial };
-    const state = U.status(dataForLamp);
-    headline = total == null ? offline() ? U.collectionText('资料总数', supplied, null, 'sets') : U.waitMissing(nextAt, U.fieldText(supplied.gap, viewer), failedRead) : `${number('sets', total)} 类资料`;
-    U.html($('head'), state.lamp + U.head(headline, { lamp: false }));
-    const legacyCategories = !d.columns && fullList && ['ready', 'waiting', 'gaps', 'unknown', 'local_only', 'single'].reduce((n, key) => Number.isFinite(supplied[key]) ? n + supplied[key] : NaN, 0) === total;
-    // “在等”按类数；同一屏照片云那格按项写“在等 N 项”。有在等的就不再写“0 类在等”，免得一处说 0、一处说 19。
-    const filesWaiting = [supplied.photos, ...sets.map(s => s.photos)].some(cloud => waiting(cloud).count > 0);
-    const counts = [
-      ['ready', value('ready', fromRows('complete')), '齐了'],
-      ['waiting', value('waiting', fromRows('waiting')), '在等'],
-      ['gaps', value('gaps', fromRows('gap', 'local_copy_no_cloud', 'stale')), '有备份问题'],
-      ['unknown', unknown, unchecked ? '尚未证实' : '没核对成'],
-      ['local_only', legacyCategories && supplied.local_only || null, '整类没传云端'],
-      ['single', legacyCategories && supplied.single || null, '只有一份'],
-    ].filter(([key, n]) => n != null && !(key === 'waiting' && n === 0 && filesWaiting))
-      .map(([key, n, label]) => tableUnit(`${number(key, n)} 类${label}`) + (key === 'unknown' && unchecked ? esc(`（${unchecked}）`) : '')).join(' · ');
-    const totals = D.backupTotals(sets.map(s => ({ ...s, name: U.fieldText?.(s.name, viewer) ?? sp(s.name) })), supplied, nextAt), photos = totals.photos;
-    const local = Object.hasOwn(supplied, 'local_only') ? supplied : { local_only: fromRows('local_copy_no_cloud'), q: unknown > 0 ? 'partial' : 'ok' };
-    const notices = d.read_error === true ? cutoffParts(state.note) : [state.note];
-    const stateNote = [...notices, d.attention_count > 0 && `${esc(d.attention_count)} 类亮红灯或黄灯`].filter(Boolean).join(' · ');
-    U.html($('note'), wrapSummary([counts, stateNote.replace(/\d+ 项读数(?:不完整|还不能确认)/g, '<span class="backup-unit">$&</span>')].filter(Boolean).join(' · '))); $('note').hidden = !counts && !stateNote;
-    L.tone(hero, d); homeRead.done();
-    // 先看 H 盘这一格自己的副本证据（copy_evidence，M382）：证实有就算有，证据说还不能证实就不算；旧随站包没有这个字段时照原来的判法
-    const hConfirmed = copy => copy && copy.required !== false && copy.retired !== true && (copy.copy_evidence?.state === 'ready' || copy.copy_evidence?.state !== 'unknown' && (
-      Object.hasOwn(copy, 'confirmed_state') || Object.hasOwn(copy, 'confirmed_at')
-        ? copy.confirmed_state === 'complete' && !!copy.confirmed_at
-        : !!copy.content_at && ['ready', 'complete', 'completed'].includes(copy.state)));
+    const active = groups.filter(g => !g.cold), cold = groups.filter(g => g.cold && !g.visible);
+    const problems = groups.flatMap(g => g.problems.map(i => ({...i, g})));
+    const ready = active.filter(g => !g.waiting && !g.problems.length).length;
+    const queued = active.filter(g => g.waiting).length;
+    const unknown = Math.max(0, (supplied.sets || 0) - sets.length);
+    const totals = D.backupTotals(sets.map(s => ({ ...s, name: U.fieldText(s.name, viewer) })), supplied, nextAt), photos = totals.photos;
+    const local = Object.hasOwn(supplied, 'local_only') ? supplied : { local_only: groups.filter(g => g.members.some(s => protection(s) === 'local_copy_no_cloud')).length };
+    const level = problems.length ? 'red' : !sets.length || unknown || d.read_error ? 'gray' : 'green';
+    headline = !sets.length ? emptySets ? '没有备份资料' : missing('备份清单') : `${active.length} 类活跃资料${problems.length ? ` · ${problems.length} 项异常` : ''}`;
+    U.html($('head'), U.status({level}).lamp + `<span class="head__lead">${esc(headline)}</span>`);
+    const status = U.status({...d, attention_count:0, gray_count:0}, {showZeroFixing:false}).note;
+    const coldProblems = groups.filter(g => g.cold && g.problems.length).length;
+    const counts = [cold.length && `另 ${cold.length} 类冷档<span class="cold-closed">已折叠</span><span class="cold-open">已展开</span>`,
+      sets.length && `${ready} 齐了 · ${queued} 在等 · ${active.length - ready - queued} 故障`, coldProblems && `另有 ${coldProblems} 类冷档异常`,
+      unknown && `${unknown} 项没核对成`, d.read_error && retainedTime ? `沿用 ${esc(stamp(retainedTime))} 的记录` : status].filter(Boolean);
+    U.html($('note'), wrapSummary(counts.join(' · '))); $('note').hidden = !counts.length;
+    L.tone(hero, level); homeRead.done();
+    const notice = ({s, g, tone, reason}) => {
+      const prefix = g.members.length > 1 ? groupName(g) + ' → ' : '';
+      const marks = ['is-attention','attention-gap', `attention-${protection(s)}`];
+      return `<li class="${esc(marks.join(' '))}" data-key="${esc(s.id)}" data-alert="${tone}"><a href="${detail(s)}">${dot(tone)}${prefix}${label(s, prefix ? s.name : g.name)}${g.cold ? '（冷档）' : ''}</a><span>${nameTag(s)}${reason}</span><div>${actionHtml(s)}</div></li>`;
+    };
+    const wait = groups.flatMap(g => g.items.filter(i => !i.tone && i.waiting).map(({s, waits, pendingH}) => {
+      if (pendingH) return `${label(s)}的 H 盘副本等接回后核实`;
+      if (!s.photos?.required || !waiting(s.photos).count) return `${label(s)} ${esc(waits.join('、'))}在等`;
+      const cloud = s.photos, note = [cloud.waiting > 0 && `${D.count(cloud,'waiting')} 项排队上传`, cloud.stable > 0 && `${D.count(cloud,'stable')} 项等文件稳定`].filter(Boolean);
+      return tableText(`照片云有 ${note.join('、')}${cloud.external_unreadable > 0 ? `（${cloud.external_unreadable} 项外部原图读不到，已停止重试）` : ''}`);
+    }));
+    const calm = !sets.length ? esc(headline) : unknown ? `还有 ${unknown} 项没核对成` : problems.length ? '' : '目前没有故障';
+    const verification = d.verification && !sets.some(s => s.id === 'recovery-kit') ? `<a href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` : '';
+    U.html($('quiet'), [calm, ...wait, verification].filter(Boolean).join('；'));
+    U.html($('sets'), problems.map(notice).join(''));
+    $('attention').hidden = false;
     const hGroup = (label, rows) => {
-      const names = rows.map(s => s.name).filter(Boolean).map(name => U.fieldHtml(name, { name: '备份资料', place: 'body', kind: viewer }));
-      const publicNames = names.filter(name => !name.includes('live-mark--owner') || viewer === 'owner');
-      if (names.length > publicNames.length) publicNames.push(`${names.length - publicNames.length} 类${U.fieldHtml({ visibility: 'owner' }, { name: '名称', place: 'body', kind: viewer })}`);
-      const title = `${rows.length} 类${label}`;
-      return publicNames.length ? `<details><summary>${title}</summary><small>${publicNames.join('、')}</small></details>` : `<small>${title}</small>`;
+      const text = rows.map(groupName).join('、');
+      return disclose(`${rows.length} 类${label}`, text && `<small>${text}</small>`);
     };
     const big = (text, known) => known ? `<b>${tableText(text)}</b>` : `<small>${esc(text)}</small>`;
-    const card = (label, value, extra = '', cls = '') => `<div class="${cls}"><span>${esc(label)}</span>${value}${extra}</div>`;
+    const icons = {
+      g:'M3 14l3-9h12l3 9v5H3z M3 14h18 M16 16.5h2',
+      h:'M3 10l3-6h12l3 6v3H3z M3 10h18 M5 13l-2 4v3h18v-3l-2-4 M3 17h18',
+      photos:'M7 19a5 5 0 1 1 .4-10A6.5 6.5 0 0 1 20 11a4.2 4.2 0 0 1-2 8z',
+      local:'M3 4h18v13H3z M12 17v3 M8 20h8 M3 14h18',
+      google:'M6 18a4.5 4.5 0 0 1 .3-9A6 6 0 0 1 18 9a4.5 4.5 0 1 1 0 9z M9 15l3-5 3 5z',
+    };
+    const card = (key, label, value, extra = '') => `<div class="backup-${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg><div><span>${esc(label)}</span>${value}${extra}</div></div>`;
     function requiredUnread() {
       // G 盘三个数各说各的（M382）：required_missing 确认没有副本，required_unconfirmed 副本这一轮没核对成，
       // required_unread 只是副本没记内容日期、照样核过有副本，不写成“没确认有副本”（M849）；没给的不写
@@ -456,50 +543,42 @@
       return [n('required_missing') && `${t.required_missing} 类确认没有副本`, n('required_unconfirmed') && `${t.required_unconfirmed} 类副本这一轮没核对成`,
         n('required_unread') && `还有 ${t.required_unread} 类副本没记是哪天的内容`].filter(Boolean).map(text => `<small>${esc(text)}</small>`).join('');
     }
-    const cards = [], gUnread = requiredUnread(), hRequired = sets.filter(s => s.h?.required === true), hCopies = sets.filter(s => hConfirmed(s.h));
-    if (!offline() || totals.g || gUnread) cards.push(card(`G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', totals.g != null), gUnread));
-    const hRunAt = d.cold_run?.at || hCopies.find(s => Date.parse(s.h.copy_success_at) === Date.parse(supplied.h_latest_at))?.h.copy_success_at;
+    const cards = [], gUnread = requiredUnread();
+    const byDisk = key => problems.filter(({s}) => BAD.includes(cellOf(s.id,key)?.state));
+    const issue = items => {
+      if (!items.length) return '';
+      const label = items.every(i => i.g.cold) ? '冷档 ' : '';
+      return `<small class="backup-warning">${label}${items.length} 项异常</small>`;
+    };
+    const hIssues = byDisk('h');
+    cards.push(card('g', `G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', !!totals.g), issue(byDisk('g')) + gUnread));
+    const hRunAt = d.cold_run?.at || sets.find(s => hCopies.has(s.id) && Date.parse(s.h.copy_success_at) === Date.parse(supplied.h_latest_at))?.h.copy_success_at;
     const media = hMedia(supplied), skipped = hSkipped(supplied);
-    if (!offline() || media || skipped || hRunAt || totals.h || hRequired.length || hCopies.length) {
-      const groups = fullList || sets.length ? hGroup('应备', hRequired) + hGroup('上次确认有副本', hCopies) : '';
-      const latestCopy = hCopies.map(s => Date.parse(s.h.content_at)).filter(Number.isFinite).sort((a, b) => b - a)[0];
-      const runTime = hRunAt && stamp(hRunAt).trim();
-      const previous = d.cold_run?.at && !skipped ? `${runTime} ${d.cold_run.title || '上次冷备'}`
-        : runTime && Date.parse(hRunAt) !== Date.parse(supplied.h_skipped_at) ? media || skipped ? `上次冷备 ${runTime}` : `上一轮 ${runTime} 收完`
-        : latestCopy ? `已核对的副本内容日期 ${stamp(latestCopy).trim()}` : '';
-      const hText = [media, skipped, previous].filter(Boolean).join(' · ');
-      // 卡片标题写明这格只算哪一处、按什么计：H 盘按资料类，照片云按照片视频（M1636）
-      cards.push(card('H 盘（按资料类计）', hText ? big(hText, true) : groups || offline() ? '' : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`, groups));
-    }
+    const required = active.filter(g => g.members.some(s => s.h?.required));
+    const confirmed = required.filter(g => g.members.every(s => !s.h?.required || hCopies.has(s.id) && cellOf(s.id,'h')?.state === 'complete'));
+    const run = hRunAt && Date.parse(hRunAt) !== Date.parse(supplied.h_skipped_at) ? `${stamp(hRunAt).trim()} ${d.cold_run?.title || (hIssues.length ? '核对' : '收完')}` : '';
+    const hText = media || run || (totals.h && `副本内容 ${stamp(totals.h)}`);
+    const hCounts = required.length ? disclose(`${confirmed.length} / ${required.length} 类活跃资料已确认`, hGroup('应备',required) + hGroup('上次确认有副本',confirmed)) : '';
+    cards.push(card('h','H 盘（按大类）', hText ? big(hText, true) : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`,
+      issue(hIssues) + hCounts + [skipped, media && run].filter(Boolean).map(t => `<small>${esc(t)}</small>`).join('')));
     const pending = waiting(photos), readError = d.read_error === true;
-    if (!offline() || photos.sent != null || photos.total != null) {
-      const pair = D.pair(photos), known = photos.sent != null && photos.total != null, items = (o, key) => D.count(o, key) + (o[key] == null ? '' : ' 项');
-      const [wait, confirm] = Number.isFinite(photos.unconfirmed) ? photoWait(photos, pending) : [D.photoUploadWait(pending)];
-      const counts = [pending.count == null && offline() ? '' : wait, confirm,
-        photos.failed == null && offline() ? '' : `上传失败 ${photos.failed === 0 ? '0 项' : items(photos, 'failed')}`, D.photoReadFailure(photos)];
-      const countText = counts.filter(Boolean).map((text, i, list) => {
-        const parts = esc(text).split(/(?<=，)/);
-        if (i < list.length - 1) parts[parts.length - 1] += '&nbsp;·';
-        return parts.map(part => `<span class="cloud-count">${part}</span>`).join('');
-      }).join(' ');
-      const pairText = pair.replace(/^(至少 )?(.+)$/, (_, prefix, value) => esc(prefix || '') + tableUnit(value + (known ? ' 项' : '')));
-      const scopes = [...new Set(sets.filter(s => s.photos?.required === true && s.photos.scope).map(s => U.fieldText?.(s.photos.scope, viewer) ?? sp(s.photos.scope)))];
-      // 标题写这格只算什么，“已传”挪进读数，和本人批过的样子一致（BACKUPMECH1129）
-      cards.push(card(scopes.length === 1 && scopes[0] ? `照片云（${scopes[0]}）` : '照片云', known ? `<b class="cloud-numbers">已传${/^至少 /.test(pair) ? '' : ' '}${pairText}</b>` : `<small>${pairText}</small>`,
-        `<small>${countText}</small>${readError ? '' : gap(photos, true)}`, 'backup-cloud'));
-    }
-    if (!offline() || local.local_only != null) cards.push(card('有本地副本，整类没传云端', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>` : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
+    const pair = D.pair(photos), known = photos.sent != null && photos.total != null;
+    const notes = [pending.count == null && offline() ? '' : photoWait(photos, pending).join(' · '),
+      photos.failed > 0 && `上传失败 ${D.count(photos,'failed')} 项`, D.photoReadFailure(photos)].filter(Boolean);
+    const compact = photoCounts(photos);
+    cards.push(card('photos','照片云（照片视频）', big(known ? `${pair} 项` : pair, known),
+      disclose(esc(compact || notes.join(' · ')), compact && `<small>${esc(notes.join(' · '))}</small>`) + (readError ? '' : gap(photos, true))));
+    cards.push(card('local','仅本地未上云', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>`
+      : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
     // Google 账号空间：云盘、邮件和相册共用一份配额；照各自回包给，旧值带原来的测量时刻并标没刷新（PCConfig dashboard-api-contract 459、657）
-    const g = d.google_drive;
-    if (g && (Number.isFinite(g.free_bytes) || Number.isFinite(g.total_bytes) || viewer === 'public')) {
-      const tb = n => n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : `${(n / 2 ** 30).toFixed(1)} GB`;
-      const at = g.observed_at || g.at, old = !!at && Number.isFinite(g.stale_after) && Date.now() - Date.parse(at) > g.stale_after * 1000;
-      const value = Number.isFinite(g.free_bytes) ? big(`还剩 ${tb(g.free_bytes)}`, true) : `<small>${viewer === 'public' ? '具体容量只有本人看得到' : esc(missing())}</small>`;
-      const facts = [Number.isFinite(g.total_bytes) && `共 ${tb(g.total_bytes)}`, '云盘、邮件和相册共用', at && `${old ? '没刷新，' : ''}测于 ${stamp(at)}`].filter(Boolean);
-      cards.push(card('Google 账号空间', value, `<small>${esc(facts.join(' · '))}</small>`));
-    }
-    U.html($('backup-summary'), cards.join('') || `<p class="pj-note">${offline() ? esc(missing()) : U.waitMissingHtml(nextAt, '', failedRead)}</p>`);
-    return new Set(hCopies.map(s => s.id));
+    const g = d.google_drive || {};
+    const tb = n => n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : `${(n / 2 ** 30).toFixed(1)} GB`;
+    const at = g.observed_at || g.at, old = !!at && Number.isFinite(g.stale_after) && Date.now() - Date.parse(at) > g.stale_after * 1000;
+    const value = Number.isFinite(g.free_bytes) ? big(`还剩 ${tb(g.free_bytes)}`, true) : `<small>${viewer === 'public' ? '具体容量只有本人看得到' : esc(missing('可用空间'))}</small>`;
+    const facts = ['云盘、邮件和相册共用', at && `测于 ${stamp(at)}`].filter(Boolean);
+    const capacity = Number.isFinite(g.total_bytes) ? `共 ${tb(g.total_bytes)}` : '';
+    cards.push(card('google','Google 空间', value, disclose([capacity, old && '没刷新'].filter(Boolean).join(' · ') || '空间说明', `<small>${esc(facts.join(' · '))}</small>`)));
+    U.html($('backup-summary'), cards.join(''));
   }
   function render(d, revoked = false, paused = false) {
     data = d; const unavailable = !d || inventoryUnknown(d) && !d.restore?.length;
@@ -516,31 +595,25 @@
       if (!revoked) homeRead.done(false);
       U.html($('coverage'), '', false);
       cells.clear();
-      for (const id of ['backup-summary', 'backup-matrix', 'sets', 'rest', 'points']) U.html($(id), '', false);
+      $('attention').hidden = true;
+      for (const id of ['backup-summary', 'backup-matrix', 'sets', 'quiet', 'points']) U.html($(id), '', false);
       return;
     }
     const emptySets = d.summary?.sets === 0 || d.q === 'ok' && d.sets?.length === 0 && !Object.hasOwn(d.summary || {}, 'sets');
     const retainedTime = [d.source_at, d.at].find(at => Number.isFinite(Date.parse(at)));
-    mergedTable(d, summary(d, retainedTime), emptySets, retainedTime);
-    // 左栏：只列要留意的几类和一句为什么，其余几类一句话带过（本人 11-25 选 A，样子见 B1）
-    const all = byImportance((d.sets || []).filter(s => s.name)), picked = all.filter(noticed);
-    const sets = U.mergePrivateRows(picked, { value: s => s.name, kind: viewer });
-    const others = all.length - picked.length, unchecked = all.filter(s => !noticed(s) && protection(s) === 'unknown');
-    const hidden = Math.max(0, (d.summary?.unknown ?? 0) - all.filter(s => protection(s) === 'unknown').length);
-    const uncheckedText = !picked.length || hasPhotoCounts(d.sets || [])
-      ? uncheckedNames(unchecked, unchecked.length + hidden) : unchecked.length && ` ${unchecked.length} 类`;
-    const restLine = picked.length ? [
-      others && `其余 ${others} 类见上面大表`, uncheckedText && `其中${uncheckedText}的副本还没核实过`,
-    ].filter(Boolean).join('；') : uncheckedText
-      ? `现在没有出问题的；${uncheckedText}的副本还没核实过。${others ? `${others} 类见上面大表` : ''}`
-      : others ? `现在没有要留意的；${others} 类见上面大表` : '';
-    const limit = U.shouldFold(sets.length - 5) ? 5 : sets.length;
-    const rows = all.length ? sets.slice(0, limit).map(s => setRow(s, d)) : empty(emptySets ? '没有备份资料' : missing('要留意的几类'));
-    if (d.verification && !all.some(s => s.id === 'recovery-kit')) rows.push({ key: 'verification', cls: 'row row--flat', html: `<span></span><a class="row__title" href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` });
-    U.list($('sets'), rows); U.list($('rest'), sets.slice(limit).map(s => setRow(s, d))); $('more').hidden = sets.length <= limit; U.html($('more'), `<span class="more__shut">还有 ${Math.max(sets.length - 5, 0)} 条</span><span class="more__open">收起</span> <span class="more__chev">›</span>`);
+    const categories = groupSets(d);
+    const hConfirmed = copy => copy && copy.required !== false && copy.retired !== true && (copy.copy_evidence?.state === 'ready' || copy.copy_evidence?.state !== 'unknown' && (
+      Object.hasOwn(copy, 'confirmed_state') || Object.hasOwn(copy, 'confirmed_at')
+        ? copy.confirmed_state === 'complete' && !!copy.confirmed_at
+        : ['ready', 'complete', 'completed'].includes(copy.state)));
+    const hCopies = new Set((d.sets || []).filter(s => hConfirmed(s.h)).map(s => s.id));
+    mergedTable(d, categories, hCopies, emptySets, retainedTime);
+    summary(d, categories, hCopies, emptySets, retainedTime);
     // 恢复区最上面写最近一次恢复，各类下面列能退回的日期，末尾说明其余几类的去向。
     const kindText = kind => kind === 'system' ? '整机恢复' : '文件恢复';
-    const groups = byImportance((d.restore || []).filter(g => g.points?.length || g.restore_sessions?.last_at), g => g.set);
+    const order = new Map(categories.flatMap(g => g.members).map((s,i) => [s.id,i]));
+    const groups = (d.restore || []).filter(g => g.points?.length || g.restore_sessions?.last_at)
+      .sort((a,b) => (order.get(a.set) ?? Infinity) - (order.get(b.set) ?? Infinity));
     const lastRestore = g => [[g.restore_sessions?.last_at, g.restore_sessions?.kind || g.kind, g.restore_sessions?.text], ...(g.points || []).map(pt => [pt.restored_at, g.kind])]
       .filter(([at]) => Number.isFinite(Date.parse(at))).sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]))[0];
     const latest = groups.map(g => [g, lastRestore(g)]).filter(([, r]) => r).sort((a, b) => Date.parse(b[1][0]) - Date.parse(a[1][0]))[0];
@@ -579,13 +652,12 @@
       // 栏底只并写别的恢复说明：“最近一次记录于 …”已写在各自那一行；“没有恢复记录”最上面已经说了
       const seen = new Set(), notes = groups.flatMap(g => [g.gap, ...(g.points || []).map(pt => pt.gap)]).filter(text => text && !emptyWord(text) && !U.isCutoffNote(text) && !/^没有恢复(?:过的)?记录[。.]?$/.test(sp(U.fieldText(text, viewer))))
         .map(text => plain(text) ? esc(plain(text)) : U.fieldHtml(text, { name: '恢复说明', kind: viewer })).filter(html => !seen.has(html) && seen.add(html));
-      if (without || notes.length) restored.push({ key: 'restore-rest', cls: 'row row--flat row--empty backup-rest', html: `<span></span><div class="row__text">${without ? `<p class="row__sub">其余 ${without} 类的恢复点情况见上面总表。</p>` : ''}${notes.length ? `<p class="row__sub">${notes.map(note => note.replace(/[。.]$/, '')).join('；')}。</p>` : ''}</div>` });
+      if (without || notes.length) restored.push({ key: 'restore-rest', cls: 'row row--flat row--empty backup-rest', html: `<span></span><div class="row__text">${without ? `<p class="row__sub">其余 ${without} 项资料的恢复点情况见上面总表。</p>` : ''}${notes.length ? `<p class="row__sub">${notes.map(note => note.replace(/[。.]$/, '')).join('；')}。</p>` : ''}</div>` });
     }
     restoreRows = restored.length ? restored : empty(restoreText(d));
     layoutRestorePoints();
     const coverage = [d.coverage?.local_note, d.columns?.local?.note].some(note => note && sp(note) === sp(d.coverage)) ? '' : U.fieldHtml(d.coverage, { name: '备份范围', place: 'body', kind: viewer });
-    const foot = [esc(restLine), coverage].filter(Boolean).join('<br>');
-    U.html($('coverage'), foot); $('coverage').hidden = !foot;
+    U.html($('coverage'), coverage); $('coverage').hidden = !coverage;
     if (!lit) { lit = true; L.lightUp([hero, $('backup-matrix'), $('sets'), $('points')]); }
     // 表格和恢复点到齐后再落一次，避免打开链接时停在未填满的表格位置。
     landRestore();
@@ -596,7 +668,7 @@
       const publicNow = viewer !== 'public' && meta.viewer.kind === 'public';
       if (viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && data && !inventoryUnknown(data) && inventoryUnknown(d) && !d?.restore?.length) return;
       viewer = meta.viewer.kind; nextAt = meta.nextAt; failedRead = meta.readFailed;
-      if (publicNow) for (const id of ['sets', 'rest', 'points']) $(id).replaceChildren();
+      if (publicNow) for (const id of ['sets', 'quiet', 'backup-matrix', 'backup-summary', 'points']) U.html($(id), '', false);
       if (data && !publicNow) U.anchor(() => render(d, meta.publicationRevoked)); else render(d, meta.publicationRevoked);
       if (d) detailReads.forEach(r => r.done());
     }, link(s) { const changed = disconnected !== s.offline; nextAt = s.nextAt; failedRead = s.readFailed; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
