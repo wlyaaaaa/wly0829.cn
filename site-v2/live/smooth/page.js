@@ -1380,9 +1380,13 @@
       trigger.title = range(selected);
       const prevBtn = picker.querySelector('[data-move="-1"]'), nextBtn = picker.querySelector('[data-move="1"]');
       prevBtn.disabled = j === 0;
-      prevBtn.title = prevBtn.disabled ? '已是第一场' : '';
+      prevBtn.title = prevBtn.disabled ? '已是第一场，没有更早的场次' : '';
+      if (prevBtn.disabled) prevBtn.setAttribute('aria-description', prevBtn.title);
+      else prevBtn.removeAttribute('aria-description');
       nextBtn.disabled = j === rounds.length - 1;
-      nextBtn.title = nextBtn.disabled ? '已是最后一场' : '';
+      nextBtn.title = nextBtn.disabled ? '已是最后一场，没有更新的场次' : '';
+      if (nextBtn.disabled) nextBtn.setAttribute('aria-description', nextBtn.title);
+      else nextBtn.removeAttribute('aria-description');
       picker.querySelector('.round-all').textContent = `☷  展开全部 ${rounds.length} 场列表`;
       if (menu.matches(':popover-open')) renderList();
     }
