@@ -38,7 +38,7 @@ class AuditRelease(unittest.TestCase):
 
     def test_public_html_preserves_authored_paths_and_escaped_placeholders(self):
         pub=audit.module('audit-page-publication')
-        original='<p>新目录 C:\\ExampleWorkspace\\Projects\\&lt;name&gt;，再继续。</p>'
+        original='<p>新目录 E:\\Fixture\\Projects\\&lt;name&gt;，再继续。</p>'
         self.assertEqual(pub.scrub_html_literals(original,[],'/fixture/'),original)
         original='<p title="先读 E:\\Fixture\\A&amp;B.txt。">先读 E:\\Fixture\\A&amp;B.txt。继续。</p>'
         self.assertEqual(pub.scrub_html_literals(original,[],'/fixture/'),original)

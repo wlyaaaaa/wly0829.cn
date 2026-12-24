@@ -250,15 +250,16 @@
       const lastTitle = shown === 'skipped' && typeof last?.reason === 'string' ? ` title="${esc(last.reason)}"` : shown === 'warn' && !monitor ? ` title="${esc(warnWhy(t))}"` : '';
       const showWhy = monitor ? !!receipt : !!issue && !hidden;
       const whyFull = showWhy ? receipt || (failed ? t.problem_reason ?? last?.reason ?? t.why : warnWhy(t)) : undefined, whyLine = firstSentence(whyFull);
-      const whyTag = receipt ? U.visitorLabel(last, 'reason', '原因', viewer) : '';
-      const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${field(whyLine, '原因')}${whyTag}</p>` : '';
+      const whySource = receipt || whyFull != null && whyFull === last?.reason ? last : t;
+      const whyKey = whySource === last ? 'reason' : whyFull === t.problem_reason ? 'problem_reason' : 'why';
+      const why = showWhy ? `<p class="lb-sub task-why"${whyLine !== whyFull ? ` title="${esc(U.fieldText(whyFull, viewer))}"` : ''}>${U.labeledHtml(whySource, whyKey, '这次运行的原因', viewer, field(whyLine, '原因'))}</p>` : '';
       const registeredPurpose = t.purpose ?? sentence;
       const purposeText = typeof registeredPurpose === 'string' ? registeredPurpose.split(/[。；，]/u, 1)[0].trim() : registeredPurpose;
       const purpose = !hidden && purposeText && (typeof purposeText !== 'string' || !/^(?:在跑|正在跑|到点没跑|已停用|停用|所需状态未读到)$/u.test(purposeText))
         ? field(purposeText, '用途') : description[1] || projectName;
       const fullPurpose = !hidden ? U.fieldText(registeredPurpose ?? t.project_name, viewer) : '';
       // 备份任务：后台给了最近一次核验过的备份（如“最近已核验备份 11-23 01:40，大部分成功，有文件跳过”）就单列一行，上次运行那格照旧（M607）
-      const verified = t.last_verified_backup?.text != null ? `<p class="lb-sub task-verified">${field(t.last_verified_backup.text, '最近已核验备份')}</p>` : '';
+      const verified = t.last_verified_backup?.text != null ? `<p class="lb-sub task-verified">${U.labeledHtml(t.last_verified_backup, ['$', 'text'], '最近一次备份核验结果', viewer, field(t.last_verified_backup.text, '最近已核验备份'))}</p>` : '';
       // 后台标了这一项 AI 已接手在修（ai_fixing，灯是蓝的）：行灯换成蓝的，名字下写“AI 在修”，和页头“AI 在修 N 件”、工作详情一个说法；上次运行那格照旧写上次的结果（M159）
       const fixing = t.ai_fixing === true || t.level === 'blue';
       const fixAt = fixing && taskNext({ next_at: t.ai_next_at });
@@ -270,7 +271,7 @@
       const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : lastWord;
       const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
-        `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${taskTitle(title, detail)}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${keepTaskWords(purpose)}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
+        `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${U.labeledHtml(t, ['$', 'display_name', 'name'], '这项计划任务的名称', viewer, taskTitle(title, detail))}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${U.labeledHtml(t, t.purpose != null ? 'purpose' : sentence ? 'text' : 'project_name', '这项计划任务的用途', viewer, keepTaskWords(purpose))}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
         <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${showWeek ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${taskTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
@@ -287,7 +288,7 @@
       : reason === '停用' ? reason : MODE[t.mode] || (t.trigger_text && field(t.trigger_text, '触发方式'))
         || plan || esc(triggerWhen(t, nextField) || reason || missingTree('下次运行时间没读到'));
     const nextNote = future && retainedAt ? `<small>${retainedNote(retainedAt)}</small>` : '';
-    return { key: t.id, cls: `row row--flat lb-row${attention(t) ? ' is-attention' : ''}`, html: `<span class="lb-row__lamp">${status.lamp}</span><div class="lb-cell lb-cell--name"><p class="lb-clip">${taskTitle(title, detail, false)}</p>${projectCell ? `<p class="lb-sub">${projectCell}</p>` : ''}</div><p class="lb-cell lb-clip"${typeof text === 'string' && !privateField(t.text) ? ` title="${esc(text)}"` : ''}>${description.join(' ')}</p><div class="lb-cell lb-cell--time">${lastCell.filter(Boolean).join('')}</div><div class="lb-cell lb-cell--time">${nextText ? `<span>${nextText}</span>${nextNote}` : ''}</div><div class="row__acts">${U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }])}</div>${extra ? `<p class="lb-row__extra row__sub">${extra}</p>` : ''}${facts.length ? `<details class="lb-row__extra"><summary class="lb-link">运行详情</summary><p>${facts.join(' · ')}</p></details>` : ''}` };
+    return { key: t.id, cls: `row row--flat lb-row${attention(t) ? ' is-attention' : ''}`, html: `<span class="lb-row__lamp">${status.lamp}</span><div class="lb-cell lb-cell--name"><p class="lb-clip">${taskTitle(title, detail, false)}</p>${projectCell ? `<p class="lb-sub">${U.labeledHtml(t, 'project_name', '计划任务所属项目', viewer, projectCell)}</p>` : ''}</div><p class="lb-cell lb-clip"${typeof text === 'string' && !privateField(t.text) ? ` title="${esc(text)}"` : ''}>${U.labeledHtml(t, 'text', '计划任务说明', viewer, description.join(' '))}</p><div class="lb-cell lb-cell--time">${lastCell.filter(Boolean).join('')}</div><div class="lb-cell lb-cell--time">${nextText ? `<span>${nextText}</span>${nextNote}` : ''}</div><div class="row__acts">${U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }])}</div>${extra ? `<p class="lb-row__extra row__sub">${extra}</p>` : ''}${facts.length ? `<details class="lb-row__extra"><summary class="lb-link">运行详情</summary><p>${facts.join(' · ')}</p></details>` : ''}` };
   }
   function taskDuration(d) {
     if (!d) return '';
@@ -409,7 +410,7 @@
   function render(d, append = false) {
     function changeDetail(c) {
       if (typeof c.owner_detail !== 'string' || !c.owner_detail.trim()) return '';
-      return `<details data-fold-anchor><summary>变更详情</summary><p class="row__sub">${keepTaskWords(U.nowrap(c.owner_detail))}</p></details>`;
+      return `<details data-fold-anchor><summary>变更详情</summary><p class="row__sub">${U.labeledHtml(c, 'owner_detail', '这次任务变更的详情', viewer, keepTaskWords(U.nowrap(c.owner_detail)))}</p></details>`;
     }
     if (d?.q === 'warming') { page = d; waiting(U.waitWord); taskHead(); groupsRead.done(); changesRead.done(); return; }
     if (d && !maintenance && !scheduledPacket(d)) {
@@ -507,7 +508,7 @@
     showChangeEmpty(changeEmpty);
     U.list($('changes'), changeEmpty ? empty(changeEmpty) : [...detailLock, ...(d.changes7 || []).map(c => ({
       key: c.id, cls: 'row row--flat',
-      html: `<span></span><div class="row__text"><p class="row__main">${taskTitle(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(c.id)}`))}<span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
+      html: `<span></span><div class="row__text"><p class="row__main">${taskTitle(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(c.id)}`))}${U.visitorLabel(c, ['$', 'name', 'display_name'], '发生变化的任务名称', viewer)}<span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
     }))]);
     taskHead(moved);
     cursor = d.next; nextPage.hidden = !cursor; nextPage.textContent = nextLabel; groupsRead.done(); changesRead.done(); L.lightUp([hero, $('groups'), $('changes')]);
@@ -544,7 +545,7 @@
     const changes = $('changes-box'), fill = !!unread && Array.isArray(page?.changes7) && page.changes7.length > 0;
     if (!changesTouched && changes.open !== fill && (fill || changesAuto)) { changes.dataset.auto = '1'; changes.open = changesAuto = fill; changes.toggleAttribute('data-filled', fill); }
     box.querySelector('.part').textContent = dataAt && !unread ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
-    const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time>${taskTitle(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(t.id)}`))}` });
+    const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time>${taskTitle(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(t.id)}`))}${U.visitorLabel(t, ['$', 'name', 'display_name'], '即将运行的任务名称', viewer)}` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;
     const firstRows = list.length ? list.slice(0, split).map(entry)
       : unread ? empty(U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(nextReadAt, U.fieldText(page?.upcoming_gap, viewer), page?.read_error), keepTaskWords)   // 按词折，“自动”不拆开

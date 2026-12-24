@@ -622,7 +622,7 @@
   ]);
   function feed(d) {
     if (Array.isArray(d.feed)) return d.feed.filter(r => WORK_KINDS.has(r.kind))
-      .map(r => ({ at: r.at, actor: U.fieldText(r.actor, viewer), text: U.fieldText(r.text, viewer), mark: U.visitorLabel(r, 'text', '这条快讯', viewer), href: r.href, tone: r.tone }));
+      .map(r => ({ at: r.at, actor: U.fieldText(r.actor, viewer), text: U.fieldText(r.text, viewer), mark: U.visitorLabel(r, ['$', 'text'], '这条工作快讯', viewer), href: r.href, tone: r.tone }));
     const thisWeek = HOSTS.map(h => ({ h, w: list(stats(d, h).weeks).at(-1)?.work })).filter(r => r.w?.starts);
     return thisWeek.map(({ h, w }) => ({ actor: h.name, text: `这周开工 ${int(w.starts)} 件，干了 ${hours(w.actual_minutes)} 小时`, href: '#work', tone: 'info' }));
   }

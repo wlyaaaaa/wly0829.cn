@@ -171,7 +171,7 @@
     const checked = num(r.checked_messages) ?? num(r.messages);
     const emptyCheck = status === 'completed' && r.check_only === true && r.outcome === 'no_new' && (checked == null || checked === 0);
     const subject = r.subject && (r.subject.id || r.subject.title) ? {
-      id: r.subject.id || r.subject.title, title: r.subject.title, visitor_labels: r.subject.visitor_labels, visitor_hidden_fields: r.subject.visitor_hidden_fields, href: T.path(r.subject.href),
+      id: r.subject.id || r.subject.title, title: r.subject.title, visitor_labels: r.subject.visitor_labels, visitor_hidden_why: r.subject.visitor_hidden_why, visitor_rewrite_why: r.subject.visitor_rewrite_why, visitor_hidden_fields: r.subject.visitor_hidden_fields, href: T.path(r.subject.href),
       round: num(r.subject.round), installProgress: r.subject.install_progress_label,
     } : null;
     return {
@@ -188,7 +188,7 @@
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,
       // M684：本人读口给的访客差异标记（conversation 标的是这轮所挂的对话），原样带着给页面挂签
-      visitor_labels: r.visitor_labels, visitor_hidden_fields: r.visitor_hidden_fields,
+      visitor_labels: r.visitor_labels, visitor_hidden_fields: r.visitor_hidden_fields, visitor_hidden_why: r.visitor_hidden_why, visitor_rewrite_why: r.visitor_rewrite_why,
       // 对话本身不公开，结果和对话的可见性分开看。
       hidden: r.conversation?.unavailable_reason === 'private' || r.visitor_labels?.conversation === 'hidden', hiddenWhy: str(r.conversation?.hidden_why),
       href: runPath(category, r.run_id),
@@ -267,7 +267,7 @@
       conversation: chatOf(d.conversation),
       steps: viewer !== 'owner' && (base.hidden || d.conversation?.content_locked) ? [] : list(d.steps),
       stepsGap: str(d.steps_gap),
-      receipt: { available: receipt.available === true, href: site(receipt.href), recorded: list(receipt.recorded), told: receipt.told, scan: receipt.scan,
+      receipt: { visitor_labels: receipt.visitor_labels, available: receipt.available === true, href: site(receipt.href), recorded: list(receipt.recorded), told: receipt.told, scan: receipt.scan,
         ...(viewer === 'owner' ? { checks: receipt.checks, following: list(receipt.following),
           recovered: list(receipt.recovered), cleanup: str(receipt.cleanup) } : {}),
         closingNote: receipt.closing_note,
@@ -277,9 +277,9 @@
       // AI 约好的事是谁约的（promised_by）。后台没给的是 null，页面照现在的样子退回
       headline: d.headline,
       stop: d.stop && typeof d.stop === 'object' ? { kind: str(d.stop.kind), text: d.stop.text, step: d.stop.step,
-        until: d.stop.until_at, visitor_labels: d.stop.visitor_labels } : null,
-      ledger: d.ledger_item && typeof d.ledger_item === 'object' ? { title: d.ledger_item.title, href: T.path(d.ledger_item.href), look: num(d.ledger_item.look), lookMax: num(d.ledger_item.look_max), group: str(d.ledger_item.group) } : null,
-      promisedBy: d.promised_by && typeof d.promised_by === 'object' ? { title: d.promised_by.title, href: T.path(d.promised_by.href), host: str(d.promised_by.host) } : null,
+        until: d.stop.until_at, visitor_labels: d.stop.visitor_labels, visitor_hidden_why: d.stop.visitor_hidden_why, visitor_rewrite_why: d.stop.visitor_rewrite_why } : null,
+      ledger: d.ledger_item && typeof d.ledger_item === 'object' ? { visitor_labels: d.ledger_item.visitor_labels, title: d.ledger_item.title, href: T.path(d.ledger_item.href), look: num(d.ledger_item.look), lookMax: num(d.ledger_item.look_max), group: str(d.ledger_item.group) } : null,
+      promisedBy: d.promised_by && typeof d.promised_by === 'object' ? { visitor_labels: d.promised_by.visitor_labels, title: d.promised_by.title, href: T.path(d.promised_by.href), host: str(d.promised_by.host) } : null,
     };
   }
 
@@ -296,7 +296,7 @@
       who: whoOf(null), family: '', startedAt: a.started_at, lastAt: a.started_at, summary: a.title, activity: a.step_text, outputs: [], href: '', legacy: true });
     for (const c of list(d?.categories)) for (const r of list(c.recent_runs)) rows.push({ key: `recent:${c.id}:${r.at}`, category: c.id, id: '', status: 'completed', trigger: '',
       who: whoOf({ kind: 'ai', model: c.model, effort: c.model_effort }), family: familyOf({ model: c.model }), finishedAt: r.at, lastAt: r.at, summary: r.summary,
-      visitor_labels: r.visitor_labels, visitor_hidden_fields: r.visitor_hidden_fields,
+      visitor_labels: r.visitor_labels, visitor_hidden_fields: r.visitor_hidden_fields, visitor_hidden_why: r.visitor_hidden_why, visitor_rewrite_why: r.visitor_rewrite_why,
       outputs: r.ledger_href ? [output({ kind: 'ledger_item', href: r.ledger_href }, viewer)] : [], href: '', legacy: true });
     return rows;
   }
@@ -362,9 +362,9 @@
   // 对话不公开时，仍可公开这一轮的结果。两处各自标明。
   const HIDDEN_NOTE = '计划、思考摘要和回复仅本人可见';
   function roundTag(r, viewer, summaryShown) {
-    if (r.hidden) return U.visitorHiddenTag('这一轮的对话', r.hiddenWhy && r.hiddenWhy !== HIDDEN_NOTE ? r.hiddenWhy : '', viewer, '访客看不到对话');
-    const keys = summaryShown ? ['$', 'activity'] : ['$', 'activity', 'title', 'summary'];
-    return U.visitorLabel(r, keys, '这一轮的说法', viewer);
+    const chat = U.visitorLabel(r, 'conversation', '这一轮的对话', viewer) || (r.hidden ? U.visitorHiddenTag('这一轮的对话', r.hiddenWhy && r.hiddenWhy !== HIDDEN_NOTE ? r.hiddenWhy : '', viewer, '访客看不到对话') : '');
+    const labels = { $:'这一轮自动任务', activity:'这一轮自动任务的进展', title:'这一轮自动任务的标题', ...(!summaryShown && {summary:'这一轮的结果摘要'}) };
+    return chat + Object.entries(labels).map(([key, name]) => U.visitorLabel(r, key, name, viewer)).join('');
   }
 
   // 文档后面补的“第 N 版”：后台的标题里已经写了这一版（“《他要什么》第 15 版”）就不再补，免得“第 15 版 第 15 版”

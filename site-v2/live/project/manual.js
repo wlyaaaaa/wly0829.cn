@@ -110,8 +110,8 @@
     const mark = viewer === 'public' ? U.visitorRewrittenTag('这几条约定', '这几条是根据原约定整理的对外说法，两版显示相同。', viewer) : '';
     const conv = v.conventions.length ? `<div class="mn-conv">${mark}<ul>${v.conventions.map(x => `<li>${esc(x)}</li>`).join('')}</ul></div>` : '';
     return `<ul class="mn-groups">${v.groups.map(g => {
-      const tag = viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${TITLED.has(g.section) && finite(g.count) && g.count > 0 ? '每条的标题' : '一句说明'}`, '', viewer)
-        : g.details_hidden === true ? U.visitorPrivateTag('明细仅本人可见', viewer) : '';
+      const tag = U.visitorLabel(g, ['$', 'details'], '这类认识的明细', viewer) || (viewer === 'owner' && HIDDEN.has(g.section) ? U.visitorHiddenTag(`这一类的认识原文，只看到${TITLED.has(g.section) && finite(g.count) && g.count > 0 ? '每条的标题' : '一句说明'}`, '', viewer)
+        : g.details_hidden === true ? U.visitorPrivateTag('明细仅本人可见', viewer) : '');
       const meta = [finite(g.count) && `${int(g.count)} 张`, md(g.updated) && `本组更新 ${md(g.updated)}`].filter(Boolean).join(' · ');
       const rules = g.section === 'group-5' ? `<a class="more mn-rules" href="${RULES}">看通用规则 <span class="more__chev">›</span></a>` : '';
       return `<li class="mn-group"><div class="mn-group__main"><p class="mn-group__name"><b>${esc(g.label || '')}</b>${tag}</p>${meta ? `<p class="mn-group__meta">${esc(meta)}</p>` : ''}</div>
@@ -139,7 +139,7 @@
     const rows = r.items.slice(0, viewer === 'owner' ? RECENT : 5).map(it => {
       // 访客：后台给了标题（核心画像、资料速查两类）照写；标题没给的在原位挂“标题仅本人可见”（M1796）
       const raw = typeof it.title === 'string' ? it.title.trim() : '', title = raw !== it.label ? raw : '', hiddenTitle = viewer !== 'owner' && !raw;
-      const tag = viewer === 'owner' && !TITLED.has(it.section) ? U.visitorHiddenTag('这张主题卡的标题和内容', '', viewer) : hiddenTitle ? U.visitorPrivateTag('标题仅本人可见', viewer) : '';
+      const tag = U.visitorLabel(it, ['$', 'title'], '这张主题卡的标题', viewer) || (hiddenTitle ? U.visitorPrivateTag('标题仅本人可见', viewer) : '');
       const when = viewer === 'owner' ? dash(it.at) : md(it.at);
       // 点回那一张所在的明细；后台给了 record_id 的带上 card=，明细页按它落到那一张
       const base = typeof it.href === 'string' && it.href.startsWith('/') ? it.href : records(it.section);

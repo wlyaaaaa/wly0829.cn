@@ -272,7 +272,7 @@
     const copyCountEnd = id === 'devconfig' && copy === set?.local ? '个&#8288;' : '个';
     // M1790：同 /live/backups/ 的“本地位置”：后台标了 visitor_labels.path=hidden 的本人版挂“访客看不到”，访客回包里这条路径是空的（空串或 null）写“这个位置仅本人可见”
     const shown = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value);
-    const path = (value, p) => viewer !== 'owner' && (value == null || value === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : `${shown(value)}${p && U.visitorLabel(p, 'path', '这个位置', viewer) ? ` ${U.visitorLabel(p, 'path', '这个位置', viewer)}` : ''}`;
+    const path = (value, p) => viewer !== 'owner' && (value == null || value === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : U.labeledHtml(p, ['$', 'path'], '这份备份的本地位置', viewer, shown(value));
     if (entries?.length) return `${path(entries[0].path, entries[0])}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${path(p.path, p)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');
     const gap = copy?.missing?.location, reason = gap?.reason_code ?? gap;
@@ -362,7 +362,7 @@
     for (const key of ['copies-section', 'points-section', 'files-section']) $(key).hidden = false;
     document.title = `${sp(set.name || '一类备份')} · 实况`;
     const { copies, ...summary } = copySummary(set);
-    U.html($('head'), lampTo(summary.lamp) + U.head(set.name || '一类备份', { lamp: false }));
+    U.html($('head'), lampTo(summary.lamp) + U.labeledHtml(set, ['$', 'name'], '这类备份资料的名称', viewer, U.head(set.name || '一类备份', { lamp: false })));
     const sizeGap = set.missing?.bytes, imageSize = D.imageBackupGaps(set).size;
     const size = set.bytes != null ? [count(set, 'bytes', U.gb), D.sizeEvidence(set, stamp)].filter(Boolean).join(' · ')
       : imageSize ? U.waitMissing(nextAt, imageSize, true)
@@ -410,7 +410,7 @@
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
-      const path = `<span class="backup-package-path">${pathHtml(localPackage.path, '备份位置', true)}</span>`;
+      const path = `<span class="backup-package-path">${U.labeledHtml(localPackage, ['$', 'path'], '本机备份包的位置', viewer, pathHtml(localPackage.path, '备份位置', true))}</span>`;
       rows.splice(1, 0, ['本机备份包', path, `最近一次备好了 · ${U.trafficBytes(localPackage.bytes)}`, completed, completed]);
     }
     U.html($('copies'), table(['去处', '本地文件夹', '情况', '内容时间', '核对时间'], rows) + backupHistory(runs));
@@ -620,7 +620,7 @@
     const showTime = id !== 'recovery-kit' || files.some(item => verificationTime(item));
     U.html($('files'), veil + `<p class="fe-l3b-note">${[id === 'personal_media' ? CLOUDS[filesTarget] : '', esc(size + (hiddenText ? `。${hiddenText}` : '')).replace(/本人版?/g, '<span class="backup-phrase">$&</span>'), blocked, oldest != null && `最早一份至少等了 ${said(oldest)} 天`].filter(Boolean).join(' · ')}${gap(d)}</p>`
       + (d.types?.length ? table(['资料类别', '份数'], d.types.filter(t => t.type).map(t => [said(t.type), count(t, 'count') + gap(t)]), '资料类别') : !Array.isArray(d.types) && !offline() ? `<p class="fe-l3b-note">${esc(U.collectionText('资料分类', d))}</p>` : '')
-      + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${said(item.reason, '没传成的原因')}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
+      + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${U.labeledHtml(item, 'reason', '文件没传成的原因', viewer, said(item.reason, '没传成的原因'))}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
     const nextPage = fileLimit >= named.length && Boolean(d.next);
     nextBatch($('files'), named.length, fileLimit, async event => {
       if (!nextPage) { fileLimit += 5; renderFiles(state); return; }

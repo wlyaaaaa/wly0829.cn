@@ -40,7 +40,7 @@
   }
   const keepLabel = (labels, row) => {
     if (typeof row?.label !== 'string') return;
-    const old = labels.get(row.label), kind = row.visitor_labels?.label;
+    const old = labels.get(row.label), kind = U.visitorFieldKind(row, ['$', 'label']);
     labels.set(row.label, { id: old?.id || row.skill_id, kind: old?.kind === 'hidden' ? 'hidden' : kind || old?.kind });
   };
   function skillModel(s) {

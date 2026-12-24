@@ -7,7 +7,7 @@
       const confirmed = new Map();
       for (const key of ['cpu', 'gpu', 'memory']) for (const row of d?.apps_now?.[key] || []) {
         for (const origin of row.task_origins || []) {
-          if (origin.id && origin.io) confirmed.set(origin.id, { ...origin.io, id: origin.id, name: origin.name });
+          if (origin.id && origin.io) confirmed.set(origin.id, { ...origin.io, id: origin.id, name: origin.name, visitor_labels: origin.visitor_labels ?? origin.io.visitor_labels });
         }
       }
       return [...confirmed.values()].map(row => taskRow(row, false, viewer, read));

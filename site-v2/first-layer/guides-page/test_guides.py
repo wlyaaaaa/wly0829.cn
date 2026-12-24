@@ -337,9 +337,10 @@ class GuideBuild(unittest.TestCase):
     def test_public_guide_boundaries(self):
         sync, template, data = self.ai_fixture()
         body = sync['render'](template, data)
-        for word in ('私密话题', '专项事务', '专项交流', '专项事务', '专项复核', '专项事务', '专项事务', '财务', '健康'):
-            with self.subTest(word=word), self.assertRaisesRegex(ValueError, '非公开'):
-                sync['validate'](body.replace('查证与取料', word))
+        policy = self.root / 'review.json'
+        policy.write_text(json.dumps({'guide': ['示例保留用语']}), 'utf-8')
+        with patch.dict(os.environ, WLY_SITE_REVIEW_WORDS=str(policy)), self.assertRaisesRegex(ValueError, '非公开'):
+            sync['validate'](body.replace('查证与取料', '示例保留用语'))
         with self.assertRaisesRegex(ValueError, '第三人称'):
             sync['validate'](body.replace('查证与取料', '<code>我来查</code>'))
         with self.assertRaisesRegex(ValueError, '实测依据'):
@@ -357,6 +358,7 @@ class GuideBuild(unittest.TestCase):
         def run(*options):
             roster.write_text(json.dumps(data), 'utf-8')
             return subprocess.run([sys.executable, '-B', '-X', 'utf8', script, '--roster', roster, *options],
+                                  env=dict(os.environ, PYTHONPATH=str(ROOT / 'scripts')),
                                   capture_output=True, encoding='utf-8')
 
         run('--accept-routing').check_returncode()

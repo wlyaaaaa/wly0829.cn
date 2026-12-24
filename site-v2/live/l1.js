@@ -734,12 +734,14 @@
     const plain = quiet || (amount && viewer === 'owner') ? U.fieldText(value, viewer) : amount?.text ?? value;
     let reading = rule ? '' : (typeof plain === 'string' ? esc(sp(plain)) : U.fieldHtml(plain, { name: '项目读数', kind: viewer })) + formats;
     if (reading && !quiet && !reading.includes('live-mark')) {
-      reading += amount?.tag || U.visitorLabel(h, ['$', 'text', 'value', 'label'], '项目读数', viewer);
+      reading += amount?.tag || U.visitorLabel(h, ['$', 'text', 'value'], '项目读数', viewer);
+      reading += U.visitorLabel(h, 'label', '项目读数的名称', viewer);
+      if (formats) reading += U.visitorLabel(h, 'scope', '项目支持的输出格式', viewer);
     }
     const projectHref = esc(route(it.href || `/live/project/?id=${encodeURIComponent(it.id)}`));
     const link = hiddenName ? `<div class="home-project-hidden">${projectIcon(it)}${newProjectLabel(it)}${U.visitorPrivateTag('仅本人可见', viewer, '项目名称')}<a class="home-detail-link" href="${projectHref}" aria-label="看项目详情"><span aria-hidden="true">›</span></a></div>`
       : `<a class="home-detail-link" href="${projectHref}">${projectIcon(it)}${newProjectLabel(it)}<span class="project-name">${U.fieldHtml(it.name || it.label || it.title || it.id, { name: '项目', place: 'label', kind: viewer })}</span><span aria-hidden="true">›</span></a>`;
-    return `<li class="project-cell" data-key="${esc(it.id)}"${style}>${link}${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
+    return `<li class="project-cell" data-key="${esc(it.id)}"${style}>${link}${nameTag ? `<small class="project-mark">${nameTag}</small>` : ''}<small class="project-reading">${rule ? `<a class="b6-go" href="/rules/">${esc(sp(value))} ›</a>${U.visitorLabel(h, ['$', 'value', 'text'], '规则版本号', viewer)}` : reading}</small>${cutoff || moment ? `<small class="project-cutoff">${U.nowrap(moment || `数据截至 ${cutoff}`)}</small>` : ''}${nameNote ? `<small>${nameNote}</small>` : ''}${changed ? `<small class="project-changed">${U.nowrap(`最近改动：${[U.date(changed), U.time(changed)].filter(Boolean).join(' ')}`)}${recent}</small>` : ''}${it.phase == null && it.phase_gap ? `<small>${U.fieldHtml(it.phase_gap, { name: '项目分档', kind: viewer })}</small>` : ''}</li>`;
   }
   function renderProjectGroups(data) {
     projectExtraLinks(data);
@@ -890,7 +892,7 @@
     const heading = title(it, U.capText(label, Infinity, true), 'items');
     const headingWords = heading.replace(/(?:Chrome 打开|副号|\d{1,2} 月 \d{1,2} 日)(?![^<>]*>)/g,
       word => viewer === 'owner' || word === 'Chrome 打开' ? keepWord(word) : word);
-    const linkTag = viewer === 'owner' && it.visitor_labels?.href === 'hidden' && !U.visitorWholeHidden(it, '$')
+    const linkTag = U.visitorFieldKind(it, 'href') && !U.visitorWholeHidden(it, '$')
       ? ` <span class="head__rewrite">${U.visitorLabel(it, 'href', '事项链接', viewer, '链接')}</span>` : '';
     const buttons = U.goActions(it, loud && !actions.some(a => a.label === '问情况') ? [{ kind: 'copy', label: '问情况', intent: 'ask' }, ...actions] : actions);
     return {
@@ -1821,7 +1823,7 @@
     paintHTML(p.note, `${reason && !offline ? lamp(received?.gap) : ''}${noteLink}${reason ? U.actions({ id: 'phone', text: reason }, [{ kind: 'copy', label: '问情况', intent: 'ask' }]) : ''}`);
   }
 
-  function shortRow(it, sub, link, status = it, { fresh = '', mark = '', ask = false } = {}) {
+  function shortRow(it, sub, link, status = it, { fresh = '', ask = false } = {}) {
     const own = /\/backup\//.test(link || '') ? '资料' : /\/issue\//.test(link || '') ? 'AI 事项' : /\/project\//.test(link || '') ? '项目变化' : '自动任务';
     const fields = (Array.isArray(it.name) ? it.name : [it.name || it.text || it]).map(v => ({ visibility: it.visibility, public: it.public, rewrite: it.rewrite, ...(v && typeof v === 'object' ? v : { text: v }) }));
     const parts = fields.map((field, i) => U.fieldHtml(field, { name: fields.length > 1 ? i ? '变化' : '项目' : own, place: 'label', kind: viewer }));
@@ -1830,11 +1832,10 @@
     const withArrow = parts.map((part, i) => i === parts.length - 1 ? own === '资料'
       ? part.replace(/(AI 恢复上下文|&[\w#]+;|.)?$/u, '<span class="l1-unit">$1 ›</span>') : `${part} ›` : part);
     const label = hidden ? `<span class="row__title">${names}</span>`
-      : change ? wrapPhrases([`<a href="${esc(route(link))}">${parts[0]}</a>`, `<a class="home-detail-link" href="${esc(route(link + '#changes'))}">${parts[1]}&nbsp;<span class="live-unit">›${fresh}</span></a>`])
+      : change ? wrapPhrases([`<a href="${esc(route(link))}">${parts[0]}</a>${projectTag(it.project)}`, `<a class="home-detail-link" href="${esc(route(link + '#changes'))}">${parts[1]}&nbsp;<span class="live-unit">›${fresh}</span></a>`])
       : link ? `<a class="home-detail-link" href="${esc(route(link))}">${wrapPhrases(withArrow)}</a>` : names;
-    const notes = fields.map(field => U.fieldHtml({ ...field, value: null, text: null, label: null }, { name: own, kind: viewer })).filter(Boolean);
-    const note = [...new Set(notes)].join(' '), subHtml = wrapPhrases((Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })));
-    return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${change ? '' : fresh}${mark}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
+    const note = U.changeMark(it, viewer), subHtml = wrapPhrases((Array.isArray(sub) ? sub : [sub]).filter(Boolean).map(v => U.fieldHtml(v, { name: '说明', kind: viewer })));
+    return { key: it.id, cls: 'row row--flat', html: `${lamp(status)}<div class="row__text"><p class="row__main">${label}${note ? ` <span class="head__rewrite">${note}</span>` : ''}${change ? '' : fresh}</p>${subHtml ? `<p class="row__sub">${subHtml}</p>` : ''}</div><div class="row__acts">${U.actions(it, ask && !it.actions?.length ? [{ kind: 'copy', label: '问情况', intent: 'ask' }] : it.actions)}</div>` };
   }
   function paintBatchCards(data, ids = ['agents', 'automation', 'ledger']) {
     for (const id of ids) {
@@ -1980,7 +1981,7 @@
       paintHTML(parts.projects.head, cardHead(typeof title === 'string' ? title.replace(/\s*·\s*\d+\s*个冻结/, '') : title, '项目', { lamp: false, href: href('projects') }));
     }
     const changes = (d.projects.changes || []).slice(0, defaultCounts.projectChanges).map(c => shortRow({ ...c, name: changeName(c) }, [changeTime(c.at)], `/live/project/?id=${encodeURIComponent(c.project)}`, '',
-      { fresh: fresh('project-changes', c.at), mark: projectTag(c.project) }));
+      { fresh: fresh('project-changes', c.at) }));
     if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化' + U.againWord + '</p>' });
     paintList(parts.projects.changes, changes);
     const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;

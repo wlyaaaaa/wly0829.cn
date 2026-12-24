@@ -281,6 +281,8 @@ def public_source(source, output, policy):
         if row.get("file") and count > 1:
             raise ValueError(f"{output}: 公开改写原句出现多次")
         source = source.replace(row["old"], row["new"])
+    # 网站仓库用仓库名定位，保留仓内相对路径；本人原文不经此处。
+    source = re.sub(r"(?i)[a-z]:[\\/](?:[\w. -]+[\\/])+(?=wly0829\.cn\b)", "", source)
     if not policy["hide"]:
         return source
     pattern = re.compile("|".join(map(re.escape, policy["hide"])))

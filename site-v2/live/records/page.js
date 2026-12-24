@@ -183,8 +183,8 @@
     if (r.detail) parts[3] = typeset(r.detail, undefined, s => `<p class="knowledge-prose">${s}</p>`, parts[3]);
     // 正文里有“〔…省略〕”的：源头导出时就省掉了，后台给缺因（body_gap），紧跟正文写一句为什么
     if (typeof r.body_gap === 'string' && r.body_gap) parts[1] += `<p class="knowledge-prose" style="color:var(--muted, #8f8d86)">${esc(r.body_gap)}</p>`;
-    // 后台在这一条的正文、详细内容上标了 visitor_labels 的，紧跟那一段挂签（本人版两种都挂，访客版只挂“对外换了说法”）
-    const quiet = key => quietRows() && U.visitorFieldKind(r, key) === 'hidden';
+    // 后台在这一条的正文、详细内容上标了 visitor_labels 的，紧跟那一段挂签（正文已自带签时不重复）
+    const quiet = key => (key === 'text' ? parts[1] : parts[3].split('</p>')[0]).includes('data-trust-view');
     const textTag = r.text && !quiet('text') ? U.visitorLabel(r, 'text', '这一条的正文', recordViewer) : '', detailTag = r.detail && !quiet('detail') ? U.visitorLabel(r, 'detail', '这一条的详细内容', recordViewer) : '';
     if (textTag) parts[1] += `<p class="knowledge-prose">${textTag}</p>`;
     if (detailTag) parts[3] = parts[3].replace(/^(<div class="knowledge-md">[\s\S]*?<\/div>|<p class="knowledge-prose">[\s\S]*?<\/p>)/, `$1<p class="knowledge-prose">${detailTag}</p>`);
@@ -274,7 +274,7 @@
     const rows = data?.items;
     if (U.offline?.() && rows == null) return `<p class="rec-part">${text(title)}</p><p class="fe-l3b-note">这块没存下来，连上后补上。</p>`;
     return `<p class="rec-part">${text(title)}</p>${Array.isArray(rows) ? rows.length ? table(['原因或状态', '数量'], rows.map((r) => [
-      `${text(rowName(r))}${marker(r, recordViewer, '这项记录的内容') ? `<small>${marker(r, recordViewer, '这项记录的内容')}</small>` : ''}`, text(count(r.count, r.q ? r : data, 'count')),
+      `${U.labeledHtml(r, ['$', 'title', 'label', 'name'], '这项记录的名称', recordViewer, text(rowName(r)))}${marker(r, recordViewer, '这项记录的内容') ? `<small>${marker(r, recordViewer, '这项记录的内容')}</small>` : ''}`, text(count(r.count, r.q ? r : data, 'count')),
     ])) : '<p class="fe-l3b-note">这份范围内没有这一类记录</p>' : `<p class="fe-l3b-note">${esc(packetGap(projectRead, data))}</p>`}
       <p class="fe-l3b-note">${text([data?.note || note, U.olderNote?.(data?.at, { ...data, stale: true })].filter(Boolean).join(' · '))}${typeof data?.scope === 'string' && data.scope ? `<br>${text(data.scope)}` : ''}</p>`;
   }
@@ -661,8 +661,8 @@
     const knowledgeParts = knowledge ? knowledgeCells(r) : null;
     const proseLength = (knowledge ? [r.text, r.detail, ...(r.statements || []).map(s => s.text)] : prose).reduce((length, value) => length + plain(value).length, 0);
     const long = false;   // 两版同一套（本人禁令 11-24 14:16）：两版都给全文，不截成“…”
-    const summary = prose.length ? long ? `<p>${esc(plain(prose[0]).slice(0, 90))}…</p>` : prose.map(value => `<p>${text(value)}</p>`).join('') : '';
-    const detail = long ? (knowledge ? knowledgeParts[3] : prose.map(value => `<p>${text(value)}</p>`).join('')) : '';
+    const summary = prose.length ? long ? `<p>${esc(plain(prose[0]).slice(0, 90))}…</p>` : prose.map(value => `<p>${U.labeledHtml(r, value === r.text ? 'text' : 'detail', value === r.text ? '这条记录的正文' : '这条记录的详细说明', recordViewer, text(value))}</p>`).join('') : '';
+    const detail = long ? (knowledge ? knowledgeParts[3] : prose.map(value => `<p>${U.labeledHtml(r, value === r.text ? 'text' : 'detail', value === r.text ? '这条记录的正文' : '这条记录的详细说明', recordViewer, text(value))}</p>`).join('')) : '';
     const cells = knowledge ? [knowledgeParts[0], [knowledgeParts[1], !long && knowledgeParts[3], knowledgeParts[4]].filter(Boolean).join(''), knowledgeParts[2]] : skills ? [
       `${label}${small}${U.actions(r, r.actions)}`,
       'count' in r ? gap('count', () => text(count(r.count, r.q ? r : d, 'count', ' 次'))) : '',
@@ -702,10 +702,10 @@
       [String(r.count), Number(r.count).toLocaleString('zh-CN')]
         .some(value => [`近30天${value}次`, `近30天有${value}次记录`].some(tail => squash(r.text) === squash(`${r.name || r.label}:${tail}`)));
     // 同处标一次：名字已有签时，说明沿用次数去重；有单独内容则照常显示。
-    const rewritten = !nameMarked && U.visitorRewrittenField(r, 'text', '这个技能的说明', recordViewer);
+    const rewritten = U.visitorLabel(r, 'text', '这个技能的说明', recordViewer) || (!nameMarked && U.visitorRewrittenField(r, 'text', '这个技能的说明', recordViewer));
     let body = (!duplicate || rewritten) && r.text && (r.name || r.label) ? text(r.text) : '';
     if (nameMarked && body.includes('live-mark--reworded')) body = esc(U.fieldText(r.text, recordViewer));
-    const tag = body.includes('live-mark--reworded') ? '' : rewritten;
+    const tag = body.includes('data-trust-view') ? '' : rewritten;
     const say = body && body !== marker(r, recordViewer) ? `<p>${body}${tag ? ` ${tag}` : ''}</p>` : '';
     if (!skills) return say;
     const hosts = [['claude', 'Claude'], ['codex', 'Codex'], ['antigravity', 'Antigravity']].map(([k, label]) => {

@@ -84,12 +84,11 @@
     return `其中桌面操作 ${lower(m, 'desktop') || lower(v, 'desktop') ? '至少 ' : ''}${number(v.desktop)} 次`;
   }
   const personalDetailIds = new Set([
-    'daily-preferences', 'career-development', 'personal-finance', 'personal-health',
-    'personal-media', 'personal-materials', 'private-topic-demo', 'personal-formal-documents',
+    'daily-preferences', 'career-development',
     'timeaudit', 'phone-collector', 'wechatdirect', 'steam-millennium-config-backup',
     'work-delivery-copilot', 'emerald-veil', 'typora-theme-pack', 'wlyaaaaa',
   ]);
-  const personalDetail = id => personalDetailIds.has(id);
+  const personalDetail = id => personalDetailIds.has(id) || typeof id === 'string' && id.startsWith('personal-');
   function metricCadence(m, id, arrow = '') {
     const cadence = m?.cadence, seconds = m?.refresh_seconds;
     if (!personalDetail(id)) {

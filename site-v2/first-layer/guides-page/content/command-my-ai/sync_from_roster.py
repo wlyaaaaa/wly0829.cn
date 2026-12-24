@@ -4,12 +4,15 @@ from hashlib import sha256
 from html import escape
 import json
 import os
+import sys
 from pathlib import Path
 import re
 
 from bs4 import BeautifulSoup
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[4] / 'scripts'))
+from site_public_words import review_words
 # 短键只在编排稿内使用；列顺序与家族分组一致。数字只绑定当次实测的完整型号。
 FAMILIES = {
     'OPUS_56': 'opus_56', 'OPUS_55': 'opus', 'SONNET': 'sonnet', 'FABLE': 'fable',
@@ -361,8 +364,8 @@ def validate(body):
     if '我' in str(doc):
         raise ValueError('口令之外的正文须用第三人称')
     if re.search(r'{{|}}|@[A-Z]|hydrogen|temporary|暂停外派|临时分工|/run-workflow|我可能这样说|我会看到|留神：|真实脾气|'
-                 r'抓偷懒|晚点提(?!醒)|同一颗按钮|这就是为什么不只用一家模型|四扇门|私密话题|专项事务|专项交流|专项事务|专项复核|专项事务|专项事务|财务|健康|'
-                 r'[A-Z]:[\\/]', body, re.I):
+                 r'抓偷懒|晚点提(?!醒)|同一颗按钮|这就是为什么不只用一家模型|四扇门|'
+                 r'[A-Z]:[\\/]', body, re.I) or any(w in body for w in review_words('guide')):
         raise ValueError('正文仍含未替换字段、非公开用语或禁用措辞')
     evidence = doc.select('#evidence-details .metric[id]')
     ids = {item['id'] for item in evidence}

@@ -66,19 +66,19 @@
   const hiddenBatch=r=>viewer!=='owner'&&(r.hidden||marked(r));
   // 标题在本人版的 reminders[].title 里（一次可能含几件事）；开头和类别重名的那段去掉，免得写两遍（M306）
   const bare=(t,c)=>c&&typeof t==='string'&&t.startsWith(c)&&/^\s*[｜|·:：]/.test(t.slice(c.length))?t.slice(c.length).replace(/^\s*[｜|·:：]\s*/,'')||t:t;
-  const reminderTag=x=>U.visitorLabel(x,'title','这条提醒的标题',viewer);
+  const reminderTag=x=>U.visitorLabel(x,['$','title'],'这条提醒的标题',viewer);
   const reminderTitles=r=>{
     const seen=new Map();
     for(const reminder of Array.isArray(r.reminders)?r.reminders:[]){
       const title=reminder?.title;if(title==null||title==='')continue;
-      const previous=U.visitorFieldKind(seen.get(title),'title');
-      if(!previous||previous==='rewritten'&&U.visitorFieldKind(reminder,'title')==='hidden')seen.set(title,reminder);
+      const previous=U.visitorFieldKind(seen.get(title),['$','title']);
+      if(!previous||previous==='rewritten'&&U.visitorFieldKind(reminder,['$','title'])==='hidden')seen.set(title,reminder);
     }
     return Array.from(seen,([title,reminder])=>[title,reminderTag(reminder)]);
   };
   function titleOf(r,format){
     const value=r.title??r.text??r.body;
-    if(value!=null&&value!=='')return shown(value,'提醒标题',format);
+    if(value!=null&&value!=='')return U.labeledHtml(r,['$',r.title!=null?'title':r.text!=null?'text':'body'],'这条提醒的标题',viewer,shown(value,'提醒标题',format));
     const category=className(r);
     const titles=reminderTitles(r).map(([text,tag])=>[shown(bare(text,category),'提醒标题',format),tag]).filter(([text])=>text);
     return titles.map(([text,tag],i)=>{

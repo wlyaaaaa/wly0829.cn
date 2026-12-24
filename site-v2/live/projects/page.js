@@ -273,7 +273,7 @@
     const list = items => `<ul class="${cls}">${items.map(r => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.html}</li>`).join('')}</ul>`;
     return [...groups].map(([label, items]) => {
       const group = byProject?.get(label);
-      const first = items[0], title = key === 'changes' ? name({ name: first.groupLabel, href: first.href }, changeViewer) : U.fieldHtml(first.groupLabel ?? label, { name: '项目分类', kind: viewer });
+      const first = items[0], title = key === 'changes' ? name({ ...first.projectInfo, name: first.groupLabel, href: first.href }, changeViewer) : U.fieldHtml(first.groupLabel ?? label, { name: '项目分类', kind: viewer });
       // 名册排三列，先露两整排、点一次再露两排；变化每组先 5 条、点一次再 5 条
       const extra = Math.max(0, items.length - STEP[key]), reveal = Math.min(extra, reveals[key].get(label) || 0);
       const personal = key === 'active' && label === '个人';
@@ -386,7 +386,7 @@
       if (it.id === 'video-scaffold' && h?.id === 'films' && typeof scope === 'string') scope = scope.replace(/^已选的 (\d+) 组本地完整长版及各自成片目录；不是全历史或发布总数。.*$/s, '只算这台电脑上存着成片的 $1 部，不是做过的全部片子，也不是发出去的数量。');
       const labelHtml = label ? U.fieldHtml(label, { name: '项目读数', place: 'label', kind: viewer }) : '', labelBody = label ? U.fieldHtml(label, { kind: viewer }) : '';
       const scopeText = scope ? U.fieldHtml(scope, { name: '项目说明', kind: viewer }) : '';
-      const scopeTag = !quiet && scopeText && !scopeText.includes('live-mark--reworded') && !scopeText.includes('data-trust-view="private"') && U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer);
+      const scopeTag = !quiet && scopeText && !scopeText.includes('live-mark--reworded') && !scopeText.includes('data-trust-view="private"') && (U.visitorLabel(h, 'scope', '这个读数的说明', viewer) || U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer));
       const scopeHtml = scope ? `<small class="pj-fig__sub pj-fig__scope" title="${esc(typeof scope === 'string' ? scope : '')}">${dateHtml(scopeText)}${scopeTag ? ` ${scopeTag}` : ''}</small>` : '';
       // 代表数的时刻是“这件事最后一次发生”的：写那一句，不写“读取于”（M769）
       const moment = !marked && window.LiveProjectMoments?.headline(it);
@@ -399,14 +399,14 @@
       // M1601：同一个代表读数只挂一颗“对外换了说法”，照实际改写的字段放：只改了名挂名旁，只改了值挂值旁，名和值都改了在值旁挂一颗说两处；没有改写标记不挂
       const labelOwn = labelBody !== labelHtml ? labelBody : '', valueOwn = valueHtml.includes('live-mark--reworded') || labelOwn.includes('live-mark--reworded');
       const labelRewritten = !amount && !labelOwn && !!label && !!U.visitorRewrittenField(h, 'label', '这个读数名', viewer);
-      const valueHidden = viewer === 'owner' && U.visitorFieldKind(h, ['$', 'value', 'text']) === 'hidden';
+      const valueHidden = U.visitorFieldKind(h, ['$', 'value', 'text']) === 'hidden';
       const valueRewritten = !amount && !valueOwn && !valueHtml.includes('data-trust-view="private"') && !!U.visitorRewrittenField(h, ['$', 'value', 'text'], '这个读数', viewer);
-      const labelTag = quiet ? '' : labelOwn || (labelRewritten && !valueRewritten && !valueHtml.includes('live-mark--reworded') ? U.visitorRewrittenTag('这个读数名', '', viewer) : '');
+      const labelTag = quiet ? '' : labelOwn || (U.visitorFieldKind(h, 'label') === 'hidden' && U.visitorLabel(h, 'label', '这个读数名', viewer)) || (labelRewritten && !valueRewritten && !valueHtml.includes('live-mark--reworded') ? U.visitorRewrittenTag('这个读数名', '', viewer) : '');
       const labelMark = labelTag ? `<small class="pj-fig__mark">${labelTag}</small>` : '';
       const valueLine = rule ? `<a class="pj-fig__link pj-fig__v" title="${esc(text)}" href="/rules/">${valueHtml}</a>`
         : `<span class="pj-fig__v${/还没读到|还在采集|开始记|没有记录/.test(text) ? ' row__sub' : ''}${[...text].length > 11 ? ' is-long' : ''}" title="${esc(marked ? '' : text)}">${valueHtml}</span>`;
       const valueTag = quiet || valueHtml.includes('live-mark') ? '' : amount?.tag ||
-        (valueHidden ? U.visitorHiddenTag(h.hidden_what || '这个读数', h.visitor_hidden_why, viewer) :
+        (valueHidden ? U.visitorLabel(h, ['$', 'value', 'text'], h.hidden_what || '这个读数', viewer) :
           valueRewritten && U.visitorRewrittenTag(labelRewritten ? '这个读数的名字和数' : '这个读数', '', viewer));
       const valueMark = valueTag ? `<small class="pj-fig__mark">${valueTag.replace('<button ', '<button style="margin-left:0" ')}</small>` : '';
       const reading = (hasText ? labelLine + labelMark + valueLine + valueMark : '') + (hasText || through ? scopeHtml + readAt : '');
@@ -436,11 +436,11 @@
     }), '没有冻结的项目');
   }
   const changesNote = document.createElement('p'); changesNote.className = 'row__sub'; changesNote.hidden = true; $('changes-footer').append(changesNote);
-  const changeRow = it => ({ key: it.id, project: it.project, group: it.groupKey || it.project || it.id, groupLabel: it.name, secret: secretName(it.name, changeViewer),
+  const changeRow = it => ({ key: it.id, project: it.project, group: it.groupKey || it.project || it.id, groupLabel: it.name, projectInfo: it.projectInfo, secret: secretName(it.name, changeViewer),
     href: it.href || (it.project ? `/live/project/?id=${encodeURIComponent(it.project)}` : ''),
     cls: 'row row--flat pj-item pj-item--change',
-    html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '项目变化', kind: changeViewer, keepChangeWords: true,
-      changeHref: it.project && it.text && !secretName(it.name, changeViewer) && !secretName(it.text, changeViewer) ? `/live/project/?id=${encodeURIComponent(it.project)}#changes` : '' }))}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
+    html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '这条项目变化', kind: changeViewer, keepChangeWords: true, place: 'label',
+      changeHref: it.project && it.text && !secretName(it.name, changeViewer) && !secretName(it.text, changeViewer) ? `/live/project/?id=${encodeURIComponent(it.project)}#changes` : '' }))}${U.changeMark(it, changeViewer)}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
   // 全部变化、成品两块标题右边一排“近 7 天｜近 30 天｜全部”，默认近 7 天（本人 11-24 20:34）；样子和智能体页工期、工作量、钩子那三排一样（index.html 的 .pj-tseg）。
   // 近 7 天照旧用变化接口和名册送来的那份；近 30 天、全部点了才读 projects/changes?range=、projects/artifacts?range=（翻页同样带 cursor）。
   // 回包里 range 和点的那档对得上才用；后台还没给就写“后台还没送来”，不拿近 7 天的数顶上。
@@ -586,7 +586,7 @@
     if (range === 'all') for (const g of own.first?.groups || []) if (g.project) projects.set(g.key, g.project);
     const data = own.data;
     const groups = data?.groups && new Map(data.groups.map(g => [g.key, g]));
-    const rows = groups ? data.groups.flatMap(g => g.items.map(it => ({ ...it, project: g.project?.id || g.key, name: g.project?.name, href: g.project?.href, groupKey: g.key }))) : own.rows?.map(it => ({ ...it, name: it.name || projects.get(it.project)?.name || '项目变化', href: it.href || projects.get(it.project)?.href }));
+    const rows = groups ? data.groups.flatMap(g => g.items.map(it => ({ ...it, projectInfo: g.project, project: g.project?.id || g.key, name: g.project?.name, href: g.project?.href, groupKey: g.key }))) : own.rows?.map(it => ({ ...it, projectInfo: projects.get(it.project) || { visitor_labels: { name: it.visitor_labels?.name } }, name: it.name || projects.get(it.project)?.name || '项目变化', href: it.href || projects.get(it.project)?.href }));
     const partial = data?.q === 'partial' || Array.isArray(data?.partial) && data.partial.includes('total');
     const gap = data?.gap && (partial || isStale(data)) ? dateHtml(U.fieldHtml(data.gap, { kind: changeViewer })) : '';
     const lastFull = !partial && (isStale(data) || U.offline?.()) && Number.isInteger(data?.total)
@@ -833,7 +833,7 @@
           typeof v === 'string' && /(?:仅本人可见|可信设备可见)$/.test(v));
         const film = !privateTitle && typeof label === 'string' && /^成片摘要 · (.+?) · (\d+(?:\.\d+)?) 秒 · (.+)$/.exec(label);
         title = privateTitle ? '成品名称仅本人可见' : film ? field(`${film[1]} · 成片摘要`) : duration(field(label));
-        sub = it.recent_detail ? keepRosterUnits(duration(field(it.recent_detail))) : '';   // 没写说明就不写这一行，不再补兜底句
+        sub = it.recent_detail ? U.labeledHtml(it, 'recent_detail', '这份成品的说明', audience, keepRosterUnits(duration(field(it.recent_detail)))) : '';   // 没写说明就不写这一行，不再补兜底句
         if (film) {
           const seconds = Math.round(Number(film[2])), minutes = Math.floor(seconds / 60);
           const length = seconds ? `${minutes ? minutes + ' 分 ' : ''}${seconds % 60} 秒` : '不到 1 秒';
