@@ -281,9 +281,9 @@
       const ev = !cloud && !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
       const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
       const cell = (state, label, lines = [], details = '') => {
-        cells.set(`${s.id}:${key}`, { state, label });
         const short = { '已确认有原件': '已确认', '上次确认有副本': '上次确认', '只核实部分副本': '部分核实',
           '不适用：以 G 盘那份为准': '以 G 盘为准', '不适用：历史存档只放在 G 盘': '仅存档', '不适用：按系统清单现生成': '按清单生成' };
+        cells.set(`${s.id}:${key}`, { state, label, short: short[label] });
         const count = key === 'g' && state === 'complete' && label === '齐了' && copy?.count > 1 && copy.count < 100 ? ` ${D.count(copy, 'count')}份` : '';
         const text = cloud ? photoTag(copy, state, label) : tableText((short[label] || label) + count);
         const info = [short[label] && label, ...lines].filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('') + details;
@@ -426,9 +426,9 @@
       const size = s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小')
         : disclose(U.nowrap(D.count(s, 'bytes', U.gb)), sizeAt && `<small>${tableText(sizeAt)}</small>`);
       const why = d.read_error ? cutoffParts(state.note).join(' · ') : state.note;
-      const name = label(s, child ? s.name || s.id : g.name);
+      const name = memberName(g, s);
       return `<tr data-set="${esc(s.id)}" data-key="${esc(s.id)}" class="${child ? 'backup-child' : ''}" data-alert="${item.tone}">
-        <th scope="row">${item.tone ? dot(item.tone) : ''}<a href="${detail(s)}">${name}&nbsp;›</a>${nameTag(s)}${why ? `<small>${why}</small>` : ''}${photos}</th>
+        <th scope="row">${item.tone ? dot(item.tone) : ''}<a href="${detail(s)}">${name}&nbsp;›</a>${nameTag(s)}${child ? '' : coldBadge(g, item.tone)}${why ? `<small>${why}</small>` : ''}${photos}</th>
         <td class="backup-location">${localPaths(s)}</td><td>${size}</td>${copies}<td class="backup-restore">${restore}</td><td>${actionHtml(s)}</td></tr>`;
     };
     const row = g => {
@@ -447,15 +447,15 @@
         const consistent = g.cold && key === 'h' && ready === n && !tone && !g.waiting;
         const text = consistent ? 'G/H 一致' : (worst?.label === '只核实部分副本' ? '部分核实' : worst?.label) || (ready === n ? (key === 'local' ? '已确认' : key === 'h' ? '上次确认' : `齐了 ${n}项`)
           : ready ? `${ready} 项齐了` : key === 'local' && g.id === 'recovery_kit' ? '以 G 盘为准' : '不适用');
-        return `<td data-copy="${key}" data-state="${worst?.state || (ready ? 'complete' : 'none')}"><b>${esc(text)}</b></td>`;
+        return `<td data-copy="${key}" data-state="${worst?.state || (ready ? 'complete' : 'none')}">${groupBadge(values, n, ready, text)}</td>`;
       };
       const bytes = g.members.every(s => Number.isFinite(s.bytes)) ? U.trafficBytes(g.members.reduce((total,s) => total + s.bytes, 0)) : '分项查看';
       const button = toggle(id, `含 ${n} 项`, '收起');
       const locations = g.members.flatMap(s => s.local_paths || []);
       const base = typeof locations[0]?.path === 'string' && locations[0].path.match(/^(.+)[\\/][^\\/]+$/)?.[1];
       const sameFolder = base && g.members.every(s => s.local_paths?.length) && locations.every(p => typeof p.path === 'string' && p.path.startsWith(base + '\\') && !p.visitor_labels);
-      const location = sameFolder ? esc(base) : g.id === 'recovery_kit' ? '恢复材料与清单' : g.members.map(s => label(s) + nameTag(s)).join('、');
-      return `<tr class="backup-parent" data-group="${esc(g.id)}" data-alert="${tone}"><th scope="row">${tone ? dot(tone) : ''}${groupName(g)} ${button}</th>
+      const location = sameFolder ? esc(base) : g.id === 'recovery_kit' ? '恢复材料与清单' : g.members.map(s => memberName(g, s) + nameTag(s)).join('、');
+      return `<tr class="backup-parent" data-group="${esc(g.id)}" data-alert="${tone}"><th scope="row">${tone ? dot(tone) : ''}${groupName(g)}${coldBadge(g, tone)} ${button}</th>
         <td class="backup-location">${location}</td><td>${esc(bytes)}</td>${['local','g','h'].map(groupCell).join('')}
         <td>分项查看</td><td>${actionHtml(g)}</td></tr><tr class="backup-nest"><td colspan="8">${fold(id, table(rows))}</td></tr>`;
     };
@@ -488,6 +488,21 @@
     const drawer = cold.length ? `<div class="backup-sheet backup-cold">${toggle('cold', `已折叠 · ${cold.length} 类静态冷档（${archives}） · G/H 一致 · 点开查看 ›`, `收起 ${cold.length} 类静态冷档`)}${fold('cold', table(cold.join(''), head))}</div>` : '';
     showMatrix(`<div class="backup-sheet">${table(shown.join(''), head)}${more}</div>${drawer}${tierNote()}${history}${countScopeNote}${driveHistory}`, autoOpen);
   }
+  function memberName(g, s) {
+    if (g.members.length === 1) return groupName(g);
+    return s.id === 'local_toolbox' && s.name === g.name ? label(s, '网盘命令行等独立工具') : label(s);
+  }
+  const coldBadge = (g, tone) => g.cold && tone ? '<span class="backup-cold-tag">冷档</span>' : '';
+  function groupBadge(values, n, ready, text) {
+    if (ready && ready < n) {
+      const rest = n - ready;
+      if (values.filter(c => c.state === 'none' && c.short === '仅存档').length === rest)
+        return `<b>${ready} 项已确认</b><small>${rest} 项仅存档</small>`;
+      if (values.filter(c => c.state === 'retired').length === rest)
+        return `<b>${ready} 项齐了</b><small>${rest} 项保留旧副本</small>`;
+    }
+    return `<b>${esc(text)}</b>`;
+  }
   function summary(d, groups, hCopies, emptySets, retainedTime) {
     const sets = d.sets || [], supplied = d.summary || {};
     const active = groups.filter(g => !g.cold), cold = groups.filter(g => g.cold && !g.visible);
@@ -510,11 +525,11 @@
     const notice = ({s, g, tone, reason}) => {
       const prefix = g.members.length > 1 ? groupName(g) + ' → ' : '';
       const marks = ['is-attention','attention-gap', `attention-${protection(s)}`];
-      return `<li class="${esc(marks.join(' '))}" data-key="${esc(s.id)}" data-alert="${tone}"><a href="${detail(s)}">${dot(tone)}${prefix}${label(s, prefix ? s.name : g.name)}${g.cold ? '（冷档）' : ''}</a><span>${nameTag(s)}${reason}</span><div>${actionHtml(s)}</div></li>`;
+      return `<li class="${esc(marks.join(' '))}" data-key="${esc(s.id)}" data-alert="${tone}"><a href="${detail(s)}">${dot(tone)}${prefix}${memberName(g, s)}${g.cold ? '（冷档）' : ''}</a><span>${nameTag(s)}${reason}</span><div>${actionHtml(s)}</div></li>`;
     };
     const wait = groups.flatMap(g => g.items.filter(i => !i.tone && i.waiting).map(({s, waits, pendingH}) => {
-      if (pendingH) return `${label(s)}的 H 盘副本等接回后核实`;
-      if (!s.photos?.required || !waiting(s.photos).count) return `${label(s)} ${esc(waits.join('、'))}在等`;
+      if (pendingH) return `${memberName(g, s)}的 H 盘副本等接回后核实`;
+      if (!s.photos?.required || !waiting(s.photos).count) return `${memberName(g, s)} ${esc(waits.join('、'))}在等`;
       const cloud = s.photos, note = [cloud.waiting > 0 && `${D.count(cloud,'waiting')} 项排队上传`, cloud.stable > 0 && `${D.count(cloud,'stable')} 项等文件稳定`].filter(Boolean);
       return tableText(`照片云有 ${note.join('、')}${cloud.external_unreadable > 0 ? `（${cloud.external_unreadable} 项外部原图读不到，已停止重试）` : ''}`);
     }));
@@ -522,6 +537,8 @@
     const verification = d.verification && !sets.some(s => s.id === 'recovery-kit') ? `<a href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` : '';
     U.html($('quiet'), [calm, ...wait, verification].filter(Boolean).join('；'));
     U.html($('sets'), problems.map(notice).join(''));
+    $('attention').dataset.alert = problems.some(i => i.tone === 'red') ? 'red'
+      : problems.length || wait.length || unknown || d.read_error || !sets.length ? 'amber' : '';
     $('attention').hidden = false;
     const hGroup = (label, rows) => {
       const text = rows.map(groupName).join('、');

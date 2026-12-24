@@ -27,7 +27,7 @@
 #attention { position: relative; z-index: 1; padding: 9px 42px; background: linear-gradient(90deg,#edfaefc9,#ddf5eab8); font-size: 16px; line-height: 24px; }
 #attention h2 { display: inline; margin: 0; color: #11633b; font-size: inherit; font-weight: 700; }
 #attention h2::before, #backup-matrix [data-copy] b::before { content: ''; display: inline-block; width: .65em; height: .65em; border-radius: 50%; background: currentColor; margin-right: .55em; vertical-align: .06em; }
-#attention h2::before { width: 12px; height: 12px; margin-right: 16px; background: #00a650; }
+#attention h2::before { width: 12px; height: 12px; margin-right: 16px; background: var(--line, #00a650); }
 body:has(#backup-cold.is-open) .cold-closed, body:not(:has(#backup-cold.is-open)) .cold-open { display: none; }
 #attention:has(li) { background: #fffefaed; }
 #sets { padding: 0; margin: 0; list-style: none; }
@@ -75,7 +75,8 @@ body:has(#backup-cold.is-open) .cold-closed, body:not(:has(#backup-cold.is-open)
 #backup-matrix th { font-size: inherit; color: var(--ink); font-weight: 600; }
 #backup-matrix thead th { height: 49px; }
 #backup-matrix :is(th,td):nth-child(8) { text-align: center; padding-inline: 2px; }
-#backup-matrix .backup-child th { padding-left: 32px; font-weight: 500; }
+#backup-matrix .backup-child th { padding-left: 42px; font-weight: 500; background: linear-gradient(#cdded3 0 0) 23px 0 / 2px 100% no-repeat; }
+#backup-matrix .backup-cold-tag { margin-left: 7px; padding: 2px 7px; border-radius: 10px; font-size: .77em; white-space: nowrap; color: var(--ink-soft); background: #edefeb; }
 #backup-matrix .backup-nest > td { border: none; height: auto; padding: 0; }
 #backup-matrix .backup-grid small, #backup-matrix .backup-note { margin-top: 3px; font-size: 13px; color: var(--muted); font-weight: 400; }
 #backup-matrix .backup-unit { white-space: normal; }
