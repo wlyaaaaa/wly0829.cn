@@ -60,7 +60,8 @@
     "model-research",
     "chinese-asr",
     "cockpit",
-    "web-compat-check"
+    "web-compat-check",
+    "video-production"
   ],
   "核心项目": [
     "pcconfig",
