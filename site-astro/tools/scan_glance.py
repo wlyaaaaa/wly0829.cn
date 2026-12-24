@@ -117,7 +117,7 @@ def make_server(dist, out, port=0, manifest=None, live_cache_ttl=120):
         cache = Path(tempfile.gettempdir()) / "wly-scan-glance" / hashlib.sha256(str(Path(dist).resolve()).encode()).hexdigest()
     server.oss_cache = cache; server.oss_cache.mkdir(parents=True, exist_ok=True)
     server.oss_locks = {}; server.proxy_results = {}; server.proxy_stats = Counter(); server.proxy_disconnects = []
-    server.upstream_pool = urllib3.PoolManager(maxsize=4, block=True)
+    server.upstream_pool = urllib3.PoolManager(maxsize=12, block=True)
     server.live_pool = urllib3.PoolManager(maxsize=4, block=True, timeout=urllib3.Timeout(connect=5, read=24, total=28),
         retries=urllib3.Retry(total=1, connect=1, read=0, status=0, redirect=0, other=1))
     server.live_cache_ttl = live_cache_ttl
@@ -191,7 +191,7 @@ class Preview(http.server.SimpleHTTPRequestHandler):
                                                              pool_timeout=28, preload_content=True, redirect=False)
                 else:
                     response = self.server.upstream_pool.request("HEAD" if head else "GET", url, headers=headers,
-                        timeout=urllib3.Timeout(connect=3, read=5, total=8), pool_timeout=8, preload_content=True,
+                        timeout=urllib3.Timeout(connect=3, read=10, total=15), pool_timeout=12, preload_content=True,
                         retries=urllib3.Retry(total=2, connect=2, read=2, status=0, redirect=0, other=2), redirect=False)
                 raw = response.data
             except urllib3.exceptions.HTTPError as error:

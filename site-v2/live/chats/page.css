@@ -308,7 +308,7 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
   .page--chats .row--rest .chat-who__mark { flex: none; }
 }
 @media (max-width: 1600px) {
-  .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1.25fr) minmax(0, 1fr) 160px 284px; column-gap: 18px; }
+  .page--chats .lb-card--items .lb-rows > .lb-item.row--rest { grid-template-columns: 88px minmax(0, 1.45fr) minmax(0, .92fr) 148px 284px; column-gap: 16px; }
 }
 @media (max-width: 1260px) {
   .page--chats .row--rest .chat-who__mark { display: block; }

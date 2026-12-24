@@ -143,9 +143,15 @@ export function queryResultUpdate(previous, response, checkedAt, failed = false)
     query_state: unchanged ? "unchanged" : "updated", queried_at_unix: checkedAt };
 }
 
+export const dailyLimits = {
+  public_totp_device_daily_limit: "这台配对设备今天输错动态码已达 30 次上限",
+  public_totp_anonymous_daily_limit: "陌生设备今天输错动态码已达 10 次上限",
+};
+
 export function reductionFailureResult(failure, requestId, action, lookupOnly = false) {
   const code = failure?.data?.error || "public_access_response_unknown";
   const beforeCreation = !lookupOnly && new Set([
+    ...Object.keys(dailyLimits), "public_totp_anonymous_paused",
     "public_state_changed", "public_lock_disabled", "public_windows_lock_disabled",
     "public_owner_end_disabled", "public_request_invalid", "public_origin_not_allowed",
     "public_request_rate_limited", "public_request_capacity", "public_request_source_capacity",
@@ -264,7 +270,7 @@ export function createGrantAttempt({ requestId, body, api, onCreated, onVerifica
   let createdPromise, current, cancelled = false, code = "", cancelPromise, factorSubmitted = false;
   let cancelSubmitted = false;
   const rejectedBeforeCreation = failure => new Set([
-    "public_state_changed", "public_totp_cooldown", "public_totp_anonymous_paused", "public_totp_not_ready",
+    ...Object.keys(dailyLimits), "public_state_changed", "public_totp_cooldown", "public_totp_anonymous_paused", "public_totp_not_ready",
     "public_duration_total_exceeds_72_hours", "personal_access_duration_hours_invalid",
     "public_request_capacity", "public_request_source_capacity", "public_request_rate_limited",
     "public_request_temporarily_busy", "public_request_invalid", "public_origin_not_allowed",
@@ -310,6 +316,7 @@ export function createGrantAttempt({ requestId, body, api, onCreated, onVerifica
         return cancelled ? null : result;
       } catch (failure) {
         if (cancelled) return null;
+        if (Object.hasOwn(dailyLimits, failure?.data?.error)) return { ...rejectedResult(failure), request_created: true, factor_submitted: true };
         if (!["public_request_temporarily_busy", "public_request_rate_limited"].includes(failure?.data?.error)) throw failure;
         factorSubmitted = false;
         return { ...rejectedResult(failure), state: "pending", request_created: true };
@@ -369,6 +376,7 @@ export function adaptStatus(data) {
 }
 
 export const errorMessages = {
+  ...dailyLimits,
   cockpit_owner_required: "这台设备没配对，不能在这里关。",
   public_factor_not_submitted: "本次验证码未提交。请重新输入验证码后验证。",
   public_request_tracking_unavailable: "无法保存本次请求状态，验证码未提交。请重新加载页面后再试。",

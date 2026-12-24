@@ -561,6 +561,41 @@ body {
   margin-left: 12px;
 }
 
+/* 备用远控：和通行证同宽，操作条沿用三卡的玻璃、尖角和展开动效。 */
+.standby {
+  display: flex; align-items: center; gap: 20px;
+  margin-top: var(--gap); padding: 12px 17px 12px 30px; border-radius: var(--r-mid);
+}
+.standby .lamp { flex: none; width: 14px; height: 14px; }
+.standby .lamp::before { background: #bab9b5; box-shadow: 0 1px 6px #27251e24; }
+.standby h2 { margin: 0; font: 900 22px/1.4 var(--black); white-space: nowrap; }
+.standby .cell__state { margin: 0; flex: 1 1 auto; text-wrap: pretty; }
+.standby__actions, .standby__actions > span { display: flex; gap: 8px; }
+.standby__actions { flex-wrap: wrap; justify-content: end; flex: 0 0 auto; max-width: 50%; }
+.standby .btn { height: 36px; }
+.standby .btn[aria-expanded="true"], .standby-deal .chip[aria-checked="true"] {
+  color: #007538; background: #00a65018;
+  box-shadow: inset 0 0 0 1.5px #00a650, 0 3px 8px #00a65015;
+}
+.standby-deal { --gap: 16px; }
+.standby-deal .dealbar__notch { width: 22px; height: 22px; top: 5px; margin-left: -11px; }
+.standby-deal .chip--fill, .standby-deal .is-stop .hours { display: none; }
+.standby-deal .chip--own input { width: 4.5em; border-color: currentColor; }
+.standby-deal .chip { height: 35px; font-size: 14px; }
+.standby-deal .go__msg {
+  flex: 1 1 130px; padding-left: 14px; margin-inline: 14px;
+  border-left: 1px solid #14141320; text-align: left; white-space: normal;
+  font-size: 14px; line-height: 1.5; opacity: 1; transform: none; color: var(--muted);
+}
+.standby-deal .is-stop .go__msg { margin-left: 0; padding-left: 0; border: 0; }
+.standby-deal .go__btn { min-width: 86px; height: 38px; font-size: 16px; }
+.standby-deal .go__btn:disabled { opacity: .9; }
+.standby-deal .hours { flex-wrap: wrap; }
+@media (max-width: 1080px) {
+  .standby { padding-inline: 16px; gap: 12px; }
+  .standby__actions { max-width: 46%; }
+}
+
 /* ============ 连接电脑 ============ */
 .pick {
   display: flex;

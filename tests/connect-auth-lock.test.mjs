@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
+import { dailyLimits, durationMinutes, grantResultNeedsQuery, reductionFailureResult } from '../app/computer-access-model.js';
 
 const source = await readFile(new URL('../site-v2/first-layer/connect-auth/demo/auth.js', import.meta.url), 'utf8');
 function setup(owner = false) {
@@ -30,6 +31,96 @@ function setup(owner = false) {
   vm.runInContext(source.slice(source.indexOf('  function openLock'), source.indexOf('  const recovery =')), context);
   return { context, calls, messages, receipts, failures };
 }
+
+function remoteSetup(owner) {
+  const result = setup(owner), { context: c, calls, messages } = result;
+  const stored = new Map();
+  Object.assign(c, {
+    durationMinutes, reductionFailureResult, grantResultNeedsQuery, needsQuery: grantResultNeedsQuery,
+    errorMessages: dailyLimits, remoteNames: { uu: '网易 UU', todesk: 'ToDesk' },
+    lastGood: { owner: {}, public: {} }, remoteChoice: null, rememberReading() {}, cancelling: false, recheckLater() {},
+    toast: (ok, text) => messages.push({ ok, text }), storageKey: 'pending',
+    sessionStorage: { setItem: (k, v) => stored.set(k, JSON.parse(v)), removeItem: k => stored.delete(k) },
+    apiRequest: async (_, path, options = {}) => {
+      calls.push({ path, ...JSON.parse(JSON.stringify(options)) });
+      if (c.error) throw c.error;
+      return c.response;
+    },
+  });
+  c.state.policy = { actions: { remote_control: true } };
+  c.state.remote_control = { targets: { uu: { state: 'stopped' }, todesk: { state: 'running' } } };
+  for (const [start, end] of [['function remember(', 'function receipt('], ['async function query(', 'function canRetryPending('],
+    ['function validRemote(', 'function pointRemote('], ['async function sendRemote(', 'const offlineNote =']])
+    vm.runInContext(source.slice(source.indexOf('  ' + start), source.indexOf('  ' + end)), c);
+  return { ...result, stored };
+}
+
+test('remote fallback keeps each original reading separate by target and viewer and never enables start', () => {
+  const { context: c } = remoteSetup(true);
+  c.targets = ['uu', 'todesk'];
+  vm.runInContext(source.slice(source.indexOf('  const noReading ='), source.indexOf('  const fresh =')), c);
+  c.state.remote_control.observed_at_unix = 123;
+  c.rememberReading(c.state, 'owner');
+  c.state.remote_control = { observed_at_unix: 124, targets: { uu: { state: 'running' }, todesk: { state: 'unknown' } } };
+  c.rememberReading(c.state, 'owner');
+  assert.equal(c.remoteRow('todesk').data.observed_at_unix, 123);
+  assert.equal(c.remoteReady('todesk'), false);
+  assert.equal(c.remoteReady('uu'), true);
+  delete c.state.remote_control;
+  assert.equal(c.remoteRow('uu').data.observed_at_unix, 124);
+  assert.equal(c.remoteReady('uu'), false);
+  c.meta.viewer.kind = 'public';
+  assert.equal(c.remoteRow('uu').data, undefined);
+});
+
+test('remote start and extension require a code and 0.5–72 hours on either device', async () => {
+  for (const owner of [true, false]) {
+    const { context: c, calls } = remoteSetup(owner);
+    const choice = { target: 'uu', stop: false }, totp = '0'.repeat(6);
+    await c.sendRemote(choice, '2');
+    for (const h of ['0.49', '72.01', '']) await c.sendRemote(choice, h, totp);
+    c.fresh = () => false; await c.sendRemote(choice, '2', totp);
+    c.fresh = () => true; c.state.policy.actions.remote_control = false; await c.sendRemote(choice, '2', totp);
+    assert.equal(calls.length, 0);
+    c.state.policy.actions.remote_control = true;
+    for (const [target, duration_hours] of [['uu', 0.5], ['todesk', 72]]) {
+      const request_id = c.requestId();
+      c.response = { status: 'pass', state: 'succeeded', action: 'remote-control-start', request_id, target };
+      await c.sendRemote({ target, stop: false }, String(duration_hours), totp);
+      assert.deepEqual(calls.at(-1), { path: '/remote-control/start', method: 'POST', body: { request_id, target, duration_hours, totp } });
+      assert.equal(c.pending, null);
+    }
+  }
+});
+
+test('remote stop omits time and paired code; an uncertain receipt only queries the original request', async () => {
+  for (const owner of [true, false]) {
+    const { context: c, calls, stored, messages } = remoteSetup(owner);
+    const target = 'todesk', choice = { target, stop: true }, request_id = c.requestId(), action = 'remote-control-stop';
+    const totp = '0'.repeat(6);
+    c.error = new Error('timeout');
+    await c.sendRemote(choice);
+    if (!owner) { assert.equal(calls.length, 0); await c.sendRemote(choice, '', totp); }
+    assert.deepEqual(calls[0].body, { request_id, target, ...(!owner && { totp }) });
+    assert.equal(calls[0].path, '/remote-control/stop');
+    assert.deepEqual(stored.get('pending'), { request_id, action, state: 'pending', target });
+    c.error = null; c.response = { status: 'pass', state: 'succeeded', request_id, action, target: 'uu' };
+    await c.query(); assert.equal(messages.length, 0);
+    c.response.target = target;
+    await c.query(); assert.equal(stored.size, 0); assert.equal(messages[0].ok, true);
+    assert.deepEqual(calls.slice(1), Array(2).fill({ path: '/requests/' + request_id }));
+  }
+});
+
+test('remote 429 uses the server explanation and deadline, without polling or resending', async () => {
+  for (const error of [...Object.keys(dailyLimits), 'public_totp_anonymous_paused']) {
+    const { context: c, failures, stored } = remoteSetup(false);
+    c.error = { httpStatus: 429, data: { error, message: '稍后再试', cooldown_until_unix: 456 } };
+    await c.sendRemote({ target: 'uu', stop: false }, '2', '0'.repeat(6));
+    assert.equal(stored.size, 0); assert.equal(c.cooldownUntil, 456);
+    assert.deepEqual(failures, ['稍后再试']);
+  }
+});
 
 test('public lock uses the existing code flow, omits absent version, and retries required with the same ID', async () => {
   const { context: c, calls, messages } = setup();

@@ -31,6 +31,11 @@
   const local = !isAccessOrigin(location.origin, window.top === window);
   const base = location.origin === HOST_ORIGIN ? '' : HOST_ORIGIN;
   const fields = { pd: 'personal_data', ur: 'unrestricted', win: 'windows' };
+  const remoteNames = { uu: '网易 UU', todesk: 'ToDesk' };
+  const targets = Object.keys(remoteNames);
+  const standby = document.querySelector('.standby'), remoteBar = document.getElementById('dealbar').cloneNode(true);
+  remoteBar.id = 'standby-deal'; remoteBar.classList.add('standby-deal'); standby.after(remoteBar);
+  let remoteChoice = null;
   const kinds = { pd: 'personal-data', ur: 'unrestricted', win: 'windows' };
   const cells = Object.fromEntries([...document.querySelectorAll('.cell')].map(e => [e.dataset.key, e]));
   const bar = document.getElementById('dealbar'), wrap = bar.querySelector('.dealbar__wrap');
@@ -61,9 +66,9 @@
     const day = diff <= 0 ? '今天' : diff === 1 ? '明天' : '周' + '日一二三四五六'[d.getUTCDay()];
     return `到${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
   }
-  function observation(value, previous = false) {
+  function observation(value, previous = false, stale = false) {
     const own = Number.isFinite(value?.observed_at_unix) && value.observed_at_unix > 0 ? value.observed_at_unix * 1000 : null;
-    const freshRead = own && online && meta.source === 'net' && Math.abs(clock() - own / 1000) <= 120;
+    const freshRead = !stale && own && online && meta.source === 'net' && Math.abs(clock() - own / 1000) <= 120;
     const text = own ? window.Live.stamp(own) : '';
     const note = document.createElement('span');
     const reading = document.createElement('span');
@@ -81,6 +86,12 @@
   const noReading = grant => !grant || typeof grant.state !== 'string' || grant.state === 'unknown';
   function rememberReading(value, kind) {
     const kept = lastGood[kind === 'owner' ? 'owner' : 'public'];
+    const remote = value?.remote_control, observed_at_unix = remote?.observed_at_unix;
+    for (const target of targets) {
+      const item = remote?.targets?.[target];
+      if (validRemote(item) && Number.isFinite(observed_at_unix) && observed_at_unix > 0 && !(kept[target]?.observed_at_unix > observed_at_unix))
+        kept[target] = { ...item, observed_at_unix };
+    }
     for (const [key, field] of Object.entries(fields)) {
       const grant = value?.[field];
       if (noReading(grant) || !(Number.isFinite(grant.observed_at_unix) && grant.observed_at_unix > 0)) continue;
@@ -88,7 +99,7 @@
     }
   }
   const fresh = key => {
-    const at = state?.[fields[key]]?.observed_at_unix ?? Date.parse(meta.at) / 1000;
+    const at = state?.[key === 'remote' ? 'remote_control' : fields[key]]?.observed_at_unix ?? Date.parse(meta.at) / 1000;
     return online && meta.source === 'net' && (meta.status === 200 || meta.status === 304)
       && meta.dataRead > readAfter && Math.abs(clock() - at) <= 120;
   };
@@ -126,6 +137,7 @@
     public_grant_policy_unavailable: '稍后再试',
   };
   const errorMessages = {
+    ...model.dailyLimits,
     ...grantPolicyErrors,
     totp_verification_failed: '码不对，这次没办成，请再输一次', invalid_totp: '码不对，这次没办成，请再输一次',
     public_totp_code_already_used: '码用过了，请等下一个再输',
@@ -152,6 +164,8 @@
     public_totp_not_ready: '验证器暂时用不了。', public_state_changed: '状态变了，请再按一次',
   };
   const cooldownText = (until = cooldownUntil) => until > clock() ? `${untilText(until * 1000)} 再试` : '';
+  const dailyLimit = data => ['public_totp_device_daily_limit', 'public_totp_anonymous_daily_limit'].includes(data?.error)
+    && (data.message || errorMessages[data.error]);
   const unlocking = () => openKey === 'win' && winUnlock;
   // 没配对的设备一分钟内合计输错 12 次：所有没配对的设备暂停输码，到 cooldown_until_unix 为止；配对过的设备不受影响（密码中心 public_totp_anonymous_paused）。
   // 大字写清是怎么回事，小字照回执带的说明显示，再写几点再试
@@ -165,6 +179,7 @@
     cooldownRead = apiRequest(base, '/requests/cooldown', { timeout: 4000 }).then(value => {
       if (actionSequence !== before || !Number.isFinite(value.cooldown_until_unix)) return;
       cooldownUntil = value.cooldown_until_unix;
+      deals.remote?.sync();
       if (openKey && !unlocking()) {
         if (cooldownText()) message(cooldownText());
         deals[openKey].sync();
@@ -199,7 +214,7 @@
   // 等结果：那一块的边框绕一圈绿光、码格里一道光流过，直到出结果
   function waiting(keys, on) {
     for (const k of Object.keys(cells)) cells[k].classList.toggle('is-waiting', on && keys.includes(k));
-    for (const k of ['pd', 'ur', 'win']) {
+    for (const k of Object.keys(deals)) {
       const root = deals[k].root, active = on && keys.includes(k);
       root.classList.toggle('is-waiting', active);
       if (active) { root.classList.remove('has-error'); root.querySelectorAll('.code input').forEach(b => { b.placeholder = '•'; }); }
@@ -210,7 +225,7 @@
   function failed(key, head, name = '') {
     waiting([], false);
     toast(false, head, name);
-    const root = openKey === key && deals[key]?.root;
+    const root = (openKey === key || key === 'remote' && remoteChoice) && deals[key]?.root;
     if (!root) return;
     root.classList.add('has-error');
     const code = root.querySelector('.code'); code.classList.remove('is-wrong'); void code.offsetWidth; code.classList.add('is-wrong');
@@ -250,6 +265,7 @@
   }
   function remember(value) {
     pending = value && needsQuery(value) ? { request_id: value.request_id, action: value.action, state: value.state, factor_submitted: value.factor_submitted, request_created: value.request_created, cancel_unconfirmed: value.cancel_unconfirmed, key: openKey || pending?.key || ({ 'personal-data': 'pd', unrestricted: 'ur' }[value.action]) } : null;
+    if (pending && ['remote-control-start', 'remote-control-stop'].includes(value.action)) pending.target = value.target;
     // Store no factor, CSRF token or local authority; reload only queries this ID.
     if (pending) sessionStorage.setItem(storageKey, JSON.stringify(pending)); else sessionStorage.removeItem(storageKey);
   }
@@ -272,7 +288,8 @@
       } else {
         const wait = cooldownText(windowsUnlockCooldown);
         if (unlocking()) message(wait);
-        if (value.error === PAUSED) failed('win', pausedHead, pausedName(value, windowsUnlockCooldown, 'Windows 解锁'));
+        if (dailyLimit(value)) failed('win', dailyLimit(value), wait);
+        else if (value.error === PAUSED) failed('win', pausedHead, pausedName(value, windowsUnlockCooldown, 'Windows 解锁'));
         else failed('win', wait || lockMessages[value.error] || ({
           public_windows_unlock_disabled: '解锁入口已停用',
           public_windows_credential_unavailable: '电脑上保存的登录凭据不可用，这次没解锁',
@@ -323,7 +340,8 @@
       else {
         if (!value.action && openKey !== key) setOpen(key, false);
         if (openKey === key) message(cooldownText());
-        if (value.error === PAUSED) failed(key, pausedHead, pausedName(value, cooldownUntil, windows ? 'Windows 锁屏' : ''));
+        if (dailyLimit(value)) failed(key, dailyLimit(value), cooldownText());
+        else if (value.error === PAUSED) failed(key, pausedHead, pausedName(value, cooldownUntil, windows ? 'Windows 锁屏' : ''));
         else failed(key, cooldownText() || errorMessages[value.error] || stateText || '这次没办成，请再试。', windows ? 'Windows 锁屏' : '');
       }
     }
@@ -332,6 +350,10 @@
   // 查原请求明确查不到（第一次提交没到电脑，或回执已过五分钟）：上次的结果确认不了。收起这次请求，重新给输码入口，再办用新请求号；页面自己不重办
   // 现在的状态里这一步已经用不着了（比如上次其实锁上了），就不再开码框，只请他看现在的状态
   function lost(old) {
+    if (old.target) {
+      remember(null); waiting([], false); setOpen(null);
+      return toast(false, '上次的结果确认不了', '请核对' + remoteNames[old.target] + ' 的状态');
+    }
     const key = ({ 'personal-data': 'pd', unrestricted: 'ur', windows: 'win', 'windows-unlock': 'win' })[old.action];
     const unlock = old.action === 'windows-unlock', needsCode = unlock || key === 'pd' || meta.viewer?.kind !== 'owner';
     const grant = state?.[fields[key]];
@@ -373,6 +395,7 @@
       let value = await apiRequest(base, path);
       if (pending !== old) return;   // 查的途中这次请求已经有了结果（比如“取消请求”先回了话），这次查到的不再算数
       if ((old.action || old.cancel_unconfirmed) && value.error === 'public_request_not_found') return lost(old);
+      if (old.target) return remoteReceipt(value);
       if (cancel) {
         if (value.csrf_token && grantResultNeedsQuery(value)) {
           cancelSubmitted = true;
@@ -461,7 +484,8 @@
         remember(null); lockIds[key] = requestId();
         if (Number.isFinite(data.cooldown_until_unix)) cooldownUntil = data.cooldown_until_unix;
         message(cooldownText());
-        if (reason === PAUSED) failed(key, pausedHead, pausedName(data, cooldownUntil, key === 'win' ? 'Windows 锁屏' : ''));
+        if (dailyLimit(data)) failed(key, dailyLimit(data), cooldownText());
+        else if (reason === PAUSED) failed(key, pausedHead, pausedName(data, cooldownUntil, key === 'win' ? 'Windows 锁屏' : ''));
         else failed(key, cooldownText() || lockMessages[reason], key === 'win' ? 'Windows 锁屏' : '');
       } else {
         if (code) lockIds[key] = requestId();   // 这个号已经有了结果，再输码换新号
@@ -531,6 +555,7 @@
   for (const key of ['pd', 'ur', 'win']) {
     deals[key] = makeDeal(key, bar.querySelector('.dealbar__deals'));
   }
+  deals.remote = makeDeal('remote', remoteBar.querySelector('.dealbar__deals'));
   function makeDeal(key, container, temporary = null) {
     const frag = document.getElementById('deal-tpl').content.cloneNode(true), root = frag.querySelector('.deal');
     root.dataset.key = key; container.append(frag);
@@ -542,6 +567,7 @@
     const chips = [...root.querySelectorAll('.chip[data-h]')], own = root.querySelector('.chip--own input'), fill = root.querySelector('.chip--fill');
     const boxes = [...root.querySelectorAll('.code input')], go = root.querySelector('.go__btn');
     const ownChip = own.closest('.chip--own'); let hours = '', touched = false;
+    if (key === 'remote') own.placeholder = '0.5–72';
     function pick(h) { hours = String(h); chips.forEach(c => c.setAttribute('aria-checked', String(c.dataset.h === hours))); own.value = chips.some(c => c.dataset.h === hours) ? '' : hours; ownChip.setAttribute('aria-checked', String(!!own.value)); }
     // 还能加多少：总上限（72 小时）减去所选项剩余的时长（以分钟计）。
     function room() {
@@ -564,6 +590,13 @@
       const p = state?.policy, retry = !temporary && canRetryPending(key);
       root.classList.toggle('is-retry', retry);
       go.classList.toggle('is-busy', busy && root.classList.contains('is-waiting'));
+      if (key === 'remote') {
+        const stop = remoteChoice?.stop, wait = cooldownText();
+        go.disabled = !remoteChoice || busy || !!pending || disconnected || !!wait || !/^\d{6}$/.test(code())
+          || !stop && (!remoteReady(remoteChoice.target) || durationMinutes(hours) === null);
+        root.querySelector('.go__msg').textContent = wait || (stop ? '输入六位动态码' : '输入六位动态码（重启后自动停用）');
+        return;
+      }
       // 可用不足的预设置灰；“补充到上限”和自己填的格子写明还能加几小时（本人 11-24：上限 72 小时）
       const m = room(), least = p?.minimum_minutes || 30;
       clamp();
@@ -608,16 +641,23 @@
     go.onclick = () => {
       const typed = code(); boxes.forEach(b => { b.value = ''; });
       if (boxes.includes(document.activeElement)) document.activeElement.blur();
-      if (temporary) temporary.submit(typed, hours);
+      if (key === 'remote') sendRemote(remoteChoice, hours, typed);
+      else if (temporary) temporary.submit(typed, hours);
       else if (key === 'win' && winUnlock) unlockWindows(typed);
       else if (root.classList.contains('is-lock')) lock(key, typed);
       else submit(key, hours, typed);
     };
-    return { root, sync, defaults() { if (!touched && Number.isFinite(state?.policy?.default_minutes)) pick(state.policy.default_minutes / 60); },
+    return { root, sync, reset() {
+        pick(2); boxes.forEach(b => { b.value = ''; b.placeholder = ''; }); root.classList.remove('has-error');
+      }, defaults() { if (key !== 'remote' && !touched && Number.isFinite(state?.policy?.default_minutes)) pick(state.policy.default_minutes / 60); },
       clear() { if (!root.classList.contains('is-waiting') && !root.classList.contains('has-error')) boxes.forEach(b => { b.placeholder = ''; }); } };
   }
   // unlock：Windows 那一块开的是解锁（样子和锁屏一样只有码格，按钮写“解锁”）；不给就沿用现在开着的那种
   function setOpen(key, locking = deals[key]?.root.classList.contains('is-lock'), unlock = key === 'win' && unlocking()) {
+    if (remoteChoice) {
+      remoteChoice = null; remoteBar.classList.remove('is-open');
+      deals.remote.root.classList.remove('is-active'); deals.remote.reset();
+    }
     inlineAction = null; windowsHint = '';
     unlock = key === 'win' && !!unlock;
     if (openKey === 'win' && (key !== 'win' || unlock !== winUnlock)) deals.win.root.querySelectorAll('.code input').forEach(box => { box.value = ''; });
@@ -625,6 +665,135 @@
     if (key) { deals[key].root.classList.toggle('is-lock', !!locking); deals[key].root.querySelector('.go__btn').classList.toggle('btn--ink', !locking); deals[key].root.querySelector('.go__btn').textContent = unlock ? '解锁' : locking ? ({ pd: '锁定', ur: '结束', win: '锁屏' })[key] : '验证'; }
     for (const k of ['pd', 'ur', 'win']) { cells[k].classList.toggle('is-open', key === k); deals[k].root.classList.toggle('is-active', key === k); }
     if (key) { const b = cells[key].querySelector(`[data-kind="${unlock ? 'unlock' : locking ? 'close' : 'open'}"]`); if (b) wrap.style.setProperty('--nx', (b.getBoundingClientRect().left + b.offsetWidth / 2 - wrap.getBoundingClientRect().left) + 'px'); }
+  }
+  function validRemote(item) {
+    return item?.installed === false || ['running', 'stopped'].includes(item?.state);
+  }
+  function remoteRow(target) {
+    const remote = state?.remote_control, item = remote?.targets?.[target], at = remote?.observed_at_unix;
+    const kept = lastGood[meta.viewer?.kind === 'owner' ? 'owner' : 'public'][target];
+    const current = validRemote(item) && !(kept?.observed_at_unix > at);
+    const data = current ? { ...item, observed_at_unix: at } : kept;
+    return { target, data, current, running: data?.installed !== false && data?.state === 'running' };
+  }
+  function remoteReady(target) {
+    return remoteRow(target).current && fresh('remote');
+  }
+  function pointRemote() {
+    const button = standby.querySelector('[aria-expanded="true"]');
+    if (button) remoteBar.style.setProperty('--nx', (button.getBoundingClientRect().left + button.offsetWidth / 2 - remoteBar.getBoundingClientRect().left) + 'px');
+  }
+  function chooseRemote(choice) {
+    const { target, stop, label } = choice;
+    const close = remoteChoice?.target === target && remoteChoice.stop === stop;
+    setOpen(null);
+    if (close) return render();
+    if (state?.policy?.actions?.remote_control !== true) { render(); return toast(false, '备用远控开关未开启'); }
+    if (local) return entry();
+    if (stop && meta.viewer?.kind === 'owner') return sendRemote(choice);
+    remoteChoice = choice;
+    const form = deals.remote;
+    form.reset(); form.root.classList.toggle('is-stop', stop); form.root.classList.add('is-active');
+    form.root.querySelector('.go__btn').textContent = label;
+    form.root.setAttribute('aria-label', label + remoteNames[target]);
+    remoteBar.classList.add('is-open'); render(); refreshCooldown();
+    form.root.querySelector('.code input').focus({ preventScroll: true });
+  }
+  function renderRemote() {
+    const line = standby.querySelector('.cell__state'), actions = standby.querySelector('.standby__actions');
+    const remote = state?.remote_control, enabled = state?.policy?.actions?.remote_control === true;
+    const rows = targets.map(remoteRow);
+    const running = rows.filter(row => row.running);
+    // 只有两款来自同一次读数时才能合写时间，缺一款时保留各自的原时刻。
+    const together = rows.every(row => row.data && row.data.installed !== false && row.current === rows[0].current
+      && row.data.observed_at_unix === rows[0].data.observed_at_unix);
+    if (remoteChoice && !busy) {
+      const row = rows.find(r => r.target === remoteChoice.target);
+      if (!enabled || row.data?.installed === false || row.running !== remoteChoice.running) setOpen(null);
+    }
+    standby.classList.toggle('is-on', !!running.length);
+    line.replaceChildren(); actions.replaceChildren();
+    const add = (...parts) => { if (line.childNodes.length) line.append(' · '); line.append(...parts); };
+    const stamp = row => { const seen = observation(row.data, false, !row.current); if (seen) add(seen); };
+    const wait = () => {
+      const W = window.LiveWait, node = document.createElement('span');
+      if (W && (disconnected || showRead)) {
+        node.innerHTML = W.waitCell(disconnected || accessRead?.readFailed ? W.againWord : W.waitWord, '备用远控');
+        if (!disconnected && !reading) node.insertAdjacentHTML('beforeend', W.waitMissingHtml(accessRead?.nextAt, remote?.gap, accessRead?.readFailed));
+      }
+      return node;
+    };
+    line.dataset.wait = disconnected ? 'offline' : '';
+    if (together && !running.length) add('均已停用（冷备）');
+    const hasData = rows.some(row => row.data);
+    if (!hasData) add(wait());
+    for (const { target, data, current, running: active } of rows) {
+      const name = target === 'uu' ? 'UU' : 'ToDesk', missing = data?.installed === false;
+      const at = current && !disconnected ? clock() : data?.observed_at_unix;
+      const end = data?.expires_at_unix > 0 ? untilText(data.expires_at_unix * 1000, at) : '';
+      if (active) add(running.length === 2 && end ? name + ' ' + end : remoteNames[target] + ' 运行中' + (end ? '（' + end + '）' : ''));
+      else if (!together && data) add(name + (missing ? ' 未安装' : ' 已停用'));
+      else if (!data && hasData && (showRead || disconnected)) add(name + ' ', wait());
+      if (data && !together) stamp({ data, current });
+      const group = document.createElement('span');
+      actions.append(group);
+      for (const stop of active ? [false, true] : [false]) {
+        const label = stop ? '停用' : active ? '延长' : '开启';
+        const selected = remoteChoice?.target === target && remoteChoice.stop === stop && remoteChoice.label === label;
+        const button = document.createElement('button');
+        button.className = 'btn'; button.textContent = (label === '开启' ? '开' : label) + ' ' + name;
+        button.classList.toggle('guest-action', meta.viewer?.kind === 'public' && !local && !remoteChoice);
+        button.setAttribute('aria-expanded', String(selected)); button.setAttribute('aria-controls', remoteBar.id);
+        const why = disconnected ? offlineNote.lastElementChild.textContent : missing ? '未安装' : busy ? '正在办理'
+          : pending ? '正在核对上次请求' : !state || enabled && !stop && (!current || !fresh('remote')) ? '请等状态更新后再办' : '';
+        if (why) { button.disabled = true; button.title = button.dataset.disabledReason = why; }
+        button.onclick = () => chooseRemote({ target, stop, label, running: active });
+        group.append(button);
+      }
+    }
+    if (together) stamp(rows[0]);
+    if (pending?.target) add(remoteNames[pending.target] + ' 结果待确认');
+    if (remoteChoice) pointRemote();
+  }
+  async function sendRemote({ target, stop }, hours, totp) {
+    if (local || busy || pending || disconnected || state?.policy?.actions?.remote_control !== true) return;
+    if ((!stop || meta.viewer?.kind !== 'owner') && (!/^\d{6}$/.test(totp) || cooldownUntil > clock())) return;
+    const item = state.remote_control?.targets?.[target];
+    if (item?.installed === false || !stop && (!remoteReady(target) || durationMinutes(hours) === null)) return;
+    const op = stop ? 'stop' : 'start', action = 'remote-control-' + op, request_id = requestId();
+    const body = { request_id, target, ...(!stop && { duration_hours: Number(hours) }), ...(totp && { totp }) };
+    busy = true; actionSequence++; begin(['remote']);
+    try {
+      remember({ request_id, target, action, state: 'pending' }); render();
+      let value;
+      try { value = await apiRequest(base, `/remote-control/${op}`, { method: 'POST', body }); }
+      catch (error) {
+        value = reductionFailureResult(error, request_id, action);
+        if (error.httpStatus >= 400 && error.httpStatus < 500 && error.data?.error && !error.data.state) value.state = 'failed';
+      }
+      remoteReceipt(value);
+    } finally {
+      busy = false; waiting([], false); refreshAccess(); render(); if (pending) recovery.start();
+    }
+  }
+  function remoteReceipt(value) {
+    const { request_id, target, action } = pending;
+    if (value.request_id && value.request_id !== request_id || value.target && value.target !== target || value.action && value.action !== action) return;
+    waiting([], false);
+    if (value.status === 'pass' && value.state === 'succeeded' && value.request_id === request_id && value.target === target && value.action === action) {
+      const remote_control = value.remote_control;
+      if (remote_control && state && !(state.remote_control?.observed_at_unix > remote_control.observed_at_unix)) {
+        state = { ...state, remote_control }; rememberReading({ remote_control }, meta.viewer?.kind);
+      }
+      const verb = action === 'remote-control-stop' ? '已停用' : remoteChoice?.running ? '已延长' : '已开启';
+      remember(null); setOpen(null);
+      const end = action === 'remote-control-start' && value.expires_at_unix > 0 ? ' · ' + untilText(value.expires_at_unix * 1000) : '';
+      toast(true, remoteNames[target] + ' ' + verb + end);
+    } else if (value.status === 'blocked' || ['failed', 'expired', 'cancelled'].includes(value.state)) {
+      remember(null);
+      if (Number.isFinite(value.cooldown_until_unix)) cooldownUntil = value.cooldown_until_unix;
+      failed('remote', value.message || errorMessages[value.error] || '备用远控这次没办成', cooldownText());
+    } else setOpen(null);
   }
   const offlineNote = document.querySelector('.auth-offline');
   const directoryFault = document.querySelector('[data-directory-fault]');
@@ -784,11 +953,12 @@
         acts.after(panel);
       }
     }
+    renderRemote();
     for (const d of Object.values(deals)) { d.defaults(); d.sync(); d.clear(); }
     if (syncTemporary) syncTemporary();
   }
-  window.addEventListener('focus', () => { if (openKey) refreshCooldown(); if (!local && pending && !busy) recovery.start(); });
-  window.addEventListener('resize', () => { if (openKey) setOpen(openKey); });
+  window.addEventListener('focus', () => { if (openKey || remoteChoice) refreshCooldown(); if (!local && pending && !busy) recovery.start(); });
+  window.addEventListener('resize', () => { if (openKey) setOpen(openKey); if (remoteChoice) pointRemote(); });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { setOpen(null); render(); } });
   // 聊天链接只定位这一件事。普通打开时由电脑列出待办，页面不保存申请、验证码或授权结果。
   function temporaryRequests() {
@@ -967,7 +1137,7 @@
         if (error.httpStatus === 403) { reset(); note('请在已配对的本人设备上打开临时验证链接。'); return; }
         const data = error.data;
         if (data?.cooldown_until_unix) card.cooldown = cooldownUntil = data.cooldown_until_unix;
-        toast(false, errorMessages[data?.error] || data?.message || unsure, cooldownText());
+        toast(false, dailyLimit(data) || errorMessages[data?.error] || data?.message || unsure, cooldownText());
         const root = card.form?.root;
         if (root) {
           root.classList.add('has-error');
@@ -1032,6 +1202,6 @@
   // 进场那一下绿点逐个亮起；之后状态变了灯立刻跟着变
   document.body.classList.add('auth-entering'); setTimeout(() => document.body.classList.remove('auth-entering'), 2600);
   render(); document.body.classList.add('is-ready');
-  setTimeout(() => { showRead = true; if (reading && !state) render(); }, 2500);
+  setTimeout(() => { showRead = true; render(); }, 2500);
   if (!local && pending) recovery.start();
 })().catch(() => { document.body.classList.add('is-ready'); const p = document.createElement('p'); p.textContent = '授权页面加载失败，请重新加载。'; document.getElementById('stage').prepend(p); });
