@@ -233,7 +233,7 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
 
 .brand__word {
   display: inline-block;
-  overflow: clip;
+  overflow-x: clip;
   width: var(--w, auto);
   margin-left: 11px;
   white-space: nowrap;
