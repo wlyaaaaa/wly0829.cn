@@ -109,7 +109,7 @@ def make_server(dist, out, port=0, manifest=None):
         cache = Path(tempfile.gettempdir()) / "wly-scan-glance" / hashlib.sha256(str(Path(dist).resolve()).encode()).hexdigest()
     server.oss_cache = cache; server.oss_cache.mkdir(parents=True, exist_ok=True)
     server.oss_locks = {}; server.proxy_results = {}; server.proxy_stats = Counter(); server.proxy_disconnects = []
-    server.upstream_pool = urllib3.PoolManager(maxsize=4, block=True)
+    server.upstream_pool = urllib3.PoolManager(maxsize=12, block=True)
     objects = (manifest or {}).get("oss", {}).get("objects", {})
     server.local_objects = {row["url"]: Path(dist) / rel for rel, row in objects.items() if (Path(dist) / rel).is_file()}
     server.object_hashes = {row["url"]: row["sha256"] for row in objects.values() if row.get("sha256")}
@@ -152,7 +152,7 @@ class Preview(http.server.SimpleHTTPRequestHandler):
             started = time.monotonic()
             try:
                 response = self.server.upstream_pool.request("HEAD" if head else "GET", url, headers=headers,
-                    timeout=urllib3.Timeout(connect=3, read=5, total=8), pool_timeout=8, preload_content=True,
+                    timeout=urllib3.Timeout(connect=3, read=10, total=15), pool_timeout=12, preload_content=True,
                     retries=urllib3.Retry(total=2, connect=2, read=2, status=0, redirect=0, other=2), redirect=False)
                 raw = response.data
             except urllib3.exceptions.HTTPError as error:
