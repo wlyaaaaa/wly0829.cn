@@ -661,7 +661,7 @@
   }
 
   let page;
-  page = T.boot({ resource: `automation/runs/${encodeURIComponent(category || '_')}/${encodeURIComponent(id || '_')}`, back,
+  page = T.boot({ resource: category && id ? `automation/runs/${encodeURIComponent(category)}/${encodeURIComponent(id)}` : 'automation', back,
     ask: () => `请看实况自动任务里这一轮（${name()}）：为什么开、做成了什么、哪里没做成、要不要我出面。先用大白话说，别动手。`,
     onState(next) { state = next; draw(); } });
   P.onWideChange(() => state && draw());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
