@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
+import edge from '../edge/edgeone/edge-functions/[[path]].js';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
 const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
 
@@ -271,6 +272,55 @@ test('expired public directories go straight to origin and local previews keep o
   assert.equal((await reopened.window.Live.get('backups')).data, null);
   assert.equal((await client.get('backups')).publicPaused, true);
   assert.deepEqual(shown, ['from computer', undefined]);
+});
+
+test('only a confirmed shutdown shows the banner and uses the authorized offline generation', async t => {
+  const at = '2026-12-01T00:00:00.000Z', now = Date.parse(at) + 20 * 60_000;
+  const policy = 'policy-11', rules = 'a'.repeat(64), audience = 'b'.repeat(64);
+  const id = 'c'.repeat(32), file = 'd'.repeat(64);
+  const headers = {Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store', ETag: '"current"'};
+  let basis, offline_generation, bodyReads;
+  t.mock.method(Date, 'now', () => now);
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (url === directory) return Response.json({v: 1, policy, rules, direct_read: true, offline_generation,
+      generations: [{id, at, routes: {backups: file}}]}, {headers});
+    if (url.endsWith('/fallback.json')) return Response.json({v: 1, seq: 2, metadata_only: true, at,
+      publication: {policy, rules, audience}, ...(basis === 'windows_poweroff' && {host_off_basis: basis, host_off_at: at})});
+    if (url.includes('wly-host-watch.')) return Response.json(basis === 'external_dual_probe'
+      ? {state: 'offline', diagnosis: 'host_offline', checked_at: new Date(now).toISOString(), host_off_at: at}
+      : {state: 'online'});
+    if (url.endsWith('/generations/' + id + '/' + file + '.json.gz')) {
+      bodyReads++;
+      return Response.json({v: 1, seq: 1, at, viewer: {kind: 'public'}, link: {state: 'online'}, data: {text: 'last'}});
+    }
+    return new Response(null, {status: 502});
+  });
+  for ([basis, offline_generation] of [[null, null], ['windows_poweroff', id], ['external_dual_probe', id], ['windows_poweroff', null]]) {
+    bodyReads = 0;
+    const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/backups/'), URL, URLSearchParams,
+      Date, Intl, AbortSignal, AbortController, performance, clearTimeout, setTimeout: () => 0, setInterval: () => 0,
+      document: {addEventListener() {}}, localStorage: {getItem: () => null, removeItem() {}},
+      fetch: (url, init) => url.startsWith('https://live.wly0829.cn/')
+        ? edge({request: new Request(url, init)}) : fetch(url, init)};
+    vm.runInNewContext(source, sandbox);
+    let shown;
+    sandbox.window.Live.watch('backups', null, {link: state => { shown = state; }});
+    await sandbox.window.Live.get('backups');
+    await new Promise(setImmediate);
+    if (!basis) {
+      assert.equal(shown.offline, false);
+      assert.equal(shown.data.text, 'last');
+      assert.equal(shown.meta.source, 'net');
+      assert.equal(bodyReads, 1);
+      continue;
+    }
+    assert.equal(shown.conn.stage, 'off');
+    assert.match(shown.conn.say, /电脑关机了/);
+    assert.equal(shown.link.basis, basis);
+    assert.equal(shown.link.offSince, at);
+    assert.equal(bodyReads, offline_generation ? 1 : 0);
+    assert.equal(shown.data?.text, offline_generation ? 'last' : undefined);
+  }
 });
 
 test('authority clears a withdrawn detail and never fills it from a saved public body', async () => {
