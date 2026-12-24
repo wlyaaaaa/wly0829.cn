@@ -376,15 +376,20 @@ class ScanGlanceTests(unittest.TestCase):
                     .preview {width:100px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
                     </style><div class="flat card"><span id="normal">Visible&#8203; words</span></div>
                     <div style="margin-left:-16px">Inside viewport</div>
+                    <div style="overflow:hidden;width:100px;white-space:nowrap"><span id="long">A very long line across the whole viewport</span></div>
+                    <div style="position:absolute;left:96vw;white-space:nowrap" id="outside">Real viewport overflow</div>
                     <div class="crop"><div class="flat"><span id="cropped">Cut&#8203; text</span></div></div>
                     <div class="card"><div class="preview" data-clip="a">Read all these words by expanding</div></div>
                     <button aria-expanded="false" data-clip-for="a">Expand</button>
+                    <button data-rep="issue" title="A long question name"><span class="preview">A long ques&#8203;tion name</span></button>
+                    <button data-rep="other" title="Different"><span class="preview" id="wrong">A long ques&#8203;tion name</span></button>
                     <div class="preview" id="noMore">No button to read the remaining words</div>
                     <div class="preview crop" id="tooShort" data-clip="b">Cut first line</div>
                     <button aria-expanded="false" data-clip-for="b">Expand</button>""")
+                page.eval_on_selector('#long', 'e => e.textContent = e.textContent.repeat(8)')
                 page.evaluate((scan.HERE / 'scan_glance_dom.js').read_text('utf8'))
                 self.assertCountEqual(page.evaluate("c => scanGlance(c).map(f=>f.selector)", config),
-                                      ["#cropped", "#noMore", "#tooShort"])
+                                      ["#long", "#outside", "#cropped", "#noMore", "#tooShort", "#wrong"])
             finally: browser.close()
 
     def test_native_scroll_visibility_keeps_real_clipping_and_blocking(self):
