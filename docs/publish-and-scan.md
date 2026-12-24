@@ -273,7 +273,7 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 未配对访客看自动任务总览，摘要、进行中和近 72 小时已结束共用一份 `automation` 组正文。`routes.automation` 仍是整表，另从 `board` 取 `automation?view=summary` 和两份 `automation/runs?scope=board&status=running|finished`。三份须与整表同序号、同采时，列表必须已收齐所有页。取新正文前后核对组状态、代号、规则和有效期。自动刷新每 10 秒查状态，同代保留原数，手点新发的重读会再取正文。组关闭、撤回或换规则先清掉不再获准的组数据。没有附上整批或核对失败时，三路都沿原入口读，各看各的采时，不能当作同批。普通目录的续页只用该目录的代号。已核准的新数不被迟到的旧答复盖掉。重连时即使在线组未变，也要与断连时刚显示的同权限公开读数比较。收紧公开和换身份时仍按新权限处理。按日、账本、摘一句和断连时的公开备用仍用各自原入口。
 
-项目单页 /live/project/?id=… 的未配对访客从 projects 组同批取 projects/<id> 和 projects?state=active。两份读数保留各自的采样时刻。电脑大本营和电脑心电图仍优先用黑匣子组。两次状态确认通过、完整活跃名册和本批正文都未列出该项目时，清下先前的分组数据，交原入口判断。未取得有效清单时继续重连，旧书签打开冻结项目也可能要等。项目总页的未配对访客也从该组读完整的在用名册 `projects?state=active`，按原采样时刻显示。页眉、冻结名册和另取的默认读数按普通目录开关取，翻页和配对设备沿用原路。
+项目总页 `/live/projects/` 的未配对访客从 `projects` 组读完整的在用名册 `projects?state=active`，按原采样时刻显示。电脑大本营和电脑心电图项目页仍优先用 `blackbox` 组；其余项目单页 `/live/project/?id=…` 的未配对访客直接在线按需读取原入口 `projects/<id>`，不再把单页正文塞进 `projects` 组。页眉、冻结名册和另取的默认读数按普通目录开关取，翻页和配对设备沿用原路。
 
 发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制打开实况各页普通目录的 `direct_read`，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录普通目录候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
 

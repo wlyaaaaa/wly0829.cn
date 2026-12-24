@@ -277,17 +277,16 @@
   const timePair = liveRoute === '/live/project' ? pageQuery.get('id') === 'timeaudit'
     : liveRoute === '/live/records' && (pageQuery.get('project') || pageQuery.get('id')) === 'timeaudit' &&
       pageQuery.get('section') === 'days' && !pageQuery.has('cursor');
-  const projectId = liveRoute === '/live/project' && pageQuery.get('id'), activeProjects = 'projects?state=active';
-  const projectKey = projectId && !timePair && projectId !== 'pcconfig' && 'projects/' + encodeURIComponent(projectId);
-  const pairedGroup = projectKey || timePair && liveRoute === '/live/records';
-  const tableGroup = projectKey || liveRoute === '/live/projects' ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
+  const activeProjects = 'projects?state=active';
+  const pairedGroup = timePair && liveRoute === '/live/records';
+  const tableGroup = liveRoute === '/live/projects' ? 'projects' : ['/live/automation/category', '/live/automation/how'].includes(liveRoute) ? 'automation' : null;
   const smoothKey = liveRoute === '/live/smooth' && 'computer/smooth';
   const standaloneGroup = smoothKey ? 'smooth' : liveRoute === '/live/agents' ? 'agents' : tableGroup;
   const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const groupKeys = new Set(screenGroup ? ['screen']
-    : smoothKey ? [smoothKey] : projectKey ? [projectKey, activeProjects] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
+    : smoothKey ? [smoothKey] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
@@ -330,7 +329,7 @@
     const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
       !groupRoute(e) && !sessionDetail(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
-      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/[^/]+\/artifacts\/)/.test(e.resource) &&
+      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/(?!(?:changes|artifacts)$))/.test(e.resource) &&
       !new URLSearchParams(e.query).has('record');
   }
   // 只补传输已断的读请求。原来的取消和截止时间仍有效；HTTP 错误交给各读口处理。
@@ -525,10 +524,7 @@
   function completeDetail(routes) {
     if (tableGroup === 'projects') {
       const roster = routes[activeProjects].data;
-      if (!Array.isArray(roster.items) || roster.items.length !== roster.total || roster.next) return false;
-      if (!projectKey) return true;
-      const listed = roster.items.some(row => row.id === projectId && row.href);
-      return listed ? routes[projectKey]?.data.id === projectId : !Object.hasOwn(routes, projectKey);
+      return Object.keys(routes).length === 1 && Array.isArray(roster.items) && roster.items.length === roster.total && !roster.next;
     }
     if (tableGroup) {
       const data = routes[tableGroup].data;
@@ -589,7 +585,7 @@
     const routes = group === boardGroup ? value?.board : value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== group.name ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
-        ![...group.keys].every(key => !Object.hasOwn(routes || {}, key) ? key === projectKey :
+        ![...group.keys].every(key => Object.hasOwn(routes || {}, key) &&
           publicReading(routes[key]) && routes[key].link?.state === 'online' && (!detailGroup || routes[key].viewer.device === 'none')) ||
         (group === boardGroup ? !completeBoard(value) : detailGroup && !completeDetail(routes))) throw Error('group-body');
     const last = await groupState(signal, screenHistory, group);
@@ -714,10 +710,6 @@
     if (failed) {
       if (failed.response.status === 202) return { response: failed.response, body: { ...failed.body, data: null } };
       return failed;
-    }
-    // 完整名册和正文前后都确认过，确实没有这个项目时才交原入口判断。
-    if (e.path === projectKey && routes && !Object.hasOwn(routes, projectKey)) {
-      if (e.detailRules) clearChangedGroup(); return fetchPacket(base + e.path, AbortSignal.timeout(timeout), null);
     }
     if (timePair && liveRoute === '/live/project') {
       const project = original?.[timeProject].body || routes?.[timeProject];
@@ -2029,7 +2021,7 @@
   // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
   const cloudPage = () => livePage && visitorHost && fixture === null &&
     !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource)) &&
-    (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/[^/]+\/artifacts$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
+    (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
   async function lastPublic(signal, restrict) {
@@ -3137,7 +3129,7 @@
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { olderBlock, rememberTicker, previousAt: () => previousAt, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
-    readProjectRosterTogether: () => projectKey && directOverride !== false && directVisitor({ token: device() }),
+    readProjectRosterTogether: () => false,
     screenHistory, restartReading,
     copy(item, intent = 'ask') {
       if (intent === 'stop' && /^task-/.test(item.id)) {
