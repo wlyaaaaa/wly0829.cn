@@ -18,14 +18,14 @@
   // 到没到：手机回了“已弹出”、或 Gmail 收下发出，算到了；其余按人话分三种。
   const kindOf=r=>r.status==='sent'?'sent':r.status==='failed'?'failed':r.status==='not_started'?'not_started':'unsure';
   const stateWords={sent:'到了',failed:'没到',not_started:'等待发送',unsure:'还没确认到没到'};
-  const stateWord=r=>r.status==='not_started'&&r.error_code==='start'?'启动失败':typeof r.status==='object'&&r.status?r.status:stateWords[kindOf(r)];
-  const isMail=r=>['mail','email'].includes(r.channel);
+  const stateWord=r=>r.status==='not_started'&&(r.error_code==='start'||r.error_code==='feishu_start_failed')?'启动失败':typeof r.status==='object'&&r.status?r.status:stateWords[kindOf(r)];
+  const isMail=r=>['mail','email'].includes(r.channel),isFeishu=r=>r.channel==='feishu';
   const classNames={ai_wait:'AI 等你回答',ai_done:'AI 回复了',done:'做完了',ai_stopped:'AI 停了',need_you:'要你做的事',know:'要你知道的事',later:'你放着的事',urgent:'大问题',
     report_question:'汇报页出题',report_update:'汇报页更新',notice:'AI 留言',notice_keep:'AI 留言',notice_urgent:'急事',undelivered:'之前没送到的提醒'};
   const you=()=>viewer==='owner'?'你':'本人';
   const className=r=>{const list=[].concat(r.class??[]).map(c=>classNames[c]).filter(Boolean);return [...new Set(list)].map(v=>viewer==='owner'?v:v.replace(/你/g,'本人')).join('、');};
-  const routeNames={lan:'局域网',cloud:'云端',tailscale:'Tailscale',direct:'直连',bluetooth:'蓝牙'};
-  const channel=r=>isMail(r)?'邮件':r.channel==='phone'?'手机':r.channel_label||r.channel_name||r.channel||'';
+  const routeNames={lan:'局域网',cloud:'云端',tailscale:'Tailscale',direct:'直连',bluetooth:'蓝牙',bluetooth_direct:'蓝牙直通'};
+  const channel=r=>isMail(r)?'邮件':r.channel==='phone'?'手机':isFeishu(r)?'飞书':r.channel_label||r.channel_name||r.channel||'';
   const way=r=>{
     if(r.route&&typeof r.route==='object')return r.route;
     if(r.channel!=='phone')return channel(r);
@@ -34,14 +34,14 @@
   };
   // 卡在哪一步、为什么：前半句是哪一步，冒号后是原因。
   function stuck(r){
-    const k=kindOf(r),e=r.error_code,mail=isMail(r);
+    const k=kindOf(r),e=r.error_code,mail=isMail(r),feishu=isFeishu(r);
     if(k==='sent')return '';
-    if(k==='not_started')return e==='start'?'没开始发：发信程序没启动起来':'还在排队';
-    const step=mail?'卡在交给 Gmail 那一步':'卡在推到手机那一步';
+    if(k==='not_started')return e==='start'||e==='feishu_start_failed'?`没开始发：${feishu?'飞书发送程序':'发信程序'}没启动起来`:'还在排队';
+    const step=mail?'卡在交给 Gmail 那一步':feishu?'卡在交给飞书那一步':'卡在推到手机那一步';
     const noMailConfirmation='Gmail 没回确认';
-    const why={interrupted:'正发的时候通知程序重启了，没等到回话',timeout:mail?'发信程序超时，没等到 Gmail 回话':'等手机回话超时',auth:mail?'Gmail 登录验证没通过':'手机那边验证没通过',
-      start:'发送程序没启动起来',invalid:mail?'Gmail 的回话看不懂，不知道发出去没有':'手机的回话看不懂',exception:'发送程序出错了'}[e]
-      ||(mail?(k==='failed'?'Gmail 没收下':noMailConfirmation):(k==='failed'?'手机没回“已弹出”':'没等到手机回话'));
+    const why={interrupted:'正发的时候通知程序重启了，没等到回话',timeout:mail?'发信程序超时，没等到 Gmail 回话':feishu?'等飞书回话超时':'等手机回话超时',auth:mail?'Gmail 登录验证没通过':'手机那边验证没通过',
+      start:'发送程序没启动起来',feishu_start_failed:'飞书发送程序没启动起来',feishu_key_invalid:'飞书机器人地址格式不对',feishu_rejected:'飞书没收下',feishu_request_failed:'连飞书失败或超时',invalid:mail?'Gmail 的回话看不懂，不知道发出去没有':feishu?'飞书的回话看不懂，不知道发出去没有':'手机的回话看不懂',exception:'发送程序出错了'}[e]
+      ||(mail?(k==='failed'?'Gmail 没收下':noMailConfirmation):feishu?(k==='failed'?'飞书没收下':'没等到飞书回话'):(k==='failed'?'手机没回“已弹出”':'没等到手机回话'));
     return why===noMailConfirmation?why:`${step}：${why}`;
   }
   const shortWhy=r=>{const s=stuck(r);return s.slice(s.indexOf('：')+1).split('，')[0];};
@@ -54,7 +54,7 @@
   };
   const marked=o=>o?.visibility==='owner'||o?.public==='owner',provided=field=>field&&typeof field==='object'&&!Array.isArray(field)?field.text??field.value:field;
   // 本人版原样给全；访客版藏起来的地方写“〈哪一样〉仅本人可见”。
-  const keepTableWords=text=>window.LiveWords(text,/仅本人可见|蓝牙|定稿|实况|个人/g);
+  const keepTableWords=text=>window.LiveWords(text,/仅本人可见|蓝牙直通|蓝牙|飞书|定稿|实况|个人/g);
   const lock=what=>U.visitorPrivateTag(`${what}仅本人可见`, viewer);
   function shown(v,what,format=esc){
     if(v&&typeof v==='object'){
@@ -87,7 +87,7 @@
     }).join('');
   }
   // 邮件决定和回执是两种证据。只有安排、没有发信记录时，不说已经补发。
-  const channelName=c=>['mail','email'].includes(c)?'邮件':c==='phone'?'手机':typeof c==='string'?c:'';
+  const channelName=c=>['mail','email'].includes(c)?'邮件':c==='phone'?'手机':c==='feishu'?'飞书':typeof c==='string'?c:'';
   const emailDecisions=new Map([
     ['phone_confirmed_no_mail','不用补（手机已送到）'],
     ['report_already_read','不用补（汇报页已经看过）'],
