@@ -5,7 +5,44 @@
 <link rel="stylesheet" href="/header/topbar.css"><link rel="stylesheet" href="/connect-auth/glass.css">
 <link rel="stylesheet" href="/trust-modal/trust-modal.css"><link rel="stylesheet" href="/live/_lib/live-wait.css"><link rel="stylesheet" href="/live/_lib/live.css">
 <link rel="stylesheet" href="/live/_lib/live-page.css"><link rel="stylesheet" href="/motion/motion.css"><script src="/motion/motion.js"></script>
-<style>.page--l2 .card--hero[data-pic] .card__glass { min-height: 192px; }</style><link rel="stylesheet" href="/live/_lib/live-viz.css"><link rel="stylesheet" href="/live/storage/storage.css"><style>.resource-panel { margin-top: 28px; } .resource-panel > .part { margin-top: 0; } .panel-window { font-size: 12px; } .panel-table { overflow-x: auto; } .panel-table table { border-collapse: collapse; font-size: 12.5px; line-height: 20px; white-space: nowrap; } .panel-table th,.panel-table td { padding: 8px 12px; border-bottom: 1px solid var(--hair); text-align: left; } .resource-panel .vz-rank__name small { font-size: 13px; line-height: 20px; }</style></head>
+<style>.page--l2 .card--hero[data-pic] .card__glass { min-height: 192px; }</style><link rel="stylesheet" href="/live/_lib/live-viz.css"><link rel="stylesheet" href="/live/storage/storage.css"><style>.resource-panel { margin-top: 28px; } .resource-panel > .part { margin-top: 0; } .panel-window { font-size: 12px; } .panel-table { overflow-x: auto; } .panel-table table { border-collapse: collapse; font-size: 12.5px; line-height: 20px; white-space: nowrap; } .panel-table th,.panel-table td { padding: 8px 12px; border-bottom: 1px solid var(--hair); text-align: left; } .resource-panel .vz-rank__name small { font-size: 13px; line-height: 20px; }</style>
+<style>
+.page--storage .l2-board { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; align-items: start; }
+.resource-card .card__pic { right: 0; top: 0; bottom: auto; width: 168px; height: 126px; }
+.page--storage .resource-card[data-pic="right"] .card__body { padding: 0; transition: none; } .resource-head { min-height: 112px; padding: 24px 150px 16px 32px; }
+.resource-head .pj-note { margin: 6px 0 0; font-size: 12px; line-height: 18px; } .page--storage .resource-card .grp__chapter { padding: 0 32px 26px; margin-top: 0; }
+.resource-card .grp__name { font-size: 20px; } .resource-card .rows .row { position: relative; grid-template-columns: minmax(0,1fr); padding: 12px 0; min-height: 64px; }
+.resource-card .rows .row__text { grid-column: 1; min-width: 0; } .resource-card .row__main { display: flex; justify-content: space-between; gap: 10px; }
+.resource-card .row__meta { flex-shrink: 0; margin-left: auto; text-align: right; font-size: 13px; } .resource-card .row__title { font-size: 14px; min-width: 0; }
+.page--storage #ssd-rank .vz-rank__label { display: block; }
+.page--storage #ssd-rank .vz-rank__row { break-inside: avoid; min-height: 34px; margin: 0 0 4px; padding: 4px 8px; }
+.page--storage #ssd-rank .vz-rank__row:has(> .vz-rank__v) { grid-template-columns: minmax(0,1fr) auto; column-gap: 6px; align-items: center; }
+.page--storage #ssd-rank .vz-rank__name { grid-column: 1; }
+.page--storage #ssd-rank :is(.vz-mark,.vz-rank__name small) { display: none; }
+.page--storage #ssd-rank .vz-rank__bar { inset: 0; height: auto; border-radius: 12px; overflow: hidden; } .page--storage #ssd-rank .vz-rank__bar > i { border-radius: 0; opacity: .18; }
+.page--storage #ssd-rank .vz-rank__v { font-size: 14px; font-weight: 400; } .page--storage .is-unavailable .card__glass { min-height: 0; }
+.page--storage .is-unavailable .head__lead { font-size: 14px; line-height: 22px; color: var(--muted); }
+.page--storage .storage-new-card .resource-head { min-height: 0; padding-right: 32px; }
+.page--storage .storage-new-card .card__body { padding: 0; }
+.page--storage #storage-totals-card .resource-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.page--storage #storage-totals-card .grp__name { white-space: normal; }
+.page--storage #categories-card .grp__name { white-space: normal; }
+.page--storage #database-card .grp__name { white-space: normal; }
+.page--storage #storage-totals-card .seg { margin: 0; }
+.page--storage #database-table table { width: 100%; white-space: normal; table-layout: fixed; }
+.page--storage #database-table th, .page--storage #database-table td { overflow-wrap: anywhere; }
+.page--storage .storage-cleanup { margin-top: 6px; }
+.page--storage .storage-cleanup > summary { font-size: 13px; font-weight: 400; color: var(--muted); }
+.page--storage .storage-cleanup .row__sub { overflow-wrap: anywhere; }
+.page--storage .storage-cleanup[open] { max-width:60ch; }
+.page--storage .storage-cleanup .row__sub { line-height:1.7; margin-top:8px; }
+
+.page--storage .resource-head { min-height: 100px; padding: 24px 112px 16px 24px; }
+.page--storage .resource-card .grp__chapter { padding: 0 24px 24px; }
+.page--storage .resource-card .card__pic { width: 130px; height: 100px; }
+.page--storage .resource-card .rows .row { min-height: 0; padding-block: 10px; }
+</style>
+</head>
 <body class="page page--live page--l2 page--resources page--storage">
 <header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float"></header>
 <main class="stage" id="stage">
@@ -88,40 +125,4 @@
   </div>
 </main>
 <script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-header.js"></script><script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-chart.js"></script><script src="/live/_lib/live-viz.js"></script><script src="/live/_lib/live-viz-grid.js"></script><script src="/live/storage/kit.js"></script><script src="/live/storage/cleanup.js"></script><script src="/live/storage/disks.js"></script><script src="/live/storage/growth.js"></script><script src="/live/storage/draw10.js"></script><script src="/live/storage/page.js"></script>
-<style>
-.page--storage .l2-board { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 20px; align-items: start; }
-.resource-card .card__pic { right: 0; top: 0; bottom: auto; width: 168px; height: 126px; }
-.page--storage .resource-card[data-pic="right"] .card__body { padding: 0; } .resource-head { min-height: 112px; padding: 24px 150px 16px 32px; }
-.resource-head .pj-note { margin: 6px 0 0; font-size: 12px; line-height: 18px; } .page--storage .resource-card .grp__chapter { padding: 0 32px 26px; margin-top: 0; }
-.resource-card .grp__name { font-size: 20px; } .resource-card .rows .row { position: relative; grid-template-columns: minmax(0,1fr); padding: 12px 0; min-height: 64px; }
-.resource-card .rows .row__text { grid-column: 1; min-width: 0; } .resource-card .row__main { display: flex; justify-content: space-between; gap: 10px; }
-.resource-card .row__meta { flex-shrink: 0; margin-left: auto; text-align: right; font-size: 13px; } .resource-card .row__title { font-size: 14px; min-width: 0; }
-.page--storage #ssd-rank .vz-rank__label { display: block; }
-.page--storage #ssd-rank .vz-rank__row { break-inside: avoid; min-height: 34px; margin: 0 0 4px; padding: 4px 8px; }
-.page--storage #ssd-rank .vz-rank__row:has(> .vz-rank__v) { grid-template-columns: minmax(0,1fr) auto; column-gap: 6px; align-items: center; }
-.page--storage #ssd-rank .vz-rank__name { grid-column: 1; }
-.page--storage #ssd-rank :is(.vz-mark,.vz-rank__name small) { display: none; }
-.page--storage #ssd-rank .vz-rank__bar { inset: 0; height: auto; border-radius: 12px; overflow: hidden; } .page--storage #ssd-rank .vz-rank__bar > i { border-radius: 0; opacity: .18; }
-.page--storage #ssd-rank .vz-rank__v { font-size: 14px; font-weight: 400; } .page--storage .is-unavailable .card__glass { min-height: 0; }
-.page--storage .is-unavailable .head__lead { font-size: 14px; line-height: 22px; color: var(--muted); }
-.page--storage .storage-new-card .resource-head { min-height: 0; padding-right: 32px; }
-.page--storage .storage-new-card .card__body { padding: 0; }
-.page--storage #storage-totals-card .resource-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
-.page--storage #storage-totals-card .grp__name { white-space: normal; }
-.page--storage #categories-card .grp__name { white-space: normal; }
-.page--storage #database-card .grp__name { white-space: normal; }
-.page--storage #storage-totals-card .seg { margin: 0; }
-.page--storage #database-table table { width: 100%; white-space: normal; table-layout: fixed; }
-.page--storage #database-table th, .page--storage #database-table td { overflow-wrap: anywhere; }
-.page--storage .storage-cleanup { margin-top: 6px; }
-.page--storage .storage-cleanup > summary { font-size: 13px; font-weight: 400; color: var(--muted); }
-.page--storage .storage-cleanup .row__sub { overflow-wrap: anywhere; }
-.page--storage .storage-cleanup[open] { max-width:60ch; }
-.page--storage .storage-cleanup .row__sub { line-height:1.7; margin-top:8px; }
-
-.page--storage .resource-head { min-height: 100px; padding: 24px 112px 16px 24px; }
-.page--storage .resource-card .grp__chapter { padding: 0 24px 24px; }
-.page--storage .resource-card .card__pic { width: 130px; height: 100px; }
-.page--storage .resource-card .rows .row { min-height: 0; padding-block: 10px; }
-</style>
 </body></html>
