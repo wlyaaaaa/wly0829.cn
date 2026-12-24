@@ -34,7 +34,7 @@ npm run preview -- --host 127.0.0.1 --port 5194
 
 讲解页和原理页验慢网：首屏图出齐后先取下方第一张正文图，停在首屏时不继续取其他正文图；往下翻继续提前取一张，已取好的图仍按原样播放入场动效。
 
-各工作副本默认共用主仓的 `.cache/site-assembly/`，可用 `WLY_SITE_CACHE_DIR` 改位置，显式 `--cache-dir` 单独使用指定目录。组装树保留最近 4 份和半小时内活跃的副本；字体报告在本工作副本的 `.cache/web-fonts-report.json`。缓存，删除后自动重建；规则页缓存按本轮规则版号、快照内容和模板内容取用。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
+各工作副本默认共用主仓的 `.cache/site-assembly/`，可用 `WLY_SITE_CACHE_DIR` 改位置，显式 `--cache-dir` 单独使用指定目录。组装树保留最近 4 份和半小时内活跃的副本；字体报告在本工作副本的 `.cache/web-fonts-report.json`。删除缓存后会自动重建；规则页缓存按本轮规则版号、快照内容和模板内容取用。`python -B -X utf8 scripts/build-site.py --full --cache-dir .cache/cold-build` 用一个新的空缓存目录验证全冷构建。`python -B -X utf8 tests/test_incremental_build.py` 会实际改一页、对比增量与空缓存构建的完整文件名和 SHA-256（构建回执含时钟与耗时，单独排除），最后还原源文件。
 
 ## 扫描与公开词检查
 

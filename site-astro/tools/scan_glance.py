@@ -517,6 +517,7 @@ def main():
     if args.live_cache_ttl < 0: parser.error("缓存秒数不可为负")
     args.out.mkdir(parents=True, exist_ok=True); (args.out / "screenshots").mkdir(exist_ok=True)
     with (args.out / ".scan.lock").open("a+b") as lock:
+        lock.seek(0)
         try:
             if os.name == "nt":
                 import msvcrt
@@ -538,7 +539,8 @@ def run_scan(args, parser):
         source = args.merge_from or (progress if progress.is_file() else result_path)
         if not source.is_file(): parser.error("找不到续扫回执：" + str(source))
         prior = read_progress(source) if source == progress else read_json(source)
-        if not prior.get("dist_files_unchanged") or prior.get("dist_files_sha256") != dist_files or prior.get("scan_profile") != profile:
+        if ((source != progress and not prior.get("dist_files_unchanged"))
+                or prior.get("dist_files_sha256") != dist_files or prior.get("scan_profile") != profile):
             parser.error("成品、浏览器或扫描规则与上次不符，请重新扫描")
     args.pages = args.pages or (prior["page_mode"] if prior else "published-diff")
     baseline = [] if prior and prior.get("baseline_policy_sha256") == BASELINE_POLICY else scan_sensitive_baseline(args.dist)
@@ -563,7 +565,8 @@ def run_scan(args, parser):
     rows = resume_rows(prior, links, args.static_update) if prior else []
     reused = {(row["page"], row["viewport"]) for row in rows}
     header = dict(page_mode=args.pages, all_links=all_links, scan_profile=profile, selected_routes=selected,
-                  dist_files_sha256=dist_files, dist_files_unchanged=True, baseline_policy_sha256=BASELINE_POLICY,
+                  dist_files_sha256=dist_files, baseline_policy_sha256=BASELINE_POLICY,
+                  html_sha256=previous, input_html_sha256=hashes,
                   observed_at_beijing=datetime.now(timezone(timedelta(hours=8))).isoformat(), failures=[])
     replace_text(progress, "".join(json.dumps(item) + "\n" for item in [header, *rows]))
     write_lock = threading.Lock()

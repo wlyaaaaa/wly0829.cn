@@ -67,8 +67,10 @@ class ScanGlanceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
             root = Path(temp); dist = root / "dist"; dist.mkdir()
             page = dist / "index.html"; page.write_text("original")
+            (dist / "old.html").write_bytes(b"old")
+            old = json.dumps(dict(html_sha256={"/old.html": hashlib.sha256(b"old").hexdigest()}))
             progress = root / "scan-progress.jsonl"
-            final = root / "scan-result.json"; final.write_text("{}")
+            final = root / "scan-result.json"; final.write_text(old)
             def worker(_, jobs, args, *rest):
                 rows = []
                 for route, w, h in jobs:
@@ -77,10 +79,10 @@ class ScanGlanceTests(unittest.TestCase):
                     if not args.retry_failed: raise KeyboardInterrupt()
                     rows.append(row)
                 return rows
-            argv = ["scan", "--dist", str(dist), "--pages", "all", "--out", str(root)]
+            argv = ["scan", "--dist", str(dist), "--pages", "changed", "--out", str(root)]
             with mock.patch.object(scan, "scan_worker", worker), mock.patch.object(sys, "argv", argv):
                 with self.assertRaises(KeyboardInterrupt): scan.main()
-                self.assertEqual(final.read_text(), "{}")
+                self.assertEqual(final.read_text(), old)
                 with progress.open("ab") as stream: stream.write(b'{"page":"\xe4')
                 argv.append("--retry-failed")
                 page.write_text("changed")
@@ -88,6 +90,7 @@ class ScanGlanceTests(unittest.TestCase):
                 page.write_text("original")
                 self.assertEqual(scan.main(), 0)
                 self.assertEqual(scan.read_json(final)["reused_views"], 1)
+                self.assertEqual(scan.read_json(final)["selected_routes"], ["/"])
                 self.assertFalse(progress.exists())
 
     def test_guides_load_as_public_without_catalog_request(self):

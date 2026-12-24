@@ -967,8 +967,10 @@ def publish(args):
             published = publication_manifest(source, retained, previous, retained_keys)
         if outages:
             # A narrow --pages run cannot vouch for a different static page being released.
+            font_cache = {}
             changed_html = {runtime.file_route(rel): row['sha256'] for rel, row in published['files'].items()
-                            if rel.endswith('.html') and row['sha256'] != previous['files'].get(rel, {}).get('sha256')}
+                            if rel.endswith('.html') and row['sha256'] != previous['files'].get(rel, {}).get('sha256')
+                            and not font_only_html_change(rel, args.dist, previous, published, roots, font_cache)}
             required = glance.select_pages(args.dist, 'all', changed_html, {})
             complete = glance.successful_routes(scan.get('selected_routes', ()), scan.get('pages', ()),
                                                 scan.get('dist_files_unchanged') is True)
