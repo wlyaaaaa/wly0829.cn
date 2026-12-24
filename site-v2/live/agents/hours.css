@@ -105,7 +105,8 @@
 .ag-h24-col.has-gap::after { width: 74%; background: var(--gap); border-radius: 2px; }
 .ag-h24-bar { position: relative; display: flex; flex-direction: column-reverse; width: 76%; border-radius: 3px 3px 0 0; overflow: hidden; transform-origin: bottom; }
 .ag-h24-bar .ag-hseg { width: 100%; height: auto; min-width: 0; }
-.ag-h24-bar.is-grow { animation: ag-hgrowy .7s cubic-bezier(.3, .7, .3, 1) both; }
+.ag-h24-bar.is-grow { animation: ag-hgrowy .38s cubic-bezier(.22, 1, .36, 1) both; }
+.ag-h24-peak.is-grow { animation: ag-h24-peak-in .18s ease .32s both; }
 .ag-h24-legend .is-run, .is-current .ag-h24-bar::after { background: repeating-linear-gradient(130deg, #fff 0 2px, #59c787 2px 5px); border: 1px solid var(--tp-green); }
 .is-current .ag-h24-bar::after { content: ""; position: absolute; inset: 0 0 auto; height: 4px; max-height: 25%; }
 .ag-h24-zero { width: 48%; height: 3px; margin-bottom: 2px; border-radius: 2px; background: #bbbcb3; }
@@ -158,3 +159,4 @@
 }
 @keyframes ag-hgrow { from { scale: 0 1; } to { scale: 1 1; } }
 @keyframes ag-hgrowy { from { scale: 1 0; } to { scale: 1 1; } }
+@keyframes ag-h24-peak-in { from { opacity: 0; } to { opacity: 1; } }

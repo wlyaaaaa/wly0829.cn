@@ -882,7 +882,6 @@
   // 加载中：页头在雾里，数到了由糊变清；电脑不在线、这块又没存下来时页头收成一句话
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '使用时间' });
   let lit = false, first = true;
-  renderBoard();
 
   const usageCallbacks = {
     // 读前各章在雾里写“正在读…”（board 管），读完没数才写“还没读到”
@@ -1006,6 +1005,7 @@
     for (const job of state?.jobs || []) {
       if (job.pending || Object.hasOwn(job, 'value')) continue;
       if (job.failed && isRecovery) continue;
+      job.target ||= $('board').querySelector(`[data-x="${deferredBlocks[job.block][0]}"]`);
       if (job.failed || !job.target) loadUsageBlock(state, job);
       else job.cancel ??= U.near(job.target, () => loadUsageBlock(state, job), false, 160);
     }
@@ -1077,6 +1077,10 @@
     watchUsage();
   });
   watchUsage();
+  if (!rawUsage) {
+    renderBoard();
+    board.phase(usageRead || { phase: 'wait' });
+  }
 
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

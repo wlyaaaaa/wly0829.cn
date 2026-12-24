@@ -774,14 +774,16 @@
     group.game_event_spans ??= group.rounds.flatMap(g => g.game_event_spans || []).filter(([a,b]) => a >= group.start && b <= group.end);
     return group;
   }
-  // 正文只在本版、本批游戏记录内复用。同一场还在进行时，下一批会有新点。
+  // 单场曲线按 [viewerKind, session_id, end, covered_seconds] 缓存；换批时仅淘汰已不在列表或有新点的进行中场次，已完结历史场次不清空重拉（SMOOTHREUSE21 / REL1）。
   const curves = new Map();
-  let curveBatch, currentHistory;
+  let curveViewer, currentHistory;
+  const curveVersion = (g, viewer = window.Live.viewerKind()) =>
+    g?.session_id ? JSON.stringify([viewer, g.session_id, g.end ?? null, g.covered_seconds ?? null]) : '';
   const unopened = g => g.session_id && !curves.get(g.session_id)?.row && !g.frame_points && !g.fps_points;
   async function readCurve(g) {
     const id = g.session_id;
     if (!unopened(g) || curves.has(id)) return;
-    const pending = { note: '正在读取这场游戏的逐秒曲线…' };
+    const pending = { version: curveVersion(g), note: '正在读取这场游戏的逐秒曲线…' };
     curves.set(id, pending);
     const result = await window.Live.get('computer/smooth', { session: id }, null, true).catch(() => null);
     if (curves.get(id) !== pending) return;
@@ -789,6 +791,7 @@
     if (row?.session_id === id && sessionKey(row) === sessionKey(g) && !result.readFailed &&
         (!result.meta?.viewer || result.meta.viewer.kind === window.Live.viewerKind())) {
       pending.row = row;
+      // 保留发请求时的列表版本，不用详情版本覆盖，避免进行中场次详情比列表多 1 秒时立刻自淘汰并循环重拉。
       loadSessions(currentHistory);
       paintList?.();
     } else {
@@ -800,9 +803,18 @@
   }
   function loadSessions(h) {
     currentHistory = h;
-    const batch = h && JSON.stringify([window.Live.viewerKind(), h.at]);
-    if (batch !== curveBatch) { curves.clear(); curveBatch = batch; }
-    sessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => finite(seconds(g?.end))).map(g => {
+    const viewer = window.Live.viewerKind();
+    const rawSessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => finite(seconds(g?.end)));
+    if (!h || curveViewer !== viewer) {
+      curves.clear();
+      curveViewer = h ? viewer : null;
+    } else {
+      const versions = new Map(rawSessions.filter(g => g.session_id).map(g => [g.session_id, curveVersion(g, viewer)]));
+      for (const [id, entry] of curves) {
+        if (!versions.has(id) || entry.version && versions.get(id) !== entry.version) curves.delete(id);
+      }
+    }
+    sessions = rawSessions.map(g => {
       g = curves.get(g.session_id)?.row || g;
       if (!g.frame_points?.length) return g;
       if (g.frame_stats_version === 2) {

@@ -1799,11 +1799,11 @@
           const missed = summary.missed + parts.filter(p => p.missed).length;
           result = missed ? `${missed} 块没读到` : newer || parts.some(p => p.changed) ? '有新数' : '数没变';
           if (summary.homeMiss) {
-            const { cards, messages, all, kept } = summary.homeMiss;
+            const { cards, all, kept } = summary.homeMiss;
             const first = cards.length > 1 ? `${cards[0]}等 ${cards.length} 张卡` : cards[0];
             result = all ? (kept ? '这次没读到，保留上次内容' : '这次没读到')
-              : [first, messages && (first ? '留言' : 'AI 留言')].filter(Boolean).join('和') + '没读到';
-            if (cards.length > 1) detail = [cards.join('、'), messages && 'AI 留言'].filter(Boolean).join('、') +
+              : first ? `${first}没读到` : '这次没读到';
+            if (cards.length > 1) detail = cards.join('、') +
               (kept ? '这次没读到，保留上次内容' : '没读到');
           }
           resultLabel = finishedLabel;
@@ -2785,16 +2785,116 @@
     return parts.length ? [...parts, Number.isFinite(Date.parse(when)) ? `截至 ${date(when)}` : ''].filter(Boolean).join(' · ') : '';
   }
   // 笔记本连接有自己的回执和时效；整包生成时间、库存采时都不替代它。
+  function laptopClock(now) {
+    if (typeof now === 'number' && Number.isFinite(now)) return now;
+    const parsed = Date.parse(now ?? window.Live?.clock?.());
+    return Number.isFinite(parsed) ? parsed : Date.now();
+  }
   function laptopConnection(row, visitorAt) {
-    if (row?.id !== 'secondary_laptop' || !['online', 'offline'].includes(row.state)) return row;
-    const now = Date.parse(visitorAt ?? window.Live?.clock?.()) || Date.now(), observed = Date.parse(row.observed_at);
+    if (row?.id !== 'secondary_laptop') return row;
+    if (!['online', 'offline'].includes(row.state)) {
+      return row.level === 'green' ? { ...row, level: 'gray' } : row;
+    }
+    const now = laptopClock(visitorAt), observed = Date.parse(row.observed_at);
     const age = now - observed, limit = row.stale_after * 1000;
-    if (row.availability === 'available' && age >= 0 && limit > 0 && age <= limit) return row;
+    if (row.availability === 'available' && age >= 0 && limit > 0 && age <= limit) {
+      return row.state === 'offline' && row.level === 'green' ? { ...row, level: 'gray' } : row;
+    }
     const expired = limit > 0 && age > limit ? new Date(observed + limit).toISOString() : null;
-    return { ...row, state: 'unknown', availability: 'unavailable',
+    return { ...row, state: 'unknown', availability: 'unavailable', level: 'gray',
       unavailable_since: row.unavailable_since || expired,
       last_online: row.last_online || (row.state === 'online' && age >= 0 ? row.observed_at : null) };
   }
+  function laptopOfflineSince(since, now) {
+    if (!since || !Number.isFinite(Date.parse(since))) return '';
+    const ref = laptopClock(now);
+    return `${date(since) !== date(ref) ? `${date(since)} ` : ''}${time(since)}`;
+  }
+  function laptopUnavailableText(row, now) {
+    if (!row || (row.id && row.id !== 'secondary_laptop')) return '';
+    if (row.availability !== 'unavailable' && row.state !== 'unknown') return '';
+    const stamp = laptopOfflineSince(row.unavailable_since, now);
+    return stamp ? `笔记本连接自 ${stamp} 起待核对` : '笔记本连接正在核对';
+  }
+  // 手机统一灯色判定：断连、过期、未确认连接、核心读数缺读一律判灰；保留全部真实红黄蓝告警；
+  // 仅在确认在线且核心读数有效正常、只缺过去 24h 历史统计时保持绿灯（PHONE_PARTIAL24=A）。
+  function phoneLampLevel(d, isOffline = false) {
+    if (!d) return null;
+    const offlineState = isOffline || d.offline === true || d.presence?.state === 'offline' ||
+      ['offline', 'disconnected'].includes(d.state);
+    if (offlineState) return 'gray';
+    if (['unknown', 'warming'].includes(d.state)) return d.level ? 'gray' : null;
+    const staleOrFailed = d.stale === true || d.read_error === true || d.gray_reason === 'stale' ||
+      ['stale', 'unknown', 'unavailable', 'error', 'failed', 'warming'].includes(d.q) ||
+      ['stale', 'unknown', 'unavailable', 'error', 'failed'].includes(d.lamp_q);
+    const connUnconfirmed = d.presence?.state === 'unknown' ||
+      (d.connection?.state != null && d.connection.state !== 'online') ||
+      ['unknown', 'stale', 'unavailable', 'error', 'failed'].includes(d.connection?.q);
+    if (staleOrFailed || connUnconfirmed) return 'gray';
+    const groups = Array.isArray(d.groups) ? d.groups : [];
+    const nonCollectAlarm = groups.some(g => g.key !== 'collect' && ['yellow', 'red', 'amber'].includes(g.level));
+    const coreGroupGray = groups.some(g => ['battery', 'storage'].includes(g.key) &&
+      (['gray', 'off'].includes(g.level) || g.read_error === true || g.q === 'stale'));
+    if (d.level === 'red' || d.level === 'blue') return d.level;
+    if (d.attention_count > 0 || nonCollectAlarm) return ['red', 'yellow', 'amber', 'blue'].includes(d.level) ? d.level : 'yellow';
+    const CORE_KEY = /^(?:battery|charging|storage|storage_free|battery_temp|电量|充电|充电状态|存储|存储剩余|电池温度)$/i;
+    const isCoreKey = v => CORE_KEY.test(String(typeof v === 'object' ? v?.id ?? v?.key ?? v?.name ?? '' : v ?? '').trim());
+    const missingKeys = Array.isArray(d.missing) ? d.missing
+      : (d.missing && typeof d.missing === 'object' ? Object.entries(d.missing).filter(([, v]) => v !== false).map(([k]) => k) : []);
+    const partialKeys = Array.isArray(d.partial) ? d.partial : [];
+    const unreadKeys = Array.isArray(d.missing_readings) ? d.missing_readings : [];
+    const grayKeys = Array.isArray(d.gray_items) ? d.gray_items : [];
+    const hasCoreGap = partialKeys.some(isCoreKey) || unreadKeys.some(isCoreKey) || grayKeys.some(isCoreKey) ||
+      missingKeys.some(isCoreKey) || d.core_missing === true || d.core_complete === false;
+    if (Array.isArray(d.metrics)) {
+      const byId = id => d.metrics.find(m => m.id === id);
+      const badMetric = m => !m || m.value == null || m.stale === true || m.read_error === true || m.read_failed === true ||
+        ['read_failed', 'missing', 'not_recorded', 'unavailable', 'error', 'failed'].includes(m.missing) ||
+        ['stale', 'unknown', 'unavailable', 'error', 'failed', 'read_failed', 'computing'].includes(m.q) ||
+        ['stale', 'unknown', 'unavailable', 'error', 'failed', 'read_failed', 'computing'].includes(m.state);
+      const coreValid = (id, checkVal) => {
+        const m = byId(id);
+        return !badMetric(m) && checkVal(m.value) && !['yellow', 'red', 'amber'].includes(m.level);
+      };
+      const bat = byId('battery'), chg = byId('charging');
+      const coreAlarm = ['battery', 'storage_free', 'battery_temp'].some(id => {
+        const m = byId(id);
+        return m && !badMetric(m) && ['yellow', 'red', 'amber'].includes(m.level);
+      }) || (!badMetric(bat) && Number.isFinite(bat.value) && bat.value <= 20 && !badMetric(chg) && chg.value === false);
+      if (coreAlarm) return ['red', 'yellow', 'amber'].includes(d.level) ? d.level : 'yellow';
+      // 严格对齐后端四项核心读数（电量、充电状态、存储、电池温度；charging === false 属于有效布尔值）。
+      const coreHealthy = !hasCoreGap && !coreGroupGray &&
+        coreValid('battery', Number.isFinite) &&
+        coreValid('charging', v => typeof v === 'boolean') &&
+        coreValid('storage_free', Number.isFinite) &&
+        coreValid('battery_temp', Number.isFinite);
+      if (!coreHealthy) return 'gray';
+      if (d.level === 'yellow' && !d.received?.gap && !groups.some(g => g.key === 'collect' && ['yellow', 'gray'].includes(g.level))) return 'yellow';
+      return ['online', 'partial'].includes(d.state) ? 'green' : d.level || null;
+    }
+    if (['yellow', 'amber'].includes(d.level)) return d.level;
+    if (hasCoreGap || coreGroupGray) return 'gray';
+    const confirmedOnline = d.state === 'online' || (d.state === 'partial' && (d.connection?.state === 'online' || Boolean(d.link?.route || d.link?.since)));
+    if (!confirmedOnline) return 'gray';
+    if (d.level === 'green') return 'green';
+    // 精简设备行没有完整 metrics：严格白名单——必须存在明确 24h 历史缺口证据，且 missing/partial/gray_items 中不含任何非历史项（如 readings、ssid 等）才转绿。
+    if (d.level === 'gray') {
+      const HISTORY_GAP_KEY = /^(?:collect|history|history_24h|received_gap|collect_gap|screen_on|unlocks|opens|longest_screen_on|traffic_today|traffic_today_mobile|sim_seconds|network_switches|runs24h|night_gap|longest_not_run|changes7_count|采集|历史|过去24小时|近24小时|24小时|亮屏|解锁|打开应用|流量|采集记录)$/i;
+      const isHistoryKey = v => HISTORY_GAP_KEY.test(String(typeof v === 'object' ? v?.id ?? v?.key ?? v?.name ?? '' : v ?? '').trim());
+      const allTags = [...partialKeys, ...unreadKeys, ...grayKeys, ...missingKeys];
+      const noNonHistoryTags = allTags.every(isHistoryKey);
+      const hasHistoryEvidence = Boolean(
+        d.history_gap_only === true ||
+        d.received?.gap ||
+        (allTags.length > 0 && noNonHistoryTags) ||
+        (groups.length > 0 && groups.some(g => g.key === 'collect' && ['gray', 'yellow', 'off'].includes(g.level)) &&
+          groups.every(g => g.key === 'collect' || !['gray', 'off'].includes(g.level)))
+      );
+      return hasHistoryEvidence && noNonHistoryTags ? 'green' : 'gray';
+    }
+    return d.level ?? null;
+  }
+  const phoneOnlineHealthy = (d, isOffline = false) => phoneLampLevel(d, isOffline) === 'green';
   const linkWords = typeof Intl.Segmenter === 'function' && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   function withChevron(html, wrap = false) {
     const unit = words => `<span class="live-unit">${words} ›</span>`;
@@ -2835,5 +2935,5 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopConnection, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

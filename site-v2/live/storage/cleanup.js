@@ -13,15 +13,28 @@
   const lastProgress = r => '最后进度 ' + when(r.progress_at || r.finished_at);
   const removalBytes = row => num(row?.removed_logical_bytes);
   const diskRemoval = (run, volume) => run?.removed_by_volume?.[K.letter(volume)];
-  const removalComplete = run => run?.removal_totals_complete === true;
-  const emptyRemoval = (run, row = run) => removalComplete(run) && run.result === 'ok' && row?.removed_entries === 0;
-  function removalText(run, row = run) {
-    const bytes = removalBytes(row), entries = row === run ? num(row.removed_entries) : null;
-    if (emptyRemoval(run, row)) return run.quarantine ? '实际删除 0 B' : '没有到期的';
+  function removalComplete(run, row = run, volume = null) {
+    if (row && row !== run) {
+      if (typeof row.complete === 'boolean') return row.complete;
+      if (typeof row.removal_totals_complete === 'boolean') return row.removal_totals_complete;
+      if (Array.isArray(run?.incomplete_volumes)) {
+        const id = K.letter(volume || row);
+        return id ? !run.incomplete_volumes.map(K.letter).includes(id) : run.incomplete_volumes.length === 0;
+      }
+    }
+    return run?.removal_totals_complete === true;
+  }
+  const emptyRemoval = (run, row = run, volume = null) => removalComplete(run, row, volume) && run.result === 'ok' &&
+    (row?.removed_entries === 0 || (row !== run && row?.removed_entries == null && removalBytes(row) === 0));
+  function removalText(run, row = run, volume = null) {
+    const bytes = removalBytes(row), entries = num(row?.removed_entries);
+    const complete = removalComplete(run, row, volume);
+    if (emptyRemoval(run, row, volume)) return run.quarantine ? '实际删除 0 B' : '没有到期的';
     if (bytes == null && entries == null) return row === run && interrupted(run) ? '删除量没有记录' : '';
-    const amount = [entries != null && `${entries} 项`, bytes != null && K.size(bytes)].filter(Boolean).join('，');
-    if (!removalComplete(run) && !entries && !bytes) return `已记录 ${amount}，总量不详`;
-    return `${removalComplete(run) || run.removal_note ? '' : '至少'}删除 ${amount}`;
+    const showEntries = entries != null && (row === run || bytes == null || (!bytes && entries > 0));
+    const amount = [showEntries && `${entries} 项`, bytes != null && K.size(bytes)].filter(Boolean).join('，');
+    if (!complete && !entries && !bytes) return `已记录 ${amount}，总量不详`;
+    return `${complete || run.removal_note ? '' : '至少'}删除 ${amount}`;
   }
   function receiptVolumes(run) {
     const known = Array.isArray(run?.volumes) ? run.volumes : [];
@@ -152,7 +165,7 @@
       const disks = receiptRows(receiptVolumes(run), viewer, '清理磁盘记录', '磁盘名称及前后余量', v => {
         const free = v.free_before != null && v.free_after != null ? `空闲 ${amount(v.free_before, '清理前余量')} → ${amount(v.free_after, '清理后余量')}`
           : v.free_after != null ? `清理后还剩 ${amount(v.free_after, '清理后余量')}` : v.free_before != null ? `清理前还剩 ${amount(v.free_before, '清理前余量')}` : '';
-        return esc([K.volName(v, viewer), free, removalText(run, diskRemoval(run, v) || {})].filter(Boolean).join(' · '));
+        return esc([K.volName(v, viewer), free, removalText(run, diskRemoval(run, v) || {}, v)].filter(Boolean).join(' · '));
       });
       const rules = receiptRows(run.rules, viewer, '清理规则记录', '规则名称和清理量', r => {
         const moved = r.quarantined_bytes > 0 && `挪入 ${K.size(r.quarantined_bytes)}`;
@@ -214,7 +227,7 @@
       const oldAt = liveFree == null && prior && (num(r?.free_after) == null || at(prior.at) > at(run?.finished_at)) ? prior.at : null;
       const free = liveFree ?? (oldAt ? prior.free : num(r?.free_after)), totalBytes = num(v.total) ?? (oldAt ? prior.total : null);
       const freeNote = liveFree == null && free != null ? `（${hm(oldAt || run?.finished_at)} 的数）` : '';
-      const removal = diskRemoval(run, v) || {}, bytes = removalBytes(removal), removed = removalText(run, removal);
+      const removal = diskRemoval(run, v) || {}, bytes = removalBytes(removal), removed = removalText(run, removal, v);
       if (v.state === 'offline') {
         const left = free == null ? '' : `还剩 ${K.size(free)}${freeNote}`;
         const text = [removed, K.offlineRead(v, viewer), left].filter(Boolean).join(' · ');
@@ -363,14 +376,15 @@
   // 横轴是含今天的 30 个北京自然日。开头缺的在图外写“还没开始记”，中间和末尾缺的画斜线写“没记录”，
   // 这两处都是图上各盘全都没有读数的地方；哪块盘比别的盘晚开始记，标题行写明它从哪天起才有记录（M1336）。
   const dayStart = t => Date.parse(`${K.dayId(t)}T00:00:00+08:00`);
-  function trendData(d, g, now = Date.now()) {
+  function trendData(d, g, now = Date.now(), visitorAt = null) {
     const vols = (d?.volumes || []).filter(v => K.letter(v) !== 'F');
     const runs = (g?.week || []).filter(r => at(r.started_at) && at(r.finished_at));
-    const win = 30, today = dayStart(now), from = today - (win - 1) * DAY, to = today + DAY - 1;
+    const upper = Math.max(now, at(d?.at) ?? -Infinity, at(visitorAt) ?? -Infinity);
+    const win = 30, today = dayStart(upper), from = today - (win - 1) * DAY, to = today + DAY - 1;
     const series = [];
     for (const v of vols.sort(K.order)) {
       const id = K.letter(v);
-      const pts = K.trail(v, d).filter(([t]) => t >= from && t <= now);
+      const pts = K.trail(v, d).filter(([t]) => t >= from && t <= upper);
       const real = pts.filter(p => p[1] != null);
       if (real.length) series.push({ id, v, pts, color: K.hue(v), short: real.at(-1)[0] - real[0][0] < 3 * DAY });
     }
@@ -390,7 +404,7 @@
     for (const r of runs) for (const x of r.volumes || []) {
       const bytes = removalBytes(diskRemoval(r, x));
       if (!(bytes >= 50 * K.GiB) || !Number.isFinite(x.free_after) || !series.some(s => s.id === K.letter(x))) continue;
-      marks.push({ id: K.letter(x), t: at(r.finished_at), v: x.free_after, bytes, partial: !removalComplete(r) });
+      marks.push({ id: K.letter(x), t: at(r.finished_at), v: x.free_after, bytes, partial: !removalComplete(r, diskRemoval(r, x) || {}, x) });
     }
     const late = series.map(s => ({ id: s.id, at: s.pts.find(p => p[1] != null)[0] })).filter(s => dayStart(s.at) > firstDay);
     return { series, from, to, win, last: recordedDays.has(today) ? null : last,
@@ -583,7 +597,7 @@
     K.put(document.getElementById('cleanup-vols'), volumes(d, g, viewer, nextAt));
     K.put(document.getElementById('cleanup-tiles'), tiles(g, viewer, d?.cleanup?.task_id, status, nextAt));
     K.put(document.getElementById('cleanup-rules'), rules(g, viewer, status));
-    const data = trendData(d, g);
+    const data = trendData(d, g, Date.now(), meta?.visitorAt);
     const late = data?.late.map(s => `${s.id} 盘 ${K.dayKey(s.at)} 起才有记录`).join('，');
     K.put(document.getElementById('cleanup-trend-k'), data ? `各盘空闲 · 近 ${data.win} 天${data.last ? ` · 读数截至 ${esc(K.dayKey(data.last))}` : ''}${late ? ` · ${esc(late)}` : ''}` : '各盘空闲');
     const host = document.getElementById('cleanup-trend');

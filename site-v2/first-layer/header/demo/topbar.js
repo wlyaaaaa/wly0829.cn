@@ -1,5 +1,12 @@
 // 只响应图片真正的 error；慢请求一直等待，不设加载超时，也不重复下载。
 (() => {
+  const enableFont = link => { if (link instanceof HTMLLinkElement && link.hasAttribute('data-async-font') && link.media !== 'all') link.media = 'all'; };
+  for (const link of document.querySelectorAll('link[data-async-font]')) {
+    if (link.sheet) enableFont(link);
+    else { link.addEventListener('load', () => enableFont(link), { once: true }); link.addEventListener('error', () => enableFont(link), { once: true }); }
+  }
+  document.addEventListener('load', e => enableFont(e.target), true);
+  document.addEventListener('error', e => enableFont(e.target), true);
   const retries = new WeakMap(), delays = [1000, 2500, 5000];
   const near = new IntersectionObserver(entries => entries.forEach(entry => {
     if (!entry.isIntersecting) return;

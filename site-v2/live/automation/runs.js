@@ -8,7 +8,7 @@
   const T = window.LiveTape, U = window.LiveUI, P = window.AutomationPresentation;
   const CATS = ['auto-repair', 'message-review', 'translator', 'weekly-rules', 'weekly-laptop', 'excerpt', 'ai-commitments'];
   const RETIRED = 'weekly-live';
-  // 后台的 categories[].title 优先，已退役的每周实况核对保留旧轮的名字。
+  // 后台的 categories[].title 优先；已退役的 weekly-live 仅保留给历史旧轮详情回看（live-runs.js / batch-home.js 同步保留），不进当前 activeCategories。
   const NAMES = { 'auto-repair': '自动修理', 'message-review': '替你看新消息', translator: '翻译官', 'weekly-rules': '每周规矩复核',
     'weekly-laptop': '笔记本每周巡检', 'weekly-mcp': '主副机 MCP 每周治理', 'weekly-live': '实况每周对一遍', excerpt: '摘一句', 'ai-commitments': 'AI 约好的事' };
   const FAMILIES = { claude: 'Claude', codex: 'Codex', antigravity: 'Antigravity' };
