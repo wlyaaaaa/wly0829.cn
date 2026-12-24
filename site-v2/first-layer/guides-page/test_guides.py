@@ -158,10 +158,6 @@ class GuideBuild(unittest.TestCase):
                 self.assertEqual(len(button.select('span')), 1)
         self.assertEqual(len(doc.select('.automation tbody tr')), 12)
         self.assertEqual(len(doc.select('.scenarios tbody tr')), 25)
-        evidence = doc.select('#evidence-failover .evidence [id^=ev-]')
-        self.assertEqual(len(evidence), 13)
-        for button in doc.select('.matrix [data-fact]'):
-            self.assertIn(button['data-fact'], {item['id'] for item in evidence})
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
@@ -192,7 +188,7 @@ class GuideBuild(unittest.TestCase):
             self.assertIn(button.text, table.caption.text)
             self.assertEqual([th.text for th in table.select('tbody th')], ['本人动作', '根主持', '编队与界面'])
             self.assertIn(len(table.select('tbody tr:first-child .act')), range(1, 4))
-        self.assertIn(len(doc.select('.record tbody tr')), (6, 7))
+        self.assertEqual(len(doc.select('.record tbody tr')), 4)
         self.assertEqual(len(doc.select('.checks dt')), 10)
         self.assertEqual(len(doc.select('#async-console .commands tbody tr')), 8)
         console = doc.select_one('#async-console')['data-copy-text']
@@ -223,6 +219,68 @@ class GuideBuild(unittest.TestCase):
                        scenarios=[dict(scenario=name) for name in sync['SCENES']],
                        automation_roles={'excerpt': dict(model_family='luna', effort='low')})
         return sync, template, dict(routing=routing, updated_beijing_date='2026-12-24')
+
+    def test_collaboration_quick_reference(self):
+        page = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
+        matrix, live, console, reasons, appendix = page.select('article section')
+        self.assertEqual(len(matrix.select('details + h3 + .capabilities .panel')), 6)
+        self.assertEqual(len(live.select('.thresholds li')), 7)
+        self.assertEqual(len(live.select('.protocol dt')), 5)
+        self.assertEqual(len(console.select('.around .panel')), 3)
+        self.assertEqual(len(console.select('.delivery > div')), 3)
+        self.assertTrue(console.select_one('.around a[href="/live/ledger/?kind=promised"]'))
+        self.assertIn('AI 约好的事', live.select_one('#lane-cross').text)
+        for selector in ('.delivery > div:nth-child(2)', '.gates tbody tr:first-child'):
+            answer = console.select_one(selector).text
+            for word in ('复制', '原编号', '题号', '粘', '发'):
+                self.assertIn(word, answer)
+        self.assertIn('有后续只复制', console.select_one('.gates tbody tr:nth-child(3)').text)
+        self.assertIn('「刚交的」', console.select_one('.delivery').text)
+        clients = console.select('.clients tbody tr')
+        self.assertEqual(len(clients), 6)
+        for row, commands in zip(clients, ('/btw /side', 'Esc /rewind /undo', '/plan /grill-me',
+                                            '/review /diff', 'persistent ultracode /goal /boost /swarm',
+                                            '/compact /learn /schedule')):
+            for command in commands.split():
+                self.assertIn(command, [code.text for code in row.select('code')])
+        self.assertEqual(len(appendix.select('.timeline li')), 4)
+        self.assertEqual(len(appendix.select('.links a')), 6)
+        for section in page.select('article section'):
+            for link in section.select('a[href]'):
+                link.append('（' + link['href'] + '）')
+            for item in section.select('summary, h4, p, dt, dd, .thresholds b, .thresholds span, .clients td, .jobs p'):
+                if not item.find_parent(attrs={'data-no-copy': True}):
+                    self.assertIn(item.get_text(), section['data-copy-text'])
+
+    def test_collapsed_evidence(self):
+        page = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
+        section = page.select_one('#evidence-failover')
+        self.assertEqual(len(section.select('.forks dt')), 6)
+        evidence, jobs = section.select('details')
+        self.assertFalse(evidence.has_attr('open') or jobs.has_attr('open'))
+        self.assertEqual(evidence['id'], 'evidence-details')
+        self.assertEqual(len(evidence.select('.panel')), 6)
+        self.assertEqual(len(jobs.select('.automation tbody tr')), 12)
+        # 检视条读取隐藏节点的文本，每个有依据的列头和单格都须指到折叠栏内唯一的实测项。
+        metrics = evidence.select('.metric[id^=ev-]')
+        linked = {button['data-fact'] for button in page.select('.matrix [data-fact]')}
+        self.assertEqual(len(metrics), 13)
+        self.assertEqual(len(linked), 13)
+        self.assertEqual(linked, {item['id'] for item in metrics})
+        for item in metrics:
+            self.assertIn(item.text, section['data-copy-text'])
+        self.assertEqual(len(page.select('.matrix thead [data-fact]')), 9)
+
+    def test_public_guide_boundaries(self):
+        sync, template, data = self.ai_fixture()
+        body = sync['render'](template, data)
+        for word in ('私密话题', '专项事务', '专项交流', '专项事务', '专项复核', '专项事务', '专项事务', '财务', '健康'):
+            with self.subTest(word=word), self.assertRaisesRegex(ValueError, '非公开'):
+                sync['validate'](body.replace('查证与取料', word))
+        with self.assertRaisesRegex(ValueError, '第三人称'):
+            sync['validate'](body.replace('查证与取料', '<code>我来查</code>'))
+        with self.assertRaisesRegex(ValueError, '实测依据'):
+            sync['validate'](body.replace('data-fact="ev-auto"', 'data-fact="ev-gone"', 1))
 
     def test_routing_review(self):
         source = HERE / 'content/command-my-ai'
