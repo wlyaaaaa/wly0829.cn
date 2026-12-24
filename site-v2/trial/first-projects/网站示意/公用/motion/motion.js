@@ -8,6 +8,22 @@
 (() => {
   'use strict';
 
+  function activateAsyncFonts() {
+    for (const link of document.querySelectorAll('link[data-async-font]')) {
+      if (link.media === 'all') continue;
+      const enable = () => { if (link.media !== 'all') link.media = 'all'; };
+      if (link.sheet) enable();
+      else { link.addEventListener('load', enable, { once: true }); link.addEventListener('error', enable, { once: true }); }
+    }
+  }
+  document.addEventListener('load', e => {
+    if (e.target instanceof HTMLLinkElement && e.target.hasAttribute('data-async-font') && e.target.media !== 'all') e.target.media = 'all';
+  }, true);
+  document.addEventListener('error', e => {
+    if (e.target instanceof HTMLLinkElement && e.target.hasAttribute('data-async-font') && e.target.media !== 'all') e.target.media = 'all';
+  }, true);
+  activateAsyncFonts();
+
   const T = {
     cardStaggerCount: 6,     // 列表卡最多错开 6 张，后面的和第 6 张一起
     cardShowAt: 0.12,        // 列表卡露出 12% 才出现
@@ -983,11 +999,14 @@
     if (dead) return;
     try { init(); } catch (err) { fail(err); }
   }
-  document.addEventListener('DOMContentLoaded', () => {
+  function onDomReady() {
+    activateAsyncFonts();
     domReady = true;
     maybeStart();
-    setTimeout(() => { revealed = true; maybeStart(); }, T.revealWait);
-  });
+    if (!revealed) setTimeout(() => { revealed = true; maybeStart(); }, T.revealWait);
+  }
+  if (domReady) onDomReady();
+  else document.addEventListener('DOMContentLoaded', onDomReady, { once: true });
 
   // 加一个动画类，演完摘掉（摘掉后的样子就是落定的样子）
   function play(el, cls, delay, length) {

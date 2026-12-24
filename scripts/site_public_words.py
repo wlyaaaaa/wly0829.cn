@@ -54,16 +54,17 @@ def baseline_hits(text, file):
     if numeric_text is None: numeric_text = text
     hits = []
     literal_ranges = None
-    if file.endswith(('.js', '.mjs')):
-        from pygments.lexers import JavascriptLexer
-        from pygments.token import String
-        literal_ranges = [(start, start + len(value)) for start, token, value in JavascriptLexer().get_tokens_unprocessed(text) if token in String]
     def add(match, category):
         hits.append({'file': file, 'category': category, 'line': text.count('\n', 0, match.start()) + 1,
                      'column': match.start() - text.rfind('\n', 0, match.start())})
     for match in CREDENTIAL.finditer(text):
         value = match[0]
-        if literal_ranges is not None and re.match(ASSIGNED, value, re.I) and not any(a <= match.end()-1 < b for a, b in literal_ranges): continue
+        if file.endswith(('.js', '.mjs')) and re.match(ASSIGNED, value, re.I):
+            if literal_ranges is None:
+                from pygments.lexers import JavascriptLexer
+                from pygments.token import String
+                literal_ranges = [(i, i + len(v)) for i, t, v in JavascriptLexer().get_tokens_unprocessed(text) if t in String]
+            if not any(a <= match.end()-1 < b for a, b in literal_ranges): continue
         category = ('验证码' if re.search(r'验证码|校验码|动态码|verification\s+code|\botp\b|\bcode\s+is\b', value, re.I)
                     else '密码' if re.search(r'password|passphrase|passwd|\bpwd\b|密码|口令', value, re.I)
                     else '令牌' if re.search(r'token|令牌|Bearer|authorization|^gh|^xox|^eyJ', value, re.I) else '密钥')

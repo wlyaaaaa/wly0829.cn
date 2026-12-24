@@ -2,7 +2,7 @@
 import argparse, functools, hashlib, http.server, importlib.util, json, os, re, subprocess, sys, tempfile, threading, time
 import urllib3
 from collections import Counter
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
@@ -41,6 +41,14 @@ def select_pages(dist, mode, hashes, previous, allow_missing=False):
             print("扫描范围：无已发布记录，回退 changed", flush=True); mode = "changed"
         else:
             previous = {route_name(rel): row["sha256"] for rel, row in published["files"].items() if rel.endswith(".html")}
+            if (dist / "release-manifest.json").is_file():
+                from publish_site import font_only_html_change, previous_roots
+                current, roots, cache = read_json(dist / "release-manifest.json"), previous_roots(), {}
+                for rel in published["files"]:
+                    route = route_name(rel)
+                    if (rel.endswith(".html") and route in hashes and previous[route] != hashes[route]
+                            and font_only_html_change(rel, dist, published, current, roots, cache)):
+                        previous[route] = hashes[route]
             mode = "changed"
     if mode == "all": selected = list(hashes)
     elif mode == "changed": selected = [r for r, h in hashes.items() if previous.get(r) != h]
@@ -101,7 +109,7 @@ def classify_images(items, proxy_results):
             item.update(category="transport", response_kind="proxy_transport", proxy=evidence)
     return items
 
-def make_server(dist, out, port=0, manifest=None):
+def make_server(dist, out, port=0, manifest=None, live_cache_ttl=120):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", port), functools.partial(Preview, directory=str(dist)))
     server.daemon_threads = True
     cache = Path(out).resolve() / "oss-cache"
@@ -110,6 +118,10 @@ def make_server(dist, out, port=0, manifest=None):
     server.oss_cache = cache; server.oss_cache.mkdir(parents=True, exist_ok=True)
     server.oss_locks = {}; server.proxy_results = {}; server.proxy_stats = Counter(); server.proxy_disconnects = []
     server.upstream_pool = urllib3.PoolManager(maxsize=12, block=True)
+    server.live_pool = urllib3.PoolManager(maxsize=4, block=True, timeout=urllib3.Timeout(connect=5, read=24, total=28),
+        retries=urllib3.Retry(total=1, connect=1, read=0, status=0, redirect=0, other=1))
+    server.live_cache_ttl = live_cache_ttl
+    server.live_cache, server.inflight, server.cache_lock = {}, {}, threading.Lock()
     objects = (manifest or {}).get("oss", {}).get("objects", {})
     server.local_objects = {row["url"]: Path(dist) / rel for rel, row in objects.items() if (Path(dist) / rel).is_file()}
     server.object_hashes = {row["url"]: row["sha256"] for row in objects.values() if row.get("sha256")}
@@ -127,6 +139,41 @@ class Preview(http.server.SimpleHTTPRequestHandler):
                 "stage": "idle_read" if getattr(self, "reply_complete", False) else "response_write", "winerror": getattr(error, "winerror", None)})
             self.close_connection = True
     def upstream(self, url, headers, head):
+        s = self.server
+        if head or "Range" in headers or not is_live(url):
+            return self.fetch(url, headers, head)
+        def read_live():
+            status, info, raw = self.fetch(url, headers, head)
+            if status == 200 and urlsplit(url).path.startswith(("/computer-access/live/v1/", "/__live/")):
+                try:
+                    value = json.loads(raw.decode("utf-8"), parse_constant=reject_constant)
+                    if not isinstance(value, (dict, list)):
+                        raise ValueError
+                except (ValueError, RecursionError):
+                    return 502, {**info, "X-Glance-Object-Error": "invalid_live_json"}, b""
+            return status, info, raw
+        if not s.live_cache_ttl:
+            return read_live()
+        with s.cache_lock:
+            expires, cached = s.live_cache.get(url, (0, None))
+            if expires > time.monotonic():
+                s.proxy_stats["live_cache_hits"] += 1
+                return cached
+            pending = s.inflight.get(url)
+            if pending is None: s.inflight[url] = flight = Future()
+        if pending is not None: return pending.result()
+        try:
+            result = read_live()
+            if result[0] == 200:
+                with s.cache_lock: s.live_cache[url] = time.monotonic() + s.live_cache_ttl, result
+            flight.set_result(result)
+            return result
+        except BaseException as error:
+            flight.set_exception(error)
+            raise
+        finally:
+            with s.cache_lock: del s.inflight[url]
+    def fetch(self, url, headers, head):
         canonical = url.split("?", 1)[0]
         objects = self.server.local_objects; local = objects.get(url) or objects.get(canonical)
         expected = self.server.object_hashes.get(url) or self.server.object_hashes.get(canonical)
@@ -151,9 +198,13 @@ class Preview(http.server.SimpleHTTPRequestHandler):
                 except (OSError, ValueError, KeyError): pass
             started = time.monotonic()
             try:
-                response = self.server.upstream_pool.request("HEAD" if head else "GET", url, headers=headers,
-                    timeout=urllib3.Timeout(connect=3, read=10, total=15), pool_timeout=12, preload_content=True,
-                    retries=urllib3.Retry(total=2, connect=2, read=2, status=0, redirect=0, other=2), redirect=False)
+                if is_live(url):
+                    response = self.server.live_pool.request("HEAD" if head else "GET", url, headers=headers,
+                                                             pool_timeout=28, preload_content=True, redirect=False)
+                else:
+                    response = self.server.upstream_pool.request("HEAD" if head else "GET", url, headers=headers,
+                        timeout=urllib3.Timeout(connect=3, read=10, total=15), pool_timeout=12, preload_content=True,
+                        retries=urllib3.Retry(total=2, connect=2, read=2, status=0, redirect=0, other=2), redirect=False)
                 raw = response.data
             except urllib3.exceptions.HTTPError as error:
                 self.server.proxy_stats["upstream_transport"] += 1
@@ -222,7 +273,12 @@ class Preview(http.server.SimpleHTTPRequestHandler):
     do_HEAD = do_GET
 def is_live(url):
     parts = urlsplit(url)
-    return parts.hostname in ("mcp.wly0829.cn", "live.wly0829.cn") or parts.path.startswith(("/__status", "/__live/", "/__proxy/mcp/", "/__proxy/live/"))
+    return (parts.hostname in ("mcp.wly0829.cn", "live.wly0829.cn")
+            or url.startswith(UPSTREAMS["live"] + "/computer-access/live/v1/")
+            or parts.path.startswith(("/__status", "/__live/", "/__proxy/mcp/", "/__proxy/live/")))
+
+def reject_constant(value):
+    raise ValueError(value)
 
 def transient_live(item):
     if (item.get("http_status") not in (502, 503) or item.get("request_method") != "GET"
@@ -298,7 +354,7 @@ def scan_context(chromium, profile, chrome, width, height):
         is_mobile=width == 390, has_touch=width == 390, reduced_motion="reduce", service_workers="block")
 
 
-def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_results=None, live_lock=None):
+def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_results=None, live_lock=None, save=None):
     from playwright.sync_api import sync_playwright
     from PIL import Image
     Image.MAX_IMAGE_PIXELS = None
@@ -306,13 +362,12 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
     with sync_playwright() as pw, ExitStack() as active_route:
         contexts = {}
         for route, width, height in jobs:
-            # 不同入口也会跳到同一页，或同时向同一个实况连接池取数。
-            if live_lock and (route in ("/", "/computer-access/", "/mcp/") or route.startswith(("/live/", "/cockpit/"))):
-                active_route.enter_context(live_lock)
             if (width, height) not in contexts:
                 context = scan_context(pw.chromium, scratch / f"chrome-{worker}-{width}", args.chrome, width, height)
                 context.set_default_timeout(30000)
-                context.add_init_script("try { localStorage.setItem('wly-site-self', '1'); } catch {}")
+                if hasattr(context, "add_cookies"):
+                    context.add_cookies([dict(name="wly-preview-view", value="public", domain=urlsplit(base).hostname, path="/guides/")])
+                context.add_init_script("try { sessionStorage.setItem('wly-live-view','public'); localStorage.setItem('wly-site-self','1'); } catch {}")
                 context.route("**/*", lambda route: route.continue_() if route.request.method in ("GET", "HEAD", "OPTIONS") else route.abort())
                 contexts[width, height] = context
             browser = contexts[width, height]
@@ -361,6 +416,8 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                         resource_errors[url] = {"kind": "transport" if any(code in (req.failure or "") for code in RETRY_NETWORK_ERRORS) else "request_error", "error": req.failure}
                 page.on("request", request); page.on("requestfinished", finished); page.on("requestfailed", failed); page.on("response", response)
                 stem = hashlib.sha256(route.encode()).hexdigest()[:12] + f"--{width}" + ("--retry" if attempt else "")
+                if live_lock and (route in ("/", "/computer-access/", "/mcp/") or route.startswith(("/live/", "/cockpit/"))):
+                    active_route.enter_context(live_lock)
                 try:
                     page.goto(base + quote(route, safe="/"), wait_until="load", timeout=30000)
                     row['navigation'] = []
@@ -369,16 +426,17 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     row['browser_context'] = dict(mobile=width == 390, **page.evaluate('({layout_width: innerWidth, visual_width: visualViewport.width, scale: visualViewport.scale})'))
                     page.evaluate("document.querySelectorAll('img[loading=lazy],img[data-ts-src]').forEach(i => {if(i.getClientRects().length && getComputedStyle(i).visibility !== 'hidden'){if(!i.getAttribute('src') && i.dataset.tsSrc)i.src=i.dataset.tsSrc;i.loading='eager';}})")
                     tick("load"); settle(page, activity, pending); tick("initial_settle")
-                    y = 0; steps = 0
-                    while y < page.evaluate("document.documentElement.scrollHeight") and steps < 1500:
-                        page.evaluate("(y)=>window.scrollTo({top:y,left:0,behavior:'instant'})", y)
-                        page.wait_for_timeout(50); y += max(500, int(height * .8)); steps += 1
-                    if steps == 1500: raise RuntimeError("滚动未覆盖整页")
-                    # 布局可能在步进中增长；真正到达当前页底，给页脚观察器渲染帧来激活懒图。
-                    page.evaluate("async () => {window.scrollTo({top:document.documentElement.scrollHeight,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
-                    settle(page, activity, pending, all_images=True)
-                    # 回顶后页眉要下一帧才恢复可点，等两帧再查控件，否则会把上一帧收起的页眉误报成点不到。
-                    page.evaluate("async () => {window.scrollTo({top:0,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
+                    if page.evaluate("document.documentElement.scrollHeight") > height:
+                        stride = max(500, int(height * .8))
+                        for y in range(stride, stride * 1501, stride):
+                            if y >= page.evaluate("document.documentElement.scrollHeight"): break
+                            page.evaluate("(y)=>window.scrollTo({top:y,left:0,behavior:'instant'})", y)
+                            page.wait_for_timeout(50)
+                        else: raise RuntimeError("滚动未覆盖整页")
+                        # 到底和回顶均等两帧，激活懒图并恢复页眉。
+                        page.evaluate("async () => {window.scrollTo({top:document.documentElement.scrollHeight,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
+                        settle(page, activity, pending, all_images=True)
+                        page.evaluate("async () => {window.scrollTo({top:0,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
                     settle(page, activity, pending, all_images=True)
                     # 等有限的页眉过渡和讲解图对焦播完；持续动效照常运行。
                     page.evaluate("""async () => {
@@ -391,6 +449,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                         Promise.allSettled(moving.map(a => a.finished)), new Promise(r => setTimeout(r, 3500))
                       ]);
                     }""")
+                    active_route.close()
                     page.evaluate(script + "\n;void 0;"); dom = page.evaluate("(config)=>window.scanGlance(config)", config)
                     row["failures"].extend(classify_images(dom["failures"], (proxy_results or {}) | resource_errors)); row["hints"].extend(dom["hints"])
                     for item in link_items:
@@ -399,6 +458,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                             rect = page.locator(selector).first.bounding_box() if page.locator(selector).count() else None
                             row["failures"].append(finding("404", item["problem"], selector, rect))
                 except Exception as error:
+                    active_route.close()
                     category = "transport" if ("load" not in row["seconds"] and any(code in str(error) for code in RETRY_NETWORK_ERRORS)) or retryable_transport(row) and any(t in str(error) for t in ("图片未完成", "网络未静默")) else "scan_error"
                     row["failures"].append(finding(category, str(error)))
                 row['final_route'] = urlsplit(page.url).path
@@ -431,7 +491,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                 if attempt or not retryable_transport(row): break
             if len(attempts) > 1: row = dict(row, attempts=attempts)
             results.append(row)
-            active_route.close()
+            if save: save(row)
         for browser in contexts.values(): browser.close()
     return results
 
@@ -445,37 +505,65 @@ def resume_rows(prior, links, static_update):
         key = row["page"], row["viewport"]
         if (key[1] in views and key[0] not in bad_links and key not in failures and (key[0], "offline") not in failures
                 and not row["failures"] and Path(row.get("screenshot", "")).is_file()
-                and (not row["live_unavailable"] or static_update and all(map(transient_live, row["live_unavailable"])))):
+                and not row["live_unavailable"]):
             good[key] = row
     return list(good.values())
+
+def read_progress(path):
+    with path.open("rb") as stream:
+        prior = json.loads(next(stream))
+        prior["pages"] = [json.loads(line) for line in stream if line.endswith(b"\n")]
+    return prior
+
+def replace_text(path, text):
+    staged = path.with_suffix(path.suffix + ".tmp")
+    staged.write_text(text, encoding="utf-8")
+    staged.replace(path)
 
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", required=True, type=Path)
     parser.add_argument("--pages", help="默认 published-diff，始终补入实况变动影响的页面")
     parser.add_argument("--retry-failed", action="store_true", help="续扫输出目录内上次失败或缺失的视口，保留原扫描范围")
+    parser.add_argument("--live-cache-ttl", type=int, default=120, help="本次扫描内实况读口缓存秒数，0 关闭")
     parser.add_argument("--merge-from", type=Path, help="从指定 scan-result.json 续扫，不限原输出目录")
     parser.add_argument("--out", type=Path); parser.add_argument("--config", type=Path, default=HERE / "scan_glance.json")
     parser.add_argument("--chrome", default=r"C:\Program Files\Google\Chrome\Application\chrome.exe"); parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args(); args.dist = args.dist.resolve(); args.out = (args.out or args.dist.parent / "scan-glance").resolve()
     if not args.dist.is_dir(): parser.error("dist 不存在")
+    if args.live_cache_ttl < 0: parser.error("缓存秒数不可为负")
     args.out.mkdir(parents=True, exist_ok=True); (args.out / "screenshots").mkdir(exist_ok=True)
+    with (args.out / ".scan.lock").open("a+b") as lock:
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError: parser.error("此输出目录已有扫描在运行")
+        return run_scan(args, parser)
+
+def run_scan(args, parser):
     started = time.monotonic(); config = read_json(args.config); result_path = args.out / "scan-result.json"
+    progress = args.out / "scan-progress.jsonl"
     dist_files = file_inventory(args.dist)
-    profile = dict(config=config, browser=args.chrome, scripts={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
+    profile = dict(config=config, browser=args.chrome, live_cache_ttl=args.live_cache_ttl, scripts={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (Path(__file__), HERE / "scan_glance_dom.js")})
     prior = None
     if args.retry_failed or args.merge_from:
-        source = args.merge_from or result_path
+        source = args.merge_from or (progress if progress.is_file() else result_path)
         if not source.is_file(): parser.error("找不到续扫回执：" + str(source))
-        prior = read_json(source)
-        if not prior.get("dist_files_unchanged") or prior.get("dist_files_sha256") != dist_files or prior.get("scan_profile") != profile:
+        prior = read_progress(source) if source == progress else read_json(source)
+        if ((source != progress and not prior.get("dist_files_unchanged"))
+                or prior.get("dist_files_sha256") != dist_files or prior.get("scan_profile") != profile):
             parser.error("成品、浏览器或扫描规则与上次不符，请重新扫描")
     args.pages = args.pages or (prior["page_mode"] if prior else "published-diff")
     baseline = [] if prior and prior.get("baseline_policy_sha256") == BASELINE_POLICY else scan_sensitive_baseline(args.dist)
     if baseline:
         report = json.dumps({'status': 'blocked', 'failures': baseline}, ensure_ascii=False, indent=2)
-        result_path.write_text(report, encoding='utf-8'); print(report); return 1
+        replace_text(result_path, report); print(report); return 1
     previous = scan_baseline(prior) if prior else scan_baseline(read_json(result_path)) if result_path.exists() else {}
     hashes = {route_name(rel): digest for rel, digest in dist_files.items() if rel.endswith(".html")}
     routes = set(select_pages(args.dist, args.pages, hashes, previous, allow_missing=True))
@@ -493,25 +581,30 @@ def main():
     offline = [dict(finding("404", item["problem"], "a[href=" + json.dumps(item["href"]) + "]"), page=route_name(item["page"]), viewport="offline") for item in links if route_name(item["page"]) not in selected] if all_links else []
     rows = resume_rows(prior, links, args.static_update) if prior else []
     reused = {(row["page"], row["viewport"]) for row in rows}
+    header = dict(page_mode=args.pages, all_links=all_links, scan_profile=profile, selected_routes=selected,
+                  dist_files_sha256=dist_files, baseline_policy_sha256=BASELINE_POLICY,
+                  html_sha256=previous, input_html_sha256=hashes,
+                  observed_at_beijing=datetime.now(timezone(timedelta(hours=8))).isoformat(), failures=[])
+    replace_text(progress, "".join(json.dumps(item) + "\n" for item in [header, *rows]))
+    write_lock = threading.Lock()
+    def save(row):
+        with write_lock, progress.open("a", encoding="utf-8") as stream:
+            stream.write(json.dumps(row) + "\n")
     with tempfile.TemporaryDirectory(prefix="runtime-", dir=args.out) as temp:
         scratch = Path(temp); os.environ.update(TEMP=str(scratch), TMP=str(scratch), TMPDIR=str(scratch))
         http.server.ThreadingHTTPServer.request_queue_size = 256
         manifest = read_json(args.dist / "release-manifest.json") if "release-manifest.json" in dist_files else {}
-        server = make_server(args.dist, args.out, args.port, manifest)
+        server = make_server(args.dist, args.out, args.port, manifest, args.live_cache_ttl)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            jobs = [(route, w, h) for route in selected if route not in missing for w, h in VIEWPORTS
-                    if (route, f"{w}x{h}") not in reused]
+            jobs = [[(route, w, h) for route in selected[i::4] if route not in missing for w, h in VIEWPORTS
+                     if (route, f"{w}x{h}") not in reused] for i in range(4)]
             live_lock = threading.Lock()
             with ThreadPoolExecutor(max_workers=4) as pool:
-                futures = [pool.submit(scan_worker, i, jobs[i::4], args, server.base, scratch, config, links,
-                                       server.proxy_results, live_lock) for i in range(4) if jobs[i::4]]
-                for i, future in enumerate(futures):
-                    try: rows.extend(future.result())
-                    except Exception as error:
-                        rows.extend({"page": r, "viewport": f"{w}x{h}", "hints": [], "live_unavailable": [],
-                                     "failures": [finding("scan_error", str(error))]} for r, w, h in jobs[i::4])
-        finally: server.shutdown(); server.server_close(); server.upstream_pool.clear()
+                futures = [pool.submit(scan_worker, i, batch, args, server.base, scratch, config, links,
+                                       server.proxy_results, live_lock, save) for i, batch in enumerate(jobs) if batch]
+                for future in futures: rows.extend(future.result())
+        finally: server.shutdown(); server.server_close(); server.upstream_pool.clear(); server.live_pool.clear()
     for row in rows:
         for kind in ("failures", "hints", "live_unavailable"):
             for item in row[kind]: item.update(page=row["page"], viewport=row["viewport"])
@@ -536,9 +629,10 @@ def main():
               "proxy_stats": dict(server.proxy_stats), "proxy_requests": server.proxy_results, "proxy_disconnects": server.proxy_disconnects}
     if unchanged: result["baseline_policy_sha256"] = BASELINE_POLICY
     if prior: result["resumed_from"] = prior["observed_at_beijing"]
-    result_path.write_text(json.dumps(result, ensure_ascii=False, indent=2), encoding="utf-8")
+    replace_text(result_path, json.dumps(result, ensure_ascii=False, indent=2))
+    progress.unlink()
     print(json.dumps({"status": "failed" if failures else "pass", "seconds": result["seconds"],
-        "scanned": len(jobs), "reused": len(reused), "live_unavailable": len(result["live_unavailable"]),
+        "scanned": sum(map(len, jobs)), "reused": len(reused), "live_unavailable": len(result["live_unavailable"]),
         "live_notes": dict(Counter(item["reason"] for item in result["live_unavailable"] if item.get("non_blocking"))),
         "counts": result["counts"], "first_failures": failures[:3],
         "receipt": str(result_path)}, ensure_ascii=False))

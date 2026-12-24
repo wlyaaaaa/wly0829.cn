@@ -942,9 +942,18 @@
     const ready = Number.isInteger(d?.total);
     p.issues.hidden = p['issue-fold'].hidden = !ready;
     if (!ready) return;
+    // 先剔除待复跑，再按剩余待修项算可派信息与件数，避免把待复跑混进排着件数（R78 / HOMENEED23）。
+    const pending = new Set((reviews?.items || []).map(item => item.id));
+    for (const [key] of ISSUE_SECTIONS) {
+      for (const item of d[key].items || []) if (item.awaiting_review) pending.add(item.id);
+    }
+    const groups = {}, rows = [];
+    for (const [key] of ISSUE_SECTIONS) {
+      groups[key] = (d[key].items || []).filter(item => !pending.has(item.id));
+    }
     // 逐件的 next_at 也可能是复查或等回执，不能据此推断何时接手。
-    const queue = d.queued, at = recordStamp(queue.pickup_at);
-    const valid = n => Number.isInteger(n) && n > 0 && n <= queue.count;
+    const queue = d.queued, queuedCount = groups.queued.length, at = recordStamp(queue.pickup_at);
+    const valid = n => Number.isInteger(n) && n > 0 && n <= queuedCount;
     const n = queue.pickup_count, scheduled = queue.pickup_total;
     const known = valid(scheduled) ? `${scheduled} 件有可派时间，` : '';
     let pickup;
@@ -953,19 +962,14 @@
       pickup = (scheduled === n ? '' : known) + `最早 ${at} ${first}，一轮最多接 1 件`;
     } else if (known) pickup = known + '没注明最早几点可接';
     else pickup = scheduled === 0 ? '还没定几点能接' : '没注明几点能接';
-    const pending = new Set((reviews?.items || []).map(item => item.id));
-    for (const [key] of ISSUE_SECTIONS) {
-      for (const item of d[key].items || []) if (item.awaiting_review) pending.add(item.id);
-    }
-    const groups = {}, rows = [];
     for (const [key, label] of ISSUE_SECTIONS) {
-      groups[key] = (d[key].items || []).filter(item => !pending.has(item.id));
       const count = groups[key].length;
       if (!count) continue;
       const when = key === 'queued' ? (at ? `（最早 ${esc(at)} 可接）` : '（时间待定）') : '';
       rows.push(`<span class="issue-group"><button class="more" type="button" data-issues="${key}" aria-controls="needs-issues-${key}">${label} ${count} 样${when}</button></span>`);
     }
-    if (!rows.length) rows.push(d.total && !pending.size ? `还没修好的 ${d.total} 件` : '没有待修的事');
+    const remaining = Math.max(0, d.total - pending.size);
+    if (!rows.length) rows.push(remaining ? `还没修好的 ${remaining} 件` : '没有待修的事');
     const previous = p.issues.querySelector('[data-issues][aria-expanded="true"]');
     const open = previous?.dataset.issues;
     const html = `<span>后台自动维护</span>${rows.join(' · ')}<a href="${esc(route('/live/ledger/'))}">查看明细 ›</a>`;
@@ -996,8 +1000,7 @@
       });
       const queued = btn.dataset.issues === 'queued' ? items.length : 0;
       if (queued) {
-        const total = queued === queue.count ? '' : `，含待复跑共 ${queue.count} 件`;
-        rows.push({ key: 'pickup', cls: 'row row--preview-note', html: `<span></span><div class="row__sub">这里有 ${queued} 件排着${total}。所有排着的事，${pickup}</div>` });
+        rows.push({ key: 'pickup', cls: 'row row--preview-note', html: `<span></span><div class="row__sub">这里有 ${queued} 件排着。${pickup}</div>` });
       }
       paintList(box.firstElementChild, rows, { animate: false });
     }
@@ -1337,13 +1340,24 @@
       }
       return key === 'working' && partialWork ? confirmed(n) : n;
     };
-    const stoppedLabel = board && `停下没归档 ${boardCount('stopped')}`;
-    const stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
-    const summary = board ? [`在干 ${boardCount('working')}${board.quota_exhausted > 0 ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${boardSeen ? `（${boardSeen} 记录）` : ''}`,
-      source !== 'previous' && addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel] : pieces;
-    const pendingText = (text, name) => text === U.waitWord ? readStateText(d, true, name) : `${name}：${text}`;
-    const reply = board && (boardReply || pendingText(U.collectionText('', history), '近 72 小时已回复数'));
-    const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: board ? [boardSeen, done && doneAt].filter(Boolean) : stamps, stopped, reply });
+    let summary = pieces, stopped = '', reply = null, headStamps = stamps;
+    if (board) {
+      const stoppedLabel = `停下没归档 ${boardCount('stopped')}`;
+      stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
+      // “在干”计数统一对齐 running_sample.n（真正在干），避免拿分栏总数 working.total（含排队/重连）导致与首页打架；
+      // 额度用完属于本栏的另一状态而非 running_sample.n 的子集，避免出现“在干 0（其中额度用完 1）”。
+      const sampleRunning = sample && running.n != null;
+      const workingCount = sampleRunning ? (runningPartial ? confirmed(running.n) : running.n) : boardCount('working');
+      const workingSeen = sampleRunning ? (runningAt || boardSeen) : boardSeen;
+      const quotaIncluded = !sampleRunning && board.quota_exhausted > 0 && Number.isInteger(colTotal('working')) && colTotal('working') >= board.quota_exhausted;
+      const quotaSeparate = board.quota_exhausted > 0 && !quotaIncluded ? `额度用完 ${board.quota_exhausted}` : '';
+      summary = [`在干 ${workingCount}${quotaIncluded ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${workingSeen ? `（${workingSeen} 记录）` : ''}`,
+        quotaSeparate, source !== 'previous' && addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel];
+      const pendingText = (text, name) => text === U.waitWord ? readStateText(d, true, name) : `${name}：${text}`;
+      reply = boardReply || pendingText(U.collectionText('', history), '近 72 小时已回复数');
+      headStamps = [workingSeen, boardSeen, done && doneAt].filter(Boolean);
+    }
+    const heading = chatCardHead({ summary, recorded: board ? '' : recorded, marker, url: href('chats'), stamps: headStamps, stopped, reply });
     const note = textPhrases(board ? [] : [olderRows('running', running.n, runningAt),
       olderRows('waiting', counts.waiting, recordStamp(counts === d ? observed : counts.at))]);
     // 这张卡不列后台的对话（本人定的）；后台自动任务这会儿在跑的另起一行，点了到自动任务页
@@ -2289,10 +2303,13 @@
       (lackReasons[i] && lackReasons[i] !== lackReasons[i + 1] ? `（${lackReasons[i]}）` : '') + (i < lacking.length - 1 ? '<span style="letter-spacing:-.5em">、</span>' : '')))] : [];
     // 卡头另写的“最近一次记录于 10:26”这类话，某组待补读数的原因里已经写过，就不再单独写一遍（一项只说一次）
     const lackSaid = lackReasons.map(r => sp(String(r).replace(/<[^>]*>/g, ''))), saidInLack = text => { const t = sp(String(text).replace(/<[^>]*>/g, '')).trim(); return !!t && lackSaid.some(r => r.includes(t)); };
+    const phoneLevel = id === 'phone' ? U.phoneLampLevel(data, !!lastState?.offline) : null;
+    const phoneTone = phoneLevel ? ({ green: 'green', yellow: 'amber', amber: 'amber', red: 'red', gray: 'gray', blue: 'blue' })[phoneLevel] : null;
     p.head.querySelector(':scope > .lamp')?.remove();
-    if (state.lamp) {
-      p.head.insertAdjacentHTML('afterbegin', state.lamp);
-      if (id === 'phone' && lastState?.offline) p.head.firstElementChild.dataset.tone = 'gray';
+    if (state.lamp || phoneTone) {
+      const lampHtml = state.lamp || `<span class="lamp" data-tone="${phoneTone}" aria-hidden="true"></span>`;
+      p.head.insertAdjacentHTML('afterbegin', lampHtml);
+      if (phoneTone) p.head.firstElementChild.dataset.tone = phoneTone;
     }
     if (id === 'backups' && data?.attention_count > 1 && U.fieldText(data.why, viewer).trim().endsWith(`等 ${data.attention_count} 项`)) {
       statusParts = statusParts.filter(part => part !== `${data.attention_count} 项要处理`);
@@ -2320,7 +2337,7 @@
       separator: (id !== 'computer' || !/›(?:<\/span>)?<\/a><\/b>$/.test(phrases[i - 1])) && !/、(?:<\/span>)*$/.test(phrases[i - 1] || ''),
     })));
     p.status.hidden = !statusHtml; paintHTML(p.status, id === 'computer' ? keepComputerWords(statusHtml) : statusHtml);
-    Light.tone(cards[id], cardTone(id, data, state));
+    Light.tone(cards[id], phoneTone || cardTone(id, data, state));
   }
   const headline = (it, readingLabel) => {
     const h = it.headline;
@@ -2433,7 +2450,7 @@
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
     }
     if (project && source !== 'previous') {
-      const f = home?.filter || { name: home?.projects.items.find(it => it.id === project)?.name || project, count: home?.needs.items.filter(it => it.project === project && ['choose', 'do'].includes(it.kind)).length };
+      const f = home?.filter || { name: home?.projects?.items?.find(it => it.id === project)?.name || project, count: Array.isArray(home?.needs?.items) ? home.needs.items.filter(it => it.project === project && ['choose', 'do'].includes(it.kind)).length : null };
       rows.push({ key: 'filter', cls: 'notice glass notice--filter', enter: false, html: `<span>只看：${U.fieldHtml(f.name, { name: '项目', place: 'label', kind: viewer })}${f.count == null ? '' : ` · ${f.count} 件`}</span><button class="btn btn--sm notice__x" type="button" data-clear-project aria-label="不只看这个项目">×</button>` });
     }
     if (home?.network?.length) {

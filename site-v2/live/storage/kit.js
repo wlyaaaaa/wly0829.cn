@@ -59,10 +59,11 @@
   // 空闲在减少、且照这个速度 60 天内会用完，才写“约 N 天满”；否则写“60 天内不会满”。不到 3 天的读数写“数据还不够预测”。
   const DAY = 86400000, WINDOW = 14, HORIZON = 60;
   const fullness = left => left <= HORIZON ? `${left < 1 ? '' : '约 '}${days(left)}满` : `${HORIZON} 天内不会满`;
+  const pointMs = t => Math.abs(t) >= 1e11 ? t : t * 1000;
   function trail(v, d) {
     const pts = new Map((v.space_history?.points || [])
       .filter(p => Number.isFinite(p?.[0]))
-      .map(([t, n]) => [t * 1000, Number.isFinite(n) && n >= 0 ? n : null]));
+      .map(([t, n]) => [pointMs(t), Number.isFinite(n) && n >= 0 ? n : null]));
     for (const run of d?.cleanup?.runs || []) {
       const start = Date.parse(run.started_at), end = Date.parse(run.finished_at);
       const row = run.volumes?.find(x => letter(x) === letter(v));

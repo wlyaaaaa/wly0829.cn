@@ -1315,12 +1315,19 @@
     if (original && original !== why) note = note.replace(original, () => why);
     return [identified && gray.join(' · '), why && !note.includes(why) && why, note].filter(Boolean).join(' · ');
   }
+  function phoneHeroStatus() {
+    if (!phone) return U.status(phone);
+    const level = U.phoneLampLevel(phone, pcOffline());
+    return U.status(level != null ? { ...phone, level } : phone);
+  }
   function render() {
     hero.classList.toggle('phone-unread', done && phone?.state === 'unknown' && !pcOffline());
     const heading = headText(phone), headingGap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|暂时读不到/.test(heading);
     const headingAt = /电量\s*\d{1,3}\s*%/.test(heading) && batteryAt();
+    // 标题、连接条、卡片辉光与图表回调共用 phoneHeroStatus()，避免旧绿灯残留或被图表回调覆盖。
+    const heroStatus = phoneHeroStatus();
     // 大字里的“至少”用小字，跟下面各组大数里的“至少”一个样子，并跟后面的数连在一起折行；只换大字那一段（灯后、后半句和截止说明之前）的第一处（M1634）
-    U.html(part('head'), (U.status(phone).lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }))
+    U.html(part('head'), (heroStatus.lamp + U.head(headingGap || marked(heading) ? '手机' : [heading, headingAt].filter(Boolean).join(' · '), { lamp: false }))
       .replace(/^((?:(?!<span class="head__(?:tail|cutoff|marker)").)*?)至少 (<span class="live-unit">[^<]*<\/span>)?/s, '$1<span class="head__keep"><small class="head__lower">至少</small> $2</span>'));
     const screen = metric('screen_on'), usage = phone?.blocks?.usage, usageHasCutoff = U.isStale(usage) &&
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
@@ -1350,7 +1357,9 @@
     collector.text = roundText(collector);
     // 采集和辅助应用后台说没在跑（state offline，冻结算 frozen）时，前面点一颗琥珀小灯，跟全站有毛病的标签同一个画法；在跑的照旧不点。断线看随站数据时字写的是当时的记录，不点（M1635）
     const flagged = h => !pcOffline() && h?.level == null && ['offline', 'frozen'].includes(h?.state) ? { ...h, level: 'yellow' } : h;
-    U.html(part('devs'), [{ ...phone?.link, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, flagged(collector), ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name)).map(flagged)].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b><span>${keepNo(fh(helperText(h), '设备状态'))}</span></span>`).join('') + phoneAutomatic('33'));
+    const heroLevel = U.phoneLampLevel(phone, pcOffline());
+    const linkLevel = linkOff || heroLevel === 'gray' || !connected ? 'gray' : heroLevel === 'green' || (!phone?.link?.level || phone.link.level === 'gray') ? 'green' : phone?.link?.level;
+    U.html(part('devs'), [{ ...phone?.link, level: linkLevel, name: ({ computer: '电脑', phone: '手机' })[phone?.link?.device || phone?.link?.id || 'computer'] || phone?.link?.label || phone?.link?.name || phone?.link?.title || phone?.link?.text || phone?.link?.device || phone?.link?.id, state: phone?.state, text: linkOff || `${connected ? '连着' : phone?.state === 'offline' ? '连不上' : unread()}${routeName ? ` · 经 ${routeName}` : ''}` }, flagged(collector), ...helpers.filter(h => ['MacroDroid', 'TailSocks'].includes(h.name)).map(flagged)].map(h => `<span class="dev-pill">${U.status(h, { small: true }).lamp}<b>${fh(h.name, '辅助应用', 'label')}</b><span>${keepNo(fh(helperText(h), '设备状态'))}</span></span>`).join('') + phoneAutomatic('33'));
     const s = phone?.apps?.system;
     U.html(part('system'), specHtml(s, phone?.device));   // 规格只摆取到过的项，不写“未读到”（本人 11-24 01:40）
     U.html(part('lines'), tags.map(t => `<line x1="${t[3][0]}" y1="${t[3][1]}" x2="${t[4][0]}" y2="${t[4][1]}"/>`).join(''), false);
@@ -1367,7 +1376,7 @@
     if (done && phone?.state === 'unknown' && !pcOffline()) for (const key of ['devs', 'system', 'tags', 'lines']) U.html(part(key), '');
     const odd = phone?.state === 'online' ? (phone?.odd || []).filter(o => !/解锁/.test(o.text)) : [];
     $('odd').hidden = !odd.length; U.html($('odd'), odd.map(o => `<span class="odd-pill">${fh(compareText(o.text), '手机变化')}${note(o) ? ` · ${note(o)}` : ''}</span>`).join(''));
-    refresh(); Light.tone(hero, U.status(phone).tone);
+    refresh(); Light.tone(hero, heroStatus.tone);
   }
   for (const a of document.querySelectorAll('.stage a[href^="/live/"]')) a.href = route(a.getAttribute('href'));
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
@@ -1441,7 +1450,7 @@
         shownRanges[key] = span;
         chartDone.add(key); packs.set(key, { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) });
         board.data({ ...p, series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
-        if (phone) Light.tone(hero, U.status(phone).tone);
+        if (phone) Light.tone(hero, phoneHeroStatus().tone);
       },
       phase(s) {
         if (current !== generations[key] || s.data != null) return;

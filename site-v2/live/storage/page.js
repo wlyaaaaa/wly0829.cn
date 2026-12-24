@@ -431,8 +431,8 @@
       refreshing = false;
       nextAt = meta.nextAt; readFailed = meta.readFailed;
       if (meta.withdrawn || meta.publicationRevoked) { lastDatabase.clear(); lastNumbers.clear(); }
-      const shown = storage != null; storage = d; if (shown) U.anchor(() => render(d, meta)); else render(d, meta);
       if (d) { ssdRead.done(); storageReads.forEach(r => r.done()); }
+      const shown = storage != null; storage = d; if (shown) U.anchor(() => render(d, meta)); else render(d, meta);
     },
     link(s) {
       link(s);

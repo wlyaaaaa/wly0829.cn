@@ -186,13 +186,15 @@
   }
 
   function render(x, state = {}) {
-    x = U.laptopConnection(x, state.meta?.visitorAt);
+    const refClock = state.meta?.visitorAt ?? window.Live?.clock?.() ?? state.now;
+    const now = U.laptopClock(refClock);
+    x = U.laptopConnection(x, now);
     readState = { ...state, laptopOffline: x?.state === 'offline' };
     const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
     const pending = !x && !state.offline && !state.readFailed && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
-    const now = Date.parse(state.now) || Date.now(), last = time(x?.at, now);
+    const last = time(x?.at, now);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
-    const fresh = (stamp, limit, current = now) => !!at(stamp) && !(finite(limit) && ((Date.parse(state.meta?.visitorAt) || current) - Date.parse(stamp)) / 1000 > limit);
+    const fresh = (stamp, limit, current = now) => !!at(stamp) && !(finite(limit) && (current - Date.parse(stamp)) / 1000 > limit);
     const seen = at(x?.observed_at);
     const checked = x?.state === 'online';
     const laptopOff = x?.state === 'offline', disconnected = state.offline || laptopOff;
@@ -200,12 +202,12 @@
     const readingsOld = !!last && (!!x.read_error || !fresh(x.at, x.stale_after));
     const note = x?.read_error_reason ?? x?.missing_reason ?? (typeof x?.read_error === 'string' ? x.read_error : null);
     page.dataset.deviceState = checked ? 'online' : pending ? 'loading' : laptopOff ? 'offline' : 'unknown';
-    // 缺这一轮连接回执时不说“笔记本连不上”。
+    // 缺这一轮连接回执时与电脑页共用同一状态文案和时钟基准，不说“笔记本连不上”。
     headline = checked ? '在线' : pending ? U.waitWord : laptopOff ? '笔记本连不上'
-      : x ? '这次没确认是否在线' : unavailable(note);
+      : x ? (U.laptopUnavailableText(x, now) || '笔记本连接正在核对') : unavailable(note);
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
     // 不能当“最后确认在线”，改用 last_online，不然会出现“自 22:10 起连不上 · 最后确认在线 22:40”打架
-    const offSince = laptopOff ? time(x.offline_since, now) : '';
+    const offSince = laptopOff ? U.laptopOfflineSince(x.offline_since, now) : '';
     const confirmed = time(checked ? seen : x?.last_online, now);
     const confirmation = checked ? '最近确认' : '<span class="laptop-state-unit">最后确认在线</span>';
     const stamp = (offSince ? ` · 自 ${U.esc(offSince)} 起` : '') + (confirmed ? ` · ${confirmation} ${U.esc(confirmed)}` : disconnected && !last ? ' · 没有留存读数' : '');
@@ -252,7 +254,7 @@
     const mcp = state.data?.remote?.find?.(row => row.id === 'secondary-mcp');
     const mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
     const mcpOld = ['online', 'offline'].includes(mcp?.state) && (unconfirmed || state.meta?.source === 'fallback' ||
-      mcp.q === 'stale' || mcp.stale === true || mcp.stale_after > 0 && !fresh(mcp.at, mcp.stale_after, Date.parse(window.Live.clock?.()) || now));
+      mcp.q === 'stale' || mcp.stale === true || mcp.stale_after > 0 && !fresh(mcp.at, mcp.stale_after, now));
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。
     const mcpUnread = `MCP · ${U.esc(unavailable())}`;
     const results = state.data?.automatic_results;

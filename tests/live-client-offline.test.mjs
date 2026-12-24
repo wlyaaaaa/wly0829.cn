@@ -142,6 +142,7 @@ test('offline screen holds readings only in its current page and drops them afte
   assert.equal(old.text, '当前设备未连接网络 · 下面是 08:00 的数据。');
   assert.equal(old.data.cells.find(c => c.id === 'computer').cpu_c, 52);
   assert.equal(old.data.cells.find(c => c.id === 'need').n, 0);
+  assert.equal(old.data.observedCells.find(c => c.id === 'need').n, null);
   reply = () => Response.json({error: 'snapshot_metadata_only', at}, {status: 503, headers: {
     'X-Live-Source': 'oss', 'X-Live-Fallback-Policy': 'policy-11', 'X-Live-Fallback-Audience': 'a'.repeat(64)
   }});
@@ -448,4 +449,88 @@ test('opening an Antigravity conversation keeps device checks and shows only fix
   assert.equal(requests.at(-1).signal, 12000);
   reply = {...reply, status: 403};
   assert.equal((await client.open(id, 'conversation')).text, '设备已失效，没打开，请重新连接电脑');
+});
+
+test('offline screen checks the public history pointer and renders only today’s confirmed counts', async () => {
+  const home = readFileSync(new URL('../site-v2/home-build/site/home.js', import.meta.url), 'utf8');
+  const part = (start, end) => home.slice(home.indexOf(start), home.indexOf(end));
+  const script = part('const cellTargets =', 'const pct =') + part('function uptimeText', 'function paintCell') +
+    part('const down =', 'renderScreen(null, null, true)') + part('function connectionTip', 'liveClient.src =') +
+    part('let latestScreen,', 'const watchScreen =') +
+    'down.offline = true; latestScreen = state; paintScreen(state);';
+  const now = Date.parse('2026-12-24T00:05:00+08:00'), day = '2026-12-24';
+  const at = '2026-12-23T16:03:00Z', old = '2026-12-23T15:59:00Z', earlier = '2026-12-23T16:01:00Z';
+  const rules = 'a'.repeat(64), generation = 'b'.repeat(32), reading = {day, at, rules, generation};
+  const group = {v: 1, group: 'screen', state: 'ready', generation, rules};
+  const ids = ['ai', 'need', 'maintenance', 'computer'];
+  const counts = (at, n, q = 'ok') => ids.map(id => ({id, at, n, q}));
+  async function show({pointer = reading, local = counts(old, 8), cells = counts(at, 3), confirm, packetAt = at, observedCells, markerFields} = {}) {
+    const marker = {...group, ...markerFields, last_today: pointer === false ? undefined : pointer};
+    const screen = {v: 1, at: packetAt, seq: 1, viewer: {kind: 'public', device: 'none'},
+      link: {state: 'online'}, data: {cells}};
+    const packet = {...group, prepared_at: at, routes: {screen}};
+    let reads = 0, history, tip;
+    const views = [], window = {}, classList = {toggle() {}, add() {}, contains() { return false; }};
+    const sandbox = {window, location: new URL('https://wly0829.cn/'), URLSearchParams, URL, AbortSignal,
+      Date: class extends Date { static now() { return now; } }, performance, clearTimeout, setTimeout,
+      document: {addEventListener() {}}, fetch: async url => {
+        const state = url.endsWith('screen.state.json');
+        return Response.json(state ? (++reads === 2 && confirm || marker) : packet,
+          {headers: {Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store'}});
+      }};
+    vm.runInNewContext(source, sandbox);
+    const read = window.Live.screenHistory;
+    window.Live.screenHistory = async () => history = await read();
+    vm.runInNewContext(script, {...sandbox, state: {offline: true, meta: {}, data: {cells: local, observedCells}},
+      root: {classList}, tip: {classList}, tipHide: 0, liveClient: {}, paintAfterTip: null,
+      tipText(value) { tip = value.at; }, panels: [{cells: [0, 1, 2, 3]}], panelState: {},
+      paintCell(i, view) { views[i] = view; return -1; }});
+    await new Promise(resolve => setImmediate(resolve));
+    return {history, reads, tip, views, nums: views.slice(0, 3).map(v => v.num)};
+  }
+  for (const q of ['partial', 'warming', 'unknown']) {
+    const cells = counts(at, 0, q);
+    cells[1] = {id: 'need', n: 3, at};
+    const mixed = await show({cells});
+    assert.equal(mixed.reads, 2);
+    assert.deepEqual(mixed.nums, ['', '3', '']);
+    assert.equal(mixed.views[1].sub, '截至 00:03');
+    assert.equal(mixed.tip, '右边屏上是 00:03 的数据');
+    const all = await show({cells: counts(at, 0, q)});
+    assert.deepEqual(all.nums, ['', '', '']);
+    assert.match(all.tip, {partial: /不完整/, warming: /正在读/, unknown: /没读到/}[q]);
+  }
+  const saved = await show({local: counts(earlier, 7), cells: counts(at, 2, 'partial')});
+  assert.deepEqual(saved.nums, ['7', '7', '7']);
+  assert.match(saved.tip, /00:01/);
+  const zero = await show({local: counts(at, 0), cells: counts(earlier, 7)});
+  assert.ok(zero.views.slice(0, 3).every(v => v.num === '0' && v.sub === '截至 00:03'));
+  for (const pointer of [false, {...reading, at: old, day: '2026-12-23'}]) {
+    const empty = await show({pointer});
+    assert.equal(empty.history.emptyToday, true);
+    assert.ok(empty.views.slice(0, 3).every(v => v.num === '0' && v.sub === '今日暂无'));
+    assert.match(empty.tip, /先写 0/);
+  }
+  const blocked = await show({pointer: false, local: counts(at, 0, 'partial')});
+  assert.deepEqual(blocked.nums, ['', '', '']);
+  assert.match(blocked.tip, /不完整/);
+  const warming = await show({pointer: false, observedCells: counts(at, 0, 'warming')});
+  assert.deepEqual(warming.nums, ['', '', '']);
+  assert.match(warming.tip, /正在读/);
+  const shutdown = {state: 'host_off', host_off_at: at, host_off_basis: 'windows_poweroff',
+    rules: undefined, generation: undefined};
+  assert.deepEqual((await show({markerFields: shutdown})).nums, ['3', '3', '3']);
+  const invalid = await show({cells: counts(at, -1)});
+  assert.deepEqual(invalid.nums, ['', '', '']);
+  assert.match(invalid.tip, /没读到/);
+  for (const bad of [{markerFields: shutdown, pointer: false}, {markerFields: {rules: undefined}},
+    {pointer: null}, {pointer: {...reading, day: undefined}}, {pointer: {...reading, at: old}},
+    {pointer: {...reading, rules: 'c'.repeat(64)}}, {pointer: {...reading, generation: ''}},
+    {pointer: {...reading, day: '2026-12-23', at: 'bad'}}, {cells: []}, {cells: [null]},
+    {cells: counts(at, 1).fill({id: 'ai', at, n: 1})}, {packetAt: earlier}, {confirm: group}]) {
+    const failed = await show(bad);
+    assert.equal(failed.history, null);
+    assert.deepEqual(failed.nums, ['', '', '']);
+    assert.match(failed.tip, /没读到/);
+  }
 });

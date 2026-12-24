@@ -2,9 +2,12 @@
 import argparse
 import hashlib
 import html
+import os
 import re
 import struct
+import time
 import zlib
+from contextlib import suppress
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache as memoize
 from io import BytesIO
@@ -35,13 +38,17 @@ def is_lossless_webp(path):
     return False
 
 
-def write_atomic(path, data):
-    stream = NamedTemporaryFile(dir=path.parent, delete=False)
+def atomic_cache_write(path, data):
+    stream = NamedTemporaryFile(dir=path.parent, prefix='.tmp-', delete=False)
     temporary = Path(stream.name)
     try:
         with stream:
             stream.write(data)
-        temporary.replace(path)
+        os.replace(temporary, path)
+    except PermissionError:
+        # Windows 上另一份构建已写完并正在读时，只有完全相同的内容才可复用。
+        if not path.is_file() or path.read_bytes() != data:
+            raise
     finally:
         temporary.unlink(missing_ok=True)
 
@@ -50,7 +57,7 @@ def replace_smaller(path, data):
     saved = path.stat().st_size - len(data)
     if saved <= 0:
         return 0
-    write_atomic(path, data)
+    atomic_cache_write(path, data)
     return saved
 
 
@@ -108,12 +115,15 @@ def compress_images(paths, *, site=None, cache=None):
         with path.open('rb') as source:
             key = hashlib.file_digest(source, lambda: digest).hexdigest()
         entry = cache / (key + suffix)
-        if entry.is_file():
+        try:
+            os.utime(entry)
             # 空记录表示这次编码没有缩小；只保存确实变小的副本。
-            size = entry.stat().st_size
-            return (replace_smaller(path, entry.read_bytes()) if size else 0), entry, True
+            data = entry.read_bytes()
+            return (replace_smaller(path, data) if data else 0), entry, True
+        except FileNotFoundError:
+            pass
         saved = encoders[suffix](path)
-        write_atomic(entry, path.read_bytes() if saved else b'')
+        atomic_cache_write(entry, path.read_bytes() if saved else b'')
         return saved, entry, False
 
     current = set()
@@ -134,9 +144,11 @@ def compress_images(paths, *, site=None, cache=None):
                 status = f'省 {saved} 字节' if saved else '未变小，原样保留'
                 print(f'压图：{path.relative_to(site).as_posix()}，{status}', flush=True)
     if cache is not None:
+        cutoff = time.time() - 14 * 86400
         for entry in cache.iterdir():
-            if entry not in current and entry.is_file():
-                entry.unlink()
+            with suppress(FileNotFoundError, PermissionError):
+                if entry not in current and not entry.name.startswith('.tmp-') and entry.is_file() and entry.stat().st_mtime < cutoff:
+                    entry.unlink()
         print(f'压图缓存：复用 {reused} 张，编码 {encoded} 张', flush=True)
     print(f'压图：压小 {count} 张，省 {savings} 字节', flush=True)
     return count, savings

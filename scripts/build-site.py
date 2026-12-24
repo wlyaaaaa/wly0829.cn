@@ -25,7 +25,8 @@ CV_ENTRIES = {'cv/index.html': ('/', '首页'), 'cv/live/index.html': ('/live/',
 LEGACY_REDIRECTS = {
     '/cockpit/': '/live/', '/cockpit/storage/': '/live/storage/',
     '/cockpit/stutter/': '/live/computer/#stutters', '/cockpit/ai/': '/live/ledger/',
-    '/system/': '/', '/how/': '/principles/', '/learning/': '/learning/project.html',
+    '/system/': '/', '/how/': '/principles/', '/principle/': '/principles/',
+    '/learning/': '/learning/project.html',
     '/agents/原话为凭.html': '/agents/原话存档.html',
 }
 sys.path.insert(0, str(ROOT / 'scripts'))
@@ -160,7 +161,7 @@ def legacy_routes(dist, runtime):
                 preferred.update({alias: f'/{match[1]}/project.html' for alias in addresses
                                   if re.fullmatch(r'/projects/[^/]+/', alias)})
                 break
-    redirects = {}
+    redirects, route_targets = {}, {}
     for route in sorted(routes - {'/rescue/'}):
         path = dist / runtime.nav.route_file(route)
         if path.exists() or catalog.hidden_route(route, hidden):   # 不给访客看的项目连旧地址跳转也不留
@@ -174,15 +175,39 @@ def legacy_routes(dist, runtime):
             target = '/404.html'
         title = re.search(r'<title>(.*?)</title>', (dist / runtime.nav.route_file(target.split('#', 1)[0])).read_text('utf-8'), re.S)[1]
         path.parent.mkdir(parents=True, exist_ok=True)
-        renamed_anchor = ''
-        if route == '/agents/原话为凭.html':
-            renamed_anchor = f'u.hash=u.hash.replace(/^#{quote("原话为凭")}-(?=\\d)/i,"#{quote("原话存档")}-");'
+        extra_attr = ' data-rename-anchor="yuanhua"' if route == '/agents/原话为凭.html' else ''
+        # 外置脚本保留 query/hash，避免内联脚本在严格 CSP 下被拦；同时保留 meta refresh 与正文链接兜底。
         path.write_text('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=1440"><title>' + title +
             '</title><meta property="og:title" content="' + title + '"><meta name="robots" content="noindex">' +
             '<link rel="canonical" href="https://wly0829.cn' + target + '"><meta http-equiv="refresh" content="0;url=' +
-            target + '"><script>const u=new URL(' + json.dumps(target, ensure_ascii=False) + ',location.href);u.search=location.search;u.hash=location.hash||u.hash;' +
-            renamed_anchor + 'location.replace(u.href);</script></head><body><a href="' + target + '">打开页面</a></body></html>\n', encoding='utf-8', newline='')
-        redirects[path.relative_to(dist).as_posix()] = target
+            target + '"><script src="/_site/legacy-redirect.js" data-target="' + escape(target, {'"': '&quot;'}) + '"' + extra_attr +
+            '></script></head><body><a href="' + target + '">打开页面</a></body></html>\n', encoding='utf-8', newline='')
+        rel = path.relative_to(dist).as_posix()
+        redirects[rel] = target
+        route_targets[route] = target
+        route_targets['/' + rel] = target
+    if redirects:
+        script_path = dist / '_site' / 'legacy-redirect.js'
+        script_path.parent.mkdir(parents=True, exist_ok=True)
+        rename_from = f'#{quote("原话为凭")}-'
+        rename_to = f'#{quote("原话存档")}-'
+        script_path.write_text(
+            '(() => {\n'
+            f'  const routes = {json.dumps(route_targets, ensure_ascii=False, separators=(",", ":"))};\n'
+            '  const cur = typeof document !== "undefined" ? document.currentScript : null;\n'
+            '  const pathname = new URL(location.href).pathname;\n'
+            '  const decoded = (() => { try { return decodeURIComponent(pathname); } catch { return pathname; } })();\n'
+            '  const target = cur?.dataset?.target || routes[pathname] || routes[pathname.replace(/\\/index\\.html$/, "/")] || routes[decoded] || routes[decoded.replace(/\\/index\\.html$/, "/")];\n'
+            '  if (!target) return;\n'
+            '  const u = new URL(target, location.href);\n'
+            '  u.search = location.search;\n'
+            '  u.hash = location.hash || u.hash;\n'
+            f'  if (cur?.dataset?.renameAnchor === "yuanhua" || decoded === "/agents/原话为凭.html") {{\n'
+            f'    u.hash = u.hash.replace(/^{re.escape(rename_from)}(?=\\d)/i, {json.dumps(rename_to)});\n'
+            '  }\n'
+            '  location.replace(u.href);\n'
+            '})();\n',
+            encoding='utf-8', newline='')
     return redirects
 
 
@@ -353,8 +378,9 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     destination = dist
     dist = ROOT / '.cache/site-build' / hashlib.sha256(str(destination).encode()).hexdigest()[:16]
     assembly = load('assembly_cache', 'site-v2/site-assembly/组装.py')
-    assembly.guide_dirs(destination)
-    assembled = (ROOT / cache_dir if cache_dir is not None else assembly.CACHE).resolve() / 'assembled'
+    assembly.build_owner_guides(destination, check_only=True)
+    cache_dir = (ROOT / cache_dir if cache_dir is not None else assembly.CACHE).resolve()
+    assembled = cache_dir / 'assembled'
 
     def trim_caches(key=None, stage=None):
         assembly.keep_recent_trees(assembled, r'[0-9a-f]{64}', key, marker='.complete')
@@ -412,7 +438,7 @@ def build_pinned(dist, full, cache_dir, *, record_local):
                 print(json.dumps({'status': 'built', 'cache': 'sealed-output', 'seconds': cached['seconds'],
                                   'timings': timings, 'output': str(destination)}, ensure_ascii=False))
                 return cached
-    options = (['--full'] if full else []) + (['--cache-dir', str(cache_dir)] if cache_dir else [])
+    options = (['--full'] if full else []) + ['--cache-dir', str(cache_dir)]
     dist.mkdir(parents=True, exist_ok=True)
     step('assembly', lambda: run(sys.executable, '-B', '-X', 'utf8', str(ROOT / 'site-v2/site-assembly/组装.py'),
                                  '--output', str(dist), '--不检查', '--defer-cache-prune', *options))

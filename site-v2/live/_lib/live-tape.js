@@ -231,7 +231,7 @@
     // 节点会留到下一轮。动效播完撤下标记，下一次变化还能重新闪亮。
     root.addEventListener('animationend', ({ target, animationName }) => {
       if (animationName === 'tp-flash') target.classList.remove('tp-flash');
-      if (animationName.startsWith('ag-hgrow')) target.classList.remove('is-grow');
+      if (animationName.startsWith('ag-hgrow') || animationName === 'ag-h24-peak-in') target.classList.remove('is-grow');
     });
     // 等调用方拿到返回值再开始读，免得缓存里的旧数同步回调时页面变量还没赋值
     queueMicrotask(() => Live.watch(resource, query, { phase(next) {

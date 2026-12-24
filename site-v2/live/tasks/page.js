@@ -876,10 +876,8 @@
     if (pending || page?.q === 'warming') { headline = U.waitWord; U.html($('head'), U.head(headline)); $('note').hidden = true; $('count-note').hidden = true; $('asof').hidden = true; U.html($('stats'), ''); L.tone(hero, 'off'); if (!pending) heroRead.done(); return; }
     const counts = page?.scheduled_counts, total = counts ? counts.registered : page?.total, rounds = maintenanceRounds(page);
     const [observed, roundsAt] = reading(readings, 'rounds', Number.isInteger(rounds) && (rounds > 0 || page?.q === 'ok') ? rounds : null, dataAt);
-    // 新私事规则（本人 11-24 02:56）：访客版不再按项藏，总数旁边不再写“另有 N 项仅本人可见”。
-    const ownerOnly = 0;
     headline = revoked ? pageName : maintenance ? observed != null ? `已观察到 ${observed} 次${retainedNote(roundsAt)}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord
-      : total != null ? `登记 ${total} 项${ownerOnly ? ` · 另有 ${ownerOnly} 项仅本人可见` : ''}` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord;
+      : total != null ? `登记 ${total} 项` : page ? U.waitMissing(nextReadAt, U.fieldText(page.gap, viewer), page.read_error) : U.waitWord;
     const cutoff = /^数据截止 /;
     // 后台那句原因只是最要紧一项的、不带任务名，页头看不懂：改写要处理的是哪几项，原因在各行里（M1994）
     const due = !maintenance && ['red', 'yellow'].includes(page?.level) ? rows.filter(attention) : [];

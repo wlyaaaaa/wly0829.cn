@@ -1795,7 +1795,8 @@
   }
   function renderDevices(d) {
     const visitorAt = d.devices?.length ? computerVisitorAt : homeDevicesAt;
-    const list = (d.devices?.length ? d.devices : homeDevices || []).map(x => U.laptopConnection(x, visitorAt));
+    const refNow = U.laptopClock(visitorAt);
+    const list = (d.devices?.length ? d.devices : homeDevices || []).map(x => U.laptopConnection(x, refNow));
     const hasHardware = x => x.configuration?.length || [].concat(x.hw || []).some(Boolean);
     let hardware = '';
     part('devs').classList.toggle('has-hardware', list.some(hasHardware));
@@ -1804,9 +1805,13 @@
       const isLaptop = x.id === 'secondary_laptop';
       const reported = (isLaptop ? DEV_STATE[x.state] : x.text || DEV_STATE[x.state]) || (x.state === 'unknown' ? missing(x, 'state') : '');
       const disconnected = !isLaptop && offline() && (/^(电脑不在线|不在线)$/.test(x.text || '') || x.id === 'main' && !x.text && x.state === 'online');
-      const unavailable = laptopUnavailable(x);
-      const state = unavailable || offSinceText(x) || (disconnected ? '连不上' : reported);
-      const badge = `${U.status(x, { small: true }).lamp}<b>${U.fieldHtml(DEV_NAME[x.id] || x.label || x.name || x.title || x.text || x.id, { name: DEV_NAME[x.id] || '设备', place: 'label' })}</b>`;
+      const unavailable = laptopUnavailable(x, refNow);
+      const state = unavailable || offSinceText(x, refNow) || (disconnected ? '连不上' : reported);
+      const lampRow = x.id === 'phone'
+        ? { ...x, level: U.phoneLampLevel(x, offline()) }
+        : disconnected || (isLaptop && (unavailable || x.state !== 'online') && x.level === 'green')
+          ? { ...x, level: 'gray' } : x;
+      const badge = `${U.status(lampRow, { small: true }).lamp}<b>${U.fieldHtml(DEV_NAME[x.id] || x.label || x.name || x.title || x.text || x.id, { name: DEV_NAME[x.id] || '设备', place: 'label' })}</b>`;
       const reading = U.fieldHtml(state, { name: '设备状态', place: 'label' });
       const inner = badge + reading;
       const pc = x.pc || PC[x.id];
@@ -1834,7 +1839,7 @@
       let hw = [].concat(x.hw || []).filter(Boolean).flatMap(s => typeof s === 'object' ? [s] : sp(s).split(' · '));
       if (x.id === 'main') for (const [id, label] of [['gpu-model', '显卡'], ['cpu-model', 'CPU']]) { const m = metric(id); if (m?.value && !hw.some(s => typeof s === 'object' && s.hidden_what && s.hidden_what === m.value.hidden_what || typeof s === 'string' && (s.startsWith(label + '：') || s.startsWith(label + ':') || sp(m.value).startsWith(s) || s.includes(sp(m.value))))) hw.unshift(typeof m.value === 'object' ? m.value : `${label}：${sp(m.value)}`); }
       // 笔记本这会儿读不到时，下面的电量是上次读到的，写明，不跟“读不到”打架。
-      const battery = x.id === 'secondary_laptop' && (!offline() || x.battery?.percent != null) ? `<p class="row__sub">${U.fieldHtml(x.battery?.percent && typeof x.battery.percent === 'object' ? x.battery.percent : laptopBattery(x, Date.parse(lastState?.now || at) || Date.now(), visitorAt), { name: '电量' })}</p>` : '';
+      const battery = x.id === 'secondary_laptop' && (!offline() || x.battery?.percent != null) ? `<p class="row__sub">${U.fieldHtml(x.battery?.percent && typeof x.battery.percent === 'object' ? x.battery.percent : laptopBattery(x, refNow, visitorAt), { name: '电量' })}</p>` : '';
       // 笔记本的系统写在笔记本格里（原来夹在“机器自己”卡里）。
       const os = x.id === 'secondary_laptop' && x.os != null ? `<p class="row__sub">${U.fieldHtml(typeof x.os === 'object' ? x.os : `系统 ${sp(x.os)}`, { name: '笔记本系统' })}</p>` : '';
       hw = U.mergePrivateRows(hw, { kind: netViewer });
@@ -1847,29 +1852,27 @@
     if (!hardware) hardwarePane.hidden = true;
   }
   const readingStamp = at => at && Number.isFinite(Date.parse(at)) ? [U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
-  function laptopUnavailable(x) {
-    if (x.id !== 'secondary_laptop' || x.availability !== 'unavailable') return '';
-    const since = readingStamp(x.unavailable_since);
-    return since ? `笔记本连接自 ${since} 起待核对` : '笔记本连接正在核对';
+  function laptopUnavailable(x, refNow) {
+    return x.id === 'secondary_laptop' && x.availability === 'unavailable' ? U.laptopUnavailableText(x, refNow) : '';
   }
   // 几点起离线（本人 11-25 23:19 选 A：台式机、笔记本那一行写“HH:MM 起离线”）：
   // 台式机看页面确认离线时边缘给的关机时刻（X-Live-Offline-Since）；笔记本看后台 offline_since（这次持续离线的第一次观察，M918）
   // 手机那一行和实况首页、手机页同一套（主持 11-26 定）：调试连接和 Tailscale 都找不到才叫离线（presence 同级的 offline_since），
   // 只有电脑到手机的调试连接断写“电脑连不上 · HH:MM 起”（offline.since），手机这时可能还在线
-  function offSinceText(x) {
+  function offSinceText(x, refNow) {
     const link = lastState?.link;
-    // 带不带日期拿现在的北京日期比（和页顶“电脑 HH:MM 起离线”一致）；不拿这份数的时刻当今天，电脑离线跨了零点时那份数还是昨天的
-    const stamp = since => `${U.date(since) !== U.date(Date.now()) ? `${U.date(since)} ` : ''}${U.time(since)}`;
+    const stamp = since => U.laptopOfflineSince(since, refNow);
     // 只断调试连接：这格已印着“手机”，写“电脑连不上”，看得出是电脑这头连不上它、手机可能还在线（主持 11-26 定）；
     // 没有起点、后台也没给别的说法时同样写“电脑连不上”，不写成像手机自己毛病的“连不上”
     if (x.id === 'phone' && x.presence?.state !== 'offline' && x.state === 'offline') {
-      const since = Number.isFinite(Date.parse(x.offline?.since)) ? ` · ${stamp(x.offline.since)} 起` : '';
+      const since = stamp(x.offline?.since) ? ` · ${stamp(x.offline.since)} 起` : '';
       if (since || !x.text) return `电脑连不上${since}`;
     }
     const since = x.id === 'main' && offline() && link?.reason === 'host-off' ? link.offSince
       : x.id === 'secondary_laptop' && x.state === 'offline' ? x.offline_since
       : x.id === 'phone' && x.presence?.state === 'offline' ? x.offline_since : null;
-    return Number.isFinite(Date.parse(since)) ? `${stamp(since)} 起离线` : '';
+    const formatted = stamp(since);
+    return formatted ? `${formatted} 起离线` : '';
   }
   // 分隔点跟着前一个词、不落到行首：只把文字里“ · ”前面的空格换成不折行的空格，标签不动，宽窗样子不变（首卡设备规格）。
   // 窄于 1440 时另外：带连字符的型号（DDR5-6400、SFX-L）连成一个，不从连字符处折；数和后面的汉字单位（16 核、32 线程）连着。宽窗不做，包了字的像素会变

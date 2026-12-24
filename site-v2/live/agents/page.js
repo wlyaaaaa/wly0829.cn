@@ -105,7 +105,22 @@
     const issues = list(health.issues);
     const owner = health.status === 'owner', ignored = health.status === 'ignored', failed = issues.length || c.fail.length;
     const tone = failed ? (owner ? 'owner' : 'repair') : c.unknown ? 'off' : 'ok';
-    const word = owner ? `要${T.you(viewer)}看` : failed ? keep(`差 ${failed} 处`) : c.unknown ? `${keep(`${c.unknown} 项设置`)}${keep(c.pending.length ? '待核实' : '没读到')}` : '全对上';
+    const ringTone = c.fail.length ? (owner ? 'owner' : 'repair') : c.unknown ? 'off' : 'ok';
+    const issueText = i => {
+      const text = F(i.text);
+      return text === `${h.name} 开场读到的规矩不是当前版` ? ruleMismatch : text;
+    };
+    const hookIssues = issues.filter(i => i.kind === 'hook' || i.category === 'hook' || /钩子/.test(issueText(i))).length;
+    const allHookIssues = issues.length > 0 && hookIssues === issues.length;
+    const issueSummary = !issues.length ? ''
+      : allHookIssues ? `${int(issues.length)} 条钩子出错`
+      : hookIssues > 0 ? `${int(hookIssues)} 条钩子出错、${int(issues.length - hookIssues)} 处异常`
+      : `${int(issues.length)} 处异常`;
+    const settingsOk = !c.fail.length && !c.unknown;
+    const word = owner ? `要${T.you(viewer)}看`
+      : settingsOk && issues.length ? keep(allHookIssues ? '钩子出错' : '运行异常')
+      : failed ? keep(`差 ${failed} 处`)
+      : c.unknown ? `${keep(`${c.unknown} 项设置`)}${keep(c.pending.length ? '待核实' : '没读到')}` : '全对上';
     // 一项都没核上时不写“0 项照规矩”、圆环不画 0/N；卡底写是哪几项、为什么、什么时候补上（M1340）
     const none = !c.pass && !c.fail.length && c.unknown, names = rows => rows.map(r => keep(r.name)).join('、');
     const later = `：${keepWords(gone(''))}。`;
@@ -115,10 +130,6 @@
     const fixer = i => F(i.handler_text, '谁在修') || (i.handler ? `${F(i.handler, '谁在修')}${i.repairing === false ? '' : '在修'}` : '');
     const fixText = i => [fixer(i), known(i.round) && keep(`第 ${int(i.round)} 轮`)].filter(Boolean).join(' · ');
     const fixLink = (i, html) => html && T.path(i.href) ? `<a href="${esc(T.path(i.href))}">${html} ›</a>` : html;
-    const issueText = i => {
-      const text = F(i.text);
-      return text === `${h.name} 开场读到的规矩不是当前版` ? ruleMismatch : text;
-    };
     const list1 = issues.length ? issues.map(i => `<li><span class="tp-dot" data-tone="${owner ? 'owner' : 'repair'}"></span><span>${keepWords(statusText(issueText(i)))}${issues.length > 1 && fixText(i)
         ? `<small>${fixLink(i, fixText(i))}</small>` : ''}</span></li>`).join('')
       : c.fail.map(r => `<li><span class="tp-dot" data-tone="repair"></span><span>${r.href ? `<a href="${esc(r.href)}">${keepWords(statusText(esc(r.text)))}</a>` : keepWords(esc(r.text))}</span></li>`).join('');
@@ -131,12 +142,15 @@
       : today.state === 'empty' ? '<span class="tp-fog">没记录</span>'
       : `${today.least ? `<small>${today.tiny ? '已计' : '至少'}</small>` : ''}<b>${esc(today.text)}</b><small>小时</small>`;
     const todayHref = T.path(`/live/agents/?hours=today&family=${h.id}&only=1#hours`);
+    const summaryText = none ? `${keep('照不照规矩')}${keep('还看不出')}`
+      : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}${issueSummary ? ` · ${keep(issueSummary)}` : ''}`
+      : `${keep(`${c.total} 项设置照规矩`)}${issueSummary ? ` · ${keep(issueSummary)}` : ''}`;
     return `<article class="ag-score tp-flashable${dim(h.id)}" data-host="${h.id}">
       <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
-        <p class="tp-small">${none ? `${keep('照不照规矩')}${keep('还看不出')}` : c.unknown || c.fail.length ? `${keep(`${c.total} 项${!owner && !failed && c.unknown ? '' : '设置'}里`)} ${keep(`${c.pass} 项照规矩`)}` : `${keep(`${c.total} 项设置`)}${keep('都照规矩')}`}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
-        ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[tone] || T.TONE.repair })}</div>
-      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('这家没有自带记忆。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}
+        <p class="tp-small">${summaryText}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
+        ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[ringTone] || T.TONE.repair })}</div>
+      ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('无法设置自带记忆开关。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}
       <a class="ag-score__today" href="${esc(todayHref)}" data-today-hours="${h.id}"><span>今日实干</span><span class="ag-score__todayval">${todayVal}<span class="ag-score__chev" aria-hidden="true">›</span></span></a></article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
@@ -390,7 +404,7 @@
       return value + (note ? `<small>${note.replace(/为准|没算进来/g, keep)}</small>` : '');
     };
     const unlock = h => { const t = U.fieldText(d.unlock?.[h.name], viewer); return t ? esc(t.replace(/^已登记的 ?(Claude|Codex|Antigravity) ?桌面版/, '已登记的桌面版').replace(/^(Claude|Codex|Antigravity) ?/, '')).replace(/验证有效期/g, keep) : keepWords(gone('解除授权的说明')); };
-    const memory = h => h.id === 'antigravity' ? `这家没有${known(x(h).knowledge?.count) ? `<small>知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}</small>` : ''}`
+    const memory = h => h.id === 'antigravity' ? `无法设置<small>无法设置自带记忆开关${known(x(h).knowledge?.count) ? `；知识目录 ${int(x(h).knowledge.count)} 条${x(h).knowledge.latest_write_day ? '，最近 ' + esc(x(h).knowledge.latest_write_day) + ' 写' : ''}` : ''}</small>`
       : x(h).memory === false ? '关着' : x(h).memory === true ? '开着，和规矩不一样' : keepWords(gone('记忆设置'));
     const coverage = h => {
       const surfaces = list(x(h).coverage);

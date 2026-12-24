@@ -34,6 +34,69 @@ class PublishTests(unittest.TestCase):
             prior['oss']['objects']['live/_lib/deleted.js'] = {'sha256': 'old'}
             self.assertFalse(publisher.live_scope(dist, prior)[0])
 
+    def test_only_verified_font_links_skip_live_scan(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            def build(label, extra='', css='', group='ui', example=''):
+                dist = Path(temporary)/label
+                font = f'公用/fonts/{group}-{label*16}.css'
+                file = f'公用/assets/fonts/Test-{label*16}.woff2'
+                link = f'<link rel="stylesheet" href="/{font}"'
+                page = '<head>' + link + ' media="print" data-async-font' + extra + '><noscript>' + link + '></noscript>'
+                page += f'<link rel="preload" href="/{file}" as="font" type="font/woff2" crossorigin="anonymous">'
+                page += example.replace('@', link + '>') + '</head><body></body>'
+                for rel, value in {'index.html': page, 'live/index.html': page, 'live/page.js': 'void 0',
+                                   file: label, font: f'@font-face{{font-family:SiteSans;src:url("/{file}")}}\n' + css}.items():
+                    path = dist/rel
+                    path.parent.mkdir(parents=True, exist_ok=True)
+                    path.write_text(value, 'utf-8')
+                publisher.oss.write(dist/publisher.oss.MANIFEST, {'release_id': label, 'files': publisher.oss.inventory(dist)})
+                return dist, publisher.oss.finalize_dist(dist)
+
+            old, previous = build('a')
+            dist, current = build('b')
+            changed = (False, {'/', '/live/'})
+            self.assertEqual(publisher.live_scope(dist, previous, [old]), (True, set()))
+            self.assertEqual(publisher.live_scope(dist, previous, []), changed)
+            self.assertEqual(publisher.live_scope(build('c', extra=' disabled')[0], previous, [old]), changed)
+            self.assertEqual(publisher.live_scope(build('d', css='body{margin:0}')[0], previous, [old]), changed)
+            self.assertEqual(publisher.live_scope(build('e', group='live')[0], previous, [old]), changed)
+            self.assertEqual(publisher.live_scope(dist, build('f', css='body{color:red}')[1], [Path(temporary)/'f']), changed)
+            for i, example in enumerate(("<script>const link='@';</script>", "</head><body>@", "<!-- @ -->")):
+                before, prior = build(str(i*2), example=example)
+                self.assertEqual(publisher.live_scope(build(str(i*2+1), example=example)[0], prior, [before]), changed)
+            for root, manifest in ((old, previous), (dist, current)):
+                for suffix in ('.css', '.woff2'):
+                    cloud = manifest['oss']
+                    rel = next(k for k in cloud['objects'] if k.endswith(suffix))
+                    path = root/rel
+                    raw = path.read_bytes()
+                    path.write_bytes(b'corrupt')
+                    self.assertFalse(publisher.font_only_html_change('index.html', dist, previous, current, [old]))
+                    path.write_bytes(raw)
+                    row = cloud['objects'].pop(rel)
+                    cloud['reference_keys'] = [row['key']]
+                    release = manifest['release_id']
+                    manifest['release_id'] = publisher.oss.release_identifier(cloud['source_release_id'],
+                        cloud['asset_base_url'], cloud['prefix'], manifest['files'], cloud['objects'])
+                    self.assertFalse(publisher.font_only_html_change('index.html', dist, previous, current, [old]))
+                    manifest['release_id'] = release
+                    cloud['objects'][rel] = row
+            current['oss']['asset_base_url'] += '/other'
+            self.assertFalse(publisher.font_only_html_change('index.html', dist, previous, current, [old]))
+            (old/'live/index.html').write_bytes(b'stale')
+            self.assertEqual(publisher.live_scope(dist, previous, [old]), (False, {'/live/'}))
+
+    def test_incomplete_guides_preserve_owner_package(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            version = 'G-' + '1'*12
+            (root/'current.json').write_bytes(b'complete')
+            source = root/'incomplete.json'
+            publisher.oss.write(source, {'schema': 'wly.owner-guides.v1', 'version': version})
+            record = dict(path=str(source), sha256=publisher.oss.digest(source), version=version, missing_restricted=['a'])
+            self.assertEqual(publisher.install_owner_guides(record, root)['status'], 'skipped')
+            self.assertEqual((root/'current.json').read_bytes(), b'complete')
+
     def test_update_batch_rejects_unselected_html_in_common_outputs(self):
         commit, digest = 'a'*40, 'b'*64
         batch = {'run_id': 'run', 'batch_id': 'batch', 'source_commit': commit,
@@ -171,7 +234,7 @@ class PublishTests(unittest.TestCase):
                     rel, row = item
                     return rel, {'status': 'pass', 'http': 200, 'bytes': row['bytes'], 'sha256': row['sha256'], 'headers': {'ETag': '"'+'a'*32+'"'}}
                 head_calls = []
-                def probe(item, dist):
+                def probe(item, dist, **kwargs):
                     head_calls.append(item[0])
                     if revive and len(head_calls) == 1:
                         raise FileNotFoundError('retired remote object')
@@ -596,3 +659,12 @@ class PublishTests(unittest.TestCase):
             self.assertFalse(any('push' in call.args or publisher.CLI in call.args or 'gh' in call.args for call in commands.call_args_list))
             self.assertFalse((Path(receipt['site_dist']['root'])/'.github/workflows/pages.yml').exists())
             for name in ('index.html', 'release-manifest.json', 'release-identity.json'): self.assertEqual((root/name).read_bytes(), (Path(receipt['site_dist']['root'])/name).read_bytes())
+            parent = receipt['site_dist']
+            with unittest.mock.patch.object(publisher, 'net', return_value=parent['commit']+' refs/heads/site-dist') as net:
+                plan = publisher.oss.read(root.parent/'run/oss-plan.json')
+                child = publisher.artifact_commit(root, plan, root.parent, commit, Path(parent['root']))
+                self.assertEqual((child['parent'], net.call_count), ([parent['commit']], 1))
+
+
+if __name__ == '__main__':
+    unittest.main()

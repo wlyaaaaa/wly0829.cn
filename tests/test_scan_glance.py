@@ -57,12 +57,98 @@ class StatusCompressionTests(unittest.TestCase):
                                                 ("/computer-access/state?view=cockpit", "gzip"),
                                                 ("/computer-access/live/v1/home?project=agents", "gzip")])
                         self.assertTrue(scan.is_live(proxy.base + "/__live/home"))
+                        body = b'{"cut":'
+                        with self.assertRaises(urllib.error.HTTPError) as bad:
+                            urllib.request.urlopen(proxy.base + "/__live/cut", timeout=5)
+                        bad.exception.close()
+                        self.assertEqual(bad.exception.headers["X-Glance-Object-Error"], "invalid_live_json")
+                        self.assertEqual(proxy.proxy_results[host + "/computer-access/live/v1/cut"]["kind"], "object_error")
                     finally:
                         proxy.shutdown(); proxy.server_close(); proxy.upstream_pool.clear()
         finally:
             origin.shutdown(); origin.server_close()
 
 class ScanGlanceTests(unittest.TestCase):
+    def test_progress_recovers_only_completed_views_and_rejects_drift(self):
+        with tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ), contextlib.redirect_stdout(io.StringIO()):
+            root = Path(temp); dist = root / "dist"; dist.mkdir()
+            page = dist / "index.html"; page.write_text("original")
+            (dist / "old.html").write_bytes(b"old")
+            old = json.dumps(dict(html_sha256={"/old.html": hashlib.sha256(b"old").hexdigest()}))
+            progress = root / "scan-progress.jsonl"
+            final = root / "scan-result.json"; final.write_text(old)
+            def worker(_, jobs, args, *rest):
+                rows = []
+                for route, w, h in jobs:
+                    row = dict(page=route, viewport=f"{w}x{h}", screenshot=__file__, hints=[], failures=[], live_unavailable=[])
+                    rest[-1](row)
+                    if not args.retry_failed: raise KeyboardInterrupt()
+                    rows.append(row)
+                return rows
+            argv = ["scan", "--dist", str(dist), "--pages", "changed", "--out", str(root)]
+            with mock.patch.object(scan, "scan_worker", worker), mock.patch.object(sys, "argv", argv):
+                with self.assertRaises(KeyboardInterrupt): scan.main()
+                self.assertEqual(final.read_text(), old)
+                with progress.open("ab") as stream: stream.write(b'{"page":"\xe4')
+                argv.append("--retry-failed")
+                page.write_text("changed")
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()): scan.main()
+                page.write_text("original")
+                self.assertEqual(scan.main(), 0)
+                self.assertEqual(scan.read_json(final)["reused_views"], 1)
+                self.assertEqual(scan.read_json(final)["selected_routes"], ["/"])
+                self.assertFalse(progress.exists())
+
+    def test_guides_load_as_public_without_catalog_request(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); (root / "guides").mkdir(); (root / "screenshots").mkdir()
+            (root / "rules").mkdir()
+            (root / "rules/index.html").write_text("""<main>Rules</main><script>
+                if (document.cookie.includes('wly-preview-view')) fetch('/unexpected-cookie');
+                </script>""")
+            (root / "guides/index.html").write_text("""<main>Public guide</main><script>
+                if (!document.cookie.includes('wly-preview-view=public') || sessionStorage['wly-live-view'] !== 'public')
+                    fetch('/__live/guides/catalog');
+                </script>""")
+            server = scan.make_server(root, root / "out")
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            args = SimpleNamespace(out=root, static_update=False, chrome=r"C:\Program Files\Google\Chrome\Application\chrome.exe")
+            try:
+                rows = scan.scan_worker(0, [("/guides/", 1536, 860), ("/rules/", 1536, 860)], args, server.base, root,
+                                        scan.read_json(scan.HERE / "scan_glance.json"), [])
+                self.assertIn("screenshot", rows[0])
+                self.assertFalse(rows[0]["live_unavailable"] or server.proxy_results)
+                self.assertFalse([f for row in rows for f in row["failures"] if f["category"] in ("404", "scan_error")])
+            finally:
+                server.shutdown(); server.server_close(); server.live_pool.clear(); server.upstream_pool.clear()
+
+    def test_live_single_flight_success_only_and_ttl_off(self):
+        with tempfile.TemporaryDirectory() as temp:
+            handler = object.__new__(scan.Preview)
+            server = handler.server = scan.make_server(temp, Path(temp) / "out")
+            self.addCleanup(server.server_close)
+            def fetch(url, headers, head):
+                time.sleep(.03)
+                return 502 if "bad" in url else 200, {}, b'{"data":[]}'
+            handler.fetch = mock.Mock(side_effect=fetch)
+            url = scan.UPSTREAMS["live"] + "/computer-access/live/v1/home"
+            with ThreadPoolExecutor(4) as pool:
+                self.assertEqual(list(pool.map(lambda _: handler.upstream(url, {}, False)[0], range(4))), [200]*4)
+            handler.upstream(url, {}, False)
+            self.assertEqual(handler.fetch.call_count, 1)
+            self.assertGreater(server.proxy_stats["live_cache_hits"], 0)
+            for _ in range(2): self.assertEqual(handler.upstream(url+"?bad", {}, False)[0], 502)
+            server.live_cache_ttl = 0
+            handler.upstream(url, {}, False)
+            self.assertEqual(handler.fetch.call_count, 4)
+            for ttl in (120, 0):
+                server.live_cache_ttl = ttl
+                for raw in (b'', b'{"a":', b'<html>', b'null', b'["a", NaN]'):
+                    handler.fetch = mock.Mock(return_value=(200, {}, raw))
+                    status, info, _ = handler.upstream(url + "?invalid", {}, False)
+                    self.assertEqual((status, info["X-Glance-Object-Error"]), (502, "invalid_live_json"))
+                    self.assertNotIn(url + "?invalid", server.live_cache)
+
     def test_only_static_read_failures_are_advisory(self):
         sample = dict(scan.finding("读不到", "503"), http_status=503, request_method="GET",
                       request_url="http://127.0.0.1:8900/__live/agents", response_kind="http", resource_type="fetch")
@@ -82,8 +168,10 @@ class ScanGlanceTests(unittest.TestCase):
         row = dict(page="/", viewport="390x844", failures=[], hints=[], live_unavailable=[sample], screenshot=__file__)
         prior = dict(pages=[row], failures=[])
         scan.gate_live(row, True)
-        self.assertEqual(scan.resume_rows(prior, [], True), [row])
+        self.assertFalse(scan.resume_rows(prior, [], True))
         self.assertFalse(scan.resume_rows(prior, [], False))
+        row["live_unavailable"].clear()
+        self.assertEqual(scan.resume_rows(prior, [], True), [row])
         self.assertFalse(scan.resume_rows(prior, [dict(page="/index.html")], True))
 
     def test_resume_keeps_other_views_and_rejects_changed_dist(self):
@@ -293,6 +381,47 @@ class ScanGlanceTests(unittest.TestCase):
                     self.assertEqual(any(f["category"] == "blank" for f in dom["hints"]), not blocked)
             finally:
                 browser.close()
+    def test_clip_uses_painted_boxes_and_reachable_clamp_lines(self):
+        from playwright.sync_api import sync_playwright
+        config = scan.read_json(scan.HERE / "scan_glance.json") | {"clipOnly": True}
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=r'C:\Program Files\Google\Chrome\Application\chrome.exe', headless=True)
+            try:
+                page = browser.new_page()
+                page.set_content("""<!doctype html><style>
+                    body {margin:20px;overflow-x:clip;font:16px/24px sans-serif}
+                    .flat {display:contents;overflow:hidden}
+                    .crop {height:9px;overflow:hidden}
+                    .preview {width:100px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
+                    </style><div class="flat card"><span id="normal">Visible&#8203; words</span></div>
+                    <div style="margin-left:-16px">Inside viewport</div>
+                    <div style="overflow:hidden;width:100px;white-space:nowrap"><span id="long">A very long line across the whole viewport</span></div>
+                    <div style="position:absolute;left:96vw;white-space:nowrap" id="outside">Real viewport overflow</div>
+                    <div class="crop"><div class="flat"><span id="cropped">Cut&#8203; text</span></div></div>
+                    <div class="card"><div class="preview" data-clip="a">Read all these words by expanding</div></div>
+                    <button aria-expanded="false" data-clip-for="a">Expand</button>
+                    <button data-rep="issue" title="A long question name"><span class="preview">A long ques&#8203;tion name</span></button>
+                    <button data-rep="other" title="Different"><span class="preview" id="wrong">A long ques&#8203;tion name</span></button>
+                    <div class="preview" id="noMore">No button to read the remaining words</div>
+                    <div class="preview crop" id="tooShort" data-clip="b">Cut first line</div>
+                    <button aria-expanded="false" data-clip-for="b">Expand</button>""")
+                page.eval_on_selector('#long', 'e => e.textContent = e.textContent.repeat(8)')
+                page.evaluate((scan.HERE / 'scan_glance_dom.js').read_text('utf8'))
+                self.assertCountEqual(page.evaluate("c => scanGlance(c).map(f=>f.selector)", config),
+                                      ["#long", "#outside", "#cropped", "#noMore", "#tooShort", "#wrong"])
+                page.set_content("""<!doctype html><style>
+                    div {width:24px;margin-left:92vw;white-space:nowrap}
+                    #flat {display:contents}
+                    </style><div><span id="flat">Long text overflowing through contents</span></div>
+                    <div id="narrow">Long text overflowing a narrow element</div>
+                    <div style="overflow:auto">Long text reachable by scrolling</div>
+                    <div style="overflow:hidden">Long text inside a clipping box</div>
+                    <div class="tp-ticker__track">Long text on a moving ticker</div>""")
+                hints = page.evaluate("c => scanGlance(c).hints.filter(h=>h.category==='overflow').map(h=>h.selector)",
+                                      config | {"clipOnly": False})
+                self.assertCountEqual(hints, ["#flat", "#narrow"])
+            finally: browser.close()
+
     def test_native_scroll_visibility_keeps_real_clipping_and_blocking(self):
         from playwright.sync_api import sync_playwright
         fixture = '<style>body{margin:0;font:16px/20px sans-serif}.outer{width:160px;overflow:hidden;margin:10px}.scroller{width:160px;height:50px;overflow:auto hidden}.stage{position:relative;width:500px;height:50px}button{height:30px;white-space:nowrap}#panButton{position:absolute;left:120px;top:5px;width:100px}#unreachable{position:absolute;left:-30px;top:25px;white-space:nowrap}.cut{width:80px;height:24px;overflow:hidden;white-space:nowrap}.vertical{width:150px;height:8px;overflow:hidden}.covered{position:relative;width:150px;height:40px}#cover{position:absolute;inset:0;background:white}</style>' \
@@ -619,11 +748,13 @@ class ScanProxyTests(unittest.TestCase):
             self.assertEqual(scan.classify_images([image], {url: {"kind": kind, "status": status}})[0]["category"], "image")
     def test_upstream_concurrency_is_bounded_and_connections_reused(self):
         server = self.proxy()
-        with ThreadPoolExecutor(max_workers=12) as pool:
-            results = list(pool.map(lambda n: self.fetch(server, "slow-" + str(n)), range(12)))
-        self.assertEqual(results, [(200, self.body)] * 12)
-        self.assertLessEqual(self.peak, 4); self.assertGreater(self.peak, 1)
-        self.assertLessEqual(len(self.ports), 4)
+        self.assertEqual(server.upstream_pool.connection_pool_kw['maxsize'], 12)
+        self.assertEqual(server.live_pool.connection_pool_kw['maxsize'], 4)
+        with ThreadPoolExecutor(max_workers=16) as pool:
+            results = list(pool.map(lambda n: self.fetch(server, "slow-" + str(n)), range(24)))
+        self.assertEqual(results, [(200, self.body)] * 24)
+        self.assertLessEqual(self.peak, 12); self.assertGreater(self.peak, 1)
+        self.assertLessEqual(len(self.ports), 12)
     def test_client_disconnect_does_not_emit_server_traceback(self):
         server = self.proxy(); output = io.StringIO()
         with contextlib.redirect_stderr(output):
@@ -638,3 +769,6 @@ class ScanProxyTests(unittest.TestCase):
         self.assertIn(self.host + self.path("large"), server.proxy_results)
         self.assertEqual(server.proxy_stats["client_disconnects"], 1)
         self.assertNotIn("Traceback", output.getvalue())
+
+if __name__ == "__main__":
+    unittest.main()

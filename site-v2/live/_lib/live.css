@@ -889,10 +889,10 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 /* 第一层复核：不拆读数和词，副行借用按钮下方的宽度。 */
 .page--live .board .l1-unit { display: inline; white-space: nowrap; }
 .page--live #needs .row__text { display: contents; }
-.page--live #needs .row__main { grid-column: 2; grid-row: 1; }
+.page--live #needs .row__main { grid-column: 2 / -1; grid-row: 1; }
 .page--live #needs .row__sub { grid-column: 2 / -1; }
 .page--live #needs .row__detail { grid-column: 2 / -1; }
-.page--live #needs .row__acts { grid-row: 1; }
+.page--live #needs .row__acts { grid-column: 2 / -1; grid-row: auto; margin-top: 6px; padding-left: 0; justify-content: flex-start; flex-wrap: wrap; }
 .page--live #tasks .head__lead { white-space: nowrap; }
 .page--live #ledger .ledger-counts { white-space: nowrap; font-size: 12px; letter-spacing: 0; }
 .page--live #projects .project-grid { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }

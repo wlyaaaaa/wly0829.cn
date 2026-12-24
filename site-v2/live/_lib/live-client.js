@@ -329,7 +329,7 @@
     const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
       !groupRoute(e) && !sessionDetail(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
-      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/(?!(?:changes|artifacts)$))/.test(e.resource) &&
+      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/(?!(?:changes|artifacts)$)|computer\/(?:usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(e.resource) &&
       !new URLSearchParams(e.query).has('record');
   }
   // 只补传输已断的读请求。原来的取消和截止时间仍有效；HTTP 错误交给各读口处理。
@@ -477,10 +477,26 @@
         return row;
       }
       if (screenHistory) {
+        if (value.state !== 'ready' && !hostOff) throw Error('group-closed');
+        const generationOk = id => typeof id === 'string' && /^[a-f0-9]{32}$/.test(id);
+        const elapsed = performance.now(), now = clock.upper + elapsed, today = screenDay.format(now);
+        // 服务器时间只精确到秒；跨北京零点的区间不能证明当天没有记录。
+        if (screenDay.format(clock.lower + elapsed) !== today) throw Error('group-state');
+        // 关机标记可以只有内层规则；没有指针也可能是关机前来不及核准。
+        if (!hostOff && (!validAudience(value.rules) || !generationOk(value.generation))) throw Error('group-state');
+        if (!Object.hasOwn(value, 'last_today')) {
+          if (hostOff) throw Error('group-state');
+          return { ...row, emptyToday: true };
+        }
         const reading = value.last_today;
-        if ((value.state !== 'ready' && !hostOff) || reading?.day !== screenDay.format(clock.upper + performance.now()) ||
-            !/^[a-f0-9]{32}$/.test(reading.generation || '') || !validAudience(reading.rules) || !stampOf(reading.at) ||
-            value.rules && value.rules !== reading.rules) throw Error('screen-no-today');
+        const stamp = Date.parse(reading?.at);
+        if (!generationOk(reading?.generation) || !validAudience(reading.rules) ||
+            Object.hasOwn(value, 'rules') && value.rules !== reading.rules ||
+            typeof reading.at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(reading.at) ||
+            !(stamp <= now) || reading.day !== screenDay.format(stamp) ||
+            stampOf(reading.at.slice(0, 10))?.slice(0, 10) !== reading.at.slice(0, 10))
+          throw Error('group-state');
+        if (reading.day !== today) return { ...row, emptyToday: true };
         return { ...row, reading };
       }
       if (hostOff) {
@@ -571,6 +587,7 @@
   }
   async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup) {
     const first = await (screenHistory ? groupState(signal, screenHistory, group) : startGroup(signal, group));
+    if (first.emptyToday) return first;
     const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
     if (!screenHistory && group !== restartGroup && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
@@ -590,7 +607,7 @@
         (group === boardGroup ? !completeBoard(value) : detailGroup && !completeDetail(routes))) throw Error('group-body');
     const last = await groupState(signal, screenHistory, group);
     const confirmed = last.reading || last.value;
-    if (confirmed.generation !== id || confirmed.rules !== rules || last.value.state !== first.value.state ||
+    if (last.emptyToday || confirmed.generation !== id || confirmed.rules !== rules || last.value.state !== first.value.state ||
         first.reading && confirmed.at !== first.reading.at) throw Error('group-changed');
     if (screenGroup && (routes.screen.viewer.device !== 'none' ||
         !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
@@ -608,8 +625,16 @@
   async function screenHistory() {
     if (!screenGroup || !visitorHost || fixture !== null || publicPaused || directOverride === false) return null;
     const version = publicationVersion;
-    const result = await groupObject(AbortSignal.timeout(directBudget), true).catch(() => null);
-    return version === publicationVersion && !publicPaused ? result?.routes.screen.data : null;
+    try {
+      const result = await groupObject(AbortSignal.timeout(directBudget), true);
+      if (version !== publicationVersion || publicPaused) return null;
+      if (result.emptyToday) return { cells: [], emptyToday: true };
+      const { at, data: { cells } } = result.routes.screen;
+      const ids = ['ai', 'need', 'maintenance', 'computer'];
+      if (at !== result.last.reading.at || !Array.isArray(cells) || cells.length !== ids.length ||
+          !ids.every((id, i) => cells[i]?.id === id)) return null;
+      return { cells };
+    } catch { return null; }
   }
   function sharedGroupRoute(state, path) {
     const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
@@ -1733,7 +1758,9 @@
     const note = publicPaused ? '' : e.fallbackNote || '';
     const say = state.offline && state.phase === 'gone' && detail ? '这一条现在看不了' : state.say;
     const data = e.source === 'fallback' ? projectReadings(e, e.data)
-      : !backupPages && state.offline && e.resource === 'screen' && e.data ? { ...e.data, cells: e.lastCells || [] } : e.data;
+      // lastCells 只保留过往有数的格；本轮准备中、读不全的格也交给首页判定。
+      : !backupPages && state.offline && e.resource === 'screen' && e.data
+        ? { ...e.data, cells: e.lastCells || [], observedCells: e.data.cells } : e.data;
     return { ...state, say, data: publicPaused ? null : data, fallbackNote: note,
       meta: { ...state.meta, fallbackNote: note } };
   }
@@ -2757,12 +2784,10 @@
                 !['stale', 'unavailable'].includes(m.state)))) cards.push('电脑硬件');
         else if (key === 'needs' && same.some(([e, r]) => itemDetail(e) && missed(r))) cards.push('事项详情');
       }
-      const notice = source('ai-messages');
-      const messages = notice && !excluded(notice) && (missed(notice) || !Array.isArray(notice.data?.items));
       const all = cards.length === Object.keys(names).length && same.every(([, r]) => missed(r));
       const kept = all && (s.readFailed || s.emptyReading) &&
         Object.keys(names).some(key => !hidden(s.data?.[key]) && !missedReading(s.data?.[key]));
-      if (cards.length || messages) result.homeMiss = { cards, messages, all, kept };
+      if (cards.length) result.homeMiss = { cards, all, kept };
       return cards.length;
     }
     let missing = 0;

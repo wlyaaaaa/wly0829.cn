@@ -12,6 +12,7 @@ import stat
 import subprocess
 import sys
 import time
+from html.parser import HTMLParser
 from http.client import IncompleteRead, RemoteDisconnected
 from types import SimpleNamespace
 from concurrent.futures import ThreadPoolExecutor
@@ -163,6 +164,8 @@ def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/sta
         return {'status': 'skipped', 'reason': '本机没有电脑服务运行目录'}
     if not record:
         return {'status': 'skipped', 'reason': '成品没有手册本人稿记录'}
+    if record.get('missing_restricted') or record.get('installable') is False:
+        return {'status': 'skipped', 'reason': '纯公开包或受限手册原稿不全，保留现用本人版'}
     version = record.get('version', '')
     if not re.fullmatch(r'G-[a-f0-9]{12}', version):
         return {'status': 'skipped', 'reason': '手册本人稿版号无效'}
@@ -174,10 +177,18 @@ def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/sta
         package = json.loads(payload)
         if package.get('version') != version or package.get('schema') != 'wly.owner-guides.v1':
             return {'status': 'skipped', 'version': version, 'reason': '手册本人稿与记录版本不符'}
+        if package.get('installable') is False:
+            return {'status': 'skipped', 'reason': '纯公开包不安装'}
+        current = destination / 'current.json'
+        if current.is_file():
+            required = {row['slug'] for row in json.loads(current.read_bytes())['catalog'] if row['visibility'] == 'A'}
+            active = {row['slug'] for row in package['catalog'] if row['visibility'] == 'A' and row['slug'] in package['pages']}
+            if required - active - set(package.get('retired_private', ())):
+                return {'status': 'skipped', 'reason': '仅本人可见的手册原稿不全，保留现用本人版'}
         destination.mkdir(exist_ok=True)
         atomic_write_bytes(destination / f'{version}.json', payload)
         atomic_write_bytes(destination / 'current.json', payload)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, KeyError, TypeError) as error:
         return {'status': 'skipped', 'version': version, 'reason': f'手册本人稿读写失败：{error}'}
     return {'status': 'installed', 'version': version, 'sha256': digest}
 
@@ -198,25 +209,136 @@ def check_publication_text(dist, output=None, *, texts=None, baseline_checked=Fa
     return report
 
 def dist_hashes(dist, texts=None):
-    hashes = {}
-    for path in sorted(dist.rglob('*')):
-        if not path.is_file(): continue
+    def fingerprint(path):
         rel = path.relative_to(dist).as_posix()
         if (texts is not None and path.suffix.lower() in word_policy.TEXT_EXTENSIONS
                 and rel not in word_policy.CHECK_RECORDS and not rel.startswith(UNPUBLISHED_PREFIXES)):
             raw = path.read_bytes()
-            hashes[rel] = hashlib.sha256(raw).hexdigest()
-            texts[path] = raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
-        else:
-            hashes[rel] = oss.digest(path)
+            return rel, hashlib.sha256(raw).hexdigest(), raw.decode('utf-8-sig').replace('\r\n', '\n').replace('\r', '\n')
+        return rel, oss.digest(path), None
+    hashes = {}
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        for rel, digest, text in pool.map(fingerprint, sorted(p for p in dist.rglob('*') if p.is_file())):
+            hashes[rel] = digest
+            if text is not None:
+                texts[dist/rel] = text
     return hashes
 
 
-def live_scope(dist, previous=None):
+def previous_roots(saved=None, explicit=None):
+    if saved is None:
+        saved = retention.publication_record()
+    return [Path(p) for p in (explicit, saved.get('site_dist', {}).get('root'), saved.get('dist_root')) if p]
+
+
+def font_index(roots, manifest):
+    # Only objects bind a URL to bytes. Retained reference_keys alone are not evidence.
+    cloud = oss.verify_manifest(manifest, require_remote=False)['oss']
+    fonts, sheets = {}, {}
+    for rel, row in cloud['objects'].items():
+        font = selected_publish.FONT.fullmatch(rel)
+        if not font or not row['bytes']:
+            continue
+        path = next((root/rel for root in roots if (root/rel).is_file()
+                     and (root/rel).stat().st_size == row['bytes'] and oss.digest(root/rel) == row['sha256']), None)
+        if not path:
+            continue
+        if rel.startswith('公用/assets/fonts/') and font[2] == '.woff2':
+            fonts[row['url']] = font[1] + font[2]
+        elif rel.startswith('公用/fonts/') and font[2] == '.css':
+            sheets[row['url']] = path, font[1] + font[2]
+    def face(line):
+        match = re.fullmatch(r'@font-face\{font-family:[^;{}]+;src:url\("([^"]+)"\)'
+                             r'(?: format\("woff2"\))?(?:;font-(?:weight|style|display):[^;{}]+)*'
+                             r'(?:;unicode-range:[U+0-9A-Fa-f, -]+)?;?\}', line)
+        return match and match[1] in fonts
+    index = fonts.copy()
+    for url, (path, identity) in sheets.items():
+        lines = path.read_text('utf-8').strip().splitlines()
+        if lines and all(face(line.strip()) for line in lines):
+            index[url] = identity
+    return index
+
+
+class FontLinks(HTMLParser):
+    # Keep original bytes, including quote style, all script data and the entire body.
+    CDATA_CONTENT_ELEMENTS = ('script', 'style', 'title', 'textarea')
+    def normalized(self, raw, index):
+        self.index, self.parts, self.start = index, [], 0
+        self.raw, self.head, self.done = raw.decode('latin1'), False, False
+        self.lines = [0] + [m.end() for m in re.finditer('\n', self.raw)]
+        self.feed(self.raw)
+        self.close()
+        return [*self.parts, self.raw[self.start:]]
+
+    def handle_endtag(self, tag):
+        if tag == 'head':
+            self.done = True
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'head':
+            self.head = True
+        if tag not in ('html', 'head', 'meta', 'link', 'title', 'base', 'script', 'style', 'noscript'):
+            self.done = True
+        if not self.head or self.done or tag != 'link':
+            return
+        text = self.get_starttag_text()
+        match = re.fullmatch(r'<link rel="stylesheet" href="([^"]+)"(?: media="print" data-async-font)?>', text)
+        if not match:
+            match = re.fullmatch(r'<link rel="preload" href="([^"]+)" as="font" type="font/woff2" crossorigin="anonymous">', text)
+        if not match:
+            return
+        if not (identity := self.index.get(match[1])):
+            if '/公用/fonts/' in unquote(match[1]) or 'rel="preload"' in text:
+                raise ValueError('未核实字体资源')
+            return
+        if not identity.endswith('.woff2' if 'rel="preload"' in text else '.css'):
+            return
+        line, col = self.getpos()
+        offset = self.lines[line-1] + col
+        self.parts.extend((self.raw[self.start:offset + match.start(1)], identity))
+        self.start = offset + match.end(1)
+
+
+def font_only_html_change(rel, dist, previous, current, prev_roots, cache=None):
+    """Only fold known font link addresses. Cache belongs to this manifest pair."""
+    if not prev_roots or not rel.endswith('.html') or not previous or not current:
+        return False
+    try:
+        expected = previous['files'][rel]['sha256']
+        if rel not in current['files']:
+            return False
+        if cache is None:
+            cache = {}
+        if previous['oss']['asset_base_url'] != current['oss']['asset_base_url']:
+            return False
+        def index(roots, manifest):
+            key = (roots, manifest['release_id'])
+            if key not in cache:
+                cache[key] = font_index(roots, manifest)
+            return cache[key]
+        roots = tuple(map(Path, prev_roots))
+        for root in roots:
+            if not (root/rel).is_file():
+                continue
+            before = (root/rel).read_bytes()
+            if hashlib.sha256(before).hexdigest() == expected:
+                after = (dist/rel).read_bytes()
+                return (before != after and hashlib.sha256(after).hexdigest() == current['files'][rel]['sha256']
+                        and FontLinks().normalized(before, index(roots, previous))
+                        == FontLinks().normalized(after, index((dist,), current)))
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        pass
+    return False
+
+
+def live_scope(dist, previous=None, prev_roots=None):
     """UPDATE_GATE24: compare the complete build with the successful release, never just the requested routes."""
     try:
         if previous is None:
-            previous = oss.verify_manifest(retention.read(retention.shared()/'published.json')['manifest'])
+            saved = retention.publication_record()
+            previous = oss.verify_manifest(saved['manifest'])
+            prev_roots = previous_roots(saved)
         current = oss.verify_manifest(oss.read(dist/oss.MANIFEST), require_remote=False)
         def inventory(m):
             return {k: (v['sha256'], v.get('url')) for k, v in {**m['files'], **m['oss']['objects']}.items()
@@ -225,9 +347,17 @@ def live_scope(dist, previous=None):
         changed = {k for k in old.keys() | new.keys() if old.get(k) != new.get(k)}
     except (OSError, KeyError, TypeError, ValueError, subprocess.CalledProcessError):
         return False, set()
+    if prev_roots is None:
+        try:
+            prev_roots = previous_roots()
+        except (OSError, ValueError, subprocess.CalledProcessError):
+            prev_roots = []
     pages = {k for k in new if k.endswith('.html') and k.startswith('live/')}
-    affected = set()
+    affected, cache = set(), {}
     for path in changed:
+        if (path in pages or path in selected_publish.ENTRIES or path.startswith('cockpit/')) and font_only_html_change(
+                path, dist, previous, current, prev_roots, cache):
+            continue
         if path in selected_publish.ENTRIES or path.startswith('cockpit/'):
             affected.add(path if path in new and path.endswith('.html') else 'live/index.html')
         elif path.startswith('live/'):
@@ -411,16 +541,19 @@ def delta(current, previous, include_url=True):
             if rel != oss.MANIFEST and (row['sha256'] != (old := previous.get(rel, previous.get(row.get('key'), {}))).get('sha256')
                                        or row.get('key') != old.get('key') or include_url and row.get('url') != old.get('url'))}
 
-def head(item, root):
+def file_md5(path):
+    with path.open('rb') as stream:
+        return hashlib.file_digest(stream, 'md5').hexdigest()
+
+def head(item, root, local_md5=None, *, probe=False):
     rel, row = item
-    with (root/rel).open('rb') as stream:
-        md5 = hashlib.file_digest(stream, 'md5').hexdigest()
+    md5 = local_md5 or file_md5(root/rel)
     request = Request(row['url'], method='HEAD', headers={
         'Origin': ORIGIN, 'Referer': ORIGIN+'/', 'Accept-Encoding': 'identity'})
     def fetch():
         with urlopen(request, timeout=HEAD_TIMEOUT) as response:
             return response.status, dict(response.headers.items())
-    status, headers = retrying(fetch, lambda error: connection_level(error, url_read=True))
+    status, headers = fetch() if probe else retrying(fetch, lambda error: connection_level(error, url_read=True))
     passed = status == 200 and int(headers.get('Content-Length', -1)) == row['bytes']
     passed &= (headers.get('ETag', '').strip('"').lower() == md5 or
                headers.get('Content-MD5') == base64.b64encode(bytes.fromhex(md5)).decode())
@@ -664,7 +797,7 @@ def review_preserved_scripts(args, source, previous, saved, retained):
     return len(owners)
 
 
-def artifact_commit(dist, plan, output, source_commit, local_parent=None):
+def artifact_commit(dist, plan, output, source_commit, local_parent=None, *, offline=False):
     destination = output/'site-dist'
     destination.mkdir()
     def git(*args):
@@ -675,12 +808,19 @@ def artifact_commit(dist, plan, output, source_commit, local_parent=None):
     git('config', 'user.name', 'Site publisher')
     git('config', 'user.email', 'site-publisher@users.noreply.github.com')
     git('remote', 'add', 'origin', 'https://github.com/wlyaaaaa/wly0829.cn.git')
-    if local_parent is None:
+    local = local_parent and (local_parent / '.git').exists()
+    if not offline:
         remote = net('git', *GIT_NET, '-C', destination, 'ls-remote', 'origin', 'refs/heads/site-dist', timeout=GIT_TIMEOUT)
         if remote:
-            net('git', *GIT_NET, '-C', destination, 'fetch', '--depth=1', 'origin', 'site-dist', timeout=GIT_TIMEOUT)
+            if local:
+                try:
+                    git('fetch', '--depth=1', str(local_parent.resolve()), remote.split()[0])
+                except subprocess.CalledProcessError:
+                    local = False
+            if not local:
+                net('git', *GIT_NET, '-C', destination, 'fetch', '--depth=1', 'origin', 'site-dist', timeout=GIT_TIMEOUT)
             git('checkout', '-B', 'site-dist', 'FETCH_HEAD')
-    elif (local_parent / '.git').exists():
+    elif local:
         git('fetch', '--depth=1', str(local_parent.resolve()), 'HEAD')
         git('checkout', '-B', 'site-dist', 'FETCH_HEAD')
     for rel in git('ls-files').splitlines():
@@ -694,11 +834,13 @@ def artifact_commit(dist, plan, output, source_commit, local_parent=None):
             shutil.copyfile(prepared if prepared.is_file() else dist/rel, target)
     git('add', '--all')
     changed = git('diff', '--cached', '--name-only').splitlines()
-    for line in git('ls-files', '-s').splitlines():
+    def verify_blob(line):
         metadata, rel = line.split('\t', 1)
         payload = (destination/rel).read_bytes()
         if metadata.split()[1] != hashlib.sha1(b'blob '+str(len(payload)).encode()+b'\0'+payload).hexdigest():
             raise ValueError('Git changed artifact bytes: '+rel)
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(verify_blob, git('ls-files', '-s').splitlines()))
     git('commit', '--allow-empty', '-m', 'Publish '+plan['release_id']+' from source '+source_commit)
     return {'root': str(destination), 'commit': git('rev-parse', 'HEAD'),
             'parent': git('rev-list', '--parents', '-n', '1', 'HEAD').split()[1:], 'changed_files': changed}
@@ -838,7 +980,8 @@ def publish(args):
                     previous_for_retention = oss.verify_manifest(saved['manifest'])
                 saved = {}
         batch = oss.read(args.update_batch) if getattr(args, 'update_batch', None) else None
-        static, required_live = live_scope(args.dist, previous) if previous else (False, set())
+        roots = previous_roots(saved, getattr(args, 'previous_site_dist', None))
+        static, required_live = live_scope(args.dist, previous, roots) if previous else (False, set())
         if missing := required_live.difference(scan.get('selected_routes', ())):
             raise ValueError('实况改动尚未巡检：' + ', '.join(sorted(missing)))
         if outages := scan.get('live_unavailable'):
@@ -887,8 +1030,10 @@ def publish(args):
             published = publication_manifest(source, retained, previous, retained_keys)
         if outages:
             # A narrow --pages run cannot vouch for a different static page being released.
+            font_cache = {}
             changed_html = {runtime.file_route(rel): row['sha256'] for rel, row in published['files'].items()
-                            if rel.endswith('.html') and row['sha256'] != previous['files'].get(rel, {}).get('sha256')}
+                            if rel.endswith('.html') and row['sha256'] != previous['files'].get(rel, {}).get('sha256')
+                            and not font_only_html_change(rel, args.dist, previous, published, roots, font_cache)}
             required = glance.select_pages(args.dist, 'all', changed_html, {})
             complete = glance.successful_routes(scan.get('selected_routes', ()), scan.get('pages', ()),
                                                 scan.get('dist_files_unchanged') is True)
@@ -963,7 +1108,7 @@ def publish(args):
             if local_parent and not (local_parent / '.git').exists() and (saved_root := saved.get('site_dist', {}).get('root')):
                 local_parent = Path(saved_root)
             receipt['site_dist'] = step('local_site_dist_commit', lambda:
-                    artifact_commit(args.dist, plan, output, source_commit, local_parent))
+                    artifact_commit(args.dist, plan, output, source_commit, local_parent, offline=local_parent is not None))
             receipt['status'] = 'dry_run'
             return receipt
         receipt['oss_retention_pin'] = {'path': str(pin_path), 'plan_sha256': planned_pin['plan_sha256'],
@@ -981,8 +1126,9 @@ def publish(args):
         def upload_one(item):
             rel, row = item
             if rel in origin_readbacks: return rel, row, False, head(item, args.dist)[1]
+            md5 = file_md5(args.dist/rel)
             try:  # 续传：对象已在且大小、MD5 一致就不重传，这次检查即为它的回读证明；不在或不一致都重新上传
-                return rel, row, False, head(item, args.dist)[1]
+                return rel, row, False, head(item, args.dist, local_md5=md5, probe=True)[1]
             except Exception:
                 pass
             receipt['oss_upload_started'] = True
@@ -992,7 +1138,7 @@ def publish(args):
                     '--force', '--no-progress', '--loglevel', 'off', '--acl', 'default',
                     '--content-type', row['content_type'], '--bigfile-threshold', '5G',
                     '--cache-control', 'public,max-age=31536000,immutable', timeout=300)
-            return rel, row, True, head(item, args.dist)[1]  # 新传的对象传完立即单独回读
+            return rel, row, True, head(item, args.dist, local_md5=md5)[1]  # 新传的对象传完立即单独回读
 
         def upload():
             receipt['upload_workers'] = args.upload_workers
@@ -1034,8 +1180,9 @@ def publish(args):
         step('retention_inventory', lambda: retention.pin(preparation))
 
         check_input_proofs(args.dist, source, previous, build, source_commit, enforce_drift=batch is None, reconciled=original)
+        local_parent = saved.get('site_dist', {}).get('root')
         receipt['site_dist'] = step('local_site_dist_commit', lambda:
-                artifact_commit(args.dist, plan, output, source_commit))
+                artifact_commit(args.dist, plan, output, source_commit, Path(local_parent) if local_parent else None))
         receipt['commit'] = receipt['site_dist']['commit']
         step('push_site_dist', lambda: net('git', *GIT_NET, '-C', receipt['site_dist']['root'],
                                               'push', 'origin', 'HEAD:refs/heads/site-dist', timeout=PUSH_TIMEOUT))
