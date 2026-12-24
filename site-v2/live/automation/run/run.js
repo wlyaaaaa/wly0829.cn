@@ -10,6 +10,7 @@
   const params = new URLSearchParams(location.search);
   // 已撤类别的旧轮仍可点开。
   const category = R.isCategoryId(params.get('type')) ? params.get('type') : '', id = params.get('run') || '';
+  if (!category || !id) { location.replace(T.path('/live/automation/') + location.hash); return; }
   // 已撤的类在自动任务页上没有“怎么干”那一节和它的提示词，指向那两处的链接不出
   const retired = category === R.RETIRED;
   // 从自动任务页点进来的，返回回进来时那个网址，三家、状态这些筛选原样留着（验收 11-24 06:40）；
