@@ -322,19 +322,24 @@ function isOldReading(source, meta, age) {
   return down.offline || meta?.visitorAt || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
 }
 const cpuSampleAt = cell => cell?.cpu_at ?? aiCellAt(cell);
+function offlineCountTime(cell) {
+  const at = cell.source_at ?? cell.at;
+  return typeof at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(at) ? Date.parse(at) : NaN;
+}
 function latestReading(id, cells, now, { today = null, completeOnly = false } = {}) {
   const computer = id === 'computer';
   let best, latest = -Infinity;
   for (const cell of cells) {
     if (!cell) continue;
-    const at = Date.parse(computer ? cpuSampleAt(cell) : aiCellAt(cell));
+    const at = down.offline && !computer ? offlineCountTime(cell) : Date.parse(computer ? cpuSampleAt(cell) : aiCellAt(cell));
     if (!(at > latest && at <= now) || (today && beijingDay.format(at) !== today) || ['unknown', 'warming'].includes(cell.q)) continue;
     if (computer) {
       if (!Number.isFinite(cellFacts(id, cell).cpu) || ['unknown', 'warming'].includes(cell.cpu_q)) continue;
     } else {
       if (completeOnly && aiCellPartial(cell)) continue;
+      if (down.offline && cell.q != null && !['ok', 'partial', 'stale'].includes(cell.q)) continue;
       const n = id === 'ai' ? aiCellCount(cell) : cellFacts(id, cell).n;
-      if (!Number.isInteger(n) || n === 0 && aiCellPartial(cell)) continue;
+      if (!Number.isSafeInteger(n) || n < 0 || n === 0 && aiCellPartial(cell)) continue;
     }
     best = cell;
     latest = at;
@@ -350,7 +355,8 @@ function renderScreen(data, meta, pending = false, now) {
   } catch { /* 浏览器不让存：照这一回读到的算 */ }
   // 同一份访问权限下，某格暂时少了读数时沿用手上的数字。读数被撤回时随实况清空。
   const viewer = `${meta?.viewer?.kind}:${meta?.viewer?.device}`;
-  if (!data || viewer !== lastViewer) lastReadings.clear();
+  if (viewer !== lastViewer || down.paused || meta?.withdrawn || meta?.publicationRevoked || !data && !down.offline)
+    lastReadings.clear();
   lastViewer = viewer;
   const sample = meta?.source === 'fixture' ? '（示意数）' : '';
   const quiet = screenMotionOff() || document.hidden;
@@ -363,7 +369,7 @@ function renderScreen(data, meta, pending = false, now) {
     return Number.isFinite(time) && beijingDay.format(time) !== today;
   };
   cellTargets.forEach(([id, fallback], index) => {
-    let source = data?.cells?.find((item) => item.id === id);
+    let source = Array.isArray(data?.cells) ? data.cells.find(item => item?.id === id) : null;
     let at = id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
     const waiting = source?.q === 'warming';
     // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
@@ -380,23 +386,13 @@ function renderScreen(data, meta, pending = false, now) {
     // 离线前三格一律严格限当天；无完整读数时才用已知实数并标截至；
     // 严格区分：仍在读/准备中、历史查询失败/回包无效、收到半份读数均绝不冒充真零；
     // 仅在离线且历史查询成功确认今日确无有效记录时按 R10 显示带“今日暂无”标注的占位 0。（R579 / R22 / R10）
-    const origSource = source;
-    const cloudCell = cloudScreen?.cells?.find(item => item.id === id);
-    const sameDayOrUntimed = cell => { const t = Date.parse(aiCellAt(cell)); return !Number.isFinite(t) || beijingDay.format(t) === today; };
-    const partialCell = (id === 'ai' || maintenance) && (
-      (origSource && sameDayOrUntimed(origSource) && aiCellPartial(origSource))
-      || (!origSource && cloudCell && sameDayOrUntimed(cloudCell) && aiCellPartial(cloudCell))
-    );
-    const warmingCell = pending || waiting
-      || Boolean(origSource && sameDayOrUntimed(origSource) && origSource.q === 'warming')
-      || Boolean(!origSource && cloudCell && sameDayOrUntimed(cloudCell) && cloudCell.q === 'warming');
-    const unknownCell = Boolean(origSource && sameDayOrUntimed(origSource) && origSource.q === 'unknown')
-      || Boolean(!origSource && cloudCell && sameDayOrUntimed(cloudCell) && cloudCell.q === 'unknown');
-    const cached = id !== 'computer' && (down.offline || gap || partialCell && !down.paused);
-    const candidates = [origSource, lastReadings.get(id)?.source,
-      lastReadings.get(`${id}-complete`)?.source, cloudCell];
+    const cloudCell = cloudScreen?.cells.find(item => item.id === id);
+    const observed = down.offline && Array.isArray(data?.observedCells) && data.observedCells.find(item => item?.id === id);
+    const candidates = [source, observed, lastReadings.get(id)?.source, lastReadings.get(`${id}-complete`)?.source, cloudCell];
+    const cached = id !== 'computer' && (down.offline || gap ||
+      (id === 'ai' || maintenance) && !down.paused && aiCellPartial(source));
     const copy = (cached || gap) && (
-      ((id === 'ai' || maintenance) ? latestReading(id, candidates, currentTime, { today, completeOnly: true }) : null)
+      ((down.offline || id === 'ai' || maintenance) ? latestReading(id, candidates, currentTime, { today, completeOnly: true }) : null)
       || latestReading(id, candidates, currentTime, { today })
     );
     if (cached) {
@@ -404,18 +400,27 @@ function renderScreen(data, meta, pending = false, now) {
       at = aiCellAt(source);
       if (source) {
         view = read(source, cellFacts(id, source), { ...meta, source: 'copy' });
-      } else if (down.offline && !down.readingToday && down.historyState === 'ok' && !down.paused && !warmingCell && !partialCell && !unknownCell) {
-        view = cellView(id, { n: 0 }, owner, false, down);
-        view.sub = '今日暂无';
-        view.label += '，今日暂无，先写 0';
-        view.placeholderZero = true;
-        hasPlaceholderZero = true;
       } else {
-        if (partialCell) hasPartialWait = true;
-        else if (warmingCell) hasWarming = true;
-        else if (unknownCell) hasInvalid = true;
-        else hasWaiting = true;
-        view = cellView(id, { n: null }, owner, down.readingToday || warmingCell || partialCell, down);
+        // 只排除确实早于今天的格；缺采时、未来时刻都不能证明今天没有读数。
+        const current = candidates.filter(cell => {
+          if (!cell) return false;
+          const stamp = offlineCountTime(cell);
+          return !Number.isFinite(stamp) || stamp > currentTime || beijingDay.format(stamp) === today;
+        });
+        if (down.offline && down.historyState === 'empty' && !down.paused && !pending && !current.length) {
+          view = cellView(id, { n: 0 }, owner, false, down);
+          view.sub = '今日暂无';
+          view.label += '，今日暂无，先写 0';
+          view.placeholderZero = true;
+          hasPlaceholderZero = true;
+        } else {
+          const partial = current.some(aiCellPartial), warming = pending || current.some(cell => cell.q === 'warming');
+          if (partial) hasPartialWait = true;
+          else if (warming) hasWarming = true;
+          else if (current.length || down.historyState === 'ok') hasInvalid = true;
+          else hasWaiting = true;
+          view = cellView(id, { n: null }, owner, down.readingToday || warming || partial, down);
+        }
       }
     } else if (copy) {
       at = cpuSampleAt(copy);
@@ -433,7 +438,8 @@ function renderScreen(data, meta, pending = false, now) {
       ({ source, at } = previous);
       const retained = online && id === 'computer' && !hasUptime ? { ...previous.facts, uptime: null } : previous.facts;
       view = read(source, retained, { ...meta, at, source: 'copy' });
-    } else if ((!cached && !gap || (id === 'ai' || maintenance) && source) && !view.off && source && (view.num || hasUptime) && Number.isFinite(time)) {
+    } else if (source && !view.off && (view.num || hasUptime) && Number.isFinite(time) &&
+        (!cached && !gap || id === 'ai' || maintenance || down.offline && id === 'need')) {
       // 云端补上的 AI 读数已上屏，后到的电脑读数也要和它比时间。
       const reading = { source, at, facts: cached ? cellFacts(id, source) : facts, hasNumber: !!view.num };
       lastReadings.set(id, reading);
@@ -446,7 +452,7 @@ function renderScreen(data, meta, pending = false, now) {
       const stamp = cutoffText(readingAt, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }
-    if (down.offline && cached && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
+    if (down.offline && cached && view.num && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
     let ring = -1;
     for (const panel of panels) ring = Math.max(ring, paintCell(panel.cells[index], view, fallback, sample, quiet));
     if (id === 'computer') {
@@ -961,7 +967,7 @@ function connectionTip(off, reason, at, sub, pair = '', screen = null) {
   }
 }
 liveClient.src = '/live/_lib/live-client.js';
-let latestScreen, historyChecked = -Infinity;
+let latestScreen, historyDay, historyChecked = -Infinity;
 function paintOfflineScreen(state) {
   const screen = renderScreen(state.data, state.meta, state.warming);
   const offSince = state.link?.offSince;
@@ -970,16 +976,20 @@ function paintOfflineScreen(state) {
   connectionTip(true, reason, screen.cutoff, state.hostOff ? '开机后换成最新的' : '连上就换成最新的', '', screen);
 }
 function refreshScreenHistory() {
-  const checkAt = performance.now();
-  if (checkAt - historyChecked < 30000 || latestScreen.publicPaused || latestScreen.meta.withdrawn || latestScreen.meta.publicationRevoked) return;
+  const checkAt = performance.now(), day = beijingDay.format(Date.now());
+  if (day === historyDay && checkAt - historyChecked < 30000) return;
+  if (latestScreen.publicPaused || latestScreen.meta.withdrawn || latestScreen.meta.publicationRevoked) return;
+  historyDay = day;
   historyChecked = checkAt;
   down.readingToday = latestScreen.offline;
   down.historyState = 'loading';
   Promise.resolve().then(() => window.Live.screenHistory()).then(copy => {
     if (historyChecked !== checkAt) return;
-    const valid = Boolean(copy && typeof copy === 'object' && Array.isArray(copy.cells));
+    const empty = day === beijingDay.format(Date.now()) && copy?.emptyToday === true && Array.isArray(copy.cells) && !copy.cells.length;
+    const valid = Array.isArray(copy?.cells) && copy.cells.length === cellTargets.length &&
+      cellTargets.every(([id], i) => copy.cells[i]?.id === id);
     down.readingToday = false;
-    down.historyState = valid ? 'ok' : 'failed';
+    down.historyState = empty ? 'empty' : valid ? 'ok' : 'failed';
     if (valid) cloudScreen = copy;
     if (latestScreen.offline) paintOfflineScreen(latestScreen);
     else if (valid || cloudScreen) paintScreen(latestScreen);
