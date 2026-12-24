@@ -15,7 +15,7 @@
   "style_file": "body.css",
   "maintenance": "on_change",
   "watch_sources": [
-    "wlyaaaaa/.agents:model-roster,charter",
+    "wlyaaaaa/.agents:model-roster,charter,execution-coordination,report-page",
     "wlyaaaaa/pcconfig"
   ],
   "roster_routing_sha": "f7adfa02ce39"
