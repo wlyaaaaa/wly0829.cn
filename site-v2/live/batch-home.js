@@ -57,7 +57,12 @@
         return link(p, '', `${attrs(pos, p.kind, reach)} title="${esc(p.tip)}" aria-label="${esc(p.tip)}"`);
       }
       const action = ledger ? '选一件' : '选一轮';
-      const label = ledger ? `${rows.length} 件，${failed ? failed + ' 件到点未核，' : ''}${action}` : `${rows.length} 轮，${failed ? failed + ' 轮没做成' : '都做成了'}，选一轮`;
+      const mixed = failed > 0 && failed < rows.length;
+      const dotKind = !failed ? 'ok' : mixed ? 'mixed' : 'bad';
+      const mixStyle = mixed ? `;--bad:${Math.max(20, Math.min(80, Math.round(failed / rows.length * 100)))}%` : '';
+      const label = ledger
+        ? `${rows.length} 件，${!failed ? '' : mixed ? `${failed} 件到点未核、${rows.length - failed} 件未到点，` : '全部到点未核，'}${action}`
+        : `${rows.length} 轮，${!failed ? '都做成了' : mixed ? `${rows.length - failed} 轮做成了、${failed} 轮没做成` : '都没做成'}，选一轮`;
       const choices = rows.map(r => {
         const same = rows.filter(o => o.clock === r.clock && o.name === r.name);
         const suffix = same.length > 1 ? `（${ledger ? '同名' : '同秒'}第 ${same.indexOf(r) + 1} 条）` : '';
@@ -67,7 +72,7 @@
         }
         return link(r, `<time>${r.clock}</time><span>${esc(r.name)}${suffix}</span><b>${r.kind === 'bad' ? '没做成' : '做成了'}</b>`, `data-kind="${r.kind}"`);
       });
-      return `<button type="button" ${attrs(pos, failed ? 'bad' : 'ok')} popovertarget="${id}" aria-label="${label}" title="${label}">${rows.length}</button>`
+      return `<button type="button" ${attrs(pos, dotKind, mixStyle)} popovertarget="${id}" aria-label="${label}" title="${label}">${rows.length}</button>`
         + `<div popover id="${id}" class="b6-choices" role="group" aria-label="${action}"><div>${choices.join('')}</div></div>`;
     });
     if (next) {
@@ -76,18 +81,41 @@
     }
     return dots.join('');
   }
+  let choiceTrack;
   function positionChoices(panel) {
-    const r = panel.previousElementSibling.getBoundingClientRect(), center = r.left + r.width / 2;
+    const anchor = panel.previousElementSibling;
+    if (!anchor || !panel.isConnected) return;
+    const r = anchor.getBoundingClientRect(), center = r.left + r.width / 2;
+    if (r.bottom < 0 || r.top > innerHeight || r.right < 0 || r.left > innerWidth) {
+      if (panel.matches(':popover-open')) panel.hidePopover();
+      return;
+    }
     const width = Math.min(316, innerWidth - 24), left = Math.max(12, Math.min(innerWidth - width - 12, center - width / 2));
     const above = innerHeight - r.bottom < Math.min(440, panel.firstChild.childElementCount * 46 + 44) && r.top > innerHeight / 2;
     panel.toggleAttribute('data-above', above);
-    const bar = panel.closest('.b6-tb'), edge = bar.getBoundingClientRect();
-    const fits = left > bar.querySelector('.b6-tb__from').getBoundingClientRect().right
-      && left + width < bar.querySelector('.b6-tb__to').getBoundingClientRect().left;
-    const offset = above ? innerHeight - edge.top + 9 : fits ? r.bottom + 12 : edge.bottom + 9;
+    const offset = above ? innerHeight - r.top + 10 : r.bottom + 10;
     panel.style.cssText = `width:${width}px;left:${left}px;--tip:${center - left}px;${above ? 'bottom' : 'top'}:${offset}px`;
   }
+  function trackOpenChoices() {
+    if (choiceTrack) return;
+    choiceTrack = true;
+    let raf = 0;
+    const schedule = () => {
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        for (const open of document.querySelectorAll('.b6-choices:popover-open')) positionChoices(open);
+      });
+    };
+    window.addEventListener('scroll', schedule, { capture: true, passive: true });
+    window.addEventListener('resize', schedule, { passive: true });
+    window.visualViewport?.addEventListener('scroll', schedule, { passive: true });
+    window.visualViewport?.addEventListener('resize', schedule, { passive: true });
+    const board = document.querySelector('.board');
+    if (board && window.ResizeObserver) new ResizeObserver(schedule).observe(board);
+  }
   function paintTimeline(el, view, viewer, ledger = false) {
+    trackOpenChoices();
     el._runWidth?.disconnect();
     if (!view.timeline) return U.html(el, ledger ? view.body : view.lead, ledger);
     if (!el._runWidth) {

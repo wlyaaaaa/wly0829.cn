@@ -573,6 +573,10 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   cursor: pointer; box-shadow: 0 2px 6px #00542638;
 }
 :is(#automation,#ledger) button.b6-tb__dot[data-kind="bad"] { background: #d26b06; }
+:is(#automation,#ledger) button.b6-tb__dot[data-kind="mixed"] {
+  background: conic-gradient(#d26b06 0 var(--bad, 30%), #00A650 var(--bad, 30%) 100%);
+  text-shadow: 0 1px 2px rgb(0 36 16 / .38);
+}
 :is(#automation,#ledger) button.b6-tb__dot:is(:hover,:focus-visible,:has(+ :popover-open)) { outline: 2px solid #00A650; outline-offset: 1px; }
 :is(#automation,#ledger) .b6-choices {
   position: fixed; inset: auto; margin: 0; box-sizing: border-box; padding: 4px; overflow: visible;

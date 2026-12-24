@@ -177,7 +177,7 @@ def ranges():
                 cells = (book, repo or "无登记", path or "无登记", scope or "全仓", start or "无记录",
                          (reference or {}).get("commit", "—"), tip or "—", count, data.get("last_deep_read", "无记录"), status)
                 print("| " + " | ".join(cells) + " |")
-    guide_reviews(ledger.companion)
+    guide_reviews(ledger.companion, paths)
     return paths, policies, ledger.projects, approved
 
 
@@ -204,7 +204,117 @@ def read_guide_manifests(folder):
     return items
 
 
-def guide_reviews(companion):
+def _norm_token(text):
+    return re.sub(r"[-_]+", "", text.casefold())
+
+
+def _is_snapshot_file(path):
+    name = Path(path).name
+    return name in ("live.rules.json", "live.snapshot.json") or name.endswith(".snapshot.json")
+
+
+def _is_noise_commit(subject, files):
+    if subject.startswith(("刷新实况", "自动补齐", "更新待办登记")):
+        return True
+    return bool(files) and all(_is_snapshot_file(f) for f in files)
+
+
+def _guide_since(pub_path, priv_path, updated):
+    try:
+        updated_date = date.fromisoformat(updated)
+    except (TypeError, ValueError):
+        return None
+    stamps = []
+    for path in (pub_path, priv_path):
+        if not path or not path.is_file():
+            continue
+        committed = git_at(str(path.parent), "log", "-1", "--format=%cI", "--", path.name)
+        if not committed:
+            continue
+        try:
+            dt = datetime.fromisoformat(committed).astimezone(timezone(timedelta(hours=8)))
+        except ValueError:
+            continue
+        if dt.date() == updated_date:
+            stamps.append(dt)
+    if stamps:
+        return min(stamps).isoformat(timespec="seconds")
+    return f"{updated_date.isoformat()}T00:00:00+08:00"
+
+
+def _resolve_watch_repo(repo_spec, paths):
+    key = repo_spec.casefold()
+    if key in paths:
+        return repo_spec, paths[key]
+    norm = _norm_token(key)
+    for repo, local in paths.items():
+        if _norm_token(repo) == norm or ("/" not in key and _norm_token(repo.rsplit("/", 1)[-1]) == norm):
+            return repo, local
+    return repo_spec, None
+
+
+def _repo_commits_since(repo_path, since_iso, cache_map):
+    cache_key = (repo_path, since_iso)
+    if cache_key in cache_map:
+        return cache_map[cache_key]
+    raw = git_at(repo_path, "log", "--no-merges", f"--after={since_iso}", "--name-only", "--format=COMMIT:%h\t%s")
+    commits = []
+    current = None
+    for line in (raw or "").splitlines():
+        if line.startswith("COMMIT:"):
+            head = line[7:]
+            sha, _, subject = head.partition("\t")
+            current = (sha, subject, [])
+            commits.append(current)
+        elif line.strip() and current is not None:
+            current[2].append(line.strip())
+    commits = [c for c in commits if not _is_noise_commit(c[1], c[2])]
+    cache_map[cache_key] = commits
+    return commits
+
+
+def _guide_watch_notes(sources, since_iso, paths, cache_map):
+    if not sources:
+        return ["未登记 watch_sources"]
+    if not since_iso:
+        return ["核对日无效，跳过源头提交比对"]
+    hits, missing = [], []
+    for raw_source in sources:
+        repo_spec, _, scope_raw = raw_source.partition(":")
+        repo_spec = repo_spec.strip()
+        scopes = [_norm_token(part.strip()) for part in scope_raw.split(",") if part.strip()]
+        _, local_path = _resolve_watch_repo(repo_spec, paths)
+        if not local_path or not (Path(local_path) / ".git").exists():
+            missing.append(repo_spec)
+            continue
+        commits = _repo_commits_since(local_path, since_iso, cache_map)
+        matched = []
+        sample_files = []
+        for sha, subject, files in commits:
+            real_files = [f for f in files if not _is_snapshot_file(f)]
+            if not scopes:
+                matched.append((sha, subject, real_files))
+                sample_files.extend(real_files)
+                continue
+            hit_files = [f for f in real_files if any(tok in _norm_token(f) for tok in scopes)]
+            if hit_files or (not real_files and any(tok in _norm_token(subject) for tok in scopes)):
+                matched.append((sha, subject, hit_files))
+                sample_files.extend(hit_files)
+        if matched:
+            names = list(dict.fromkeys(Path(f).name for f in sample_files))[:3]
+            suffix = f"：{'、'.join(names)}" if names else ""
+            hits.append(f"{raw_source}({len(matched)}条{suffix})")
+    result = []
+    if hits:
+        result.append(f"关联源头有新提交（{'；'.join(hits)}）")
+    elif not missing:
+        result.append("关联源头暂无新提交")
+    if missing:
+        result.append(f"源头未查到（{'、'.join(missing)}）")
+    return result
+
+
+def guide_reviews(companion, paths=None):
     content = ROOT / "site-v2/first-layer/guides-page/content"
     public = read_guide_manifests(content)
     env_private = os.environ.get("WLY_PRIVATE_GUIDES_DIR")
@@ -213,11 +323,16 @@ def guide_reviews(companion):
     slugs = set(public) | set(private)
     if not slugs:
         return
+    if paths is None:
+        reg_path = Path("E:/PCConfig/registries/repository-paths.json")
+        paths = ({row["repo"].casefold(): row["path"] for row in read_json(reg_path)["entries"]}
+                 if reg_path.is_file() else {})
+    log_cache = {}
     today = datetime.now(timezone(timedelta(hours=8))).date()
     rows = []
     for slug in slugs:
         pub_path, pub = public.get(slug, (None, {}))
-        _, priv = private.get(slug, (None, {}))
+        priv_path, priv = private.get(slug, (None, {}))
         merged = {**pub, **{k: v for k, v in priv.items() if k not in ("sections", "body_html", "body_file", "style_file")}}
         title = merged.get("title", slug)
         vis = merged.get("visibility", "?")
@@ -262,6 +377,8 @@ def guide_reviews(companion):
                             notes.append(f"同步脚本一致（{script.name}）")
                     except (OSError, subprocess.SubprocessError) as error:
                         notes.append(f"同步核对未执行（{script.name}：{error}）")
+            since_iso = _guide_since(pub_path, priv_path, updated)
+            notes.extend(_guide_watch_notes(sources, since_iso, paths, log_cache))
         sort_key = ("retired" in merged, bool(merged.get("temporary")), merged.get("order", 999), slug)
         rows.append((sort_key, (slug, title, vis, maint, updated, watch, "；".join(notes))))
     print()
