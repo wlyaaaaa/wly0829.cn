@@ -1226,7 +1226,7 @@
   document.fonts.ready.then(measureResults);
   const tickerWindow = document.querySelector('#tp-ticker .tp-ticker__window');
   const tickerTrack = tickerWindow.firstElementChild;
-  // 钟点整组进出左边的渐隐区，正文仍照常滚动。
+  // 钟点、任务名和状态各自整块淡出，正文仍照常滚动。
   const tickerClocks = new IntersectionObserver(entries => {
     for (const { target, boundingClientRect, rootBounds } of entries) {
       target.style.opacity = rootBounds && boundingClientRect.left < rootBounds.left ? '0' : '';
@@ -1234,7 +1234,7 @@
   }, { root: tickerWindow, rootMargin: '0px 0px 0px -12px', threshold: 1 });
   new MutationObserver(() => {
     tickerClocks.disconnect();
-    tickerTrack.querySelectorAll('.tp-ticker__item > b').forEach(el => tickerClocks.observe(el));
+    tickerTrack.querySelectorAll('.tp-ticker__item :is(b, strong, em)').forEach(el => tickerClocks.observe(el));
   }).observe(tickerTrack, { childList: true });
   // 等 T.boot 先订上 automation 本身再订各类运行列表：页顶那条“下面是几点的数据”说的是本页主数据（第一个订的那份），
   // 原来各类运行列表先订、成了主数据，断线时页顶写列表的时刻、标题下灰条写总览的时刻，一页两个时间（M960）

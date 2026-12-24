@@ -305,7 +305,16 @@
     return !(d?.purpose_unregistered_count > 0) ? '' : cell('unregistered', 'gear', esc(d.purpose_unregistered_count), '<span title="任务清单里还没写明这项是做什么用的（按已读到的 Windows 任务计）">项没写用途</span>');
   }
 
+  function vendorBackground(info) {
+    const box = $('vendor-background');
+    box.hidden = !(info?.count > 0);
+    if (box.hidden) box.open = false;
+    box.querySelector('summary').textContent = box.hidden ? '' : `另有 ${info.count} 个第三方软件自带计划任务（移出日常巡检）`;
+    box.querySelector('span').textContent = box.hidden ? '' : info.label || '';
+  }
+
   function waiting(text, revoked = false) {
+    vendorBackground(null);
     for (const s of sections.values()) {
       s.el.hidden = s.more.hidden = true;
       if (revoked) clearGroupRows(s);
@@ -423,6 +432,7 @@
     $('groups').dataset.audience = viewer;
     if (received == null) { waiting(d ? U.waitMissing(nextReadAt, U.fieldText(d.gap, viewer), d.read_error) : U.waitWord); taskHead(); if (d != null) { groupsRead.done(false); changesRead.done(false); } return; }
     d = page;
+    vendorBackground(maintenance ? null : d.vendor_background);
     const retain = maintenance && d.q !== 'ok' && !received.length && maintenanceRowsAt && U.date(maintenanceRowsAt) === U.date(now);
     if (!retain) {
       rows = append ? [...new Map([...rows, ...received].map(t => [t.id, t])).values()] : received;

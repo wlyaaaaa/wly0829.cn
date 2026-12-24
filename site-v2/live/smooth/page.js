@@ -13,7 +13,7 @@
   const line = (id, label, hue) => ({ id, label, hue });
   const chips = [
     { key: 'fps', label: '帧率', unit: 'FPS', lines: [line('current', '帧率', '#009cb6'), { ...line('average', '平均帧率', '#00A650'), primary: true }, line('low', '最低 1%', '#ee941e')] },
-    { key: 'frametime', label: '单帧耗时', unit: 'ms', lines: [line('frametime', '单帧耗时', '#258ff4')] },
+    { key: 'frametime', label: '每分钟最慢单帧', unit: 'ms', lines: [line('frametime', '每分钟最慢单帧', '#258ff4')] },
     { key: 'jitter', label: '帧时抖动', unit: 'ms', lines: [line('jitter', '帧时抖动', '#8a37ef')] },
   ];
   const frameIds = new Set(chips.flatMap(chip => chip.lines.map(l => l.id)));
@@ -441,6 +441,16 @@
     new ResizeObserver(draw).observe(plot);
     return (row, paints) => { day = row; colors = paints; draw(); };
   }
+  // 整段省略的空格和显式 null 一样断线；只需标出缺段的起点。
+  function frametimePoints(points, step) {
+    const result = [];
+    for (const point of points) {
+      const last = result.at(-1);
+      if (step > 0 && finite(last?.[1]) && point[0] - last[0] > step) result.push([last[0] + step, null]);
+      result.push(point);
+    }
+    return result;
+  }
   function weekFrames(raw) {
     const d = V.blockData(raw, U.offline?.()), missing = [];
     const series = chips.flatMap(({ key, label }) => {
@@ -452,9 +462,9 @@
       }
       return (block.series || []).filter(s => frameIds.has(s.id) && measured(s)).map(s => {
         // 只裁第一格在图上的位置，指读保留原起点。
-        const points = s.points.slice();
-        if (points[0][0] < start) points[0] = [start, points[0][1]];
         const step = s.bucket_seconds || block.bucket_seconds || block.window?.bucket_seconds || (s.points[1] && s.points[1][0] - s.points[0][0]);
+        const points = s.id === 'frametime' ? frametimePoints(s.points, step) : s.points.slice();
+        if (points[0][0] < start) points[0] = [start, points[0][1]];
         return { ...s, from, to, points, read_points: { points: s.points }, state: block.state, chart_window: { from, to, bucket_seconds: step } };
       });
     });
@@ -668,8 +678,9 @@
       <li>同一款游戏离开前台后，1 小时内回来就接着算同一场。旧记录可能仍分段列出。时长只加在前台的时间。游戏图上方看帧率，下方看分段平均和最低 1%。分段、整场和多场的平均都用实测总帧数除以对应的实测总秒数，重叠的时间只算一次。只有瞬时样本的旧记录单列估算，不算进实测平均。</li>
       <li>左右滑动可对照同一时刻的读数。横轴缩短了离开前台的时间，灰纹表示缺记录。点太密时，用细线直连每格的中位数，浅色带表示常见范围。边缘的小三角标出超出刻度的实测值。指上去看当时的读数和这格的最低、最高值。</li>
       <li>最低 1% 看最慢的 1% 帧。整机图取每格的最低读数。游戏图用最近最多 1024 帧算，和分段平均看的时段不同。单场汇总用这场实际记下的逐帧耗时，按最慢 1% 的分界算帧率。<span data-method="low-since"></span></li>
-      <li>单帧耗时是相邻两帧的时间间隔，游戏图取采样时的最后一帧。指到卡顿时标出这组的起止和最慢一帧，移开后恢复本场已测到的最慢一组。最慢一帧不一定就在指到的那一秒。</li>
-      <li>帧时抖动看相邻两个帧间隔相差多久。整机日图每分钟取最长的单帧耗时和最大的抖动。即使平均有 120 FPS，也可能有两帧相隔 40 毫秒。</li></ul></dd></div>
+      <li>整机图的「每分钟最慢单帧」看这一分钟里相邻两帧最长隔了多久。已滤掉动态壁纸暂停、恢复造成的假尖峰。待机或只有壁纸在动时，这条线留白，不补零，也不跨空白连线。</li>
+      <li>游戏图的「单帧耗时」取采样时的最后一帧。指到卡顿时标出这组的起止和最慢一帧，移开后恢复本场已测到的最慢一组。最慢一帧不一定就在指到的那一秒。</li>
+      <li>帧时抖动看相邻两个帧间隔相差多久。整机日图每分钟取最大的抖动。即使平均有 120 FPS，也可能有两帧相隔 40 毫秒。</li></ul></dd></div>
       <div><dt>卡顿怎么量</dt><dd><ul><li data-method="game"></li><li>选中一段游戏时，只用能判断卡顿发生在哪一格的片段，时间可能比最低 1% 测得短。没记全时只说看到几组，补齐后有些组可能连成一组，也可能多出新的卡顿。</li><li data-method="hang"></li><li>平时（不在游戏里）很短的顿一下记不到，现在没有能直接拿来数的读数。</li><li>近 24 小时里，游戏画面和程序无响应两项都测全才报总次数，包括 0 次。没测全时分开列出已记录的次数和缺测时段。有多段缺测时，标出最长一段。检测晚了按实际检测时刻记，跳过的时段不补算。</li></ul></dd></div>
       <div><dt>怎么算“在打游戏”</dt><dd data-method="playing"></dd></div>
       <div><dt>多久更新</dt><dd data-method="period"></dd></div>
@@ -1691,6 +1702,7 @@
     return result;
   }
   function plotFrameSeries(series, sparse) {
+    if (series.id === 'frametime') return { ...series, points: frametimePoints(series.points, FRAME_MINUTE_SECONDS) };
     if (series.unit !== 'FPS') return series;
     // 短暂恢复的零星出帧单独画点，包括 0；原时刻和指读都保留。
     const ends = series.points.filter(([t, v], i, points) => {

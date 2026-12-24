@@ -228,7 +228,7 @@ html[data-live-viewer="public"] .page--live #chats .row--chat > .row__acts { max
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) .row__text { white-space: nowrap; text-overflow: ellipsis; }
 .page--live #chats .row--chat > .row__text { display: block; grid-column: 2; grid-row: 1; }
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger,#projects) .head__link { min-width: 0; max-width: 100%; row-gap: 2px; }
-.page--live :is(#needs,#chats,#tasks,#backups,#ledger,#projects) :is(.head__lead,.head__tail) { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+.page--live :is(#needs,#chats,#tasks,#backups,#ledger,#projects) :is(.head__lead,.head__tail) { min-width: 0; white-space: normal; word-break: keep-all; overflow-wrap: break-word; }
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) .row__main { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) .row__main > .row__title { display: inline; }
 .page--live :is(#needs,#chats,#tasks,#backups,#ledger) .row__text > :is(.row__sub,.row__line,.helpers) { display: none; }
@@ -240,10 +240,9 @@ html[data-live-viewer="public"] .page--live #chats .row--chat > .row__acts { max
 .page--live #ledger { --gut: 25px; }
 .page--live :is(#needs,#chats,#tasks,#automation)[data-pic="right"] .card__body { padding-right: var(--win); }
 .page--live :is(#needs,#chats) .row__acts { padding-left: 10px; }
-.page--live :is(#backups,#tasks,#automation,#computer) .head__link { display: grid; grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
+.page--live :is(#backups,#tasks,#automation,#computer) .head__link { display: grid; grid-template-columns: minmax(0, max-content) auto; gap: 2px 8px; }
 .page--live :is(#backups,#tasks,#automation,#computer) .head__tail:not(:last-child) { grid-column: 1 / -1; grid-row: 2; font-size: 13px; line-height: 20px; white-space: normal; }
 .page--live :is(#backups,#tasks,#automation,#computer) .head__tail:last-child { grid-column: 2; grid-row: 1; margin-left: 0; }
-.page--live :is(#backups,#tasks,#automation,#computer) .head__link { grid-template-columns: max-content minmax(0, 1fr); column-gap: 8px; }
 .page--live #computer .head__tail:not(:last-child) { word-break: keep-all; overflow-wrap: anywhere; }
 .page--live :is(#backups,#tasks,#automation,#computer) .head__tail:last-child { justify-self: start; }
 .page--live :is(#computer,#phone) .card__body > :is([data-part="gap"],[data-part="status"],[data-part="why"],.live-fallback-note) { margin-left: 0; }
@@ -252,9 +251,9 @@ html[data-live-viewer="public"] .page--live #chats .row--chat > .row__acts { max
 .page--live #phone .card__note:has(> .lamp) { padding-left: 18px; }
 .page--live #phone .card__note > .lamp { left: 0; scale: .65; transform-origin: left center; }
 
-.page--live #chats .row__text { white-space: normal; }
+.page--live #chats .row__text { white-space: normal; overflow: visible; }
 .page--live #chats .row__meta { display: block; margin-inline-start: 0; white-space: normal; }
-.page--live #chats .chat-meta-part { display: inline-block; margin-right: .5em; white-space: nowrap; }
+.page--live #chats .chat-meta-part { display: inline-block; max-width: 100%; margin-right: .5em; white-space: normal; }
 .page--live .board #chats .row__main > .row__title { display: inline-block; max-width: 100%; text-wrap: balance; }
 .page--live #chats .row__text > .row__sub { display: block; white-space: normal; margin-top: 4px; }
 .page--live #chats .chat-preview__text { margin: 0; white-space: pre-line; overflow-wrap: anywhere; }
@@ -350,10 +349,15 @@ body.page--live #needs .row.notice-target { outline-offset: -2px; }
  .page--live #phone .phone-head-tail > .head__tail:first-child { white-space: normal; overflow-wrap: anywhere; }
 }
 /* 电脑窗口窄（如 1024 宽）：AI 对话行尾两个按钮挪到这一行下面，标题和型号用整行宽（M498） */
-@media (max-width: 1279px) {
+@media (max-width: 1360px) {
  .page--live #chats .row--chat > .row__acts { grid-column: 2 / -1; grid-row: 2; justify-content: flex-start; margin-top: 6px; padding-left: 0; }
- .page--live #chats .chat-meta-part { max-width: 100%; white-space: normal; }
- .page--live #chats .row__text:has(.chat-meta-part .live-unit > .live-mark) { overflow: visible; }
+ .page--live #chats .row--chat > .row__text { grid-column: 2 / -1; }
+}
+@media (max-width: 760px) {
+ .page--live { --col: calc(100vw - 32px); }
+ .page--live .board { grid-template-columns: minmax(0, 1fr); }
+ .page--live .board .card__glass { padding-inline: 18px; }
+ .page--live #chats .chat-head-title { flex-wrap: wrap; white-space: normal; }
 }
 @media (max-width: 700px) {
  .page--live #projects .project-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

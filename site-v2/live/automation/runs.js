@@ -307,6 +307,7 @@
     const title = id => U.fieldText(catName(id, viewer, cats.find(c => c.id === id)?.title), viewer);
     const text = v => U.fieldText(v, viewer) || '';
     const say = v => U.visitorPrivateText(v, viewer, '这一轮的描述') || U.esc(v);
+    const message = (word, body) => `<span><em>${word}</em>${body ? ' ' + say(body) : ''}</span>`;
     const fieldMark = (item, key) => P.resultTag(item, key, viewer, say(text(item[key]).trim()), '这条快讯');
     const startBody = (body, actor) => {
       const words = asOwner(body, viewer).trim().replace(/[。.]$/u, ''), name = asOwner(actor, viewer).trim();
@@ -326,17 +327,20 @@
         if (r.category === 'excerpt' || r.legacy) continue;
         const mark = key => fieldMark(r, key);
         const actor = title(r.category), what = r.subject ? `${text(r.subject.title)}${r.subject.round ? ` 第 ${r.subject.round} 轮` : ''}` : text(r.summary);
-        if (r.status === 'running' && T.stamp(r.startedAt)) out.push({ at: r.startedAt, actor, mark: startBody(what, actor) && (r.subject ? fieldMark(r.subject, 'title') : mark('summary')), html: `<span><em>开始</em>：${say(startBody(what || '这一轮', actor))}</span>`, href: r.href, tone: 'ok' });
+        if (r.status === 'running' && T.stamp(r.startedAt)) {
+          const body = startBody(what, actor);
+          out.push({ at: r.startedAt, actor, mark: body && (r.subject ? fieldMark(r.subject, 'title') : mark('summary')), html: message('开始', body), href: r.href, tone: 'ok' });
+        }
         if (r.status === 'completed' && !r.deferred && T.stamp(r.finishedAt)) {
           const empty = r.category === 'translator' && r.emptyCheck;
           const label = empty ? '空查' : '跑完', summary = text(r.summary) || (empty ? '查过，没有新消息' : '跑完了');
-          out.push({ at: r.finishedAt, actor, mark: mark('summary'), html: `<span><em>${label}</em>：${say(summary)}</span>`, href: r.href, tone: empty ? 'info' : 'ok' });
+          out.push({ at: r.finishedAt, actor, mark: mark('summary'), html: message(label, summary), href: r.href, tone: empty ? 'info' : 'ok' });
         }
-        if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('summary'), html: `<span><em>暂时不修</em>：${say(text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查')}</span>`, href: r.href, tone: 'info' });
-        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark(text(r.reason) ? 'reason' : 'summary'), html: `<span><em>没查</em>：${say(text(r.reason) || text(r.summary) || '笔记本这周没连上')}</span>`, href: r.href, tone: 'info' });
+        if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('summary'), html: message('暂时不修', text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查'), href: r.href, tone: 'info' });
+        else if (r.away && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark(text(r.reason) ? 'reason' : 'summary'), html: message('没查', text(r.reason) || text(r.summary) || '笔记本这周没连上'), href: r.href, tone: 'info' });
         else if (r.status === 'incomplete' && T.stamp(r.finishedAt || r.lastAt)) {
           const reason = text(r.reason) || '没做成';
-          out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('reason'), html: `<span><em>停了</em>：${say(r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason)}</span>`, href: r.href, tone: 'bad' });
+          out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('reason'), html: message('停了', r.category === 'translator' ? stoppedBody(reason, r.previousVersion) : reason), href: r.href, tone: 'bad' });
         }
       }
     } else {
@@ -351,10 +355,10 @@
         const stopped = word === '停了' && actor === title('translator');
         if (stopped) body = stoppedBody(text(r.reason) || body, num(r.previous_version));
         if (word === '开始') body = startBody(body, actor);
-        out.push({ at: r.at, actor, mark: body && fieldMark(r, stopped && text(r.reason) ? 'reason' : 'text'), html: `<span><em>${word}</em>：${say(body)}</span>`, href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
+        out.push({ at: r.at, actor, mark: body && fieldMark(r, stopped && text(r.reason) ? 'reason' : 'text'), html: message(word, body), href: r.href, tone: word === '停了' ? 'bad' : 'ok' });
       }
     }
-    for (const p of list(d?.provider_pauses)) out.push({ at: p.started_at, actor: list(p.categories).map(title).join('、'), html: `<span><em>停了</em>：${p.reason === 'login' ? '登录过期' : '额度用完'}</span>`, tone: 'bad' });
+    for (const p of list(d?.provider_pauses)) out.push({ at: p.started_at, actor: list(p.categories).map(title).join('、'), html: message('停了', p.reason === 'login' ? '登录过期' : '额度用完'), tone: 'bad' });
     return out.filter(r => T.stamp(r.at) > cut).sort((a, b) => T.stamp(b.at) - T.stamp(a.at)).slice(0, 30)
       .map(r => ({ ...r, html: oneVersion(r.html) })).map(r => viewer === 'owner' ? r : { ...r, actor: asOwner(r.actor, viewer), html: asOwner(r.html, viewer) });
   }

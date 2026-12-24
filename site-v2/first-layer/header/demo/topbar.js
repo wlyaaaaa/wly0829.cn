@@ -158,11 +158,13 @@
   }
 
   // 跨很长一段的链接落点也是开始阅读的位置，下一次手动滚动照常收放。
-  bar.addEventListener('live:anchor-landed', () => {
+  function landed() {
     lastY = Math.max(0, window.scrollY);
     setState(lastY <= TOP ? 'full' : 'compact');
     bar.dataset.hidden = 'false';
-  });
+  }
+  bar.addEventListener('live:anchor-landed', landed);
+  window.addEventListener('hashchange', landed);
   window.addEventListener('scroll', () => {
     if (ticking) return;
     ticking = true;
@@ -175,6 +177,7 @@
     document.fonts.addEventListener('loadingdone', scheduleMeasure);
   }
   measure();
+  update();
 
   // 给截图自查用：#shot=compact&at=某个元素的 id，直接摆成“滑到那里、往上滑了一下”的样子。
   // 无头浏览器真滚动后截图会是空白，所以这里不滚，只把内容整体往上挪。
@@ -187,5 +190,5 @@
     if (main) main.style.transform = `translateY(${-y}px)`;
     bar.dataset.state = 'compact';
     bar.dataset.hidden = 'false';
-  }
+  } else window.addEventListener('pageshow', landed);
 })();

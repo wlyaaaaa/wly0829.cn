@@ -128,6 +128,9 @@
 .task-compact .task-fixing { margin: 1px 0 0; color: #5266ba; font-size: 12px; line-height: 16px; font-weight: 600; }
 .task-state-dot[data-state="unknown"] { background: transparent; border: 1px solid #aaa9a4; }
 .page--tasks #next:not([hidden]) { display: flex; margin: 18px auto 0; translate: 0 0; }
+.page--tasks #vendor-background { margin-top: 18px; padding: 12px 18px; border-radius: 16px; background: rgb(255 252 244 / .82); color: var(--ink-soft); font-size: 14px; line-height: 1.7; }
+.page--tasks #vendor-background summary { cursor: pointer; font-weight: 600; }
+.page--tasks #vendor-background p { margin: 6px 0 0; }
 /* 近 7 天的小方块：放在“上次运行”那一格的第二行 */
 .task-week { margin-top: 9px; }
 .task-days { display: flex; gap: 6px; width: max-content; }
@@ -186,5 +189,7 @@ body.page--tasks .lb-row.notice-target { outline: 2px solid rgb(38 60 55 / .6); 
 <div class="lbp-tools__end hero__links"><a class="more" id="other-tasks" href="/live/automation/">自动任务 ›</a></div>
 </div>
 <div id="groups"><p class="part" hidden data-keep>按用途</p><ul class="rows list" id="task-empty"><li class="row row--flat row--empty" data-key="wait"><span></span><p class="row__sub"><span data-wait="line"></span></p></li></ul></div>
-<button class="more" type="button" id="next" hidden data-needs-pc>还有更多 ›</button></main>
+<button class="more" type="button" id="next" hidden data-needs-pc>还有更多 ›</button>
+<details id="vendor-background" data-fold-anchor hidden><summary></summary>
+<p><span></span> 这些任务由软件自行管理，日常巡检只关注自建任务。</p></details></main>
 <script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-board.js"></script><script src="/live/automation/presentation.js"></script><script src="/live/tasks/page.js"></script></body></html>

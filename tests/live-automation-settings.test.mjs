@@ -63,9 +63,9 @@ test('automation lamp reads the background-AI level, reason and attention count,
   assert.equal(tag('unknown', 'Sol', String), '');
 });
 
-test('automation work page shows one work and the read-only categories for owner and visitor (the old overview is retired)', () => {
+test('automation work page shows one work and retired categories for owner and visitor', () => {
   const how_to = { description: ['测试范围', '测试例子', '关了照样留回执', '要你本人恢复原件'], steps: ['要你本人确认'] };
-  const types = ['backup', 'ai-review', 'ai-stalled'].map(id => ({ id, title: id, how_to, setting: { mode: 'on', effort: null }, model_effort: 'high', model: 'Sol', sources: [{ at: '2026-11-20T01:00:00Z' }] }));
+  const types = ['backup', 'ai-review', 'ai-stalled', 'improvements'].map(id => ({ id, title: id, how_to, setting: { mode: 'on', effort: null }, model_effort: 'high', model: 'Sol', sources: [{ at: '2026-11-20T01:00:00Z' }] }));
   const routines = [{ id: 'claude-guidance', producer: 'Claude', label: 'Claude 指导', trigger_text: '一件活三次没修好时', today_count: 0, at: '2026-11-20T11:39:00Z', plan_count: 1 }];
   const other_automatic_chats = [{ id: 'event-root', producer: 'Codex', label: '事件叫起', state_text: '正在跑', actual_model: 'GPT Sol' }];
   const scheduled_activities = [
@@ -82,6 +82,7 @@ test('automation work page shows one work and the read-only categories for owner
     const dialog = { querySelector: () => ({ addEventListener() {} }) };
     const window = { addEventListener() {}, Live: { clock: () => '2026-11-21T02:00:00Z', watch(key, _, events) { listeners.set(key, events.phase); } },
       LiveUI: { esc: String, fieldHtml: value => value ?? '', fieldText: String, visitorLabel: () => '', topbar() {}, minutes: n => `${n} 分钟`,
+        labeledHtml: (_row, _key, _name, _viewer, html) => html,
         status: data => ({ lamp: data?.level ? `<span data-level="${data.level}"></span>` : '' }),
         date: value => value.slice(0, 10), time: value => value.slice(11, 16),
         html(el, html) { el.innerHTML = html; } },
@@ -120,9 +121,11 @@ test('automation work page shows one work and the read-only categories for owner
     ] });
     assert.match(confirmed.replace(/<[^>]+>/g, ''), /已经核实.*核实结论.*回执符合原条件/s);
     assert.doesNotMatch(confirmed, /is-future|修理路线|关单/);
-    // ai-review 已撤，页面只写撤下提示，不再按在用的只读类验它的说明；两类都不该有设置控件
-    assert.match(render(audience, 'ai-stalled'), /这一类只显示，不派人修.*管：.*比如.*不管：/s);
-    for (const type of ['ai-review', 'ai-stalled']) assert.doesNotMatch(render(audience, type), /data-setting|默认档位|关了：|设置记录/);
+    for (const type of ['ai-review', 'ai-stalled', 'improvements']) {
+      const retired = render(audience, type);
+      assert.match(retired, /这一类已经撤了/);
+      assert.doesNotMatch(retired, /data-setting|默认档位|关了：|设置记录|这一类现在没有活/);
+    }
     const backup = render(audience, 'backup');
     assert.match(backup, /<span class="aw-type__model">Sol · high<\/span>.*管：<\/b>(?:<[^>]+>)*测试范围.*关了：.*aw-example-tag">比如<.*不管：<\/b>要(?:你)?本人恢复原件/s);
     assert.doesNotMatch(backup, /设置记录/);
