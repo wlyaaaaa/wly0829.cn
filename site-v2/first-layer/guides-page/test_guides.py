@@ -161,7 +161,7 @@ class GuideBuild(unittest.TestCase):
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
-        self.assertEqual(matrix_text.count('本人｜AI 全程自理'), 7)
+        self.assertEqual(matrix_text.count('本人｜通常由 AI 自理'), 7)
         for head in doc.select('.matrix [data-column]'):
             self.assertIn(head['data-limit'], matrix_text)
         for tr in doc.select('.matrix tbody tr'):
