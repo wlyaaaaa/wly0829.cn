@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {gzipSync} from 'node:zlib';
 import handle from '../edge/edgeone/edge-functions/[[path]].js';
 
 const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
 const index = new URL('visitor-content/index.json', oss).href;
 const origin = 'https://live.wly0829.cn/computer-access/live/v1/';
-const isProbe = url => new URL(url).hostname === 'script.google.com';
+const isProbe = url => url === 'https://wly-host-watch.password-factor-service.workers.dev/';
 const at = '2026-11-17T12:00:00.000Z';
 const policy = 'policy-11';
 const audience = 'a'.repeat(64);
@@ -102,7 +103,32 @@ test('shutdown marker, OSS receipt and resource time stay independent', async t 
   }
 });
 
-test('two external routes must both be down for twenty minutes; the root screen only gets the shutdown signal', async t => {
+test('only a fresh, confirmed host outage counts, even before twenty minutes', async t => {
+  const now = Date.parse(at) + 30 * 60_000;
+  t.mock.method(Date, 'now', () => now);
+  let probe;
+  t.mock.method(globalThis, 'fetch', async url => {
+    if (isProbe(url)) return Response.json(probe);
+    throw Error('unreachable');
+  });
+  for (const [state, diagnosis, age, duration, accepted] of [
+    ['offline', 'host_offline', 0, 2, true],
+    ['offline', 'host_offline', 600_001, 2, false],
+    ['offline', 'host_offline', 0, -1, false],
+    ['online', 'host_offline', 0, 30, false],
+    ['online', 'tunnel_degraded', 0, 30, false],
+    ['offline', 'tunnel_degraded', 0, 30, false],
+    ['offline', 'service_error', 0, 30, false],
+  ]) {
+    const checked = now - age, off = new Date(checked - duration * 60_000).toISOString();
+    probe = {state, diagnosis, checked_at: new Date(checked).toISOString(), host_off_at: off};
+    const {headers} = await call('screen');
+    assert.equal(headers.get('X-Live-Connection'), accepted ? 'host-off' : 'unreachable', JSON.stringify(probe));
+    assert.equal(headers.get('X-Live-Offline-Since'), accepted ? off : null);
+  }
+});
+
+test('the legacy probe needs twenty minutes; the root screen only gets the shutdown signal', async t => {
   const time = Date.parse(at) + 20 * 60_000;
   t.mock.method(Date, 'now', () => time);
   let checked = time - 1;
@@ -157,6 +183,31 @@ test('origin withdrawals, missing details, temporary unavailability and empty st
     }
     assert.deepEqual([directoryReads, cloudReads], [3, 3]);
   } finally { globalThis.fetch = restore; }
+});
+
+test('initial and renewed directories accept plain or precompressed JSON across a rollout', async t => {
+  const rules = 'test-rules', id = '1'.repeat(32), file = 'f'.repeat(64);
+  t.mock.method(Date, 'now', () => Date.parse(at) + 1_000);
+  let initial, renewed, withdrawn, reads;
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    if (url === oss) return Response.json({at, metadata_only: true, publication: {policy, audience, rules}});
+    if (url !== index) return Response.json({via: url.includes('/generations/') ? 'oss' : 'origin'});
+    const confirm = reads++ === 1;
+    assert.equal(options.headers['Accept-Encoding'], 'identity');
+    assert.equal(options.headers['If-None-Match'], confirm ? '"first"' : undefined);
+    const routes = confirm && withdrawn ? {} : {items: file};
+    const body = JSON.stringify({v: 1, policy, rules, generations: [{id, at, routes}]});
+    const headers = {ETag: confirm ? '"next"' : '"first"'};
+    if (confirm ? renewed : initial) return new Response(gzipSync(body), {headers: {...headers, 'Content-Encoding': 'gzip'}});
+    return new Response(body, {headers});
+  });
+  for ([initial, renewed, withdrawn] of [[false, false], [false, true], [true, false], [true, true], [true, true, true]]) {
+    reads = 0;
+    const response = await call('items');
+    assert.equal(response.headers.get('X-Live-Edge-Error'), null);
+    assert.equal((await response.json()).via, withdrawn ? 'origin' : 'oss');
+    assert.equal(reads, 2);
+  }
 });
 
 test('a missing route goes to the origin; an unavailable generation asks for the first page', async t => {

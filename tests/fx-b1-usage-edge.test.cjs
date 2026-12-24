@@ -12,7 +12,7 @@ test('offline usage at every range or cursor returns only fallback metadata', as
   let online = true, cloudReads = 0, cacheReads = 0;
   t.mock.method(globalThis, 'fetch', async (url) => {
     // 掉线时边缘还会问一次外部关机探测；它不是云端备用包，不算进 cloudReads
-    if (url.startsWith('https://script.google.com/')) return new Response(null, {status: 404});
+    if (url === 'https://wly-host-watch.password-factor-service.workers.dev/') return new Response(null, {status: 404});
     if (!url.startsWith(origin)) {
       cloudReads++;
       return Response.json({metadata_only: true, at, publication: {policy: 'policy-11', audience: 'a'.repeat(64)}, resources: {'computer/usage': packet}});
