@@ -262,6 +262,7 @@
   // 翻页只管它自己那一处：读不到不算整页连不上，也不当本页主数据（M553）
   const paged = e => new URLSearchParams(e.query).has('cursor') || e.resource.startsWith('chats/') && new URLSearchParams(e.query).has('before');
   const GENERATION = 'X-Live-Visitor-Content-Generation';
+  const ORIGIN_SYNC = 'X-Live-Origin-Sync';
   const liveInstance = response => /^(?:W\/)?"live-([a-f0-9]{16})-/.exec(response.headers.get('ETag'))?.[1];
   function firstPageGeneration(e) {
     const query = new URLSearchParams(e.query);
@@ -2276,7 +2277,9 @@
     : liveRoute === '/live/project' ? isMain(e) && /^projects\/[^/]+$/.test(e.resource)
     : liveRoute === '/live/backup' ? e.path === 'backups'
     : liveRoute === '/live/agents' && e.path === 'agents';
-  function read(e, isInitial = false, card, replace = false) {
+  function read(e, isInitial = false, card, replace = false, readOptions) {
+    const originSync = Boolean(readOptions?.originSync);
+    if (originSync) replace = true;
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
     const openingWeek = e.path === smoothWeekKey && directOverride !== false && directVisitor(e);
     // 页眉先订阅，项目和事项的本人清单仍是首屏正文。补读不再占用首轮 5 秒的加发机会。
@@ -2359,7 +2362,8 @@
         // 上海七天组仍用原键，只有回源需要指定整机视图。
         if (fixture === null && e.path === smoothWeekKey) target.url += '&view=machine';
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
-        const generation = fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
+        const syncOrigin = originSync && fixture === null && site && !target.headers['X-Cockpit-Device'];
+        const generation = !syncOrigin && fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
         let doubled = false, manualRetried = false, reconnected = false;
         const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
@@ -2380,7 +2384,7 @@
           const idle = !bounded && !openingList && !openingScreen && (manual ? canRetryManual() : transportAt != null && !e.restartedBody)
             && typeof TransformStream === 'function' && new AbortController();
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
-            headers: { ...target.headers, ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
+            headers: { ...target.headers, ...(syncOrigin ? { [ORIGIN_SYNC]: '1' } : {}), ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
           if (previousDb && viewerKind !== 'owner' && (e.path === 'home?view=header' || e.path === 'computer/hardware')) options.priority = 'high';
           const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
           onHeaders?.();
@@ -2449,7 +2453,7 @@
         };
         const fetchOnce = async (requestUrl, timeout) => {
           const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
-          if (!target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
+          if (!originSync && !target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
             if (smoothKey && firstBody()) transportAt = Date.now();
             const packet = await readGroup(e, allowed, fetchPacket, timeout).catch(error => {
               if (smoothKey && !error.hostOff) throw error;
@@ -2500,12 +2504,12 @@
         } else {
           const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
           try {
-            const bundled = isInitial && !replace && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
-            const tryBoard = boardRoute(e) && !card && directOverride !== false && directVisitor(e) && e.listeners.size;
+            const bundled = isInitial && !replace && !originSync && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
+            const tryBoard = !originSync && boardRoute(e) && !card && directOverride !== false && directVisitor(e) && e.listeners.size;
             const board = tryBoard && await readBoard(e);
             if (tryBoard && (obsolete() || e.stopped)) return discarded();
             if (board) ({ response, body, detailRules, priority: boardPriority } = board);
-            else if (!target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace, generation)) {
+            else if (!target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace || originSync, generation)) {
               const original = async cancel => {
                 const part = await (bundled || isInitial && !replace && firstHomePart(e));
                 if (obsolete() || e.stopped) return null;
@@ -2535,7 +2539,7 @@
                 body.viewer.device === e.viewer.device && (earlierReading(e, body) || Date.parse(body.at) < Date.parse(e.at)) &&
                 !takesPriority(body.data, e.data)) ({ response, body } = boardUnavailable());
             // 读到上次打开之前的版本，先找现有目录核同一读口。撤下、收紧和身份切换照常交付。
-            const lagging = () => response.status === 200 && publicReading(body) && !e.data &&
+            const lagging = () => !originSync && response.status === 200 && publicReading(body) && !e.data &&
               (tryBoard && !board || !manual && e.manualRead !== id) &&
               Date.parse(readingAt({ ...e, data: body.data, at: body.at })) < sampleClock(e.path) &&
               !restricted(body.data) && !body.data.hidden && !offline() && directVisitor(e);
@@ -2653,11 +2657,12 @@
         // 同一块会轮着读到电脑现给的和访客成品，后台重载后序号也从头来：来处换了就比时刻，更旧的一份不换掉页面上这份。
         const screenSource = screenGroup && e.path === 'screen' && !e.token && (visitor || e.visitorAt);
         // 副屏换读口时由页面按各格的原采样时刻换数。
-        const switched = instance && instance !== e.instance || screenSource && visitor !== Boolean(e.visitorAt);
+        const syncLive = originSync && !visitor;
+        const switched = instance && instance !== e.instance || screenSource && visitor !== Boolean(e.visitorAt) || syncLive;
         const requested = manual || e.manualRead === id;
-        const backup = !requested && sameViewer && !e.token && viewer.kind === 'public' && e.publicFallback;
+        const backup = !requested && !syncLive && sameViewer && !e.token && viewer.kind === 'public' && e.publicFallback;
         const held = backup ? { ...e, ...backup } : e.data ? e : livePage && e.previous && { ...e, ...e.previous, warming: false };
-        const comparable = (sameViewer || !e.data && e.previous && viewer?.kind === 'owner') && !requested && !e.withdrawn && held && body?.data &&
+        const comparable = (sameViewer || !e.data && e.previous && viewer?.kind === 'owner') && !requested && !syncLive && !e.withdrawn && held && body?.data &&
           !(detailRules && (backup?.rules || e.detailRules) && detailRules !== (backup?.rules || e.detailRules));
         const backward = pairOlder || held && ((!switched && body?.seq < e.seq) ||
           !screenSource && (Date.parse(body?.at) < Date.parse(held.at) || livePage && earlierReading(held, body)));
@@ -2940,8 +2945,8 @@
   window.addEventListener?.('storage', event => {
     if (event.key === 'wly-cockpit-device' || event.key === null) { clearPrevious(); refresh('resume'); }
   });
-  function get(resource, query, card, fresh = false, partAt) {
-    if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt));
+  function get(resource, query, card, fresh = false, partAt, options) {
+    if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt, options));
     const e = entry(resource, query);
     if (publicPaused) return Promise.resolve(present(e));
     // 续页只复用与指定首批配套的正文和条件标签。未接入清单的另一批也不能拿来拦截同批回包。
@@ -2949,7 +2954,8 @@
     e.stopped = false;
     if (e.pending) opened.card(card);
     // 返回同一份页面时，已经在这份页面内存里的明细可先画；新建页面没有这份内存。
-    if (!fresh && returning && e.data !== null && (fixture !== null || e.viewer.kind === 'owner')) { read(e, true, card); return Promise.resolve(present(e)); }
+    const originSync = Boolean(options?.originSync);
+    if (!fresh && !originSync && returning && e.data !== null && (fixture !== null || e.viewer.kind === 'owner')) { read(e, true, card); return Promise.resolve(present(e)); }
     // 没读到、又不是撤回或无权的：带上 again，本页主数据确认接通后它会完成，页面拿同一批次再取一次（M982）。
     // 手上留着上一次的数、这一次没读到（比如项目换代后重读改动记录失败）也算没读到，不然要等下一次换代才重读
     const settled = state => {
@@ -2957,16 +2963,16 @@
       if (fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 403, 404, 410].includes(state.meta?.status)) return state;
       return { ...state, again: new Promise(resolve => mainBack.push({ at: Date.now(), entry: e, resolve })) };
     };
-    if (!paged(e)) return read(e, true, card, fresh).then(settled);
+    if (!paged(e)) return read(e, true, card, fresh || originSync, options).then(settled);
     // 这一批没读到（连不上或服务出错）：隔 2 秒、5 秒自己再取，还不行才交回页面在那一处写“这一批没读到”（M553）
     return (async () => {
-      let state = await read(e, true, card);
+      let state = await read(e, true, card, originSync, options);
       for (const wait of [2000, 5000]) {
         if (state.data != null || state.meta?.publicationRevoked || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
         await new Promise(resolve => later(resolve, wait));
         if (document.hidden) await whenVisible();
         if (publicPaused || e.stopped || e.token !== device()) break;
-        state = await read(e, true, card);
+        state = await read(e, true, card, originSync, options);
       }
       return settled(state);
     })();

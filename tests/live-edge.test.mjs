@@ -394,3 +394,82 @@ test('origin fetch forwards allowed Origin and safe Sec-Fetch-Mode for REL2 view
   assert.equal(seen[1].Origin, undefined);
   assert.equal(seen[1]['Sec-Fetch-Mode'], undefined);
 });
+
+test('X-Live-Origin-Sync bypasses initial OSS visitor content without leaking upstream and preserves offline fallback', async t => {
+  const now = Date.parse(at) + 1_000;
+  const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'b'.repeat(64);
+  const syncHeader = 'X-Live-Origin-Sync';
+  t.mock.method(Date, 'now', () => now);
+  let originStatus = 200, hostOff = false;
+  const calls = {directory: 0, metadata: 0, body: 0, origin: 0, upstreamHeaders: [], upstreamUrls: []};
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url === oss) {
+      calls.metadata++;
+      return Response.json({v: 1, seq: 2, metadata_only: true, at,
+        ...(hostOff ? {host_off_at: at, host_off_basis: 'windows_poweroff'} : {}),
+        publication: {policy, audience, rules}});
+    }
+    if (isProbe(url)) return Response.json({state: 'online', checked_at: new Date(now).toISOString()});
+    if (url === index) {
+      calls.directory++;
+      if (init?.headers?.['If-None-Match']) return new Response(null, {status: 304, headers: {ETag: '"dir"'}});
+      return Response.json({v: 1, policy, rules, generations: [{id, at, published_at: at, routes: {
+        ledger: file, 'pages/home-v1': file,
+      }}]}, {headers: {ETag: '"dir"'}});
+    }
+    if (String(url).includes('/visitor-content/generations/')) {
+      calls.body++;
+      return Response.json({viewer: {kind: 'public'}, data: {via: 'oss', at}});
+    }
+    calls.origin++;
+    calls.upstreamHeaders.push(init?.headers || {});
+    calls.upstreamUrls.push(String(url));
+    if (originStatus !== 200) return new Response('bad gateway', {status: originStatus});
+    return Response.json({viewer: {kind: 'public'}, data: {via: 'origin', at: '2026-11-17T12:00:01.000Z'}});
+  });
+
+  // Preflight exposes X-Live-Origin-Sync in Allow-Headers and Vary.
+  const pre = await call('ledger', 'OPTIONS', {Origin: 'https://wly0829.cn', 'Access-Control-Request-Headers': 'x-live-origin-sync'});
+  assert.equal(pre.status, 204);
+  assert.match(pre.headers.get('Access-Control-Allow-Headers'), /\bX-Live-Origin-Sync\b/);
+  assert.match(pre.headers.get('Vary'), /\bX-Live-Origin-Sync\b/);
+
+  // Explicit X-Live-Origin-Sync: 1 skips initial OSS visitorReadout and does not forward the header upstream.
+  const synced = await call('ledger?view=closed', 'GET', {Origin: 'https://wly0829.cn', [syncHeader]: '1'});
+  assert.equal(synced.status, 200);
+  assert.equal(synced.headers.get('X-Live-Source'), null);
+  assert.match(synced.headers.get('Vary'), /\bX-Live-Origin-Sync\b/);
+  assert.deepEqual((await synced.json()).data, {via: 'origin', at: '2026-11-17T12:00:01.000Z'});
+  assert.deepEqual([calls.directory, calls.metadata, calls.body, calls.origin], [0, 0, 0, 1]);
+  assert.equal(calls.upstreamHeaders[0][syncHeader], undefined);
+  assert.equal(calls.upstreamHeaders[0][syncHeader.toLowerCase()], undefined);
+  assert.equal(calls.upstreamUrls[0], 'https://mcp.wly0829.cn/computer-access/live/v1/ledger?view=closed');
+
+  // Non-'1' value keeps normal OSS visitorReadout behavior.
+  const normal = await call('ledger', 'GET', {[syncHeader]: '0'});
+  assert.equal(normal.status, 200);
+  assert.equal(normal.headers.get('X-Live-Source'), 'visitor-content');
+  assert.equal(calls.origin, 1);
+
+  // homePack stays strict when X-Live-Origin-Sync is present.
+  for (const value of ['1', '0']) {
+    const pack = await call('pages/home-v1', 'GET', {[syncHeader]: value});
+    assert.equal(pack.status, 404);
+    assert.equal((await pack.json()).error, 'live_missing');
+  }
+  assert.equal(calls.origin, 1);
+
+  // When origin is down while host is confirmed online, restart-bridge OSS fallback still works.
+  originStatus = 502;
+  const bridged = await call('ledger', 'GET', {[syncHeader]: '1'});
+  assert.equal(bridged.status, 200);
+  assert.equal(bridged.headers.get('X-Live-Source'), 'visitor-content');
+  assert.equal((await bridged.json()).data.via, 'oss');
+
+  // When host is confirmed offline, offline fallback still reports host-off.
+  hostOff = true;
+  const off = await call('ledger', 'GET', {[syncHeader]: '1'});
+  assert.equal(off.status, 503);
+  assert.equal(off.headers.get('X-Live-Connection'), 'host-off');
+  assert.equal(off.headers.get('X-Live-Offline-Since'), at);
+});

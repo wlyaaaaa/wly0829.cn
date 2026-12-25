@@ -208,7 +208,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 项目变化和成品选「全部」时，先读近 90 天内最多 200 条。总数仍取全时段。续页沿用原条件并加 `cursor`，首条已超过 90 天时从游标 `"0"` 开始，`null` 表示到头。
 
-正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
+正常正文的 `X-Live-Source` 是 `visitor-content`；`X-Live-Visitor-Content-At` 保留目录准备时刻 `at`，供页面判断读数是否旧；`X-Live-Visitor-Content-Generation` 供同代翻页，原读数时刻照常展示；公开无设备请求带 `X-Live-Origin-Sync: 1` 时跳过首次访客目录读取、直接回电脑同步最新批次（该头不透传给源站，回源失败仍沿用既有断连与关机兜底）。排查慢请求时，从回包的 Server-Timing 看目录、关机元数据、正文和最后目录确认分别花多久；`live_confirm` 包含需要时的目录重读，`live_edge` 是云端成品这段在边缘用的总时长。目录和关机元数据并行；目录确定对象后可趁元数据未回先取正文。送出前仍先核元数据、再确认目录。计时有重叠的步骤不能相加。
 
 回电脑时看同一份原始 `Server-Timing` 响应头，单位都是毫秒。`live_upstream` 从边缘发出请求算到正文读完或读取失败，没有正文时算到收到响应头。旧入口 `/computer-access/state` 和上述曲线成功正文流式转发，`live_upstream_headers` 只算到收到响应头或请求失败。电脑给出的独立数字计时项 `pcconfig_origin` 是其中处理这笔请求的时间。只有收到这个计时项才显示，两者不能相加，差值也不能直接当作纯网络耗时。没有回包时无法靠响应头定位。
 

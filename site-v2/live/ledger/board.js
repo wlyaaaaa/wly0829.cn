@@ -39,7 +39,7 @@
   const view = Object.hasOwn(VIEW, params.get('view') || '') ? params.get('view') : '';
   const query = { ...(project ? { project } : {}), ...(view ? { view } : {}) };
   const field = view ? 'items' : 'history';
-  let first, reading, failed = false, depth = 0, blockedHead;
+  let first, reading, failed = false, depth = 0, blockedHead, pendingRealign = null;
   const F = (v, name) => T.field(v, viewer, name);
   const you = () => T.you(viewer);
   const publicText = text => text.replace(/“[^”]*”|你(?!们)/g, word => word === '你' ? '本人' : word);
@@ -875,7 +875,7 @@
     return !s.readFailed && !s.meta?.readFailed && s.meta?.status >= 200 && s.meta.status < 400;
   }
   // 两种清单的游标都是本批里的位置。件数不变也会换行，换批后从新首段接到原深度，再一起换上。
-  async function extend(base, clicked = false) {
+  async function extend(base, clicked = false, realignsLeft = clicked ? 2 : 1, prefetched = null) {
     let d = base.data;
     const read = reading = {};
     if (clicked) depth = Math.max(depth, d[field].length + 1);
@@ -883,7 +883,14 @@
     const miss = () => { reading = null; failed = true; draw(); };
     while (d.next && d[field].length < depth) {
       const cursor = d.next;
-      const s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base)).catch(() => null);
+      let s;
+      if (prefetched && prefetched.cursor === cursor && sameBatch(base, prefetched.state)) {
+        s = prefetched.state;
+        prefetched = null;
+      } else {
+        if (prefetched && !sameBatch(base, prefetched.state)) prefetched = null;
+        s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base)).catch(() => null);
+      }
       if (reading !== read) return;
       if (withdrawn(s) || invalid(s, audience(base)) ||
           s?.data && audience(s) && audience(s) !== audience(base)) return onState({ ...s, data: null });
@@ -891,11 +898,19 @@
       if (!sameBatch(base, s) || (s.data?.view || '') !== view ||
           !Array.isArray(s.data?.[field]) || s.data.next === cursor) {
         if (tighter) return onState({ ...s, data: null });
-        if (clicked && (s?.meta?.generationRetryFailed || cutoff(s) && cutoff(s) !== cutoff(base))) {
-          // 新首段会由订阅接手。首段仍旧时只再补一次，不能因版号相同就拼入另一采时的续页。
-          const head = await Live.get('ledger', query, undefined, true).catch(() => null);
+        const validNext = s?.data && !s.readFailed && !s.meta?.readFailed &&
+          s.meta?.status >= 200 && s.meta.status < 400;
+        const shifted = validNext && (cutoff(s) && cutoff(s) !== cutoff(base) ||
+          known(base.data[totalKey]) && known(s.data[totalKey]) && base.data[totalKey] !== s.data[totalKey]);
+        if (realignsLeft > 0 && (s?.meta?.generationRetryFailed || shifted)) {
+          // 首段可能来自较旧的访客成品。向源站同步最新首段，由订阅接手后只在同批时复用已读续页。
+          const reusable = validNext && (s.data.view || '') === view &&
+            Array.isArray(s.data[field]) && s.data.next !== cursor ? { cursor, state: s } : null;
+          const sync = pendingRealign = { clicked, realignsLeft: realignsLeft - 1, prefetched: reusable };
+          const head = await Live.get('ledger', query, undefined, true, undefined, { originSync: true }).catch(() => null);
+          if (pendingRealign === sync) pendingRealign = null;
           if (reading !== read) return;
-          if (head?.data && sameBatch(base, head)) return extend(head);
+          if (head?.data && sameBatch(base, head)) return extend(head, clicked, 0);
         }
         return miss();
       }
@@ -924,7 +939,7 @@
       next.meta?.viewer?.device !== state.meta?.viewer?.device || next.data && narrowed(next);
     if (reset || !next.data) {
       blockedHead = denied || !next.data ? cutoff(first) || blockedHead : null;
-      first = reading = null;
+      first = reading = pendingRealign = null;
       depth = 0;
       failed = false;
       clearDetails();
@@ -934,13 +949,19 @@
     if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&
         (next.meta?.rev ? next.meta.rev === first.meta?.rev : next.data === first.data)) {
       // 失败时 state 仍是屏上整批，first 是待补首段。只在主读口真正确认后重试（含 304）。
-      if (failed && !reading && next.refreshParts) return extend(next);
+      if (failed && !reading && next.refreshParts) {
+        const sync = pendingRealign; pendingRealign = null;
+        return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
+      }
       if (!reading && !failed) show({ ...next, data: state.data });
       return;
     }
     first = next;
     reading = null;
-    if (depth && Array.isArray(next.data[field]) && next.data[field].length < depth) return extend(next);
+    const sync = pendingRealign; pendingRealign = null;
+    if (depth && Array.isArray(next.data[field]) && next.data[field].length < depth) {
+      return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
+    }
     failed = false;
     if (!reset) show(next);
   }
@@ -974,8 +995,12 @@
       return;
     }
     if (e.target.closest('[data-older], [data-viewmore]') && !reading) {
-      if (failed) Live.get('ledger', query, undefined, true).catch(() => null);
-      else if (state?.data?.next) extend(state, true);
+      if (failed) {
+        const sync = pendingRealign = { clicked: true, realignsLeft: 1, prefetched: null };
+        Live.get('ledger', query, undefined, true, undefined, { originSync: true })
+          .catch(() => null)
+          .finally(() => { if (pendingRealign === sync) pendingRealign = null; });
+      } else if (state?.data?.next) extend(state, true);
     }
   });
 })();
