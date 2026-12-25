@@ -54,6 +54,11 @@
 .su-row > span { min-width: 0; overflow-wrap: break-word; }
 .su-keep { white-space: nowrap; }
 .su-name { font-weight: 600; }
+.su-auto { display: block; margin-top: 3px; font-size: 13.5px; font-weight: 400; line-height: 1.5; color: var(--muted); }
+.su-auto-fallbacks { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgb(95 103 96 / .12); }
+.su-auto-fallback { margin-top: 4px; }
+.su-auto-fallback:first-child { margin-top: 0; }
+.su-auto-fallback b { font-weight: 600; color: var(--ink); }
 .su-from { color: var(--ink-soft); }
 .su-part { display: inline-block; max-width: 100%; }
 .su-set--off { color: var(--muted); }

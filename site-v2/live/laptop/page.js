@@ -103,6 +103,18 @@
     if (!html) toggleRemote(false);
     U.html($('laptop-remote-rows'), html, false);
   }
+  function keyboardLight(row) {
+    const r = window.Live.automaticResult?.(row);
+    if (!r) return null;
+    const last = window.Live.automaticTime?.(row.last_ok_at) || r.at;
+    const text = r.state === 'missing'
+      ? (row.detail || (last ? `这次开机没回报 · 上一次记录 ${last}` : r.inline))
+      : r.state === 'error'
+        ? `${r.at ? `${r.at} ` : ''}开机时没起来 · ${r.detail}`
+        : r.inline;
+    const cls = r.state === 'error' ? 'laptop-alert' : ['ok', 'recovered'].includes(r.state) ? 'laptop-ok' : '';
+    return { state: r.state, cls, text };
+  }
   const drive = value => String(value ?? '').replace(/[\\/]+$/, '').toUpperCase();
   const version = value => /^E(\d+)$/i.exec(typeof value === 'string' ? value : '')?.[1];
   const hidden = value => value?.hidden || value?.visibility === 'owner' || value?.public === 'owner';
@@ -274,7 +286,7 @@
     if (pending || !x || proc.shown <= PROC_FIRST || !(proc.prev || proc.rows)) U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));
     drawProc();
 
-    const notes = [], add = (text, cls = '') => notes.push(`<li class="${cls}">${text}</li>`);
+    const notes = [], add = (text, cls = '', attrs = '') => notes.push(`<li${cls ? ` class="${cls}"` : ''}${attrs}>${text}</li>`);
     const laptopRule = version(x?.rule_version), desktopRule = version(x?.desktop_rule_version);
     if (laptopRule && desktopRule && Number(laptopRule) < Number(desktopRule)) {
       // 写着规则版本号的这一句点了去规则页（本人 11-24 13:00），整句一个链接、带箭头
@@ -283,7 +295,10 @@
     if (x?.reboot_pending === true) add('Windows 更新等重启', 'laptop-alert');
     if (!pending && (!laptopRule || !desktopRule)) add('两台电脑的规则版本还不能比较');
     if (!pending && x?.reboot_pending == null) add('Windows 更新的重启状态待核对');
+    const kb = keyboardLight(results?.['30']);
+    if (kb?.state === 'error') add(`<span>笔记本键盘灯 · ${keep(U.esc(kb.text))}</span>`, kb.cls, ' data-automatic-result="30"');
     if (!notes.length) add(pending ? U.waitWord : '没有要注意的');
+    if (kb && kb.state !== 'error') add(`<span>笔记本键盘灯 · ${keep(U.esc(kb.text))}</span>`, kb.cls, ' data-automatic-result="30"');
     U.html($('laptop-notes'), notes.join(''));
   }
 

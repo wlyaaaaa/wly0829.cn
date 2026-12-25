@@ -26,14 +26,16 @@
     template.innerHTML = wrapped;
     node.replaceWith(template.content);
   }
-  const resources = { software: 'software', runtime: 'runtimes', startup: 'startup' }, observed = {};
+  const resources = { software: 'software', runtime: 'runtimes', startup: 'startup_summary' }, sectionIds = { software: 'software', runtime: 'runtimes', startup: 'startup' }, observed = {};
   const softwareSettled = () => ['none', 'gone', 'ready'].includes(phases.software);
   const recordResource = (key, cursor) => params.has('fixture') ? `projects/pcconfig/records-${resources[key]}${cursor ? '-2' : ''}` : 'projects/pcconfig/records';
-  const names = { software: '软件版本', runtime: '命令环境', startup: '开机启动' };
+  const names = { software: '软件版本', runtime: '命令环境', startup: '开机自启动' };
   const comparisonGap = r => r.unknown_text === '上次查到的版本没有记录';
   const relations = { equal: '版本相同', behind: '装的版本落后', ahead: '装的版本更新', channel_mismatch: '渠道不同，不能直接比较', unknown: '比不了新旧' };
   const cultures = { 'zh-CN': '简体中文', 'zh-TW': '繁体中文', 'zh-HK': '繁体中文（香港）', 'en-US': '英语（美国）', 'en-GB': '英语（英国）', 'ja-JP': '日语' };
-  const sources = { registry_run: '注册表启动项', startup_folder: '启动文件夹', user_startup_folder: '启动文件夹', common_startup_folder: '公共启动文件夹', msi_or_portable: 'MSI 安装或便携版', windows_builtin: 'Windows 自带' };
+  const sources = { msi_or_portable: 'MSI 安装或便携版', windows_builtin: 'Windows 自带' };
+  const startupSummary = d => Array.isArray(d?.items) ? d.items[0] || null : null;
+  const num = v => typeof v === 'number' && Number.isFinite(v);
   const referenceTime = key => offline() ? clocks[key] || window.Live.upTo?.() || observed[key] || data[key]?.at || null : new Date().toISOString();
   const date = (at, key = 'software') => at ? `${U.date(at) === U.date(referenceTime(key) || at) ? '' : U.date(at) + ' '}${U.time(at)}` : U.collectionText();
   const validAt = at => typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null;
@@ -41,7 +43,7 @@
     const d = data[key];
     const sampled = key === 'software' ? (d?.at_kind === 'sampled' ? d.at : null)
       : Object.hasOwn(d || {}, 'source_at') ? null : d?.at ?? observed[key];
-    return [d?.checked_at, d?.source_at, sampled].find(validAt);
+    return [key === 'startup' ? startupSummary(d)?.checked_at : null, d?.checked_at, d?.source_at, sampled].find(validAt);
   };
   const plain = (v, key, label = names[key] || '', meta = data[key]) => v == null || v === '' ? fieldFallback(label, meta, undefined, key) : typeof v === 'object' ? sp(v) : String(v);
   const value = (v, key, label, meta) => esc(sp(plain(v, key, label, meta)));
@@ -123,10 +125,10 @@
   let linkedSection;
   function addBoard(key) {
     const host = document.createElement('section');
-    host.id = resources[key] || `environment-${key}`;
+    host.id = sectionIds[key] || `environment-${key}`;
     host.dataset.section = key; hosts[key] = host;
     if (key === 'software') $('board').prepend(host); else $('board').append(host);
-    boards[key] = V.board(host, { key: `environment-${key}`, collapsible: Object.hasOwn(resources, key) });
+    boards[key] = V.board(host, { key: `environment-${key}`, collapsible: key !== 'startup' && Object.hasOwn(resources, key) });
   }
   function readingRows() {
     const ghost = hosts.software.querySelector('.grp__ghost .fog__chart');
@@ -294,9 +296,6 @@
     const more = left > 0 ? `<button type="button" class="more" data-latest-more>${left > LATEST_STEP ? `再看 ${LATEST_STEP} 项（还有 ${left} 项）` : `再看剩下 ${left} 项`} ›</button>` : '';
     return render(focus, 'focus') + render(auto, 'auto') + render(rest.slice(0, latestShown), 'rest') + more;
   }
-  function limitedRows(rows, render, key) {
-    return render(rows.slice(0, 5)) + (rows.length > 5 ? `<details class="env-details" data-fold-count="${rows.length - 5}"${foldAttrs(key)}><summary><span class="disclosure-closed">展开（还有 ${rows.length - 5} 条）</span><span class="disclosure-open">收起</span></summary>${render(rows.slice(5))}</details>` : '');
-  }
   const DAILY_STEP = 10, DAY = 86400000;
   let daily = null, dailyShown = DAILY_STEP;
   const dayKey = at => new Date(at + 8 * 3600000).toISOString().slice(0, 10);
@@ -395,47 +394,45 @@
       }).join('')}</div></details>`);
     } };
   }
-  function source(r) {
-    if (sources[r.source_location]) return sources[r.source_location];
-    if (r.source === 'registry_run') return String(r.source_location || '').startsWith('HKCU') ? '当前用户的注册表启动项' : String(r.source_location || '').startsWith('HKLM') ? '整台电脑的注册表启动项' : '注册表启动项';
-    if (r.source === 'startup_folder') return String(r.source_location || '').includes('Users') ? '当前用户启动文件夹' : '启动文件夹';
-    return sources[r.source] || r.source;
+  // 开机自启动的全部明细在自启动页：本页只做同口径 359 项摘要跳转卡（ENVSTARTUP25 = A）。
+  const startupHref = '/live/startup/' + (params.has('fixture') ? `?fixture=${encodeURIComponent(params.get('fixture'))}` : '');
+  function startupCounts(d, s) {
+    const observedN = num(s.observed) ? s.observed : 0;
+    const disabledN = num(s.disabled) ? s.disabled : 0;
+    const notRunN = num(s.not_run) ? s.not_run : 0;
+    const unconfirmedN = num(s.unconfirmed) ? s.unconfirmed : num(s.enabled_unconfirmed) ? s.enabled_unconfirmed : 0;
+    const pendingN = notRunN + unconfirmedN;
+    const failedN = num(s.failed) ? s.failed : 0;
+    const hasPending = num(s.not_run) || num(s.unconfirmed) || num(s.enabled_unconfirmed);
+    const items = [
+      num(s.observed) && { text: `本次起来了 ${count(observedN, '项', d, 'observed')}`, cls: '' },
+      num(s.disabled) && { text: `停用 ${count(disabledN, '项', d, 'disabled')}`, cls: '' },
+      hasPending && { text: `没启/没确认 ${count(pendingN, '项', d, 'unconfirmed')}`, cls: '' },
+      failedN > 0 && { text: `报错 ${count(failedN, '项', d, 'failed')}`, cls: 'env-boot__failed' },
+    ].filter(Boolean);
+    const aria = items.map(x => x.text).join('，');
+    const html = items.map(x => `<span class="live-unit${x.cls ? ` ${x.cls}` : ''}">${esc(x.text)}</span>`).join(' · ');
+    return { parts: [observedN, disabledN, pendingN, failedN], html, aria };
   }
-  function startupRows(rows) {
-    return `<ul class="env-startup">${rows.map(r => `<li><span class="env-program">${value(r.name, 'startup')}${r.automatic ? `<small class="env-note">${esc(r.automatic)}</small>` : ''}</span><span title="${value(r.source_location, 'startup')}">${value(source(r), 'startup')}</span><span>${esc(r.state_text || ({ enabled: '启用', disabled: '停用', true: '启用', false: '停用' })[r.enabled] || fieldFallback('启停状态', r))}</span><details class="env-path"${foldAttrs('startup-path-' + JSON.stringify([r.id ?? r.name, r.source, r.source_location]))}><summary>来源位置</summary><span class="env-path-text">${value(sources[r.source_location] || r.source_location, 'startup')}</span></details></li>`).join('')}</ul>`;
-  }
-  function startupResult(row, prior = '') {
-    const r = window.Live.automaticResult(row);
-    if (!r) return '';
-    const last = window.Live.automaticTime(row.last_ok_at) || r.at;
-    if (r.state === 'missing' && last) return [`这次开机没回报 · 上一次记录 ${last}`, prior].filter(Boolean).join('；');
-    if (r.state === 'missing' && prior) return prior;
-    if (r.state === 'error') return [`${r.at ? `${r.at} ` : ''}开机时没起来 · ${r.detail}`, prior].filter(Boolean).join('；');
-    return [r.inline, prior].filter(Boolean).join('；');
-  }
-  function startupGroups(rows, results) {
-    const groups = new Map(), labels = { enabled: '启用', disabled: '停用', unknown: '只登记、没回报结果' };
-    const chat = results?.['39'], drive = results?.['40'];
-    const driveRows = drive ? rows.filter(row => /^GoogleDriveFS(?:\.exe)?$/i.test(row.name)) : [];
-    const registered = [['笔记本键盘灯', results?.['30'], []], ['Google Drive', drive, driveRows]].filter(([, r]) => r)
-      .map(([name, r, origins]) => `<li><span class="env-program">${name}</span><span>${esc(startupResult(r, r.state === 'missing' ? r.detail : r.registration))}</span><span></span>${origins.length ? `<details class="env-path"${foldAttrs('startup-drive-paths')}><summary>来源位置</summary><span class="env-path-text">${origins.map(row => value(row.source_location, 'startup')).join('<br>')}</span></details>` : ''}</li>`).join('');
-    rows = rows.filter(row => !driveRows.includes(row)).map(row => chat && /^ChatGPT 开机前台(?:\.lnk)?$/.test(row.name)
-      ? { ...row, automatic: startupResult(chat, chat.state === 'ok' && chat.detail || '名字是旧的，实际是 Codex') } : row);
-    for (const r of rows) { const state = r.enabled ?? r.state, key = state === true || state === 'enabled' ? 'enabled' : state === false || state === 'disabled' ? 'disabled' : state || 'unknown'; if (!groups.has(key)) groups.set(key, []); groups.get(key).push(r); }
-    if (registered && !groups.has('unknown')) groups.set('unknown', []);
-    return [...groups].sort(([a], [b]) => Number(b === 'unknown') - Number(a === 'unknown')).map(([key, items]) => {
-      const ordered = items.sort((a, b) => Number(!!b.automatic) - Number(!!a.automatic));
-      return `<p class="env-note">${esc(labels[key] || items[0].state_label || items[0].state_name || key)}${key === 'unknown' ? '' : ` · ${items.length} 项`}</p>${key === 'unknown' && registered ? `<ul class="env-startup">${registered}</ul>` : ''}${limitedRows(ordered, startupRows, `startup-${key}`)}`;
-    }).join('');
+  function startupFooterLine(d, s) {
+    if (!s) {
+      const fallback = missing('startup', d?.gap);
+      return offline() ? fallback : `${fallback} · 每天零点后查一次`;
+    }
+    const checked = checkedAt('startup'), miss = unfinished(d, checked);
+    const round = miss
+      ? [miss.tried ? `${stamp(miss.tried)} 这一轮没查完` : '最近这一轮没查完', checked && `列的是 ${stamp(checked)} 那一轮`, '每天零点后查一次', miss.next && `下次\u00a0${miss.next}`]
+      : [checked ? `${U.isStale(d) ? '上次 ' : ''}${stamp(checked)} 查完` : '', '每天零点后查一次', validAt(d?.next_run_at) && `下次\u00a0${stamp(d.next_run_at)}`];
+    const extraGap = !miss ? (window.ComputerStat.gap(d, 'total') || (typeof d?.gap === 'string' && !d.gap.includes('本轮盘查未完成') ? d.gap : '')) : '';
+    const warn = ['yellow', 'red'].includes(d?.level) ? sp(d.why || d.reason) : '';
+    return [...round, extraGap, warn].filter(Boolean).join(' · ');
   }
   function startup(el) {
     return { set() {
-      const d = data.startup;
-      if (!d && !phases.startup) { U.html(el, U.waitCell(U.waitWord)); return; }
-      if (!d?.items) { U.html(el, `<p class="env-note">${esc(missing('startup', d?.gap))}</p>`); return; }
-      const gap = window.ComputerStat.gap(d, 'total');
-      U.html(el, `${gap ? `<p class="env-note">${esc(gap)}</p>` : ''}<details class="env-details"${foldAttrs('startup-details')}><summary>查看开机启动明细</summary>
-        <p class="env-note">这里列出注册表和启动文件夹里的启动项。<a href="/live/tasks/">查看计划任务 ›</a></p>${startupGroups(d.items, d.automatic_results)}</details>`);
+      const d = data.startup, s = startupSummary(d);
+      const waiting = !offline() && !d && !['none', 'gone'].includes(phases.startup) && !links.startup?.readFailed;
+      const meta = waiting ? U.waitCell(U.waitWord) : esc(sp(startupFooterLine(d, s)));
+      U.html(el, `<div class="env-boot-foot"><span class="env-boot-meta">${meta}</span><a class="env-boot-cta" href="${esc(startupHref)}">前往自启动页<span class="more__chev" aria-hidden="true">›</span></a></div>`);
     } };
   }
   const chapters = { software, runtime: command, startup };
@@ -445,7 +442,7 @@
     if (e.target.matches('details[data-env-fold]')) rememberFold(e.target);
   }, true);
   function moreRecords(el, key) {
-    if (loading.has(key)) return;
+    if (key === 'startup' || loading.has(key)) return;
     el.querySelector('[data-more-records]')?.remove();
     if (!data[key]?.next) return;
     const btn = document.createElement('button'); btn.type = 'button'; btn.className = 'more'; btn.dataset.moreRecords = key; btn.dataset.needsPc = '';
@@ -465,7 +462,7 @@
     });
   }
   function group(key) {
-    const d = data[key], waiting = !d && !['none', 'gone'].includes(phases[key]), rows = list(d), r = runtime(d);
+    const d = data[key], waiting = !offline() && !d && !['none', 'gone'].includes(phases[key]), rows = list(d), r = runtime(d);
     let line = waiting && !links[key]?.readFailed ? U.waitWord : missing(key, d?.gap);
     let name = names[key], summary = '';
     if (key === 'software') name = '核心受管软件';
@@ -486,23 +483,17 @@
       line = [snapshot(checkedAt(key), key), schedule(d.refresh_interval_seconds ?? rowInterval(rows) ?? d.refresh_seconds, d.next_run_at)].filter(Boolean).join(' · ');
       name += ` · ${count(d.total ?? rows.length, '套', d)}`;
     }
-    if (key === 'startup' && rows) {
-      const enabled = rows.filter(r => ['enabled', true].includes(r.enabled ?? r.state)).length;
-      const disabled = rows.filter(r => ['disabled', false].includes(r.enabled ?? r.state)).length;
-      const unknown = rows.length - enabled - disabled;
-      const text = [`已启用 ${count(enabled, '项', d, 'enabled')}`, `已停用 ${count(disabled, '项', d, 'disabled')}`,
-        unknown && `${unknown} 项未标启停`].filter(Boolean).join('　·　');
-      summary = `<span class="env-boot-total">${esc(count(d.total ?? rows.length, '项', d))}</span>
-        <span class="env-boot">${proportion([enabled, disabled, unknown], text)}<span>${esc(text)}</span></span>`;
-      const checked = checkedAt(key), miss = unfinished(d, checked), seconds = d.refresh_interval_seconds ?? d.refresh_seconds;
-      const round = miss ? [miss.tried ? `${stamp(miss.tried)} 这一轮没查完` : '最近这一轮没查完', checked && `列的是 ${stamp(checked)} 那一轮`, schedule(seconds, null), miss.next && `下次\u00a0${miss.next}`]
-        : [snapshot(checked, key), schedule(seconds, d.next_run_at)];
-      line = [...round, ['yellow', 'red'].includes(d.level) ? sp(d.why || d.reason) : ''].filter(Boolean).join(' · ');
+    if (key === 'startup') {
+      const s = startupSummary(d);
+      if (s) {
+        const total = num(s.total) ? `<span class="env-boot-total">${esc(count(s.total, '项', d))}</span>` : '';
+        const { parts, html, aria } = startupCounts(d, s);
+        summary = `${total}<span class="env-boot">${proportion(parts, aria)}<span class="env-boot__counts">${html}</span></span>`;
+      }
+      line = '';
     }
     return { ...d, key, name, summary, wait: waiting, readStartedAt: started[key] ?? null, level: d?.level, reason: '', line: sp(line), figures: [], build: el => { const chapter = chapters[key](el); return { set() { chapter.set(); moreRecords(el, key); } }; } };
   }
-  // 开机启动的全部明细在自启动页：块标题后面带 ›，点了去那页（ENVBOOTLINK1126）。点标题以外的卡头照旧展开收起。
-  const startupHref = '/live/startup/' + (params.has('fixture') ? `?fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   function linkTitle(card) {
     const name = card?.querySelector('.grp__name'), text = name?.textContent.trim();
     if (!text || name.querySelector('a')) return;
@@ -516,7 +507,7 @@
       if (!boards[g.key]) addBoard(g.key);
       boards[g.key].set([g]);
       if (g.adaptive) boards[g.key].data(g);
-      const card = boards[g.key].cards()[0], failed = !offline() && !g.wait && !g.adaptive && !Array.isArray(data[g.key]?.items);
+      const card = boards[g.key].cards()[0], failed = g.key !== 'startup' && !offline() && !g.wait && !g.adaptive && !Array.isArray(data[g.key]?.items);
       if (card && !g.adaptive) {
         const title = card.querySelector('.grp__title');
         let slot = title.querySelector('.env-summary');
@@ -530,7 +521,7 @@
         card.querySelector('.grp__said').id = 'env-checks';
         wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g, data.software?.task_id);
       }
-      if (g.key === 'startup') { wrapCardLine(card, /[^\s·][^·]* · (?:至少 )?\d[\d,.]* 项/g); linkTitle(card); }
+      if (g.key === 'startup') linkTitle(card);
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
       if (failed && !say) { say = document.createElement('p'); say.dataset.unread = ''; say.className = 'env-note'; card.querySelector('.card__body').append(say); }
@@ -621,7 +612,9 @@
     // 后端 03:45：正式接入时这三组还在 registry 分组下、没有单独的 environment 分组，两种形状都给 data.environment，先读它
     header = d?.environment || d?.sections?.find(s => s.id === 'environment') || null;
     const metrics = d?.sections?.flatMap(s => s.metrics || []) || [];
-    for (const [key, section] of Object.entries(resources)) observed[key] = metrics.find(m => m.id === section || m.section === section)?.at;
+    for (const [key, section] of Object.entries(resources)) {
+      observed[key] = metrics.find(m => m.id === section || m.section === section || (key === 'startup' && (m.id === 'startup' || m.id === 'startup_boot' || m.section === 'startup')))?.at;
+    }
     repaint();
   } });
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
