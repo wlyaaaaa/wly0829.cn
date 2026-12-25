@@ -182,9 +182,8 @@
     const desc = (partial || daily?.data?.next ? '已读到 ' : '') + scope;
     const bar = proportion([focus.length, rows.length - focus.length, loaded ? apps.length : 0],
       `${focus.length} 项需关注，${rows.length - focus.length} 项其余受管软件` + (loaded ? `，${apps.length} 项日用观察` : ''));
-    const gaps = rows.filter(uncomparable).length, unexpected = d.guard_summary?.unexpected_startup;
-    $('note').textContent = unexpected > 0 ? `另有 ${unexpected} 项异常自启，${d.guard_summary.unexpected_startup_items?.length ? '详见受管软件' : '本次未提供明细'}`
-      : !known ? `${rows.filter(isBehind).length} 项版本落后，部分软件未标明更新方式` : gaps ? `${gaps} 项比不了新旧，详见受管软件`
+    const gaps = rows.filter(uncomparable).length;
+    $('note').textContent = !known ? `${rows.filter(isBehind).length} 项版本落后，部分软件未标明更新方式` : gaps ? `${gaps} 项比不了新旧，详见受管软件`
       : other ? `${focus.length ? '其余 ' : ''}${other} 项受管软件无需处理${loaded ? '，日用软件仅提醒' : ''}` : '';
     $('note').hidden = !$('note').textContent;
     U.html($('monitor'), `${bar}<span>${esc(desc)}</span>`); $('monitor').hidden = false;
@@ -195,8 +194,10 @@
     const parts = [], alerts = [];
     for (const [key, label, items] of [['stalled_over_72h', '72h 卡死', guard.stalled_items], ['unexpected_startup', '异常自启', guard.unexpected_startup_items]]) {
       if (!Number.isInteger(guard[key]) || guard[key] < 0) continue;
-      parts.push(`${label} <b>${guard[key]}</b>`);
+      parts.push(`<span>${label} <b${guard[key] ? ' class="has-alert"' : ''}>${guard[key]}</b></span>`);
       if (!guard[key]) continue;
+      const missingCount = guard[key] - (items?.length || 0);
+      if (missingCount > 0) alerts.push(`<span>另有 ${missingCount} 项${label}，本次未提供明细</span>`);
       for (const item of items || []) {
         const row = rows.find(r => r.component_id && r.component_id === (item?.component_id || item));
         const name = item?.name || row?.name || item?.component_id || item;
@@ -205,8 +206,9 @@
       }
     }
     if (!parts.length) return '';
-    const warning = guard.stalled_over_72h > 0 || guard.unexpected_startup > 0;
-    return `<span class="env-guard${warning ? ' has-alert' : ''}"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q1 6 9 10 8-4 9-10V6Z"/></svg>${parts.join('　·　')}</span>${alerts.join('')}</span>`;
+    return `<button type="button" class="env-guard" aria-expanded="false" aria-controls="env-checks${alerts.length ? ' env-alerts' : ''}" title="守护和版本核对明细">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q1 6 9 10 8-4 9-10V6Z"/></svg>${parts.join(' · ')}</button>`
+      + (alerts.length ? `<span id="env-alerts">${alerts.join('')}</span>` : '');
   }
   function updateWay(r, { seconds, next, retry }) {
     if (isUninstalled(r)) return '—';
@@ -262,7 +264,6 @@
     const wait = stalled(r) && `已停滞 ${Math.floor(review.stalled_hours)} 小时`;
     const extra = [review?.urgent && '紧急', wait, summary, decision, reason].filter(Boolean);
     const join = parts => [...new Set(parts.filter(Boolean))].join(' · ');
-    const marker = tier === 'focus' ? join([...extra, !review && '待确认']) : tier === 'auto' ? join([esc(way), ...extra]) : '';
     const detail = [
       `官网最新版 ${target}`, checkedText, !review || !isBehind(r) ? state : relations.behind,
       policies[r.review_policy], !inactive(r) && esc(way), ...extra, reviewedAt,
@@ -278,8 +279,12 @@
       const note = join([label, !inactive(r) && esc(way), checkedText]);
       return `${open}<summary><i class="env-dot${isLatest(r) ? ' is-current' : ''}"></i><b>${name}</b>${versions}<span class="env-method">${note}</span>${end}`;
     }
-    const meta = join([tier === 'focus' && esc(way), checkedText, !review && tier === 'auto' && state]);
-    return `${open}<summary><span class="env-product"><b>${name}</b> ${versions}</span><span class="env-decision">${marker}</span>${meta ? `<small>${meta}</small>` : ''}${end}`;
+    // 短签只取明确的审核状态、紧急程度和安装方式，完整说明留在展开区。
+    const method = dailyCLI(r) ? way : mechanisms[r.update_mechanism]?.split(' · ')[0];
+    const marker = tier === 'focus' ? join([decision || '待确认升级', wait || (review?.urgent && '紧急更新')])
+      : review ? join([method, review.urgent ? '优先安装' : '已批准待装'])
+      : dailyCLI(r) || mechanisms[r.update_mechanism] ? way : '自动更新';
+    return `${open}<summary><span class="env-product"><b>${name}</b> ${versions}</span><span class="env-decision">${esc(marker)}</span>${end}`;
   }
   function versionTable(rows) {
     const timing = softwareTiming(data.software, rows);
@@ -521,7 +526,10 @@
         }
         U.html(slot, g.summary || '');
       }
-      if (g.key === 'software') wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g, data.software?.task_id);
+      if (g.key === 'software' && card) {
+        card.querySelector('.grp__said').id = 'env-checks';
+        wrapCardLine(card, /官网最新版|没开机|开机后|补查|下次|装机登记|每天刷新|最近/g, data.software?.task_id);
+      }
       if (g.key === 'startup') { wrapCardLine(card, /[^\s·][^·]* · (?:至少 )?\d[\d,.]* 项/g); linkTitle(card); }
       card?.classList.toggle('is-unread', failed);
       let say = card?.querySelector('[data-unread]');
@@ -562,6 +570,10 @@
   }
   function repaint() { details().forEach(rememberFold); paint(); updateNotes(); }
   repaint();
+  $('board').addEventListener('click', e => {
+    const guard = e.target.closest('.env-guard');
+    if (guard) guard.setAttribute('aria-expanded', String(guard.getAttribute('aria-expanded') !== 'true'));
+  });
   $('daily-software').addEventListener('click', e => {
     if (e.target.closest('[data-daily-more]')) { dailyShown += DAILY_STEP; repaint(); }
   });
