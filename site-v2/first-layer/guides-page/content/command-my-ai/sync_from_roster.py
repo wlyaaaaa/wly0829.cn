@@ -32,6 +32,7 @@ JOBS = {
     'weekly-laptop': ('笔记本周检', '在笔记本核对运行情况'),
     'weekly-mcp': ('电脑接口周检', '巡检 AI 调用电脑的工具与连接'),
     'ai-commitments': ('约定跟进', '跟进 AI 约定的后续工作'),
+    'ai-commitments-analysis': ('预约分析', '读报告、论文、评测或复核建议，到点对照交回结论'),
     'ai-commitments-command': ('约定指令', '处理对约定事项的操作指令'),
     'owner-condition-review': ('条件复核', '核对待办的触发条件是否满足'),
     'excerpt': ('短摘要', '把程序记录压成一句话'),

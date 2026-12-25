@@ -20,13 +20,10 @@ summary:hover { color: var(--leaf); }
   gap: .2em .5em; color: #535751; padding-block: .15em .62em; border-bottom: 1px solid var(--line);
 }
 .compass strong { color: var(--leaf); }
-.timeline time + span { white-space: normal; min-width: 0; }
 .dispatch { margin-block: .5em .65em; font-size: clamp(14px, 1.09cqw, 16px); line-height: 1.4; color: #393e38; }
-.timeline li { display: grid; grid-template-columns: 7em 1fr; }
 .dispatch p { padding-left: 5em; text-indent: -5em; }
 .dispatch p + p { margin-top: .33em; }
 .dispatch b { color: var(--leaf); }
-time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650; white-space: nowrap; }
 .tools-row, .groups, .legend { display: flex; gap: .48em; flex-wrap: wrap; align-items: center; }
 .tools-row { justify-content: space-between; margin-block: .5em .6em; }
 .roster button, .swim button {
@@ -110,10 +107,10 @@ time { font-variant-numeric: tabular-nums; color: var(--leaf); font-weight: 650;
 .sheet tr > :first-child { width: 21%; }
 .scenarios tr > :first-child { width: 25%; }
 .scenarios tr > :nth-child(2) { width: 31%; }
-.record code { display: inline-block; font: 600 .94em Consolas, monospace; }
 .automation tr > :first-child { width: 18%; }
 .automation tr > :nth-child(2) { width: 36%; }
 .commands tr > :first-child, .hosts tr > :first-child { width: 16%; }
+.hosts tbody th { color: var(--leaf); }
 .commands tr > :nth-child(2) { width: 38%; }
 .slash code, .commands code { display: inline-block; margin-block: .1em; }
 .sheet tbody tr:hover { background: #f7fbf5; }
@@ -135,7 +132,7 @@ h3 small { display: inline-block; color: #62695f; font-size: .78em; margin-left:
 .swim .groups[hidden] { display: none; }
 .swim .groups { margin-bottom: .75em; }
 .swim + .note { text-wrap: pretty; }
-/* 三张表共享网格轨道，按最高的一档留位，切换不移动下方实录。 */
+/* 三张表共享网格轨道，按最高的一档留位，切换不移动下方内容。 */
 .stages { display: grid; grid-template-columns: minmax(0, 1fr); border: var(--card-border); border-radius: var(--card-radius); overflow: hidden; }
 .lane { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; line-height: 1.5; }
 .lane[aria-hidden] { grid-area: 1 / 1; }
@@ -188,12 +185,6 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
 .alerts > :nth-child(2) code { color: var(--leaf); background: var(--mint); }
 .alerts > .panel:last-child { background: var(--soft); }
 .alerts > :last-child code { background: #e8e8e2; }
-.timeline { padding: 0; font-size: .92em; }
-.timeline li { padding: .5em 0 .5em 1.35em; position: relative; }
-.timeline li::before, .timeline li::after { content: ""; position: absolute; left: .25em; top: 1.04em; }
-.timeline li::before { border-left: 1px solid #badfc8; bottom: -1.04em; }
-.timeline li:last-child::before { display: none; }
-.timeline li::after { width: .55em; height: .55em; margin-left: -.25em; border-radius: 50%; background: var(--green); }
 .links { border-top: 1px solid var(--line); padding-top: 1em; color: #50564f; font-size: .87em; }
 /* 快查区：同一行对齐入口和结果，后两节的长表仍用共用表格。 */
 .capabilities, .around, .delivery {
@@ -233,14 +224,12 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
 }
 .protocol > *, .forks > * { padding: .42em .55em; border-top: 1px solid var(--line); }
 .protocol dt, .forks dt { color: var(--leaf); }
-.record tr > :first-child { width: 17%; color: var(--leaf); }
-.record tr > :last-child { width: 19%; }
 .clients tr > :first-child { width: 17%; }
 .clients tr > :nth-child(2) { width: 39%; }
 .clients code { display: inline-block; }
-.clients tbody th, .record tbody th, .around h4 { text-wrap: balance; }
-.record, .clients, .commands, .gates { font-size: clamp(14px, 1.18cqw, 17px); line-height: 1.5; }
-.record :is(td, th), .clients :is(td, th), .commands :is(td, th), .gates :is(td, th) { padding-block: .41em; }
+.clients tbody th, .hosts tbody th, .around h4 { text-wrap: balance; }
+.clients, .commands, .gates, .hosts { font-size: clamp(14px, 1.18cqw, 17px); line-height: 1.5; }
+.clients :is(td, th), .commands :is(td, th), .gates :is(td, th), .hosts :is(td, th) { padding-block: .41em; }
 .gates tr > :first-child { width: 15%; }
 .sheet thead th, .lane thead th { white-space: nowrap; }
 .metric { scroll-margin-top: calc(var(--stick) + 3em); }
@@ -253,7 +242,6 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
 @container (max-width: 1050px) {
   .capabilities .panel, .around .panel { padding: .68em .8em; }
   .protocol, .forks { grid-template-columns: 9.3em minmax(0, 1fr); }
-  .record tr > :last-child { width: 15%; }
   .thresholds { font-size: clamp(13px, 1.62cqw, 14px); }
   .delivery > div { padding-inline: .38em; }
 }
@@ -262,8 +250,6 @@ svg .feedback { font: 600 16px var(--sans); fill: var(--leaf); }
   .thresholds b { white-space: nowrap; letter-spacing: -.02em; }
   .thresholds span { display: block; text-wrap: balance; }
   .thresholds li { padding-right: .24em; }
-  .record tr > :last-child { width: 16%; }
-  .record code { padding-inline: .2em; }
   .hosts tr > :first-child { width: 14%; }
   .hosts tr > :nth-child(3) { width: 24%; }
   .lane thead th { font-size: .93em; }

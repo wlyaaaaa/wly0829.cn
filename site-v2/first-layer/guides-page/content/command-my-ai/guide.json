@@ -4,7 +4,7 @@
   "visibility": "D",
   "order": 1,
   "layout": "wide",
-  "summary": "查本人何时拍板、各型号怎样分工，对照三种协作现场与本册实录，按回执追进度、按实跑结果收货。",
+  "summary": "查本人何时拍板、各型号怎样分工，对照三种协作现场、四端配置与命令，按回执追进度、按实跑结果收货。",
   "updated_at": "2026-12-25",
   "devices": [
     "desktop",
@@ -18,5 +18,5 @@
     "wlyaaaaa/.agents:model-roster,charter,execution-coordination,report-page",
     "wlyaaaaa/pcconfig"
   ],
-  "roster_routing_sha": "00f95f0fa6fb"
+  "roster_routing_sha": "cd40060d3fd3"
 }

@@ -219,20 +219,20 @@ class GuideBuild(unittest.TestCase):
         for button in doc.select('.matrix td button'):
             if button.select('.ban'):
                 self.assertEqual(len(button.select('span')), 1)
-        self.assertEqual(len(doc.select('.automation tbody tr')), 12)
+        self.assertEqual(len(doc.select('.automation tbody tr')), 13)
         self.assertEqual(len(doc.select('.scenarios tbody tr')), 27)
         scenario_titles = [tr.th.text for tr in doc.select('.scenarios tbody tr')]
         self.assertTrue(any('声音生成' in t for t in scenario_titles))
         self.assertTrue(any('听音查错' in t for t in scenario_titles))
-        appendix_b = doc.select('#changelog-appendix details')[1]
-        slash_rows = {tr.th.text: [td.text for td in tr.select('td')] for tr in appendix_b.select('table.slash')[0].select('tbody tr')}
+        appendix_cmd = doc.select('#changelog-appendix details')[0]
+        slash_rows = {tr.th.text: [td.text for td in tr.select('td')] for tr in appendix_cmd.select('table.slash')[0].select('tbody tr')}
         self.assertEqual(slash_rows['插问不进主线上下文'][2], '/btw [问题]')
         self.assertIn('撤回 / 回退检查点', slash_rows['回退检查点 / 撤改动'][2])
         self.assertIn('Review 审阅面板', slash_rows['看未提交改动 / 独立审查代码'][2])
         self.assertIn('Fork 分支', slash_rows['开分支试错 / 清空重开 / 接旧线'][2])
-        self.assertTrue(any('哪些最常用、哪些不用记或别乱用' in h.text for h in appendix_b.select('h3')))
-        self.assertIn('/run-workflow', appendix_b.text)
-        self.assertIn('/memory', appendix_b.text)
+        self.assertTrue(any('哪些最常用、哪些不用记或别乱用' in h.text for h in appendix_cmd.select('h3')))
+        self.assertIn('/run-workflow', appendix_cmd.text)
+        self.assertIn('/memory', appendix_cmd.text)
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
@@ -263,14 +263,15 @@ class GuideBuild(unittest.TestCase):
             self.assertIn(button.text, table.caption.text)
             self.assertEqual([th.text for th in table.select('tbody th')], ['本人动作', '根主持', '编队与界面'])
             self.assertIn(len(table.select('tbody tr:first-child .act')), range(1, 4))
-        self.assertEqual(len(doc.select('.record tbody tr')), 4)
+        self.assertEqual(len(doc.select('.record')), 0)
         self.assertEqual(len(doc.select('.checks dt')), 10)
         self.assertEqual(len(doc.select('#async-console .commands tbody tr')), 8)
         console = doc.select_one('#async-console')['data-copy-text']
         notice = '以下为口令示例，仅供参考，不代表已下达或授权。'
         self.assertLess(console.index(notice), console.index('这场只给我看'))
         self.assertNotIn('派API', doc.select_one('#changelog-appendix')['data-copy-text'])
-        self.assertEqual(len(doc.select('#changelog-appendix details')), 2)
+        self.assertEqual(len(doc.select('#changelog-appendix details')), 1)
+        self.assertEqual(len(doc.select('#changelog-appendix > table.hosts tbody tr')), 4)
         self.assertNotRegex(str(doc.article), r'(?i){{|hydrogen|temporary|暂停外派|临时分工')
         self.assertIsNone(doc.select_one('a[href="/guides/command-my-ai/"]'))
         alias = BeautifulSoup((root / 'command-my-ai/index.html').read_text('utf-8'), 'html.parser')
@@ -318,7 +319,8 @@ class GuideBuild(unittest.TestCase):
                                             '/compact /learn /schedule')):
             for command in commands.split():
                 self.assertIn(command, [code.text for code in row.select('code')])
-        self.assertEqual(len(appendix.select('.timeline li')), 4)
+        self.assertEqual(len(appendix.select('.timeline')), 0)
+        self.assertEqual(len(appendix.select('table.hosts tbody tr')), 4)
         self.assertEqual(len(appendix.select('.links a')), 6)
         for section in page.select('article section'):
             for link in section.select('a[href]'):
@@ -335,7 +337,7 @@ class GuideBuild(unittest.TestCase):
         self.assertFalse(evidence.has_attr('open') or jobs.has_attr('open'))
         self.assertEqual(evidence['id'], 'evidence-details')
         self.assertEqual(len(evidence.select('.panel')), 6)
-        self.assertEqual(len(jobs.select('.automation tbody tr')), 12)
+        self.assertEqual(len(jobs.select('.automation tbody tr')), 13)
         # 检视条读取隐藏节点的文本，每个有依据的列头和单格都须指到折叠栏内唯一的实测项。
         metrics = evidence.select('.metric[id^=ev-]')
         linked = {button['data-fact'] for button in page.select('.matrix [data-fact]')}
@@ -414,7 +416,7 @@ class GuideBuild(unittest.TestCase):
         self.assertNotIn('82.10%', body)
         self.assertNotIn('1702', body)
         self.assertIn('Opus 5.7', body)
-        self.assertEqual(BeautifulSoup(body, 'html.parser').select_one('.timeline'), original.select_one('.timeline'))
+        self.assertEqual(len(BeautifulSoup(body, 'html.parser').select('.timeline')), 0)
 
     def test_owner_actions_and_quoted_commands(self):
         sync, template, data = self.ai_fixture()
