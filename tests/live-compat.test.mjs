@@ -68,11 +68,27 @@ test('midnight counts follow the finished list; separate jobs keep their own dat
 test('backup explanation can already cover both drives', () => {
   const both = 'G 盘有新版，H 盘仍是旧版。冷备正在运行，等这轮同步结果。';
   const cells = { g: { state: 'complete', label: '齐了' }, h: { state: 'gap', label: both } };
-  const why = section('backups/page.js', 'function whyLine', 'function setRow', 'whyLine',
-    { names: { g: 'G 盘', h: 'H 盘' }, cellOf: (_, k) => cells[k], hMedia: () => false, hSkipped: () => false, esc: String });
-  assert.equal(why({}), both);
+  const qualify = section('backups/page.js', 'function qualify', 'const disclose', 'qualify', {
+    names: { g: 'G 盘', h: 'H 盘' },
+    BAD: ['stale', 'gap', 'mostly', 'partial', 'failed'],
+    cellOf: (_, k) => cells[k],
+    hMedia: () => false,
+    hSkipped: () => false,
+    D: { backupFailureReason: () => '' },
+    stamp: () => '',
+    copyNotChecked: '这次没核对成',
+    emptyWord: () => false,
+    U: { fieldText: String, fieldHtml: String },
+    viewer: 'public',
+    protection: () => 'gap',
+    retiredG: () => false,
+    hasBackupProblem: () => true,
+    esc: String,
+  });
+  const group = { members: [{}] };
+  assert.equal(qualify(group, { id: 'x' }, {}).reason, both);
   cells.h.label = '有缺';
-  assert.equal(why({}), 'H 盘有缺；G 盘已备好');
+  assert.equal(qualify(group, { id: 'x' }, {}).reason, 'H 盘有缺');
 });
 
 test('closed items add a unit only to a number, including zero', () => {
