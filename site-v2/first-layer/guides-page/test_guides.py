@@ -177,7 +177,7 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(d.select('.chapters a')), 6)
         self.assertEqual([s['id'] for s in d.select('article section')], [f'part-{i:02}' for i in range(1, 7)])
         self.assertEqual(d.select_one('.switcher [aria-current]')['href'], '/guides/shortcuts/')
-        self.assertEqual(len(d.select('.shortcut')), 29)
+        self.assertEqual(len(d.select('.shortcut')), 34)
         self.assertIn('Ctrl+Win+/', d.article.text)
 
     def test_default_and_alias(self):
@@ -514,7 +514,7 @@ class GuideBuild(unittest.TestCase):
             self.assertIn('<ol>', page['body_html'])
             self.assertIn('操作', page['toc_html'])
         self.assertIn('对外换了说法', data['pages']['example-c']['body_html'])
-        self.assertEqual(data['pages']['shortcuts']['item_count'], 29)
+        self.assertEqual(data['pages']['shortcuts']['item_count'], 34)
         dest = self.root / 'service'
         install = publish_site.install_owner_guides
         self.assertEqual(install(self.record, dest)['status'], 'installed')
