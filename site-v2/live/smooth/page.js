@@ -883,12 +883,13 @@
     const breaks = [['关机', data?.confirmed_off_spans], ['睡眠', data?.sleep_spans], ['蓝屏停机', data?.crash_spans]]
       .flatMap(([label, list]) => (list || []).map(([a, b]) => ({ a, b, label }))).sort((x, y) => x.a - y.a);
     const parts = [], raw = g.frame_points;
-    let index = 0, last, total = 0, space = 0;
+    let index = 0, last, total = 0, stops = 0, cuts = 0;
     function leave(a, b, label = '不在前台') {
       if (!(b > a)) return;
-      const width = label !== '不在前台' ? 58 : b - a > 120 ? 14 : b - a > 30 ? 9 : 5;
-      parts.push({ a, b, label, width });
-      space += width;
+      const off = label !== '不在前台', cut = !off && b - a > 120;
+      parts.push({ a, b, label, off, cut });
+      if (off) stops++;
+      if (cut) cuts++;
     }
     for (const [a, b] of activeSpans(g)) {
       const step = g.frame_step_seconds || 1;
@@ -910,17 +911,24 @@
       total += b - a;
       last = b;
     }
-    const ratio = Math.min(.32, space / 1060);
+    // 短切只断线，长切合计最多占 3%。停机另留灰块，不能被频繁切出挤掉。
+    const stopWidth = Math.min(58 / 1060, .32 / Math.max(1, stops));
+    const cutWidth = Math.min(1.5 / 1060, .03 / Math.max(1, cuts));
+    const ratio = stops * stopWidth + cuts * cutWidth;
     let x = 0;
     for (const s of parts) {
       s.left = x;
-      x += s.rows ? (1 - ratio) * (s.b - s.a) / total : ratio * s.width / space;
+      x += s.rows ? (1 - ratio) * (s.b - s.a) / total : s.off ? stopWidth : s.cut ? cutWidth : 0;
       s.right = x;
       s.position = t => s.left + (s.right - s.left) * (t - s.a) / (s.b - s.a);
     }
     return parts;
   }
   function gameCharts(root) {
+    const awayTime = seconds => {
+      const minutes = Math.round(seconds / 60);
+      return seconds < 3600 ? minutes + '分' : Math.floor(minutes / 60) + '时' + (minutes % 60 ? minutes % 60 + '分' : '');
+    };
     const names = ['', '帧率', '分段平均', '最低 1%', '单帧耗时', '帧时抖动'];
     const lowWindow = '（最近最多 1024 帧）';
     const hues = ['', '#00A650', '#287fee', '#e28218', '#287fee', '#8651df'];
@@ -929,7 +937,7 @@
     tip.className = 'chart__tip'; tip.hidden = true;
     const text = (x, y, t, size = 12, anchor = 'start', color = '#617269', weight = 500) =>
       `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" text-anchor="${anchor}" fill="${color}">${U.esc(String(t))}</text>`;
-    const stroke = (d, color, width = 1) => `<path d="${d}" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="round" fill="none"/>`;
+    const stroke = (d, color, width = 1, cap = 'round') => `<path d="${d}" stroke="${color}" stroke-width="${width}" stroke-linejoin="round" stroke-linecap="${cap}" fill="none"/>`;
     const rect = (x, y, w, h, fill) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}"/>`;
     const legend = (x, y, i, size = 14) =>
       `<radialGradient id="frame-key-${i}" cx=".34" cy=".3" r=".7"><stop stop-color="white"/><stop offset=".7" stop-color="${hues[i]}"/></radialGradient>
@@ -963,13 +971,40 @@
           svg += reading(kind, 1, 38, W < 195 ? 14 : 16);
         }
       }
-      const lanes = fps ? (big ? [[1, 41, 127], [2, 191, 338]] : [[1, 30, 54], [2, 110, 139]]) :
-        [[kind, !big ? 55 : 66, big ? 338 : 139]];
+      const cuts = parts.filter(s => s.cut).map(s => ({ s, x: X((s.left + s.right) / 2), duration: s.b - s.a }));
+      const wrap = !fps || W < (cuts.length ? 700 : 530);
+      const keyY = wrap ? 40 : 19, capY = keyY + (fps ? 21 : 50);
+      if (big) {
+        const right = wrap ? R : R - 174;
+        const keyX = right - 105;
+        svg += rect(keyX, keyY - 11, 13, 13, hatch) + text(keyX + 20, keyY, '斜纹 前台未录到');
+        if (cuts.length) {
+          svg += `<path d="M${keyX - 172} ${keyY - 11}v14" stroke="#85938b" stroke-width="2" stroke-dasharray="3 2"/>` +
+            text(keyX - 162, keyY, '细虚线 切出桌面（已略）');
+          // 同一行放不下时优先写较长的一次。其余虚线仍可逐条指读。
+          const placed = [];
+          for (const { s, x, duration } of [...cuts].sort((a,b) => b.duration - a.duration)) {
+            const label = '切出 ' + awayTime(duration), width = label.length * 9 + 20;
+            const left = Math.max(2, Math.min(x - width / 2, W - width - 2));
+            if (placed.some(([a,b]) => left < b + 6 && left + width > a - 6)) continue;
+            placed.push([left, left + width]);
+            svg += `<g data-cut="${s.a}"><rect x="${left}" y="${capY - 10}" width="${width}" height="20" rx="10" fill="#f7f8f7" stroke="#c7ceca"/>` +
+              text(left + width / 2, capY + 4, label, 12, 'middle', '#526159', 600) + '</g>';
+          }
+        }
+      }
+      const startY = cuts.length ? capY + 14 : keyY + (fps ? 16 : 44);
+      const lanes = fps ? (big ? [[1, startY, 132], [2, 201, 338]] : [[1, 30, 54], [2, 110, 139]]) :
+        [[kind, !big ? 55 : startY, big ? 338 : 139]];
+      for (const { x } of cuts) {
+        const d = lanes.map(([,top,end]) => `M${x} ${top}V${end}`).join('');
+        svg += `<path d="${d}" stroke="#b8c3bd" stroke-width="1" stroke-dasharray="3 3"/>`;
+      }
       for (const [i, top, bottom] of lanes) {
         const ids = i === 2 ? [2, 3] : [i], h = bottom - top;
-        const sc = scales[i], ceiling = sc.max, plotTop = sc.upper ? top + (i === 1 ? 5 : h > 55 ? 17 : 6) : top;
+        const sc = scales[i], ceiling = sc.max, plotTop = sc.upper ? top + (i === 1 ? 5 : big ? 23 : 6) : top;
         const Y = v => +(bottom - Math.min(1, v / ceiling) * (bottom - plotTop)).toFixed(2);
-        cursor += `<line y1="${top - 3}" y2="${bottom}"/>`;
+        cursor += `<line y1="${plotTop - 3}" y2="${bottom}"/>`;
         for (const j of ids) {
           ys[j] = Y;
           cursor += `<circle data-point="${j}" style="--c:${hues[j]}" r="${big ? 4.5 : 3}"/>`;
@@ -986,7 +1021,7 @@
         if (fps && big) {
           const compact = W < 560;
           if (i === 2) {
-            const y = W < 980 ? 149 : 166, size = compact ? 12 : 14;
+            const y = W < 980 ? 159 : 166, size = compact ? 12 : 14;
             svg += legend(2, y, 2, size) + reading(2, compact ? 72 : 88, y, size);
             svg += legend(compact ? 190 : 250, y, 3, size) + reading(3, compact ? 258 : 329, y, size);
             if (W >= 640) svg += text(468, y, lowWindow, 12);
@@ -997,7 +1032,6 @@
               const x = X(s.position(peak[0])), color = '#007442';
               const label = clockAt(peak[0]) + '  峰值 ' + C.value(peak[1], 'FPS');
               marks += `<g data-mark="1">` + text(R, 19, label, compact ? 12 : 14, 'end', color, 620) +
-                stroke(`M${x} ${Y(peak[1])}V31H${R - 15}V25`, color, 1) +
                 `<circle cx="${x}" cy="${Y(peak[1])}" r="4" fill="white" stroke="${hues[i]}" stroke-width="2"/></g>`;
             }
           }
@@ -1007,10 +1041,9 @@
         for (const s of parts) {
           const x = X(s.left), w = X(s.right) - x, mid = x + w / 2;
           if (!s.rows) {
-            const off = s.label !== '不在前台';
-            svg += rect(x, top, w, h, off ? '#dbe2e0' : '#f3f5f2');
-            if (!off) svg += stroke(`M${mid - 2} ${bottom + 3}l3 -7` + (w > 6 ? 'm1 7l3 -7' : ''), '#819088', 1.1);
-            if (off && w >= 21) svg += text(mid, top + h / 2 + 4, s.label, Math.min(12, w / s.label.length), 'middle', '#52665c', 620);
+            if (!s.off) continue;
+            svg += rect(x, top, w, h, '#dbe2e0');
+            if (w >= 21) svg += text(mid, top + h / 2 + 4, s.label, Math.min(12, w / s.label.length), 'middle', '#52665c', 620);
             continue;
           }
           const toX = t => X(s.position(t));
@@ -1042,13 +1075,14 @@
             const color = hues[j];
             const t = C.trace(runs, toX, Y, sc, { color, bins: bins[j], marks: peaks, framePlot: true, px: big ? 2 : 4 });
             if (t.band) bands += `<path d="${t.band}" fill="${color}" opacity=".16"/>`;
-            if (t.line) lines += stroke(t.line, color, j === 1 ? (big ? 2.6 : 1.7) : big ? 1.65 : 1.25);
+            if (t.line) lines += stroke(t.line, color, j === 1 ? (big ? 2.6 : 1.7) : big ? 1.65 : 1.25, 'butt');
             if (t.dots.length) lines += stroke(C.dotPath(t.dots), color, big ? 4 : 3.5);
           }
         }
         const format = fps ? v => num(v) + ' FPS' : v => '峰值 ' + num(v) + ' ms';
-        svg += bands + lines + C.extremes(peaks, L, R, plotTop, bottom,
-          i === 1 || h < 55 || !big ? null : format, fps ? (i === 1 ? 2 : 3) : big ? 5 : 3);
+        svg += bands + lines;
+        marks += '<g class="game-extreme" pointer-events="none">' + C.extremes(peaks, L, R, plotTop, bottom,
+          i === 1 || h < 55 || !big ? null : format, fps ? (i === 1 ? 2 : 3) : big ? 5 : 3) + '</g>';
       }
       const base = big ? 338 : 139;
       {
@@ -1075,12 +1109,26 @@
       }
       box.innerHTML = `<svg width="100%" height="${H}" viewBox="0 0 ${W} ${H}" aria-hidden="true">${svg}${marks}<g class="game-band"></g><g class="chart__cursor">${cursor}</g></svg>`;
       if (big) box.append(tip);
+      // 极值在边缘时，把字和白底一起移到最慢一组的标线外，三角仍指向原始点。
+      const extreme = box.querySelector('.game-extreme text');
+      if (extreme && slow) {
+        const span = parts.find(s => s.rows && s.a <= slow[0] && slow[0] < s.b);
+        if (span) {
+          const { x, width } = extreme.getBBox();
+          const a = X(span.position(slow[0])), b = X(span.position(Math.min(slow[1], span.b)));
+          if (x < b + 6 && x + width > a - 6) {
+            const next = extreme.getAttribute('text-anchor') === 'end' ? a - width - 7 : b + 7;
+            if (next >= L && next + width <= R) for (const el of extreme.parentNode.querySelectorAll('rect,text'))
+              el.setAttribute('transform', `translate(${next - x} 0)`);
+          }
+        }
+      }
       box.setAttribute('aria-label', big ? label : '查看' + label);
       const fields = [...box.querySelectorAll('[data-reading]')].map(g => {
         const i = +g.dataset.reading, value = g.firstChild;
         return { i, value, dot: box.querySelector(`[data-point="${i}"]`), y: ys[i] };
       });
-      box.scale = { L, R, W, X, kind, bins, fields, guide: box.querySelector('.chart__cursor'),
+      box.scale = { L, R, W, X, kind, cuts, bins, fields, guide: box.querySelector('.chart__cursor'),
         band: box.querySelector('.game-band'), lanes, big };
       if (big) box.scale.ticks = [...box.querySelectorAll(`svg > text[y="${base + 23}"]`)]
         .map(node => ({ node, bounds: node.getBBox() }));
@@ -1097,14 +1145,16 @@
       let area = '';
       for (const s of parts) if (s.rows && s.a < to && s.b > from) {
         const x = X(s.position(Math.max(from, s.a))), right = X(s.position(Math.min(to, s.b)));
-        for (const [, top, end] of lanes) {
+        for (const [i, start, end] of lanes) {
+          // 极值字单独占顶部一行，换指读组时绿线也只画到绘图区上沿。
+          const top = big && i !== 1 && scales[i].upper ? start + 23 : start;
           area += rect(x, top, right - x, end - top, '#00a65020');
           area += stroke(`M${x} ${end}V${top}H${right}V${end}`, '#00854299', big ? 1.2 : .8);
           if (big) area += stroke(`M${x} ${top}H${right}`, '#00a650', 3);
         }
       }
       if (big && area) {
-        const y = kind === 1 ? W < 980 ? 173 : 162 : 44, x = R - 350;
+        const y = kind === 1 ? W < 980 ? 182 : 162 : 63, x = R - 350;
         area += `<g class="game-peak"${whole ? ' data-mark="2"' : ''} transform="translate(${x} ${y})">
           <rect width="350" height="25" y="-12.5" rx="12.5" fill="#edfbf3" stroke="#00a65038"/>
           ${text(12, 5, clockAt(from)+'–'+clockAt(to), 14, 'start', '#12653c', 600)}
@@ -1206,8 +1256,19 @@
       const mark = (!target?.matches('rect') || target.closest('.game-peak')) && target?.closest('[data-mark]')?.dataset.mark;
       const at = mark === '1' ? peak[0] : mark === '2' ? slow[0] : null;
       const x = Math.max(0, Math.min(1, position(box, e)));
-      const { X } = box.scale, px = X(x);
-      const s = at == null ? parts.find(s => px < X(s.right)) || parts.at(-1) : parts.find(s => s.rows && s.a <= at && at < s.b);
+      const { X, cuts } = box.scale, px = X(x);
+      let s = at == null ? parts.find(s => px < X(s.right)) || parts.at(-1) : parts.find(s => s.rows && s.a <= at && at < s.b);
+      if (at == null) {
+        const tag = target?.closest('[data-cut]')?.dataset.cut;
+        if (tag) s = cuts.find(c => c.s.a === +tag).s;
+        else if (s.rows) {
+          let distance = Math.min(e.pointerType === 'touch' ? 4 : 2, (X(s.right) - X(s.left)) / 4);
+          for (const cut of cuts) if (Math.abs(cut.x - px) <= distance) {
+            distance = Math.abs(cut.x - px);
+            s = cut.s;
+          }
+        }
+      }
       // 缺数格照样选中，不向相邻格借读数。
       let left = 0, right = s.rows?.length || 0;
       while (left < right) {
@@ -1222,7 +1283,7 @@
       const start = row?.[0] ?? at ?? s.a, end = mark === '2' ? Math.min(at + 1, slow[1]) : s.rows?.[left]?.[0] ?? s.b;
       const label = measured ? join(clockAt(start), !finite(row[1]) && !gaps.has(start) && '帧率没记录') :
         join(s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
-          end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
+          s.cut ? '约 ' + awayTime(end - start) : end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
       const group = s.rows && game.game_event_spans?.find(([a,b,ms]) => a <= start && start < b && finite(ms));
       const py = (e.clientY - box.firstChild.getScreenCTM().f) / box.firstChild.getScreenCTM().d;
       const lane = box.scale.lanes.find(([, , bottom]) => py <= bottom)?.[0] ?? box.scale.lanes.at(-1)[0];
@@ -1235,7 +1296,7 @@
         const range = finite(row?.[j]) && C.rangeAt(box.scale.bins[j], start);
         if (range && range[0] !== range[1]) ranges.push(`${names[j]} ${range.map(j === 1 ? Math.round : num).join('–')} ${j > 3 ? 'ms' : 'FPS'}`);
       }
-      read({ row, start, group, whole: mark === '2', x: measured || at != null ? s.position(start) : x, label: join(label, ...ranges) });
+      read({ row, start, group, whole: mark === '2', x: s.cut ? (s.left + s.right) / 2 : measured || at != null ? s.position(start) : x, label: join(label, ...ranges) });
     }
     // 初次绘制、换场都会改变图高，只有宽度变了才需要重新排五条曲线。
     new ResizeObserver(() => { if (root.clientWidth !== paintedWidth) paint(); }).observe(root);
@@ -1439,7 +1500,7 @@
       }
       stage.hidden = !(b > a && measured({ points }));
       const frames = g.fps_source === 'frames';
-      const step = five ? join(g.active_spans?.length > 1 && '斜杠处压缩了离开的时间', '灰纹处缺记录', '点小图切换') : !stage.hidden && join(!frames && finite(g.bucket_seconds) && `帧率每 ${g.bucket_seconds} 秒一格`,
+      const step = five ? '点小图切换' : !stage.hidden && join(!frames && finite(g.bucket_seconds) && `帧率每 ${g.bucket_seconds} 秒一格`,
         points.some(([,v]) => !finite(v)) && (g.active_spans?.length > 1 ? '斜线处未在前台或没有帧率记录' : '斜线处没有可用的游戏帧率样本'));
       title.querySelector('.grp__name').textContent = group ? '近 30 天的游戏' : '选中的时段';
       const pickerBack = totals.length ? '<button type="button" data-total="0">‹ 近 30 天的游戏</button>' : '';
