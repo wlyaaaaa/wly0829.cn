@@ -8,6 +8,7 @@
   "requires_privacy_unlock": false,
   "updated_at": "2026-12-23",
   "devices": ["desktop"],
+  "watch_sources": ["pcconfig"],
   "body_file": "body.html",
   "style_file": "body.css",
   "done_when": "F10 中本次各项核对无误，正常进桌面，Windows 可见内存约 63.5 GB，C 盘 BitLocker 已恢复 Protection On。确认平衡电源计划、amd3dvcacheSvc 运行、空闲降频和游戏核心停靠，观察 3–7 天无轻载重启。AI 将新基线写回 E:\\PCConfig\\docs\\recovery\\bios-settings.md 并同步恢复介质（F 盘 RECOVER 及 G/H 备份盘）后撤册。",
