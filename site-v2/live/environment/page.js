@@ -161,6 +161,8 @@
       else if (review?.status === 'approved_pending' || oldBehind && r.update_mode === 'automatic') auto.push(r);
       else rest.push(r);
     }
+    const order = r => isLatest(r) ? 0 : inactive(r) ? 2 : 1;
+    rest.sort((a, b) => order(a) - order(b));
     return { focus, auto, rest };
   }
   function proportion(parts, label) {
@@ -175,15 +177,15 @@
     const known = rows.every(r => r.review_decision || r.relation !== 'behind' || ownerManaged(r) || r.update_mode === 'automatic');
     const headline = `${partial ? '已读到 ' : ''}${focus.length} 项${reboot ? '待重启窗' : `需${you()}处理`}`;
     const apps = daily?.data?.items, loaded = Array.isArray(apps) && (apps.length || daily.data.q === 'ok');
-    const total = rows.length + (loaded ? apps.length : 0), other = total - focus.length;
-    const scope = `${rows.length} 核心受管` + (loaded ? ` ＋ ${apps.length} 日用观察` : '');
-    const desc = (partial || daily?.data?.next ? '已读到' : '重点监控') + ` ${total} 项 · ${scope}`;
+    const other = rows.length - focus.length;
+    const scope = `${rows.length} 核心受管` + (loaded ? ` · ${apps.length} 日用观察` : '');
+    const desc = (partial || daily?.data?.next ? '已读到 ' : '') + scope;
     const bar = proportion([focus.length, rows.length - focus.length, loaded ? apps.length : 0],
       `${focus.length} 项需关注，${rows.length - focus.length} 项其余受管软件` + (loaded ? `，${apps.length} 项日用观察` : ''));
     const gaps = rows.filter(uncomparable).length, unexpected = d.guard_summary?.unexpected_startup;
     $('note').textContent = unexpected > 0 ? `另有 ${unexpected} 项异常自启，${d.guard_summary.unexpected_startup_items?.length ? '详见受管软件' : '本次未提供明细'}`
       : !known ? `${rows.filter(isBehind).length} 项版本落后，部分软件未标明更新方式` : gaps ? `${gaps} 项比不了新旧，详见受管软件`
-      : other ? `${focus.length ? '其余 ' : ''}${other} 项已托管或仅观察` : '';
+      : other ? `${focus.length ? '其余 ' : ''}${other} 项受管软件无需处理${loaded ? '，日用软件仅提醒' : ''}` : '';
     $('note').hidden = !$('note').textContent;
     U.html($('monitor'), `${bar}<span>${esc(desc)}</span>`); $('monitor').hidden = false;
     U.html($('head'), U.head(headline, { lamp: false }));
@@ -343,7 +345,7 @@
       return `<li class="env-app"><details${foldAttrs('daily-' + (row.component_id || (typeof row.name === 'string' ? row.name : i)))}>
         <summary>${icon ? `<span class="env-icon">${icon}</span>` : ''}<span class="env-app__text"><b>${field(row.name, '软件')}</b>
           <span>${version}${change?.recent ? `<i class="env-dot is-current" aria-label="近七天更新"></i>` : ''}</span></span>
-          <small>${result}${comparable && comparison.relation === 'behind' ? ' ' + field(comparison.target_version, '官网最新版') : ''}${day ? ' · ' + day : ''}</small></summary>
+          <small>${result}${comparable && comparison.relation === 'behind' ? ' ' + field(comparison.target_version, '官网最新版') : ''}${day ? ' · ' + unit(day) : ''}</small></summary>
         <div class="env-item__detail">${[target, history].filter(Boolean).join(' · ')}</div></details></li>`;
     });
     const cutoff = validAt(d.observed_at) || validAt(d.at);

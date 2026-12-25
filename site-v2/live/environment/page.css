@@ -173,6 +173,12 @@
 .env-item small { font-size: 13px; color: var(--env-low); margin-left: auto; line-height: 1.5; }
 .env-item--auto .env-product { flex-basis: 100%; }
 .env-item--auto .env-decision { color: #39423e; }
+.env-item--auto:not([open]) .env-decision {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .env-item--rest { border-bottom: 1px solid var(--env-line); }
 .env-item--rest summary { display: grid; grid-template-columns: 12px minmax(0, 25fr) minmax(0, 34fr) minmax(0, 37fr); gap: 16px; padding: 6px 30px 6px 8px; line-height: 1.5; }
 .env-item--rest summary:hover { background: #ffffff95; }
@@ -206,6 +212,7 @@
 .env-app__text b { font-size: 16px; font-weight: 650; }
 .env-app .env-dot { margin-left: 8px; vertical-align: .12em; }
 .env-app small { grid-column: 1 / -1; padding-right: 10px; font-size: 13px; line-height: 1.5; color: var(--env-low); }
+.env-app small .live-unit { white-space: nowrap; }
 .env-app .env-item__detail { font-size: 13px; border-top: 1px solid var(--env-line); margin-top: 6px; }
 #daily-software .env-note { margin-top: 12px; }
 
