@@ -4,6 +4,7 @@ const OSS_FALLBACK_URL = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.ali
 const VISITOR_CONTENT = OSS_FALLBACK_URL.replace(/fallback\.json$/, 'visitor-content/');
 const VISITOR_AT = 'X-Live-Visitor-Content-At';
 const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';
+const ORIGIN_SYNC = 'X-Live-Origin-Sync';
 const VISITOR_ERROR = 'X-Live-Edge-Error';
 const MAX_VISITOR_AGE = 15 * 60_000;
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
@@ -346,8 +347,8 @@ export default async function onRequest({request, env = {}}) {
   const homePack = url.pathname === prefix + 'pages/home-v1';
   const instant = Date.now(), now = new Date(instant).toISOString(), device = request.headers.get('X-Cockpit-Device') || '';
   const validDevice = /^[A-Za-z0-9_-]{43}$/.test(device);
-  const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding, ' + VISITOR_GENERATION, Date: new Date(instant).toUTCString()});
-  headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS'); headers.set('Access-Control-Allow-Headers', 'X-Cockpit-Device, If-None-Match, ' + VISITOR_GENERATION);
+  const headers = new Headers({'Cache-Control': 'no-store', Vary: old ? 'Origin, Accept-Encoding, X-Cockpit-Device' : 'X-Cockpit-Device, Origin, Accept-Encoding, ' + VISITOR_GENERATION + ', ' + ORIGIN_SYNC, Date: new Date(instant).toUTCString()});
+  headers.set('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS'); headers.set('Access-Control-Allow-Headers', 'X-Cockpit-Device, If-None-Match, ' + VISITOR_GENERATION + ', ' + ORIGIN_SYNC);
   headers.set('Access-Control-Expose-Headers', 'ETag, Date, X-Live-Source, X-Live-Fallback-Policy, X-Live-Fallback-Audience, X-Live-Connection, X-Live-Offline-Since, X-Live-Last-Seen, ' + VISITOR_AT + ', ' + VISITOR_GENERATION + ', ' + VISITOR_ERROR); headers.set('Access-Control-Max-Age', '86400');
   if (origins.has(request.headers.get('Origin'))) { headers.set('Access-Control-Allow-Origin', request.headers.get('Origin')); headers.set('Access-Control-Allow-Credentials', 'true'); }
   const reply = (value, status = 200) => { headers.set('Content-Type', 'application/json; charset=utf-8'); return new Response(request.method === 'HEAD' || status === 304 ? null : JSON.stringify(value), {status, headers}); };
@@ -357,8 +358,9 @@ export default async function onRequest({request, env = {}}) {
   if (!['GET', 'HEAD'].includes(request.method)) return fail('method', '只接受读取', 405);
   const missingHomePack = () => fail('live_missing', '没有这份访客首页成品', 404);
   if (homePack && (String(url.searchParams) || request.headers.has('X-Cockpit-Device') ||
-      request.headers.has(VISITOR_GENERATION))) return missingHomePack();
-  if (!old && !request.headers.has('X-Cockpit-Device')) {
+      request.headers.has(VISITOR_GENERATION) || request.headers.has(ORIGIN_SYNC))) return missingHomePack();
+  const originSync = !old && !request.headers.has('X-Cockpit-Device') && request.headers.get(ORIGIN_SYNC) === '1';
+  if (!old && !request.headers.has('X-Cockpit-Device') && !originSync) {
     const debug = {step: 'copy-headers', timing: []};
     try {
       const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant, debug);
