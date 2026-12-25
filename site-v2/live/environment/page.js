@@ -181,7 +181,7 @@
     const bar = proportion([focus.length, rows.length - focus.length, loaded ? apps.length : 0],
       `${focus.length} 项需关注，${rows.length - focus.length} 项其余受管软件` + (loaded ? `，${apps.length} 项日用观察` : ''));
     const gaps = rows.filter(uncomparable).length, unexpected = d.guard_summary?.unexpected_startup;
-    $('note').textContent = unexpected > 0 ? `另有 ${unexpected} 项异常自启，详见受管软件`
+    $('note').textContent = unexpected > 0 ? `另有 ${unexpected} 项异常自启，${d.guard_summary.unexpected_startup_items?.length ? '详见受管软件' : '本次未提供明细'}`
       : !known ? `${rows.filter(isBehind).length} 项版本落后，部分软件未标明更新方式` : gaps ? `${gaps} 项比不了新旧，详见受管软件`
       : other ? `${focus.length ? '其余 ' : ''}${other} 项已托管或仅观察` : '';
     $('note').hidden = !$('note').textContent;
@@ -251,7 +251,7 @@
     const version = (v, label) => noVersion(v) ? (inactive(r) ? '—' : `${label}没查到`) : softwareField(v, label);
     const current = isUninstalled(r) ? '未装' : version(r.current_version, '装的版本');
     const target = version(r.target_version ?? review?.target_version, '最新版本');
-    const versions = `<span class="env-version">${current}${target !== '—' && (r.relation !== 'equal' || current !== target) ? ` <span>→</span> ${target}` : ''}</span>`;
+    const versions = `<span class="env-version">${current}${target !== '—' && (tier !== 'rest' || !isLatest(r)) && (r.relation !== 'equal' || current !== target) ? ` <span>→</span> ${target}` : ''}</span>`;
     const checkedText = checked ? `${checked.slice(5)} 核对` : '';
     const state = nowState(r), decision = decisions[review?.status];
     const summary = review?.summary ? softwareField(review.summary, '审核摘要') : '';
