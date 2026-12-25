@@ -1718,7 +1718,7 @@
       !frame && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
   }
   function groups() {
-    const grafana = data?.grafana?.href;
+    const grafana = V.grafanaGroup(data?.grafana);
     const use = key => ({ sourceNotes: false, grafana, wait: data ? false : undefined,
       level: key === 'stutters' ? stutterLevel(data) : 'none' });
     const end = stutterCutoff();

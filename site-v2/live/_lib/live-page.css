@@ -579,9 +579,17 @@ a.row__title:hover { color: #00813f; }
 }
 .gf:hover { background: rgb(255 255 255 / .7); color: var(--ink); }
 .hero__gf .gf { height: 30px; padding: 0 10px; font-size: 13.5px; color: var(--ink-soft); }
-.gf-off .gf { opacity: .42; cursor: not-allowed; }
-.gf-off .gf:hover { background: transparent; color: var(--muted); }
-.gf-off .gf:hover::after {
+.page--live .gf.gf--paused {
+  height: 30px;
+  padding: 0 10px;
+  font-size: 13.5px;
+  color: #7a8185;
+  box-shadow: inset 0 0 0 1px rgb(117 125 130 / .28);
+}
+.page--live .gf.gf--paused:hover { color: #50575c; background: rgb(255 255 255 / .7); }
+.gf-off .gf:not(.gf--paused) { opacity: .42; cursor: not-allowed; }
+.gf-off .gf:not(.gf--paused):hover { background: transparent; color: var(--muted); }
+.gf-off .gf:not(.gf--paused):hover::after {
   content: "主机没开机，Grafana 打不开";
   position: absolute;
   z-index: 5;

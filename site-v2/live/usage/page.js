@@ -159,10 +159,8 @@
     renderLinks(d);
   }
   function renderLinks(d) {
-    const g = d?.grafana?.href;
     const back = `<a class="more more--link" href="${esc(route('/live/computer/'))}">电脑 <span class="more__chev">›</span></a>`;
-    const graf = !g ? '' : `<a class="more more--link" data-needs-pc href="${esc(g)}" target="_blank" rel="noopener">Grafana <span class="more__chev">↗</span></a>`;
-    U.html(part('links'), back + graf);
+    U.html(part('links'), back + V.grafanaLink(d?.grafana));
   }
 
   function renderOdd(d) {

@@ -1100,6 +1100,7 @@
   let grafana = null, gfOff = false;
   const grafanaHref = () => grafana?.dashboards?.find((d) => /整机硬件/.test(d.title))?.url || grafana?.groups?.['CPU 和显卡'] || grafana?.href || grafana?.dashboards?.[0]?.url || '';
   const range = (href) => {
+    if (V.grafanaPaused(grafana)) return '';
     if (!href || !charts) return href || '';
     const url = new URL(href, location.href);
     if (url.searchParams.has('from')) return url.href;   // 后端已经带了时间段（长期那组是 90 天），不改
@@ -1115,6 +1116,7 @@
   // Grafana 谁点都直接跳（本人 11-16 07:30：外人可以跳转登录但是打不开）；只在主机没开、连不上时拦住
   document.addEventListener('click', (e) => { if (gfOff && e.target.closest('[data-gf]')) e.preventDefault(); });
   function renderGrafana() {
+    if (V.grafanaPaused(grafana)) return U.html(part('grafana'), V.grafanaLink(grafana));
     const href = grafanaHref();
     const issue = grafana?.service_state === 'unavailable' ? '图表服务暂不可用'
       : grafana?.reachable === false ? '这次没连上 Grafana 登录页' : '';

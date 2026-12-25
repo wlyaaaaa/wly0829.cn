@@ -322,7 +322,7 @@
     const all = merge(data)?.series || [];
     if (off()) figures = figures.filter((f) => f.value != null || (key === 'top' || key === 'threads') && f.text || f.line && all.some((s) => s.id === f.line && s.points?.some((p) => p[1] != null)));
     figures = figures.map((f) => { const s = all.find((s) => s.id === f.line); return s && S.partial(s, 'points') ? { ...f, text: seriesText(s, s.unit), label: f.label + (s.gap ? ` · ${window.LiveUI.sp(s.gap)}` : '') } : f; });
-    return { ...given, key, name, pic: pictures[key] || pictures.top, line: present ? line : '', figures, build, palette: hues, reason: given?.reason, grafana: data?.grafana?.href };
+    return { ...given, key, name, pic: pictures[key] || pictures.top, line: present ? line : '', figures, build, palette: hues, reason: given?.reason, grafana: V.grafanaGroup(data?.grafana) };
   }
   function growth(key, metric, name) {
     const list = data?.[key], first = list?.[0], block = data?.blocks?.[key];
