@@ -48,7 +48,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E693" data-rule-page="topic-rule-release">
+<main class="rules-page" data-rule-release="E695" data-rule-page="topic-rule-release">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="规则发布与恢复">规则发布与恢复</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#什么算活动规则"><span class="toc-number">01</span><span class="toc-label">哪版规则在生效</span></a></li>
@@ -70,7 +70,7 @@
 <h2 id="发布和回退">发布和回退</h2>
 <ul>
 <li>
-<p><strong>一次发布一批。</strong> 同一件事的相关修改合在一起、一次发布；已经造成实际错误的修复不为凑批等待。改的是文字就不跑测试，只有程序要读的那几份（模型清单、实况读的冻结项目表、三家入口模板）跑读它的那一项；改了程序按真实用法把改的那一处跑一次。定向提交，推送到默认分支并回读远端；相关的已登记测试在提交后、推送前放后台低优先级跑（推送后 <code>-Changed</code> 就选不到这次的改动），不等它推送和发布；报错当场修，修不好用发布入口的 <code>-Mode Rollback</code> 退回上一版。这一套连同发布由主持派子代理做：单子写明本人批准的范围和要发的提交，授权它在源检出上发布；它交回已验的提交、新的活动版本号和原样结果，停在哪一步也写清。主持核对批准范围、定发不发、读回报，不自己跑。</p>
+<p><strong>一次发布一批。</strong> 同一件事的相关修改合在一起、一次发布；已经造成实际错误的修复不为凑批等待。改的是文字就不跑测试，只有程序要读的那几份（模型清单、实况读的冻结项目表、三家入口模板）跑读它的那一项；改了程序按真实用法把改的那一处跑一次。定向提交，推送到默认分支并回读远端；需要跑相关已登记测试的，按派活技能在提交后、推送前由主持放后台低优先级跑（推送后 <code>-Changed</code> 就选不到这次的改动，且子代理起的后台进程会随它结束被关掉），不等它推送和发布；报错照<a href="topic-engineering-delivery.html#%E9%AA%8C%E8%AF%81">《工程与交付》“验证”</a>由原 AI 当场查根因并根治（发布子代理不越出本人批准范围自改规则或无关项，发现超范围或涉规则正文的失败交回主持处理），本次发布造成或引爆且修不好用发布入口的 <code>-Mode Rollback</code> 退回上一版。其余提交、推送、回读连同发布由主持派子代理做：单子写明本人批准的范围和要发的提交，授权它在源检出上发布；它交回已验的提交、新的活动版本号和原样结果，停在哪一步也写清。主持核对批准范围、定发不发、读回报，不自己跑。</p>
 </li>
 <li>
 <p><strong>只用一个发布入口。</strong> 发布用 <code>Invoke-EAgentRulesRelease.ps1 -Mode Activate</code>，回退用 <code>-Mode Rollback</code>。发布器从选定的提交取文件，生成这一版的集合和校验值，切换“当前”和“上一版”，再回读核对。只检查真正参与发布的文件有没有未提交的改动，不因为无关项目或技能的改动停下，也不把别人没做完的修改混进来。</p>
@@ -110,8 +110,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E693</dd></div>
-        <div><dt>发布</dt><dd>2026-12-25 21:05 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E695</dd></div>
+        <div><dt>发布</dt><dd>2026-12-26 01:20 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -125,7 +125,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,274 字<br>规则发布与恢复 5,160 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,403 字<br>规则发布与恢复 5,360 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
