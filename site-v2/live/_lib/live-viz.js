@@ -226,6 +226,17 @@
   const color = (h, i = 0) => HUE[h] || (h && /^#|^rgb/.test(h) ? h : HUE[ORDER[i % ORDER.length]]);
   const html = (el, next, fade = true) => (window.LiveUI ? window.LiveUI.html(el, next, fade) : (el.innerHTML = next));
 
+  // 停用说明是公开静态页，只放在页头，不跟随主机离线状态或各组时间窗。
+  const grafanaPaused = g => g?.state === 'paused' || g?.service_state === 'paused';
+  const grafanaGroup = g => grafanaPaused(g) ? null : g?.href;
+  function grafanaLink(g) {
+    if (grafanaPaused(g)) {
+      const href = g.href || 'https://grafana.wly0829.cn';
+      return `<a class="gf gf--paused" href="${esc(href)}" target="_blank" rel="noopener">Grafana（平时停用）<span class="more__chev">↗</span></a>`;
+    }
+    return g?.href ? `<a class="more more--link" data-needs-pc href="${esc(g.href)}" target="_blank" rel="noopener">Grafana <span class="more__chev">↗</span></a>` : '';
+  }
+
   // —— 时长怎么写 ——
   function parts(s) {
     if (s == null || !Number.isFinite(s)) return null;
@@ -1935,5 +1946,5 @@
     };
   }
 
-  window.LiveViz = { timeline, heatmap, bars, share, rank, figures, chips, moments, audit, calendar, board, cardLineTitle, weave, block, blockState, blockGroup, blockData, chartQuery, chartWidth, watchChart, fmt, fmtHtml, warm, dur, durHtml, hues: HUE, stateHues: STATE_HUE, categoryHues: CAT_HUE, categoryNames: CAT_NAME, md, weekday, dayLabel };
+  window.LiveViz = { grafanaPaused, grafanaGroup, grafanaLink, timeline, heatmap, bars, share, rank, figures, chips, moments, audit, calendar, board, cardLineTitle, weave, block, blockState, blockGroup, blockData, chartQuery, chartWidth, watchChart, fmt, fmtHtml, warm, dur, durHtml, hues: HUE, stateHues: STATE_HUE, categoryHues: CAT_HUE, categoryNames: CAT_NAME, md, weekday, dayLabel };
 })();

@@ -255,6 +255,14 @@
 .desktop-config__group dt { color: var(--muted); }
 .desktop-config__columns > :last-child > :nth-child(2) dl > div { grid-template-columns: 175px minmax(0, 1fr); }
 .page--computer .l2-nav a, .page--computer .l2-nav button { font-size: 14px; }
+@media (max-width: 1100px) {
+  .page--computer .l2-nav__groups:has(.gf--paused) { --nav-pad: clamp(5px, 3vw - 22px, 10px); margin-left: calc(-1 * var(--nav-pad)); }
+  .page--computer .l2-nav__groups:has(.gf--paused) a {
+    padding-inline: var(--nav-pad);
+    font-size: 13px;
+    letter-spacing: normal;
+  }
+}
 .page--computer .grp__fig.is-bare .grp__fv { font-size: 21px; font-weight: 600; line-height: 30px; }
 .page--computer .stability-panel { margin: 0 0 20px; }
 .page--computer .stability-panel .grp__head { min-height: 66px; }

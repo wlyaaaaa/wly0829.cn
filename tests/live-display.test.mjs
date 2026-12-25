@@ -75,18 +75,47 @@ test('topbar synchronizes on first paint, history restore and hash navigation wi
   assert.equal(bar.dataset.hidden, 'false');
 });
 
-test('disabled Grafana leaves no link on computer, smooth or usage; a live URL still works', () => {
-  for (const href of [null, 'https://example.invalid/graphs']) {
-    const grafana = { href }, data = { grafana }, html = [];
-    const ctx = { data, grafana, charts: null, U: { html: (_, value) => html.push(value) }, route: String, part: String, esc: String, extraLinks: '' };
-    vm.runInNewContext(section('computer/page.js', 'const grafanaHref =', 'function gfState(') +
-      section('computer/page.js', 'function renderGrafana()', '// ================= 组') + '\nrenderGrafana()', ctx);
-    vm.runInNewContext(section('smooth/detail.js', 'function links()', 'const bar = U.topbar') + '\nlinks()', ctx);
-    vm.runInNewContext(section('usage/page.js', 'function renderLinks(d)', '\n  }') + '\n}\nrenderLinks(data)', ctx);
-    assert.equal(html.length, 3);
-    for (const value of html) assert.equal(value.includes('Grafana'), !!href);
-    if (!href) assert.equal(html[0], '');
+function grafanaLinks(grafana) {
+  const window = {}, html = [];
+  vm.runInNewContext(read('live/_lib/live-viz.js'), { window });
+  const ctx = { window, V: window.LiveViz, data: { grafana }, grafana, URL, location: { href: 'https://example.invalid/' },
+    charts: { from: '2026-01-01', to: '2026-01-02' }, U: { html: (_, value) => html.push(value) },
+    route: String, part: String, esc: String, extraLinks: '' };
+  const group = vm.runInNewContext(section('computer/page.js', 'const grafanaHref =', 'function gfState(') +
+    section('computer/page.js', 'function renderGrafana()', '// ================= 组') + '\nrenderGrafana(); range(grafanaHref())', ctx);
+  vm.runInNewContext(section('smooth/detail.js', 'function links()', 'const bar = U.topbar') + '\nlinks()', ctx);
+  vm.runInNewContext(section('usage/page.js', 'function renderLinks(d)', '\n  }') + '\n}\nrenderLinks(data)', ctx);
+  assert.equal(html.length, 3);
+  return { html, group, detailGroup: ctx.V.grafanaGroup(grafana) };
+}
+
+test('paused Grafana has one public explanation link per page, even with stale dashboard URLs', () => {
+  const root = 'https://grafana.wly0829.cn';
+  for (const state of [{ state: 'paused', href: null }, { service_state: 'paused', href: root }]) {
+    const { html, group, detailGroup } = grafanaLinks({ ...state, reachable: false, dashboards: [{ title: '整机硬件', url: root + '/d/old' }] });
+    assert.ok(!group && !detailGroup);
+    for (const value of html) {
+      assert.equal(value.split('Grafana（平时停用）').length, 2);
+      assert.ok(value.includes(`href="${root}" target="_blank" rel="noopener"`));
+      assert.match(value, /gf--paused/);
+      assert.doesNotMatch(value, /[?&](from|to)=|data-needs-pc|data-gf|没连上/);
+    }
   }
+});
+
+test('running Grafana keeps dashboard ranges, PC requirements and connection notices', () => {
+  const href = 'https://example.invalid/graphs';
+  const { html: [computer, detail, usage], group, detailGroup } = grafanaLinks({ href });
+  assert.ok(computer.includes(`href="${href}?from=1767225600000&to=1767312000000"`));
+  assert.match(computer, /data-gf>Grafana /);
+  assert.equal(group, href + '?from=1767225600000&to=1767312000000');
+  const preset = href + '?from=now-90d&to=now';
+  assert.equal(grafanaLinks({ href: preset }).group, preset);
+  assert.equal(detailGroup, href);
+  for (const value of [detail, usage]) assert.ok(value.includes(`data-needs-pc href="${href}"`));
+  assert.match(grafanaLinks({ href, service_state: 'unavailable' }).html[0], /图表服务暂不可用/);
+  assert.match(grafanaLinks({ href, reachable: false }).html[0], /没连上 Grafana 登录页/);
+  for (const value of grafanaLinks({ href: null }).html) assert.doesNotMatch(value, /Grafana/);
 });
 
 test('frametime: null and omitted minutes split actual chart runs; measured zero survives', () => {
