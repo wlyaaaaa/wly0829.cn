@@ -36,6 +36,7 @@ function fakeEl(tag = 'div', id = '') {
     hasAttribute(k) { return attrs.has(k); },
     removeAttribute(k) { attrs.delete(k); },
     addEventListener(type, fn) { listeners.set(type, fn); },
+    dispatch(type, event) { return listeners.get(type)?.(event); },
     append(...nodes) { nodes.forEach(n => { if (typeof n === 'object' && n) { n.parentElement = this; this.children.push(n); } }); },
     prepend(...nodes) { nodes.forEach(n => { if (typeof n === 'object' && n) { n.parentElement = this; this.children.unshift(n); } }); },
     after(node) { if (this.parentElement && typeof node === 'object' && node) { node.parentElement = this.parentElement; this.parentElement.children.push(node); } },
@@ -160,8 +161,11 @@ function loadEnvironment({ search = '', offline = false } = {}) {
           built?.set?.(g);
         },
         cards: () => [card],
-        data() {},
-        phase() {},
+        data() { card.classList.remove('is-gone'); },
+        phase(s) {
+          if (s?.phase === 'gone') card.classList.add('is-gone');
+          else if (s?.phase === 'ready') card.classList.remove('is-gone');
+        },
         open() {},
       };
     },
@@ -261,7 +265,11 @@ test('environment 页开机自启动在空数据或离线时保留跳转入口�
   assert.match(card._extraEl.innerHTML, /class="env-boot-cta" href="\/live\/startup\/">前往自启动页/);
 
   env.setOffline(true);
+  startupWatch.cbs.phase({ phase: 'gone', say: '这块没存下来，连上后补上。' });
   startupWatch.cbs.link({ offline: true });
+  assert.equal(card.classList.contains('is-gone'), true, 'offline uncached sets .is-gone on startup card');
+  assert.match(read('live/environment/page.css'), /#board #startup \.grp\.is-gone \.grp__chapter\s*\{\s*display:\s*block;\s*\}/,
+    'environment CSS keeps #startup .grp__chapter visible when .is-gone');
   assert.match(card._extraEl.innerHTML, /这块没存下来，连上后补上。/);
   assert.match(card._extraEl.innerHTML, /class="env-boot-cta" href="\/live\/startup\/">前往自启动页/);
 
@@ -272,13 +280,14 @@ test('environment 页开机自启动在空数据或离线时保留跳转入口�
     attempted_at: '2026-12-25T00:05:00+08:00',
     items: [{ total: 359, observed: 280, disabled: 45, not_run: 0, unconfirmed: 34, failed: 0, checked_at: '2026-12-24T00:58:00+08:00' }],
   }, { viewer: { kind: 'public' } });
+  assert.equal(card.classList.contains('is-gone'), false);
   assert.match(card._extraEl.innerHTML, /12\u201125\u00a000:05 这一轮没查完/);
   assert.match(card._extraEl.innerHTML, /列的是 12\u201124\u00a000:58 那一轮/);
   assert.match(card._extraEl.innerHTML, /每天零点后查一次/);
   assert.match(card._extraEl.innerHTML, /class="env-boot-cta" href="\/live\/startup\/">前往自启动页/);
 });
 
-function loadStartup() {
+function loadStartup({ getHandler } = {}) {
   const els = new Map();
   const getEl = id => {
     if (!els.has(id)) {
@@ -303,6 +312,7 @@ function loadStartup() {
     offlineCardText: () => '这块没存下来，连上后补上。',
     waitWord: '正在读',
     waitCell: w => `<span class="wait">${w || '正在读'}</span>`,
+    busyHtml: () => '<span class="wait">正在读</span>',
     waitMissing: () => '待补读数',
     dottedParts: parts => parts.filter(Boolean).join(' · '),
     you: v => v === 'owner' ? '你' : '本人',
@@ -338,7 +348,7 @@ function loadStartup() {
   };
   const window = {
     LiveUI, LiveLight: { add() {}, offline() {}, lightUp() {} },
-    Live: { ...auto, watch(resource, query, cbs) { watched.push({ resource, query, cbs }); return { stop() {} }; }, get: async () => null },
+    Live: { ...auto, watch(resource, query, cbs) { watched.push({ resource, query, cbs }); return { stop() {} }; }, get: getHandler || (async () => null) },
   };
   vm.runInNewContext(read('live/startup/page.js'), {
     window, document, location: { search: '' }, URLSearchParams, Intl, Date, Math, Number, String, Array, Object, Set, Map, RegExp,
@@ -381,9 +391,13 @@ test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且
     },
   }, { viewer: { kind: 'public' } });
 
-  const impHtml = su.getEl('important-box').innerHTML;
-  assert.equal((impHtml.match(/class="su-auto"/g) || []).length, 1, '39 is rendered exactly once without duplicating');
-  assert.match(impHtml, /上次 00:12 · 正常；名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台/);
+  const impHtmlBeforeDrive = su.getEl('important-box').innerHTML;
+  assert.equal((impHtmlBeforeDrive.match(/class="su-auto"/g) || []).length, 1, '39 is rendered exactly once without duplicating');
+  assert.match(impHtmlBeforeDrive, /上次 00:12 · 正常；名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台/);
+  // Before any Google Drive row exists in loaded items, 40 renders as registered-only fallback note
+  assert.match(impHtmlBeforeDrive, /data-automatic-fallback="40"/);
+  assert.match(impHtmlBeforeDrive, /Google Drive<\/b> · 只登记、没回报结果 — 主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己/);
+  assert.doesNotMatch(impHtmlBeforeDrive, /data-automatic-fallback="39"/);
 
   const otherWatch = su.watched.find(w => w.query?.section === 'startup_other');
   assert.ok(otherWatch);
@@ -391,6 +405,90 @@ test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且
   const otherHtml = su.createdGroupEls.other._listEl.innerHTML;
   assert.equal((otherHtml.match(/class="su-auto"/g) || []).length, 1, '40 is rendered once on Google Drive row');
   assert.match(otherHtml, /主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己/);
+  // Once matching Google Drive row arrives, the fallback note disappears automatically
+  assert.doesNotMatch(su.getEl('important-box').innerHTML, /data-automatic-fallback="40"/);
+});
+
+test('startup 页在缺少匹配行、缺少 automatic_results 以及翻页后出现更高优先级行时行为正确', async () => {
+  const page2Row = {
+    name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled', launch_state: 'observed',
+    sources: [{ source: 'startup_folder', name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled' }],
+  };
+  let resolveNext;
+  const su = loadStartup({
+    getHandler: async (_res, q) => q?.cursor === 'p2'
+      ? new Promise(r => { resolveNext = () => r({ data: { items: [page2Row], total: 6, next: null }, meta: { viewer: { kind: 'public' } } }); })
+      : null,
+  });
+  const summaryWatch = su.watched.find(w => w.query?.section === 'startup_summary');
+
+  // (b) automatic_results undefined -> clean render with zero .su-auto and zero fallback notes
+  const plainRow = { name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled', launch_state: 'observed', sources: [{ source: 'registry_run', name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled' }] };
+  summaryWatch.cbs.data({
+    items: [{
+      total: 10, observed: 8, disabled: 2, not_run: 0, unconfirmed: 0, failed: 0,
+      checked_at: '2026-12-25T00:58:00+08:00', boot_at: '2026-12-25T00:10:00+08:00',
+      important: { own: [plainRow], common: [] },
+      groups: [{ id: 'own', total: 6, enabled_unconfirmed: 0, attention: 0 }],
+    }],
+  }, { viewer: { kind: 'public' } });
+  assert.doesNotMatch(su.getEl('important-box').innerHTML, /su-auto|data-automatic-fallback/);
+
+  // (a) 39 & 40 present with ZERO matching rows -> both show clean fallback notes
+  summaryWatch.cbs.data({
+    items: [{
+      total: 359, observed: 289, disabled: 45, not_run: 5, unconfirmed: 18, failed: 2,
+      checked_at: '2026-12-25T00:58:00+08:00', boot_at: '2026-12-25T00:10:00+08:00',
+      important: { own: [plainRow], common: [] },
+      groups: [{ id: 'own', total: 6, enabled_unconfirmed: 0, attention: 0 }],
+    }],
+    automatic_results: {
+      '39': { state: 'ok', at: '2026-12-25T00:12:00+08:00', detail: '名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台' },
+      '40': { state: 'missing', detail: '主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己', registration_count: 2 },
+    },
+  }, { viewer: { kind: 'public' } });
+  assert.match(su.getEl('important-box').innerHTML, /data-automatic-fallback="39"/);
+  assert.match(su.getEl('important-box').innerHTML, /data-automatic-fallback="40"/);
+
+  // (c) important initially holds lower-precedence OpenAI.Codex!App; own pagination loads higher-precedence ChatGPT 开机前台
+  const lowerCodexRow = {
+    name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'enabled', launch_state: 'observed',
+    sources: [{ source: 'packaged_app', name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'enabled' }],
+  };
+  summaryWatch.cbs.data({
+    items: [{
+      total: 359, observed: 289, disabled: 45, not_run: 5, unconfirmed: 18, failed: 2,
+      checked_at: '2026-12-25T00:58:00+08:00', boot_at: '2026-12-25T00:10:00+08:00',
+      important: { own: [], common: [lowerCodexRow] },
+      groups: [{ id: 'own', total: 6, enabled_unconfirmed: 0, attention: 0 }],
+    }],
+    automatic_results: {
+      '39': { state: 'ok', at: '2026-12-25T00:12:00+08:00', detail: '名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台' },
+      '40': { state: 'missing', detail: '主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己', registration_count: 2 },
+    },
+  }, { viewer: { kind: 'public' } });
+  assert.equal((su.getEl('important-box').innerHTML.match(/class="su-auto"/g) || []).length, 1);
+
+  const ownWatch = su.watched.find(w => w.query?.section === 'startup_own');
+  assert.ok(ownWatch);
+  const filler = Array.from({ length: 5 }, (_, i) => ({
+    name: `Task ${i}`, raw_name: `Task${i}`, enabled: 'enabled', launch_state: 'observed',
+    sources: [{ source: 'scheduled_task', name: `Task ${i}`, raw_name: `Task${i}`, enabled: 'enabled' }],
+  }));
+  ownWatch.cbs.data({ items: filler, total: 6, next: 'p2' }, { viewer: { kind: 'public' } });
+
+  // Simulate user clicking "再看剩下 1 项" on own -> triggers fill('own') loading page2Row
+  const moreBtn = { dataset: { groupMore: 'own' }, value: '1', disabled: false };
+  su.getEl('groups-box').dispatch('click', { target: { closest: sel => sel === '[data-group-more]' ? moreBtn : null } });
+  assert.ok(resolveNext, 'fill(own) requested cursor p2');
+  resolveNext();
+  await new Promise(r => setImmediate(r));
+
+  const ownHtml = su.createdGroupEls.own._listEl.innerHTML;
+  const impHtmlAfter = su.getEl('important-box').innerHTML;
+  assert.equal((ownHtml.match(/class="su-auto"/g) || []).length, 1, '39 moves onto higher-precedence ChatGPT 开机前台 in own');
+  assert.equal((impHtmlAfter.match(/class="su-auto"/g) || []).length, 0, '39 is cleared from important-box so it never duplicates');
+  assert.match(impHtmlAfter, /data-automatic-fallback="40"/, '40 fallback remains intact');
 });
 
 function loadLaptop() {

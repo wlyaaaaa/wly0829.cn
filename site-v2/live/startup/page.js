@@ -99,20 +99,44 @@
       drive: all.find(isDriveRow) || null,
     };
   }
-  function automaticNote(r, key, targets) {
-    if (!targets) return '';
-    const results = data.summary?.automatic_results || data[key]?.automatic_results;
-    const chat = results?.['39'] || data[key]?.automatic_results?.['39'];
-    const drive = results?.['40'] || data[key]?.automatic_results?.['40'];
-    if (chat && targets.codex === r) {
-      const prior = chat.state === 'missing' ? (chat.detail || '名字是旧的，实际是 Codex')
-        : chat.state === 'ok' && chat.detail || '名字是旧的，实际是 Codex';
-      return automaticResultText(chat, prior);
+  function automaticResultFor(id, key) {
+    return data.summary?.automatic_results?.[id]
+      || (key && data[key]?.automatic_results?.[id])
+      || data.own?.automatic_results?.[id]
+      || data.other?.automatic_results?.[id]
+      || null;
+  }
+  function formatAutomatic(id, entry) {
+    if (!entry) return '';
+    if (id === '39') {
+      const prior = entry.state === 'missing' ? (entry.detail || '名字是旧的，实际是 Codex')
+        : entry.state === 'ok' && entry.detail || '名字是旧的，实际是 Codex';
+      return automaticResultText(entry, prior);
     }
-    if (drive && targets.drive === r) {
-      return automaticResultText(drive, drive.state === 'missing' ? drive.detail : drive.registration);
+    if (id === '40') {
+      return automaticResultText(entry, entry.state === 'missing' ? entry.detail : entry.registration);
     }
     return '';
+  }
+  function automaticNote(r, key, targets) {
+    if (!targets) return '';
+    if (targets.codex === r) return formatAutomatic('39', automaticResultFor('39', key));
+    if (targets.drive === r) return formatAutomatic('40', automaticResultFor('40', key));
+    return '';
+  }
+  function unmatchedAutomaticHtml(targets) {
+    const rows = [
+      ['39', 'Codex（ChatGPT 开机前台）', !targets.codex],
+      ['40', 'Google Drive', !targets.drive],
+    ].map(([id, label, unmatched]) => {
+      if (!unmatched) return '';
+      const entry = automaticResultFor(id);
+      const text = formatAutomatic(id, entry);
+      if (!text) return '';
+      const prefix = entry.state === 'missing' ? '只登记、没回报结果 — ' : '';
+      return `<p class="su-say su-auto-fallback" data-automatic-fallback="${id}"><b>${esc(label)}</b> · ${prefix}${esc(sp(text))}</p>`;
+    }).filter(Boolean);
+    return rows.length ? `<div class="su-auto-fallbacks">${rows.join('')}</div>` : '';
   }
   function row(r, bootAt, withNow = true, key = 'summary', targets = null) {
     const n = now(r, bootAt), raw = [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
@@ -191,8 +215,10 @@
     if (!imp) { $('important-title').textContent = '最要紧的'; U.html(box, say(missing())); return; }
     const bands = [['own', '我们管的'], ['common', `${U.you(viewer)}常用的`]].map(([key, label]) => ({ key, label, rows: (Array.isArray(imp[key]) ? imp[key] : []).slice().sort(byName) })).filter(b => b.rows.length);
     const total = bands.reduce((n, b) => n + b.rows.length, 0);
+    const targets = pickAutomaticTargets();
+    const fallbacks = unmatchedAutomaticHtml(targets);
     $('important-title').textContent = `最要紧的 ${total} 项`;
-    if (!total) { U.html(box, say('还没有标成要紧的自启动。')); return; }
+    if (!total) { U.html(box, say('还没有标成要紧的自启动。') + fallbacks); return; }
     const budget = Number.isInteger(s.important_default_count) && s.important_default_count > 0 ? s.important_default_count : 5;
     const shown = bands.map(b => b.rows.filter(r => rank(r) < 2).length);
     let left = budget - shown.reduce((a, b) => a + b, 0);
@@ -201,12 +227,11 @@
     // “常用的”按后台用量榜挑；榜比这轮盘查旧一天半以上时，写明是按几号的用量算的“近 7 天”
     const usageOld = valid(s.usage_at) && (!valid(s.checked_at) || Date.parse(s.checked_at) - Date.parse(s.usage_at) > 1.5 * 86400000);
     const counts = [imp.own?.length ? `我们管的 ${imp.own.length} 件` : '', imp.common?.length ? `${U.you(viewer)}近 7 天常用的 ${imp.common.length} 个${usageOld ? `（按 ${stamp(s.usage_at)} 的用量）` : ''}` : ''].filter(Boolean).join(' + ');
-    const targets = pickAutomaticTargets();
     const open = importantOpen && hidden > 0;
     const fold = rows => rows.length ? `<div class="fold${open ? ' is-open' : ''}" data-more aria-hidden="${!open}"${open ? '' : ' inert'}><div>${rows.map(r => row(r, s.boot_at, true, 'summary', targets)).join('')}</div></div>` : '';
     U.html(box, `<p class="su-sub">${esc(counts)} · 没起来或有毛病的排前面，其余按名字。</p>${cols}` +
       bands.map((b, i) => `<div class="su-band"><b>${b.label}</b> · ${b.rows.length}</div>${b.rows.slice(0, shown[i]).map(r => row(r, s.boot_at, true, 'summary', targets)).join('')}${fold(b.rows.slice(shown[i]))}`).join('') +
-      (hidden ? `<div class="su-foot"><button class="more su-pill" type="button" data-toggle aria-expanded="${open}">${open ? pill('收起') : pill(`再看 ${hidden} 项`)}</button></div>` : '') + LEGEND);
+      (hidden ? `<div class="su-foot"><button class="more su-pill" type="button" data-toggle aria-expanded="${open}">${open ? pill('收起') : pill(`再看 ${hidden} 项`)}</button></div>` : '') + fallbacks + LEGEND);
   }
   $('important-box').addEventListener('click', e => {
     const btn = e.target.closest('[data-toggle]');
@@ -290,6 +315,15 @@
     list.querySelector('[data-unc]')?.setAttribute('aria-expanded', String(open));
     U.blockNote(list, links[key]);
   }
+  function repaintAutomaticGroups(key) {
+    if (key === 'changes') { paintChanges(); return; }
+    paintList(key);
+    if (key === 'own' || key === 'other') {
+      paintImportant(summary());
+      const sibling = key === 'own' ? 'other' : 'own';
+      if (groupEls[sibling]) paintList(sibling);
+    }
+  }
   // 点击从当前游标接着取；同一版本刷新先补齐要露的行，再把新一轮一起画上去。
   const audience = meta => `${meta?.viewer?.kind}:${meta?.source}:${meta?.addressKind || ''}`;
   async function fill(key) {
@@ -302,13 +336,13 @@
       const unc = d.items.filter(unconfirmed).length;
       return d.items.length - unc < groupShown[key] || uncOpen[key] && unc < uncTotal(key);
     };
-    const redraw = () => changes ? paintChanges() : paintList(key);
+    const redraw = (syncAutomatic = false) => changes ? paintChanges() : (syncAutomatic ? repaintAutomaticGroups(key) : paintList(key));
     while (short(current)) {
-      loading.add(key); redraw();
+      loading.add(key); redraw(false);
       const { next } = current;
       const s = await window.Live.get(recordResource(key, next), { section: sections[key], cursor: next }).catch(() => null);
       loading.delete(key);
-      if (heads[key] !== read) { redraw(); return fill(key); }
+      if (heads[key] !== read) { redraw(true); return fill(key); }
       if (!Array.isArray(s?.data?.items) || s.data.next === next || s.meta?.readFailed) {
         groupFailed[key] = true;
         break;
@@ -317,7 +351,7 @@
       if (!refresh) data[key] = current;
     }
     if (refresh && !groupFailed[key]) { data[key] = current; delete staged[key]; }
-    redraw();
+    redraw(true);
   }
   $('groups-box').addEventListener('click', e => {
     const more = e.target.closest('[data-group-more]'), unc = e.target.closest('[data-unc]'), less = e.target.closest('[data-group-less]');
@@ -417,7 +451,7 @@
         paint();
       } else if (s.offline) paint();
       else if (key === 'changes') { paintChanges(); fill(key); U.blockNote($('changes-body'), s); }
-      else { paintList(key); fill(key); }
+      else { repaintAutomaticGroups(key); fill(key); }
     },
   });
   watch('summary');

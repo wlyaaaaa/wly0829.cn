@@ -341,6 +341,7 @@
 #startup .grp__title { gap: 10px 0; }
 #startup .grp__line { display: none; }
 #board #startup .grp__chapter { padding: 0; }
+#board #startup .grp.is-gone .grp__chapter { display: block; }
 #startup .grp__ghost .fog__chart { min-height: 44px; }
 #board #startup .grp__name::before {
   width: 23px;
