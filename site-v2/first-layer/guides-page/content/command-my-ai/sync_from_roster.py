@@ -11,7 +11,8 @@ import re
 from bs4 import BeautifulSoup
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parents[4] / 'scripts'))
+if len(HERE.parents) > 4:
+    sys.path.insert(0, str(HERE.parents[4] / 'scripts'))
 from site_public_words import review_words
 # 短键只在编排稿内使用；列顺序与家族分组一致。数字只绑定当次实测的完整型号。
 FAMILIES = {
@@ -45,9 +46,11 @@ SCENES = {
     '规则和约法': ('根主持定稿；材料多由 @W* 起稿', '完整分析交 @O*；不可用选 @N* 或 xhigh，再选 @A*。'),
     '写给本人': ('日常 @W*，高价值分析 @O*，齐料对比初稿 @H xhigh', '短稿可直写；Claude 不可用选 @A*，图表或音视频选 @N*。'),
     '正式': ('高风险正式书面材料由 Claude 根主持或 @O* 主笔', '法定期限且不可挽回时，先由根主持派 @A max 定一次核心思路；正文后备 @N xhigh 或 high。'),
-    '凡是看得见': ('根主持写提示，@L* 原样出图；Codex 主对话用自带生图', '生成前明确拒绝且可安全重派，转 Antigravity 生图；信息密集可用代码图。'),
+    '凡是看得见': ('Codex 自带生图，Antigravity 自带或派 @L*（关键成品可并出择优），其余派 @L*', '生成前明确拒绝且可安全重派，转 Antigravity 生图；信息密集可用代码图。'),
     '抠图': ('@L* 按指定区域处理', '只改错处；原始证据不生成。生图后备同上。'),
     '表情包': ('@L* 生成分格图，@A medium 拼装', '多帧用首图作参照；拼装后备 @R medium，出图按静图后备。'),
+    '声音生成': ('Codex 内置音频模型直出；其余宿主派 @A* 生成并分轨精修', '多事件或需精确卡秒拆干轨混音；不可用按流程问换号，再退回素材或留白（不用代码硬造拟音）。'),
+    '听音查错': ('关键成品、视频粗剪与疑难原音复听交未参与的 @N*（先盲听报秒再对稿）', '初筛可用 @H* 或生成当下由 @A* 拦硬伤；不可用换 @H* 或全新 @A*，均缺则停终签。'),
     '要惊艳': ('平常三路：@A xhigh ＋ @O* ＋ @H xhigh；惊艳四路加 @N xhigh 且 @A 升 max', '选图后 @A xhigh 做样板；文案单交 @O*。普通前端后备 @O*，3D 与重交互先换 @R max。'),
     '写代码': ('@A* 常规与终端，xhigh 新前端；独立非前端改仓与复杂实现 @W*', '常规后备 @R*，深层排障与 3D 换 @R max；纯技术换手 @W high、最后一试 max。按图修旧页 @O*；跨系统查因与独立读库交 @N* / xhigh。'),
     '要先定方案': ('本人定方向，@A* 设计架构；独立构思按头脑风暴场景', '疑难设计 @A xhigh；单型号不可用回 @R max，GPT 不可用纯技术选 @W high。'),
@@ -363,7 +366,7 @@ def validate(body):
         del section['data-copy-text']
     if '我' in str(doc):
         raise ValueError('口令之外的正文须用第三人称')
-    if re.search(r'{{|}}|@[A-Z]|hydrogen|temporary|暂停外派|临时分工|/run-workflow|我可能这样说|我会看到|留神：|真实脾气|'
+    if re.search(r'{{|}}|@[A-Z]|hydrogen|temporary|暂停外派|临时分工|我可能这样说|我会看到|留神：|真实脾气|'
                  r'抓偷懒|晚点提(?!醒)|同一颗按钮|这就是为什么不只用一家模型|四扇门|'
                  r'[A-Z]:[\\/]', body, re.I) or any(w in body for w in review_words('guide')):
         raise ValueError('正文仍含未替换字段、非公开用语或禁用措辞')

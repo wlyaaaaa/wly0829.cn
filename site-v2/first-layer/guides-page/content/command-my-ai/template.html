@@ -30,7 +30,7 @@
     </div>
   </div>
   <details>
-    <summary>逐项对照 · 清单全部 25 个场景</summary>
+    <summary>逐项对照 · 清单全部 27 个场景</summary>
     {{SCENARIOS}}
     <p class="note">表中后备须满足对应入口与账号的切换条件。指定型号、设备和安装验收不得跨端替代。</p>
   </details>
@@ -261,8 +261,8 @@
   <table class="sheet clients">
     <thead><tr><th>要做什么</th><th>桌面入口</th><th>本机怎么接</th></tr></thead>
     <tbody>
-      <tr><th>跑着插问不进主线</th><td>Claude <code>/btw</code> · Codex <code>/btw</code> <code>/side</code></td><td>问一句先答，主线不停。要改要求仍回主线说。</td></tr>
-      <tr><th>走偏退回检查点</th><td>Claude 空框连按两下 <code>Esc</code> 或 <code>/rewind</code> · Codex <code>/undo</code></td><td>只退会话或工具改动，撤不回已经发出的东西。整步回退靠 Git 还原上一版。</td></tr>
+      <tr><th>跑着插问不进主线</th><td>三家 <code>/btw</code> · Codex <code>/side</code></td><td>问一句先答，主线不停。要改要求仍回主线说。</td></tr>
+      <tr><th>走偏退回检查点</th><td>Claude 空框连按两下 <code>Esc</code> 或 <code>/rewind</code> · Codex <code>/undo</code> · Antigravity 点消息撤回</td><td>只退会话或工具改动，撤不回已经发出的东西。整步回退靠 Git 还原上一版。</td></tr>
       <tr><th>先锁方案 / 问清需求</th><td>三家 <code>/plan</code> · Antigravity <code>/grill-me</code></td><td>预计满 120 分钟，本机已要求先报思路等答，不必每次手动开规划。</td></tr>
       <tr><th>独立审代码差异</th><td>Codex <code>/review</code> <code>/diff</code> · Claude <code>/diff</code></td><td>用 <code>/diff</code> 看差异，<code>/review</code> 按仓库规则审未提交改动。重大改动另开跨家复核。</td></tr>
       <tr><th>长推 / 过夜 / 成组</th><td>Codex 左下角 <code>persistent</code> · Claude 提示词 <code>ultracode</code> · Antigravity <code>/goal</code> <code>/boost</code> <code>/swarm</code></td><td>子代理不自动继承 persistent；<code>/swarm</code> 仅本人点名开。长跑仍须满 3 小时明确同意、满 6 小时论证。</td></tr>
@@ -412,7 +412,7 @@
       <tbody>
         <tr><th>Claude 桌面</th><td>@O* 主持，50% 自动压缩</td><td>浏览器交 Codex；静图由 @L* 出图</td><td>同家用原生 Agent，跨家走共用入口；不用 <code>/memory</code></td></tr>
         <tr><th>Codex 桌面</th><td>@A* 施工，260K 自动压缩</td><td>本人 Chrome 后台页；主对话可直接生图</td><td>同家原生，跨家走共用入口。比方案先说「先给备选再做」，换号后回原对话续跑</td></tr>
-        <tr><th>Antigravity</th><td>@N、@H 默认 high，单窗上限 512K</td><td>内置浏览器自查，登录态用本人 Chrome；默认 GPT 生图</td><td>同家原生；台式机 @H 只读单先借笔记本，指定设备不可代验</td></tr>
+        <tr><th>Antigravity</th><td>@N、@H 默认 high，单窗上限 512K</td><td>内置浏览器自查，登录态用本人 Chrome；自带或 GPT 生图（关键成品可并出择优）</td><td>同家原生；台式机 @H 只读单先借笔记本，指定设备不可代验</td></tr>
         <tr><th>手机入口</th><td>实况取编号，回原对话续办</td><td>配对与临时验证见<a href="/computer-access/">授权与状态</a></td><td>电脑接口接主副双机，Sky 代点后回原对话核实</td></tr>
       </tbody>
     </table>
@@ -424,12 +424,12 @@
     <table class="sheet slash">
     <thead><tr><th scope="col">操作</th><th scope="col">Claude</th><th scope="col">Codex</th><th scope="col">Antigravity</th></tr></thead>
     <tbody>
-      <tr><th scope="row">插问不进主线上下文</th><td><code>/btw [问题]</code></td><td><code>/btw</code> <code>/side</code></td><td><code>—</code></td></tr>
-      <tr><th scope="row">回退检查点 / 撤改动</th><td><code>/rewind</code> <code>/undo</code>（空框连按两下<code>Esc</code>更快）</td><td><code>/undo</code></td><td><code>—</code></td></tr>
+      <tr><th scope="row">插问不进主线上下文</th><td><code>/btw [问题]</code></td><td><code>/btw</code> <code>/side</code></td><td><code>/btw [问题]</code></td></tr>
+      <tr><th scope="row">回退检查点 / 撤改动</th><td><code>/rewind</code> <code>/undo</code>（空框连按两下<code>Esc</code>更快）</td><td><code>/undo</code></td><td>消息旁「撤回 / 回退检查点」</td></tr>
       <tr><th scope="row">先调研写方案，等本人确认</th><td><code>/plan [说明]</code></td><td><code>/plan [说明]</code></td><td><code>/plan</code>（需求模糊用<code>/grill-me</code>逐题问清）</td></tr>
-      <tr><th scope="row">看未提交改动 / 独立审查代码</th><td><code>/diff</code></td><td><code>/diff</code> <code>/review</code>（按仓库规则审差异）</td><td><code>—</code></td></tr>
+      <tr><th scope="row">看未提交改动 / 独立审查代码</th><td><code>/diff</code></td><td><code>/diff</code> <code>/review</code>（按仓库规则审差异）</td><td>右侧 Review 审阅面板</td></tr>
       <tr><th scope="row">手动压缩长对话腾空间</th><td><code>/compact [重点]</code></td><td><code>/compact</code></td><td><code>/compact</code></td></tr>
-      <tr><th scope="row">开分支试错 / 清空重开 / 接旧线</th><td><code>/fork</code> <code>/branch</code> <code>/clear</code> <code>/new</code> <code>/resume</code> <code>/rename</code></td><td><code>/fork</code> <code>/new</code> <code>/resume</code></td><td><code>—</code></td></tr>
+      <tr><th scope="row">开分支试错 / 清空重开 / 接旧线</th><td><code>/fork</code> <code>/branch</code> <code>/clear</code> <code>/new</code> <code>/resume</code> <code>/rename</code></td><td><code>/fork</code> <code>/new</code> <code>/resume</code></td><td>消息菜单「Fork 分支」/ 新对话</td></tr>
       <tr><th scope="row">切型号、查占用与后台任务</th><td><code>/model</code> <code>/effort</code> <code>/context</code> <code>/tasks</code></td><td><code>/model</code> <code>/status</code> <code>/permissions</code></td><td>底部切档 / 右栏「任务与子代理」</td></tr>
       <tr><th scope="row">一键复制回复 / 引用文件目录</th><td><code>/copy</code></td><td><code>/copy</code> <code>@</code> <code>/mention</code></td><td><code>@</code>或直接拖入</td></tr>
       <tr><th scope="row">长时间推理与协作</th><td>提示词写<code>ultracode</code>（单轮深度多智能体，低于 max）</td><td>左下角手选<code>持续（persistent）</code>（数小时深推）</td><td>见下方 Antigravity 独有命令</td></tr>
@@ -449,6 +449,11 @@
       <tr><th scope="row"><code>/schedule</code></th><td>临时定时；长期按时跑的事仍统一进实况。</td></tr>
     </tbody>
   </table>
+    <h3>哪些最常用、哪些不用记或别乱用（三家通用）</h3>
+    <dl class="protocol slash">
+      <dt>最常用（记住这几个就够）</dt><dd><code>/btw</code>（三家通用插问不污染主线，Codex 也可用 <code>/side</code>）；<code>/plan</code>（三家通用先定方案，Antigravity 模糊时用 <code>/grill-me</code>）；<code>/compact</code>（三家通用长对话压缩）；撤回/回退（Claude 连按两下 <code>Esc</code> 或 <code>/rewind</code>，Codex <code>/undo</code>，Antigravity 点消息撤回）；Antigravity 常用加成（<code>/boost</code> 深思严验、<code>/goal</code> 过夜长跑、<code>/browser</code> 内置浏览器自查）。</dd>
+      <dt>别用或不用记</dt><dd>Claude <code>/memory</code>（<strong>别用</strong>，规矩与记忆统一放本机规则仓与个人库）；Claude/Codex <code>/fast</code>（默认不开）；Antigravity <code>/swarm</code>（<strong>别随便开</strong>，仅真正需多代理同板协同且本人明说时开）；Antigravity <code>/run-workflow</code>（<strong>不用记</strong>，多路编排由 AI 按需自己调用）；底层排查命令（<code>/permissions</code> <code>/status</code> <code>/context</code>，平时不用记，直接用中文问 AI）。</dd>
+    </dl>
   </details>
   <p class="links">延伸查阅：<a href="/principles/">原理页</a>（11 月定稿） · <a href="/rules/">规则页</a> · <a href="/guides/pc-ports-cooler-disks/">主机物理接口与双屏</a> · <a href="/guides/shortcuts/">快捷键</a> · <a href="/guides/auth-lock-encryption/">验证与资料锁</a> · <a href="/guides/remote-streaming-mobile/">串流与手机联动</a></p>
 </section>

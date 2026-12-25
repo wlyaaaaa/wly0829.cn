@@ -1,0 +1,505 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const read = path => readFileSync(new URL('../site-v2/' + path, import.meta.url), 'utf8');
+
+function fakeEl(tag = 'div', id = '') {
+  const classes = new Set();
+  const attrs = new Map();
+  const listeners = new Map();
+  const el = {
+    tagName: tag.toUpperCase(),
+    id,
+    dataset: {},
+    style: {},
+    hidden: false,
+    children: [],
+    _html: '',
+    _text: '',
+    parentElement: null,
+    classList: {
+      add: (...c) => c.forEach(x => classes.add(x)),
+      remove: (...c) => c.forEach(x => classes.delete(x)),
+      toggle: (c, f) => (f === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (f ? classes.add(c) : classes.delete(c))),
+      contains: c => classes.has(c),
+    },
+    set className(v) { classes.clear(); String(v).split(/\s+/).filter(Boolean).forEach(x => classes.add(x)); },
+    get className() { return [...classes].join(' '); },
+    set innerHTML(v) { this._html = String(v ?? ''); },
+    get innerHTML() { return this._html; },
+    set textContent(v) { this._text = String(v ?? ''); this._html = this._text; },
+    get textContent() { return this._text || this._html.replace(/<[^>]+>/g, ''); },
+    setAttribute(k, v) { attrs.set(k, String(v)); },
+    getAttribute(k) { return attrs.get(k) ?? null; },
+    hasAttribute(k) { return attrs.has(k); },
+    removeAttribute(k) { attrs.delete(k); },
+    addEventListener(type, fn) { listeners.set(type, fn); },
+    append(...nodes) { nodes.forEach(n => { if (typeof n === 'object' && n) { n.parentElement = this; this.children.push(n); } }); },
+    prepend(...nodes) { nodes.forEach(n => { if (typeof n === 'object' && n) { n.parentElement = this; this.children.unshift(n); } }); },
+    after(node) { if (this.parentElement && typeof node === 'object' && node) { node.parentElement = this.parentElement; this.parentElement.children.push(node); } },
+    remove() {},
+    closest() { return null; },
+    scrollIntoView() {},
+    querySelector(sel) {
+      if (sel === '.grp__name') return this._nameEl || null;
+      if (sel === '.grp__title') return this._titleEl || null;
+      if (sel === '.grp__said') return this._saidEl || null;
+      if (sel === '.env-summary') return this._summaryEl || null;
+      if (sel === 'a') return this._html.includes('<a ') ? {} : null;
+      if (sel === '[data-unread]') return this._unreadEl || null;
+      if (sel === '.card__body') return this._bodyEl || this;
+      if (sel === '.grp__ghost .fog__chart') return null;
+      if (sel === '.hero__links') return this._linksEl || fakeEl('div');
+      if (sel === '.live-system-project') return null;
+      if (sel === '[data-more-records]') return null;
+      if (sel === '[data-software-more]') return null;
+      if (sel === '.env-note') return this._envNote ||= fakeEl('p');
+      if (sel === '.env-versions') return this._envVersions ||= fakeEl('div');
+      if (sel === '[data-metric="remote"] dt') return { style: {} };
+      const metric = sel.match(/^\[data-metric="([^"]+)"\] dd$/);
+      if (metric) return this._metrics[metric[1]] ||= fakeEl('dd');
+      return null;
+    },
+    querySelectorAll() { return []; },
+  };
+  return el;
+}
+
+function makeAutomaticClient() {
+  const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const nowIso = '2026-12-25T10:00:00+08:00';
+  const stamp = at => dateFmt.format(new Date(at)).slice(5) + ' ' + timeFmt.format(new Date(at));
+  const shortStamp = at => dateFmt.format(new Date(at)) === dateFmt.format(new Date(nowIso)) ? timeFmt.format(new Date(at)) : stamp(at);
+  const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
+  const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
+  function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
+    if (!row || !['ok', 'error', 'missing', 'recovered'].includes(row.state)) return null;
+    const at = automaticTime(row.at), recovered = automaticTime(row.recovered_at);
+    const state = row.state === 'missing' && row.waiting === true ? 'waiting' : row.state;
+    const last = recovered || at, reason = typeof row.detail === 'string' ? keepReadingTime(row.detail.trim()) : '';
+    const detail = state === 'error' ? (reason === failure ? '' : reason || '程序没记下原因') : state === 'missing' ? reason || '一条结果都没记下' : '';
+    const text = {
+      ok: last ? `上次 ${last} · ${ok}` : ok,
+      error: at ? `${at} 起${failure}` : failure,
+      missing: '没回报',
+      waiting: '等下一轮',
+      recovered: `${at} 出错一次，${recovered} 好了`,
+    }[state];
+    return { state, at, text, detail, inline: detail ? `${text} · ${detail}` : text };
+  }
+  return { stamp, automaticTime, automaticResult, clock: () => nowIso };
+}
+
+function loadEnvironment({ search = '', offline = false } = {}) {
+  const els = new Map();
+  const getEl = id => {
+    if (!els.has(id)) {
+      const e = fakeEl('div', id);
+      e._bodyEl = fakeEl('div');
+      e._linksEl = fakeEl('div');
+      els.set(id, e);
+    }
+    return els.get(id);
+  };
+  const watched = [];
+  const boardOpts = {};
+  const boardState = {};
+  const auto = makeAutomaticClient();
+  const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+  const LiveUI = {
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+    sp: s => String(s ?? ''),
+    html: (el, v) => { if (el) el.innerHTML = v; },
+    date: at => dateFmt.format(new Date(at)).slice(5),
+    time: at => timeFmt.format(new Date(at)),
+    offline: () => offline,
+    offlineCardText: () => '这块没存下来，连上后补上。',
+    waitWord: '正在读',
+    waitCell: w => `<span class="wait">${w || '正在读'}</span>`,
+    waitLine: w => `<span class="wait">${w || '正在读'}</span>`,
+    waitMissing: (_n, reason) => reason || '待补读数',
+    isWait: () => false,
+    isStale: d => d?.q === 'stale',
+    collectionText: () => '待补读数',
+    fieldHtml: v => String(v ?? ''),
+    head: s => s,
+    status: () => ({ tone: 'ok', note: '', lamp: '' }),
+    reading: () => ({ set() {}, done() {} }),
+    ghost: { card: () => '', rows: () => '' },
+    topbar: () => ({ set() {} }),
+    restoreBack() {},
+    blockNote() {},
+    near: (_el, fn) => fn(),
+    refreshList: (_read, onData) => (d, meta) => onData(d, meta),
+    withChevron: s => s + ' ›',
+  };
+  const LiveViz = {
+    board(host, opts) {
+      boardOpts[host.dataset.section] = opts;
+      const card = fakeEl('article');
+      card._nameEl = fakeEl('b');
+      card._saidEl = fakeEl('span');
+      card._titleEl = fakeEl('span');
+      card._titleEl._nameEl = card._nameEl;
+      card._titleEl.append(card._nameEl);
+      card._nameEl.after = node => { card._titleEl._summaryEl = card._summaryEl = node; };
+      card._extraEl = fakeEl('div');
+      let built = null;
+      boardState[host.dataset.section] = { host, card, opts };
+      return {
+        set(groups) {
+          const g = groups[0];
+          card._nameEl.textContent = g.name;
+          card._saidEl.textContent = g.line || '';
+          if (!built && g.build) built = g.build(card._extraEl, g);
+          built?.set?.(g);
+        },
+        cards: () => [card],
+        data() {},
+        phase() {},
+        open() {},
+      };
+    },
+  };
+  const Live = {
+    ...auto,
+    watch(resource, query, cbs) {
+      watched.push({ resource, query, cbs });
+      if (query?.section === 'software') {
+        cbs.phase?.({ phase: 'ready', data: { items: [] } });
+      }
+      return { stop() {} };
+    },
+    get: async () => null,
+    markOpened() {},
+  };
+  const document = {
+    body: fakeEl('body'),
+    getElementById: getEl,
+    createElement: tag => fakeEl(tag),
+    querySelector: sel => sel === '[data-back]' ? fakeEl('a') : null,
+    querySelectorAll: () => [],
+  };
+  const window = {
+    LiveUI, LiveLight: { add() {}, tone() {}, offline() {}, lightUp() {} }, LiveViz, Live,
+    LiveWait: { tailWait: /^$/ },
+    ComputerStat: { text: (n, unit) => `${n}${unit ? ' ' + unit : ''}`, partial: () => false, gap: d => d?.q === 'partial' ? d.gap || '' : '' },
+    addEventListener() {},
+  };
+  vm.runInNewContext(read('live/environment/page.js'), {
+    window, document, location: { search, hash: '', href: 'https://wly0829.cn/live/environment/' + search },
+    URL, URLSearchParams, Intl, Date, Math, Number, String, Array, Object, Set, Map, JSON, RegExp, Node: { TEXT_NODE: 3 },
+    requestAnimationFrame: fn => fn(),
+  });
+  return { watched, boardOpts, boardState, setOffline: v => { offline = v; } };
+}
+
+test('environment 页开机自启动改为读取 startup_summary 的 359 项不可折叠摘要跳转卡', () => {
+  const env = loadEnvironment({ search: '?fixture=demo' });
+  const startupWatch = env.watched.find(w => w.query?.section === 'startup_summary');
+  assert.ok(startupWatch, 'watches section=startup_summary');
+  assert.equal(startupWatch.resource, 'projects/pcconfig/records-startup_summary');
+  assert.equal(env.watched.find(w => w.query?.section === 'startup'), undefined, 'no longer watches 23-item startup section');
+  assert.equal(env.boardState.startup.host.id, 'startup', 'preserves #startup anchor id');
+  assert.equal(env.boardOpts.startup.collapsible, false, 'startup jump card has no redundant collapse toggle');
+  assert.equal(env.boardOpts.software.collapsible, true);
+  assert.equal(env.boardOpts.runtime.collapsible, true);
+
+  startupWatch.cbs.phase({ phase: 'ready' });
+  startupWatch.cbs.data({
+    items: [{
+      total: 359, observed: 289, disabled: 45, not_run: 5, unconfirmed: 18, failed: 2,
+      checked_at: '2026-12-25T00:58:00+08:00',
+    }],
+    automatic_results: {
+      '30': { state: 'missing', detail: '登录时运行 · 灯有没有亮没回报' },
+      '39': { state: 'ok', at: '2026-12-25T00:58:00+08:00', detail: '名字是旧的，实际是 Codex' },
+      '40': { state: 'missing', detail: '主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己' },
+    },
+  }, { viewer: { kind: 'public' } });
+
+  const card = env.boardState.startup.card;
+  assert.match(card._nameEl.innerHTML, /href="\/live\/startup\/\?fixture=demo"/);
+  assert.match(card._nameEl.innerHTML, /开机自启动<span class="head__tail">›<\/span>/);
+  const summaryHtml = card._summaryEl.innerHTML;
+  assert.match(summaryHtml, /env-boot-total">359 项</);
+  assert.match(summaryHtml, /part-0" style="flex:289"/);
+  assert.match(summaryHtml, /part-1" style="flex:45"/);
+  assert.match(summaryHtml, /part-2" style="flex:23"/);
+  assert.match(summaryHtml, /part-3" style="flex:2"/);
+  assert.match(summaryHtml, /本次起来了 289 项/);
+  assert.match(summaryHtml, /停用 45 项/);
+  assert.match(summaryHtml, /没启\/没确认 23 项/);
+  assert.match(summaryHtml, /env-boot__failed">报错 2 项/);
+
+  const footHtml = card._extraEl.innerHTML;
+  assert.match(footHtml, /12\u201125\u00a000:58 查完 · 每天零点后查一次/);
+  assert.match(footHtml, /class="env-boot-cta" href="\/live\/startup\/\?fixture=demo">前往自启动页/);
+  for (const forbidden of ['查看开机启动明细', '笔记本键盘灯', 'ChatGPT 开机前台', 'GoogleDriveFS']) {
+    assert.ok(!footHtml.includes(forbidden) && !summaryHtml.includes(forbidden), `must not render ${forbidden}`);
+  }
+
+  // When failed === 0, omit red failed text
+  startupWatch.cbs.data({
+    items: [{ total: 359, observed: 291, disabled: 45, not_run: 0, unconfirmed: 23, failed: 0, checked_at: '2026-12-25T00:58:00+08:00' }],
+  }, { viewer: { kind: 'public' } });
+  assert.doesNotMatch(card._summaryEl.innerHTML, /报错/);
+  assert.doesNotMatch(card._summaryEl.innerHTML, /part-3/);
+});
+
+test('environment 页开机自启动在空数据或离线时保留跳转入口并如实降级', () => {
+  const env = loadEnvironment();
+  const startupWatch = env.watched.find(w => w.query?.section === 'startup_summary');
+  startupWatch.cbs.phase({ phase: 'none' });
+  const card = env.boardState.startup.card;
+  assert.match(card._extraEl.innerHTML, /待补读数 · 每天零点后查一次/);
+  assert.match(card._extraEl.innerHTML, /class="env-boot-cta" href="\/live\/startup\/">前往自启动页/);
+
+  env.setOffline(true);
+  startupWatch.cbs.link({ offline: true });
+  assert.match(card._extraEl.innerHTML, /这块没存下来，连上后补上。/);
+  assert.match(card._extraEl.innerHTML, /class="env-boot-cta" href="\/live\/startup\/">前往自启动页/);
+
+  // Unfinished scan shows tried/listed/schedule/next notice without losing CTA
+  env.setOffline(false);
+  startupWatch.cbs.data({
+    scope: '每日盘查。本轮盘查未完成',
+    attempted_at: '2026-12-25T00:05:00+08:00',
+    items: [{ total: 359, observed: 280, disabled: 45, not_run: 0, unconfirmed: 34, failed: 0, checked_at: '2026-12-24T00:58:00+08:00' }],
+  }, { viewer: { kind: 'public' } });
+  assert.match(card._extraEl.innerHTML, /12\u201125\u00a000:05 这一轮没查完/);
+  assert.match(card._extraEl.innerHTML, /列的是 12\u201124\u00a000:58 那一轮/);
+  assert.match(card._extraEl.innerHTML, /每天零点后查一次/);
+  assert.match(card._extraEl.innerHTML, /class="env-boot-cta" href="\/live\/startup\/">前往自启动页/);
+});
+
+function loadStartup() {
+  const els = new Map();
+  const getEl = id => {
+    if (!els.has(id)) {
+      const e = fakeEl('div', id);
+      e._bodyEl = fakeEl('div');
+      els.set(id, e);
+    }
+    return els.get(id);
+  };
+  const watched = [];
+  const auto = makeAutomaticClient();
+  const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+  const LiveUI = {
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+    sp: s => String(s ?? ''),
+    html: (el, v) => { if (el) el.innerHTML = v; },
+    date: at => dateFmt.format(new Date(at)).slice(5),
+    time: at => timeFmt.format(new Date(at)),
+    offline: () => false,
+    offlineCardText: () => '这块没存下来，连上后补上。',
+    waitWord: '正在读',
+    waitCell: w => `<span class="wait">${w || '正在读'}</span>`,
+    waitMissing: () => '待补读数',
+    dottedParts: parts => parts.filter(Boolean).join(' · '),
+    you: v => v === 'owner' ? '你' : '本人',
+    reading: () => ({ set() {}, done() {} }),
+    ghost: { card: () => '', rows: () => '' },
+    topbar: () => ({ set() {} }),
+    restoreBack() {},
+    blockNote() {},
+    near: (_el, fn) => fn(),
+    list() {},
+  };
+  const groupsBox = getEl('groups-box');
+  const wrapEl = fakeEl('div');
+  groupsBox.querySelector = sel => sel === ':scope > .su-groups' || sel === '.su-groups' ? wrapEl : sel === '.su-sub' ? fakeEl('p') : null;
+  const createdGroupEls = {};
+  const document = {
+    body: fakeEl('body'),
+    getElementById: getEl,
+    createElement(tag) {
+      const el = fakeEl(tag);
+      const nEl = fakeEl('span'), stEl = fakeEl('span'), listEl = fakeEl('div');
+      el.querySelector = sel => ({ '.su-bar__n': nEl, '.su-bar__state': stEl, '.su-list': listEl })[sel] || null;
+      el._listEl = listEl;
+      return el;
+    },
+    querySelector: sel => sel === '[data-back]' ? fakeEl('a') : null,
+    querySelectorAll: () => [],
+  };
+  const origAppend = wrapEl.append.bind(wrapEl);
+  wrapEl.append = (...nodes) => {
+    nodes.forEach(n => { if (n?.dataset?.group) createdGroupEls[n.dataset.group] = n; });
+    origAppend(...nodes);
+  };
+  const window = {
+    LiveUI, LiveLight: { add() {}, offline() {}, lightUp() {} },
+    Live: { ...auto, watch(resource, query, cbs) { watched.push({ resource, query, cbs }); return { stop() {} }; }, get: async () => null },
+  };
+  vm.runInNewContext(read('live/startup/page.js'), {
+    window, document, location: { search: '' }, URLSearchParams, Intl, Date, Math, Number, String, Array, Object, Set, Map, RegExp,
+    requestAnimationFrame: fn => fn(),
+  });
+  return { watched, getEl, createdGroupEls };
+}
+
+test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且不重复', () => {
+  const su = loadStartup();
+  const summaryWatch = su.watched.find(w => w.query?.section === 'startup_summary');
+  assert.ok(summaryWatch);
+
+  const codexRow = {
+    name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'mixed', launch_state: 'observed',
+    sources: [
+      { source: 'startup_folder', name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled' },
+      { source: 'packaged_app', name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'disabled' },
+    ],
+  };
+  const dupCodexRow = {
+    name: 'Codex (duplicate)', raw_name: 'OpenAI.Codex!App', enabled: 'enabled', launch_state: 'observed',
+    sources: [{ source: 'packaged_app', name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'enabled' }],
+  };
+  const driveRow = {
+    name: 'Google Drive', raw_name: 'GoogleDriveFS', enabled: 'enabled', launch_state: 'observed',
+    sources: [{ source: 'registry_run', name: 'GoogleDriveFS', raw_name: 'GoogleDriveFS', enabled: 'enabled' }],
+  };
+
+  summaryWatch.cbs.data({
+    items: [{
+      total: 359, observed: 289, disabled: 45, not_run: 5, unconfirmed: 18, failed: 2,
+      checked_at: '2026-12-25T00:58:00+08:00', boot_at: '2026-12-25T00:10:00+08:00',
+      important: { own: [], common: [codexRow, dupCodexRow] },
+      groups: [{ id: 'own', total: 10, enabled_unconfirmed: 0, attention: 0 }, { id: 'other', total: 20, enabled_unconfirmed: 0, attention: 0 }],
+    }],
+    automatic_results: {
+      '39': { state: 'ok', at: '2026-12-25T00:12:00+08:00', detail: '名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台' },
+      '40': { state: 'missing', detail: '主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己', registration_count: 2 },
+    },
+  }, { viewer: { kind: 'public' } });
+
+  const impHtml = su.getEl('important-box').innerHTML;
+  assert.equal((impHtml.match(/class="su-auto"/g) || []).length, 1, '39 is rendered exactly once without duplicating');
+  assert.match(impHtml, /上次 00:12 · 正常；名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台/);
+
+  const otherWatch = su.watched.find(w => w.query?.section === 'startup_other');
+  assert.ok(otherWatch);
+  otherWatch.cbs.data({ items: [driveRow], total: 1 }, { viewer: { kind: 'public' } });
+  const otherHtml = su.createdGroupEls.other._listEl.innerHTML;
+  assert.equal((otherHtml.match(/class="su-auto"/g) || []).length, 1, '40 is rendered once on Google Drive row');
+  assert.match(otherHtml, /主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己/);
+});
+
+function loadLaptop() {
+  const els = new Map();
+  const page = fakeEl('section', 'laptop');
+  page._metrics = {};
+  els.set('laptop', page);
+  const apps = fakeEl('tbody', 'laptop-apps');
+  apps.closest = () => fakeEl('table');
+  els.set('laptop-apps', apps);
+  const toggle = fakeEl('button', 'laptop-remote-toggle');
+  toggle.firstChild = { nodeValue: '查看各入口' };
+  els.set('laptop-remote-toggle', toggle);
+  const getEl = id => {
+    if (!els.has(id)) els.set(id, fakeEl('div', id));
+    return els.get(id);
+  };
+  let linkCb = null;
+  const auto = makeAutomaticClient();
+  const dateFmt = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+
+  const LiveUI = {
+    esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]),
+    html: (el, v) => { if (el) el.innerHTML = v; },
+    date: at => dateFmt.format(new Date(at)).slice(5),
+    time: at => timeFmt.format(new Date(at)),
+    minutes: m => `${m} 分钟`,
+    waitWord: '正在读',
+    waitCell: () => '<span>正在读</span>',
+    waitMissing: () => '待补读数',
+    offlineCardText: () => '这块没存下来',
+    fieldHtml: v => String(v ?? ''),
+    laptopClock: () => Date.parse('2026-12-25T10:00:00+08:00'),
+    laptopConnection: x => x,
+    laptopUnavailableText: () => '',
+    laptopOfflineSince: () => '',
+    topbar: () => ({ set() {} }),
+    restoreBack() {},
+  };
+  const window = {
+    LiveUI,
+    Live: {
+      ...auto,
+      watch(_res, _q, cbs) { linkCb = cbs.link; },
+      get: async () => null,
+    },
+  };
+  const document = {
+    getElementById: getEl,
+    createElement: tag => fakeEl(tag),
+    querySelector: sel => sel === '[data-back]' ? fakeEl('a') : null,
+  };
+  vm.runInNewContext(read('live/laptop/page.js'), {
+    window, document, Intl, Date, Math, Number, String, Array, Object, Map, RegExp,
+  });
+  return { deliver: state => linkCb(state), getEl, page };
+}
+
+test('laptop 页承接 30 号笔记本键盘灯状态且不污染远程入口未回应计数', () => {
+  const lp = loadLaptop();
+  const baseDevice = {
+    id: 'secondary_laptop', state: 'online', observed_at: '2026-12-25T09:59:00+08:00',
+    at: '2026-12-25T09:59:00+08:00', boot_at: '2026-12-25T08:00:00+08:00',
+    rule_version: 'E692', desktop_rule_version: 'E692', reboot_pending: false,
+    processes: [],
+  };
+  const baseRemote = [{ id: 'secondary-mcp', state: 'online', authenticated_at: '2026-12-25T09:59:00+08:00', at: '2026-12-25T09:59:00+08:00' }];
+
+  // Case 1: 30 is missing, only 10 is missing among remote entries -> remote count must stay 1 (NOT 2!)
+  lp.deliver({
+    viewer: { kind: 'public' },
+    data: {
+      devices: [baseDevice],
+      remote: baseRemote,
+      automatic_results: {
+        '10': { state: 'missing', detail: '通道未回报' },
+        '30': { state: 'missing', detail: '登录时运行 · 灯有没有亮没回报' },
+      },
+    },
+  });
+  assert.match(lp.page._metrics.remote.textContent, /另有 1 个远程入口没回应/, '30 must not pollute missingEntries count');
+  assert.match(lp.getEl('laptop-notes').textContent, /没有要注意的/);
+  assert.match(lp.getEl('laptop-notes').innerHTML, /data-automatic-result="30"/);
+  assert.match(lp.getEl('laptop-notes').textContent, /笔记本键盘灯.*灯有没有亮没回报/);
+
+  // Case 2: 30 is ok -> green .laptop-ok dot, keeps 没有要注意的
+  lp.deliver({
+    viewer: { kind: 'public' },
+    data: {
+      devices: [baseDevice],
+      remote: baseRemote,
+      automatic_results: { '30': { state: 'ok', at: '2026-12-25T08:02:00+08:00' } },
+    },
+  });
+  assert.doesNotMatch(lp.page._metrics.remote.textContent, /另有 .* 个远程入口没回应/);
+  assert.match(lp.getEl('laptop-notes').innerHTML, /class="laptop-ok" data-automatic-result="30"/);
+  assert.match(lp.getEl('laptop-notes').textContent, /上次 08:02/);
+
+  // Case 3: 30 is error -> amber .laptop-alert dot, suppresses 没有要注意的
+  lp.deliver({
+    viewer: { kind: 'public' },
+    data: {
+      devices: [baseDevice],
+      remote: baseRemote,
+      automatic_results: { '30': { state: 'error', at: '2026-12-25T08:02:00+08:00', detail: '本次登录灯光初始化失败' } },
+    },
+  });
+  assert.doesNotMatch(lp.getEl('laptop-notes').textContent, /没有要注意的/);
+  assert.match(lp.getEl('laptop-notes').innerHTML, /class="laptop-alert" data-automatic-result="30"/);
+  assert.match(lp.getEl('laptop-notes').textContent, /本次登录灯光初始化失败/);
+});

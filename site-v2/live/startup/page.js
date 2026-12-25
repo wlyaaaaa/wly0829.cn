@@ -73,10 +73,52 @@
     if (enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
     return { tone: '', cls: 'none', clock: '', word: '—', title: '设成停用，这次不该自己启动' };
   }
-  function row(r, bootAt, withNow = true, key = 'summary') {
+  const rowNames = r => [r?.name, r?.raw_name, ...sourcesOf(r).flatMap(s => [s?.name, s?.raw_name])].filter(v => typeof v === 'string');
+  const isChatGptForeground = r => rowNames(r).some(n => /^ChatGPT 开机前台(?:\.lnk)?$/.test(n));
+  const isCodexRow = r => isChatGptForeground(r) || rowNames(r).some(n => /^OpenAI\.Codex!App$/i.test(n));
+  const isDriveRow = r => rowNames(r).some(n => /^GoogleDriveFS(?:\.exe)?$/i.test(n) || /^Google Drive$/i.test(n));
+  function automaticResultText(row, prior = '') {
+    const r = window.Live.automaticResult?.(row);
+    if (!r) return '';
+    const last = window.Live.automaticTime?.(row.last_ok_at) || r.at;
+    if (r.state === 'missing' && last) return prior && prior.includes('这次开机没回报') ? prior : [`这次开机没回报 · 上一次记录 ${last}`, prior].filter(Boolean).join('；');
+    if (r.state === 'missing' && prior) return prior;
+    if (r.state === 'error') return [`${r.at ? `${r.at} ` : ''}开机时没起来 · ${r.detail}`, prior].filter(Boolean).join('；');
+    return [r.inline, prior].filter(Boolean).join('；');
+  }
+  function pickAutomaticTargets() {
+    const s = summary();
+    const all = [
+      ...(Array.isArray(s?.important?.own) ? s.important.own : []),
+      ...(Array.isArray(s?.important?.common) ? s.important.common : []),
+      ...(Array.isArray(data.own?.items) ? data.own.items : []),
+      ...(Array.isArray(data.other?.items) ? data.other.items : []),
+    ];
+    return {
+      codex: all.find(isChatGptForeground) || all.find(isCodexRow) || null,
+      drive: all.find(isDriveRow) || null,
+    };
+  }
+  function automaticNote(r, key, targets) {
+    if (!targets) return '';
+    const results = data.summary?.automatic_results || data[key]?.automatic_results;
+    const chat = results?.['39'] || data[key]?.automatic_results?.['39'];
+    const drive = results?.['40'] || data[key]?.automatic_results?.['40'];
+    if (chat && targets.codex === r) {
+      const prior = chat.state === 'missing' ? (chat.detail || '名字是旧的，实际是 Codex')
+        : chat.state === 'ok' && chat.detail || '名字是旧的，实际是 Codex';
+      return automaticResultText(chat, prior);
+    }
+    if (drive && targets.drive === r) {
+      return automaticResultText(drive, drive.state === 'missing' ? drive.detail : drive.registration);
+    }
+    return '';
+  }
+  function row(r, bootAt, withNow = true, key = 'summary', targets = null) {
     const n = now(r, bootAt), raw = [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
     const set = SETTINGS[r.enabled] || (r.enabled !== 'unknown' && sp(r.state_text || '')) || missing(key), parts = from(r);
-    return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(r.name || r.raw_name || '没有名字'))}</span>` +
+    const note = automaticNote(r, key, targets);
+    return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(r.name || r.raw_name || '没有名字'))}${note ? `<small class="su-auto">${esc(sp(note))}</small>` : ''}</span>` +
       // 几个来源各成一段，折行时整段换到下一行
       `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${i < parts.length - 1 ? '、' : ''}</span>`).join('') : esc(missing(key))}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
       (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${n.clock ? keep(n.clock) + ' ' : ''}${n.word.split(/(?<=，)/).map(keep).join('<wbr>')}</span></span>` : '') + '</div>';
@@ -159,10 +201,11 @@
     // “常用的”按后台用量榜挑；榜比这轮盘查旧一天半以上时，写明是按几号的用量算的“近 7 天”
     const usageOld = valid(s.usage_at) && (!valid(s.checked_at) || Date.parse(s.checked_at) - Date.parse(s.usage_at) > 1.5 * 86400000);
     const counts = [imp.own?.length ? `我们管的 ${imp.own.length} 件` : '', imp.common?.length ? `${U.you(viewer)}近 7 天常用的 ${imp.common.length} 个${usageOld ? `（按 ${stamp(s.usage_at)} 的用量）` : ''}` : ''].filter(Boolean).join(' + ');
+    const targets = pickAutomaticTargets();
     const open = importantOpen && hidden > 0;
-    const fold = rows => rows.length ? `<div class="fold${open ? ' is-open' : ''}" data-more aria-hidden="${!open}"${open ? '' : ' inert'}><div>${rows.map(r => row(r, s.boot_at)).join('')}</div></div>` : '';
+    const fold = rows => rows.length ? `<div class="fold${open ? ' is-open' : ''}" data-more aria-hidden="${!open}"${open ? '' : ' inert'}><div>${rows.map(r => row(r, s.boot_at, true, 'summary', targets)).join('')}</div></div>` : '';
     U.html(box, `<p class="su-sub">${esc(counts)} · 没起来或有毛病的排前面，其余按名字。</p>${cols}` +
-      bands.map((b, i) => `<div class="su-band"><b>${b.label}</b> · ${b.rows.length}</div>${b.rows.slice(0, shown[i]).map(r => row(r, s.boot_at)).join('')}${fold(b.rows.slice(shown[i]))}`).join('') +
+      bands.map((b, i) => `<div class="su-band"><b>${b.label}</b> · ${b.rows.length}</div>${b.rows.slice(0, shown[i]).map(r => row(r, s.boot_at, true, 'summary', targets)).join('')}${fold(b.rows.slice(shown[i]))}`).join('') +
       (hidden ? `<div class="su-foot"><button class="more su-pill" type="button" data-toggle aria-expanded="${open}">${open ? pill('收起') : pill(`再看 ${hidden} 项`)}</button></div>` : '') + LEGEND);
   }
   $('important-box').addEventListener('click', e => {
@@ -238,11 +281,12 @@
       : pill(retry ? '重试下一批' : batch < left ? `再看 ${batch} 项（还有 ${left} 项）` : `再看剩下 ${left} 项`)}</button>` : '';
     const less = groupShown[key] > GROUP_FIRST ? `<button class="more su-pill" type="button" data-group-less="${key}">${pill('收起')}</button>` : '';
     const foot = more || less ? `<div class="su-foot">${more}${less}</div>` : '';
+    const targets = pickAutomaticTargets();
     const open = !!uncOpen[key], uncWait = open && unc.length < uncN && !!d.next;
-    const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false, key)).join('') : ''}${uncWait && groupFailed[key] ? say(`${U.waitMissing(null, '', true)}，点上面那行重试。`) : ''}</div>` : '';
+    const uncList = open ? `<div class="su-unc__list">${unc.length ? UNC_COLS + unc.map(r => row(r, s?.boot_at, false, key, targets)).join('') : ''}${uncWait && groupFailed[key] ? say(`${U.waitMissing(null, '', true)}，点上面那行重试。`) : ''}</div>` : '';
     const uncLine = uncN ? `<div class="su-foot su-unc"><button class="more" type="button" data-unc="${key}" aria-expanded="${open}"><span class="su-unc__say">另有 ${uncN} 项设了启用，这次开机是否启动还没确认</span>${uncWait && busy ? U.busyHtml() : ''}<span class="su-pill">${open ? '收起名单' : '点开看名单'}${CHEV}</span></button></div>${uncList}` : '';
     // “另有 N 项”那一行放在这组的表上方，点开的名单也在表上方
-    U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at, true, key)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
+    U.html(list, uncLine + (vis.length ? cols + vis.slice(0, shown).map(r => row(r, s?.boot_at, true, key, targets)).join('') : uncN || d.next ? '' : say('这一组没有自启动。')) + foot);
     list.querySelector('[data-unc]')?.setAttribute('aria-expanded', String(open));
     U.blockNote(list, links[key]);
   }

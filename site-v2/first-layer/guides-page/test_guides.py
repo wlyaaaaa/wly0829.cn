@@ -220,7 +220,19 @@ class GuideBuild(unittest.TestCase):
             if button.select('.ban'):
                 self.assertEqual(len(button.select('span')), 1)
         self.assertEqual(len(doc.select('.automation tbody tr')), 12)
-        self.assertEqual(len(doc.select('.scenarios tbody tr')), 25)
+        self.assertEqual(len(doc.select('.scenarios tbody tr')), 27)
+        scenario_titles = [tr.th.text for tr in doc.select('.scenarios tbody tr')]
+        self.assertTrue(any('声音生成' in t for t in scenario_titles))
+        self.assertTrue(any('听音查错' in t for t in scenario_titles))
+        appendix_b = doc.select('#changelog-appendix details')[1]
+        slash_rows = {tr.th.text: [td.text for td in tr.select('td')] for tr in appendix_b.select('table.slash')[0].select('tbody tr')}
+        self.assertEqual(slash_rows['插问不进主线上下文'][2], '/btw [问题]')
+        self.assertIn('撤回 / 回退检查点', slash_rows['回退检查点 / 撤改动'][2])
+        self.assertIn('Review 审阅面板', slash_rows['看未提交改动 / 独立审查代码'][2])
+        self.assertIn('Fork 分支', slash_rows['开分支试错 / 清空重开 / 接旧线'][2])
+        self.assertTrue(any('哪些最常用、哪些不用记或别乱用' in h.text for h in appendix_b.select('h3')))
+        self.assertIn('/run-workflow', appendix_b.text)
+        self.assertIn('/memory', appendix_b.text)
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
