@@ -69,7 +69,7 @@
       return out;
     }, []).map(([a, b]) => {
       const len = b - a + 1, beforeStart = startDay && list[b].to < startDay;
-      const text = len >= 4 && beforeStart ? `${md(startDay)} 前没采到软件变动` : len >= 2 ? '没采到软件变动' : '';
+      const text = beforeStart ? `${md(startDay)} 前没采到软件变动` : len >= 2 ? '没采到软件变动' : '';
       return `<span class="env-weekly__hole" style="grid-column:${a + 1} / ${b + 2}">${text ? `<span>${text}</span>` : ''}</span>`;
     });
     const cols = list.map((w, i) => {
@@ -96,15 +96,16 @@
   }
   function changes(d, viewer, limit = Infinity) {
     if (!Array.isArray(d?.items) || d.visibility === 'owner' && viewer !== 'owner') return '';
-    const title = `<b>近 ${span(d)} 天变化</b>`;
-    if (!d.items.length) return d.gap ? `${title}<p class="env-note">${U.fieldHtml(typeof d.gap === 'string' ? dateText(d.gap) : d.gap, { name: '软件变化记录', kind: viewer })}</p>` : '';
+    const total = Number.isInteger(d.total) ? d.total : d.next ? null : visible(d, viewer).length;
+    const title = `<h2 class="env-heading">近 ${span(d)} 天变化${total == null ? '' : ` · ${total} 条`}</h2>`;
+    if (!d.items.length && !weeks(d)) return d.gap ? `${title}<p class="env-note">${U.fieldHtml(typeof d.gap === 'string' ? dateText(d.gap) : d.gap, { name: '软件变化记录', kind: viewer })}</p>` : `${title}<p class="env-note">这一段没有软件变化记录</p>`;
     const chart = weeklyChart(d);
     const rows = visible(d, viewer).map(r => {
       const versions = [...new Set([r.previous_version, r.version].filter(Boolean))];
       const kind = r.kind === 'updated' && versions.length === 2 ? '' : ({ installed: '新装', updated: '升级／版本变化', uninstalled: '卸载' })[r.kind] || r.kind;
       const suffix = typeof r.name === 'string' && versions.map(v => ` ${v}`).find(v => r.name.endsWith(v));
       const name = suffix ? r.name.slice(0, -suffix.length) : r.name;
-      const versionText = versions.map(U.esc).join(' → ');
+      const versionText = versions.map(v => U.fieldHtml(v, { name: '版本', kind: viewer })).join(' → ');
       const nameHtml = U.fieldHtml(name, { name: '软件', kind: viewer });
       // 有小柱图时照 B 图左边一列一句；没有每周件数时按列铺满整宽（日期｜软件｜怎么变｜在哪个盘），不让右边空一大片
       if (chart) return `<p class="row__sub env-change">${U.esc(dateText(r.date))} · ${kind ? `${U.esc(kind)} ` : ''}${nameHtml}${versionText ? ` ${versionText}` : ''}${r.drive ? ` · ${U.esc(r.drive)} 盘` : ''}</p>`;
@@ -130,7 +131,7 @@
       : `<table class="env-table env-table--changes"><thead><tr><th>日期</th><th>软件</th><th>变化</th><th>位置</th></tr></thead><tbody>${head.join('')}</tbody></table>`;
     return `${title}<div class="env-changes${chart ? ' env-changes--weekly' : ''}"><div class="env-changes__list">${list}${more}${note}</div>${chart}</div>`;
   }
-  const host = document.createElement('section'); host.id = 'software-changes'; host.className = 'card grp grp--quiet'; host.hidden = true; document.getElementById('board').after(host);
+  const host = document.createElement('section'); host.id = 'software-changes'; host.className = 'card grp grp--quiet'; host.hidden = true; document.getElementById('daily-software').after(host);
   const shell = html => `<div class="card__glass glass"><div class="card__body"><div class="grp__chapter">${html}</div></div></div>`;
   let read, linked;
   function unavailable(state) {
@@ -189,7 +190,7 @@
     if (location.hash === '#software-changes') requestAnimationFrame(() => host.scrollIntoView());
     U.near(host, () => window.Live.watch(RESOURCE, QUERY, {
       data: refresh, link: unavailable,
-    }), true);
+    }));
   }
   window.EnvironmentDraw10 = { changes, weeks, mount };
 })();
