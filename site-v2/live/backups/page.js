@@ -186,7 +186,8 @@
       const when = c.state === 'stale' && copy?.content_at ? `，停在 ${stamp(copy.content_at)}` : '';
       const problem = c.state === 'unknown' && c.label === '上次确认有副本' ? `${copyNotChecked}（${c.label}）` : c.label;
       const note = reason && !emptyWord(reason) && !problem.includes(U.fieldText(reason, viewer)) ? `（${U.fieldHtml(reason, {name:'副本说明', kind:viewer})}）` : '';
-      issues.push(esc(`${where}${skipped ? '上次记录：' : ''}${problem}${missed}${streak}${when}`) + note);
+      const prefix = !skipped && problem.includes(where) ? '' : where;
+      issues.push(esc(`${prefix}${skipped ? '上次记录：' : ''}${problem}${missed}${streak}${when}`) + note);
     }
     const state = protection(s), waiting = pendingH || waits.length > 0 || state === 'waiting' || group.waiting_member_ids?.includes(s.id);
     const retired = s.id === 'codex_memory' && retiredG(s) && ['complete','ready'].includes(s.h?.state) && !issues.length;
