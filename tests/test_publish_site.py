@@ -1,5 +1,5 @@
 import importlib.util, tempfile, types, unittest.mock
-import io, json, ssl
+import io, json, os, ssl
 from http.client import HTTPResponse, IncompleteRead, RemoteDisconnected
 from pathlib import Path
 spec = importlib.util.spec_from_file_location('publisher', Path(__file__).resolve().parents[1]/'site-astro/tools/publish_site.py')
@@ -130,15 +130,67 @@ class PublishTests(unittest.TestCase):
         new, source = fixture('b')
         raw_old = b'window.PROJECT_CONFIG = {"pages":{}};\nwindow.PAGE_DATA = {"first":["old"],"second":["same"],"third":["old"]};'
         raw_new = b'window.PROJECT_CONFIG = {"pages":{}};\nwindow.PAGE_DATA = {"first":["edited"],"second":["same"],"third":["edited"]};'
-        with tempfile.TemporaryDirectory() as temporary, unittest.mock.patch.object(
-                publisher.selected_publish, 'git_file', side_effect=(raw_old, raw_new)):
+
+        def git_source(root, commit, rel):
+            return raw_old if commit == previous['source_commit'] else raw_new
+
+        with tempfile.TemporaryDirectory() as temporary, \
+                unittest.mock.patch.object(publisher.selected_publish, 'git_file', git_source), \
+                unittest.mock.patch.dict(os.environ, WLY_REPOSITORY_PATHS=str(Path(temporary) / 'repos.json')):
             dist = Path(temporary)
+
+            def visibility(value):
+                registry = {'entries': [{'repo': 'org/demo', 'visibility': value}]}
+                (dist / 'repos.json').write_text(json.dumps(registry), encoding='utf8')
+
+            visibility('PUBLIC')
             for rel, raw in new.items():
                 (dist / rel).write_bytes(raw)
             changes = [{'path': rel} for rel in reports]
+            (dist / path).parent.mkdir()
+            (dist / path).write_bytes(raw_new)
             retained = publisher.selected_publish.preserve_html(
-                dist, source, previous, changes, {'first.html'}, old.__getitem__, None)
+                dist, source, previous, changes, {'first.html'}, old.__getitem__, None, lambda *args: raw_old)
             self.assertEqual(retained, {'second.html': old['second.html']})
+
+            def keep(reader):
+                return publisher.selected_publish.preserve_html(
+                    dist, source, previous, changes, {'first.html'}, old.__getitem__, None, reader)
+
+            self.assertEqual(keep(None), {})
+            for error in (FileNotFoundError(path), ValueError('unverified asset')):
+                self.assertEqual(keep(unittest.mock.Mock(side_effect=error)), {})
+            for changed in (raw_old.replace(b'"same"', b'"different"'),
+                            raw_old.replace(b'"pages":{}', b'"pages":{"second":{"title":"old"}}')):
+                self.assertEqual(keep(lambda *args: changed), {})
+
+            # The edited page alone carried this link. The unchanged sibling still
+            # loads the entire pinned script, even when its own config is unchanged.
+            link = b'{"buttons":[{"label":"source","href":"https://github.com/Org/Demo/tree/main"}]}'
+            built_old = raw_old.replace(b'"first":["old"]', b'"first":[' + link + b']')
+            pinned = f'{base}/releases/older/{path}'
+            previous['oss']['reference_keys'].append(f'releases/older/{path}')
+            old['second.html'] = old['second.html'].replace(b'/releases/a/', b'/releases/older/')
+            previous['files']['second.html']['sha256'] = publisher.hashlib.sha256(old['second.html']).hexdigest()
+            reader = unittest.mock.Mock(return_value=built_old)
+            self.assertEqual(keep(reader), {'second.html': old['second.html']})
+            reader.assert_called_once_with(path, pinned)
+            visibility('PRIVATE')
+            self.assertEqual(keep(reader), {})
+
+            # Registry-only rebuild: same Git inputs but different delivered buttons.
+            old, previous = fixture('a')
+            visibility('PUBLIC')
+            for changed in (raw_new.replace(b'"pages"', b'"repository":"org/demo","pages"'),
+                            raw_new.replace(b'"same"', b'"old button"')):
+                with unittest.mock.patch.object(publisher.selected_publish, 'git_file', return_value=raw_new):
+                    retained = publisher.selected_publish.preserve_html(
+                        dist, source, previous, changes, {'first.html'}, old.__getitem__, None, lambda *args: changed)
+                    self.assertEqual(retained, {})
+                    previous['oss']['objects'][path]['sha256'] = publisher.hashlib.sha256(changed).hexdigest()
+                    self.assertEqual(publisher.selected_publish.preserve_html(
+                        dist, source, previous, changes, {'first.html'}, old.__getitem__, None), {})
+                    previous['oss']['objects'][path].pop('sha256')
 
     def test_retained_html_keeps_old_dependencies_but_not_replaced_image(self):
         with tempfile.TemporaryDirectory() as temporary:

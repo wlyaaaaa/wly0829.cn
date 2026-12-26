@@ -722,16 +722,21 @@
       standby.querySelector(`[data-remote-stop="${choice.target}"]`)?.focus();
     };
   }
+  function closePanel() {
+    const choice = remoteChoice;
+    setOpen(null);
+    render();
+    if (choice) standbySlots[choice.target].querySelector(`[data-remote-action="${choice.label}"]`)?.focus({ preventScroll: true });
+  }
   function chooseRemote(choice) {
     const { target, stop, label } = choice;
     const close = remoteChoice?.target === target && remoteChoice.stop === stop;
-    const switching = !!remoteChoice && !close;
-    if (!switching) setOpen(null);
+    if (close) return closePanel();
+    if (!remoteChoice) setOpen(null);
     else if (remoteStopArmed) {
       if (Date.now() - remoteStopArmed.at < LOCK_CONFIRM + LOCK_SLIDE) remoteStopBack[remoteStopArmed.target] = Date.now();
       remoteStopArmed = null; clearTimeout(remoteStopTimer);
     }
-    if (close) return render();
     if (state?.policy?.actions?.remote_control !== true) { setOpen(null); render(); return toast(false, '备用远控开关未开启'); }
     if (local) return entry();
     if (stop && meta.viewer?.kind === 'owner') return sendRemote(choice);
@@ -784,6 +789,8 @@
       const at = current && !disconnected ? clock() : data?.observed_at_unix;
       const end = data?.expires_at_unix > 0 ? untilText(data.expires_at_unix * 1000, at) : '';
       slot.classList.toggle('is-on', active);
+      const focused = document.activeElement;
+      const restore = focused?.dataset?.remoteAction && actsEl.contains(focused) ? focused.dataset.remoteAction : null;
       stateEl.replaceChildren(); actsEl.replaceChildren();
       if (pending?.target === target) stateEl.textContent = '结果待确认';
       else if (missing) stateEl.textContent = '未安装';
@@ -801,8 +808,9 @@
         const spinning = busy && remoteBusyTarget?.target === target && remoteBusyTarget.stop === stop && !remoteChoice;
         const button = document.createElement('button');
         button.type = 'button'; button.className = 'btn'; button.dataset.moPress = '';
-        button.textContent = label;
-        button.setAttribute('aria-label', label + ' ' + remoteNames[target]);
+        button.dataset.remoteAction = label;
+        button.textContent = selected ? '收起' : label;
+        button.setAttribute('aria-label', selected ? `收起 ${remoteNames[target]} ${label}面板` : label + ' ' + remoteNames[target]);
         if (stop) button.dataset.remoteStop = target;
         button.classList.toggle('guest-action', meta.viewer?.kind === 'public' && !local && !remoteChoice);
         button.classList.toggle('is-busy', spinning);
@@ -816,6 +824,7 @@
         if (stop && meta.viewer?.kind === 'owner' && !local) slideRemoteStop(button, choice);
         else button.onclick = () => chooseRemote(choice);
         actsEl.append(button);
+        if (restore === label) button.focus({ preventScroll: true });
       }
     }
     if (remoteChoice) pointRemote();
@@ -1028,7 +1037,7 @@
   }
   window.addEventListener('focus', () => { if (openKey || remoteChoice) refreshCooldown(); if (!local && pending && !busy) recovery.start(); });
   window.addEventListener('resize', () => { if (openKey) setOpen(openKey); if (remoteChoice) pointRemote(); });
-  document.addEventListener('keydown', e => { if (e.key === 'Escape') { setOpen(null); render(); } });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape') closePanel(); });
   // 聊天链接只定位这一件事。普通打开时由电脑列出待办，页面不保存申请、验证码或授权结果。
   function temporaryRequests() {
     const cards = new Map(), anchor = document.querySelector('.cells');

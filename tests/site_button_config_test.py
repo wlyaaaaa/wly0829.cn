@@ -1,4 +1,6 @@
 import json
+import os
+import runpy
 import tempfile
 import unittest
 from pathlib import Path
@@ -48,16 +50,20 @@ class ButtonConfigTests(unittest.TestCase):
             project = web / 'demo'
             project.mkdir()
             (project / 'project.html').write_text('<head></head><body data-page="project"><header class="site-header"></header></body>')
-            config = {'buttonArt': {'go': ['original.webp', '10rem']},
+            config = {'repository': 'Org/Example', 'buttonArt': {'go': ['original.webp', '10rem'],
+                      '看源码': ['source.webp', '12rem']},
                       'detailArt': ['detail.webp', '12rem'], 'title': '保留'}
             sections = {'总览': {'slug': 'project'}}
             (project / 'project.json').write_text(json.dumps({**config, 'sections': sections}), encoding='utf-8')
             (project / 'content.js').write_text(
                 'window.PROJECT_CONFIG = ' + json.dumps(config) + ';\nwindow.PAGE_DATA = {"project":[{"id":"project-01","title":"Cover","image":"cover.webp","width":48,"height":32,"buttons":[],"detail":[]}]};',
                 encoding='utf-8')
+            registry = root / 'repos.json'
+            registry.write_text(json.dumps({'entries': [{'repo': 'org/example', 'visibility': 'private'}]}))
             def thumbnail(folder, value):
                 value[0] = 'button-' + value[0]
-            with patch.multiple(ASSEMBLY, WEB=web, SITE=site, MATERIAL=root, TABLE=table), \
+            with patch.dict(os.environ, WLY_REPOSITORY_PATHS=str(registry)), \
+                    patch.multiple(ASSEMBLY, WEB=web, SITE=site, MATERIAL=root, TABLE=table), \
                     patch.object(ASSEMBLY, 'button_thumbnail', thumbnail):
                 ASSEMBLY.build_project_pages({'demo': [{'地址': '/demo/project.html', '种类': '项目', '它是什么': '示例项目'}]})
             actual = json.loads((site / 'demo/project.json').read_text(encoding='utf-8'))
@@ -67,3 +73,44 @@ class ButtonConfigTests(unittest.TestCase):
                 (site / 'demo/content.js').read_text(encoding='utf-8').split(' = ', 1)[1])
             self.assertEqual(runtime['buttonArt']['go'][0], 'assets/buttons/button-original.webp')
             self.assertEqual(runtime['detailArt'][0], 'assets/buttons/button-detail.webp')
+            self.assertNotIn('repository', runtime)
+            self.assertNotIn('看源码', runtime['buttonArt'])
+
+    def test_registry_flip_removes_source_buttons_and_details_without_touching_live_links(self):
+        scripts = Path(__file__).resolve().parents[1] / 'scripts'
+        build = runpy.run_path(str(scripts / 'build-site.py'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            registry = root / 'repos.json'
+            folder = root / 'timeaudit'
+            folder.mkdir()
+            (folder / 'project.html').touch()
+            path = folder / 'content.js'
+            url = 'https://GitHub.com/ORG/Demo/tree/main'
+            config = {'repository': 'org/demo', 'buttonArt': {'看源码': [], '看本项目实况': []}}
+            cards = {'project': [{'buttons': []}], 'other': [{'buttons': [
+                {'label': '查看', 'href': url}, {'label': '讲解', 'href': '/more/'}, {'label': '看源码'}],
+                'detail': ['源码：`ORG/Demo/tree/main`', '正文']}]}
+            path.write_text('window.PROJECT_CONFIG = ' + json.dumps(config) + ';\nwindow.PAGE_DATA = ' +
+                            json.dumps(cards) + ';', encoding='utf8')
+            hashes = []
+            with patch.dict(os.environ, WLY_REPOSITORY_PATHS=str(registry)), \
+                    patch.object(ASSEMBLY, 'project_visibility', return_value={}), \
+                    patch.object(ASSEMBLY, 'connect_fixed', return_value={}):
+                for visibility in ('public', 'INTERNAL'):
+                    registry.write_text(json.dumps({'entries': [{'repo': 'Org/DEMO', 'visibility': visibility}]}))
+                    hashes.append(ASSEMBLY.external_values()['@assembly/repo-visibility'])
+                    build['connect_cockpit'](root)
+                    result = path.read_text(encoding='utf8')
+                    if visibility == 'public':
+                        self.assertIn('https://github.com/org/demo', result)
+                self.assertNotEqual(*hashes)
+                self.assertNotIn('repository', result)
+                self.assertNotIn('看源码', result)
+                self.assertNotIn('org/demo', result.lower())
+                self.assertIn('看本项目实况', result)
+                self.assertIn('/more/', result)
+                self.assertIn('正文', result)
+                nav = runpy.run_path(str(scripts / 'repair-release-navigation.py'))
+                html = f'<a class="project-repo" href="{url}">看源码</a><a href="/more/">讲解</a>'
+                self.assertEqual(nav['remove_private_links'](html), '<a href="/more/">讲解</a>')

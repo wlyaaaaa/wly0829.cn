@@ -71,7 +71,7 @@
   }
   const deviceNames = { primary: '台式机', secondary: '笔记本' };
   const profiles = { Private: '专用', Public: '公用', Domain: '域' };
-  const switchText = v => v === true ? '开' : v === false ? '关' : '未知';
+  const switchText = v => v === true ? '开' : v === false ? '关' : '未记录开关状态';
   const deviceState = item => ({ stale: '读数已过期', offline: '离线', unknown: '本次没读到' })[item.q] ||
     (!['ok', 'partial'].includes(item.q) || !U.archiveStamp(item.at) ? '缺读数' : '');
   const devicesOf = p => Array.isArray(p?.devices) && Object.keys(deviceNames).map(id => p.devices.find(v => v.id === id) || { id });
@@ -301,7 +301,7 @@
     };
   }
   function firewallText(networks, compact) {
-    if (!networks) return '防火墙未知';
+    if (!networks) return '未记录防火墙状态';
     if (!networks.length) return '无活动网络';
     const groups = new Map();
     for (const n of networks) {
@@ -319,6 +319,12 @@
     }).join(compact ? ' ' : '，');
   }
   const small = text => text ? `<small>${U.nowrap(text)}</small>` : '';
+  function noRecord(text, block) {
+    if (U.isStale(block) || U.isStale(data?.blocks?.protection)) return '防护记录已过期';
+    if (read?.readFailed || read?.again || block?.read_error || data?.blocks?.protection?.state === 'unavailable')
+      return missing(U.fieldText(block?.gap) || '这次没能读取防护记录');
+    return block?.q === 'unknown' || block?.q === 'partial' && block.gap ? U.fieldText(block.gap) || '防护记录不完整' : text;
+  }
   function deviceRow(item, compact) {
     const name = deviceNames[item.id], state = deviceState(item), at = U.archiveStamp(item.at);
     if (state) return [name, U.esc(state) + small(at && '上次 ' + at)];
@@ -332,22 +338,25 @@
     const cloud = U.archiveStamp(item.cloud_at), signatures = U.archiveStamp(item.signatures_at);
     const cloudText = item.cloud_source === 'maps' ? (item.cloud_ok ? '云端响应' : '云端发送') : '云端更新';
     const history = [signatures && '病毒库更新 ' + signatures,
-      cloud && `上次${cloudText}${item.cloud_ok === true ? '成功' : item.cloud_ok === false ? '失败' : '结果未知'} ${cloud}`].filter(Boolean).join(' · ');
+      cloud && `上次${cloudText}${item.cloud_ok === true ? '成功' : item.cloud_ok === false ? '失败' : '未记录结果'} ${cloud}`].filter(Boolean).join(' · ');
     const changed = U.archiveStamp(x.changed_at);
-    const exclusions = [x.count != null ? `排除项共 ${x.count} 条` : '排除项总数未知',
+    const exclusions = [x.count != null ? `排除项共 ${x.count} 条` : noRecord('防护检查未返回排除项总数', item),
       x.added != null && x.removed != null && `近 24 小时新增 ${x.added} 次、移除 ${x.removed} 次`,
       changed && '最近变动 ' + changed].filter(Boolean).join(' · ');
-    const lack = item.missing?.filter(key => key !== '排除总数').join('、');
-    return [name, U.nowrap(`${realtime} · 截至 ${at}`) + small(firewall) + small(scan) + small(history) + small(exclusions) + small(lack && '缺少' + lack)];
+    const lack = item.missing?.filter(key => key !== '排除总数' && key !== '快扫完成时间').join('、');
+    return [name, U.nowrap(`${realtime} · 截至 ${at}`) + small(firewall) + small(scan || scanGap(item)) + small(history) + small(exclusions) + small(lack && '缺少' + lack)];
+  }
+  function scanGap(item) {
+    return noRecord(item.missing?.includes('快扫完成时间') ? '检查未返回快扫完成时间' : '尚无快扫记录', item);
   }
   function scanSummary(item) {
     const scan = U.archiveStamp(item.quick_scan_at);
-    return small(`${deviceNames[item.id]} ${deviceState(item) || scan || '未知'}`) +
+    return small(`${deviceNames[item.id]} ${deviceState(item) || scan || scanGap(item)}`) +
       (!deviceState(item) && item.interrupted_count > 0 ? small(`随后中断 ${item.interrupted_count} 次`) : '');
   }
   function protection(el, compact = false) {
     const state = (v) => v == null ? missing() : v ? '开着' : '没开';
-    const when = (v) => v ? `${U.date(v) === U.date(new Date().toISOString()) ? '' : U.date(v) + ' '}${U.time(v)}` : missing();
+    const when = (v, empty = '未记录时间') => v ? `${U.date(v) === U.date(new Date().toISOString()) ? '' : U.date(v) + ' '}${U.time(v)}` : noRecord(empty, data?.protection);
     // 共用取数回调先给数据、再更新本人/访客身份；等身份更新后画明细。
     return { set() { queueMicrotask(() => {
       const p = data?.protection;
@@ -373,12 +382,13 @@
         const signatures = cell(p.antivirus?.signatures_at, when);
         rows.push(['台式机实时防护', cell(p.antivirus?.realtime, state)], ['病毒库更新', compact ? `<small>${signatures}</small>` : signatures],
           ['防火墙', networks.length ? U.esc(firewallText(networks, compact)) : p.firewall?.enabled === false ? '未开启' : '只有汇总，未分网络']);
-        if (!compact) rows.push(['上次扫描', cell(p.antivirus?.last_scan_at, when)]);
+        if (!compact) rows.push(['上次扫描', cell(p.antivirus?.last_scan_at, v => when(v, '尚无扫描记录'))]);
       }
       const pending = cell(updates?.pending, v => S.text({ ...updates, pending: v }, 'pending', x => fmt(x, '个')), updates, 'pending');
       const security = updates?.security_pending;
       const overdue = updates?.security_overdue === true && updates.q === 'ok';
-      if (!compact) rows.push(['台式机上次安装更新', cell(updates?.installed_at, when)]);
+      if (!compact) rows.push(['台式机上次安装更新', cell(updates?.installed_at, v => v ? when(v) : noRecord(
+          updates?.installed_at === null ? '更新历史未返回安装日期' : '未提供更新历史', updates))]);
       rows.push([(compact ? '' : '台式机') + (updates?.pending > 0 ? '有更新还没装' : '还没装的更新'), pending +
         (Number.isInteger(security) ? small(`安全更新 ${security} 个`) : '') + (overdue ? small('有安全更新已等满一个月') : '')],
         [compact ? '系统盘加密' : '台式机系统盘加密', cell(p.system_disk?.encrypted, v => v == null ? missing() : v ? '已加密' : '没加密')]);

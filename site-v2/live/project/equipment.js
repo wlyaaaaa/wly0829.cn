@@ -102,18 +102,25 @@
     const fileCounts = !file || file.status === 'on_demand' ? '' : [
       Number.isFinite(file.queue_length) && `排队 ${number(file.queue_length)}`,
       typeof file.busy === 'boolean' && `正在处理 ${file.busy ? '是' : '否'}`,
-      (file.status || file.queue_length != null || file.busy != null || file.gpu_conflict_count != null) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
+      Number.isFinite(file.gpu_conflict_count) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
     ].filter(Boolean).join(' · ');
     const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending();
-    const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at), lastText = date(dictation?.last_text_at), lastModel = date(dictation?.last_recognition_at);
+    const dictationGap = window.ProjectAdditions.readingGap(m.dictation_status, '听写状态');
+    const noDictation = dictationGap || { disabled: '听写已停用，无本次识别记录', running: '本次启动后暂无听写记录', ready: '听写尚未启动' }[dictation?.task_state];
+    const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at);
+    const sinceStart = at => !started || Date.parse(at) >= Date.parse(dictation.started_at) ? date(at) : '';
+    const lastText = sinceStart(dictation?.last_text_at), lastModel = sinceStart(dictation?.last_recognition_at);
     const speed = dictation?.cpu_checked && Number.isFinite(dictation.sample_count) && Number.isFinite(dictation.median_seconds)
       ? ` · 此前 ${number(dictation.sample_count)} 次，中位 ${number(dictation.median_seconds)} 秒` : '';
     const speedScope = speed ? '这批历史用时只计模型识别，按识别前后各 1 秒配对 CPU 采样，采样未到 100%。'
       : Number.isFinite(dictation?.sample_count) && dictation.sample_count > 0 ? '留存的用时待和当时的 CPU 采样核对。' : '';
+    const dictationResult = dictationGap || dictation?.task_state === 'disabled' ? noDictation
+      : lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}`
+      : noDictation || '听写日志未返回识别时间';
     card('ready', '现在能用吗', every(m, 'dictation_status', 'file_service'), [
       subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
       subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending())}`),
-      subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}` : pending())}</p>`),
+      subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(dictationResult)}</p>`),
     ].join(''), m.file_service, [speedScope, intro('project-05', 'Win+H 听写怎么用')]);
 
     const total = value('complete_audio'), local = value('local_complete'), cloudCount = value('cloud_complete'), overlap = value('overlap');
@@ -160,7 +167,7 @@
     m.latest_completed || m.service_readiness);
 
     const models = value('escalated'), denominator = value('available_materials');
-    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : models?.total === 0 ? '待补读数' : pending();
+    const percent = part => Number.isFinite(models?.total) && models.total > 0 ? `${(100 * part / models.total).toFixed(1)}%` : models?.total === 0 ? '—' : pending();
     const sufficient = value('sufficient'), unsure = value('low_confidence'), unknown = value('unknown');
     const matches = [sufficient, unsure, unknown, denominator].every(Number.isFinite) && sufficient + unsure + unknown === denominator;
     card('hard', '难认的有多少', nightly,
@@ -293,7 +300,7 @@
       + row('现存日志最近一次接入', date(value('last_connection')) ? timedDate(value('last_connection')) : field('last_connection'))
       + row('接入和断开记录', counts + (since ? `<small>日志从 ${esc(since)} 起</small>` : ''))
       + row('主机串流媒体端点', withUnit('media_endpoints', '个'))
-      + row('主机 RTSP 表里的连接', withUnit('rtsp_connections', '条')),
+      + row('主机串流连接表（RTSP）', withUnit('rtsp_connections', '条')),
     m.connections, ['体检范围以回执为准。手机的画面和操作要实连确认。', intro('project-10', '手机那头怎样验')]);
     reach.footerLinks = link(route('/live/computer/#moonlight-stream'), '对面设备和网络 · 电脑页');
 

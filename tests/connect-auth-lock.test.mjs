@@ -210,3 +210,60 @@ test('public lock receipt records that it locked, without a browser-clock time',
  c.receive(receipt); assert.equal(lockedAt.pd, undefined);
  c.receive(receipt,true); assert.equal(lockedAt.pd,true);
 });
+
+test('备用远控展开、换槽、换动作与收起都使用当前槽的原按钮', () => {
+  const { context: c, calls } = remoteSetup(false);
+  const element = () => ({
+    dataset: {}, children: [], classList: { add() {}, toggle() {}, remove() {} }, style: { setProperty() {} },
+    getBoundingClientRect: () => ({ left: 0 }), setAttribute(name, value) { this[name] = value; },
+    replaceChildren() { this.children = []; }, append(child) { this.children.push(child); },
+    contains(node) { return this.children.includes(node); }, focus() { c.document.activeElement = c.focus = this; },
+  });
+  const slots = {}, targets = ['uu', 'todesk'], buttons = t => slots[t].actions.children;
+  for (const t of targets) {
+    const slot = slots[t] = element();
+    slot.actions = element();
+    slot.querySelector = s => s.includes('-acts') ? slot.actions : s.includes('data-remote-action')
+      ? buttons(t).find(b => s.includes(b.dataset.remoteAction)) : element();
+  }
+  const go = element(), input = element(), root = element(), bar = element();
+  root.querySelector = s => s === '.go__btn' ? go : input;
+  const standby = element();
+  standby.querySelector = s => s.includes('remote-open')
+    ? targets.flatMap(buttons).find(b => b.dataset.remoteOpen) : element();
+  Object.assign(c, { standby, standbySlots: slots, targets, remoteBar: bar, bar: element(),
+    cells: { pd: element(), ur: element(), win: element() }, observation: () => '', refreshCooldown() {},
+    remoteStopArmed: null, document: { createElement: element, addEventListener(_, fn) { c.key = fn; } } });
+  for (const k of ['pd', 'ur', 'win', 'remote']) c.deals[k] = { root: k === 'remote' ? root : element(), reset() {} };
+  vm.runInContext(source.slice(source.indexOf('  function setOpen('), source.indexOf('  async function sendRemote(')), c);
+  vm.runInContext(source.split('\n').find(line => line.includes("e.key === 'Escape'")), c);
+  c.render = c.renderRemote;
+  c.render();
+  const names = t => buttons(t).map(b => b.textContent);
+  const open = (t, i, label) => {
+    buttons(t)[i].onclick();
+    assert.equal(buttons(t)[i].textContent, '收起');
+    assert.equal(buttons(t)[i]['aria-expanded'], 'true');
+    assert.equal(buttons(t)[i]['aria-label'], `收起 ${c.remoteNames[t]} ${label}面板`);
+    assert.equal(go.textContent, label);
+    assert.equal(c.focus, input);
+  };
+  assert.deepEqual(names('uu'), ['开启']);
+  assert.deepEqual(names('todesk'), ['延长', '停用']);
+  open('uu', 0, '开启');
+  open('todesk', 0, '延长');
+  assert.deepEqual(names('uu'), ['开启']);
+  open('todesk', 1, '停用');
+  assert.deepEqual(names('todesk'), ['延长', '收起']);
+  c.key({ key: 'Escape' });
+  assert.equal(c.focus, buttons('todesk')[1]);
+  assert.equal(c.focus['aria-label'], '停用 ToDesk');
+  assert.equal(c.focus['aria-expanded'], 'false');
+  open('uu', 0, '开启');
+  buttons('uu')[0].onclick();
+  assert.equal(c.focus, buttons('uu')[0]);
+  assert.equal(c.focus.textContent, '开启');
+  c.render();
+  assert.equal(c.focus, buttons('uu')[0]);
+  assert.deepEqual(calls, []);
+});

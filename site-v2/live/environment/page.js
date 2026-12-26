@@ -338,7 +338,8 @@
       const version = row.version ? field(row.version, '装的版本') : row.installed === false ? '未装' : esc(missing('daily', row.version_gap));
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
-      const history = change ? esc(change.text) : row.date_gap ? field(row.date_gap, '日期说明') : row.installed === false ? '' : esc(missing('daily'));
+      const history = change ? esc(change.text) : row.date_gap ? field(row.date_gap, '日期说明') : row.installed === false ? '' : links.daily?.readFailed || row.read_error || row.q === 'unknown' ? esc(missing('daily', row.gap || '这次未能读取安装日期'))
+          : U.isStale(row) ? '安装记录已过期' : '无安装日期记录';
       const gap = row.official_comparison_gap;
       const comparison = { ...row.official_comparison, installed: row.installed, current_version: row.version };
       const comparable = !gap && !noVersion(comparison.target_version) && compared(comparison);

@@ -8,9 +8,7 @@ window.PROJECT_CONFIG = {
   "background": "assets/background.jpg",
   "projectNav": "project",
   "skillNav": "skill",
-  "repository": "wlyaaaaa/ProxyClean",
   "buttonArt": {
-    "看源码": ["cover-source-v1.webp", "12rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔网络看护〕技能页": [
       "go-skill-v3.compressed.webp",
@@ -185,9 +183,7 @@ window.PAGE_DATA = {
         "是什么样的程序：一个 Windows 小窗口，用 Windows 自带的脚本语言 PowerShell 写成，新旧两版 PowerShell 都能跑，不用另装别的。不想自己点，就跟 AI 说“帮我查是不是代理坏了，修好后再试一次”，AI 用它的命令行版跑同一套检查。",
         "主窗口的按钮：主要是“检查并修复上网问题”和“关闭代理，恢复普通上网”；有改动可以撤销时，还会出现“恢复上次修改”；检查详情另开一个窗口看。",
         "不在后台跑：不开机自启，也不用任何 AI 模型，判断全靠读电脑上现成的状态：Windows 的代理设置、哪个程序在本机开着哪个入口、网络往哪儿走的路线表、正在运行的程序和服务。",
-        "代码公开：点本栏底部的源码链接，就能在 GitHub 上下载程序。",
-        "源码：`wlyaaaaa/ProxyClean`",
-        "出处：GitHub `wlyaaaaa/ProxyClean` 的 `README.md`、`AGENTS.md`、`ControlCenter.xaml`、`ControlCenter.ps1`、`00-打开 ProxyClean.vbs`、`LICENSE`；仓库公开见它的 GitHub 仓库页（标着 Public）"
+        "出处：项目的 `README.md`、`AGENTS.md`、`ControlCenter.xaml`、`ControlCenter.ps1`、`00-打开 ProxyClean.vbs`、`LICENSE`"
       ],
       "buttons": [
         {

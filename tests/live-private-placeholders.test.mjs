@@ -72,3 +72,118 @@ test('a batch write-back lists every failed card with its own reason and counts 
   assert.equal(result.text('已生效'), '已生效 1 件。\n还没确认 1 件，再点一次可继续核对。\n'
     + '没生效 2 件：「合成事项c」：这条事项已经变化，请刷新后再处理；「合成事项d」：这条事项不能这样处理，请刷新页面。');
 });
+
+const liveScript = path => readFile(new URL('../site-v2/live/' + path + '.js', import.meta.url), 'utf8');
+for (const script of ['project/additions', 'project/precise-projects']) vm.runInNewContext(await liveScript(script), sandbox);
+const A = window.ProjectAdditions;
+
+test('正常轮询不会把空值变成读失败，只有重试用倒数', () => {
+  const state = { nextAt: new Date(Date.now() + 50000).toISOString(), readFailed: false, meta: {status: 200} };
+  for (const text of ['', '文件不在，无本机改动日期', '已停用', '暂无版本记录', '仅本人可见', '本轮未触发挪窗']) {
+    assert.equal(window.LiveWait.hasAgainMark(A.missing(text, state)), false);
+  }
+  for (const reason of ['0 次', '本机文件仅本人可见', '未安装']) {
+    assert.equal(U.waitMissing(state.nextAt, reason, false), reason);
+    assert.equal(U.waitMissingHtml(state.nextAt, reason, false), reason);
+  }
+  for (const key of ['readFailed', 'again']) assert.ok(window.LiveWait.hasAgainMark(A.missing('读取来源超时', {...state, [key]: true})));
+});
+
+function renderProject(id, viewer, metrics, failed = false) {
+  const timeline = {}, graph = () => ({ el: {classList: {toggle() {}}}, head: {}, cut: {}, explain: {},
+    viz: {dataset: {}, toggleAttribute() {}, querySelector: () => timeline} });
+  const old = U.html;
+  U.html = (el, html) => { el.html = html; };
+  A.setMainRead({ nextAt: new Date(Date.now() + 50000).toISOString(), readFailed: failed });
+  try {
+    const blocks = window.ProjectPages[id].board({sections: [{metrics}]}, viewer, graph, {dataset: {}},
+      {dayStamp: String, route: String, records: String, arts: {items: []}, changeLog: {items: []}});
+    return blocks[0].viz.html + (timeline.html || '');
+  } finally { U.html = old; A.setMainRead(null); }
+}
+
+test('保险箱按实际回包区分两版可见、受限、真失败、过时与文件存在', () => {
+  const file = {id: 'local_file', value: {exists: false, bytes: null, text: '不在'}, q: 'ok'};
+  const modified = {id: 'modified', value: null, q: 'unknown'};
+  const key = {id: 'key_backup', value: {versions: 8, changed: '12-24'}};
+  const vault = (mode, a, b, failed) => renderProject('vault-tool', mode, [a, b, key], failed);
+  for (const mode of ['owner', 'public']) {
+    const html = vault(mode, file, modified);
+    assert.match(html, /本机默认路径未找到独立加密文件/);
+    assert.match(html, /文件不在，无本机改动日期/);
+    assert.match(plain(html), /Key 仓密钥备份存了 8 版 · 最后入库 12-24/);
+    assert.doesNotMatch(html, /待补读数|没读到|再读|\u2063/);
+    assert.equal(U.projectHeadline({id: 'vault-tool', headline: file}, mode).text, '未找到本机文件');
+  }
+  const hidden = [file, modified].map(m => ({...m, value: null, visibility: 'owner'}));
+  const html = vault('public', ...hidden);
+  assert.equal(plain(html).match(/仅本人可见/g).length, 2);
+  assert.doesNotMatch(html, /文件不在|待补读数|\u2063/);
+  const failed = vault('owner', {...file, q: 'unknown', value: null, gap: '读取来源超时'}, modified, true);
+  assert.match(failed, /读取来源超时/);
+  assert.ok(window.LiveWait.hasAgainMark(failed));
+  assert.doesNotMatch(failed, /未找到|文件不在/);
+  assert.match(vault('owner', {...file, q: 'stale'}, modified), /过期/);
+  const present = vault('owner', {...file, value: {exists: true, bytes: 1024}}, {...modified, q: 'ok', value: '12-26'});
+  assert.match(plain(present), /在 · 1 KB最后改动 12-26/);
+});
+
+test('Key 的图片数来自当前快照，第五版只显示历史日期', () => {
+  const metrics = dates => [{id: 'archived_file', value: {count: 1}}, {id: 'versions', value: dates.length},
+    {id: 'archive_history', value: {dates}}, {id: 'remote_match', value: {state: 'match'}}];
+  const text = plain(renderProject('key', 'owner', metrics(['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'])));
+  assert.match(text, /1 张当前加密图片/);
+  assert.match(text, /第 5 版e/);
+  assert.doesNotMatch(text, /三张/);
+  assert.match(renderProject('key', 'owner', metrics([])), /暂无版本记录/);
+});
+
+test('手机系统限额区分超额、部分时段和账期用量缺失', async () => {
+  const source = await liveScript('phone/page');
+  const limit = vm.runInNewContext(source.slice(source.indexOf('  function trafficLimit('), source.indexOf('  const temperature =')) + '\ntrafficLimit',
+    {formattedHtml: (_, text) => text, bytes: U.trafficBytes, sp: String, fh: String});
+  const row = {sim: 'sim1', limit: 4096, remaining: 0, kind: 'android_system_limit', exceeded_bytes: 1024};
+  assert.match(limit(row), /系统流量限额 4 KB · 已超额 1 KB/);
+  assert.match(limit({...row, q: 'partial', exceeded_bytes: 0, remaining: 2048}), /最多还剩 2 KB/);
+  const unknown = limit({...row, q: 'unknown', gap: '未读到本账期系统限额用量'});
+  assert.match(unknown, /未读到本账期系统限额用量/);
+  assert.doesNotMatch(unknown, /超额|还剩|上限/);
+  assert.doesNotMatch(limit({...row, q: 'unknown', gap: '账期用量未读全，剩余数只是上限'}), /超额|还剩|上限/);
+});
+
+test('副本按任务读数识别停用、正在跑、未排期、过期和漏字段', async () => {
+  const source = await liveScript('project/backup-and-launcher');
+  const common = vm.runInNewContext(source.slice(source.indexOf('  function common('), source.indexOf('  function diskCopy(')) + '\ncommon',
+    {window, esc: String, dated: (_, s) => s});
+  const next = (g, tasks = []) => common({}, null, {dataset: {}}, {route: String, additions: {
+    backups: {sets: [{id: 'demo', g}]}, tasks: {items: tasks},
+  }}).next('demo', 'g');
+  assert.equal(next({enabled: false, task_state: 'disabled'}), '已停用');
+  assert.equal(next({enabled: true, task_state: 'running'}), '本轮进行中');
+  assert.equal(next({enabled: true, next_run_at: null}), '待排下次');
+  assert.match(next({enabled: true}), /未提供下次排程/);
+  assert.match(next({enabled: true, q: 'stale', next_run_at: null}), /过期/);
+  assert.match(next({task_id: 'id'}, [{id: 'id', scheduler_readable: false}]), /未能读取备份排程/);
+  assert.match(next({task_id: 'id'}, [{id: 'id', next_at: '2080-01-01'}]), /2080-01-01/);
+});
+
+test('零毫秒和分段耗时没采全分开显示', async () => {
+  const source = await liveScript('project/pc-panel-hub');
+  const timing = vm.runInNewContext(source.slice(source.indexOf('function timing('), source.indexOf('function screen(')) + '\ntiming', {window, esc: String});
+  const times = new Map(['fetch_ms', 'render_ms', 'send_ms', 'sleep_ms', 'elapsed_ms'].map(k => [k, {value: 0}]));
+  assert.match(timing(times), /用时 0 毫秒/);
+  times.delete('fetch_ms');
+  assert.match(timing(times), /缺少有效的分段耗时/);
+});
+
+test('只在真实缺读时保留该字段的重读时间，不用主页面的轮询时间', () => {
+  const at = new Date(Date.now() + 45000).toISOString();
+  A.setMainRead({readFailed: false, nextAt: at});
+  try {
+    assert.equal(A.readingGap({q: 'ok'}, '交付记录'), '');
+    assert.equal(A.readingGap({q: 'stale'}, '交付记录'), '交付记录的读数已过期');
+    const failure = A.readingGap({read_error: 'source_timeout', gap: '读取来源超时', nextAt: at}, '交付记录');
+    assert.match(failure, /读取来源超时/);
+    assert.ok(window.LiveWait.hasAgainMark(failure));
+  } finally { A.setMainRead(null); }
+});

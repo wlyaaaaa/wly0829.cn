@@ -7,9 +7,7 @@ window.PROJECT_CONFIG = {
   },
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
-  "repository": "wlyaaaaa/devconfig-backup",
   "buttonArt": {
-    "看源码": ["cover-source-v1.webp", "10.6rem"],
     "看本项目实况": ["cover-live-v1.webp", "10.6rem"],
     "去〔备份与恢复〕": [
       "go-backup-v3.compressed.webp",
@@ -177,8 +175,6 @@ window.PAGE_DATA = {
       "detail": [
         "存在哪：软件设置存本机、G 盘（一直插在电脑上的那块备份硬盘）和云盘三处；微信原件存 G 盘和云盘，也可以点名在本机另存一份。",
         "怎么用：本机和 G 盘那份平时到点自己跑，云盘那份要时手动传；想看情况，去实况的备份页，也可以直接问 AI。",
-        "代码公开：全部代码放在 GitHub 上，下一条是链接。",
-        "源码：`wlyaaaaa/devconfig-backup`",
         "出处：`README.md`、`AGENTS.md`"
       ],
       "buttons": [

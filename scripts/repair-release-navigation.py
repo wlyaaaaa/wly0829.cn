@@ -27,7 +27,10 @@ RULE_TOPICS = {
     'privacy-data': 'privacy_data_contract', 'protected-actions': 'protected_actions_contract',
     'rule-release': 'rule_release_contract',
 }
-PRIVATE_REPOS = {'github.com/wlyaaaaa/github-local-index', 'github.com/wlyaaaaa/llm-backend-toolkit'}
+sys.path.insert(0, str(Path(__file__).resolve().parent / 'content-refresh'))
+from selected_publish import private_repos, repo_name
+
+PRIVATE_REPOS = private_repos() | {'wlyaaaaa/github-local-index', 'wlyaaaaa/llm-backend-toolkit'}
 HOST_CAPABILITIES = {'/#system-node-documents-skill': '/skills/#skill-documents',
                      '/#system-node-pdf-skill': '/skills/#skill-pdf',
                      '/#grafana-status': '/cockpit/#grafana'}
@@ -216,15 +219,17 @@ def remove_private_links(text):
     def replace(match):
         a = match[1]
         href = re.search(r'\bhref=["\']([^"\']+)["\']', a)
-        if not href or urlsplit(html.unescape(href[1])).netloc + urlsplit(html.unescape(href[1])).path.rstrip('/') not in PRIVATE_REPOS:
+        if not href or repo_name(html.unescape(href[1])) not in PRIVATE_REPOS:
             return match[0]
+        if 'project-repo' in a or '看源码' in match[0]:
+            return ''
         # Keep the exact displayed introduction, icon and label as ordinary text.
         attrs = re.sub(r'\s+(?:href|target|rel)=["\'][^"\']*["\']', '', a)
         body = match[2].replace('公开仓库', '私有仓库') if 'project-visibility' in attrs else match[2]
         return '<span' + attrs + '>' + body + '</span>'
     text = re.sub(r'<a(\s[^>]*?)>(.*?)</a>', replace, text, flags=re.S)
-    for repo in PRIVATE_REPOS:
-        text = re.sub(r'("(?:repositoryUrl|repo_url)"\s*:\s*")https://' + re.escape(repo) + r'/?(")', r'\1\2', text)
+    text = re.sub(r'("(?:repositoryUrl|repo_url)"\s*:\s*")([^"]+)"',
+                  lambda m: m[1] + '"' if repo_name(m[2]) in PRIVATE_REPOS else m[0], text, flags=re.I)
     return text
 
 

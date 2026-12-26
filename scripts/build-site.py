@@ -32,6 +32,7 @@ LEGACY_REDIRECTS = {
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'scripts/content-refresh'))
 import rules_snapshot
+from selected_publish import private_repos, strip_private_sources
 
 
 def load(name, relative):
@@ -212,6 +213,7 @@ def legacy_routes(dist, runtime):
 
 
 def connect_cockpit(dist):
+    private = private_repos()
     project_ids = {'chinese-asr': 'chineseasr'}
     cover_links = read(ROOT / 'site-v2/live/project/cover-links.json')
     decode = json.JSONDecoder().raw_decode
@@ -222,13 +224,18 @@ def connect_cockpit(dist):
         raw = path.read_text('utf-8')
         start = raw.index('window.PAGE_DATA = ') + len('window.PAGE_DATA = ')
         data, end = decode(raw[start:])
+        prefix = raw[:start]
+        head, marker, text = prefix.partition('window.PROJECT_CONFIG = ')
+        config, size = decode(text) if marker else ({}, 0)
+        stripped = strip_private_sources(config, data, private)
+        if stripped and marker:
+            prefix = head + marker + json.dumps(config, ensure_ascii=False, indent=2) + text[size:]
         buttons = [button for cards in data.values() for card in cards for button in card.get('buttons', [])
                    if button['label'] == '看实况' and not button.get('href')]
         for button in buttons:
             button['href'] = target
         cover_id = cover_links.get(path.parent.name)
         if cover_id and path.with_name('project.html').is_file():
-            config, _ = decode(raw.split('window.PROJECT_CONFIG = ', 1)[1])
             cover_buttons = data['project'][0].setdefault('buttons', [])
             # 专用按钮图由讲解页在核过实况内容后登记。
             if (cover_label in config.get('buttonArt', {})
@@ -240,8 +247,8 @@ def connect_cockpit(dist):
                 button = {'label': '看源码', 'href': 'https://github.com/' + config['repository']}
                 cover_buttons.append(button)
                 buttons.append(button)
-        if buttons:
-            path.write_text(raw[:start] + json.dumps(data, ensure_ascii=False, indent=2) + raw[start + end:], encoding='utf-8', newline='')
+        if buttons or stripped:
+            path.write_text(prefix + json.dumps(data, ensure_ascii=False, indent=2) + raw[start + end:], encoding='utf-8', newline='')
             count += len(buttons)
     return count
 

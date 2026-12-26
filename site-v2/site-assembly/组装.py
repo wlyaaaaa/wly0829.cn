@@ -90,6 +90,7 @@ WEB = PIPE / '网站示意'
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import rules_snapshot
 sys.path.insert(0, str(HERE.parents[1] / 'scripts/content-refresh'))
+from selected_publish import private_repos, strip_private_sources
 from editorial_ledger import atomic_write_bytes, companion_root
 sys.path.insert(0, str(PIPE / '工具'))
 from consistency_scan import load_public_policy, public_word_pattern, load_formal_public_policy, formal_public_word_pattern
@@ -1172,7 +1173,8 @@ def snapshot_images(log=True, visibility=None):
 
 
 def external_values():
-    return {'@assembly/connect-fixed': connect_fixed(), '@assembly/website-projects': project_visibility()}
+    return {'@assembly/repo-visibility': sorted(private_repos()),
+            '@assembly/connect-fixed': connect_fixed(), '@assembly/website-projects': project_visibility()}
 
 
 def external_fingerprints(values=None, previews=None, *, keys=None):
@@ -1278,7 +1280,8 @@ def unmention(line, names, where):
     return line
 
 
-def build_project_pages(real_pages, hidden=None):
+def build_project_pages(real_pages, hidden=None, private=None):
+    private = private_repos() if private is None else private
     hidden = hidden_ids() if hidden is None else hidden
     withdrawn = [r for r in read_table(TABLE.read_text(encoding='utf-8-sig'), '技能表') if r['状态'] == '下线']
     withdrawn_names = {r['中文名'] for r in withdrawn}
@@ -1343,6 +1346,9 @@ def build_project_pages(real_pages, hidden=None):
                     data_changed |= buttons != card['buttons'] or detail != card['detail']
                     card.update(buttons=buttons, detail=detail)
             for name in removed_refs | unlisted: references.pop(name)
+        project_file = content.parent / 'project.json'
+        project = json.loads(project_file.read_text(encoding='utf-8-sig'))
+        data_changed |= strip_private_sources(config, data, private, project)
         if data_changed:
             tail = tail[:data_start] + json.dumps(data, ensure_ascii=False, indent=2) + tail[data_start+data_end:]
         buttons = list(config.get('buttonArt', {}).values())
@@ -1350,8 +1356,6 @@ def build_project_pages(real_pages, hidden=None):
             buttons.append(config['detailArt'])
         for value in buttons:
             button_thumbnail(content.parent / 'assets/buttons', value)
-        project_file = content.parent / 'project.json'
-        project = json.loads(project_file.read_text(encoding='utf-8-sig'))
         project['sections'] = {name: section for name, section in project['sections'].items() if section['slug'] in slugs}
         for key in ('buttonArt', 'detailArt'):
             if key in config:
@@ -1880,7 +1884,7 @@ def build_live(previews, editor):
                 page.write_text(updated, encoding='utf-8')
 
 
-def assemble(rule_pages, previews, editor, fixed, hidden, public_guides):
+def assemble(rule_pages, previews, editor, fixed, hidden, public_guides, private):
     ART_CACHE.mkdir(parents=True, exist_ok=True)
     projects, skills = step(load_catalog, hidden)
     for build in (build_home, build_header):
@@ -1893,7 +1897,7 @@ def assemble(rule_pages, previews, editor, fixed, hidden, public_guides):
     shutil.copytree(WEB / '公用' / 'motion', SITE / 'motion', ignore=shutil.ignore_patterns('*.md'))
     # 先定讲解页的按钮图片，项目墙直接用同一份缩图和尺寸。
     real_pages = {p['项目ID']: project_pages(p['项目ID']) for p in projects}
-    n_html = step(build_project_pages, real_pages, hidden)
+    n_html = step(build_project_pages, real_pages, hidden, private)
     pcards, scards, n_p, n_s = step(build_lists, projects, skills, real_pages)
     step(build_principles)
     step(build_not_found)
@@ -1983,7 +1987,8 @@ def run_assembly(args):
         visibility = values['@assembly/website-projects']
         previews, editor = step(snapshot_images, True, visibility)
         external = external_fingerprints(values, (previews, editor))
-        inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js', CONNECT_VIEWS]
+        inputs = [*source_files(), *rule_inputs(), HERE.parents[1] / 'app/computer-access-model.js',
+                  HERE.parents[1] / 'scripts/content-refresh/selected_publish.py', CONNECT_VIEWS]
         dependencies = '|'.join(version(name) for name in ('Pillow', 'fonttools', 'brotli', 'beautifulsoup4', 'markdown', 'markdown-it-py', 'mistune', 'Pygments'))
         key = hashlib.sha256((step(input_key, inputs) + json.dumps(external, sort_keys=True) + dependencies).encode()).hexdigest()
         signed = signed_rule_pages()
@@ -1992,7 +1997,8 @@ def run_assembly(args):
         owner_guides = step(build_owner_guides, OUT, public_guides)
         def create():
             SITE.mkdir()
-            assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility), public_guides)
+            assemble(rule_pages, previews, editor, values['@assembly/connect-fixed'], hidden_ids(visibility), public_guides,
+                     set(values['@assembly/repo-visibility']))
         cached_tree('assembled', key, SITE, create)
         added, changed, removed = step(sync)
         proof = {'owner_rules': owner_rules, 'owner_guides': owner_guides,

@@ -307,7 +307,7 @@
     const band = [long?.early_fraction, long?.late_fraction, splitAt].every(known) ? [1 - long.early_fraction, 1 + long.late_fraction] : null;
     const limit = band ? T.duration(splitAt * 60) : '';
     const bandNote = band ? `绿带按估 ${limit}及以上的单子画：比估的早 ${pct(long.early_fraction)} 到晚 ${pct(long.late_fraction)} 都算准，正好在边上也算。`
-      : '估算程序未提供允许范围，绿带暂缺。';
+      : '这次估算没有给出允许的误差范围。';
     const shortNote = limit && [short?.early_minutes, short?.late_minutes].every(known)
       ? `估不到 ${esc(limit)}的单子，早 ${int(short.early_minutes)} 分钟到晚 ${int(short.late_minutes)} 分钟算准。` : '';
     const weeks = weekLabels(d).length;
@@ -541,7 +541,7 @@
     const count = last?.characters ?? (last?.at === sample?.at ? sample?.characters : null);
     const rule = /^docs\/contracts\/agents\.([a-z-]+)\.md(?:#.*)?$/.exec(hook.rule || '');
     const result = last?.at ? [esc(last.event || hook.key), esc(`${T.day(last.at)} ${T.clock(last.at)}`),
-      last.error ? '出错' : '', known(count) ? `交给 AI ${int(count)} 字` : '字数查不到'].filter(Boolean).join(' · ')
+      last.error ? '出错' : '', known(count) ? `交给 AI ${int(count)} 字` : '未记注入字数'].filter(Boolean).join(' · ')
       : hook.no_run_log ? '跑的时候不留记录，没记次数' : [describe(hook.event), '没有留存的运行结果'].filter(Boolean).join(' · ');
     const continued = (metrics_by_period?.['7d'] || metrics)?.continued;
     const details = HOOK_FIELDS.map(([label, key]) => {
@@ -551,10 +551,10 @@
         : describe(hook[key]);
       const text = key === 'char_count' ? value.replace('最多1 万字', '最多 1 万字') : value;
       const extra = key === 'blocking' && known(continued) ? ` <b class="ag-keep">近 7 天让 AI 多跑了 ${int(continued)} 轮</b>` : '';
-      return `<div><dt>${label}</dt><dd>${text || '说明暂缺'}${extra}</dd></div>`;
+      return `<div><dt>${label}</dt><dd>${text || '无额外说明'}${extra}</dd></div>`;
     }).join('');
     return `<article class="ag-hook${dim(id)}" data-host="${esc(id || '')}"><h4><span class="ag-truncate" title="${esc(U.addressed(U.fieldText(hook.name, viewer), viewer))}">${describe(hook.name, '钩子名称')}</span><small class="tp-hostname">${describe(hook.host)}</small></h4>
-      ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(describe(hook.summary, '钩子说明') || '钩子说明暂缺')}</p>
+      ${withSample && hook.when ? `<dl class="ag-hook-facts">${details}</dl>` : `<p class="tp-small">${keepWords(describe(hook.summary, '钩子说明') || '无额外说明')}</p>
       ${notes.filter(Boolean).map(note => `<p class="ag-hook__num">${keepWords(describe(note))}</p>`).join('')}`}
       ${sample?.text != null ? `<details class="tp-details" id="sample-${esc(hook.host + '-' + hook.key)}"><summary class="live-disclosure">最近一次塞给 AI 的原样 · ${esc(when(sample.at))}</summary><pre>${F(sample.text, '这次塞的内容')}</pre></details>` : ''}</article>`;
   }

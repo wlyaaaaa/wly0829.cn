@@ -4,6 +4,7 @@
   const { esc } = U;
   const registry = window.ProjectPages ||= {};
   const pending = () => window.ProjectAdditions.missing();
+  const gap = (metric, subject) => esc(window.ProjectAdditions.readingGap(metric, subject));
   const nightly = '计划任务 · 每晚核对';
   const job = '计划任务 · 每晚';
   const vaultPage = '/live/project/?id=vault-tool';
@@ -24,6 +25,7 @@
   const cell = (m, key) => m[key]?.value;
   const metricText = (m, key, viewer) => {
     const field = m[key], value = field?.value;
+    if (viewer === 'public' && U.privateField(field)) return U.fieldHtml(field, { name: field.label || '这项项目读数', kind: viewer });
     const html = Number.isFinite(value) ? esc([fmt(value), field.unit].filter(Boolean).join(' '))
     : safe(U.fieldText(field?.text ?? value?.text ?? value, viewer) || pending());
     return U.labeledHtml(field, ['$', 'text', 'value'], '这项项目读数', viewer, html);
@@ -73,8 +75,8 @@
       }).join('') + '</div>' : '' });
   }
 
-  function chart(series) {
-    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${Array.isArray(series?.days) ? '待补读数' : pending()}</p>`;
+  function chart(series, field) {
+    if (!Array.isArray(series?.days) || !series.days.length) return `<p>${gap(field, '交付记录') || (Array.isArray(series?.days) ? '近 30 天暂无交付记录' : '交付记录缺少每日统计')}</p>`;
     const keys = ['claude', 'codex', 'other'], labels = ['Claude', 'Codex', '没标来源'];
     const totals = series.days.map(d => keys.reduce((sum, key) => sum + d[key], 0));
     const spread = [...totals].sort((a, b) => a - b);
@@ -121,7 +123,7 @@
         <p>最近一次取用 ${safe(date(last, stamp))}</p>
         <p>累计交给程序 ${valueUnit(lifetime.total, '次')}${lifetime.since ? '（' + esc(stamp(lifetime.since)) + '起）' : ''}</p></div>
         <div><b>近 30 天每天交给程序</b>${Number.isFinite(chartDays) ? '（有取用的天数含本人复制，共 ' + fmt(chartDays) + ' 天）' : ''}
-        ${chart(lifetime)}${link(records('caller_hosts'), '明细')}</div></div>`, cut(last || m.successful30?.at, stamp),
+        ${chart(lifetime, m.delivery_series)}${link(records('caller_hosts'), '明细')}</div></div>`, cut(last || m.successful30?.at, stamp),
       '柱子按账本中成功交付给程序的记录统计。累计从现存账本最早一天起算。');
     add('interface', '界面', '更新网页时换图', '');
     const desktop = cell(m, 'desktop_version');
@@ -152,7 +154,7 @@
       ${task?.failed === true && task.href ? `<div class="pp-warning">${link(route(task.href), '这次计划任务记失败')} </div>` : ''}
       <small>${U.dottedParts([taskPlan, m.credential_updates?.at && noBreak(esc(cut(m.credential_updates.at, stamp)))])}</small></section>
       <section class="pp-inset"><b>恢复集</b><strong class="pp-big">${recovery.complete === true ? '完整' : recovery.complete === false ? '待核对' : pending()} · ${valueUnit(recovery.asset_count, '项')}</strong>
-      <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : window.ProjectAdditions.missing(label + '待补读数'), recovery[key] === true ? 'green' : '')).join('')}</div>
+      <div class="pp-legend">${checks.map(([key, label]) => mark(recovery[key] === true ? '✓ ' + label : recovery[key] === false ? label + '待核对' : window.ProjectAdditions.readingGap(m.recovery_set, label) || label + '尚无核对结果', recovery[key] === true ? 'green' : '')).join('')}</div>
       <small>${esc(cut(m.recovery_set?.at, stamp, '截至'))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
       '过期提醒按每天检查结果更新。恢复集完整表示登记的副本都已核对。');
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
@@ -178,7 +180,7 @@
     const last = remote.last_match_at && esc(cut(remote.last_match_at, stamp, '最后一致'));
     const box = add('archive', '密钥存好了吗', nightly, `<div class="pp-triplet">
       ${tile(status, '远端私人仓库与本机' + (last ? `<small>${last}</small>` : ''), remote.state === 'match')}
-      ${tile(amount, '加密图片' + (Number.isFinite(archive.bytes) ? ` · 共 ${esc(U.trafficBytes(archive.bytes))}` : ''), false)}
+      ${tile(amount, '当前加密图片' + (Number.isFinite(archive.bytes) ? ` · 共 ${esc(U.trafficBytes(archive.bytes))}` : ''), false)}
       ${tile(safe(date(saved, stamp)), `最后一次入库<small>图片文件改于 ${safe(date(written, stamp))}</small>`, false)}
       </div><section class="pp-inset pp-versions"><b>存过的 ${fmt(cell(m, 'versions'))} 版</b><div></div></section>`, cut(m.versions?.at, stamp),
       '每版是一次加密载体在本机历史中的变化，远端核对只比默认分支和本机提交。');
@@ -189,7 +191,7 @@
       box.viz.dataset.versionPage = page;
       U.html(host, `<div class="pp-timeline">${timeline.slice(start, end).map((at, i) => {
         const version = start + i + 1;
-        return `<div><i></i><b>${noBreak(`第 ${version} 版`)}${version === timeline.length ? ' · ' + noBreak('现在用的') : ''}</b><small>${safe(date(at, stamp))}</small>${version === 5 ? '<small>换成三张加密图片</small>' : ''}</div>`;
+        return `<div><i></i><b>${noBreak(`第 ${version} 版`)}${version === timeline.length ? ' · ' + noBreak('现在用的') : ''}</b><small>${safe(date(at, stamp))}</small></div>`;
       }).join('')}</div>
         ${timeline.length > 5 ? `<div class="pp-page"><button class="more" data-direction="1"${start ? '' : ' disabled'}>‹ 更早</button><button class="more" data-direction="-1"${page > 0 ? '' : ' disabled'}>更新 ›</button></div>` : ''}`, false);
       host.onclick = event => {
@@ -198,7 +200,7 @@
       };
     }
     if (Array.isArray(timeline) && timeline.length) draw(Math.min(Number(box.viz.dataset.versionPage || 0), Math.floor((timeline.length - 1) / 5)));
-    else U.html(host, `<p>${Array.isArray(timeline) ? '待补读数' : pending()}</p>`, false);
+    else U.html(host, `<p>${gap(m.archive_history, '版本历史') || (Array.isArray(timeline) && !cell(m, 'versions') ? '暂无版本记录' : '版本时间轴缺少入库日期')}</p>`, false);
     history(add, ctx);
     const keyRows = [
       ['tracked_files', '本仓已跟踪文件', '安全说明、实况接入文件和加密图片'],
@@ -214,11 +216,22 @@
     const { stamp, route, records, arts } = ctx;
     const file = cell(m, 'local_file') || {}, backup = cell(m, 'key_backup') || {};
     const modified = cell(m, 'modified');
-    const fileText = Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : metricText(m, 'local_file', viewer);
-    add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>最后改动 ${dateLabel(modified, stamp)}</p>
-      <p>每晚只看文件大小和日期，${noBreak('不打开')}、${noBreak('不解密')}。</p>
-      ${row('密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : pending()} · 最后入库 ${dateLabel(backup.changed, stamp)} ${link(route(keyPage), '去 Key')}`, backup.at && `Key 截至 ${dateLabel(backup.at, stamp)}`)}`,
-      cut(m.local_file?.at, stamp), '界面只对应这份保险箱的文件属性。');
+    const hidden = key => viewer === 'public' && U.privateField(m[key]);
+    const issue = gap(m.local_file, '本机文件') || (file.error ? '本机文件检查失败' : '');
+    const absent = !hidden('local_file') && !issue && file.exists === false;
+    const fileText = hidden('local_file') ? metricText(m, 'local_file', viewer)
+      : issue || (absent ? '本机默认路径未找到独立加密文件'
+        : Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : '本机文件检查未返回文件属性');
+    const change = hidden('modified') ? metricText(m, 'modified', viewer)
+      : absent ? '文件不在，无本机改动日期'
+      : issue ? '本机改动日期尚未核实'
+      : gap(m.modified, '本机改动日期') || (modified ? `最后改动 ${dateLabel(modified, stamp)}` : '文件检查未返回本机改动日期');
+    add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>${change}</p>
+      <p>每晚只检查本机默认路径是否存在、大小和日期，${noBreak('不打开')}、${noBreak('不解密')}。</p>
+      ${row('Key 仓密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : gap(m.key_backup, 'Key 备份') || '未返回版本数'}` +
+        (backup.changed ? ` · 最后入库 ${dateLabel(backup.changed, stamp)}` : backup.versions > 0 ? ' · 缺少入库日期' : '') +
+        ' ' + link(route(keyPage), '去 Key'), backup.at && `Key 截至 ${dateLabel(backup.at, stamp)}`)}`,
+      cut(m.local_file?.at, stamp), 'Key 仓备份的是密钥，和本机默认路径的加密文件分开存放。');
     const required = cell(m, 'windows_required_packages');
     add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}
       ${tile(required === 0 ? '不用装' : valueUnit(required, '个'), required === 0 ? 'Windows 上加密无需另装第三方包' : 'Windows 上加密需要的第三方包')}</div>`, cut(m.slot_capacity?.at, stamp),
@@ -259,7 +272,9 @@
     'vault-tool': { render: vault, grid: ['vault', 'capabilities', 'artifacts', 'changes', 'more-data'], full: ['more-data'],
       readsArtifacts: true, artifactLabel: '最近产物',
       strip(d) {
-        const at = cell(metrics(d), 'modified'), time = new Date(at);
+        const m = metrics(d);
+        if (cell(m, 'local_file')?.exists === false) return '';
+        const at = cell(m, 'modified'), time = new Date(at);
         if (!at || !Number.isFinite(+time)) return '';
         const parts = Object.fromEntries(new Intl.DateTimeFormat('zh-CN', {
           timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',

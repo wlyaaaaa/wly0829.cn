@@ -309,7 +309,7 @@
     .replace(/(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d\d:\d\d)?/g, date => `<span class="live-unit">${date}</span>`));
   const display = s => dateWords(sp(s)).replaceAll('登记', '记录');
   const headline = (it, short = '') => {
-    const h = it.headline, v = h?.value, seconds = v?.window?.seconds;
+    const h = U.projectHeadline(it, viewer), v = h?.value, seconds = v?.window?.seconds;
     const days = h?.id === 'contribution_days' || h?.data_through;
     const supplied = v?.window ? v.text || h?.text : h?.text || v?.text;
     let value = short || (days && Number.isFinite(v) ? v : supplied || (v ?? (h?.rewrite === 'pending' ? sp(h) : null)));
@@ -354,7 +354,7 @@
       const privateName = U.visitorPrivateText(words, viewer, '项目名称');
       const shown = newProjectLabel(it) + (privateName || words.replace(/名册(?![^<>]*>)/g, '<span style="white-space:nowrap">$&</span>'));
       const note = privateName ? '' : nameNote(it, hidden);
-      const h = it.headline, amount = U.projectAmount(it, viewer), fields = [h?.text, h?.value?.text, h?.value, h];
+      const h = U.projectHeadline(it, viewer), amount = U.projectAmount(it, viewer), fields = [h?.text, h?.value?.text, h?.value, h];
       const quiet = viewer === 'owner' && U.visitorWholeHidden(it, '$');
       const marked = !quiet && !amount && fields.find(v => v && typeof v === 'object' && (v.hidden || v.hidden_block || ['owner', 'pending', 'rewritten'].includes(v.visibility) || v.public === 'owner' || v.public === 'rewrite' || v.rewrite));
       const original = dateWords(String(headline(it)).trim());

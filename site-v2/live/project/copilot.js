@@ -110,7 +110,7 @@
     const ordered = [...run.items].sort((a, b) => Object.keys(formats).indexOf(a.kind) - Object.keys(formats).indexOf(b.kind));
     const tiles = ordered.map((it, i) => {
       const target = U.artifactAction(it, viewer, route);
-      const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : '<small>待补读数</small>';
+      const action = target ? pcActions({ id: ID + '-' + it.title + '-' + it.at + '-' + i }, [target]) : `<small>${viewer === 'public' ? '仅可信设备打开' : '无本地打开入口'}</small>`;
       return '<div class="cp-file"><span>' + esc(formats[it.kind] || U.fieldText(it.title, viewer)) + '</span>' + action + '</div>';
     }).join('');
     return '<section class="cp-run"><header><b>' + esc(run.group) + '</b><time>' + esc(date(run.at, false)) + '</time></header><div class="cp-files">' + tiles + '</div></section>';

@@ -158,7 +158,7 @@
       }).join('')}</ul></details>`;
     }).join('');
     const count = d.artifacts?.count;
-    return `<div class="media-recent-list">${html || (Array.isArray(rows) ? '<p class="pj-note media-missing">待补读数</p>' : missing())}</div><div class="media-foot">${nav('recent', days.length > start + perPage, recentPage > 0)}${count != null ? `<a class="more" href="#artifacts">全部 ${num(count)} 份 ›</a>` : ''}${cutoff(m.recent_days)}</div>`;
+    return `<div class="media-recent-list">${html || (Array.isArray(rows) ? `<p class="pj-note media-missing">${esc(window.ProjectAdditions.readingGap(m.recent_days, '最近入库记录') || '最近没有新收进来的影音')}</p>` : missing())}</div><div class="media-foot">${nav('recent', days.length > start + perPage, recentPage > 0)}${count != null ? `<a class="more" href="#artifacts">全部 ${num(count)} 份 ›</a>` : ''}${cutoff(m.recent_days)}</div>`;
   }
 
   function board(d, viewer, graphBlock, element) {
