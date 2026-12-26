@@ -211,8 +211,11 @@
     if (pending) {
       const gaps = shortfalls(sp, m.month, cur);
       sources.push(`正式账单未齐${gaps.length ? '，' + gaps.join('，') : ''}。`);
-      for (const s of m.sources || []) if (s?.name && ymd(s.through))
-        sources.push(`${s.name}按${(s.basis || '日报').replace('（末笔）', '')}暂计，最近一笔在${dated(s.through, cur)}。`);
+      for (const s of m.sources || []) if (s?.name && ymd(s.through)) {
+        const basis = (s.basis || '日报').replace('（末笔）', '').trim();
+        const note = /^已|[，,。；;！？]/.test(basis) ? `（${basis.replace(/。$/, '')}）` : `按${basis}暂计`;
+        sources.push(`${s.name}${note}，最近一笔在${dated(s.through, cur)}。`);
+      }
     }
     if (owner && (isCur || pending) && finite(m.notice_total) && m.notice_total > 0)
       sources.push(`人民币合计已含手机通知暂计的 ¥${m.notice_total.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}。`);
