@@ -2,7 +2,7 @@
   <div class="g5-day" data-copy-text="场景是在外用笔记本远控家里的台式机。台式机运行软件、存文件，笔记本收画面和声音，键盘鼠标的操作传回台式机。以下是使用说明，并未要求启动连接或操作电脑。
 1. 台式机开着并已进入 Windows 桌面。登录笔记本通常会打开 Moonlight 6.2.0 的主机列表，关闭过就自己再开。在家同网优先走局域网，在外确认笔记本已联网、Tailscale 在线。用原配对选台式机 → Desktop（桌面），不必重配。主机在线但停在登录页时，先在 /computer-access/#cell-win 的 Windows 卡点「解锁」，看到「Windows 已解锁」再连。
 2. 点进串流画面，打开开始菜单或切换一个原有窗口，确认响应的是台式机。串流里的 AI、程序和保存的文件都在台式机上。需要把文件带走，先传到笔记本，再到笔记本确认收到。普通文字可直接复制，图片和文件见第 04 节。
-3. 在笔记本按 Ctrl+Alt+Shift+D 最小化 Moonlight，回本地做事，点任务栏 Moonlight 回到远端。只想释放键鼠用 Ctrl+Alt+Shift+Z，点回窗口再按一次交还。用笔记本自己的 AI 查台式机时，说清「去主驾驶」，详情见 /guides/#dual-ai。
+3. 在笔记本按 Ctrl+Alt+Shift+D 最小化 Moonlight，回笔记本做事。点任务栏的 Moonlight 回到台式机桌面。只想释放键鼠用 Ctrl+Alt+Shift+Z，点回串流窗口，再按一次把键鼠交还台式机。用笔记本自己的 AI 查台式机时，说清「去主驾驶」，详情见 /guides/#dual-ai。
 4. 收工前在台式机上保存，按 Ctrl+Alt+Shift+Q 只断开串流，不注销、不关机。程序和窗口仍留在台式机，下次进同一个 Desktop 继续。连接或重连等待中用 Esc 取消。
 只有画面断了先按第 01 节处理，不要根据串流中断判断整机卡死。台式机失联但笔记本能上网，可开笔记本开始菜单 → ChatGPT（本机 Codex），用最近同步的副本。笔记本也没网时只能用已有的本地资料，云端 AI 需要联网。详见第 03 节。">
     <h2>用笔记本远控家里的台式机</h2>
@@ -12,10 +12,10 @@
       <div class="g5-station"><span><b>家里台式机</b> · Sunshine</span></div>
     </div>
     <ol class="g5-work">
-      <li><b>打开 Moonlight</b><span>登录笔记本会打开列表。选 <strong>台式机 → Desktop</strong>（桌面）。</span></li>
-      <li><b>认准桌面</b><span>点进画面，切换原有窗口。程序和文件都在台式机。</span></li>
-      <li><b>切回笔记本</b><span><kbd>Ctrl+Alt+Shift+D</kbd> 最小化。点任务栏里的 Moonlight 切回去。</span></li>
-      <li><b>保存后断开</b><span><kbd>Ctrl+Alt+Shift+Q</kbd> 只断串流，程序继续跑。下次进同一桌面。</span></li>
+      <li><b>打开 Moonlight</b><span>登录笔记本后，从列表选 <strong>台式机 → Desktop</strong>（桌面）。</span></li>
+      <li><b>认准台式机桌面</b><span>点进画面，切换台式机上的窗口。文件默认存在台式机。</span></li>
+      <li><b>切回笔记本</b><span><kbd>Ctrl+Alt+Shift+D</kbd> 最小化。点任务栏的 Moonlight 回到台式机。</span></li>
+      <li><b>保存后断开</b><span><kbd>Ctrl+Alt+Shift+Q</kbd> 只断开串流。台式机上的程序继续运行。</span></li>
     </ol>
     <nav class="g5-next" aria-label="日常远控遇到问题">
       <a href="#stream-blackout"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M12 18v3M8 21h8"/></svg>只有画面断了</a>
@@ -102,7 +102,7 @@
     <p><strong>在串流画面里打开的 AI 用的是台式机。</strong>要用笔记本自己的 AI，按 <kbd>Ctrl+Alt+Shift+D</kbd> 最小化，点笔记本<strong>开始菜单 → ChatGPT</strong> 打开本机 Codex。要它查台式机，可说「去主驾驶，看看刚才的文件保存在哪」。<a href="/guides/#dual-ai">两台电脑上的 AI 如何分工 →</a></p>
   </div>
   <div class="keypad">
-    <div><kbd>Ctrl+Alt+Shift+D</kbd><b>暂时回笔记本</b><span>最小化串流窗口，台式机上的工作继续。点任务栏的 Moonlight 回去。</span></div>
+    <div><kbd>Ctrl+Alt+Shift+D</kbd><b>暂时回笔记本</b><span>最小化串流窗口，台式机上的工作继续。点任务栏的 Moonlight 回到台式机桌面。</span></div>
     <div><kbd>Ctrl+Alt+Shift+Z</kbd><b>释放或交回键鼠</b><span>按一次放开键鼠。点回串流窗口，再按一次交回台式机。</span></div>
     <div><kbd>Ctrl+Alt+Shift+Q</kbd><b>断开当前串流</b><span>先在台式机保存。断开不注销、不关机。还在连接或自动重连时用 <kbd>Esc</kbd> 取消。</span></div>
     <div><kbd>Ctrl+Alt+Shift+X</kbd><b>全屏或窗口</b><span>切到全屏，再按一次切回窗口。</span></div>

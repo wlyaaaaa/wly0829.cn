@@ -14,13 +14,13 @@
   color: var(--ink);
 }
 section { container-type: inline-size; }
-:scope section[id] + section { margin-top: 1.22em; border-top: 1px solid #d9dfd3; padding-top: .83em; }
+:scope section[id] + section { margin-top: 1.08em; border-top: 1px solid #d9dfd3; padding-top: .76em; }
 p, h3, h4, figure, ul, ol, dl { margin: 0; }
 [id]:not(section) { scroll-margin-top: calc(var(--stick) + 18px); }
 p, dd, td, li { text-wrap: pretty; }
 a { text-underline-offset: .22em; text-decoration-color: var(--green); }
 a:hover { color: var(--leaf); text-decoration-thickness: 2px; }
-h3 { margin: .85em 0 .44em; font-size: clamp(18px, 1.58cqw, 23px); line-height: 1.4; }
+h3 { margin: .7em 0 .39em; font-size: clamp(18px, 1.58cqw, 23px); line-height: 1.4; }
 h4 { margin-bottom: .34em; color: var(--ink); font-size: 1.1em; line-height: 1.48; }
 :is(h3, h4) small { color: var(--muted); font-weight: 500; font-size: .8em; margin-left: .7em; }
 h3::before {
@@ -203,7 +203,7 @@ details ul, details ol { padding-left: 1.45em; }
 .receipt svg:not(.manual,.retry) .arrived, .receipt .retry .pending, .receipt .manual .route-manual .box {
   fill: var(--mint); stroke: var(--green); stroke-width: 1.8;
 }
-.subhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 1em 0 .5em; gap: .5em; }
+.subhead { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: .82em 0 .44em; gap: .5em; }
 .subhead h3 { margin: 0; }
 .login { margin-top: .65em; }
 .references { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); column-gap: .74em; }
