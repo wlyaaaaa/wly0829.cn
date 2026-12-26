@@ -27,16 +27,23 @@
       return;
     }
     expiry = setTimeout(paint, left + 1);
-    const fields = Object.values(it.field_gaps || {}).filter(Boolean);
-    const partial = it.q !== 'ok' || it.partial?.length || fields.length;
+    // 总状态也会因健康读数而降为 partial，只有工作名单缺项才把件数当作下限。
+    const { health, ...work } = it.field_gaps || {};
+    const fields = Object.values(work).filter(Boolean);
+    const keys = Array.isArray(it.partial) ? it.partial : [];
+    const healthGap = health || it.health_gaps?.join('、') || basisGap || (keys.includes('health') && '电脑健康状况暂缺最新依据');
+    const workPartial = Object.keys(work).length > 0 || keys.some(key => key !== 'health') ||
+      it.q !== 'ok' && !(it.q === 'partial' && healthGap);
     const jobs = it.items || [];
     const count = it.count ?? (Number.isInteger(it.chats) && Number.isInteger(it.tasks) ? it.chats + it.tasks : jobs.length || null);
-    const known = count > 0, clear = count === 0 && !partial;
-    const title = basisGap ? '暂时无法判断是否适合重启' : known ? '建议先别重启' : clear ? '可以重启' : '还不能判断能否重启';
-    const impact = `重启${partial ? '至少' : ''}会打断 ${count} 项工作`;
+    const known = count > 0, clear = count === 0 && !workPartial;
+    const title = known ? '建议先别重启' : healthGap ? '暂时无法判断是否适合重启' : clear ? '可以重启' : '还不能判断能否重启';
+    const impact = `重启${workPartial ? '至少' : ''}会打断 ${count} 项工作`;
     const reason = known ? impact : clear ? '没有会被打断的工作' : '工作名单还没齐';
-    const gaps = fields.length ? [...new Set(fields.flatMap(x => typeof x === 'string' ? x.split('，').map(reason =>
-      reason.replace(/部分对话没有可确认的本轮状态/g, '部分对话当前状态未确认')) : [x]))] : [it.gap || (partial && '对话和任务的运行情况还没核全')].filter(Boolean);
+    // 新包的 gap 合并了两类原因，不能把整句再当作工作缺项。
+    if (!fields.length && workPartial) fields.push(!healthGap && it.gap || '对话和任务的运行情况还没核全');
+    const gaps = [...new Set(fields.flatMap(x => typeof x === 'string' ? x.split('，').map(reason =>
+      reason.replace(/部分对话没有可确认的本轮状态/g, '部分对话当前状态未确认')) : [x]))];
     const gap = gaps.map(x => U.fieldHtml(x, { name: '工作名单缺项', kind })).join('，');
     const links = jobs.map(job => jobLine(job, kind, route));
     const hidden = count - jobs.length;
@@ -46,7 +53,7 @@
     const rows = links.map(link => `<div>${link}</div>`).join('');
     const open = host.querySelector('details[open]') ? ' open' : '';
     const list = !rows ? '' : home ? `<details data-fold-anchor data-key="restart-jobs"${open}><summary class="more">查看受影响的工作 <span class="more__chev">›</span></summary>${rows}</details>` : rows;
-    U.html(host, `<strong>${title}${stamp ? `　<time>${U.esc(stamp)}</time>` : ''}</strong><span>${basisGap ? U.esc(basisGap) + '。' : ''}${reason}。${gap}</span>${list}`, false);
+    U.html(host, `<strong>${title}${stamp ? `　<time>${U.esc(stamp)}</time>` : ''}</strong><span>${healthGap ? U.fieldHtml(healthGap, { name: '电脑健康状况', kind }) + '。' : ''}${reason}。${gap}</span>${list}`, false);
   }
   function refresh(force = false) {
     if (!panel || panel.kind !== 'public' || document.hidden || pending || panel.archive || window.Live.offline()) return;

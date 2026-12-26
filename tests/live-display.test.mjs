@@ -164,3 +164,32 @@ test('自动修理按故障结论判断解决，断线不判未存', () => {
     { terminalNote: () => '', U: { waitMissingHtml: (_, reason) => reason } });
   assert.match(placeholder({ offline: true }, '这一轮'), /这一轮暂时没读到，正在重连/);
 });
+
+test('缺合格帧与工作名单缺项分开判断，首页与电脑页保留已知的重启影响', () => {
+  const reason = '卡顿统计到 12:05，近一小时没有合格前台帧', names = { stutter: '卡顿' };
+  const packet = { blocks: { stutters: { recorded_at: null } }, stutters: [] };
+  const host = { isConnected: true, classList: { contains: () => false }, querySelector: () => null };
+  const U = { fieldText: String, fieldHtml: String, esc: String, archiveStamp: String, isStale: () => false,
+    html: (node, html) => node.html = html };
+  const window = { LiveUI: U, Live: { offline: () => false } };
+  const gaps = vm.runInNewContext(section('computer/page.js', 'function readingGaps(', 'function renderCount(') + 'readingGaps',
+    { U, offline: window.Live.offline, judge: () => null, expired: () => false, stale: () => false, LIGHT_READINGS: {}, computerVisitorAt: null });
+  assert.deepEqual([...gaps(packet, [], names).givenMissing], ['卡顿']);
+  const { healthGap } = gaps({ ...packet, health_gaps: [reason] }, [], names);
+  assert.equal(healthGap, reason);
+  vm.runInNewContext(read('live/_lib/live-restart.js'), { window, document: { addEventListener() {} }, setTimeout() {}, clearTimeout() {} });
+  const impact = { at: '12:05', valid_until: Date.now() / 1000 + 60, q: 'partial', partial: ['health'],
+    health_gaps: [reason], field_gaps: { health: reason }, gap: reason };
+  for (const count of [0, 2]) {
+    for (const [overrides, basis] of [[{}, healthGap], [{ field_gaps: {} }, ''], [{ health_gaps: [] }, '']]) {
+      window.showRestart(host, null, false, 'owner', { ...impact, count, ...overrides }, basis);
+      assert.match(host.html, count ? /建议先别重启.*合格前台帧。重启会打断 2 项工作/ : /暂时无法判断.*没有会被打断的工作/);
+      assert.doesNotMatch(host.html, /工作名单还没齐|至少|可以重启/);
+      assert.equal(host.html.split(reason).length, 2);
+    }
+    for (const work of [{ partial: ['health', 'tasks'] }, { field_gaps: { tasks: '任务未核全' } }]) {
+      window.showRestart(host, null, false, 'owner', { ...impact, count, ...work });
+      assert.match(host.html, count ? /建议先别重启.*至少会打断 2 项工作/ : /工作名单还没齐/);
+    }
+  }
+});

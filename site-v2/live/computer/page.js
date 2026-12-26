@@ -1550,7 +1550,8 @@
     const missing = Array.isArray(d?.missing_readings) ? d.missing_readings : [];
     const gaps = new Set([...unread, ...missing].map(g => sp(U.fieldText(names[g?.key] ?? g?.name ?? g)).trim()).filter(Boolean));
     const block = d?.blocks?.stutters, row = judge('stutter');
-    const stoppedAt = block?.recorded_at ?? row?.recorded_at ?? unread.find(g => g.key === 'stutter')?.recorded_at;
+    const health = d?.health_gaps;
+    const stoppedAt = block && 'recorded_at' in block ? block.recorded_at : row?.recorded_at ?? unread.find(g => g.key === 'stutter')?.recorded_at;
     if (d && !offline()) {
       const lost = x => x && (stale(x) || expired(x, computerVisitorAt) || x.read_error || x.refresh_error || x.gray_reason ||
         ['gray', 'off'].includes(x.level) || ['unavailable', 'warming'].includes(x.state) ||
@@ -1562,10 +1563,11 @@
       }
       // 总览的更新时刻不代表最后一笔合格帧。电脑没有在用时，采集端会明确说明。
       const quiet = (row?.lamp_q ?? block?.lamp_q) === 'ok' && /电脑没有在用/.test(block?.reason || row?.reason);
-      const oldFrame = expired({ at: stoppedAt, stale_after: block?.stale_after ?? row?.stale_after }, computerVisitorAt);
+      const oldFrame = !health && (block && 'recorded_at' in block && !stoppedAt ||
+        expired({ at: stoppedAt, stale_after: block?.stale_after ?? row?.stale_after }, computerVisitorAt));
       if (lost(block) || (!quiet && (d.stutters == null || oldFrame))) gaps.add(names.stutter);
     }
-    return { givenMissing: [...gaps], stoppedAt };
+    return { givenMissing: [...gaps], stoppedAt, healthGap: health?.join('、') };
   }
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
@@ -1609,7 +1611,7 @@
         ? `<a id="attention-protection" href="${protectionHref}">${U.withChevron(name)}</a>` : name;
       return heading + (stamp ? `<wbr><span class="computer-attention-at">（${esc(stamp)} 读到）</span>` : '');
     });
-    const { givenMissing, stoppedAt } = readingGaps(computer, groups.unread, names);
+    const { givenMissing, stoppedAt, healthGap } = readingGaps(computer, groups.unread, names);
     const stutterMissing = givenMissing.includes(names.stutter), stamp = when(iso(stoppedAt));
     const stutterGap = stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂缺最新依据' : '';
     const earlier = [], unresolved = [];
@@ -1653,7 +1655,7 @@
     const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || givenMissing.length > 0;
     const missing = lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`;
-    const basisGap = stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂缺最新依据' : '');
+    const basisGap = healthGap || stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂缺最新依据' : '');
     if (computer) window.showRestart(part('restart'), route, offline() || !!savedComputerAt, netViewer, computer.interrupt, basisGap);
     else { window.showRestart.clear(true); U.html(part('restart'), ''); part('restart').hidden = true; }
     const lines = !confirmed.length && basisGap

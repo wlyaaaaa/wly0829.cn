@@ -1903,7 +1903,7 @@
     if (status === 401 || status === 403) {
       audience(e, { kind: 'public', device: 'invalid' });
     }
-    e.error = status === 403 ? '这部分只对本人开放' : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
+    e.error = [401, 403].includes(status) ? '这部分只对本人开放' : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
       : [404, 410, 503].includes(status) ? '正在重试' : body?.text || '';
     const shutdownBasis = body?.host_off_basis;
     const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(shutdownBasis) &&
@@ -2167,7 +2167,7 @@
     });
   }
   // 配对账本的首段、续页和单件共用身份。临时失败只重读，不能让公开备用接管已核过的本人清单。
-  const pairedLedger = e => liveRoute === '/live/ledger' && !publicView && e.token && e.token !== rejectedToken;
+  const pairedLedger = e => ['/live/ledger', '/live/issue'].includes(liveRoute) && !publicView && e.token && e.token !== rejectedToken;
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden || pairedLedger(e)) return;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {

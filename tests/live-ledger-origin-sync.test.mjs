@@ -63,6 +63,16 @@ const unrefTimeout = (fn, ms) => {
   return t;
 };
 
+function browser(now) {
+  return {
+    URL, URLSearchParams, Response, Headers, Intl, performance, AbortSignal, AbortController,
+    Date: class extends Date { static now() { return now; } },
+    setTimeout: unrefTimeout, clearTimeout, setInterval: () => 0, clearInterval() {},
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {}, length: 0, key: () => null },
+    document: { hidden: false, addEventListener() {} },
+  };
+}
+
 test('live-client originSync bypasses browser-direct OSS, strips stale ETag/generation, and avoids custom header on local preview or owner mode', async () => {
   const tOss = '2026-12-25T10:00:00.000Z';
   const tOrigin = '2026-12-25T10:05:00.000Z';
@@ -75,21 +85,7 @@ test('live-client originSync bypasses browser-direct OSS, strips stale ETag/gene
     window: { __visitorDirectQA: { trace: [] } },
     navigator: { webdriver: true },
     location: new URL('https://wly0829.cn/live/ledger/'),
-    URL,
-    URLSearchParams,
-    Response,
-    Headers,
-    Intl,
-    Date: class extends Date { static now() { return now; } },
-    performance,
-    AbortSignal,
-    AbortController,
-    setTimeout: unrefTimeout,
-    clearTimeout,
-    setInterval: () => 0,
-    clearInterval() {},
-    document: { hidden: false, addEventListener() {} },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {}, length: 0, key: () => null },
+    ...browser(now),
     fetch: async (url, init = {}) => {
       const href = String(url);
       if (href.startsWith('/release-identity.json')) return Response.json({ release_id: 'test' });
@@ -185,57 +181,42 @@ test('live-client originSync bypasses browser-direct OSS, strips stale ETag/gene
   assert.equal(ownerSeen[0].headers['X-Live-Origin-Sync'], undefined);
 });
 
-// Helper to mount real live-client.js + real board.js + real EdgeOne handler in a lightweight VM harness.
-function mountLedgerPage({ now, fetchHandler, search = '', token, back }) {
+// Run the ledger or single issue page with the real reader and a test transport.
+function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue }) {
   const listeners = new Map();
-  let lastHtml = '', tickerOff = false;
+  let lastHtml = '';
   const root = {
     innerHTML: '',
     addEventListener(type, fn) { listeners.set(type, fn); },
-    after() {},
+    after(el) { sandbox.repeatBox = el; },
     querySelector: () => null,
     querySelectorAll: () => [],
   };
+  const field = v => typeof v === 'string' ? v : (v?.text ?? '');
+  const empty = () => '', waiting = text => text || '正在读';
   const LiveUI = {
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-    fieldText: v => typeof v === 'string' ? v : (v?.text ?? ''),
-    fieldHtml: v => typeof v === 'string' ? v : (v?.text ?? ''),
-    visitorLabel: () => '',
-    visitorFieldKind: () => '',
-    visitorHiddenTag: () => '',
+    fieldText: field, fieldHtml: field,
+    visitorLabel: empty, visitorFieldKind: empty, visitorHiddenTag: empty, itemAmountTag: empty,
     visitorWholeHidden: row => Boolean(row?.whole_hidden),
-    itemAmountTag: () => '',
-    isStale: () => false,
-    offline: () => false,
-    shouldFold: () => false,
-    near: () => {},
-    waitWord: '正在读',
-    againWord: '正在重读',
-    waitLine: text => text || '正在读',
-    waitCell: text => text || '正在读',
+    isStale: () => false, offline: () => false, shouldFold: () => false, near() {},
+    waitWord: '正在读', againWord: '正在重读', waitLine: waiting, waitCell: waiting,
     waitMissingHtml: (_at, text) => text || '没读到',
     busyHtml: () => '正在读…',
     you: viewer => viewer === 'owner' ? '你' : '本人',
   };
   const LiveWait = { againMarksHtml: html => html };
-  let watchCallback = null;
   const LiveTape = {
     list: v => Array.isArray(v) ? v : [],
-    known: v => typeof v === 'number' && Number.isFinite(v),
-    int: n => String(Math.round(n)),
-    dec: n => String(n),
-    big: n => String(n),
+    known: Number.isFinite, int: n => String(Math.round(n)), dec: String, big: String,
     stamp: at => { const t = Date.parse(at); return Number.isFinite(t) ? t : null; },
-    day: () => '12-25',
-    dayKey: () => '2026-12-25',
-    clock: () => '18:00',
+    day: () => '12-25', dayKey: () => '2026-12-25', clock: () => '18:00',
     when: at => at ? String(at).slice(11, 16) : '',
     niceMax: v => Math.max(1, v),
     line: () => '<svg></svg>',
     path: href => href || '',
     link: (_href, label) => label,
-    field: v => typeof v === 'string' ? v : (v?.text ?? ''),
-    you: viewer => viewer === 'owner' ? '你' : '本人',
+    field, you: LiveUI.you,
     viewerOf: s => s?.meta?.viewer?.kind === 'owner' || s?.viewer?.kind === 'owner' ? 'owner' : 'public',
     stateNote: () => '',
     placeholder: s => `<p class="tp-placeholder">${s?.publicPaused ? 'paused' : 'empty'}</p>`,
@@ -243,77 +224,57 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back }) {
     keep(_root, _sel, fn) { fn(); },
     reveal: () => true,
     boot({ resource, query, onState }) {
-      watchCallback = onState;
       queueMicrotask(() => sandbox.window.Live.watch(resource, query, { phase: onState }));
-      return { root, tick: { set(_rows, opts) { tickerOff = Boolean(opts?.off); } } };
+      return { root, tick: { set() {} } };
     },
   };
   const LiveRuns = { runPage: h => h, runHref: () => '' };
 
   const makeEl = () => ({
-    className: '',
-    hidden: false,
-    dataset: {},
-    innerHTML: '',
-    textContent: '',
-    children: [],
-    style: { setProperty() {} },
-    classList: { toggle() {}, add() {}, remove() {} },
-    querySelector: () => makeEl(),
-    addEventListener() {},
+    dataset: {}, style: { setProperty() {} }, classList: { toggle() {}, add() {}, remove() {} },
+    parts: {}, children: [], addEventListener() {}, remove() { this.removed = true; },
+    getBoundingClientRect: () => ({ top: 0 }),
+    querySelector(key) { return this.parts[key] ??= makeEl(); },
+    replaceChildren() { this.parts = {}; this.innerHTML = ''; },
+    get innerHTML() { return this.html || ''; },
+    set innerHTML(v) {
+      this.html = v; this.content = { textContent: v };
+      if (v.startsWith('<i></i>')) this.children = v.match(/<i>/g).map(makeEl);
+    },
   });
+  const el = makeEl(), byId = key => el.querySelector(key);
   const sandbox = {
+    ...browser(now),
     window: { LiveUI, LiveTape, LiveRuns, LiveWait, addEventListener() {}, scrollTo(p) { this.y = p.top; },
       performance: { getEntriesByType: () => [{ type: back ? 'back_forward' : 'navigate' }] } },
-    location: new URL('https://wly0829.cn/live/ledger/' + search),
+    location: new URL('https://wly0829.cn/live/' + (issue ? 'issue/?id=' + issue : 'ledger/' + search)),
     history: { state: back, replaceState(state, _, url) { this.state = structuredClone(state); sandbox.location.href = new URL(url, sandbox.location).href; } },
     innerHeight: 900,
     ResizeObserver: class { observe() {} disconnect() {} },
     IntersectionObserver: class { observe() {} disconnect() {} },
-    URL,
-    URLSearchParams,
-    Response,
-    Headers,
-    Intl,
-    Date: class extends Date { static now() { return now; } },
-    performance,
-    AbortSignal,
-    AbortController,
-    setTimeout: unrefTimeout,
-    clearTimeout,
-    setInterval: () => 0,
-    clearInterval() {},
-    document: {
-      hidden: false,
-      addEventListener() {},
-      getElementById: () => null,
-      querySelectorAll: () => [],
-      createElement: () => makeEl(),
-    },
-    localStorage: { getItem: () => null, setItem() {}, removeItem() {}, length: 0, key: () => null },
+    requestAnimationFrame() {},
+    document: { hidden: false, addEventListener() {}, querySelector: byId, querySelectorAll: () => [],
+      getElementById: byId, createElement: makeEl },
     fetch: fetchHandler,
   };
   sandbox.window.window = sandbox.window;
   if (token) sandbox.localStorage.getItem = k => k === 'wly-cockpit-device' ? token : null;
   vm.runInNewContext(clientSource, sandbox);
-  vm.runInNewContext(boardSource, sandbox);
+  if (issue) {
+    Object.assign(LiveUI, { html: (node, value) => node.innerHTML = value, topbar() {}, status: () => ({}), blockNote() {},
+      reading: () => ({ set() {}, done() {} }), ghost: { card() {}, rows() {} } });
+    Object.assign(LiveRuns, { timed: () => false, listHref: () => '', categoryName: () => '' });
+    sandbox.window.LiveLight = { add() {}, lightUp() {}, offline() {}, tone() {} };
+    sandbox.window.AutomationPresentation = { settingNotices() {}, onWideChange() {}, reading: () => [], keepRowWords: String };
+    vm.runInNewContext(readFileSync(new URL('../site-v2/live/issue/page.js', import.meta.url), 'utf8'), sandbox);
+  } else vm.runInNewContext(boardSource, sandbox);
 
   const clickButton = (attr = 'data-older', dataset = {}) => {
     const fn = listeners.get('click');
     assert.ok(fn, 'click listener registered');
-    fn({
-      target: {
-        closest: sel => sel.includes(`[${attr}]`) ? { dataset } : null,
-      },
-    });
+    fn({ target: { closest: sel => sel.includes(`[${attr}]`) ? { dataset } : null } });
   };
-  return {
-    sandbox,
-    clickButton,
-    html: () => lastHtml,
-    tickerOff: () => tickerOff,
-    emitDirect: next => watchCallback(next),
-  };
+  return { sandbox, clickButton, html: () => lastHtml };
 }
 
 test('board.js + live-client + EdgeOne: OSS Page 1 -> click 看更早的 syncs head from origin and appends on FIRST click without 这一页没读到', async t => {
@@ -833,4 +794,29 @@ test('本人续页断连后保留原稿，重连兑现一次点击，返回按�
   forbidden = true;
   await restored.sandbox.window.Live.get('ledger', {}, undefined, true);
   assert.doesNotMatch(restored.html(), /同名事项/);
+});
+
+test('本人账本与单件轮询失权，移除反复出现和单件标题、状态、正文及原始记录', async () => {
+  const now = Date.now(), at = new Date(now).toISOString(), viewer = { kind: 'owner', device: 'paired' };
+  const item = { id: 'sample', plain_title: '本人标题', text: '原始正文', broken_30d: 3, last_at: at };
+  for (const status of [401, 403]) {
+    let denied = false;
+    const fetchHandler = async url => String(url).includes('release-identity') ? Response.json({ release_id: 'test' })
+      : denied ? Response.json({}, { status }) : Response.json(makeLedgerPayload(at, { viewer, history: [], history_total: 0,
+        extraData: { item, repeat_fixes: { items: [item] } } }));
+    const opts = { now, token: 't'.repeat(43), fetchHandler };
+    const board = mountLedgerPage(opts).sandbox, issue = mountLedgerPage({ ...opts, issue: item.id }).sandbox;
+    const { getElementById: el } = issue.document;
+    await waitFor(() => board.repeatBox && issue.document.title?.includes(item.plain_title) && el('side').innerHTML.includes(item.text));
+    const box = board.repeatBox, state = el('hero').querySelector('[data-part="state"]');
+    assert.match(box.querySelector('.lg-repcard__top').innerHTML, /本人标题/);
+    assert.ok(state.innerHTML && el('three').innerHTML && el('steps').innerHTML);
+    denied = true;
+    await Promise.all([board.window.Live.get('ledger', {}, undefined, true), issue.window.Live.get('ledger/sample', null, undefined, true)]);
+    assert.equal(issue.document.title, '账本一件 · 实况');
+    assert.doesNotMatch([board.document.title, el('hero').querySelector('[data-part="head"]').innerHTML].join(''), /本人标题|原始正文/);
+    assert.ok(box.removed && !box.innerHTML && !Object.keys(box.parts).length);
+    for (const node of [state, el('three'), el('steps'), el('side')]) assert.equal(node.innerHTML, '');
+    assert.equal(el('steps-foot').textContent, '');
+  }
 });

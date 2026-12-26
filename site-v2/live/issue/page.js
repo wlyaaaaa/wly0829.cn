@@ -457,10 +457,17 @@
   let ended = false;
   function empty(message, detail = '') {
     ended = true; delete hero.dataset.updating;
+    item = at = savedMode = null; history = []; misjudged = []; policy = repeat = undefined; repeatAsked = false;
+    readings.clear();
+    cancelStep();
+    document.title = '账本一件 · 实况';
     const head = part('head'), src = part('src');
     U.html(head, `<span class="head__lead">${keepTitleWords(esc(message).replace(/\b\d{1,2}-\d{2} \d{2}:\d{2}\b/g, '<span class="iss-nowrap">$&</span>'))}</span>`);
     head.classList.toggle('is-long', Boolean(detail) && [...message].length > 40);
-    U.html(src, detail); src.hidden = !detail; part('state').hidden = true;
+    U.html(src, detail); src.hidden = !detail;
+    U.html(part('state'), ''); part('state').hidden = true;
+    for (const key of ['three', 'steps', 'side']) U.html($(key), '');
+    $('steps-foot').textContent = ''; $('steps-foot').hidden = $('looks').hidden = true;
     $('rest').hidden = true; L.tone(hero, 'gray'); heroRead.done(); restRead.done(); L.lightUp([hero]);
   }
   // 访客版读口撤回（503 live_publication_revoked，访客版正在重新生成）：这一件旧的标题、状态、三格、经过、右栏全清，
@@ -468,16 +475,9 @@
   const UPDATING = '这件事的访客版整理好后会自动显示。';
   function updating() {
     if (ended === UPDATING) return;
-    ended = UPDATING; item = at = null; history = []; misjudged = []; policy = repeat = undefined; repeatAsked = false;
-    readings.clear();
-    document.title = '账本一件 · 实况';
-    U.html(part('head'), `<span class="head__lead">${UPDATING}</span>`);
-    part('head').classList.remove('is-long');
-    for (const name of ['state', 'src']) { U.html(part(name), ''); part(name).hidden = true; }
-    for (const key of ['three', 'steps', 'side']) U.html($(key), '');
-    $('steps-foot').textContent = ''; $('steps-foot').hidden = $('looks').hidden = $('rest').hidden = true;
+    empty(UPDATING);
+    ended = UPDATING;
     hero.dataset.updating = '';
-    L.tone(hero, 'gray'); heroRead.done(); restRead.done(); L.lightUp([hero]);
   }
 
   let checkedViewer = false;
@@ -492,7 +492,7 @@
     phase(s) { if (!item && !ended && !s.readFailed && s.phase !== 'gone') readBody(s); },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
-      if (kind !== viewer && item && (!d?.item?.id || d.q === 'warming')) { item = null; empty(U.waitWord); ended = false; }
+      if (kind !== viewer && item && (!d?.item?.id || d.q === 'warming')) { empty(U.waitWord); ended = false; }
       if (kind !== viewer) { viewer = kind; policy = undefined; repeat = undefined; repeatAsked = false; readings.clear(); }
       if (!d?.item?.id || d.q === 'warming') return;
       savedMode = null;
@@ -509,10 +509,9 @@
         bar?.set(missing?.text || missing?.prefix ? { ...s, data: null, readingAt: null }
           : holding ? { ...s, meta: { ...s.meta, at } } : s);
         L.offline(s.offline);
-        if (!s.offline && s.meta?.publicationRevoked) { updating(); heroRead.set(s); return; }
-        if ([401, 403, 410].includes(s.meta?.status)) { item = null; readings.clear(); empty(s.meta.status === 410 ? '这件已撤下' : '没有权限读这一件'); return; }
+        if (s.publicPaused || !s.offline && s.meta?.publicationRevoked) { updating(); heroRead.set(s); return; }
+        if ([401, 403, 410].includes(s.meta?.status)) return empty(s.meta.status === 410 ? '这件已撤下' : '没有权限读这一件');
         if (s.meta?.status === 404) {
-          item = null; readings.clear();
           // 缺件回包没有 viewer；沿用授权读口核对设备，由 Live 更新版本切换。
           if (!checkedViewer && !window.LiveView?.isPublic()) {
             checkedViewer = true;

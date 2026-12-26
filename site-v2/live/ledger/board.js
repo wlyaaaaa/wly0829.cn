@@ -610,17 +610,19 @@
     };
     for (const type of ['pointerover', 'pointerout', 'focusin', 'focusout']) boxOf.dots.addEventListener(type, tip);
     let width = 0, height = 0;
-    new ResizeObserver(([{ contentRect: r }]) => {
+    boxOf.resize = new ResizeObserver(([{ contentRect: r }]) => {
       if (Math.abs(r.width - width) < .5 && Math.abs(r.height - height) < .5) return;
       ({ width, height } = r);
       if (!r.width) return;
       drawTiles(true);
-    }).observe(boxOf.box);
+    });
+    boxOf.resize.observe(boxOf.box);
     document.fonts?.ready.then(() => { planned = {}; drawTiles(true); });
     // 快滚到了才读右边那张卡的经过
-    U.near(boxOf.map, () => { low.near = true; if (low.id && !low.read && state?.data) pick(low.id, true, low); }, false, 900);
+    boxOf.cancelNear = U.near(boxOf.map, () => { low.near = true; if (low.id && !low.read && state?.data) pick(low.id, true, low); }, false, 900);
     // 滚到这一块时块一块块落下、柱子长出来，只演一次
-    new IntersectionObserver((seen, watch) => { if (seen.some(x => x.isIntersecting)) { watch.disconnect(); enter([...tiles.values()].map(t => t.el)); } }, { rootMargin: '0px 0px -16% 0px' }).observe(boxOf.map);
+    boxOf.enter = new IntersectionObserver((seen, watch) => { if (seen.some(x => x.isIntersecting)) { watch.disconnect(); enter([...tiles.values()].map(t => t.el)); } }, { rootMargin: '0px 0px -16% 0px' });
+    boxOf.enter.observe(boxOf.map);
     return repeatBox;
   }
   function enter(els) {
@@ -808,7 +810,6 @@
   function draw() {
     const d = state?.data;
     viewer = T.viewerOf(state);
-    if (repeatBox && (!d || view)) repeatBox.hidden = true;
     if (!d) { T.paint(page.root, T.placeholder(state, 'AI 自动任务账本')); page.tick.set([], { off: true, state }); return; }
     if (view) {
       T.paint(page.root, publicHtml(`<div class="tp-head"><div><h1>AI 自动任务账本</h1><p>这里只列选中的一类，点一件看它的完整经过。</p></div>
@@ -868,7 +869,7 @@
     else draw();
     // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
     if (d && !view && low.id && low.near && stale(low, low.id)) pick(low.id, true, low);
-    if (d && restoreY != null && (!d.next || d[field].length >= depth)) {
+    if (d && restoreY != null && (!d.next || Array.isArray(d[field]) && d[field].length >= depth)) {
       window.scrollTo({ top: restoreY, behavior: 'instant' });
       restoreY = null;
     }
@@ -896,6 +897,15 @@
   function clearDetails() {
     readings.clear();
     for (const slot of [up, low]) slot.read = slot.state = null;
+    // 反复出现单独挂在正文后面。撤回或换版时一并移除，重新获准后再按新读数建。
+    if (!repeatBox) return;
+    boxOf.cancelNear?.(); boxOf.resize.disconnect(); boxOf.enter.disconnect();
+    repeatBox.replaceChildren();
+    repeatBox.remove();
+    repeatBox = boxOf = null;
+    low.near = false;
+    repeatList = []; repeatOpen = 0; planned = {};
+    tiles.clear(); dots.clear(); extra.clear();
   }
   function sameBatch(base, s) {
     if (!audience(s) || audience(s) !== audience(base) || !cutoff(base) || cutoff(s) !== cutoff(base) || s.meta?.generationRetryFailed) return false;
