@@ -72,3 +72,19 @@ test('the shared conversation labels distinguish a question from a finished repl
       ['在干', '等本人', '做完了', '出错了', '已停止']);
   }
 });
+
+test('chat detail keeps the actual request and only offers more rounds while records are pending', () => {
+  const chat = {id: 'antigravity:test', turns_before: null, turns: [], field_gaps: {turns: 'host_turns_unavailable'}};
+  const view = window.LiveChatView.create({viewer: () => 'owner', chat: () => chat, at: () => null});
+  const question = {text: '<USER_REQUEST>保留 <USER_REQUEST>样例</USER_REQUEST></USER_REQUEST>\n<ADDITIONAL_METADATA>noise</ADDITIONAL_METADATA>'};
+  chat.turns.push({question, started_at: '2026-11-19T20:06:00+08:00'});
+  assert.equal(view.rounds().rows[0].question, '保留 &lt;USER_REQUEST&gt;样例&lt;/USER_REQUEST&gt;');
+  assert.equal(view.chatCell('<USER_REQUEST>样例</USER_REQUEST>', '任务原文', chat, 0, true), '&lt;USER_REQUEST&gt;样例&lt;/USER_REQUEST&gt;');
+  const pager = window.LiveChatView.turnPager('chats/test', () => {});
+  pager.update({...chat, id: 'claude:test', turns: []}, 'owner');
+  assert.equal(pager.state().gap, false);
+  assert.equal(pager.state().short, false);
+  assert.match(pager.state().unavailable, /没有可读/);
+  pager.update({...chat, id: 'claude:test', turns: [], field_gaps: {turns: 'host_turns_updating'}}, 'owner');
+  assert.equal(pager.state().short, true);
+});

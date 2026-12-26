@@ -7,7 +7,14 @@
 // 每次调用现读页面当前的 viewer、chat、at。
 (() => {
   'use strict';
-  const turnsGap = d => Array.isArray(d?.field_gaps) ? d.field_gaps.some(g => g.field === 'turns') : !!d?.field_gaps?.turns;
+  function turnStatus(d) {
+    const issue = Array.isArray(d.field_gaps) ? d.field_gaps.find(g => g.field === 'turns') : d.field_gaps?.turns;
+    // 旧归档有时只保留摘要或末轮，不能把缺少更早正文当成还有一页可读。
+    const archive = typeof d.gap === 'string' && d.gap.startsWith('只保留完成摘要') ? d.gap : '';
+    const unavailable = archive || ((issue?.reason || issue?.gap || issue) === 'host_turns_unavailable' ? '这场对话没有可读的逐轮记录。' : '');
+    const gap = !!issue && !unavailable;
+    return { gap, short: gap && d.turns_before == null, unavailable };
+  }
   function turnPager(resource, redraw) {
     const { Live, LiveUI: U } = window;
     let page;
@@ -21,13 +28,13 @@
     };
     function update(d, kind) {
       if (!d || !Object.hasOwn(d, 'turns_before') || U.chatFields.contentLocked(d, kind)) { page = null; return; }
-      const gap = turnsGap(d);
+      const status = turnStatus(d);
       // 首批已给齐时，丢掉旧的续页缺口和还在路上的旧回包。
-      const complete = !gap && d.turns_before == null && d.turn_count === d.turns?.length;
+      const complete = !status.gap && d.turns_before == null && (status.unavailable || d.turn_count === d.turns?.length);
       if (page?.kind !== kind || page.id !== d.id || complete) page = { id: d.id, kind, turns: new Map() };
       merge(page, d);
       if (!page.older) {
-        page.gap = gap; page.short = gap && d.turns_before == null;   // 往前翻到头了、后台还没读全，才要说一句
+        Object.assign(page, status);
         if (!page.gap || d.turns_before != null) page.before = d.turns_before;
       }
     }
@@ -48,14 +55,14 @@
           update(fresh.data, p.kind);
           if (p !== page) { redraw(); return; }
           p.before = fresh.data.turns_before;
-          p.gap = turnsGap(fresh.data);
+          Object.assign(p, turnStatus(fresh.data));
           if (p.before == null) return;
           r = await read();
         }
         if (!accepted(r)) { p.error = expired(r) ? '这批记录的读取位置变了，点按钮再试。' : '这批过程记录没读到，点按钮再试。'; return; }
         // 续页若只出来一部分，空游标还不能证明到头；留住这次游标供重试。
         merge(p, r.data, true);
-        p.older = true; p.gap = turnsGap(r.data); p.short = p.gap && r.data.turns_before == null;
+        p.older = true; Object.assign(p, turnStatus(r.data));
         if (!p.gap || r.data.turns_before != null) p.before = r.data.turns_before;
       } catch {
         p.error = '这批过程记录没读到，点按钮再试。';
@@ -106,6 +113,12 @@
     // 一段 html 去掉“仅本人可见”“换了说法”这类标记以后的字，拿来比两处是不是一字不差（对话页整页同一段字只摆一次）
     const flatWords = html => { const el = document.createElement('div'); el.innerHTML = html || ''; el.querySelectorAll('.live-mark').forEach(m => m.remove()); return el.textContent.replace(/\s+/g, ' ').trim().replace(/[。．.]$/, ''); };
     const chatCell = (value, label, parent, limit = 0, card = false) => {
+      // 只拆 Antigravity 给提问加的整层包装，正文里的标签示例和字段可见性原样保留。
+      if (label === '任务原文' && (chat?.software || chat?.id?.split(':')[0]) === 'antigravity') {
+        const raw = text(value);
+        const request = typeof raw === 'string' && /^\s*<USER_REQUEST>([\s\S]*)<\/USER_REQUEST>\s*<ADDITIONAL_METADATA>/.exec(raw);
+        if (request) value = typeof value === 'string' ? request[1] : { ...value, text: request[1], value: request[1] };
+      }
       return U.chatFields.cell(value, label, parent, viewer, limit, card);
     };
     const said = (value, parent) => {
@@ -249,8 +262,9 @@
     };
     function rounds(pagedTurns) {
       // 没有逐轮字段的旧回包只从实际记下的开始时刻中取轮，不拿最后动静当作派工时间。
-      const typed = !!pagedTurns || Array.isArray(chat.turns) && chat.turns.length > 0;
-      const records = pagedTurns ? [...pagedTurns] : typed ? chat.turns : startTimes().map(([key, started_at, word]) => ({
+      const { unavailable } = turnStatus(chat);
+      const typed = !!pagedTurns || Array.isArray(chat.turns) || !!unavailable || chat.turn_count === 0;
+      const records = pagedTurns ? [...pagedTurns] : typed ? chat.turns || [] : startTimes().map(([key, started_at, word]) => ({
         id: key, started_at, word, source: key === 'turn' && chat.session_started_at !== started_at ? undefined : chat.source,
         dispatched_by: chat.dispatched_by, question: key === 'session' ? chat.task_prompt : null,
       }));
@@ -295,7 +309,7 @@
           title: [Number.isInteger(r.number) && r.number > 0 ? `第 ${r.number} 轮` : r.record.word || '本轮开始', start === '来源没认出' ? '' : start].filter(Boolean).join(' · '),
           replyAt: validTime(replyAt) ? U.time(replyAt) : '' };
       });
-      return { rows, hasRoundList: typed };
+      return { rows, hasRoundList: typed, unavailable };
     }
     function roundHelper(h) {
       const { label, activity, unknown } = helperStatus(h, true), kind = U.chatFields.statusKind(h);

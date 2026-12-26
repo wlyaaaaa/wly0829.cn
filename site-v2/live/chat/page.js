@@ -231,7 +231,7 @@
   }
   function drawLog() {
     const p = turnPager.state(), earlier = p?.before != null || !!p?.gap;
-    const { rows: list, hasRoundList } = V.rounds(p?.turns.values());
+    const { rows: list, hasRoundList, unavailable } = V.rounds(p?.turns.values());
     const count = p ? p.total ?? null : list.length;
     const batch = R.batch('log', list.length, { first: LOG_FIRST, step: 20, unit: '轮', count, earlier });
     readEarlier = earlier && list.length <= batch.shown;
@@ -267,9 +267,10 @@
     const reason = chat.missing?.rounds?.text || chat.missing?.turns?.text;
     const reading = !list.length && chat.field_gaps?.turns === 'host_turns_updating' ? '正在补读这场对话的正文' : `${list.length ? '更早的' : ''}过程记录还在读`;
     const hint = p?.error || (p?.short ? reason || reading : '');
-    note.hidden = !hint && list.length > 0;
-    const empty = !list.length && !hint && (reason || (hasRoundList && count === 0 ? '没有过程记录' : detailGap('rounds')));
-    U.html(note, hint ? U.waitMissingHtml(null, hint) : empty ? esc(empty) : '');
+    const missing = p?.unavailable || unavailable;
+    const message = missing ? reason || missing : !list.length && !hint && (reason || (hasRoundList && count === 0 ? '没有过程记录' : detailGap('rounds')));
+    note.hidden = !hint && !message;
+    U.html(note, hint ? U.waitMissingHtml(null, hint) : message ? esc(message) : '');
     const footer = $('log-more'), focused = footer.contains(document.activeElement);
     U.html(footer, list.length > LOG_FIRST || earlier ? batch.html : '', false);
     const more = footer.querySelector('[data-route-act="more"]');
