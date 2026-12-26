@@ -46,6 +46,32 @@
   const readingRow = resume?.row;
   const rows = () => page.root.querySelectorAll('.lg-settled > li[data-key], li.lg-item[data-pick]');
   const rowId = el => el.dataset.key || el.dataset.pick;
+  function visibleRow() {
+    const edge = Math.max(0, document.getElementById('topbar')?.getBoundingClientRect().bottom || 0);
+    let first;
+    for (const el of rows()) {
+      const rect = el.getBoundingClientRect();
+      if (rect.top >= innerHeight) break;
+      if (rect.bottom <= edge) continue;
+      const row = { id: rowId(el), top: rect.top };
+      if (row.id === up.id) return row;
+      first ||= row;
+    }
+    return first;
+  }
+  function alignRow(point, fallback) {
+    const row = point && [...rows()].find(el => rowId(el) === point.id);
+    const top = row ? window.scrollY + row.getBoundingClientRect().top - point.top : fallback;
+    window.scrollTo({ top, behavior: 'instant' });
+    return Math.abs(window.scrollY - top) < 1;
+  }
+  // 跟随屏幕的「完整经过」链接被滚到中间时，左栏也会跟着走。主动翻动列表才重记位置。
+  let pickedRow;
+  for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+    window.addEventListener(type, e => {
+      if (!e.target?.closest?.('#detail')) pickedRow = null;
+    }, { capture: true, passive: true });
+  }
   let settling;
   function stopRestore() {
     restoreY = null;
@@ -67,11 +93,8 @@
       frame = requestAnimationFrame(() => {
         frame = null;
         if (restoreY == null) return;
-        const row = readingRow && [...rows()].find(el => rowId(el) === readingRow.id);
-        const top = row ? window.scrollY + row.getBoundingClientRect().top - readingRow.top : restoreY;
-        window.scrollTo({ top, behavior: 'instant' });
         clearTimeout(settled);
-        if (Math.abs(window.scrollY - top) < 1 && !up.state?.pending && !low.state?.pending)
+        if (alignRow(readingRow, restoreY) && !up.state?.pending && !low.state?.pending)
           settled = setTimeout(stopRestore, 1500);
       });
     };
@@ -82,17 +105,13 @@
     setTimeout(stopRestore, 8000);
     align();
   }
-  function remember(leaving = false) {
+  function remember(leaving = false, detail = false) {
     const q = params.toString();
     const ledger = { depth, showAll, audience: Live.navigationAudience?.() };
     if (leaving) {
       ledger.y = window.scrollY;
-      const edge = Math.max(0, document.getElementById('topbar')?.getBoundingClientRect().bottom || 0);
-      for (const el of rows()) {
-        const rect = el.getBoundingClientRect();
-        if (rect.top >= innerHeight) break;
-        if (rect.bottom > edge) { ledger.row = { id: rowId(el), top: rect.top }; break; }
-      }
+      const row = visibleRow();
+      ledger.row = detail && pickedRow && pickedRow.id === row?.id ? pickedRow : row;
     }
     history.replaceState({ ...history.state, ledger }, '', location.pathname + (q ? '?' + q : '') + location.hash);
     U.markLiveView?.();
@@ -915,7 +934,13 @@
     clearTimeout(unlockTimer);
     reading = null;
   }
-  window.addEventListener('pageshow', event => { if (event.persisted) allowRetry(); });
+  window.addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    allowRetry();
+    const saved = history.state?.ledger;
+    if (saved?.row && saved.audience === Live.navigationAudience?.())
+      requestAnimationFrame(() => alignRow(saved.row, saved.y));
+  });
 
   function show(next) {
     const reconnected = state?.offline && !next.offline;
@@ -1029,9 +1054,10 @@
     if (!d.next) depth = Infinity;
     else if (clicked || depth > state.data[field].length) depth = d[field].length;
     remember();
-    const apply = () => show({ ...base, data: d });
-    if (clicked) T.keep(page.root, '.lg-done__foot', apply);
-    else apply();
+    // 新行接在列表末尾。共用重绘可能跟随焦点把页底按钮拉回来，按重绘前正在看的行校正。
+    const point = clicked && visibleRow(), y = window.scrollY;
+    show({ ...base, data: d });
+    if (clicked) alignRow(point, y);
   }
 
   function onState(next) {
@@ -1080,7 +1106,7 @@
     ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
     onState });
   document.addEventListener('click', e => {
-    if (state?.data && e.target.closest('a[href]')) remember(true);
+    if (state?.data && e.target.closest('a[href]')) remember(true, !!e.target.closest('#detail a[href]'));
   }, true);
   if (project && !view) Live.watch(`projects/${encodeURIComponent(project)}`, null, { phase(next) {
     if (next.data === projectRead?.data && T.viewerOf(next) === T.viewerOf(projectRead)) return;
@@ -1089,7 +1115,11 @@
   } });
   page.root.addEventListener('click', e => {
     const p = e.target.closest('button[data-pick]'), f = e.target.closest('[data-filter]');
-    if (p) { autoPick = false; pick(p.dataset.pick); return; }
+    if (p) {
+      const row = p.closest('li');
+      pickedRow = row && { id: p.dataset.pick, top: row.getBoundingClientRect().top };
+      autoPick = false; pick(p.dataset.pick); return;
+    }
     if (f) {
       filter = f.dataset.filter;
       if (filter) params.set('outcome', filter); else params.delete('outcome');

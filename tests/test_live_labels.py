@@ -30,7 +30,7 @@ def renderers():
     # Only unrelated formatting, clocks and navigation are stubbed; labels and visibility are real.
     yield 'home', 'text $', part('l1.js', 'function shortRow(', 'function paintBatchCards') + part('l1.js', 'const changeName ='), \
         "shortRow({...r,name:changeName(r)},[], '/live/project/?id=p').html"
-    yield 'projects', 'text $', part('projects', 'function shortText(', 'function renderFrozen') + part('projects', 'const changeRow =', '// 全部变化'), 'changeRow(r).html'
+    yield 'projects', 'text $', part('projects', 'function shortText(', 'function renderFrozen') + part('projects', 'const changeRow =', '// 全部变化') + part('projects', 'function changeProject(', 'function renderChanges('), 'changeRow(r).html'
     yield 'project', 'text $', part('project', 'function changeRow(', 'async function loadChanges'), 'changeRow(r,0).html'
     for arg in ['ch', 'changed']:
         yield 'project/' + arg, 'text $', '', expression('project', 'U.changeHtml(' + arg + ',')
@@ -89,6 +89,25 @@ CHECK = r"""([page, keys, declarations, result]) => {
   const samples = keys.split(' '), checks = [];
   for (const viewer of ['owner', 'public']) {
     const changeViewer = viewer, projectViewer = viewer, recordViewer = viewer, audience = viewer;
+    const proj = {id:'p', name:'名册', visibility:'owner', release_id:'release'};
+    if (page === 'project' && viewer === 'public') {
+      const r = {id:'1', text:'不可露出的原文', visibility:'owner'};
+      if (eval(declarations + '\n' + result).includes(r.text)) throw Error('private change visible');
+    }
+    if (['project','projects'].includes(page) && viewer === 'owner') {
+      const projects = new Map([['p',proj]]), g = {key:'p',project:{name:'组名',release_id:null,visibility:''}};
+      const projectInfo = page === 'projects' ? eval(declarations + '\nchangeProject(projects,g)') : proj;
+      if (!U.projectNameTag(projectInfo, viewer).includes('访客只能看成品版') ||
+          (page === 'projects' && projectInfo.name !== '组名')) throw Error('group metadata');
+      const r = {id:'1', project:'p', projectInfo, text:'一条变化', visibility:'owner'};
+      const render = () => eval(declarations + '\n' + result);
+      if (render().includes('live-mark') || !render().includes(r.text)) throw Error(page+' duplicate');
+      r.visitor_labels = {text:'rewritten'};
+      if (!render().includes('live-mark--reworded')) throw Error(page+' rewrite');
+      delete r.visitor_labels;
+      proj.visibility = projectInfo.visibility = 'public';
+      if (!render().includes('访客看不到')) throw Error(page+' hidden');
+    }
     const fh = (x, name, place) => U.fieldHtml(x, {name, place, kind:viewer});
     const mixed = {usage:{title:'rewritten', app:'hidden'},records:{title:'hidden',text:'rewritten',detail:'hidden'},
       'automation/work':{label:'hidden',text:'rewritten'},
@@ -152,6 +171,40 @@ CHECK = r"""([page, keys, declarations, result]) => {
 }"""
 
 
+def check_previews(tab):
+    tab.evaluate("""() => {
+      const U = window.LiveUI, text = '同'.repeat(80);
+      for (const kind of ['owner','public']) for (const start of [70,20,59,60,null]) {
+        const item = {now:text, visitor_labels:{now:'rewritten'}, visitor_rewrite_start:{now:start}};
+        const nested = {now:{text,visitor_labels:{text:'rewritten'},visitor_rewrite_start:{text:start}}};
+        for (const it of [item,nested]) {
+          const html = U.fieldHtml(U.capText(it.now,60,true), {kind});
+          const shown = U.itemExplanation(it,'now',html,kind,true);
+          if ((shown.match(/live-mark__label/g)||[]).length !== +(start != null && start < 60))
+            throw Error([kind,start,shown]);
+          if (!U.itemExplanation(it,'now',text,kind).includes('live-mark')) throw Error('full text');
+        }
+        item.visitor_labels.now = 'hidden';
+        if (!U.itemExplanation(item,'now',text.slice(0,60),kind,true).includes('live-mark')) throw Error('hidden');
+      }
+    }""")
+    tab.add_script_tag(path=LIVE / 'project/additions.js')
+    tab.evaluate("""script => {
+      const location = {search:'?id=chineseasr'};
+      eval(script);
+      const node = () => document.createElement('div');
+      const graph = () => ({head:node(),viz:node(),cut:node(),explain:node()});
+      for (const kind of ['owner','public']) {
+        const show = value => window.ProjectPages.chineseasr.board(
+          {sections:[{metrics:[{id:'file_service',value}]}]}, kind, graph, node(), {route:x=>x})[0].viz.textContent;
+        for (const value of [{status:'ok',gpu_conflict_count:null},{queue_length:0,busy:false}])
+          if (!show(value).includes('显卡冲突 '+ProjectAdditions.missing())) throw Error(show(value));
+        if (!show({status:'ok',gpu_conflict_count:0}).includes('显卡冲突 0')) throw Error('zero');
+        if (show({status:'on_demand'}).includes('显卡冲突') || show(null).includes('显卡冲突')) throw Error('standby');
+      }
+    }""", source('project/equipment.js'))
+
+
 def test_live_labels():
     cases = list(renderers())
     with sync_playwright() as pw:
@@ -171,6 +224,8 @@ def test_live_labels():
                 count = tab.evaluate(CHECK, case)
                 total += count
                 print(case[0], case[1], count, 'OK')
+            check_previews(tab)
+            print('project visibility, item previews and ASR readings OK')
             print(f'{len(cases)} renderers, {total} DOM checks passed')
         finally:
             tab.close()

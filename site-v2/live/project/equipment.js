@@ -99,8 +99,11 @@
     const lastResult = cloud?.last_result === 'success' ? '成功' : cloud?.last_result === 'failed' ? '未成功' : '';
     const fileLine = file?.status === 'on_demand' ? brief('用到时会启动')
       : file?.status === 'ok' ? brief('文件转写服务正常', 'ok') : field('file_service');
-    const fileCounts = [['排队', file?.queue_length], ['正在处理', file?.busy], ['显卡冲突', file?.gpu_conflict_count]]
-      .filter(([, v]) => typeof v === 'boolean' || Number.isFinite(v)).map(([k, v]) => `${k} ${typeof v === 'boolean' ? (v ? '是' : '否') : number(v)}`).join(' · ');
+    const fileCounts = !file || file.status === 'on_demand' ? '' : [
+      Number.isFinite(file.queue_length) && `排队 ${number(file.queue_length)}`,
+      typeof file.busy === 'boolean' && `正在处理 ${file.busy ? '是' : '否'}`,
+      (file.status || file.queue_length != null || file.busy != null || file.gpu_conflict_count != null) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
+    ].filter(Boolean).join(' · ');
     const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending();
     const started = date(dictation?.started_at), ready = date(dictation?.model_ready_at), lastText = date(dictation?.last_text_at), lastModel = date(dictation?.last_recognition_at);
     const speed = dictation?.cpu_checked && Number.isFinite(dictation.sample_count) && Number.isFinite(dictation.median_seconds)

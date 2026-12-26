@@ -1020,7 +1020,9 @@
     // 截短副行只认本版本实际露出的改写起点、本人金额起点或访客明确的金额占位。
     const full = preview && capText(fieldText(item.now, kind), Infinity, true);
     const clipped = preview && [...full].length > 60;
-    const showRewrite = !clipped || visitorFieldKind(item, keys) || previewIncludes(item, 'now', kind, 'visitor_rewrite_start');
+    const showRewrite = !clipped || visitorFieldKind(item, keys) === 'hidden' || previewIncludes(item, 'now', kind, 'visitor_rewrite_start');
+    // 说明是带签的对象时，fieldHtml 已经替整段挂过改写签。
+    if (!showRewrite && html.includes('live-mark--reworded')) html = itemTextUnits(fieldHtml(capText(item.now, 60, true), { kind, tag: false }));
     const mark = showRewrite && !html.includes('live-mark') && visitorLabel(item, keys, '这件事的说明', kind, '说明');
     const amount = !html.includes('data-trust-view="private"') && itemAmountTag(item, keys, kind, clipped);
     // 访客的位置按自己的公开串给。先定位真实遮盖的占位，再按出现次序对应已排版的文字，绕开标签。

@@ -954,9 +954,14 @@
   }
   function changeRow(it, index) {
     const locked = restricted(it) || restricted(it.text);
-    const title = U.changeHtml(it, projectViewer);
+    const title = U.changeHtml(projectChange(it), projectViewer);
     const count = Number.isFinite(it.count) && (it.count > 1 || locked) ? `<span class="row__meta">${esc(num(it.count))} 次提交</span>` : '';
     return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(historyStamp(it.at, it.at_precision))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}</span></p></div><span></span>` };
+  }
+  // 整项目的可见范围已写在标题旁，保留单条变化自己的改写标记。
+  function projectChange(row) {
+    return projectViewer === 'owner' && row?.visibility === 'owner' && proj?.visibility === 'owner'
+      ? { ...row, visibility: undefined } : row;
   }
   async function loadChanges(b) {
     const cursor = changeLog?.next, epoch = changeEpoch, range = changeRange;
@@ -1520,7 +1525,7 @@
           autoChanges = false; changeRange = range; b.reveal.clear(); b.main.scrollTop = 0;
           publishChanges(true); readChanges();
         });
-        const changed = !changeLog && proj.changed?.at ? proj.changed : null;
+        const changed = !changeLog && proj.changed?.at ? projectChange(proj.changed) : null;
         const hasText = changed?.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(changed.text, projectViewer));
         b.reading.hidden = !changed;
         U.html(b.reading, changed ? `${U.nowrap(`最近一次提交 ${historyStamp(changed.at, changed.at_precision)}`)}${hasText ? ` · ${U.changeHtml(changed, projectViewer)}` : ''}` : '');
@@ -1865,7 +1870,7 @@
     // 冻结项目后台没给“有多大”时，用同一页“仓库”卡里同一次取的文档字数、代码行数，不在一页上一处说没有记录、一处给数
     const repo = !d.size && (d.sections || []).find(sec => sec?.id === 'repository')?.metrics || [], metric = key => repo.find(m => m?.id === key && Number.isFinite(m.value));
     const repoSize = (metric('docs_chars') || metric('code_lines')) && { docs_chars: metric('docs_chars')?.value, code_lines: metric('code_lines')?.value, at: (metric('docs_chars') || metric('code_lines')).at };
-    const ch = d.changed, size = d.size || repoSize, stale = staleText(d, d.at || at), say = d.about || d.note;
+    const ch = projectChange(d.changed), size = d.size || repoSize, stale = staleText(d, d.at || at), say = d.about || d.note;
     const note = cutoffDates(status.note);
     const sourceAt = d.source_at ?? d.at;
     const cutoff = !stale && !/数据截[至止]|最后读到/.test(note) &&

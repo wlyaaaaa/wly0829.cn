@@ -440,7 +440,8 @@
     href: it.href || (it.project ? `/live/project/?id=${encodeURIComponent(it.project)}` : ''),
     cls: 'row row--flat pj-item pj-item--change',
     html: `<div class="row__text"><div class="row__sub">${keepRosterUnits(shortText((typeof it.text === 'string' ? display(it.text) : it.text) || (U.offline?.() ? '' : '这条变化缺说明'), { name: '这条项目变化', kind: changeViewer, keepChangeWords: true, place: 'label',
-      changeHref: it.project && it.text && !secretName(it.name, changeViewer) && !secretName(it.text, changeViewer) ? `/live/project/?id=${encodeURIComponent(it.project)}#changes` : '' }))}${U.changeMark(it, changeViewer)}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
+      changeHref: it.project && it.text && !secretName(it.name, changeViewer) && !secretName(it.text, changeViewer) ? `/live/project/?id=${encodeURIComponent(it.project)}#changes` : '' }))}${changeViewer === 'owner' && it.projectInfo?.visibility === 'owner'
+        ? U.visitorRewrittenField(it, ['$', 'text'], '这条项目变化', changeViewer) : U.changeMark(it, changeViewer)}</div></div><span class="pj-at">${it.at ? stamp(it.at) : ''}</span>` });
   // 全部变化、成品两块标题右边一排“近 7 天｜近 30 天｜全部”，默认近 7 天（本人 11-24 20:34）；样子和智能体页工期、工作量、钩子那三排一样（index.html 的 .pj-tseg）。
   // 近 7 天照旧用变化接口和名册送来的那份；近 30 天、全部点了才读 projects/changes?range=、projects/artifacts?range=（翻页同样带 cursor）。
   // 回包里 range 和点的那档对得上才用；后台还没给就写“后台还没送来”，不拿近 7 天的数顶上。
@@ -573,6 +574,12 @@
     watchRange(key);
     drawRange(key);
   });
+  function changeProject(projects, g) {
+    const info = { ...projects.get(g.project?.id || g.key) };
+    for (const [key, value] of Object.entries(g.project || {}))
+      if (value != null && value !== '') info[key] = value;
+    return info;
+  }
   function renderChanges() {
     const picked = pick.changes, mine = picked === '7d' ? changeViewer === viewer ? { data: changes, rows: changeRows, next } : { state: 'loading' } : ranged.changes[picked] || { state: 'loading' };
     const kept = !mine.restricted && ['loading', 'missing'].includes(mine.state) && (mine.prev ? { range: picked, own: mine.prev } : shown.changes?.viewer === viewer && shown.changes);
@@ -583,10 +590,13 @@
       return state?.viewer?.kind === changeViewer ? state.data?.items || [] : [];
     });
     const projects = new Map(roster.map(it => [it.id, it]));
-    if (range === 'all') for (const g of own.first?.groups || []) if (g.project) projects.set(g.key, g.project);
+    if (range === 'all') for (const g of own.first?.groups || []) if (g.project) projects.set(g.key, changeProject(projects, g));
     const data = own.data;
     const groups = data?.groups && new Map(data.groups.map(g => [g.key, g]));
-    const rows = groups ? data.groups.flatMap(g => g.items.map(it => ({ ...it, projectInfo: g.project, project: g.project?.id || g.key, name: g.project?.name, href: g.project?.href, groupKey: g.key }))) : own.rows?.map(it => ({ ...it, projectInfo: projects.get(it.project) || { visitor_labels: { name: it.visitor_labels?.name } }, name: it.name || projects.get(it.project)?.name || '项目变化', href: it.href || projects.get(it.project)?.href }));
+    const rows = groups ? data.groups.flatMap(g => {
+      const projectInfo = changeProject(projects, g);
+      return g.items.map(it => ({ ...it, projectInfo, project: projectInfo.id || g.key, name: projectInfo.name, href: projectInfo.href, groupKey: g.key }));
+    }) : own.rows?.map(it => ({ ...it, projectInfo: projects.get(it.project) || { visitor_labels: { name: it.visitor_labels?.name } }, name: it.name || projects.get(it.project)?.name || '项目变化', href: it.href || projects.get(it.project)?.href }));
     const partial = data?.q === 'partial' || Array.isArray(data?.partial) && data.partial.includes('total');
     const gap = data?.gap && (partial || isStale(data)) ? dateHtml(U.fieldHtml(data.gap, { kind: changeViewer })) : '';
     const lastFull = !partial && (isStale(data) || U.offline?.()) && Number.isInteger(data?.total)
@@ -623,7 +633,7 @@
       bar?.set({ ...header, conn: s.conn, cutoffAt: header.shownAt });
     if (key === 'home' || key === 'active') updateCutoff('active', states.get('active')?.data);
     else updateCutoff(key, key === 'changes' ? visibleChanges : s.data);
-    if (rosterChanged && changeRows?.length) renderChanges();
+    if (rosterChanged && (changeRows?.length || changes?.groups || shown.changes)) renderChanges();
     if (disconnected !== undefined && disconnected !== s.offline) for (const draw of repaints.values()) draw();
     disconnected = s.offline; L.offline([...states.values()].some(x => x.offline));
     const notice = [...states].find(([name, x]) => x.offline || (!(name === 'home' && headerUpdating(x)) && !x.data && !x.warming && x.text && (x.text !== '没有记录' || s.conn?.stage !== 'retrying')));
@@ -951,7 +961,7 @@
     phase: s => phase('home', s),
     data: remember('home', (d, meta) => {
       acceptViewer(meta); homeViewer = viewer; home = d?.projects; if (p.has('fixture')) { overviewRead = meta; renderOverview(home); } renderHead();
-      if (changeRows?.length) renderChanges();  // 变化先到时名字还没有，项目名到了重画
+      if (changeRows?.length || changes?.groups || shown.changes) renderChanges();  // 变化先到时，等名册补齐组头
       const published = d?.published ? `网站上次发布 ${stamp(d.published)}` : '';
       const site = home?.site_project_id || 'wly0829.cn';
       U.html($('published'), published
