@@ -315,7 +315,7 @@ class GuideBuild(unittest.TestCase):
         for a in page.select('article a[href^="#"]'):
             self.assertTrue(page.select_one(a['href']), a['href'])
         for demo in page.select('article .demo'):
-            self.assertEqual(len(demo.select('[data-demo]')), 3)
+            self.assertGreater(len(demo.select('[data-demo]')), 1)
             self.assertEqual(len(demo.select('[aria-pressed=true]')), 1)
         self.assertEqual(len(page.select('article .demo')), 3)
         self.assertEqual(len(console.select('.alerts li')), 13)

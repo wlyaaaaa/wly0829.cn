@@ -4,8 +4,8 @@
   "visibility": "D",
   "order": 1,
   "layout": "wide",
-  "summary": "按任务查清单里的模型分工，跟着雨夜短片看音画怎样配合，再查谁来拍板、回复怎样送达、遇到卡点谁接手。",
-  "updated_at": "2026-12-26",
+  "summary": "按任务查谁来做，跟着雨夜短片看音画怎样配合。在笔记本前，分清远控和本地对话，查文件存在哪、断线后怎么接着做。",
+  "updated_at": "2026-12-27",
   "devices": [
     "desktop",
     "laptop",
@@ -18,5 +18,5 @@
     "wlyaaaaa/.agents:model-roster,charter,execution-coordination,report-page",
     "wlyaaaaa/pcconfig"
   ],
-  "roster_routing_sha": "fe6bd2abc313"
+  "roster_routing_sha": "7a64d34bb640"
 }

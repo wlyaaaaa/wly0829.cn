@@ -27,6 +27,20 @@
 .g5-head button[aria-pressed="true"] { background: white; color: var(--g5-dark); box-shadow: 0 1px 5px #19362e26; }
 .g5-head button[aria-pressed="true"] svg { color: var(--g5-accent); }
 .g5-head small { margin-left: auto; font-size: .9em; }
+.g5-modes { display: flex; gap: .52em; margin: .9em 0 1em; }
+.g5-modes button {
+  min-width: 9.45em; padding: .43em 1em; border-radius: .68em;
+  font-weight: 680; border: 1px solid var(--g5-line); background: #fff;
+}
+.g5-modes button:hover { border-color: var(--g5-accent); }
+.g5-modes button[aria-pressed="true"] { color: #fff; background: var(--g5-accent); border-color: var(--g5-accent); }
+.g5-head > div { flex-shrink: 0; }
+.g5-hint { text-wrap: pretty; }
+.g5-day, .g5-diagnosis { animation: g5-up .22s ease-out; }
+@container (max-width: 760px) {
+  .g5-head { flex-wrap: wrap; gap: .4em .9em; }
+  .g5-head .g5-hint { order: 1; flex: 1 0 100%; padding-left: .35em; }
+}
 .g5-map {
   display: grid; grid-template-columns: 1fr .76fr 1fr .76fr 1fr;
   align-items: center; margin: .55em 0 1.05em;

@@ -6,9 +6,9 @@
     <span><a href="/rules/">规则页</a> · AI 必守条款</span>
   </div>
   <div class="overview">
-    <a href="#task-grid"><b>谁来做 <small>9 款推理模型</small></b>「修好网页上挤在一起的字，附对比图。」照截图修网页交 @O*，新建网页交 @A xhigh。</a>
-    <a href="#media-lines"><b>画面与声音 <small>以雨夜关门为例</small></b>改图首选 {{IMAGE_PRIMARY}}，备选 {{IMAGE_FALLBACK}}。<br>{{SOUND_SHORT}} 做音效，@N* 独立盲听。</a>
-    <a href="#changelog-appendix"><b>怎么交代 <small>表内 {{TASK_COUNT}} 类：{{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>在 Claude、Codex、Antigravity 或手机说清目标和限制。接单的 AI 负责分工和交付，本人定取舍。</a>
+    <a href="#task-grid"><b>谁来做 <small>9 款模型 · 本人 {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>「修好网页上挤在一起的字，附对比图。」照截图修网页交 @O*，新建网页交 @A xhigh。</a>
+    <a href="#media-lines"><b>画面与声音 <small>以雨夜关门为例</small></b>从零画优先 {{IMAGE_PRIMARY}}，保原样优先 {{IMAGE_FALLBACK}}。<br>{{SOUND_SHORT}} 做音效，@N* 独立盲听。</a>
+    <a href="#dual-ai"><b>在笔记本前找谁 <small>双机的 5 种用法</small></b>在远控窗口里说，台式机接单。切回笔记本打开本地 Codex，笔记本接单。</a>
   </div>
   <div class="roster" id="task-grid">
     <div class="tools-row" data-no-copy>
@@ -44,8 +44,8 @@
       </div>
     </figcaption>
     <div class="plate">
-      <svg viewBox="0 0 1200 286" role="img" aria-label="雨夜短片音画同步示意，{{IMAGE_PRIMARY}} 保留店招，{{SOUND_SHORT}} 的门声可单独移动">
-        <desc>示意片长 6 秒。原样提示交 {{IMAGE_PRIMARY}}，Codex 直出或 @L* 转交。Antigravity 可直出 {{IMAGE_FALLBACK}}，重要成品可并出。店招原字不动，只改雨地反光。@N* 或 @A medium 核保留区，@O medium 审美。画面 4.0 秒合门。{{SOUND_SHORT}} 分出全段雨声、整段脚步和一次关门，48 kHz 浮点混音。@N* 未看脚本，先盲听报秒再对稿。正常门响在 4.0 秒，听到 4.3 秒就晚了 0.3 秒。只把门声移回 4.0 秒，店招、雨声和脚步保持原样。交付 24 位无损 WAV。</desc>
+      <svg viewBox="0 0 1200 286" role="img" aria-label="雨夜短片音画同步示意，保留店招先用 {{IMAGE_FALLBACK}}，{{SOUND_SHORT}} 的门声可单独移动">
+        <desc>示意片长 6 秒。{{IMAGE_PRIMARY}} 由 Codex 直出或 @L* 转交。{{IMAGE_FALLBACK}} 由 Antigravity 直出或 @N* 转交。店招原字不动，只改雨地反光，优先用后者。重要正式成品默认两家各出一张。@N* 或 @A medium 核保留区，@O medium 审美。画面 4.0 秒合门。{{SOUND_SHORT}} 分出全段雨声、整段脚步和一次关门，48 kHz 浮点混音。@N* 未看脚本，先盲听报秒再对稿。正常门响在 4.0 秒，听到 4.3 秒就晚了 0.3 秒。只把门声移回 4.0 秒，店招、雨声和脚步保持原样。交付 24 位无损 WAV。</desc>
         <defs>
           <g id="night-shop">
             <rect x="-68" y="-3" width="136" height="86" rx="8" fill="#e7ede6"/>
@@ -61,7 +61,7 @@
         <g class="line accent"><path d="M26 50V131"/><circle cx="26" cy="50" r="4"/><circle cx="26" cy="102" r="4"/></g>
         <g class="body-label">
           <text x="42" y="55" class="bold">{{IMAGE_PRIMARY}}</text><text x="42" y="77">Codex 直出 / @L* 转</text>
-          <text x="42" y="107" class="bold">{{IMAGE_FALLBACK}}</text><text x="42" y="130">Antigravity 直出 · 重要并出</text>
+          <text x="42" y="107" class="bold">{{IMAGE_FALLBACK}}</text><text x="42" y="130">Antigravity 直出 / @N* 转</text>
         </g>
         <g class="line"><path d="M300 31H900M365 27V36M539 27V36M713 27V36M887 27V36"/></g>
         <g class="center scale"><text x="365" y="21">0.0s</text><text x="539" y="21">2.0s</text><text x="713" y="21" class="green bold">4.0s · 合门帧</text><text x="887" y="21">6.0s</text></g>
@@ -114,7 +114,7 @@
       <h4>静态画面与 P 图 <small>{{IMAGE_PRIMARY}} / {{IMAGE_FALLBACK}}</small></h4>
       <ul>
         <li>「只改路面反光，保留店招原字。」先圈出能改和要保留的地方。</li>
-        <li>精准改图优先用前者。重要作品可两款各出一版，隐去来源后再选。</li>
+        <li>保留原样优先用后者。重要正式成品默认两家各出一版，隐去来源再选。</li>
         <li>交原图和原尺寸预览。店招若写错，只返修那一处，再对照原字。</li>
       </ul>
     </div>
@@ -133,7 +133,7 @@
       <div class="duo">
         <div>
           <h4>改图时怎样保住原样</h4>
-          <p>Codex 直接出图，其他入口可由 @L* 转交原图和要求。Antigravity 也可直接用 {{IMAGE_FALLBACK}}。改图后对照字形、位置和构图。指定保留的店招按原字核对，普通生成图在 300 字以内且字号够大时免逐字校对。对外作证的截图和单据保留原件，只做排版和打码。</p><p>网页先量裁切、溢出和缺图。@A medium 或 @N* 核对要求，争议处由 @A* 复看。明说 Gemini 额度多时先交 @N*。改提示或参考图重试仍做不到，或等不起 2～3 分钟时，可以改用代码。</p>
+          <p>从零画优先用 {{IMAGE_PRIMARY}}，临时效果图可用 {{IMAGE_FALLBACK}}。三家桌面 AI 都能选这两款。重要正式成品或本人明说要惊艳时，默认用同一构思同时出两张。改图后对照字形、位置和构图。指定保留的店招逐字核对，普通生成图在 300 字以内且字号够大时免逐字校对。对外作证的截图和单据保留原件，只做排版和打码。</p><p>网页先量裁切、溢出和缺图。@A medium 或 @N* 核对要求，争议处由 @A* 复看。明说 Gemini 额度多时先交 @N*。改提示或参考图重试仍做不到，或等不起 2～3 分钟时，可以改用代码。</p>
           <p>两版先去名、再换序评观感，难分请本人挑。网页用正绿 #00A650 强调，动效、精确数字和密集图表可用代码。短动图先做 6 格，@A medium 拼装，多帧用首图作参照。原生动图由 @A* 在 ChatGPT 网页操作。</p>
         </div>
         <div>
@@ -147,7 +147,7 @@
       <summary>全部 27 个场景 · 查主接、档位与后备</summary>
       <p class="note">主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
       {{SCENARIOS}}
-      <p class="note">标明指定入口或设备的验收须在原处完成。切换前先看<a href="#failover-board">故障与接替条件</a>。</p>
+      <p class="note">标明指定入口或设备的验收须在原处完成。看<a href="#dual-ai">两台电脑怎样分工</a>，再查<a href="#failover-board">故障与接替条件</a>。</p>
     </details>
   </div>
   <nav class="quick-links" aria-label="按目标查找"><a href="#all-scenes">查证取料</a><a href="#login-route">登录与取件</a><a href="#outbound">代拟与外发</a><a href="#media-lines">音画与网页</a><a href="#cleanup">维护与清理</a><a href="#privacy">资料锁与漏洞</a></nav>
@@ -195,6 +195,7 @@
       <h4>外发、花钱与不可逆操作</h4>
       <p>「拟一段给客服」只按本人口吻交稿。「把这段发给客服」说清对象、内容和动作才发送。</p>
       <p>发给真人、对外发布（含首次公开发版）、花钱、不可逆迁移和清理授权外删唯一数据，都须明确点头。<a href="/guides/auth-lock-encryption/">重大动作另核身份</a>，已有适用授权免重复验证。</p>
+      <p>在笔记本开始菜单打开「电脑授权」，要动台式机选「主机」，要动笔记本选「副机」。副机自己的授权只管副机。</p>
     </div>
     <div class="panel" id="cleanup">
       <h4>本机维护与清理</h4>
@@ -252,12 +253,12 @@
         </tbody>
       </table>
       <table id="lane-cross" class="lane">
-        <caption>跨端实事 · 例「把网页下载件和手机原图打成一包，列出缺件」</caption>
+        <caption>跨端实事 · 例「把台式机上的网页下载件和手机原图打成一包，列出缺件，传到笔记本下载文件夹」</caption>
         <thead><tr><th>接力</th><th>01 定交付物</th><th>02 并行取件</th><th>03 只接卡点</th><th>04 核齐交付</th></tr></thead>
         <tbody>
           <tr><th scope="row">本人动作</th><td class="act">指定范围、成品和去处</td><td>可以离开电脑</td><td class="act">只做确须亲手的验证</td><td>按清单收文件</td></tr>
           <tr><th scope="row">主持</th><td>列明两个来源各要取什么。</td><td>只取授权范围内的文件，已齐部分先交。</td><td>按<a href="#login-route">登录分流图</a>交接。确认后回到原页。</td><td>明早才可复查就登记「AI 约好的事」。</td></tr>
-          <tr><th scope="row">执行现场</th><td>@N xhigh 串起跨应用流程。本人 Chrome 和桌面交 @A*。</td><td>电脑后台取件，手机直取原图与截图，分别核来源和可读性。</td><td>限时推「急·N分钟」，待选挂<a href="/live/items/">实况卡</a>。另一端接着取。</td><td>按原件去重归类，核数量、缺件和保存位置。</td></tr>
+          <tr><th scope="row">执行现场</th><td>@N xhigh 串起跨应用流程。本人 Chrome 和桌面交 @A*。</td><td>台式机后台取件，手机直取原图与截图，分别核来源和可读性。</td><td>限时推「急·N分钟」，待选挂<a href="/live/items/">实况卡</a>。另一端接着取。</td><td>去重打包，<a href="/guides/remote-streaming-mobile/#file-clipboard">传到笔记本</a>。在收件处核数量、缺件和能否打开。</td></tr>
         </tbody>
       </table>
       <table id="lane-large" class="lane">
@@ -266,7 +267,7 @@
         <tbody>
           <tr><th scope="row">本人动作</th><td class="act">选方向，划清范围</td><td class="act">对照实拍选图，定按钮行为</td><td>在原页看进展</td><td>打开预览看成品</td></tr>
           <tr><th scope="row">主持</th><td>让各方独立出方案。分歧大或能互补时再互看一次，列出可选做法和代价。</td><td>同页摆改前、改后和问题。待选部分等明确答复。</td><td>各用独立工作目录。按定稿合并，偏差退给原执行者。</td><td>走真实入口，交同处实拍、未验项与提交号。发布另授权。</td></tr>
-          <tr><th scope="row">执行现场</th><td>重大方向由 @O、@N、@A、@H 各用 xhigh 独立构思。</td><td>两款图像模型可并出。@A xhigh 照选定图做样页。</td><td>铺整页、量溢出。短片音效由 {{SOUND_SHORT}} 分轨生成。</td><td>@N* 查错或盲听，@A* 核代码，@O medium 评观感。</td></tr>
+          <tr><th scope="row">执行现场</th><td>重大方向由 @O、@N、@A、@H 各用 xhigh 独立构思。</td><td>重要成品两家并行出图。@A xhigh 照选定图做样页。</td><td>铺整页、量溢出。短片音效由 {{SOUND_SHORT}} 分轨生成。</td><td>@N* 查错或盲听，@A* 核代码，@O medium 评观感。</td></tr>
         </tbody>
       </table>
     </div>
@@ -306,7 +307,7 @@
 <section id="async-console" data-copy-text="{{COPY_TEXT}}">
   <h2><span class="number">03</span>答复、提醒与口令</h2>
   <div class="delivery">
-    <div class="panel"><h4>原对话 <small>直发</small></h4><p>在原对话写回复，<strong>点发送</strong>。插问先答，改要求回主线说。</p></div>
+    <div class="panel"><h4>原对话 <small>直发</small></h4><p>远控时回台式机画面里的对话，本地接单就回本机。写好回复，<strong>点发送</strong>。插问先答，改要求回原对话说。</p></div>
     <div class="panel"><h4>实况「要你选」 <small>已复制</small></h4><p>原编号、题号和答案进了剪贴板。还须<strong>粘回对话发送</strong>，有后续的「不办了」也一样。</p></div>
     <div class="panel"><h4>本地汇报页 <small>自动给 AI</small></h4><p>选好提交，在「刚交的」看见<strong>「收到」</strong>才算送达。单看「已交」还差一步。</p></div>
   </div>
@@ -383,7 +384,7 @@
       <tr><th>以上两卡共用</th><td>「问情况」复制编号和问题。「不办了」有后续只复制，仍要粘回发送，无后续才确认撤下。「晚点提醒」移到「你放着」。</td></tr>
       <tr><th>要你知道</th><td>点「<code>我知道了</code>」确认收起，也可勾选多条批量关。明确说同类通知以后别提醒，可设同源免扰。</td></tr>
       <tr><th>你放着</th><td>有日期到点转卡并推手机，没日期留在原处。约了条件，由负责的 AI 核实条件再办。</td></tr>
-      <tr><th>机箱水冷屏</th><td><code>Win+F3</code> 显示待答 15 秒，再按翻页。<code>Win+F1</code> 清临时通知、系统事件、游戏总结和待答提醒，保留音乐、游戏、传输、来电。实况待办仍在。</td></tr>
+      <tr><th>台式机水冷屏</th><td><code>Win+F3</code> 显示待答 15 秒，再按翻页。<code>Win+F1</code> 清临时通知、系统事件、游戏总结和待答提醒，保留音乐、游戏、传输、来电。外出看<a href="/live/items/">实况待办</a>，清屏不撤待办。</td></tr>
     </tbody>
   </table>
   <h3>手机推送<small>先看标签，再决定去哪处理</small></h3>
@@ -400,7 +401,7 @@
   </div>
   <p class="strip steps"><b>三层提醒</b>　<span>手机实况 App 直达</span> → <span>手机失败或无声转飞书</span> → <span>两路均未确认满 2 分钟补邮件</span>　<em>急件、待选和待办也可同时发邮件。</em></p>
 
-  <h3>八组中文口令<small>原话示例 · 只在本人实际下达时生效</small></h3>
+  <h3>八组中文口令<small>原话示例 · 只在本人实际下达时生效　<a href="#changelog-appendix">查四个入口与常用命令</a></small></h3>
   <table class="sheet commands">
     <thead><tr><th>分组</th><th>口令原词</th><th>生效范围</th></tr></thead>
     <tbody>
@@ -488,50 +489,113 @@
     {{AUTOMATION}}
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/ledger/">AI 自动任务账本</a>。</p>
   </details>
-  <figure class="demo relay">
+  <figure class="demo relay" id="dual-ai">
     <figcaption class="subhead">
-      <h3>跨机借调<small>只读任务可借调，指定验收留在原机</small></h3>
-      <div class="groups" role="group" aria-label="借调情形示意" data-no-copy>
+      <h3>在笔记本前，哪台电脑接到了任务？</h3>
+      <div class="groups" role="group" aria-label="双机分工示意，只切换例子，不连接设备" data-no-copy>
         <span>示意 · 不连接设备</span>
-        <button type="button" data-demo="normal" aria-pressed="true">正常并行</button>
-        <button type="button" data-demo="offline" aria-pressed="false">笔记本离线回落</button>
-        <button type="button" data-demo="device" aria-pressed="false">指定设备留原机</button>
+        <button type="button" data-demo="remote" aria-pressed="true">远控台式机</button>
+        <button type="button" data-demo="notebook" aria-pressed="false">笔记本本地</button>
+        <button type="button" data-demo="borrow" aria-pressed="false">笔记本调台式机</button>
+        <button type="button" data-demo="screen" aria-pressed="false">台式机调笔记本</button>
+        <button type="button" data-demo="desktop" aria-pressed="false">台式机本地</button>
       </div>
     </figcaption>
-    <div class="plate">
-      <svg viewBox="0 0 1200 220" role="img" aria-label="双机借调示意，{{GEMINI_HELIUM}} 先在笔记本快筛，台式机核准结果">
-        <desc>台式机总控，把只读快筛和版式初稿交笔记本 {{GEMINI_HELIUM}}。笔记本交回原文位置和结果，密集图表与影音由 {{GEMINI_NEON}} high 精读。笔记本离线、报错或缺型号，看执行回执，获准后台式机才用同型号同档接回。指定设备验收必须留在原机实操，不能用只读结果代验。</desc>
-        <rect x="18" y="17" width="282" height="186" rx="11" class="box home"/>
-        <rect x="900" y="17" width="282" height="186" rx="11" class="box laptop"/>
-        <g class="line">
-          <rect x="133" y="34" width="52" height="33" rx="4"/><path d="M159 67v8m-13 0h26M139 60h40"/>
-          <rect x="1018" y="36" width="46" height="29" rx="3"/><path d="M1018 65l-8 7h62l-8-7M1033 69h16"/>
-        </g>
-        <g class="center">
-          <text x="159" y="101" class="head">台式机 · 总控</text>
-          <text x="159" y="128">拆出只读部分，合并结果</text>
-          <text x="159" y="154" class="bold">{{GEMINI_NEON}} high</text>
-          <text x="159" y="180" class="sub">精读密集图表与影音</text>
-          <text x="1041" y="101" class="head">笔记本 · 快筛与实操</text>
-          <text x="1041" y="128" class="bold">{{GEMINI_HELIUM}} high / xhigh</text>
-          <text x="1041" y="154" class="sub">圈原文位置 / 出版式初稿</text>
-          <rect x="938" y="166" width="206" height="26" rx="13" class="lock-badge"/>
-          <path d="M958 177v-3a4 4 0 0 1 8 0v3m-9 0h10v8h-10Z" class="line"/>
-          <text x="1052" y="184" class="bold body-label">指定验收锁定原机</text>
-        </g>
-        <g class="route-out center">
-          <path class="line" d="M318 58H883l-8-6m8 6-8 6"/><circle cx="318" cy="58" r="4"/>
-          <text x="600" y="46">派只读任务 · 给材料、原题和范围</text>
-        </g>
-        <g class="route-back center">
-          <path class="line" d="M882 118H317l8-6m-8 6 8 6"/><circle cx="882" cy="118" r="4"/>
-          <text x="600" y="106">交回结果 · 带页码、时间点与原文位置</text>
-        </g>
-        <g class="route-return center">
-          <path class="line dashed" d="M882 180H317l8-6m-8 6 8 6"/><circle cx="882" cy="180" r="4"/>
-          <text x="600" y="168">笔记本离线 · 回执允许才由台式机同型号同档接回</text>
+    <div class="dual-stage" aria-live="polite" aria-atomic="true">
+      <svg viewBox="0 0 1200 220" class="remote" role="img" aria-label="左边是笔记本，右边是家里的台式机">
+        <desc>双机示意，不连接设备。在远控窗口里操作台式机，与在笔记本本地开对话再请台式机帮忙，接单的电脑不同。按实际打开对话的电脑找回复，按交付时指定的位置找文件。</desc>
+        <g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">
+          <g class="notebook-icon" transform="translate(174 77)">
+            <path class="glass" d="M-70 25l10-83a5 5 0 0 1 5-4H69a4 4 0 0 1 4 5L63 25Z"/>
+            <path d="M-64 19l9-74H66l-9 74ZM-70 25l-26 12v4h187v-4L63 25m-159 12H91m-100-6H8"/>
+            <path d="M-70 52H45l9 23H-79ZM-68 58H44m-114 5H46m-118 5H48m-87 4H9" stroke-width="1.3"/>
+            <path d="M-60 56l-3 12m12-12-2 12m11-12-2 12m11-12-1 12m11-12-1 12m10-12v12m10-12 1 12m9-12 2 12m8-12 2 12m7-12 3 12" stroke-width="1"/>
+            <path d="M69 55q13-8 24 6t-8 14q-12-1-18-10t2-10Zm6 3 3 3" stroke-width="1.6"/>
+          </g>
+          <g class="desktop-icon" transform="translate(1025 77)">
+            <rect x="-107" y="-56" width="146" height="99" rx="7" class="glass"/>
+            <path d="M-107 29H39M-46 43l-3 19h30l-3-19m-27 19h-12l-6 6h66l-6-6h-12"/>
+            <rect x="51" y="-39" width="54" height="103" rx="6"/>
+            <path d="M62-22h32M62-11h32"/>
+            <circle cx="78" cy="39" r="5"/><path d="M78 35v4"/>
+          </g>
         </g>
       </svg>
+      <div class="dual-scene remote">
+        <h4>笔记本 · 远控窗口</h4>
+        <div class="dual-flow">
+          <p class="to-desktop">用 Moonlight（远控软件）打开台式机桌面</p>
+          <p class="example">「把这份汇报稿导成 PDF，存回原文件夹。」</p>
+          <p class="to-notebook">台式机把画面传回笔记本，文件留在台式机</p>
+        </div>
+        <h4>台式机 · Codex 接单</h4>
+        <div class="dual-result">
+          <p><b>对话在哪</b> · 台式机的 Codex</p>
+          <p><b>文件在哪</b> · 台式机原稿旁</p>
+          <p><b>画面断了</b> · 任务可能还在跑。重连查原对话，先别重发。</p>
+          <a href="/guides/remote-streaming-mobile/#daily-remote">打开远控手册 ↗</a>
+        </div>
+      </div>
+      <div class="dual-scene notebook">
+        <h4>笔记本 · 本地 Codex 接单</h4>
+        <div class="dual-flow">
+          <p>切回笔记本桌面，点开始菜单里的「ChatGPT」打开本地 Codex</p>
+          <p class="example">「只看笔记本上这份草稿，把缺项另存到原稿旁。」</p>
+          <p>默认用笔记本自己的 AI 和工具，先核手头这份的版本</p>
+        </div>
+        <h4>台式机 · 可以离线</h4>
+        <div class="dual-result">
+          <p><b>对话在哪</b> · 笔记本本地</p>
+          <p><b>文件在哪</b> · 笔记本草稿旁</p>
+          <p><b>断网了</b> · 本地文件仍能看。云端 AI 等联网后回原对话继续。</p>
+          <a href="/guides/remote-streaming-mobile/#laptop-alone">台式机连不上 ↗</a>
+        </div>
+      </div>
+      <div class="dual-scene borrow">
+        <h4>笔记本 · 本地 Codex 接单</h4>
+        <div class="dual-flow">
+          <p class="to-desktop">家里的台式机叫「主驾驶」。借它的模型或工具，不用开远控。</p>
+          <p class="example">「去主驾驶，把汇报稿导成 PDF，传到笔记本下载文件夹。」</p>
+          <p class="to-notebook">台式机完成导出，笔记本收件后打开核对</p>
+        </div>
+        <h4>台式机 · 只办交来的部分</h4>
+        <div class="dual-result">
+          <p><b>对话在哪</b> · 仍在笔记本</p>
+          <p><b>文件在哪</b> · 原稿在台式机，PDF 传回笔记本</p>
+          <p><b>传到一半断了</b> · 先查收件处，重连后只补缺的文件。</p>
+          <a href="/guides/remote-streaming-mobile/#file-clipboard">查收与互传 ↗</a>
+        </div>
+      </div>
+      <div class="dual-scene screen">
+        <h4>笔记本 · @H* 快筛，xhigh 排版</h4>
+        <div class="dual-flow">
+          <p class="to-notebook">台式机把原题、范围和材料交给笔记本，只读不改</p>
+          <p class="example">「圈出关键数字的出处，标上页码和原文位置。」</p>
+          <p class="to-desktop">交回页码或影音时间点，密集图表与影音由 @N* 精读</p>
+        </div>
+        <h4>台式机 · 接单、核原件、定稿</h4>
+        <div class="dual-result">
+          <p><b>对话在哪</b> · 台式机原对话</p>
+          <p><b>文件在哪</b> · 台式机，笔记本只交回筛选结果</p>
+          <p><b>笔记本离线</b> · 允许改派时，台式机按回执用同型号同档接回。</p>
+          <a href="#failover-board">看接替条件 ↓</a>
+        </div>
+      </div>
+      <div class="dual-scene desktop">
+        <h4>笔记本 · 这一步不用连</h4>
+        <div class="dual-flow">
+          <p>直接在台式机交代，@A* 操作本人 Chrome</p>
+          <p class="example">「在台式机下载这份报告，打开核对页数。」</p>
+          <p>指定哪台电脑、哪个应用，就在那里实操验收</p>
+        </div>
+        <h4>台式机 · 本地接单和验收</h4>
+        <div class="dual-result">
+          <p><b>对话在哪</b> · 台式机本地</p>
+          <p><b>文件在哪</b> · 台式机下载文件夹</p>
+          <p><b>台式机离线</b> · 恢复后查原对话和下载记录，笔记本不能代验。</p>
+          <a href="/guides/shortcuts/">查双机快捷键 ↗</a>
+        </div>
+      </div>
     </div>
   </figure>
   <div class="failover-board" id="failover-board">
@@ -549,10 +613,10 @@
         <tr data-kind="connection"><th>连接异常<br>429 / 5xx / 401</th><td>无额度标记的 429、满载或 5xx 按提示重试。401 先修登录。</td><td>保留原型号原档。同额度主持仍能用、只有子任务报耗尽时，接续原线程。</td><td>提交结果未知先核实，只接未完部分。</td></tr>
         <tr data-kind="account"><th>只有 @A 不可用</th><td>账号仍可用时，按任务转给 @R。机械活 low 或 medium，单页只读、规格和改法明确的小单 medium。</td><td>@R xhigh 接开发、多步网页和一般复核，复杂设计、架构评审与深查用 max。普通前端和惊艳样板转 @O*。3D 和重交互先 @R max 再 @O*。</td><td>纯前端或 3D 技术后备可选 @W high。限定型号或 @A max 不自动替代。</td></tr>
         <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。前端、重要查证交 @O*，大库交 @N xhigh。可安全重做的网页交 @N*，用 Antigravity 命令行 <code>/browser</code> 连本人 Chrome，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
-        <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>本次请求在生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，且能安全重派，才会自动换。超时或只有 429 先核实。</td><td>@N* 原样带提示和参考图调 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调没有这条自动路径。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
+        <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>单独转交且生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，能安全重派才自动换。仅超时或 429 先核实。</td><td>@N* 原样转给 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调不自动换，两家已并行时也不重复派。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
         <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>
-        <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本缺型号按回执许可回台式机 @H 同档，不问换号。其他缺型号先问换 Antigravity 账号，未答就等。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>两者均缺只停听审签收。指定设备验收仍等原机。</td></tr>
+        <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本关机、报错、没额度或缺型号，只读快筛获准后按回执转台式机 @H 同档。笔记本缺型号不问换号，其他缺型号先问换 Antigravity 账号，未答就等。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>两者均缺只停听审签收。指定设备验收仍等原机。笔记本额度恢复后，下一单快筛先用笔记本。</td></tr>
         <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>只按该行接替。无人接手时，说明原因，提醒并暂停该项。</td><td>等原入口恢复，不随对话换号。</td></tr>
       </tbody>
     </table>
@@ -565,13 +629,13 @@
   <table class="sheet hosts">
     <thead><tr><th>入口</th><th>常规角色与窗口 / 压缩点</th><th>浏览器与音画通道</th><th>子任务与接续</th></tr></thead>
     <tbody>
-      <tr><th>Claude 桌面</th><td>@O* 主持。1M 的 50% 压缩，约 500K，预留输出后约 490K。</td><td>浏览器交 Codex。@L* 转 {{IMAGE_PRIMARY}}，@A* 调 {{SOUND_SHORT}}。</td><td>同家原生子代理，跨家走共用入口。内置探索、规划会沿用主持型号和档位。</td></tr>
-      <tr><th>Codex 桌面</th><td>@A* 常规施工。配置窗口 872K，累计上下文到 260K 触发压缩。</td><td>本人 Chrome 开独立后台标签。主对话可直调 {{IMAGE_PRIMARY}} 和 {{SOUND_SHORT}}。</td><td>同家原生，跨家走共用入口。换号后回原对话按已有进度接续。</td></tr>
-      <tr><th>Antigravity</th><td>@N、@H 默认 high。512K 是单窗上限，压缩点另计。两套额度池分开。</td><td>内置浏览器自查。@A* 接本人 Chrome 与生音。图直出 {{IMAGE_FALLBACK}} 或由 @L* 转。</td><td>同家原生。只读快筛先借笔记本，指定验收留原机。自动扣点关闭。</td></tr>
+      <tr><th>Claude 桌面</th><td>@O* 主持。1M 的 50% 压缩，约 500K，预留输出后约 490K。</td><td>浏览器交 Codex。@L* 转 {{IMAGE_PRIMARY}}，@N* 转 {{IMAGE_FALLBACK}}，@A* 调 {{SOUND_SHORT}}。</td><td>同家原生子代理，跨家走共用入口。内置探索、规划会沿用主持型号和档位。</td></tr>
+      <tr><th>Codex 桌面</th><td>@A* 常规施工。配置窗口 872K，累计上下文到 260K 触发压缩。</td><td>本人 Chrome 开独立后台标签。主对话直调 {{IMAGE_PRIMARY}} 和 {{SOUND_SHORT}}，@N* 转 {{IMAGE_FALLBACK}}。</td><td>同家原生，写明型号与档位。跨家走共用入口。换号后回原对话按已有进度接续。</td></tr>
+      <tr><th>Antigravity</th><td>@N、@H 默认 high。512K 是单窗上限，压缩点另计。两套额度池分开。</td><td>内置浏览器自查。@A* 接本人 Chrome 与生音。直出 {{IMAGE_FALLBACK}} 或由 @L* 转 {{IMAGE_PRIMARY}}。</td><td>同家原生。台式机派 @H 只读快筛先借笔记本，指定验收留原机。自动扣点关闭。</td></tr>
       <tr><th>手机</th><td>Claude 或 ChatGPT 接办。窗口与压缩随实际会话，从实况续办时带原编号。</td><td>经<a href="/computer-access/">电脑接口</a>连主副双机，网页、图片和声音随电脑端接单入口。</td><td>需要代点时交 Sky，回原对话核实。跨端续办沿用原范围。</td></tr>
     </tbody>
   </table>
-  <p class="note">窗口按 token 计，K 表示千，M 表示百万。压缩后核对原任务再继续。各端成品音频都交未参与制作的 @N* 盲听。</p>
+  <p class="note">说清目标、限制和文件去处，接单的 AI 负责分工和交付。笔记本开始菜单里的「ChatGPT」打开<a href="#dual-ai">本地 Codex</a>。窗口按 token 计，K 表示千，M 表示百万。压缩后核对原任务再继续。各端成品音频都交未参与制作的 @N* 盲听。</p>
   <div class="command-index">
     <h3>三家桌面版 · 常用命令对照</h3>
     <nav class="groups" aria-label="按目的定位命令" data-no-copy>
@@ -615,5 +679,5 @@
       <li>想接着做，直接问「上次做到哪了，还有哪一步在等答复？」</li>
     </ul>
   </details>
-  <nav class="links" aria-label="延伸查阅"><a href="/principles/">原理页</a><a href="/rules/">规则页</a><a href="/guides/pc-ports-cooler-disks/">主机接口与双屏</a><a href="/guides/shortcuts/">快捷键</a><a href="/guides/auth-lock-encryption/">验证与资料锁</a><a href="/guides/remote-streaming-mobile/">串流与手机联动</a></nav>
+  <nav class="links" aria-label="延伸查阅"><a href="/principles/">原理页</a><a href="/rules/">规则页</a><a href="/guides/pc-ports-cooler-disks/">主机接口与双屏</a><a href="/guides/shortcuts/">快捷键</a><a href="/guides/auth-lock-encryption/">验证与资料锁</a><a href="/guides/remote-streaming-mobile/#daily-remote">笔记本远控台式机</a></nav>
 </section>

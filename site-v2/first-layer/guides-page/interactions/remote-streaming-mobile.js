@@ -1,5 +1,5 @@
 const find = selector => body.querySelector(selector);
-const board = find('.network');
+const board = find('#daily-remote');
 if (!board) return;
 const [stream, input, backup, files, phone] = ['stream-blackout', 'input-hotkeys', 'backup-wake', 'file-clipboard', 'phone-remote'].map(id => find('#' + id));
 const [lagAway, still, display, curtain] = stream.querySelectorAll('details');
@@ -26,7 +26,7 @@ const [lagHome, black] = Array.from(grid.children, (box, i) => {
 });
 grid.remove();
 lagHome.after(lagAway);
-lagHome.insertAdjacentHTML('beforeend', '<p>Tailscale 的 UDP 流量已直连。关闭 Clash Verge 反而会断开 AI 和网页。重连 Wi-Fi 后仍卡，先看<a href="#backup-wake">怎么限时开启备用远控</a>。</p>');
+lagHome.insertAdjacentHTML('beforeend', '<p>两端代理已经放行 Tailscale 的 UDP 流量。关闭 Clash Verge 反而会断开 AI 和网页。重连 Wi-Fi 后仍卡，先看<a href="#backup-wake">怎么限时开启备用远控</a>。</p>');
 black.after(still, display, curtain);
 const halt = stream.querySelector('.g5-reference:last-child .act');
 halt.querySelector('a[href="#backup-wake"]').before('强断电会丢未保存内容，正在写的文件可能变成 0 字节。');
@@ -118,37 +118,51 @@ const devices = [
   ['家里台式机', '主驾驶', desktop, [['停在登录页','login'],['串流断了','standby'],['主屏掉线','display'],['只关实体屏','curtain'],['整机没反应','halt'],['传文件超时','transfer']]],
   ['手机', 'vivo', mobile, [['电脑找不到手机','lost'],['刚重启过手机','restart'],['收不到通知','notice'],['传图太慢','slow'],['回家还走外网','sticky'],['在外串流主机','vpn']]]
 ];
-board.className = 'g5-board';
-board.dataset.demo = '';
-board.setAttribute('aria-label','按地点、设备和症状查处理办法');
+// 日常入口不占章节编号。保留原五节标题、目录与外部链接。
+const day = find('.g5-day');
+day.dataset.copySection = '';
+const chapters = body.closest('.guide').querySelector('.chapters');
+const home = document.createElement('a');
+home.href = '#daily-remote';
+home.innerHTML = '<span class="number" aria-hidden="true">⌂</span><span>日常远控</span>';
+chapters.prepend(home);
 const wire = n => `<div class="g5-wire" data-wire="${n}"><b></b><i></i>${n === 2 ? '<i></i>' : ''}<span></span></div>`;
 const machine = ([name,role,art],n) => `<button type="button" class="g5-machine" data-machine="${n}">
   <svg viewBox="0 0 240 132" aria-hidden="true">${art}</svg>
   <strong>${name}<small>${role}</small></strong><span></span></button>`;
-board.innerHTML = `${diagrams}
+board.insertAdjacentHTML('afterbegin', `${diagrams}
   <div class="g5-head"><div role="group" aria-label="所在地点">
     <button type="button" data-place="0"><svg viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M5 10v10h5v-6h4v6h5V10"/></svg>在家</button>
     <button type="button" data-place="1"><svg viewBox="0 0 24 24"><path d="M12 22S4 14 4 10a8 8 0 1 1 16 0c0 4-8 12-8 12Z"/><circle cx="12" cy="10" r="3"/></svg>在外</button>
-  </div><span>点设备，再选症状</span><small>连线示意 · 不检测设备状态</small></div>
+  </div><span class="g5-hint"></span><small>连线示意 · 不检测设备状态</small></div>
+  <div class="g5-modes" role="group" aria-label="查阅方式" data-demo>
+    <button type="button" data-mode="work">日常工作</button>
+    <button type="button" data-mode="issues">按现象排查</button>
+  </div>`);
+for (const [i, station] of day.querySelectorAll('.g5-station').entries()) {
+  station.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 240 132" aria-hidden="true">${devices[i][2]}</svg>`);
+}
+board.insertAdjacentHTML('beforeend', `<div class="g5-diagnosis" data-demo hidden>
   <div class="g5-map">${devices.map((d,n)=>(n?wire(n):'')+machine(d,n)).join('')}</div>
   <div class="g5-issues" role="group" aria-label="症状"></div>
-  <div class="g5-result" aria-live="polite" aria-atomic="true"></div>`;
+  <div class="g5-result" aria-live="polite" aria-atomic="true"></div></div>`);
 const issues = board.querySelector('.g5-issues'), result = board.querySelector('.g5-result');
-let away = false, device = 0, target;
+const diagnosis = find('.g5-diagnosis');
+let away = false, troubleshooting = false, device = 0, target;
 const chosen = ['lag','login','lost'];
 function answer(id) {
   switch (id) {
     case 'lag': return away
       ? [`笔记本按 ${hot('S')} 看网络丢帧`, '丢帧升高，去 Moonlight 设置 → 视频码率，把 <b>53 Mbps</b> 暂调到 <b>15–25 Mbps</b> 再重连。没丢帧却解码忽快忽慢，先查供电和显卡负载。', '对比重连前后', '延迟和网络丢帧都降下来就好。再按同一组键收起统计，回家调回 53 Mbps。', '为什么外网要降码率', lagAway]
       : [`笔记本按 ${hot('S')} 打开统计`, '如果 Moonlight 卡、UU 远程却很顺，先看笔记本是否连上 <b>5&nbsp;GHz</b>。仍卡或掉回 2.4&nbsp;GHz，断开 Wi-Fi，等 <b>2 秒</b> 再连。', '看这两个数', '延迟回到 <b>4–9&nbsp;ms</b>，网络丢帧 <b>0%</b>。再按一次收起统计。', '重连后还卡怎么办', lagHome];
-    case 'black': return ['先等笔记本收到第一帧画面', 'Moonlight 最多等 <b>60 秒</b>。断流 4 秒后会自动重试，最多 2 次。按 <kbd>Esc</kbd> 可取消等待。仍黑屏，再限时开 UU 远程或 ToDesk。', '看远程窗口', '能看到桌面和光标就行。家里主屏开黑幕不影响串流，别盲按 Ctrl+Win+R。', '怎样启用备用远控', standby];
+    case 'black': return ['先等笔记本收到第一帧画面', '接通后最多等 <b>60 秒</b> 收画面。意外断流清理完旧连接，4 秒后自动重试，最多 2 次。按 <kbd>Esc</kbd> 取消。仍黑屏，限时开启备用远控。', '看远程窗口', '还能看到上一帧就选「画面定住」。家里主屏开黑幕不影响串流，别盲按 Ctrl+Win+R。', '怎样启用备用远控', standby];
     case 'still': return [`笔记本按 ${hot('D')} 最小化`, `切回串流窗口。若画面仍卡在同一帧，按 ${hot('Q')} 断开，再连台式机的 <b>Desktop（桌面）</b>。`, '看画面是否继续动', '只重连画面，台式机上的游戏和程序会继续运行。仍定格就换备用远控。', '为什么切换桌面后会定格', still];
     case 'escape': return [`笔记本按 ${hot('Z')} 释放键鼠`, '点回 Moonlight 窗口再按一次，就把键鼠交回台式机。若按 Win 仍弹出笔记本的开始菜单，切到全屏再试。', '鼠标能移出串流窗口', 'Z 管键鼠交给哪台电脑。鼠标能动却点不到游戏菜单下沿，选「点不到菜单」。', '按键发错电脑怎么办', keys];
     case 'aim': return [`笔记本按 ${hot('M')} 切换鼠标模式`, '先松开鼠标按键，让串流窗口获得焦点。自动切换仍不对才按这组键，在游戏相对移动和桌面坐标间切换。', '试点游戏菜单最下沿', '能点中就停。再按同一组键可切回，退游戏或回桌面自动恢复，无需改灵敏度。', '自动切换的两个条件', mouse];
     case 'paste': return [`笔记本按 ${hot('V')} 键入文字`, '在笔记本复制一段文字，先点准远端输入框，再按这组键。图片和文件走另一条路，右键文件用 Tailscale 发送。', '看台式机的输入框', '文字会直接打进去。单条超过 100 KB 的文字会跳过自动同步。', '哪些内容能自动同步', clipboard];
     case 'login': return ['先让台式机进入 Windows 桌面', '主机在线时，用笔记本或手机到 <b>授权与状态 → Windows → 解锁</b>，输入 6 位动态码。' + (away ? '登录页还没就绪就稍后再试。' : '人在电脑旁，也可用手机 PulseUnlock 自动解锁。'), '看到「Windows 已解锁」', '这时再从笔记本连 Moonlight。Sunshine 需要进入桌面后才能串流。', '核对登录页和备用办法', login];
-    case 'standby': return ['台式机还在线，先限时开备用远控', '在手机或笔记本的 <b>授权与状态 → 备用远控</b> 选时长，默认 2 小时。确认服务在运行，再从笔记本连 UU 远程或 ToDesk。', '能操作桌面就不用重启', '弱网先试 UU 远程。用完可在已配对设备上停用，到期或重启也会自动停。', '核对时长和启用步骤', standby];
-    case 'display': return ['先看笔记本上的远程画面', '主屏离线时，台式机的 Sunshine 会自动改抓 <b>2880 × 1800 HDR</b> 备用虚拟屏。不要盲改分辨率和缩放。', '画面能动就不用换屏', '刚发生过显卡内核故障时，自动换屏会暂停 15 分钟，先用备用远控。', '主屏断开后怎么接替', display];
+    case 'standby': return ['台式机还在线，先限时开备用远控', '在手机或笔记本的 <b>授权与状态 → 备用远控</b> 选时长，默认 2 小时。确认服务在运行，再从笔记本连 UU 远程或 ToDesk。', '能操作桌面就不用重启', '弱网先试 UU 远程。用完在已配对设备点「停用」，4 秒内点「确认停用」。到期或重启也会自动停。', '核对时长和启用步骤', standby];
+    case 'display': return ['先看笔记本上的远程画面', 'Windows 确认主屏离线、备用屏可用时，台式机的 Sunshine 会自动改抓 <b>2880 × 1800 HDR</b> 备用虚拟屏。不要盲改分辨率和缩放。', '画面能动就不用换屏', '刚有显卡故障时，至少连续 15 分钟没有新故障才恢复主动换屏。断开重连仍会重新选屏。', '主屏断开后怎么接替', display];
     case 'curtain': return ['在台式机桌面打开「主屏息屏切换」', '远程画面正常时，在台式机开始菜单点这项，或确认台式机已接管键盘后按 <kbd>Ctrl+Win+R</kbd>。只想恢复远程黑屏时别按。', '看顶部一闪而过的白卡', '绿点表示实体主屏变黑，远程画面保留。再按一次显示灰点，实体屏亮回。', '分清两种黑屏', curtain];
     case 'halt': return ['先分清是串流停了，还是整机没反应', '试用备用远控看桌面能否操作。若整机无响应，从卡死起先等约 <b>2 分钟</b>，留时间保存诊断现场，期间没有提示。', '桌面还能动就别断电', '强断电会丢未保存内容。来电开机目标为 Always On，实机待核对。断电后可能得回家按电源键。', '按主机响应情况分辨', unresponsive];
     case 'transfer': return ['先查收件电脑的下载目录', '即使提示超时也先看文件在不在。在台式机看 <b data-download></b>，在笔记本看 <b data-download></b>。', '收到文件就别重发', '没收到再看两台电脑托盘中的 Tailscale 是否都在线。文件夹先压成包再传。', '传不出去怎么办', transfer];
@@ -172,6 +186,13 @@ function draw() {
   const connection = id === 'vpn' ? '官方 Tailscale' : away ? 'TailSocks' : '无线调试';
   const captions = ['Moonlight 接收画面', 'Sunshine 发送画面', id === 'vpn' ? '手机往回连主机' : away ? '5G 或外网 Wi-Fi' : 'Wi-Fi 优先，蓝牙备用'];
   for (const b of board.querySelectorAll('[data-place]')) b.setAttribute('aria-pressed', +b.dataset.place === +away);
+  day.hidden = troubleshooting;
+  diagnosis.hidden = !troubleshooting;
+  for (const b of board.querySelectorAll('[data-mode]')) b.setAttribute('aria-pressed', (b.dataset.mode === 'issues') === troubleshooting);
+  const route = away ? '在外先确认笔记本联网、Tailscale（双机私网）在线。' : '在家同网时优先走局域网。';
+  board.querySelector('.g5-hint').innerHTML = troubleshooting ? '点设备，再选症状' :
+    route + '台式机须进入桌面，<a href="/computer-access/#cell-win">停在登录页先解锁</a>。';
+  if (!troubleshooting) return;
   for (const b of board.querySelectorAll('[data-machine]')) {
     b.setAttribute('aria-pressed', +b.dataset.machine === device);
     b.querySelector('span').textContent = captions[b.dataset.machine];
@@ -208,9 +229,34 @@ back.addEventListener('click', () => {
   back.parentElement.classList.remove('g5-point');
   back.remove();
 });
+function daily() {
+  troubleshooting = false;
+  if (back.isConnected) { back.parentElement.classList.remove('g5-point'); back.remove(); }
+  draw();
+}
+const showHome = () => {
+  if (location.hash === '#daily-remote' || location.hash.endsWith('&part=daily-remote')) daily();
+};
+for (const a of [home, ...body.querySelectorAll('a[href="#daily-remote"]')]) a.addEventListener('click', daily);
+for (const a of body.querySelectorAll('a[href="#laptop-alone"]')) {
+  a.addEventListener('click', () => { find('#laptop-alone').open = true; });
+}
+window.addEventListener('hashchange', showHome);
+api.onCleanup(() => window.removeEventListener('hashchange', showHome));
 board.addEventListener('click', e => {
+  if (e.target.closest('a[href="#stream-blackout"]') && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+    e.preventDefault();
+    device = 0;
+    chosen[0] = 'black';
+    troubleshooting = true;
+    draw();
+    board.scrollIntoView({block:'start'});
+    issues.querySelector('[aria-pressed="true"]').focus({preventScroll:true});
+    return;
+  }
   const b = e.target.closest('button');
-  if (!b) return;
+  if (!b || b.classList.contains('copy-section')) return;
+  if (b.dataset.mode) troubleshooting = b.dataset.mode === 'issues';
   if (b.hasAttribute('data-jump')) {
     if (target.matches('details')) target.open = true;
     target.classList.add('g5-point');

@@ -20,65 +20,87 @@ a:hover { color: #136437; }
 h3 { font-size: 1.13em; line-height: 1.4; text-wrap: balance; }
 section + section { padding-top: 1.5em; border-top: var(--hair); }
 
-/* 三端连线：无线调试单向发起，剪贴板双向。 */
-.network {
-  display: grid;
-  grid-template-columns: 1fr .48fr 1.06fr .48fr 1fr;
-  align-items: center;
-  gap: .55em;
-  margin-bottom: 1em;
-  text-align: center;
-  font-size: clamp(13px, .83vw, 16px);
-  line-height: 1.5;
-  color: var(--sub);
+/* 日常远控先给操作全程。主机列表、文件位置和按键都能直接读和复制。 */
+.g5-stream {
+  display: grid; grid-template-columns: 1fr .78fr 1fr; align-items: center;
+  width: 85%; margin: .35em auto 1em; color: #175c37;
 }
-.node {
-  display: grid;
-  align-content: center;
-  padding: .55em .3em;
-  border-top: 2px solid transparent;
-  text-wrap: balance;
+.g5-station { display: grid; justify-items: center; gap: .3em; }
+.g5-station svg { display: block; width: min(24cqw, 310px); }
+.g5-station :is(.g5-black,.g5-pause,.g5-cursor,.g5-lock,.g5-off) { display: none; }
+.g5-station span {
+  display: flex; align-items: center; gap: .43em; padding: .25em 1.25em; color: #223129;
+  background: #f1f8f3; border-radius: 2em; white-space: nowrap; font-size: .97em;
 }
-.host {
-  border-top-color: var(--green);
-  border-radius: .35em .35em .8em .8em;
-  background: linear-gradient(#00a6500c, #00a65003);
+.g5-station b { color: #145935; font-size: 1.08em; }
+.g5-station span::before {
+  content: ""; width: .64em; height: .64em; background: var(--green); border-radius: 50%;
+  border: 2px solid white; box-shadow: 0 0 0 1px var(--green);
 }
-.node strong {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: .45em;
-  margin-bottom: .18em;
-  color: var(--ink);
-  font-size: 1.2em;
+.g5-exchange { text-align: center; display: grid; gap: .43em; padding-bottom: 2.35em; font-size: 1.18em; }
+.g5-exchange i {
+  position: relative; height: 2px; color: var(--green);
+  background: linear-gradient(90deg,#83cfa0,#00a650 30%,#00a650 60%,#83cfa0);
+  background-size: 50% 100%; animation: g5-flow 2.7s linear infinite;
 }
-.node em { font-style: normal; }
-.node svg {
-  width: 1.32em;
-  height: 1.32em;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+.g5-exchange i::after {
+  content: ""; position: absolute; right: .15em; top: 50%; width: .46em; height: .46em;
+  border: solid currentColor; border-width: 2px 2px 0 0; transform: translateY(-50%) rotate(45deg);
 }
-.link { display: grid; gap: .65em; font-size: .94em; text-wrap: balance; }
-.link i { position: relative; display: block; margin: 0 .3em; height: 1.5px; background: var(--green); }
-.link i::after, .both::before {
-  content: "";
-  position: absolute;
-  top: 50%;
-  right: 0;
-  width: .45em;
-  height: .45em;
-  border: solid var(--green);
-  border-width: 1.5px 1.5px 0 0;
-  transform: translateY(-50%) rotate(45deg);
+.g5-exchange i + i { margin-top: .95em; transform: rotate(180deg); }
+.g5-work {
+  counter-reset: work; display: grid; grid-template-columns: repeat(4, minmax(0,1fr));
+  list-style: none; padding: 1.05em 0; margin: 0;
+  background: #f1f8f3; border-radius: .8em;
 }
-.both::before { left: 0; transform: translateY(-50%) rotate(-135deg); }
+.g5-work li {
+  display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: baseline;
+  gap: .27em .6em; padding: 0 1.12em; margin: 0; line-height: 1.42;
+}
+.g5-work li + li { border-left: 1px solid #c6dfd1; }
+.g5-work li::before {
+  counter-increment: work; content: counter(work, decimal-leading-zero);
+  font-weight: 750; color: #0a6c38; background: #d4f4df; border-radius: .48em; padding: .09em .45em;
+}
+.g5-work li > b { font-size: 1.09em; }
+.g5-work li > span { grid-column: 2; font-size: .91em; color: #37473e; }
+.g5-work kbd { color: #125834; }
+.g5-work strong { white-space: nowrap; }
+.g5-next { display: grid; grid-template-columns: repeat(3, 1fr); gap: .75em; margin-top: .85em; }
+.g5-next a {
+  display: flex; align-items: center; justify-content: center; gap: .62em; min-height: 2.9em;
+  background: #fff; border: 1px solid #d9e6dc; border-radius: .68em; font-weight: 680;
+  box-shadow: 0 2px 4px #17291d05;
+}
+.g5-next svg { width: 1.35em; height: 1.35em; fill: none; stroke: var(--green); stroke-width: 1.55; stroke-linecap: round; }
+.g5-next a::after { content: "›"; color: #196638; font: 600 1.3em/1 var(--sans); }
+.g5-next a:hover { border-color: var(--green); }
+.g5-local { margin-bottom: 1.1em; }
+#laptop-alone, #daily-remote { scroll-margin-top: var(--stick,94px); }
 
+@container (max-width: 1080px) {
+  .g5-stream { width: 95%; }
+  .g5-work li { padding: 0 .76em; }
+  .g5-work li > span { grid-column: 1/-1; }
+}
+@container (max-width: 865px) {
+  .g5-work { grid-template-columns: repeat(2,minmax(0,1fr)); row-gap: 1em; }
+  .g5-work li { padding: 0 1em; }
+  .g5-work li > span { grid-column: 2; }
+  .g5-work li:nth-child(3) { border-left: none; }
+  .g5-stream { width: 100%; grid-template-columns: 1fr .68fr 1fr; }
+  .g5-station span { padding: .3em .7em; font-size: .9em; }
+  .g5-station svg { width: 30cqw; }
+  .g5-exchange { font-size: 1em; }
+  .g5-next { gap: .5em; font-size: .91em; }
+  .g5-next a { gap: .32em; }
+}
+@container (max-width: 585px) {
+  .g5-station span::before, .g5-next svg { display: none; }
+  .g5-station span { font-size: .82em; }
+  .g5-work li > span { grid-column: 1/-1; }
+  .g5-next a { font-size: .93em; }
+}
 /* 先辨症状，动作和验收分行。 */
 .triage, .transfer, .keypad, .route {
   display: grid;
@@ -206,18 +228,11 @@ li::marker { color: #24623d; font-weight: 650; }
 .paths code { margin-left: .45em; }
 
 @container (max-width: 1050px) {
-  .node em { display: block; font-size: 0; }
-  .network { gap: .25em; grid-template-columns: 1fr .5fr 1.1fr .5fr 1fr; }
   .case, .keypad > div, .route > div, .transfer > div { padding: .82em .9em; }
   .case h3 { font-size: 1.16em; }
   .signal { gap: .42em; padding: .5em .6em; }
 }
 @container (max-width: 865px) {
-  .network { grid-template-columns: 1fr .6fr 1.13fr .6fr 1fr; }
-  .node strong { font-size: 1.08em; gap: .2em; }
-  .node svg { display: none; }
-  .link { font-size: .92em; }
-  .node { padding-inline: 0; }
   summary span { display: block; margin: .22em 0 0; }
   .case small { display: block; margin: .25em 0 0; font-size: .8em; }
   .act { padding-left: 1.35em; }
