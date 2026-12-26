@@ -215,7 +215,7 @@ test('备用远控展开、换槽、换动作与收起都使用当前槽的原�
   const { context: c, calls } = remoteSetup(false);
   const element = () => ({
     dataset: {}, children: [], classList: { add() {}, toggle() {}, remove() {} }, style: { setProperty() {} },
-    getBoundingClientRect: () => ({ left: 0 }), setAttribute(name, value) { this[name] = value; },
+    getBoundingClientRect: () => ({ left: 0 }), setAttribute(name, value) { this[name] = value; }, addEventListener() {},
     replaceChildren() { this.children = []; }, append(child) { this.children.push(child); },
     contains(node) { return this.children.includes(node); }, focus() { c.document.activeElement = c.focus = this; },
   });
@@ -227,6 +227,7 @@ test('备用远控展开、换槽、换动作与收起都使用当前槽的原�
       ? buttons(t).find(b => s.includes(b.dataset.remoteAction)) : element();
   }
   const go = element(), input = element(), root = element(), bar = element();
+  bar.id = 'standby-deal';
   root.querySelector = s => s === '.go__btn' ? go : input;
   const standby = element();
   standby.querySelector = s => s.includes('remote-open')
@@ -244,6 +245,7 @@ test('备用远控展开、换槽、换动作与收起都使用当前槽的原�
     buttons(t)[i].onclick();
     assert.equal(buttons(t)[i].textContent, '收起');
     assert.equal(buttons(t)[i]['aria-expanded'], 'true');
+    assert.equal(buttons(t)[i]['aria-controls'], bar.id);
     assert.equal(buttons(t)[i]['aria-label'], `收起 ${c.remoteNames[t]} ${label}面板`);
     assert.equal(go.textContent, label);
     assert.equal(c.focus, input);
@@ -265,5 +267,22 @@ test('备用远控展开、换槽、换动作与收起都使用当前槽的原�
   assert.equal(c.focus.textContent, '开启');
   c.render();
   assert.equal(c.focus, buttons('uu')[0]);
+  c.meta.viewer.kind = 'owner';
+  Object.assign(c, { remoteStopBack: {}, remoteStopTimer: 0, LOCK_SLIDE: 420, LOCK_CONFIRM: 4000,
+    clearTimeout() {}, setTimeout(fn) { c.expire = fn; } });
+  c.render();
+  const stop = () => buttons('todesk')[1];
+  const checkInline = label => {
+    assert.equal(stop()['aria-label'], label);
+    assert.equal(stop()['aria-expanded'], undefined);
+    assert.equal(stop()['aria-controls'], undefined);
+  };
+  checkInline('停用 ToDesk');
+  open('uu', 0, '开启');
+  stop().onclick();
+  assert.equal(c.remoteChoice, null);
+  checkInline('确认停用 ToDesk');
+  c.expire();
+  checkInline('停用 ToDesk');
   assert.deepEqual(calls, []);
 });

@@ -118,7 +118,14 @@
     board(proj, viewer, graph, board, h) {
       const { metric, value: v, date, link, jump, card, copies, next } = common(proj, graph, board, h);
       const sources = v('sources') || {}, size = v('package_size') || {}, boundary = v('capture_boundary') || {}, compression = v('compression') || {};
-      const configAt = date(v('config_completed')), wechatAt = date(v('wechat_completed'));
+      const completed = v('config_completed'), filesAt = metric('files').at, captured = metric('capture_boundary').at;
+      const configAt = date(completed), wechatAt = date(v('wechat_completed'));
+      // 包回执和采集回执分别更新。用原始时刻比对，不能按页面上显示的分钟合并。
+      const completedMs = Date.parse(completed);
+      const filesDiffer = filesAt && Date.parse(filesAt) !== completedMs;
+      const samePackage = Date.parse(captured) === completedMs && !filesDiffer;
+      const captureTitle = samePackage ? '这包采集与恢复的边界' : join('采集与恢复的边界',
+        date(captured) || (Object.keys(boundary).length && '未提供采集时刻'), boundary.warning_count > 0 && read(boundary.warning_count, '条文件警告'));
       const copiesBody = (id, title, nextLabel) => {
         const data = copies(id);
         return `<div class="b2-copies">${diskCopy('G 盘', data.g, date)}${diskCopy('H 盘', data.h, date)}</div>
@@ -127,23 +134,25 @@
       const retained = v('retained'), configuredKeep = copies('devconfig').mechanism?.g_policy?.retention_count;
       const capture = boundary.skipped_file_count > 0 ? '这包有文件跳过' : boundary.warning_count > 0 ? '完成，有文件警告' : '';
       return [
-        card('config', '开发配置包', paragraph(configAt && join('最新一包 ' + configAt, read(sources.available, '处配置'), capture)) +
+        card('config', '开发配置包', paragraph(configAt && join('最新一包 ' + configAt, read(sources.available, '处配置'), samePackage && capture)) +
           stats(stat('装进箱的配置', read(sources.available, '处'), join(Number.isFinite(sources.planned) && '计划 ' + n(sources.planned), Number.isFinite(sources.optional_absent) && '本机缺 ' + n(sources.optional_absent))),
-            stat('有意不装', read(v('exclusions'), '处')), stat('包里实际文件', read(v('files'), '个')),
+            stat('有意不装', read(v('exclusions'), '处')), stat('包里实际文件', read(v('files'), '个'),
+              filesDiffer && date(filesAt)),
             stat('包大小', bytes(size.bytes), join(size.original_bytes && '原 ' + bytes(size.original_bytes), Number.isFinite(compression.percent) && '压小 ' + n(Math.round(compression.percent)) + '%'))) +
           line('通过完整性检查的数据库副本', read(v('sqlite'), '个')) +
-          '<h3>这包采集与恢复的边界</h3>' +
-          stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), '这包没收进去的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
+          '<h3>' + esc(captureTitle) + '</h3>' +
+          stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), samePackage ? '这包没收进去的文件' : '本次没收进去的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
             stat('文件核对方式', boundary.capture_consistency && '逐文件核验', '各文件采集时间不同'),
             stat('恢复入口', '配置包副本', '按所需日期选一包')) +
           copiesBody('devconfig', '副本详情 · 备份页', '下一包'),
-          { at: metric('capture_boundary').at || metric('files').at },
+          { at: samePackage && captured },
           '包内核查按文件做，选好恢复日期后，先从备份页取对应配置包。'),
         card('wechat', '微信原始副本', paragraph(wechatAt && '微信原件最近一份 ' + wechatAt) +
           stats(stat('副本大小', bytes(v('wechat_size'))), stat('文件数', read(v('wechat_files'), '个'))) +
           copiesBody('wechat', '副本详情 · 备份页', '下一次'), metric('wechat_files')),
         card('dev-retained', '留着的包', paragraph(join(Number.isFinite(retained) && '本机留着 ' + read(retained, '个配置包'),
-          Number.isFinite(configuredKeep) && retained > configuredKeep && boundary.warning_count > 0 && '通常留 ' + n(configuredKeep) + ' 个，这轮有文件告警，多留一份已核验的包')) +
+          Number.isFinite(configuredKeep) && retained > configuredKeep && boundary.warning_count > 0 && '通常留 ' + n(configuredKeep) + ' 个，' +
+            (samePackage ? '这轮有文件告警，多留一份已核验的包' : '有文件告警时多留一份已核验的包'))) +
           line('当前包名', v('package_name'))),
         card('repo', '仓库', repoLines(line('自有文档', read(v('docs_files'), '个')),
           line('自有代码（含测试）', read(v('code_files'), '个'))), metric('code_files')),

@@ -102,7 +102,7 @@
     const fileCounts = !file || file.status === 'on_demand' ? '' : [
       Number.isFinite(file.queue_length) && `排队 ${number(file.queue_length)}`,
       typeof file.busy === 'boolean' && `正在处理 ${file.busy ? '是' : '否'}`,
-      Number.isFinite(file.gpu_conflict_count) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
+      (file.status === 'ok' || Number.isFinite(file.gpu_conflict_count)) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
     ].filter(Boolean).join(' · ');
     const dictationRun = { running: '听写程序在运行', ready: '听写程序待启动', disabled: '听写已停用' }[dictation?.task_state] || pending();
     const dictationGap = window.ProjectAdditions.readingGap(m.dictation_status, '听写状态');

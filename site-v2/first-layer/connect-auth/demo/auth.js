@@ -1,26 +1,36 @@
 // 真状态由共享读层提供；写操作复用原授权模型及 Cookie 会话。
 (async () => {
-  // 第一次共用脚本（授权模块、实况脚本）没下到（断网、被拦）：先挂一句“授权页面加载失败，请重新加载。”；
-  // 网络回来、页面回到前台，或在前台每过一分钟，再取一次没下到的那份，取到了收起这句、照常往下走（M983）。模块失败过浏览器会记着，再取时带个序号
+  // 从进页开始计等待时间。共享脚本仍在下载时先在原位显示细条，失败后按原计划重试（M983）。
   const MODEL = '/app/computer-access-model.js';
+  const waitUntil = window.LiveWait?.WAIT_DELAY ?? 2500;
   let model = null, tries = 0;
   await new Promise(resolve => {
     let fetching = false, note = null, retry = 0, retryAt;
+    const waiting = setTimeout(() => {
+      if (note) return;
+      const W = window.LiveWait;
+      for (const el of document.querySelectorAll('.cell__name + .cell__state, .standby__meta')) {
+        if (W) el.innerHTML = W.waitCell(W.waitWord, el.matches('.standby__meta') ? '备用远控' : '授权状态');
+        else el.textContent = '正在读…';
+      }
+    }, waitUntil - performance.now());
     const script = src => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); fail(); }; document.head.append(s); });
     async function fetchShared(first) {
       if (fetching || (document.hidden && first !== true)) return;
       fetching = true;
-      try {
-        model ||= await import(tries ? `${MODEL}?retry=${tries}` : MODEL);
-        if (!window.Live) await script('/live/_lib/live-client.js');
-      } catch {
+      const [module] = await Promise.allSettled([
+        model || import(tries ? `${MODEL}?retry=${tries}` : MODEL),
+        window.Live?.watch || script('/live/_lib/live-client.js'),
+      ]);
+      model = module.value;
+      if (!model || !window.Live?.watch) {
         tries++; fetching = false;
         if (!retry) { retryAt = new Date(Date.now() + 60000).toISOString(); retry = setInterval(() => { retryAt = new Date(Date.now() + 60000).toISOString(); fetchShared(); }, 60000); }
         if (!note) { note = document.createElement('p'); document.getElementById('stage').prepend(note); document.body.classList.add('is-ready'); }
         const W = window.LiveWait; if (W) note.innerHTML = W.waitLine(W.againWord, '授权状态', retryAt); else note.textContent = '授权页面加载失败，请重新加载。';
         return;
       }
-      clearInterval(retry); removeEventListener('online', fetchShared); document.removeEventListener('visibilitychange', fetchShared);
+      clearTimeout(waiting); clearInterval(retry); removeEventListener('online', fetchShared); document.removeEventListener('visibilitychange', fetchShared);
       note?.remove(); resolve();
     }
     addEventListener('online', fetchShared); document.addEventListener('visibilitychange', fetchShared);
@@ -50,7 +60,7 @@
   let state = null, meta = {}, online = false, disconnected = false, openKey = null, busy = false, attempt = null, pending = null, winMessage = '', inlineAction = null;
   let cancelling = false;
   let actionSequence = 0, readAfter = 0, serverClock;
-  let reading = true, showRead = false, accessRead = null;
+  let reading = true, showRead = performance.now() >= waitUntil, accessRead = null;
   let cooldownUntil = 0, cooldownRead = null;
   let notice = null, shown = null;   // 这一页最近一张成功／失败浮窗；刚办成、新读数还没跟上时先照回执显示的那几项
   // Windows 解锁：自己的冷却、卡片上那行“待确认”；锁屏和解锁共用 Windows 那一块输码框，winUnlock 记开着的是解锁
@@ -700,6 +710,7 @@
   }
   function slideRemoteStop(button, choice) {
     const armed = remoteStopArmed?.target === choice.target ? remoteStopArmed : null;
+    if (armed) button.setAttribute('aria-label', `确认停用 ${remoteNames[choice.target]}`);
     const since = Date.now() - (armed ? armed.at : remoteStopBack[choice.target] || 0);
     button.classList.add('btn--slide');
     button.style.setProperty('--slide-t', `${-since}ms`); button.style.setProperty('--confirm', `${LOCK_CONFIRM}ms`);
@@ -815,14 +826,18 @@
         button.classList.toggle('guest-action', meta.viewer?.kind === 'public' && !local && !remoteChoice);
         button.classList.toggle('is-busy', spinning);
         if (selected) button.dataset.remoteOpen = 'true';
-        button.setAttribute('aria-expanded', String(selected || (stop && remoteStopArmed?.target === target)));
-        button.setAttribute('aria-controls', remoteBar.id);
         const why = disconnected ? offlineNote.lastElementChild.textContent : missing ? '未安装' : busy ? '正在办理'
           : pending ? '正在核对上次请求' : !state || enabled && !stop && (!current || !fresh('remote')) ? '请等状态更新后再办' : '';
         if (why) { button.disabled = true; button.title = button.dataset.disabledReason = why; }
         const choice = { target, stop, label, running: active };
         if (stop && meta.viewer?.kind === 'owner' && !local) slideRemoteStop(button, choice);
-        else button.onclick = () => chooseRemote(choice);
+        else {
+          if (!local && enabled) {
+            button.setAttribute('aria-expanded', String(selected));
+            button.setAttribute('aria-controls', remoteBar.id);
+          }
+          button.onclick = () => chooseRemote(choice);
+        }
         actsEl.append(button);
         if (restore === label) button.focus({ preventScroll: true });
       }
@@ -1280,6 +1295,6 @@
   // 进场那一下绿点逐个亮起；之后状态变了灯立刻跟着变
   document.body.classList.add('auth-entering'); setTimeout(() => document.body.classList.remove('auth-entering'), 2600);
   render(); document.body.classList.add('is-ready');
-  setTimeout(() => { showRead = true; render(); }, 2500);
+  if (!showRead) setTimeout(() => { showRead = true; render(); }, waitUntil - performance.now());
   if (!local && pending) recovery.start();
 })().catch(() => { document.body.classList.add('is-ready'); const p = document.createElement('p'); p.textContent = '授权页面加载失败，请重新加载。'; document.getElementById('stage').prepend(p); });

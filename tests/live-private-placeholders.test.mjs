@@ -167,6 +167,48 @@ test('副本按任务读数识别停用、正在跑、未排期、过期和漏�
   assert.match(next({task_id: 'id'}, [{id: 'id', next_at: '2080-01-01'}]), /2080-01-01/);
 });
 
+test('中文速记员两版区分运行时显卡冲突缺数、实测零次和按需待机', async () => {
+  const page = { ProjectAdditions: A, LiveUI: { ...U, html(el, text) { el.text = text; } } };
+  vm.runInNewContext(await liveScript('project/equipment'), {window: page, document: {body: {dataset: {}}},
+    location: {search: '?id=chineseasr'}, URLSearchParams});
+  const graph = key => ({key, head: {classList: {add() {}}}, viz: {}, cut: {}, explain: {}});
+  for (const viewer of ['owner', 'public']) {
+    const ready = value => {
+      const data = {sections: [{metrics: [{id: 'file_service', value}]}]};
+      return plain(page.ProjectPages.chineseasr.board(data, viewer, graph, {dataset: {}}, {route: String})[0].viz.text);
+    };
+    for (const file of [{status: 'ok'}, {status: 'ok', gpu_conflict_count: null}])
+      assert.ok(ready(file).includes('显卡冲突 ' + A.missing()));
+    assert.match(ready({status: 'ok', gpu_conflict_count: 0}), /显卡冲突 0/);
+    assert.doesNotMatch(ready({status: 'on_demand', gpu_conflict_count: 0, busy: false, queue_length: 0}), /显卡冲突|排队|正在处理/);
+  }
+});
+
+test('配置包完成时间只在采集回执与包一致时用于整卡', async () => {
+  const page = { ProjectAdditions: A, LiveUI: { ...U, html(el, text) { el.text = text; } } };
+  vm.runInNewContext(await liveScript('project/backup-and-launcher'), {window: page});
+  const completed = '2026-12-25T20:00:00Z', later = '2026-12-26T20:00:00Z';
+  const graph = key => ({key, viz: {querySelectorAll: () => []}, cut: {}, explain: {}});
+  function render(at, filesAt = completed) {
+    const metrics = [{id: 'config_completed', value: completed}, {id: 'files', value: 2, at: filesAt},
+      {id: 'capture_boundary', at, value: {changed_after_capture_count: 4, skipped_file_count: 1, warning_count: 2}}];
+    const [card] = page.ProjectPages['devconfig-backup'].board({sections: [{metrics}]}, 'public', graph,
+      {dataset: {}}, {route: String, stamp: s => s.slice(0, 16).replace('T', ' '), additions: {}});
+    return {body: plain(card.viz.text), cutoff: card.cut.text};
+  }
+  for (const data of [render(null), render(later), render(completed, later)]) {
+    assert.equal(data.cutoff, '');
+    assert.match(data.body, /最新一包 2026年12月25日 20:00/);
+    assert.match(data.body, /采完又变化4 个/);
+    assert.doesNotMatch(data.body, /这包/);
+  }
+  assert.match(render(null).body, /未提供采集时刻/);
+  assert.match(render(later).body, /采集与恢复的边界 · 2026年12月26日 20:00/);
+  assert.match(render(completed, later).body, /包里实际文件2 个2026年12月26日 20:00/);
+  assert.match(render('2026-12-26T04:00:00+08:00').body, /这包有文件跳过/);
+  assert.equal(render(completed).cutoff, '截至 2026年12月25日 20:00');
+});
+
 test('零毫秒和分段耗时没采全分开显示', async () => {
   const source = await liveScript('project/pc-panel-hub');
   const timing = vm.runInNewContext(source.slice(source.indexOf('function timing('), source.indexOf('function screen(')) + '\ntiming', {window, esc: String});

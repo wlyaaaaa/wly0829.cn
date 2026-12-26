@@ -90,6 +90,9 @@ body {
    淡入放在整个舞台上，不放在单块上：单块半透明时它里面的玻璃透不到后面的光场，进场完会“跳”一下 */
 .stage { opacity: 0; }
 .is-ready .stage { opacity: 1; transition: opacity .7s ease .05s; }
+/* 授权卡和介绍链接已经在 HTML 里，公共脚本慢时也照常进场。 */
+.page--auth .stage { opacity: 1; animation: auth-fade-in .7s ease .05s backwards; }
+@keyframes auth-fade-in { from { opacity: 0; } }
 .rise { transform: translate3d(0, 14px, 0); }
 .is-ready .rise {
   transform: none;
