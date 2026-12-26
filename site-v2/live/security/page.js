@@ -657,7 +657,7 @@
     const interval = step > 0 ? fmt(step, '秒') : null;
     const known = [
       group('protection', statusNames.get('protection'), '', [], d?.protection != null, { build: (el) => protection(el) }),
-      group('impersonation', statusNames.get('impersonation'), '按进程登记筛查签名和路径，命中后仍需核实', [figure('impersonation', '系统进程名路径异常登记', '条'), figure('unsigned', '未签名进程登记', '条')], d?.summary != null || d?.audits?.impersonation != null, { build: auditChapter([['impersonation', '签名与路径待核线索']]) }),
+      group('impersonation', statusNames.get('impersonation'), ['按进程登记筛查签名和路径，命中后仍需核实', viewer() === 'owner' && U.sp(d?.source_record_issue_text)].filter(Boolean).join('；'), [figure('impersonation', '系统进程名路径异常登记', '条'), figure('unsigned', '未签名进程登记', '条')], d?.summary != null || d?.audits?.impersonation != null, { build: auditChapter([['impersonation', '签名与路径待核线索']]) }),
       group('lifecycle', '进程什么时候集中启动、退出', interval ? `每 ${interval}` : '', [{ key: 'start', label: '启动', line: 'start', hue: 'teal' }, { key: 'exit', label: '退出', line: 'exit', hue: 'apricot' }], d?.lifecycle?.series?.length, { build: lifecycle }),
       group('audit', '行为审计', 'AI 常会批量运行本机脚本，短时退出或提权次数多不等于异常。点开各类，重点核对陌生程序和来源。', [figure('elevated', '提权启动'), figure('crashes', '非零退出'), figure('short_lived', '短命进程退出')], d?.audits != null, { build: auditChapter(audits) }),
     ];

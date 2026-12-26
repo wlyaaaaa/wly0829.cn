@@ -447,7 +447,7 @@
         const code = reason?.reason_code ?? reason?.reason ?? reason;
         const explanation = !privateField(reason) && !pendingField(reason) && Object.hasOwn(missingReasons, code) ? missingReasons[code]
           : reason && (typeof reason === 'object' || /[\u3400-\u9fff]/.test(reason)) ? fieldHtml(reason, { name: '缺数原因' }) : '';
-        if (isWait(explanation)) names.push(label + (isAgain(explanation) ? '正在重新读取' : '正在读取'));
+        if (label && isWait(explanation)) names.push(label + (isAgain(explanation) ? '正在重新读取' : '正在读取'));
         else if (label) names.push(explanation ? `${label}（${explanation}）` : label);
         else if (explanation) reasons.push(explanation);
         else count++;

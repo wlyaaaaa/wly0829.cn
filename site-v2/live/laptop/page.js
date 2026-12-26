@@ -71,7 +71,7 @@
     const latest = ranked.find(item => item.reading.state === 'error') || ranked[0];
     const skipped = tools.filter(({ row }) => probeReason(row) === 'probe_not_scheduled');
     const noInventory = tools.some(({ row }) => probeReason(row) === 'inventory_unavailable');
-    const current = linked.length === tools.length ? latest.reading : { state: 'missing',
+    const current = linked.length && linked.length + skipped.length === tools.length ? latest.reading : { state: 'missing',
       text: noInventory ? '没取到服务清单' : skipped.length === tools.length ? '未安排连通测试' : '没回应' };
     const detail = tools.map(({ id, name, row, reading }) => {
       if (id === '31' && row?.detail) return row.detail;

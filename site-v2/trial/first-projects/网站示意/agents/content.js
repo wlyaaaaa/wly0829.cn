@@ -26,7 +26,7 @@ window.PROJECT_CONFIG = {
       "14.3505rem"
     ],
     "看实况 · 派了多少活": [
-      "live-work-v1.webp",
+      "live-work-v2.webp",
       "14.3505rem"
     ],
     "看本项目实况": [

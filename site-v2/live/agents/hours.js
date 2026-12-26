@@ -121,7 +121,7 @@
         return '<span class="tp-fog" title="已统计的工时都分了类，部分来源还没核全">—</span>';
       if (raw != null && s.parts[k] != null && !(partial && raw === 0)) return value(s.parts[k], raw, partial);
       if (missing > 0) {
-        const gaps = s.gaps.filter(g => k === 'rest' ? g?.activity == null : g?.activity === k);
+        const gaps = s.gaps.filter(g => k === 'rest' ? g?.activity == null || g?.activity === 'unclassified' : g?.activity === k);
         const why = gapNote({ missing, gaps });
         return `<span class="tp-fog">${esc(why)}</span>`;
       }
@@ -310,7 +310,7 @@
       const foot = isDay ? (split ? `<span>${general}</span><span>${coverage}</span>` : general || coverage)
         : note(...new Set(sources.map(g => g.text)), explain, avg + how + running + gaps);
       const right = isDay ? day24h(p, H, host, isToday) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
-      body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && s.rest > 0), lack, H)}</div><div>${right}</div></div>
+      body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && (s.rest > 0 || s.restMissing > 0)), lack, H)}</div><div>${right}</div></div>
         ${foot ? `<details class="tp-small ag-basis"><summary class="live-disclosure">同时进行的工作分别计时${incomplete ? '，缺记录的时段未计入' : ''} · <span>查看口径 ›</span></summary><p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p></details>` : ''}`;
     }
     grow = false;
