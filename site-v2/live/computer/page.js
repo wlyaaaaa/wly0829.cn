@@ -1613,7 +1613,7 @@
     });
     const { givenMissing, stoppedAt, healthGap } = readingGaps(computer, groups.unread, names);
     const stutterMissing = givenMissing.includes(names.stutter), stamp = when(iso(stoppedAt));
-    const stutterGap = healthGap ?? (stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂缺最新依据' : '');
+    const stutterGap = healthGap ?? (stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂无最新依据' : '');
     const earlier = [], unresolved = [];
     const unread = g => {
       if (g.key === 'stutter' || readingRecovered(g.key, g)) return [];
@@ -1655,7 +1655,7 @@
     const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || givenMissing.length > 0;
     const missing = lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`;
-    const basisGap = stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂缺最新依据' : '');
+    const basisGap = stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂无最新依据' : '');
     if (computer) window.showRestart(part('restart'), route, offline() || !!savedComputerAt, netViewer, computer.interrupt, basisGap);
     else { window.showRestart.clear(true); U.html(part('restart'), ''); part('restart').hidden = true; }
     const lines = !confirmed.length && basisGap

@@ -26,18 +26,19 @@ function readings(d, { hero, strip, links, spark, tail, activity, graphBlock, da
   const commits = week && total && week.at === total.at && week.value === total.value && Number.isFinite(week.value) && week.q === total.q
     ? current(week, '次', '近 7 天及累计均为', activity?.at) : join([current(week, '次', '近 7 天', activity?.at), current(total, '次', '累计', activity?.at)]);
   const label = `近 30 天实质提交<small>不含合并</small>${commits ? `<small>${commits}</small>` : ''}`;
-  const trend = spark(label) || missing('没有这个项目的逐日提交记录');
+  const trend = spark(label) || esc(window.ProjectAdditions.readingGap(activity, '逐日提交') ||
+    (Array.isArray(activity?.commits) ? '没有这个项目的逐日提交记录' : '项目活动没有返回逐日提交统计'));
   const chart = trend.includes('pj-cell--spark') ? trend
     : `<div class="pj-cell"><span class="pj-cell__k">${label}</span>${trend}</div>`;
   const count = Number.isFinite(d.changes7)
     ? `<b>${d.changes7_complete === false ? '<small>至少 </small>' : ''}${number(d.changes7)}</b><small>次</small>`
-    : missing(U.fieldText(d.changes7_gap, projectViewer) || '没有近 7 天的改动统计');
+    : missing(U.fieldText(d.changes7_gap, projectViewer) || '项目记录未提供近 7 天的改动统计');
   const dates = [activity?.at && !activity.old && at(activity.at), at(d.changes7_at)];
   const timing = dates[0] && dates[0] === dates[1] && !d.changes7_stale ? '截至 ' + dates[0] :
     join([dates[0] && '提交截至 ' + dates[0], dates[1] && (d.changes7_stale ? '改动上次记录 ' : '改动截至 ') + dates[1]]);
   const gaps = Object.entries({ tasks: '名下任务', skills: '技能', need: '待办', ai: 'AI 账本' })
     .filter(([k]) => d.counts?.[k] == null).map(([, name]) => name);
-  if (gaps.length && !d.counts?.gap) notes.push(missing(gaps.join('、') + '待补读数'));
+  if (gaps.length && !d.counts?.gap) notes.push(missing('项目汇总未提供' + gaps.join('、') + '的数量'));
   if (d.changes7_missing_note > 0) notes.push(`另有 ${number(d.changes7_missing_note)} 次提交没写变化说明`);
   U.html(work.viz, `<div class="fc-line">${chart}</div>
     <div class="fc-line"><div class="pj-cell"><span class="pj-cell__k">近 7 天有改动的提交<small>按变化说明统计，含合并</small></span>
@@ -49,7 +50,7 @@ function readings(d, { hero, strip, links, spark, tail, activity, graphBlock, da
     return current(m, unit, name);
   });
   const gapsInSize = !s?.text && [s?.docs_chars == null && '文档', s?.code_chars == null && s?.code_lines == null && '代码'].filter(Boolean);
-  const gap = gapsInSize?.length ? missing(gapsInSize.join('和') + '规模没有记录') : '';
+  const gap = gapsInSize?.length ? missing(U.fieldText(s?.gap, projectViewer) || '规模统计未提供' + gapsInSize.join('和') + '的读数') : '';
   U.html(size.viz, `<div class="fc-measure">${tail.join('')}</div>${gap}
     ${extra.some(Boolean) ? `<div class="fc-current">当前提交 · ${join(extra)}</div>` : ''}`);
 }

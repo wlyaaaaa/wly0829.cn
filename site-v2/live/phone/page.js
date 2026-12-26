@@ -70,6 +70,18 @@
   function markBelow(host, mark) { if (!host._privateNote) { host._privateNote = document.createElement('p'); host._privateNote.className = 'use-note'; host.after(host._privateNote); } U.html(host._privateNote, mark); host._privateNote.hidden = !mark; }
   const metricLabel = (m, key) => marked(m?.label) ? figures[key]?.find(([id]) => id === m.id)?.[1] || names[key] : sp(m?.label);
   const bytes = n => n != null && typeof n === 'object' ? sp(n) : C.value(n, 'B') ?? unread();
+  function trafficLimit(l) {
+    const sim = formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡');
+    const limit = formattedHtml(l.limit, bytes(l.limit), '系统流量限额');
+    const reset = l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : '';
+    const partial = l.q === 'partial' || l.partial?.includes('remaining');
+    const unknown = () => fh(l.gap && !sp(l.gap).includes('剩余数只是上限') ? l.gap : '未读到本账期系统限额用量', '用量说明');
+    const usage = l.q === 'unknown' ? unknown()
+      : l.exceeded_bytes > 0 ? `已超额 ${partial ? '至少 ' : ''}${formattedHtml(l.exceeded_bytes, bytes(l.exceeded_bytes), '超额流量')}`
+      : l.remaining == null ? unknown()
+      : `本账期${partial ? '最多还剩' : '还剩'} ${formattedHtml(l.remaining, bytes(l.remaining), '剩余流量')}`;
+    return `<p class="use-note">${sim} 系统流量限额 ${limit} · ${usage}${reset}</p>`;
+  }
   const temperature = n => n == null ? unread() : typeof n === 'number' ? `${Number(n.toFixed(1))}℃` : sp(n);
   const stamp = t => t && typeof t === 'object' ? sp(t) : t ? `${U.date(t)} ${U.time(t)}` : unread();
   const humanText = text => window.LiveWait.hasAgainMark(text) ? text : sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : U.date(t)));
@@ -791,7 +803,7 @@
         const wait = charts.dailyHost.querySelector('.vz-wait:not([hidden])');
         if (wait?.textContent === U.waitWord) wait.innerHTML = U.waitCell(U.waitWord);
         paintRank(charts.appsHost, charts.apps, ranking?.items, 'bytes', 'B');
-        const limits = phone.network.traffic.limits?.map(l => `<p class="use-note">${formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡')} 在手机里设的上限 ${formattedHtml(l.limit, lowerText(l, 'limit', bytes(l.limit)), '流量上限')} · 本月还剩 ${formattedHtml(l.remaining, lowerText(l, 'remaining', bytes(l.remaining)), '剩余流量')}${l.reset_day ? ` · 每月 ${fh(l.reset_day, '流量重置日')} 日重置` : ''}</p>`).join('') || '';
+        const limits = phone.network.traffic.limits?.map(trafficLimit).join('') || '';
         U.html(charts.meta, limits);
         U.html(charts.monthly, `系统调试（含无线调试）本月 Wi-Fi ${readHtml('traffic_debug_wifi_month', '系统调试流量')} · TailSocks 本月手机流量 ${readHtml('traffic_tailsocks_mobile_month', 'TailSocks 流量')}`);
       });

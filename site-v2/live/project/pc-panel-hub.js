@@ -99,9 +99,9 @@ function timing(metrics, reading) {
   const samples = parts.map(([id]) => metrics.get(id)?.value);
   const work = metrics.get('elapsed_ms')?.value;
   const valid = samples.every(n => Number.isFinite(n) && n >= 0) && Number.isFinite(work) && work >= 0;
-  const total = valid ? work + samples[3] : 0;
+  const total = valid ? work + samples[3] : null;
   const heading = total ? `最近一帧的 ${new Intl.NumberFormat('zh-CN', { maximumFractionDigits: 3 }).format(total / 1000)} 秒怎么花的` : '最近一帧怎么花的';
-  if (!total) return `<section class="ph-timing"><h3>${heading}</h3><p class="pj-note">${total === 0 ? '待补读数' : esc(window.ProjectAdditions.missing())}</p></section>`;
+  if (!total) return `<section class="ph-timing"><h3>${heading}</h3><p class="pj-note">${total === 0 ? '这一帧用时 0 毫秒' : esc(window.ProjectAdditions.missing('这一帧缺少有效的分段耗时'))}</p></section>`;
   const segments = samples.map((n, i) => `<span class="ph-t${i}" style="flex-grow:${n}"></span>`).join('');
   const legend = parts.map(([id, label], i) => `<li><span class="ph-t${i}" aria-hidden="true"></span>${label} ${reading(id, { unit: '' })} 毫秒</li>`).join('');
   return `<section class="ph-timing"><h3>${heading}</h3><div class="ph-bar" aria-hidden="true">${segments}</div><ul>${legend}</ul><p class="pj-note">干活共 ${reading('elapsed_ms', { unit: '' })} 毫秒</p></section>`;
@@ -161,7 +161,8 @@ function render(proj, viewer, graph, board, ctx) {
     ${row('正在显示的音乐', musicReading, music?.count > 0 ? details('hs2_music') : '')}
     <div class="ph-subhead"><h3>${viewer === 'owner' ? '替你收拾的' : '替本人收拾的'}</h3><span class="pj-cut">${at('moves') ? `截至 ${esc(ctx.stamp(at('moves')))}` : ''}</span></div>
     ${row('这一轮把误跑到曲面屏的窗口挪走', reading('moves'), details('recent_moves'), '记录')}
-    ${row('最近一次挪窗', reading('last_move'))}${row('救回动态壁纸', wallpaperReading)}`, false);
+    ${row('最近一次挪窗', metrics.get('moves')?.value === 0 && !metrics.get('last_move')?.value
+      ? esc(window.ProjectAdditions.readingGap(metrics.get('moves'), '挪窗次数') || '本轮未触发挪窗') : reading('last_move'))}${row('救回动态壁纸', wallpaperReading)}`, false);
   for (const [card, path, label, explanation, until] of [
     [vertical, '/live/computer/', '实时 CPU、显卡、硬盘 › 电脑页', '画面时间来自电脑的写屏记录。取数可与绘制、发送重叠，干活耗时以整帧计时为准。', at('sent')],
     [curved, '/live/phone/', '手机电量 › 手机页', '挪窗只数曲面屏这一轮的保护动作，壁纸恢复以成功回执为准。', at('hs2_updated')],

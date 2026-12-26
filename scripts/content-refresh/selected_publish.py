@@ -1,6 +1,7 @@
 """Keep already published HTML when a selected update changes a shared asset address."""
 import hashlib
 import json
+import os
 import re
 import subprocess
 from functools import cache
@@ -26,6 +27,44 @@ ENTRIES = {
     "computer-access/index.html": ("first-layer/connect-auth/demo/auth.html", "connect-auth/auth.js"),
     "mcp/index.html": ("first-layer/connect-auth/demo/connect.html", "connect-auth/connect.js"),
 }
+
+
+def private_repos():
+    path = Path(os.environ.get("WLY_REPOSITORY_PATHS") or "E:/PCConfig/registries/repository-paths.json")
+    entries = json.loads(path.read_text(encoding="utf-8-sig"))["entries"]
+    return {row["repo"].casefold() for row in entries if str(row.get("visibility")).upper() != "PUBLIC"}
+
+
+def repo_name(link):
+    match = re.match(r"(?:https?:)?//github\.com/([^/?#]+/[^/?#]+)", link or "", re.I)
+    return unquote(match[1]).casefold().removesuffix(".git") if match else ""
+
+
+def strip_private_sources(config, data, private, project=None):
+    configs = [config] if project is None else [config, project]
+    hidden = any(item.get("repository", "").casefold() in private for item in configs)
+    if hidden:
+        for item in configs:
+            item.pop("repository", None)
+            item.get("buttonArt", {}).pop("看源码", None)
+    changed = hidden
+    for cards in data.values():
+        for card in cards:
+            buttons = card.get("buttons", [])
+            keep = [b for b in buttons if not (hidden and b.get("label") == "看源码")
+                    and repo_name(b.get("href")) not in private]
+            if keep != buttons:
+                card["buttons"] = keep
+                changed = True
+            # page.js turns these detail rows into GitHub links independently of the cover.
+            detail = card.get("detail", [])
+            kept = [line for line in detail if not (hidden and line.startswith("代码公开："))
+                    and not (line.startswith("源码：") and repo_name("https://github.com/" +
+                             line[3:].strip().strip("`")) in private)]
+            if kept != detail:
+                card["detail"] = kept
+                changed = True
+    return changed
 
 
 def routes(batch, route_file):
@@ -229,6 +268,18 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
             return match[0]
         return ASSET.sub(normalize_asset, body)
 
+    @cache
+    def same_project_asset(asset, url):
+        # An old page may still point to an earlier release than the last manifest.
+        path = dist / asset
+        if not path.is_file():
+            return False
+        raw = path.read_bytes()
+        row = old_objects.get(asset, {})
+        if row.get("url") == url and row.get("sha256"):
+            return hashlib.sha256(raw).hexdigest() == row["sha256"]
+        return bool(read_previous_asset and raw == read_previous_asset(asset, url))
+
     retained = {}
     for change in changes:
         rel = change["path"]
@@ -247,6 +298,11 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
         # Compare the unselected page's own source data before retaining its old script.
         same_content = True
         for asset in techniques:
+            if PROJECT_DATA.fullmatch(asset):
+                urls = [url.decode() for url in ASSET.findall(before) if old_index.get(url) == asset]
+                if not urls or not all(same_project_asset(asset, url) for url in urls):
+                    same_content = False
+                    break
             old_raw, new_raw = versions(WEB / asset)
             if old_raw is not None and old_raw == new_raw:
                 continue

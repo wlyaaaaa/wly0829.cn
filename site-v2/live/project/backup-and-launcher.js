@@ -76,10 +76,20 @@
     const next = (id, tier) => {
       const copy = copies(id)[tier];
       const tasks = h.additions.tasks;
-      const task = [...(tasks?.items || []), ...(tasks?.groups || []).flatMap(g => g.items || [])].find(t => t.id === copy?.task_id);
-      const at = task?.next_run_at || copy?.next_run_at;
-      if (!at || Date.parse(at) <= Date.now()) return '';
-      return copy?.task_id ? link('/live/task/?id=' + encodeURIComponent(copy.task_id), date(at)) : esc(date(at));
+      const task = copy?.task_id && [...(tasks?.items || []), ...(tasks?.groups || []).flatMap(g => g.items || [])].find(t => t.id === copy.task_id);
+      const at = task?.next_run_at || task?.next_at || task?.next || copy?.next_run_at;
+      const state = task?.state || copy?.task_state;
+      const enabled = task?.enabled ?? copy?.enabled;
+      const gap = window.ProjectAdditions.readingGap(task || copy, '备份排程');
+      if (gap) return esc(gap);
+      const label = enabled === false || state === 'disabled' || task?.not_running_reason === 'disabled' ? '已停用'
+        : state === 'running' || copy?.running ? '本轮进行中'
+        : task?.scheduler_readable === false || task?.source_readable === false ? '这次未能读取备份排程'
+        : Date.parse(at) > Date.now() ? date(at)
+        : enabled && state !== 'unknown' && (at || copy?.next_run_at === null || task?.next_at === null || task?.next === null)
+          && (!at || Number.isFinite(Date.parse(at))) ? '待排下次' : '';
+      if (!label) return esc(window.ProjectAdditions.missing('备份记录未提供下次排程'));
+      return copy?.task_id ? link('/live/task/?id=' + encodeURIComponent(copy.task_id), label) : esc(label);
     };
     return { metric, value, date, link, jump, card, copies, next };
   }
@@ -112,7 +122,7 @@
       const copiesBody = (id, title, nextLabel) => {
         const data = copies(id);
         return `<div class="b2-copies">${diskCopy('G 盘', data.g, date)}${diskCopy('H 盘', data.h, date)}</div>
-          <div class="b2-foot"><span>${nextLabel} ${next(id, 'g') || missing()}</span>${link(backup(id), title)}</div>`;
+          <div class="b2-foot"><span>${nextLabel} ${next(id, 'g')}</span>${link(backup(id), title)}</div>`;
       };
       const retained = v('retained'), configuredKeep = copies('devconfig').mechanism?.g_policy?.retention_count;
       const capture = boundary.skipped_file_count > 0 ? '这包有文件跳过' : boundary.warning_count > 0 ? '完成，有文件警告' : '';
@@ -199,7 +209,7 @@
           <b class="b2-agreement">${esc(agreement)}</b>
           ${diskArchive('H 盘 · 冷副本', archive.cold_status, cold, archive.cold_readback_verified, archive.cold_file_count,
             archive.coverage_complete === true ? '覆盖完整' : archive.coverage_complete === false ? '覆盖不完整' : '')}
-          <div class="b2-schedule"><span>${hotNext ? `下一次热备 ${hotNext}` : '下一次热备时间没读到'}</span><span>${coldNext ? `下一次冷备 ${coldNext}` : '下一次冷备时间没读到'}</span>
+          <div class="b2-schedule"><span>热备 · ${hotNext}</span><span>冷备 · ${coldNext}</span>
           ${link(backup('codex_conversations'), '每个副本的详情 · 备份页')}</div></div>`, metric('archive_copies')),
         card('stored', '存了什么', paragraph(metric('conversations').scope || '本次主对话总数不含找回区。') +
           `<div class="b2-stored-total"><strong>${esc(n(total) || missing())}</strong>${Number.isFinite(total) ? '<b>份对话</b>' : ''}<span>一共 <b>${esc(bytes(v('total_bytes')) || missing())}</b></span></div>` +
@@ -220,7 +230,7 @@
           line('新收的图', amount(v('new_images'), '张')), metric(noPrior ? 'conversations' : 'new_conversations'), '只比较同一范围的主对话。转入找回区的，算在上一份有、这一份没有的对话里。'),
         card('ledger', '技能使用账本记到哪', paragraph('日备顺带把技能使用记进账本。') +
           ledger('Codex', 'codex') + ledger('Claude', 'claude') +
-          `<div class="b2-foot"><span>${hotNext ? `下一轮日备 ${hotNext} 接着记` : '下一轮日备时间没读到'}</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
+          `<div class="b2-foot"><span>日备 · ${hotNext}</span>${link('/live/agents/#skills-used', '技能用了多少 · 智能体')}</div>`,
           metric('ledger_progress').at ? metric('ledger_progress') : metric('codex_ledger')),
         card('repo', '仓库和旧东西', line('留下的旧配置小快照', read(v('old_config_snapshots'), '份'), '已停用') +
           paragraph('现在的设置归配置搬家箱。') + link(project('devconfig-backup','#config'), '看配置搬家箱') +
@@ -259,6 +269,7 @@
         `<button type="button" class="more" data-b2-fold="还有 ${rows.length - from} 个">还有 ${rows.length - from} 个 <span class="more__chev">›</span></button>
         <div class="fold"><div>${rows.slice(from, from + 5).join('')}${fold(rows, from + 5)}</div></div>` : '';
       const bridge = install.bridge || {}, current = v('profile_evidence') || {};
+      const bridgeGap = window.ProjectAdditions.readingGap(metric('install_details'), '桌面桥安装状态');
       const bridgeVersion = bridge.version?.replace(/\+([0-9a-f]{7})[0-9a-f]+$/i, '（$1）');
       const historyCounts = v('results')?.match?.(/\d+/g)?.map(Number) || [];
       const history = current.history || Object.fromEntries(['tested','text_passed','agent_tested','agent_passed'].map((key, i) =>
@@ -285,7 +296,9 @@
           (differentRows.length ? '<h3>不一致的 ' + n(differentRows.length) + ' 个</h3><div class="b2-difference-list">' +
             differentRows.slice(0, 5).join('') + fold(differentRows) + '</div>' :
             fileCount > matching ? line('不一致的 ' + n(fileCount - matching) + ' 个', missing()) : '') +
-          line('桌面桥', join(bridgeVersion, Number.isFinite(bridge.running_processes) && read(bridge.running_processes, '个进程在跑')),
+          line('桌面桥', bridgeGap || (bridge.installed === false || bridge.exists === false || !install.bridge && Number.isFinite(fileCount)
+            ? '未安装' : join(bridgeVersion, bridge.running_processes === 0 ? '未运行' : read(bridge.running_processes, '个进程在跑'))
+              || '安装检查未返回桌面桥状态'),
             v('bridge_installed') ? '启用记录 ' + short(v('bridge_installed')) : ''),
           metric('install_details').at ? metric('install_details') : metric('installed'),
           '安装目录与登记的源码按文件核对。测试证据另见下方。'),

@@ -136,9 +136,23 @@ class PublishTests(unittest.TestCase):
             for rel, raw in new.items():
                 (dist / rel).write_bytes(raw)
             changes = [{'path': rel} for rel in reports]
+            (dist / path).parent.mkdir()
+            (dist / path).write_bytes(raw_new)
             retained = publisher.selected_publish.preserve_html(
-                dist, source, previous, changes, {'first.html'}, old.__getitem__, None)
+                dist, source, previous, changes, {'first.html'}, old.__getitem__, None, lambda *args: raw_new)
             self.assertEqual(retained, {'second.html': old['second.html']})
+
+            # Registry-only rebuild: same Git inputs but different delivered buttons.
+            for changed in (raw_new.replace(b'"pages"', b'"repository":"org/demo","pages"'),
+                            raw_new.replace(b'"same"', b'"old button"')):
+                with unittest.mock.patch.object(publisher.selected_publish, 'git_file', return_value=raw_new):
+                    retained = publisher.selected_publish.preserve_html(
+                        dist, source, previous, changes, {'first.html'}, old.__getitem__, None, lambda *args: changed)
+                    self.assertEqual(retained, {})
+                    previous['oss']['objects'][path]['sha256'] = publisher.hashlib.sha256(changed).hexdigest()
+                    self.assertEqual(publisher.selected_publish.preserve_html(
+                        dist, source, previous, changes, {'first.html'}, old.__getitem__, None), {})
+                    previous['oss']['objects'][path].pop('sha256')
 
     def test_retained_html_keeps_old_dependencies_but_not_replaced_image(self):
         with tempfile.TemporaryDirectory() as temporary:

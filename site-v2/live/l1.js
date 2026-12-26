@@ -2341,10 +2341,11 @@
     Light.tone(cards[id], phoneTone || cardTone(id, data, state));
   }
   const headline = (it, readingLabel) => {
-    const h = it.headline;
+    const h = U.projectHeadline(it, viewer);
     if (!h || typeof h !== 'object') return h ?? '';
     const protectedField = v => v && typeof v === 'object' && (v.hidden || v.hidden_block || v.visibility && v.visibility !== 'public' || v.public === 'owner' || v.public === 'rewrite' || v.rewrite);
     if (protectedField(h.value) || protectedField(h.text) || protectedField(h.label)) return [h.value, h.text, h.label].find(protectedField);
+    if (it.id === 'vault-tool' && h.id === 'local_file' && h.short_text && !protectedField(h)) return h.short_text;
     const label = h.id === 'release' || h.label === '现役版本、几时生效' ? '现役版本' : h.id === 'menus' || h.label === '上次核对接好的导出菜单' ? '导出菜单接好' : readingLabel ?? h.label;
     const value = h.value != null && typeof h.value === 'object' ? h.value.text ?? h.text ?? h.value.value : h.value ?? h.text;
     if (value == null || typeof value === 'object' || !label && !h.unit && h.text == null && value !== 0 || /^[a-z]+_[a-z0-9_]+$/.test(String(value))) return protectedField(h) ? h : '';

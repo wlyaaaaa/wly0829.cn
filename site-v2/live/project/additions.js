@@ -25,8 +25,20 @@
   let mainRead;
   const setMainRead = state => { mainRead = state; };
   const offline = state => state?.offline || state?.hostOff || U.offline?.();
-  const confirmedAbsent = reason => /^(?:不适用|没有记录|没记录|没有历史记录|历史未采集|无记录|访客看不到|仅本人可见|可信设备可见)[。.]?$/.test(reason);
-  const missing = (reason = '', source = mainRead) => offline(source) || confirmedAbsent(reason) ? reason || '待补读数' : U.waitMissing(source?.nextAt, reason, source?.readFailed);
+  const failedRead = (source = mainRead) => !!(source?.readFailed || source?.again || source?.meta?.sectionUnavailable || source?.meta?.status >= 500);
+  function missing(reason = '', source = mainRead) {
+    if (offline(source)) return reason || U.offlineCardText();
+    const failed = failedRead(source);
+    return U.waitMissing(failed ? source?.nextAt : null, reason, failed);
+  }
+  // 有效空值和读数缺口分开。旧快照里没有记录，不能据此判断现在也没有。
+  function readingGap(field, subject) {
+    const stale = U.isStale?.(field), failed = failedRead() || field?.read_error || field?.readFailed;
+    if (!stale && !failed && !['unknown', 'partial', 'missing'].includes(field?.q)) return '';
+    const gap = U.fieldText(field?.gap || field?.unknown_text);
+    const reason = gap || subject + (stale ? '的读数已过期' : failed ? '这次读取失败' : '的读数不完整');
+    return failed && field?.nextAt ? missing(reason, { ...field, readFailed: true }) : missing(reason);
+  }
   function readingStatus(state) {
     const status = state?.meta?.status, phase = state?.phase;
     if (offline(state)) return U.offlineCardText();
@@ -218,7 +230,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, failedRead, readingGap, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();

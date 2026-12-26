@@ -32,7 +32,7 @@
     const fields = Object.values(work).filter(Boolean);
     const keys = Array.isArray(it.partial) ? it.partial : [];
     const missing = Array.isArray(it.health_gaps) ? it.health_gaps : Array.isArray(it.lamp_missing) ? it.lamp_missing : [];
-    const healthGap = missing.filter(Boolean).join('、') || health || basisGap || (keys.includes('health') && '电脑健康状况暂缺最新依据');
+    const healthGap = missing.filter(Boolean).join('、') || health || basisGap || (keys.includes('health') && '电脑健康状况暂无最新依据');
     const workPartial = fields.length > 0 || keys.some(key => key !== 'health') ||
       it.q !== 'ok' && !(it.q === 'partial' && healthGap);
     const jobs = Array.isArray(it.items) ? it.items : [];

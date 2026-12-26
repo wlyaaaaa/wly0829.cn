@@ -194,6 +194,11 @@
     return tag ? `<span class="task-private-title">${tag} <a class="row__title" href="${esc(href)}" aria-label="看任务详情">›</a></span>`
       : `<a class="row__title" href="${esc(href)}">${words ? keepTaskWords(title) : title}</a>`;
   }
+  function nextFallback(t) {
+    if (U.isStale(t)) return '排程读数已过期';
+    if ((t.scheduler_readable ?? t.source_readable) === false || t.read_error) return missingTree('这次没能读取排程', true);
+    return '排程未提供触发方式或下次时间';
+  }
   function task(t, coverage, retainedAt) {
     const detail = route(`/live/task/?id=${encodeURIComponent(t.id)}`), last = t.last, lastAt = last?.start || last?.end;
     const resultKey = last?.result || t.result || ({ failed: 'failed', running: 'running' })[t.state] || '';
@@ -229,8 +234,8 @@
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
       // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
       const mode = MODE[t.mode] === '一直开着' && (failed || lastState === 'failed') && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
-      const scheduled = state === 'disabled' ? '停用' : next ? nextAt(next) : oldNext
-        || (mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t, nextField) || missingTree()));
+      const scheduled = state === 'disabled' ? '已停用' : next ? nextAt(next) : oldNext
+        || (state === 'running' ? '正在运行' : mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t, nextField) || nextFallback(t)));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
       // 这轮未更新时，仍显示后端保留的上次结果及读数时刻。
       const unread = t.source_readable === false || (lastState === 'unknown' && t.lamp_q === 'unknown' && t.status_text === '暂未读到当前状态');
@@ -284,9 +289,10 @@
     const rawName = t.name && !hidden && t.name !== name && (viewer === 'owner' || typeof name === 'string' && name.trim() && !/(?:仅本人可见|可信设备可见|正在换说法)$/.test(name.trim()));
     const facts = [rawName && `原名称：${field(t.name, '原名称')}`, plan && `原调度：${plan}`, t.at && `明细采集：${stamp(t.at)}`, t.duration && taskDuration(t.duration)].filter(Boolean);
     const future = next && Date.parse(next) > (Date.parse(now) || Date.now());
-    const nextText = future ? esc(nextAt(next)) : !next && nextField ? field(nextField, '下次运行')
-      : reason === '停用' ? reason : MODE[t.mode] || (t.trigger_text && field(t.trigger_text, '触发方式'))
-        || plan || esc(triggerWhen(t, nextField) || reason || missingTree('下次运行时间没读到'));
+    const state = taskState(t);
+    const nextText = state === 'disabled' ? '已停用' : future ? esc(nextAt(next)) : !next && nextField ? field(nextField, '下次运行')
+      : state === 'running' ? '正在运行' : MODE[t.mode] || (t.trigger_text && field(t.trigger_text, '触发方式'))
+        || plan || esc(triggerWhen(t, nextField) || (reason === '按需' && reason) || nextFallback(t));
     const nextNote = future && retainedAt ? `<small>${retainedNote(retainedAt)}</small>` : '';
     return { key: t.id, cls: `row row--flat lb-row${attention(t) ? ' is-attention' : ''}`, html: `<span class="lb-row__lamp">${status.lamp}</span><div class="lb-cell lb-cell--name"><p class="lb-clip">${taskTitle(title, detail, false)}</p>${projectCell ? `<p class="lb-sub">${U.labeledHtml(t, 'project_name', '计划任务所属项目', viewer, projectCell)}</p>` : ''}</div><p class="lb-cell lb-clip"${typeof text === 'string' && !privateField(t.text) ? ` title="${esc(text)}"` : ''}>${U.labeledHtml(t, 'text', '计划任务说明', viewer, description.join(' '))}</p><div class="lb-cell lb-cell--time">${lastCell.filter(Boolean).join('')}</div><div class="lb-cell lb-cell--time">${nextText ? `<span>${nextText}</span>${nextNote}` : ''}</div><div class="row__acts">${U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }])}</div>${extra ? `<p class="lb-row__extra row__sub">${extra}</p>` : ''}${facts.length ? `<details class="lb-row__extra"><summary class="lb-link">运行详情</summary><p>${facts.join(' · ')}</p></details>` : ''}` };
   }

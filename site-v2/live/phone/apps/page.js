@@ -62,9 +62,10 @@
     const label = hidden && rowMark ? '' : field ? U.fieldHtml(name, { name: '应用名', kind: viewer, tag: !mark }) : U.trustText(U.sp(name ?? blank()), viewer);
     // 不在装机清单的应用也可能有类别或时间；保留真正读到的值，缺项在对应表格里说清（M380）。
     const outside = a.in_inventory === false;
-    const category = publicCategory(a, viewer, hidden || outside ? '类别没读到' : blank('类别没读到'));
+    const category = publicCategory(a, viewer, read?.readFailed || a.read_error || a.q === 'unknown'
+      ? blank(a.category_gap || '这次未能读取应用类别') : U.isStale(a) ? '分类记录已过期' : '未分类');
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
-      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at_hidden ? '' : a.installed_at_label || (a.installed_at ? stamp(a.installed_at) : '安装时间没读到'))}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
+      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at_hidden ? '' : a.installed_at_label || (a.installed_at ? stamp(a.installed_at) : a.installed_at_gap || '安装时间没读到'))}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
   }
   // 使用时长没有值时，当前回包不能证明这个应用没打开过。
   function blanks(items, hasUsage) {
