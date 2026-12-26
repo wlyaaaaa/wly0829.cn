@@ -157,7 +157,7 @@
   <h2><span class="number">02</span>哪些事要本人决定</h2>
   <div class="rights">
     <div class="panel"><h4><span>AI 直接办</span><em>例：</em>按钮挤出屏幕</h4><p>用法已定，修到能点，再走一遍原操作。约半小时内的小活通常由主持办。</p></div>
-    <div class="panel"><h4><span>交给 AI 选</span><em>例：</em>按钮放哪交给 AI 选</h4><p>授权内选好就做。交付时单列「AI 建议」，讲清位置、理由和影响。没反对就生效。</p></div>
+    <div class="panel"><h4><span>交给 AI 选</span><em>例：</em>「按钮放哪，你来定」</h4><p>授权内选好就做。交付时单列「AI 建议」，讲清位置、理由和影响。没反对就生效。</p></div>
     <div class="panel"><h4><span>等本人确认</span><em>例：</em>存草稿改为直接发送</h4><p>先给选项、代价和建议。本人明确选了才改，其他照做。沉默、勾选或关题都不算答复。</p></div>
   </div>
   <p class="strip steps"><b>改外观或交互</b>　<span>改前实拍</span> → <span>改后生图</span> → <span>含点开态与周围变化</span>　<em>已有定稿沿用，涉及新取舍才等答。</em></p>
@@ -214,8 +214,8 @@
     <li><b>≤ 20 分钟</b><span>做完且验完才免报时</span></li>
     <li><b>&gt; 20 分钟</b><span>报要等多久、北京几点完成和各家工时</span></li>
     <li><b>满 70 分钟</b><span>讲清收益和值不值</span></li>
-    <li><b>满 120 分钟</b><span>报思路和把握，等本人回应且未否定</span></li>
-    <li><b>满 3 小时</b><span>须明确同意，重估触线也算</span></li>
+    <li><b>满 120 分钟</b><span>先讲思路和把握，等本人回应、没反对再做</span></li>
+    <li><b>满 3 小时</b><span>须本人明确同意，重估后满 3 小时也一样</span></li>
     <li><b>满 6 小时</b><span>或技术没把握，先论证能否做成、怎样验</span></li>
     <li><b>满 5 日历日</b><span>先请本人同意，再按需求分别估时</span></li>
   </ol>
@@ -227,8 +227,8 @@
     </div>
     <div>
       <h4>看进展与停工</h4>
-      <p>不到八成把握，交代能做到的底线、何时补证或走不通的证据。延期报新增成果、卡点和下步依据，两次零新增按低把握办。</p>
-      <p>巨大工程连续两批完成量都没超过新增与返工之和（双方全零除外），或预报超限定日，整项停下请本人定。本人加活或等答超期另定。</p>
+      <p>需报把握却不足八成时，说清能交付什么、何时能确定。延期要说多做成了什么、卡在哪、下一步凭什么能成。连续两次没有新成果，就按把握很低处理。</p>
+      <p>预计做满 5 天的工程，若连续两批完成量都没超过新增和返工之和（全为零除外），或预计赶不上期限，整项暂停请本人决定。本人加活或等答复导致超期，另商量期限。</p>
     </div>
   </div>
 
@@ -265,7 +265,7 @@
         <thead><tr><th>接力</th><th>01 定方向</th><th>02 选图定操作</th><th>03 分头做</th><th>04 同处复验</th></tr></thead>
         <tbody>
           <tr><th scope="row">本人动作</th><td class="act">选方向，划清范围</td><td class="act">对照实拍选图，定按钮行为</td><td>在原页看进展</td><td>打开预览看成品</td></tr>
-          <tr><th scope="row">主持</th><td>各拟一案。分歧大或互补才让两路互看一次，归成 2～3 个互斥选项。</td><td>同页摆改前、改后和问题。待选部分等明确答复。</td><td>各用独立工作目录。按定稿合并，偏差退给原执行者。</td><td>走真实入口，交同处实拍、未验项与提交号。发布另授权。</td></tr>
+          <tr><th scope="row">主持</th><td>让各方独立出方案。分歧大或能互补时再互看一次，列出可选做法和代价。</td><td>同页摆改前、改后和问题。待选部分等明确答复。</td><td>各用独立工作目录。按定稿合并，偏差退给原执行者。</td><td>走真实入口，交同处实拍、未验项与提交号。发布另授权。</td></tr>
           <tr><th scope="row">执行现场</th><td>重大方向由 @O、@N、@A、@H 各用 xhigh 独立构思。</td><td>两款图像模型可并出。@A xhigh 照选定图做样页。</td><td>铺整页、量溢出。短片音效由 {{SOUND_SHORT}} 分轨生成。</td><td>@N* 查错或盲听，@A* 核代码，@O medium 评观感。</td></tr>
         </tbody>
       </table>
@@ -372,14 +372,14 @@
   <div class="around">
     <div><h4>人在桌前</h4><p>Windows 程序在独立后台桌面运行。Chrome 另开后台标签，用完按页号关闭。本人照常打字、用鼠标，展示成品或交接时才转到前台。</p></div>
     <div><h4>离桌或睡觉</h4><p>手机 Claude 或 ChatGPT 经<a href="/computer-access/">电脑接口</a>连双机，需要时走手机临时验证。适合代点的手机操作交给 Skydive（Sky），回原对话核实。能做的继续，需本人定的留题并推送。</p></div>
-    <div><h4>谁等谁</h4><p>等本人，点「晚点提醒」默认次日 10:00 再叫。等 AI，登记「AI 约好的事」。预约分析到点送回原对话或新对话。<a href="/live/ledger/?kind=promised">自动任务账本</a>列条件、时间和结果，本人版可只停或恢复这一件。</p></div>
+    <div><h4>谁来跟进</h4><p>等本人，点「晚点提醒」默认次日 10:00 再叫。等 AI，登记「AI 约好的事」。预约分析到点送回原对话或新对话。<a href="/live/ledger/?kind=promised">自动任务账本</a>列条件、时间和结果，本人版可只停或恢复这一件。</p></div>
   </div>
 
   <h3>实况四卡与机箱水冷屏<small>点了会怎样，还要做什么</small></h3>
   <table class="sheet gates" aria-label="实况四卡与机箱水冷屏的操作">
     <tbody>
       <tr><th>要你选</th><td>配对后在<a href="/live/items/">实况卡</a>点选项复制答案，核原编号和题号，粘回对话发送。缺原编号时带实况事项号。</td></tr>
-      <tr><th>要你做</th><td>本人去验证、签字或操作设备。办完点「问情况」，把带编号的话贴回对话发出。AI 核实后按原号关，能自动核的到点复查。</td></tr>
+      <tr><th>要你做</th><td>本人去验证、签字或操作设备。办完点「问情况」，把带编号的话贴回对话发出。AI 核实后关闭原事项，能自动核的到点复查。</td></tr>
       <tr><th>以上两卡共用</th><td>「问情况」复制编号和问题。「不办了」有后续只复制，仍要粘回发送，无后续才确认撤下。「晚点提醒」移到「你放着」。</td></tr>
       <tr><th>要你知道</th><td>点「<code>我知道了</code>」确认收起，也可勾选多条批量关。明确说同类通知以后别提醒，可设同源免扰。</td></tr>
       <tr><th>你放着</th><td>有日期到点转卡并推手机，没日期留在原处。约了条件，由负责的 AI 核实条件再办。</td></tr>
@@ -426,7 +426,7 @@
   <h3>六个最容易选错的地方<small>先看题目，再看实测档和日常用档</small></h3>
   <dl class="forks">
     <dt>同一页，建新还是修旧？</dt>
-    <dd>从零做网页交 @A xhigh，照截图修挤字交 @O*，只调样式交 @A*。<span data-requires="ev-new ev-fix">两道题的领先者相反。修旧测的是 max，日常派 xhigh。</span> <a href="#ev-new">建新</a> · <a href="#ev-fix">修旧</a></dd>
+    <dd>建新页用 @A xhigh，修挤字用 @O*，微调样式用 @A*。<span data-requires="ev-new ev-fix">两项评测各有领先者。修旧测 max，日常用 xhigh。</span> <a href="#ev-new">建新</a> · <a href="#ev-fix">修旧</a></dd>
     <dt>读大项目就该升档？</dt>
     <dd><span data-requires="ev-read">@N 从 high 升到 xhigh，读代码答题的正确率提高 <b>8.33 个百分点</b>，模拟排障反少 <b>2.5 分</b>。</span> 读代码和排障分开派。<a href="#ev-read">看两组结果</a></dd>
     <dt>日常稿和正式报告谁写？</dt>
@@ -550,10 +550,10 @@
         <tr data-kind="account"><th>只有 @A 不可用</th><td>账号仍可用时，按任务转给 @R。机械活 low 或 medium，单页只读、规格和改法明确的小单 medium。</td><td>@R xhigh 接开发、多步网页和一般复核，复杂设计、架构评审与深查用 max。普通前端和惊艳样板转 @O*。3D 和重交互先 @R max 再 @O*。</td><td>纯前端或 3D 技术后备可选 @W high。限定型号或 @A max 不自动替代。</td></tr>
         <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。前端、重要查证交 @O*，大库交 @N xhigh。可安全重做的网页交 @N*，用 Antigravity 命令行 <code>/browser</code> 连本人 Chrome，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
         <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>本次请求在生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，且能安全重派，才会自动换。超时或只有 429 先核实。</td><td>@N* 原样带提示和参考图调 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调没有这条自动路径。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
-        <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>无号先查本地素材。仅界面提示、节拍、测试可用极简代码音。写实动作缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
+        <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>
         <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本缺型号按回执许可回台式机 @H 同档，不问换号。其他缺型号先问换 Antigravity 账号，未答就等。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>两者均缺只停听审签收。指定设备验收仍等原机。</td></tr>
-        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>只按该行接替。主备都缺或未设，记下卡点、提醒并暂挂。</td><td>等原入口恢复，不随对话换号。</td></tr>
+        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>只按该行接替。无人接手时，说明原因，提醒并暂停该项。</td><td>等原入口恢复，不随对话换号。</td></tr>
       </tbody>
     </table>
     <p class="note">由接手者把这单做完。原入口实际能接单后，新任务才回去。其他独立工作继续。</p>
@@ -612,7 +612,7 @@
     <ul>
       <li>Claude 和 Codex 的长期决定写回对应项目或规则文件，两端的自动记忆均已关闭。</li>
       <li><code>/run-workflow</code> 由 AI 在方向已定、多文件大批量并行或固定多阶段流程时考虑，原对话续跑。</li>
-      <li>窗口状态、后台进度和接续条件可用中文直接问。例如「上次做到哪了，还有哪一步在等答复？」</li>
+      <li>想接着做，直接问「上次做到哪了，还有哪一步在等答复？」</li>
     </ul>
   </details>
   <nav class="links" aria-label="延伸查阅"><a href="/principles/">原理页</a><a href="/rules/">规则页</a><a href="/guides/pc-ports-cooler-disks/">主机接口与双屏</a><a href="/guides/shortcuts/">快捷键</a><a href="/guides/auth-lock-encryption/">验证与资料锁</a><a href="/guides/remote-streaming-mobile/">串流与手机联动</a></nav>
