@@ -276,6 +276,34 @@
   function count(n, exact) {
     return Number.isInteger(n) && n >= 0 && (exact || n > 0) ? `${exact ? '' : '<small>至少 </small>'}${n}<small> 次</small>` : '';
   }
+  // 七日格能留住明细日志轮转前的次数。两份记录有重叠，不能相加，也不能用明细里的零覆盖日格。
+  function planStats(days, stats) {
+    if (!Array.isArray(days) || !days.length) return stats;
+    const errors = days.some(d => d.state === 'failed' || d.outcome?.failed > 0 ||
+      ['failed', 'mostly_successful', 'partial_success'].includes(d.outcome?.state));
+    if (!days.some(d => d.runs > 0)) {
+      if (errors && (!stats.rows[2][2] || stats.rows[2][2] === count(0, true))) {
+        stats.rows[2] = ['failure', '出错', '', '', '有出错记录'];
+        stats.outcome = 'warn';
+      }
+      return stats;
+    }
+    const sum = pick => days.reduce((n, d) => n + (pick(d) || 0), 0);
+    const total = sum(d => d.runs), ok = sum(d => d.outcome?.ok), failed = sum(d => d.outcome?.failed);
+    const skipped = sum(d => d.outcome?.skipped);
+    const complete = days.length === 7 && days.every(d => d.coverage_complete === true && Number.isInteger(d.runs));
+    const exact = complete && days.every(d => !d.runs || d.outcome?.ok + d.outcome?.failed + (d.outcome?.skipped || 0) === d.runs);
+    const rest = total - ok - failed - skipped;
+    const notes = [skipped && `${complete ? '' : '至少 '}${skipped} 次跳过`, rest > 0 && `${rest} 次未细分`].filter(Boolean);
+    const note = notes.length ? `<small class="task-stat__note">${notes.join('，')}</small>` : '';
+    const average = stats.rows[3];
+    average[1] = '明细平均用时';
+    return { ...stats, outcome: errors && !failed ? 'warn' : outcomeTone(null, ok, failed, exact && !skipped), rows: [
+      ['total', '近 7 天逐日合计' + note, count(total, complete)],
+      ['success', '成功', count(ok, exact), '', '次数未确认'],
+      ['failure', '出错', count(failed, exact && (!errors || failed > 0)), '', errors ? '有出错记录' : '次数未确认'], average,
+    ] };
+  }
   const readingDash = '<span class="task-reading__dash">—</span>';
   function scheduleStats(readings) {
     return [['total', 'total', '近 7 天'], ['completed', 'success', '完成'], ['failed', 'failure', '没跑成'],
@@ -417,7 +445,7 @@
     const until = dayStart(checked) === dayStart(due) ? U.time(checked) : stamp(checked, true);
     return U.sp(`原定${stamp(due, true)}，截至${until}还没再次启动`);
   }
-  function renderHero(d, kind, { due, overdue }, todayCount, runs, quiet) {
+  function renderHero(d, kind, { due, overdue }, todayCount, runs, quiet, total) {
     // 软件周检后的空转仍列在历史里，首卡的暂缓说明和时刻一起取自实际维护回执。
     const weekly = kind === 'plan' && d.id === 'task-0178e14375c388a4e0737b81' && d.state === 'success'
       && d.last?.result === 'ok' && !protectedField(d.last) && d.last.reason && asRun(d.last);
@@ -449,7 +477,7 @@
     const planStatus = stopped ? disabled ? disabledStatus(d) : showLast && label(d.state, kind)
       : valid(due) ? `${offline ? '原定' : '下次'} ${!offline && estimatedDue ? '预计 ' : ''}${stamp(due, true)}`
       : overdue ? overdue
-      : valid(original) && !originalFinished ? `原定 ${stamp(original, true)}，${pending || miss('结果')}`
+      : valid(original) && !originalFinished ? /^原定/.test(pending) ? pending : `原定 ${stamp(original, true)}，${pending || miss('结果')}`
       : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.time(oldRead)}`
       : resident ? d.schedule ? '' : MODE[d.mode] : kind === 'plan' && triggerLine(d) ? triggerLine(d)
       : kind === 'plan' && Array.isArray(d.trigger_types) ? '没有排下一次' : kind !== 'pickup' ? miss('下次时间') : '';
@@ -470,7 +498,13 @@
     write($('task-purpose'), purpose(d, kind));
     const dayRuns = kind === 'plan' && pageOf(d) && d.days7?.length && olderRuns.size ? runsOf(d).runs : runs;
     const gap = kind === 'plan' && d.days7_gap ? `<small class="task-status__note">${field(d.days7_gap, '近 7 天的运行记录')}</small>` : '';
-    write($('task-week'), kind === 'plan' ? week(d.days7, dayRuns, quiet) + gap : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
+    const first = time(d.coverage?.from), end = time(d.coverage?.to);
+    const range = valid(first) && first <= end && end <= now
+      ? ` · ${d.coverage.gap_reason === 'history_read_failed' ? '上次日志覆盖' : '日志覆盖'} ${stamp(first)} 至 ${stamp(end)}` : '';
+    const scope = total ? `可逐次查看 ${total} 次运行明细` : '暂未读到逐次明细';
+    const details = !quiet && (total || Array.isArray(d.runs))
+      ? `<small class="task-status__note">${scope}${esc(range)}</small>` : '';
+    write($('task-week'), kind === 'plan' ? week(d.days7, dayRuns, quiet) + gap + details : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
     // 后台给了这条任务能做的事（actions）就照它画，空的就不画；老包没有这个字段时照原来两个按钮，停用的不画“问停法”
     const off = d.state === 'disabled' || d.enabled === false;
     const acts = U.actions(d, Array.isArray(d.actions) ? d.actions
@@ -578,13 +612,13 @@
     if (r.run_key && r.run_key === linkedKey(d)) return d.results.href;
     return d.result_kind === 'display_recovery' && runTime(r) === runTime(asRun(d.last || {})) ? 'computer/displays/recovery' : '';
   }
-  function extra(d, r, output = false, open = false) {
+  function extra(d, r, output = false, open = false, triggerGap = '') {
     const path = runPath(d, r);
     const reason = marked(field(r.reason, '运行说明'), r, 'reason', '运行说明');
     const outcome = !output && marked(field(r.output, '运行成果'), r, 'output', '运行成果');
     const repeated = outcome && outcome === reason && text(r.output) === text(r.reason);
-    const info = [times(r), reason, !repeated && outcome].filter(Boolean);
-    if (!open && !path && r.end == null && r.exit_code == null && !r.reason && !(!output && r.output)) return '';
+    const info = [times(r), reason, !repeated && outcome, triggerGap].filter(Boolean);
+    if (!open && !path && !triggerGap && r.end == null && r.exit_code == null && !r.reason && !(!output && r.output)) return '';
     return `<details class="task-run-extra" data-fold-anchor${open ? ' open' : ''}${path ? ` data-results="${esc(path)}"` : ''}><summary>这次的记录</summary>${info.map(v => `<p>${v}</p>`).join('')}${path ? '<div data-result-content>' + U.waitLine() + '</div>' : ''}</details>`;
   }
   function history(d, rows, kind, open, heads = true, quiet = '') {
@@ -611,7 +645,8 @@
         if (seconds >= 3600) return `${Math.floor(seconds / 3600)} 小时 ${Math.floor(seconds % 3600 / 60)} 分`;
         return seconds > 0 && seconds < 1 ? '不到 1 秒' : duration(seconds);
       };
-      const trigger = field(r.trigger_text, '触发方式') || field(TRIGGER[r.trigger], '触发方式');
+      const triggerGap = kind === 'plan' && /日志(?:读取失败|未开启|里没有)|没对上触发事件/.test(text(r.trigger_text)) && field(r.trigger_text, '触发记录');
+      const trigger = (!triggerGap && field(r.trigger_text, '触发方式')) || field(TRIGGER[r.trigger], '触发方式');
       const took = span(r.length ?? NaN);
       const running = r.result === 'running' && r.start != null && last && Math.floor(r.start / 1000) === Math.floor(last.start / 1000) && last.end == null
         && checkedAt >= r.start && checkedAt <= now ? span((checkedAt - r.start) / 1000) : '';
@@ -622,7 +657,7 @@
       const partial = r.result === 'warn' && r.reason_code === 'time_limit' && field(r.reason, '运行说明');
       const model = kind === 'schedule' && r.start != null && !r.launch_only ? `<small class="task-run-model">${actualModel(d, r)}</small>` : '';
       const description = kind === 'schedule' ? output || (r.due != null || failureResult(r.result) || scheduleResult(r.result, r) || r.result === 'running' ? '' : esc(miss('成果'))) : trigger || '触发方式还没读到';
-      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${model}${description}${partial ? `<small class="task-run-duration">${partial}</small>` : ''}</span>${chatLink(r)}</div>${extra(d, r, kind === 'schedule', open.includes(runTime(r)))}</li>`;
+      return `<li data-time="${runTime(r)}"><div class="task-row">${kind === 'schedule' ? timeRange(r) : timeCell(r)}${result(r.result, kind, r)}<span class="task-row__duration">${elapsed}</span><span>${model}${description}</span>${chatLink(r)}</div>${partial ? `<small class="task-run-duration">${partial}</small>` : ''}${extra(d, r, kind === 'schedule', open.includes(runTime(r)), triggerGap)}</li>`;
     }).join('')}</ol>`;
   }
   function checks(body) {
@@ -709,20 +744,21 @@
     document.body.dataset.variant = kind;
     document.body.dataset.scheme = kind === 'plan' ? d.group || 'other' : kind === 'pickup' ? d.illustration_key || ART[d.id] || 'pickup-repair' : 'moon-calendar';
     $('task-body').hidden = false;
-    const { rows, covered, outcome } = kind === 'schedule' ? {} : metrics(stats, runs, kind);
+    const details = kind === 'schedule' ? {} : metrics(stats, runs, kind);
+    const { rows, covered, outcome } = kind === 'plan' ? planStats(stats.days7, details) : details;
     const quiet = quietWeek(d, runs, kind, covered) || (neverRan(d, kind) ? '还没跑过' : '');
-    crumbs(d, kind); renderHero(stats, kind, { due: upcoming[0], overdue }, kind === 'pickup' && rows[0][2], runs, quiet);
+    const total = page ? Math.max(runs.length, (Number(page.total) || 0) - duplicates.size) : runs.length;
+    crumbs(d, kind); renderHero(stats, kind, { due: upcoming[0], overdue }, kind === 'pickup' && rows[0][2], runs, quiet, total);
     schedulePrompt(d, kind, runs);
     // 统计格用同一批次的结果；旧包按格里使用的次数分档。
     $('task-stats').dataset.outcome = kind === 'plan' ? outcome : '';
     // “已读部分没有”要和格名连着读：合成一整句（“已读部分没有出错”）写在一行，格名不再另起一行（主控 11-26 看 07a、07b：原来拆成“已读部分没有／出错”两行）。出错单元按已读范围写「读到的那几次都没出错」。
     // 出错那格读到的是 0 次（含“已读部分没有出错”）时不上粉色：粉色是有出错时的底色，0 次和“全成功不上色”同一个意思（M779）
     write($('task-stats'), kind === 'schedule' ? scheduleStats(d.schedule_readings) : quiet ? '' : rows.map(([key, label, number, note, reason]) => {
-      const whole = !number && reason === '已读部分没有', none = key === 'failure' && (whole || number === count(0, true));
+      const whole = !number && reason === '已读部分没有', none = key === 'failure' && (whole || number === count(0, true) || !number && reason === '次数未确认');
       const display = kind === 'plan' && key === 'average' ? keepDuration(number) : number;
       return `<div class="glass task-stat" data-stat="${key}"${whole ? ' data-whole' : ''}${none ? ' data-none' : ''}><dt>${label}</dt><dd${number ? '' : reason ? ' data-unknown data-why' : ' data-unknown'}${note ? ` title="${esc(note)}"` : ''}>${display || esc(whole ? key === 'failure' ? '读到的那几次都没出错' : reason + label : reason && !/待补读数/.test(reason) ? reason : miss(String(reason || '').replace(/待补读数$/, '')))}</dd></div>`;
     }).join(''), false);
-    const total = page ? Math.max(runs.length, (Number(page.total) || 0) - duplicates.size) : runs.length;
     const second = r => Math.floor(runTime(r) / 1000);
     const old = legacyRun && (runs.find(r => r.run_key === legacyRun) || pickedRun && runs.find(r => second(r) === second(pickedRun))) || null;
     // 要看的那一次比已取的都早：先摆已取的，“再看”按钮在中间，那一次单独摆在最后并展开

@@ -25,8 +25,17 @@
   let phoneVisitorAt;
   let phone = null, viewer = 'public', done = false, linkOff = '', trafficProject = null, trafficDays = null, trafficDaysWatch = null;
   let trafficOpen = false, trafficPhase, trafficRead, phoneRead, trafficStarted = false;
-  const trafficMetric = () => trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || [])
-    .find(m => m.id === 'traffic_days30' && m.expandable && (m.visibility !== 'owner' || viewer === 'owner'));
+  const denied = meta => meta?.withdrawn || meta?.publicationRevoked || [401, 403, 410].includes(meta?.status);
+  function canReadDays() {
+    const project = trafficProject?.viewer === viewer && trafficProject;
+    const section = project?.data?.sections?.find(s => s.id === 'traffic' || s.metrics?.some(m => m.id === 'traffic_days30'));
+    const row = section?.metrics?.find(m => m.id === 'traffic_days30');
+    const traffic = phone?.network?.traffic;
+    if (!phone || phoneRead?.publicPaused || denied(phoneRead?.meta || phoneRead) ||
+        project?.denied || [project?.data, section, row, traffic].some(chartPrivate)) return false;
+    // 流量摘要已到就可按需向明细读口取当下获准的记录，无须等整个项目页。
+    return section ? !!row?.expandable : ['ok', 'stale', 'partial'].includes(traffic?.state);
+  }
   const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {}, chartStarts = {};
   const packs = new Map(), chartDone = new Set(), sync = C.sync(), metric = id => phone?.metrics?.find(m => m.id === id);
   // 装卸统计变旧时 q 会改成 stale，七天内仍有空档要看这一项自己的 partial。
@@ -86,6 +95,9 @@
     }
     if (!Number.isFinite(Date.parse(at))) return '上次';
     return U.date(at) === U.date(Date.now()) ? '今天' : `${U.date(at)} `;
+  }
+  function networkDay(id) {
+    return networkPrivate(metric(id)) ? '' : readingDay(id).trim();
   }
   function headText(d) {
     // 和实况首页手机卡同一套说法（主持 11-26 定）：调试连接和 Tailscale 都找不到手机才叫离线，只有调试连接断叫“电脑连不上手机”
@@ -736,8 +748,9 @@
       const traffic = document.createElement('div'), days = document.createElement('div'); el.append(text, traffic, days);
       let charts = null;
       setters.push(() => {
-        U.html(days, window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
-          trafficMetric() && !['gone', 'paused'].includes(trafficPhase) && (trafficPhase === 'none' || trafficRead?.readFailed ? pendingRead(trafficRead) : U.waitWord), trafficOpen) || '');
+        U.html(days, canReadDays() && !denied(trafficRead?.meta) && !['gone', 'paused'].includes(trafficPhase) &&
+          window.PhoneDraw10?.days(trafficDays?.viewer === viewer ? trafficDays.data : null, viewer,
+            trafficPhase === 'none' || trafficRead?.readFailed ? pendingRead(trafficRead) : U.waitWord, trafficOpen) || '');
         const state = phone?.network?.traffic?.state, available = ['ok', 'stale', 'partial'].includes(state);
         if (!available) {
           if (charts) traffic.after(days);
@@ -872,9 +885,11 @@
   function networkDetails() {
     const walked = metric('sim_seconds'), coverage = !networkPrivate(walked) && walked?.coverage;
     const observed = coverage?.observed_s, until = readingStamp(coverage?.to), incomplete = isPartial(walked, 'value');
-    const todayNote = [until && `到 ${until}`, incomplete && observed > 0 && `只算记到的 ${networkMinutes(observed)}`].filter(Boolean).join(' · ');
+    const dates = networkTotals.map(networkDay), common = dates[0] && dates[0] === dates[1] && dates[0] !== '上次';
+    const title = common ? `${dates[0]} 0 点起` : '分网统计';
+    const todayNote = common && [until && `到 ${until}`, incomplete && observed > 0 && `只算记到的 ${networkMinutes(observed)}`].filter(Boolean).join(' · ');
     const todayRows = networkTotals.map((id, i) => {
-      const label = i === 0 ? '走 SIM 卡' : '切网';
+      const label = [!common && dates[i], i === 0 ? '走 SIM 卡' : '切网'].filter(Boolean).join(' ');
       return networkRow(label, networkValue(label, metric(id), val(id) ?? reading(id), i === 0 ? networkMinutes : n => `${n} 次`, true));
     }).join('');
     const defaultMetric = metric('default_data_sim'), defaultValue = networkPrivate(defaultMetric);
@@ -905,7 +920,7 @@
     }).join('');
     const heading = (title, note = '') => `<h3>${title}${note ? ` <small>${esc(note)}</small>` : ''}</h3>`;
     const hasTraffic = !hiddenTraffic && ['ok', 'stale', 'partial'].includes(traffic?.state);
-    return `<div class="phone-net-summary"><div>${heading('今天 0 点起', todayNote)}<dl>${todayRows}</dl>
+    return `<div class="phone-net-summary"><div>${heading(title, todayNote)}<dl>${todayRows}</dl>
       ${heading('SIM 卡')}<dl>${simRows}</dl></div>
       <div>${heading('流量', trafficNote)}${hasTraffic ? `<dl>${trafficRows}</dl>
         ${traffic.state === 'stale' && traffic.reason ? `<p class="phone-net-note">${fh(traffic.reason, '流量更新原因')}</p>` : ''}
@@ -1095,7 +1110,7 @@
     const total = Number.isFinite(val('changes7_count')) ? reading('changes7_count') : '';
     return `${text}（${total ? total + '，' : ''}只算有记录的时段）`;
   }
-  const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '今天走 SIM 卡'], ['network_switches', '今天切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
+  const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '走 SIM 卡'], ['network_switches', '切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
   function groupMetrics(key) {
     const ids = new Set((figures[key] || []).map(([id]) => id));
     const extras = { battery: ['battery_temp', 'charging'], storage: ['storage_free', 'storage_total', 'memory_total'], network: ['net_kind', 'carrier', 'default_data_sim'] };
@@ -1244,6 +1259,7 @@
         ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 Wi-Fi']] : figures[key];
       const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
         const m = metric(id), n = val(id);
+        if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
         if (id === 'apps_count' && n != null) value.text = lowerText(m, 'value', `${sp(n)} 个应用`);
         if (id === 'last_received') value.text = phone?.received?.last_at ? U.time(phone.received.last_at) : unread();
@@ -1297,6 +1313,26 @@
     return value.replace(/((?:最近一次记录于|数据截[止至])\s*)(\d{1,2}:\d{2})(?!\d)/g,
       (text, lead, time) => U.time(at) === time ? `${lead.trimEnd()} ${U.date(at)} ${time}` : text);
   }
+  function collectionLag(d) {
+    if (pcOffline() || !['online', 'partial'].includes(d?.state) || ['offline', 'unknown'].includes(d.presence?.state) ||
+      (d.connection ? d.connection.state !== 'online' : d.state === 'partial' && !d.link?.route)) return '';
+    const on = metric('screen_on'), apps = metric('changes7_count');
+    // 应用最后变化的时间不代表清单最后核对时间。
+    const readings = [
+      ['usage', '使用记录', on, on?.coverage?.to || d.usage_at || on?.at],
+      ['packages', '装机清单', apps, apps?.checked_at || metric('apps_count')?.at],
+    ];
+    const checked = seconds(d.connection?.at || d.at || phoneVisitorAt);
+    const late = readings.flatMap(([source, name, row, at]) => {
+      const limit = row?.stale_after || pendingSeconds() || row?.refresh_seconds * 2;
+      const gap = d.collect?.gaps?.find(g => g.source === source && g.kind === 'data_gap' && !g.recovered &&
+        !marked(g) && (at ? seconds(g.from) === seconds(at) : seconds(g.to) >= checked));
+      const cutoff = at || gap?.from;
+      const stamp = !marked(row) && !gap?.waiting_for && limit > 0 && checked - seconds(cutoff) > limit && readingStamp(cutoff);
+      return stamp ? [`${name}停在 ${stamp}`] : [];
+    });
+    return late.length ? `手机已连接，统计有缺口（${late.join('，')}）` : '';
+  }
   function phoneStatusNote(d, dated) {
     // 手机连不上（电脑是好的）：大字写了从几点起，下面写了最后连上的时刻，不再一组组列哪些读数没刷新（M1841）
     if (d?.state === 'offline' && !pcOffline()) return [d.attention_count > 0 && `${esc(d.attention_count)} 项要处理`, d.ai_fixing_count > 0 && U.nowrap(`AI 在修 ${d.ai_fixing_count} 件`)].filter(Boolean).join(' · ');
@@ -1313,7 +1349,7 @@
     const why = dated && d?.why ? fh(datedHeaderNote(d.why, d.source_at ?? d.at), '状态说明') : original;
     let note = U.status(identified ? { ...d, gray_count: 0 } : d, { missingNames, showZeroFixing: false }).note;
     if (original && original !== why) note = note.replace(original, () => why);
-    return [identified && gray.join(' · '), why && !note.includes(why) && why, note].filter(Boolean).join(' · ');
+    return [esc(collectionLag(d)), identified && gray.join(' · '), why && !note.includes(why) && why, note].filter(Boolean).join(' · ');
   }
   function phoneHeroStatus() {
     if (!phone) return U.status(phone);
@@ -1393,25 +1429,37 @@
     board.open(key, true);
     watchBlock(key);
   };
-  // 手机读数（phone）先订，当本页主数据：连不上时页顶写的“下面是几点的数据”、确认关机后重开这页留不留着上次那份，都说手机这一份；
-  function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { data(d, meta) {
-    trafficProject = { data: d, viewer: meta.viewer?.kind, visitorAt: meta.visitorAt };
-    if (!trafficMetric()) { trafficDaysWatch?.stop(); trafficDaysWatch = null; trafficDays = null; trafficPhase = undefined; }
+  function clearDays() {
+    trafficDaysWatch?.stop(); trafficDaysWatch = trafficDays = trafficRead = trafficPhase = null; trafficOpen = false;
+  }
+  function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { link({ data, meta, publicPaused }) {
+    const blocked = !!(publicPaused || denied(meta));
+    if (trafficProject?.data === data && trafficProject?.viewer === meta.viewer?.kind && trafficProject?.denied === blocked) return;
+    trafficProject = { data, viewer: meta.viewer?.kind, denied: blocked };
+    if (!canReadDays()) clearDays();
     if (phone) refresh();
   } }); }
   $('board').addEventListener('toggle', e => {
     if (e.target.id !== 'phone-traffic-days' || !e.target.isConnected) return;
     trafficOpen = e.target.open;
-    if (!trafficOpen || !trafficMetric() || trafficDaysWatch) return;
+    if (!trafficOpen || !canReadDays() || trafficDaysWatch) return;
     trafficDaysWatch = window.Live.watch('projects/phone-collector/records', { section: 'traffic_days30' }, {
-      phase(s) { trafficPhase = s.phase; trafficRead = s; if (s.data == null && phone) refresh(); },
-      data(rows, meta) { trafficRead = meta; if (rows?.items || !trafficDays?.data?.items) trafficDays = { data: rows, viewer: meta.viewer?.kind }; if (phone) refresh(); },
+      phase(s) {
+        const rows = s.viewer?.kind === viewer && !s.publicPaused && !denied(s.meta) && s.data;
+        const update = !rows || rows !== trafficDays?.data || s.phase !== trafficPhase;
+        trafficPhase = s.phase; trafficRead = s;
+        trafficDays = rows ? { data: rows, viewer } : null;
+        if (phone && update) refresh();
+      },
     });
   }, true);
+  // 先订手机读数，断连时的截止时间和保留的旧数都以它为准。
   window.Live.watch('phone', null, { phase(s) { phoneRead = s; if (s.data == null) read.set(s); },
     data(d, meta) {
       const first = !done;
       phoneVisitorAt = meta.visitorAt; phoneRead = meta;
+      if (viewer !== meta.viewer?.kind || !d || denied(meta) || chartPrivate(d.network?.traffic)) clearDays();
+      if (viewer !== meta.viewer?.kind && trafficProject?.viewer === viewer) trafficProject = null;
       phone = U.withoutSnapshotCutoff(d, meta.at); viewer = meta.viewer?.kind || 'public'; done = true; render(); read.done(); lightUp();
       if (first) for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key));
     },
@@ -1474,6 +1522,7 @@
     if (key === 'network') watchTraffic();
   }
   groupHash();
+  U.onBeijingDayChange(() => { if (phone) render(); });
   window.addEventListener('hashchange', groupHash);
   for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), key !== 'usage');
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));

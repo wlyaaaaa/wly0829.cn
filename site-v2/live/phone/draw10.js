@@ -34,10 +34,12 @@
     return `<div class="phone-daily" style="--day-rows:${count + 1}">${table(items.slice(0, count))}${items.length > count ? table(items.slice(count)) : ''}</div>`;
   }
   function days(d, viewer, waiting, open) {
-    if (d?.visibility === 'owner' && viewer !== 'owner') return '';
-    const items = d?.items?.filter(r => r.visibility !== 'owner' || viewer === 'owner');
-    if (items ? !items.length : !waiting) return '';
-    const body = items ? dayRows(items) : `<p class="use-note">${U.waitText(waiting, { name: '手机流量', block: true })}</p>`;
+    const restricted = row => viewer !== 'owner' && U.privateField(row);
+    if (restricted(d) || restricted(d?.items)) return '';
+    const items = Array.isArray(d?.items) ? d.items.filter(r => !restricted(r)) : null;
+    if (items && !items.length && d.items.length || !items && !waiting) return '';
+    const note = items ? '近 30 天没有逐日流量记录' : U.waitText(waiting, { name: '手机流量', block: true });
+    const body = items?.length ? dayRows(items) : `<p class="use-note">${note}</p>`;
     return `<details id="phone-traffic-days"${open ? ' open' : ''}><summary class="more">看近 30 天逐日明细 <span class="more__chev" aria-hidden="true"><span class="disclosure-closed">▾</span><span class="disclosure-open">▴</span></span></summary>${body}</details>`;
   }
   window.PhoneDraw10 = { diagnosis, days };
