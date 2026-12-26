@@ -20,9 +20,9 @@
 <meta property="og:title" content="BIOS 核显、来电与休眠改动 · 手册">
 <meta property="og:description" content="技嘉 X870E AORUS PRO ICE · BIOS F4b · Ryzen 9 9950X3D · RTX 5090 D · 64 GB">
 <meta property="og:type" content="website">
-<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/24a67f350b279f594f48dedf763f9ecb8d7fb49f4cb6b4e7210485ea1d7d7119/guides/bios-igpu-ac-back/assets/mobile-bios-card.png">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/82970efc636a023d22a7178e376b78d49a0cf06fc1cfb0e667c8f50afa6dbc05/%E5%85%AC%E7%94%A8/fonts/ui-693d82f5debe98ee.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/82970efc636a023d22a7178e376b78d49a0cf06fc1cfb0e667c8f50afa6dbc05/%E5%85%AC%E7%94%A8/fonts/ui-693d82f5debe98ee.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4e1e1d26043a5ba79789f7f75f1017fd007694f284d756c590e043837629f481/%E5%85%AC%E7%94%A8/fonts/article-78b2fc25eb1e43f8.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4e1e1d26043a5ba79789f7f75f1017fd007694f284d756c590e043837629f481/%E5%85%AC%E7%94%A8/fonts/article-78b2fc25eb1e43f8.css"></noscript>
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/680d1dd7884b4fe2d8500817a7431b3c844dc508f3d61db90d3c031602cbd579/guides/bios-igpu-ac-back/assets/mobile-bios-card.png">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/57608d0605628c32b850fadc234812de58f066959936f8841ab8f12a4b278a74/%E5%85%AC%E7%94%A8/fonts/ui-029eb550343b74e1.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/57608d0605628c32b850fadc234812de58f066959936f8841ab8f12a4b278a74/%E5%85%AC%E7%94%A8/fonts/ui-029eb550343b74e1.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f02857271769ca336efc75d3a555460f9f0a936ce0594e50ed810e261ad2986e/%E5%85%AC%E7%94%A8/fonts/article-948c23ff2190c10c.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f02857271769ca336efc75d3a555460f9f0a936ce0594e50ed810e261ad2986e/%E5%85%AC%E7%94%A8/fonts/article-948c23ff2190c10c.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -72,67 +72,65 @@
   </div>
   <div class="workspace">
     <nav class="chapters" aria-label="本篇目录" data-mo-rise><a href="#before" aria-current="location"><span class="number">01</span><span>改前必做 · 先存两份设置</span></a><a href="#igpu"><span class="number">02</span><span>核显预留内存（2 GB → 128 MB）</span></a><a href="#ac-back"><span class="number">03</span><span>停电后来电自动开机</span></a><a href="#cstate-pss"><span class="number">04</span><span>9950X3D 休眠与核心调度</span></a><a href="#save-and-redline"><span class="number">05</span><span>保存重启与退回</span></a><a href="#verify"><span class="number">06</span><span>开机后，核对这四项</span></a><a href="#troubleshoot"><span class="number">07</span><span>画面对不上，或改完出了问题</span></a></nav>
-    <article class="guide-body" data-slug="bios-igpu-ac-back" data-mo-rise><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f80327358382ef472647e1b48dc6e4e18d5c42cb0aa08d7124087249a39feadf/guides/bios-igpu-ac-back/body.css"><section id="before" data-copy-text="先在手机保存竖图。核对 F 盘分区后再存第二份；两份存档都在，才开始改。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+    <article class="guide-body" data-slug="bios-igpu-ac-back" data-mo-rise><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0875cf3ea575aec55b11e41ae67dbfd626c112bbfc29e518d0340ab4ad65d08a/guides/bios-igpu-ac-back/body.css"><section id="before" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+重启前用手机打开 https://wly0829.cn/guides/bios-igpu-ac-back/#mobile-card，点「保存手机竖图」，到相册或浏览器下载列表打开，放大确认能看清。Windows 下由 AI 按当前授权办理，需本人验证时先验证。用 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停一次 C 盘校验，确认后再用 shutdown /r /fw /t 0 进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。
+改前按 F3 存主板 Setup Profile 1。再按 F3 → Select File in HDD/FDD/USB → Kingston DataTraveler 3.0 的 RECOVER 分区（约 28 GB，FAT32）。在 BIOS 里别按 Windows 盘符找，别选 2 TB 致态盘。清 CMOS 可能丢主板存档，两份都存好才开始改，都只在同版 F4b 读回。认不准分区或存档没成功，就不保存退出。
+选 Save &amp; Exit → Exit Without Saving → Yes 放弃改动。不按 F7，不刷 BIOS。
+即使没改就退出，首次回 Windows 后也让 AI 核对 C 盘 BitLocker 已恢复 Protection On。">
   <h2><span class="number">00</span>改前必做 · 先存两份设置</h2>
   <div>
     <p class="rig">技嘉 X870E AORUS PRO ICE · BIOS F4b · Ryzen 9 9950X3D · RTX 5090 D · 64 GB</p>
     <ol>
-      <li>让 AI 暂停一次 C 盘 BitLocker 校验：<code>Suspend-BitLocker -MountPoint C: -RebootCount 1</code></li>
-      <li>AI 用 <code>shutdown /r /fw /t 0</code> 进 BIOS，或重启连按 <kbd>Del</kbd>。EASY MODE 按 <kbd>F2</kbd> 切 ADVANCED MODE。</li>
-      <li>按 <kbd>F3</kbd> 存到 <b>Setup Profile 1</b>，再按 <kbd>F3</kbd> → <b>Select File in HDD/FDD/USB</b> → <b>必存 F 盘</b>。<br>BIOS 不显示盘符，认卷标 <b>RECOVER</b>（约 28 GB，Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。<br>清 CMOS 可能丢板内存档。板内和 U 盘两份都只在同版 <b>F4b</b> 读回。</li>
+      <li>在手机上点「保存手机竖图」，到相册或浏览器下载列表打开，放大看清再重启。</li>
+      <li>让 AI 暂停一次 C 盘 BitLocker 开机校验，按提示验证。<br><code>Suspend-BitLocker -MountPoint C: -RebootCount 1</code></li>
+      <li>确认已暂停，再让 AI 用 <code>shutdown /r /fw /t 0</code> 进 BIOS，或重启连按 <kbd>Del</kbd>。<br>看到 EASY MODE（简易模式），按 <kbd>F2</kbd> 切到 ADVANCED MODE（高级模式）。</li>
     </ol>
   </div>
   <div class="phone">
-    <a class="save" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/24a67f350b279f594f48dedf763f9ecb8d7fb49f4cb6b4e7210485ea1d7d7119/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" download=BIOS-核显-来电-休眠-速查图-20261227.png>保存手机竖图</a>
-    <a class="jump" href="#mobile-card">看大图 ↓</a>
+    <a class="save" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/680d1dd7884b4fe2d8500817a7431b3c844dc508f3d61db90d3c031602cbd579/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" download=BIOS-核显-来电-休眠-速查图-20261227.png>保存手机竖图</a>
+    <a class="jump" href="#mobile-card">看手机大图 ↓</a>
+  </div>
+  <div class="g8-backups">
+    <div class="g8-media">
+      <label><span><span><kbd>F3</kbd> 第一份 · 主板</span><b>Setup Profile 1</b>清 CMOS 可能丢失这份存档。</span></label>
+      <label><span><span><kbd>F3</kbd> 第二份 · U 盘</span><b>RECOVER <span>约 28 GB · FAT32</span></b>选 Select File in HDD/FDD/USB。<br>认准 Kingston DataTraveler 3.0，别选 2 TB 致态盘。</span></label>
+    </div>
+    <div class="g8-foot">
+      <b>认 RECOVER，不看盘符</b>
+      <b>AC BACK 原来已是 Always On，核对 5 项<br>这次改成 Always On，核对 6 项</b>
+      <a href="#save-and-redline">看 F10 核对表</a>
+    </div>
+    <p class="g8-stop"><b>两份都存好再改。</b>认不准 U 盘或没存成功，就选 Save &amp; Exit → <b>Exit Without Saving</b>（不保存退出）→ Yes。两份存档都只在同版 F4b 读回。</p>
   </div>
 </section>
 
 <div class="cards">
-  <section id="igpu" data-copy-text="下一行是灰的就先核对上一行。只停用 Windows 设备不会退还 BIOS 预留的 2 GB；关掉 BIOS 核显又会丢掉独显故障时的备用画面。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+  <section id="igpu" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+改前先让 AI 暂停一次 C 盘 BitLocker 校验。按 F3 把设置各存一份到主板 Setup Profile 1 和 Kingston U 盘的 RECOVER（约 28 GB，FAT32）。在 BIOS 里不靠盘符认盘，别选 2 TB 致态盘。
+01 Settings → IO Ports。按顺序改 Integrated Graphics 从 Auto 到 Forces（别选 Disabled），UMA Mode 从 Auto 到 UMA Specified，UMA Frame Buffer Size 从 Auto 到 128M。选好上一项才能改下一项。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。预留从 2 GB 降至 128 MB，保留主板视频口备用。Windows 里仍禁用核显，防驱动泄漏内存。
+首次一起改时，核显 3 项、休眠 2 项都要核对。AC BACK 原来已是 Always On 时，F10 共 5 项，不含 AC BACK。需要改为 Always On 时共 6 项，含 AC BACK。
+多项、少项或值不对，先在 F10 弹窗选 No 或按 Esc。仍拿不准就选 Save &amp; Exit → Exit Without Saving → Yes。不改 CPU 负压和内存时序，不按 F7，不刷 BIOS。
+改后任务管理器 → 性能 → 内存，可见内存预计由 61.61 GB 到约 63.5 GB，硬件保留由约 2.4 GB 到约 0.5 GB。">
     <h2><span class="number">01</span><span>核显预留内存<span class="memory-change">（2 GB → 128 MB）</span></span></h2>
     <p class="path">设置 (Settings) → IO Ports</p>
-    <p>从上往下改，选好上一项才会出现下一项。</p>
+    <p>从上往下改。下一项是灰的或没出现，就先核对上一项。</p>
     <table aria-label="核显预留内存，按顺序从原值改到目标值">
       <tr><th>Integrated Graphics</th><td>Auto</td><td>→</td><td><strong>Forces</strong><small>（别选 Disabled）</small></td></tr>
       <tr><th>UMA Mode</th><td>Auto</td><td>→</td><td><strong>UMA Specified</strong></td></tr>
       <tr><th>UMA Frame Buffer Size</th><td>Auto</td><td>→</td><td><strong>128M</strong></td></tr>
     </table>
-    <p class="keep">保持原值：Initial Display Output = PCIe 1 Slot，<br>PCIEX16 Bifurcation = Auto。</p>
-    <p class="result">Windows 可见内存 61.61 GB → 约 63.5 GB，多约 1.9 GB。独显故障时主板视频口还能亮屏，免得清 CMOS 丢超频。</p>
+    <p class="keep">这两项不动。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。</p>
+    <p class="result">预计 Windows 可见内存从 61.61 GB 增至约 63.5 GB，多约 1.9 GB。独显故障时，还能用主板视频口看开机画面。</p>
   </section>
 
-  <section id="ac-back" data-copy-text="AC BACK 选 Always On（来电就开机）。已是 Always On 就保留。原值看 BIOS 现场显示，不预设。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+  <section id="ac-back" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+改前先让 AI 暂停一次 C 盘 BitLocker 校验。按 F3 把设置各存一份到主板 Setup Profile 1 和 Kingston U 盘的 RECOVER（约 28 GB，FAT32）。在 BIOS 里不靠盘符认盘，别选 2 TB 致态盘。
+02 Settings → Platform Power → AC BACK。先看改前的值，原来已是 Always On 就保留，否则改为 Always On。停电前即使关机，恢复供电也会开机。正常关机后不断电就保持关机。关机后用智能插座断电再通电就能开机，反复跳闸也会反复开机。不要拔电测试。本机实测普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
+首次一起改时，核显 3 项、休眠 2 项都要核对。AC BACK 原来已是 Always On 时，F10 共 5 项，不含 AC BACK。需要改为 Always On 时共 6 项，含 AC BACK。
+多项、少项或值不对，先在 F10 弹窗选 No 或按 Esc。仍拿不准就选 Save &amp; Exit → Exit Without Saving → Yes。不改 CPU 负压和内存时序，不按 F7，不刷 BIOS。">
     <h2><span class="number">02</span>停电后来电自动开机</h2>
     <p class="path">设置 (Settings) → Platform Power</p>
-    <p>按 <kbd>Esc</kbd> 退回「设置」。原值以屏幕为准，已是 Always On 就保留。</p>
+    <p>按 <kbd>Esc</kbd> 回到「设置」。<b>先记下 AC BACK 原值</b>，已是 Always On 就保留，其他值改成 Always On。</p>
     <table aria-label="来电开机，原值以屏幕为准">
       <tr><th>AC BACK</th><td>现场原值</td><td>→</td><td><strong>Always On</strong></td></tr>
     </table>
@@ -141,19 +139,16 @@ AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核�
       <p>正常关机，供电没断<b>保持关机</b></p>
     </div>
     <p class="keep">关机后用智能插座断电再通电就能开机。反复跳闸也会反复启动。</p>
-    <p class="result">本机实测普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。</p>
+    <p class="result">不用拔电测试。此前实测的是普通重启，约 1 分 40 秒恢复实况和远控，无需登录桌面。</p>
   </section>
 
-  <section id="cstate-pss" data-copy-text="排查待机或浏览网页时的突然黑屏重启，先只退下面 03 的两项。不要用 F4 覆盖已经生效的核显和来电开机设置。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+  <section id="cstate-pss" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+改前先让 AI 暂停一次 C 盘 BitLocker 校验。按 F3 把设置各存一份到主板 Setup Profile 1 和 Kingston U 盘的 RECOVER（约 28 GB，FAT32）。在 BIOS 里不靠盘符认盘，别选 2 TB 致态盘。
+03 Tweaker → Advanced CPU Settings → PSS Support、Global C-state Control。两项各从 Disabled 改为 Enabled。目标是空闲时降频休眠、游戏优先用带 3D 缓存的核心。待机预计少用 20–35 W，以实测为准。
+首次一起改时，核显 3 项、休眠 2 项都要核对。AC BACK 原来已是 Always On 时，F10 共 5 项，不含 AC BACK。需要改为 Always On 时共 6 项，含 AC BACK。
+多项、少项或值不对，先在 F10 弹窗选 No 或按 Esc。仍拿不准就选 Save &amp; Exit → Exit Without Saving → Yes。不改 CPU 负压和内存时序，不按 F7，不刷 BIOS。
+3–7 天内只在待机或浏览网页等轻载时突然重启，可能跟负压下核心休眠有关。只把 03 的 PSS Support、Global C-state Control 改回 Disabled，F10 确认只改这两项再选 Yes，保留 128M 和 Always On。不要用 F4 读回整份旧设置。
+让 AI 核对「平衡」电源计划、amd3dvcacheSvc 运行和空闲降频。进游戏后在资源监视器（resmon）→ CPU 看非 3D 缓存核心是否显示「已停靠（Parked）」。">
     <h2><span class="number">03</span>9950X3D 休眠与核心调度</h2>
     <p class="path">频率/电压控制 (Tweaker) → Advanced CPU Settings</p>
     <table aria-label="核心休眠与调度，两项都要开启">
@@ -161,78 +156,75 @@ AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核�
       <tr><th>Global C-state Control</th><td>Disabled</td><td>→</td><td><strong>Enabled</strong></td></tr>
     </table>
     <p>9950X3D 有两组核心（双 CCD）。游戏时，让没有 3D 缓存的那组暂时停下来，优先用带缓存的那组。这就是核心停靠（Core Parking）。</p>
-    <p>接下来 3–7 天留意待机和逛网页时会不会突然重启。遇到这种情况，<b>只把上面两项改回 Disabled</b>。</p>
-    <p class="result">空闲核心能降频休眠，全天待机发热更少。预计待机功耗降低约 20–35 W，以改后实测为准。</p>
+    <p>改后观察 3–7 天。如果只在待机、逛网页等轻载时突然重启，<b>只把这两项改回 Disabled</b>，保留 128M 和 Always On。</p>
+    <p class="result">空闲核心可以降频休眠，待机功耗预计降低约 <span class="g8-watts">20–35 W</span>，以改后实测为准。</p>
   </section>
 
-  <section id="save-and-redline" data-copy-text="首次保存最多核对六项，AC BACK 已是 Always On 时只核对其余五项。完整清单为 Integrated Graphics、UMA Mode、UMA Frame Buffer Size、AC BACK、PSS Support、Global C-state Control。看到多余的电压或时序更改，取消保存。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+  <section id="save-and-redline" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+改前先让 AI 暂停一次 C 盘 BitLocker 校验。按 F3 把设置各存一份到主板 Setup Profile 1 和 Kingston U 盘的 RECOVER（约 28 GB，FAT32）。在 BIOS 里不靠盘符认盘，别选 2 TB 致态盘。
+01 核显 3 项依次是 Integrated Graphics（Auto → Forces）、UMA Mode（Auto → UMA Specified）、UMA Frame Buffer Size（Auto → 128M）。03 休眠 2 项是 PSS Support 和 Global C-state Control，均从 Disabled 到 Enabled。
+04 按 F10 或选 Save &amp; Exit → Save &amp; Exit Setup。首次一起改 01–03 时，原来已是 Always On 就核对 5 项（核显 3 项＋休眠 2 项），不含 AC BACK。这次改到 Always On 就核对 6 项，多一行 AC BACK → Always On。逐项对上，没有其他改动，电压和时序都没变，才选 Yes。
+多项、少项或值不对，选 No 或按 Esc 返回核对。F5 只撤当前子菜单。仍拿不准，选 Save &amp; Exit → Exit Without Saving → Yes 放弃全部改动。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压和内存时序，不刷 BIOS。
+保存后可能黑屏 50–90 秒、数码管停在 15 左右或自行重启一次，先别断电。本机平时自检约 53 秒。超过 3 分钟仍黑屏且卡在 15，短按重启键，或长按电源重开一次。连续两次自检不过、误清 CMOS 或整页改乱，等能进 BIOS 后按 F4 → Select File in HDD/FDD/USB，从 RECOVER 读回改前存档，会同时覆盖 01、02。
+3–7 天内只在待机或浏览网页等轻载时突然重启，可能跟负压下核心休眠有关。只把 03 的 PSS Support、Global C-state Control 改回 Disabled，F10 确认只改这两项再选 Yes，保留 128M 和 Always On。不要用 F4 读回整份旧设置。
+首次回 Windows 后让 AI 核对 C 盘 BitLocker 已恢复 Protection On。">
     <h2><span class="number">04</span>保存重启与退回</h2>
-    <p class="path">按 <kbd>F10</kbd> 或选 Save &amp; Exit → Save &amp; Exit Setup</p>
-    <p><b>核对弹窗。</b>AC BACK 改为 Always On 时列 6 项，原本已是 Always On 时列其余 5 项。没有多余改动，电压和时序没变，再选 <strong>Yes</strong>。</p>
-    <p class="checklist"><a href="#igpu">01</a> Integrated Graphics、UMA Mode、UMA Frame Buffer Size<br><a href="#ac-back">02</a> AC BACK<br><a href="#cstate-pss">03</a> PSS Support、Global C-state Control</p>
+    <p class="path">按 <kbd>F10</kbd> 或选 Save &amp; Exit → Save &amp; Exit Setup。先看改动清单，别急着选 Yes。</p>
+    <p><b>首次一起改 01–03 时</b>，AC BACK 原来已是 Always On，就核对 5 项，不含 AC BACK。这次改成 Always On 就核对 6 项。各项都对得上、没有额外改动，电压和时序都没变，才选 <strong>Yes</strong>。</p>
+    <p class="checklist"><a href="#igpu">01</a> Integrated Graphics → Forces、UMA Mode → UMA Specified、UMA Frame Buffer Size → 128M<br><a href="#ac-back">02</a> 只有这次改过才列 AC BACK → Always On<br><a href="#cstate-pss">03</a> PSS Support 和 Global C-state Control → Enabled</p>
     <p><b>黑屏 50–90 秒，别强按电源断电。</b>AM5 重新训练内存、调整显存映射时，数码管可能停在 15 左右，还可能自重启一次。本机平时自检就要 53 秒。</p>
-    <p><b>超过 3 分钟仍黑屏、卡在 15：</b>短按重启键，或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 <kbd>F4</kbd> 读 F 盘（RECOVER）改前存档。</p>
-    <p><b>未保存：</b><kbd>F5</kbd> 撤当前页。全放弃用 <kbd>Esc</kbd> → Save &amp; Exit → Exit Without Saving → Yes。</p>
-    <p><b>已保存：</b>轻载重启只退 03，保留 128M 和 Always On。误清 CMOS 或整页改乱可按 <kbd>F4</kbd> 读 F 盘存档，01、02 也会被覆盖。</p>
+    <p><b>超过 3 分钟仍黑屏、卡在 15</b>，短按重启键，或长按电源重开一次。连续两次自检不过，等能进 BIOS 后再按 <kbd>F4</kbd> 从 RECOVER 读回改前存档。</p>
+    <p><b>没保存时</b>，弹窗里选 No 或按 <kbd>Esc</kbd> 返回。<kbd>F5</kbd> 只撤当前子菜单。拿不准就选 Save &amp; Exit → <b>Exit Without Saving</b> → Yes，放弃全部改动。</p>
+    <p><b>保存后只在轻载时重启</b>，把 03 两项改回 Disabled，保留 128M 和 Always On。误清 CMOS 或整页改乱，可用 <kbd>F4</kbd> → Select File in HDD/FDD/USB 读 RECOVER 的旧存档，01、02 也会被覆盖。</p>
     <p class="limit">不按 F7，不选 Load Optimized Defaults。不动 CPU 负压和 DDR5-6200 CL28 时序，不刷 BIOS，保留 F4b。</p>
   </section>
 </div>
 
-<section id="verify" data-copy-text="先验开机、内存和加密保护，再看游戏调度及数天的轻载稳定性。能进桌面还不足以判定全部完成。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+<section id="verify" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 中的目标值，不拔电测试。
+若出现 BitLocker 蓝色恢复界面，由本人按屏幕密钥 ID 前 8 位，在手机「密码中心」离线库或微软账号（https://aka.ms/myrecoverykey）查找对应的 C 盘 48 位恢复密钥，只在本机输入。不要把恢复密钥发到聊天里。RebootCount 1 只管一次，首次回 Windows 后让 AI 确认 C 盘已恢复 Protection On。下次再动核显或安全启动前要重新暂停，只退 03 也建议再暂停一次。
+3–7 天内只在待机或浏览网页等轻载时突然重启，可能跟负压下核心休眠有关。只把 03 的 PSS Support、Global C-state Control 改回 Disabled，F10 确认只改这两项再选 Yes，保留 128M 和 Always On。不要用 F4 读回整份旧设置。
+正常进桌面。任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存应从 61.61 GB 到约 63.5 GB，硬件保留从约 2.4 GB 到约 0.5 GB。设备管理器里 AMD Radeon(TM) Graphics 保持禁用。核对「平衡」电源计划、amd3dvcacheSvc 运行、空闲降频，进游戏后在资源监视器（resmon）→ CPU 看非 3D 缓存核心是否显示「已停靠（Parked）」。轻载观察 3–7 天无异常重启，以上核对都通过后，AI 将新设置写回 E:\PCConfig\docs\recovery\bios-settings.md 并同步到 RECOVER U 盘和 G、H 备份盘，再撤册。">
   <h2>开机后，核对这四项</h2>
   <div class="checks">
-    <div><h3>① 正常进桌面</h3><p>直接进入 Windows，没有弹出蓝色的 BitLocker 恢复密钥界面。AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试。</p></div>
-    <div><h3>② 可见内存约 63.5 GB</h3><p>任务管理器 → 性能 → 内存：「为硬件保留的内存」从约 2.4 GB 降至约 0.5 GB。也可让 AI 读 <code>Win32_OperatingSystem</code>。设备管理器里的 AMD Radeon(TM) Graphics 保持禁用。</p></div>
-    <div><h3>③ C 盘保护自动恢复</h3><p>让 AI 确认 BitLocker 显示 <b>Protection On</b>（保护已开启）。</p></div>
+    <div><h3>① 正常进桌面</h3><p>直接进入 Windows，没弹出蓝色的 BitLocker 恢复界面。AC BACK 原来已是 Always On 时看设置页，这次改过就看 F10 中的目标值。不要拔电测试。</p></div>
+    <div><h3>② 可见内存约 63.5 GB</h3><p>打开任务管理器 → 性能 → 内存，看「为硬件保留的内存」是否从约 2.4 GB 降至约 0.5 GB。也可让 AI 读 <code>Win32_OperatingSystem</code>。设备管理器里的 AMD Radeon(TM) Graphics 保持禁用。</p></div>
+    <div><h3>③ C 盘保护已恢复</h3><p>这次只暂停一次。即使没改就退出，回到 Windows 后也让 AI 确认 BitLocker 显示 <b>Protection On</b>（保护已开启）。</p></div>
     <div><h3>④ 9950X3D 调度生效，轻载稳定</h3><p>电源计划为「平衡」，<code>amd3dvcacheSvc</code> 服务运行中。空闲核心能降频。打开资源监视器（<code>resmon</code>）→ CPU 页，进游戏后非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启。</p></div>
   </div>
-  <p class="archive-to">四项通过后，让 AI 把新设置写回 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，同步到恢复介质（F 盘 RECOVER 及 G/H 备份盘），再撤下手册。</p>
+  <p class="archive-to">四项都通过后，让 AI 把新设置写回 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，同步到 RECOVER U 盘和 G、H 备份盘，再撤下这本临时手册。</p>
 </section>
 
-<section id="troubleshoot" data-copy-text="顶栏顺序：开启我的偏好页面 (F11) → 频率/电压控制 → 设置 (Settings) → 系统信息 → 开机功能设置 → Save &amp; Exit。UMA 选项要按下列次序解锁。蓝色恢复界面可能因未暂停校验或硬件变动触发 TPM 复核。
-技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D、RTX 5090 D、64 GB DDR5-6200 CL28。
-00 在 Windows 让 AI 先执行 Suspend-BitLocker -MountPoint C: -RebootCount 1 暂停 C 盘校验一次，再执行 shutdown /r /fw /t 0 直进 BIOS，或重启连按 Del。EASY MODE 按 F2 切 ADVANCED MODE。动手前按 F3 存入 Setup Profile 1；再按 F3 → Select File in HDD/FDD/USB，另存 F 盘（FAT32）。BIOS 不显示 Windows 盘符，认卷标 RECOVER（约 28 GB Kingston DataTraveler 3.0，FAT32），别选 2 TB 致态盘。清 CMOS 可能丢板内存档，两份都只在同版 F4b 读回。
-01 设置 (Settings) → IO Ports，依次解锁：Integrated Graphics：Auto → Forces（别选 Disabled），UMA Mode：Auto → UMA Specified，UMA Frame Buffer Size：Auto → 128M。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。核显预留 2 GB → 128 MB，保留主板视频口救急；Windows 里仍禁用核显，防 AMD 驱动内存泄漏。
-02 设置 (Settings) → Platform Power → AC BACK 选 Always On，已是该值就保留。无论断电前开机还是关机，恢复供电都会开机。正常关机后不断电就保持关机，用智能插座断电再通电即可开机。反复跳闸也会反复开机。本机普通重启后约 1 分 40 秒恢复实况和远控，无需登录桌面。
-03 频率/电压控制 (Tweaker) → Advanced CPU Settings → PSS Support、Global C-state Control 各从 Disabled 改为 Enabled。让双 CCD 游戏优先用 3D 缓存核心，预计待机少耗 20–35 W，实际看读数。
-04 F10（Save &amp; Exit → Save &amp; Exit Setup）核对 01–03 的改动。AC BACK 改为 Always On 时共 6 项，原本已是 Always On 时共 5 项，不列 AC BACK。没有多余改动，电压和时序没变才选 Yes。AM5 重训内存与显存映射可能黑屏 50–90 秒，数码管停在 15 左右或自重启一次，别强制断电；本机平时自检就要 53 秒。若超过 3 分钟仍黑屏、卡在 15，短按重启键或长按电源重开一次。连续两次不过自检，能进 BIOS 后按 F4 读 F 盘 RECOVER 改前存档。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压或内存时序，不刷 BIOS。
-退回：未保存按 F5 撤当前页，或 Esc → Save &amp; Exit → Exit Without Saving → Yes 全部放弃。若 3–7 天内只在轻载时突然重启，可能是深负压下核心休眠瞬间电压不足。仅把 03 两项改回 Disabled，F10 核对这两项 → Yes，保留 128M 和 Always On。误清 CMOS、整页改乱或连续两次不过自检才用 F4 读回 F 盘改前存档，会连 01、02 一起覆盖。
-核对：无 BitLocker 蓝屏进入桌面，任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存 61.61 GB → 约 63.5 GB，硬件保留约 2.4 GB → 0.5 GB。RebootCount 1 在首次回 Windows 后用完，AI 确认 C 盘已自动恢复 Protection On。以后动核显或安全启动先再暂停一次，只退 03 通常不触发，再暂停更稳。遇蓝屏按密钥 ID 从密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找 C 盘 48 位恢复密钥，只在本机输入。
-AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核对目标值，不必拔电测试；设备管理器里 AMD Radeon(TM) Graphics 保持禁用。电源选「平衡」，amd3dvcacheSvc 运行中，空闲核心能降频。资源监视器（resmon）→ CPU 页，游戏时非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启后，由 AI 将新基线写回 E:\PCConfig\docs\recovery\bios-settings.md 和恢复介质，再撤册。">
+<section id="troubleshoot" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
+简易模式下按 F2 切到高级模式。顶栏依次为开启我的偏好页面 (F11) → 频率/电压控制 → 设置 (Settings) → 系统信息 → 开机功能设置 → Save &amp; Exit。
+改前按 F3 存主板 Setup Profile 1。再按 F3 → Select File in HDD/FDD/USB → Kingston DataTraveler 3.0 的 RECOVER 分区（约 28 GB，FAT32）。在 BIOS 里别按 Windows 盘符找，别选 2 TB 致态盘。清 CMOS 可能丢主板存档，两份都存好才开始改，都只在同版 F4b 读回。认不准分区或存档没成功，就不保存退出。
+01 Settings → IO Ports。按顺序改 Integrated Graphics 从 Auto 到 Forces（别选 Disabled），UMA Mode 从 Auto 到 UMA Specified，UMA Frame Buffer Size 从 Auto 到 128M。选好上一项才能改下一项。Initial Display Output 保持 PCIe 1 Slot，PCIEX16 Bifurcation 保持 Auto。预留从 2 GB 降至 128 MB，保留主板视频口备用。Windows 里仍禁用核显，防驱动泄漏内存。
+首次一起改时，核显 3 项、休眠 2 项都要核对。AC BACK 原来已是 Always On 时，F10 共 5 项，不含 AC BACK。需要改为 Always On 时共 6 项，含 AC BACK。
+多项、少项或值不对，选 No 或按 Esc 返回核对。F5 只撤当前子菜单。仍拿不准，选 Save &amp; Exit → Exit Without Saving → Yes 放弃全部改动。不按 F7，不选 Load Optimized Defaults，不动 CPU 负压和内存时序，不刷 BIOS。
+保存后可能黑屏 50–90 秒、数码管停在 15 左右或自行重启一次，先别断电。本机平时自检约 53 秒。超过 3 分钟仍黑屏且卡在 15，短按重启键，或长按电源重开一次。连续两次自检不过、误清 CMOS 或整页改乱，等能进 BIOS 后按 F4 → Select File in HDD/FDD/USB，从 RECOVER 读回改前存档，会同时覆盖 01、02。
+3–7 天内只在待机或浏览网页等轻载时突然重启，可能跟负压下核心休眠有关。只把 03 的 PSS Support、Global C-state Control 改回 Disabled，F10 确认只改这两项再选 Yes，保留 128M 和 Always On。不要用 F4 读回整份旧设置。
+若出现 BitLocker 蓝色恢复界面，由本人按屏幕密钥 ID 前 8 位，在手机「密码中心」离线库或微软账号（https://aka.ms/myrecoverykey）查找对应的 C 盘 48 位恢复密钥，只在本机输入。不要把恢复密钥发到聊天里。RebootCount 1 只管一次，首次回 Windows 后让 AI 确认 C 盘已恢复 Protection On。下次再动核显或安全启动前要重新暂停，只退 03 也建议再暂停一次。">
   <h2>画面对不上，或改完出了问题</h2>
   <div class="questions">
     <div>
       <details>
         <summary>找不到「设置」或画面是简略版？</summary>
-        <p>在 EASY MODE（简易模式）按 <kbd>F2</kbd> 切到 ADVANCED MODE（高级模式）。顶栏从左往右是：开启我的偏好页面 (F11) → 频率/电压控制 → <b>设置 (Settings)</b> → 系统信息 → 开机功能设置 → Save &amp; Exit。</p>
+        <p>在 EASY MODE 按 <kbd>F2</kbd> 切到 ADVANCED MODE。顶栏从左往右依次是开启我的偏好页面 (F11) → 频率/电压控制 → <b>设置 (Settings)</b> → 系统信息 → 开机功能设置 → Save &amp; Exit。</p>
+      </details>
+      <details>
+        <summary>看不到 F 盘，或 U 盘有两个分区？</summary>
+        <p>F 是 Windows 的盘符。按 <kbd>F3</kbd> → Select File in HDD/FDD/USB，找 Kingston DataTraveler 3.0 上的 <b>RECOVER（约 28 GB，FAT32）</b>。别选小的启动分区，也别选 2 TB 致态盘。</p>
+        <p>认不准或存不进去，就退出文件选择，选 Save &amp; Exit → Exit Without Saving → Yes。回到 Windows 核对 U 盘和 C 盘保护，下次重启前重新暂停一次校验。</p>
       </details>
       <details>
         <summary>改完后待机或逛网页突然黑屏重启怎么办？</summary>
-        <p>改后 3–7 天内只在轻载时重启，常见原因是 9950X3D 负压较大，核心进入休眠的一瞬间电压不够。</p>
-        <p>进 Tweaker → Advanced CPU Settings，<b>只把 PSS Support 和 Global C-state Control 改回 Disabled</b>。按 F10 核对这两项 → Yes。保留 128M 和 Always On；用 F4 读整份旧存档会把它们一起改回去。</p>
+        <p>改后 3–7 天内只在轻载时重启，可能是核心进入休眠的一瞬间电压不足。保留现有 CPU 负压和内存时序。</p>
+        <p>进 Tweaker → Advanced CPU Settings，<b>只把 PSS Support 和 Global C-state Control 改回 Disabled</b>。按 F10，确认只有这两项再选 Yes。保留 128M 和 Always On，用 F4 读整份旧存档会把它们一起改回去。</p>
       </details>
       <details>
         <summary>重启弹出蓝色 BitLocker 恢复密钥界面？</summary>
-        <p>没暂停校验，或硬件变动触发了 TPM（安全芯片）复核。按屏幕上的密钥 ID，到密码中心或恢复介质（F 盘 RECOVER 及 G/H 备份盘）找到对应的 C 盘 48 位数字恢复密钥，在本机输入一次即可解锁，数据不会被清掉。</p>
-        <p><b>RebootCount 1 只管一次。</b>首次回到 Windows 后会自动恢复 Protection On，让 AI 复核。下次再改核显或安全启动前，先重新暂停一次。只退 03 两项通常不会触发复核，先暂停一次更稳。</p>
+        <p>看屏幕上的<b>恢复密钥 ID 前 8 位</b>。本人打开手机「密码中心」离线库，或登录<a href="https://aka.ms/myrecoverykey">微软账号查恢复密钥</a>。找到 ID 对应的 C 盘 48 位数字，只在这台电脑的恢复界面输入，不发到聊天里。</p>
+        <p>没暂停开机校验或硬件变动，都可能触发 TPM（安全芯片）复核。<b>RebootCount 1 只管一次。</b>回到 Windows 后让 AI 核对保护已恢复。下次再改核显或安全启动前，先重新暂停一次。只退 03 两项也建议先暂停。</p>
       </details>
     </div>
     <div>
@@ -242,7 +234,8 @@ AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核�
       </details>
       <details>
         <summary>改错手滑、进错菜单，或想全部放弃？</summary>
-        <p>还没保存，按 <kbd>F5</kbd> 只撤当前页。要全部放弃，按 <kbd>Esc</kbd> 回顶栏，选 Save &amp; Exit → Exit Without Saving → Yes。不按 F7，那是恢复出厂设置。</p>
+        <p>在 F10 弹窗选 No 或按 <kbd>Esc</kbd> 返回。按 <kbd>F5</kbd> 只撤当前子菜单。要全部放弃，选 Save &amp; Exit → <b>Exit Without Saving</b> → Yes。别按 F7，它会把当前子菜单还原成默认设置。</p>
+        <p>可对照<a href="https://download.gigabyte.com/FileList/Manual/mb_manual_amd800-bios_e_20260512.pdf">技嘉 AMD 800 系列 BIOS 说明书</a>第 4 页的快捷键和第 26 页的保存、退出及存档菜单。</p>
       </details>
       <details>
         <summary>为什么核显不选 Disabled，Windows 里却禁用它？</summary>
@@ -254,10 +247,11 @@ AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核�
 
 <div id="mobile-card">
   <h2>手机离线照做图</h2>
-  <p>重启前先保存，打开手机相册确认能放大看清。点图看原图。</p>
-  <a class="save" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/24a67f350b279f594f48dedf763f9ecb8d7fb49f4cb6b4e7210485ea1d7d7119/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" download=BIOS-核显-来电-休眠-速查图-20261227.png>保存手机竖图</a>
-  <a class="preview" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/24a67f350b279f594f48dedf763f9ecb8d7fb49f4cb6b4e7210485ea1d7d7119/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" aria-label="打开手机竖图原图">
-    <img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/24a67f350b279f594f48dedf763f9ecb8d7fb49f4cb6b4e7210485ea1d7d7119/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" width="941" height="1672" loading="lazy" decoding="async" alt="技嘉 X870E AORUS PRO ICE，F4b：存档、核显预留、来电开机（AC BACK 选 Always On）、核心休眠和保存重启速查图">
+  <p>手机上点「保存手机竖图」，从相册或浏览器下载列表打开。重启前放大看图，确认能看清 RECOVER 和 F10 核对项。</p>
+  <p>点下图可看原图。图中 F4 会读回整份旧设置，没保存时改错就选 Exit Without Saving。</p>
+  <a class="save" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/680d1dd7884b4fe2d8500817a7431b3c844dc508f3d61db90d3c031602cbd579/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" download=BIOS-核显-来电-休眠-速查图-20261227.png>保存手机竖图</a>
+  <a class="preview" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/680d1dd7884b4fe2d8500817a7431b3c844dc508f3d61db90d3c031602cbd579/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" aria-label="打开手机竖图原图">
+    <img src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/680d1dd7884b4fe2d8500817a7431b3c844dc508f3d61db90d3c031602cbd579/guides/bios-igpu-ac-back/assets/mobile-bios-card.png" width="941" height="1672" loading="lazy" decoding="async" alt="技嘉 X870E AORUS PRO ICE，BIOS F4b。备份到主板和 RECOVER U 盘，核显留 128M，开启核心休眠。AC BACK 已是 Always On 就核对 5 项，这次改成 Always On 就核对 6 项。">
   </a>
 </div>
 </article>
@@ -270,10 +264,10 @@ AC BACK 原本就是 Always On 时看设置页，改动过则在 F10 弹窗核�
       </dl>
     </aside>
   </div>
-  <p class="temporary-note">轻载观察 3–7 天。核对通过后，AI 把新设置写回恢复文档及 F、G、H 三盘，再撤下这本手册。</p>
+  <p class="temporary-note">改后观察 3–7 天。核对通过后，AI 把新设置写回恢复文档，同步到 RECOVER U 盘和 G、H 备份盘，再撤下这本手册。</p>
 </main>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/23210fe50761d06778ce2c79a30ab150cc4b4492de2866b58f95912cee354de0/guides/bios-igpu-ac-back/interaction.css">
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1aff0b2837776a7e3e8998efadc121e7ea2178e03c09cb881c4f1b2878bfcf46/guides/bios-igpu-ac-back/interaction.js"></script>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5170d1981c4384d6700d820accec19dacb01757e32d4ea6165d5448ffd84af65/guides/bios-igpu-ac-back/interaction.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ddf31b792ca0f5d19a51c3e69b4a49c90fc78491545940a456a160cc6a0d31c5/guides/bios-igpu-ac-back/interaction.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2d0f21cf2d76e508a3cf1dc354e2b9990e807a2429779b60b122c1da68b37940/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script>
