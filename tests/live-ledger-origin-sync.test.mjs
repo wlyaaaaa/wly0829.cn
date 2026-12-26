@@ -278,7 +278,8 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
   const clickButton = (attr = 'data-older', dataset = {}) => {
     const fn = listeners.get('click');
     assert.ok(fn, 'click listener registered');
-    fn({ target: { closest: sel => sel.includes(`[${attr}]`) ? { dataset } : null } });
+    const closest = () => [...root.querySelectorAll('li')].find(row => row.dataset.key === dataset.pick);
+    fn({ target: { closest: sel => sel.includes(`[${attr}]`) ? { dataset, closest } : null } });
   };
   return { sandbox, root, events, clickButton, html: () => lastHtml };
 }
@@ -790,6 +791,42 @@ for (const owner of [true, false]) test(`${owner ? '本人' : '访客'}续页在
     assert.match(page.html(), /事项 b/);
     assert.doesNotMatch(page.html(), /正在补读|点这里重试/);
   }
+});
+
+test('选中行在右栏链接居中、缓存返回和加载更早时留在原处，主动滚动后以新位置为准', async () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  const page = mountLedgerPage({ now, token: 'x'.repeat(43), fetchHandler: async url => {
+    if (String(url).includes('release-identity')) return Response.json({ release_id: 'test' });
+    const more = String(url).includes('cursor=50');
+    return Response.json(makeLedgerPayload(at, { history: (more ? ['c'] : ['a','b']).map(id => makeHistoryRow(id, at)),
+      history_total: 3, next: more ? null : '50', viewer: { kind: 'owner', device: 'paired' } }));
+  } });
+  await waitFor(() => page.html().includes('事项 b'));
+  const { window, history } = page.sandbox;
+  const row = (key, y) => ({ dataset: { key }, getBoundingClientRect: () => ({
+    top: y - window.scrollY, bottom: y + 40 - window.scrollY }) });
+  page.root.querySelectorAll = () => [row('a', 1100), row('b', 1405)];
+  window.scrollY = 1000;
+  page.clickButton('data-pick', { pick: 'b' });
+  const leave = () => page.events.get('doc:click')({ target: { closest: () => true } });
+  window.scrollY -= 290;
+  leave();
+  assert.deepEqual(history.state.ledger.row, { id: 'b', top: 405 });
+  page.events.get('pageshow')({ persisted: true });
+  await flush();
+  assert.equal(window.scrollY, 1000);
+  page.events.get('wheel')({});
+  window.scrollY += 160;
+  leave();
+  assert.deepEqual(history.state.ledger.row, { id: 'b', top: 245 });
+  const paint = window.LiveTape.paint;
+  window.LiveTape.paint = (root, html) => {
+    if (!page.html().includes('事项 c') && html.includes('事项 c')) window.scrollY += 2164;
+    paint(root, html);
+  };
+  page.clickButton();
+  await waitFor(() => page.html().includes('事项 c'));
+  assert.equal(window.scrollY, 1160);
 });
 
 test('本人续页断连后保留原稿，重连兑现一次点击，返回按身份恢复深度，撤权清空', async () => {
