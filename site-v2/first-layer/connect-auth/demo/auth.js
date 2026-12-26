@@ -6,31 +6,43 @@
   let model = null, tries = 0;
   await new Promise(resolve => {
     let fetching = false, note = null, retry = 0, retryAt;
+    const slots = document.querySelectorAll('.cell__name + .cell__state, .standby__meta');
     const waiting = setTimeout(() => {
-      if (note) return;
       const W = window.LiveWait;
-      for (const el of document.querySelectorAll('.cell__name + .cell__state, .standby__meta')) {
+      for (const el of slots) {
         if (W) el.innerHTML = W.waitCell(W.waitWord, el.matches('.standby__meta') ? '备用远控' : '授权状态');
         else el.textContent = '正在读…';
       }
     }, waitUntil - performance.now());
-    const script = src => new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => { s.remove(); fail(); }; document.head.append(s); });
+    const retryUrl = src => tries ? `${src}?retry=${tries}` : src;
+    const hasClient = () => typeof window.Live?.watch === 'function';
+    const loadClient = () => new Promise(done => {
+      const script = document.createElement('script');
+      script.src = retryUrl('/live/_lib/live-client.js');
+      script.onload = script.onerror = () => {
+        if (!hasClient()) script.remove();
+        done();
+      };
+      document.head.append(script);
+    });
     async function fetchShared(first) {
       if (fetching || (document.hidden && first !== true)) return;
       fetching = true;
       const [module] = await Promise.allSettled([
-        model || import(tries ? `${MODEL}?retry=${tries}` : MODEL),
-        window.Live?.watch || script('/live/_lib/live-client.js'),
+        model || import(retryUrl(MODEL)),
+        hasClient() || loadClient(),
       ]);
+      clearTimeout(waiting);
       model = module.value;
-      if (!model || !window.Live?.watch) {
+      if (!model || !hasClient()) {
+        for (const el of slots) el.textContent = el.matches('.standby__meta') ? '' : '\u00a0';
         tries++; fetching = false;
         if (!retry) { retryAt = new Date(Date.now() + 60000).toISOString(); retry = setInterval(() => { retryAt = new Date(Date.now() + 60000).toISOString(); fetchShared(); }, 60000); }
         if (!note) { note = document.createElement('p'); document.getElementById('stage').prepend(note); document.body.classList.add('is-ready'); }
         const W = window.LiveWait; if (W) note.innerHTML = W.waitLine(W.againWord, '授权状态', retryAt); else note.textContent = '授权页面加载失败，请重新加载。';
         return;
       }
-      clearTimeout(waiting); clearInterval(retry); removeEventListener('online', fetchShared); document.removeEventListener('visibilitychange', fetchShared);
+      clearInterval(retry); removeEventListener('online', fetchShared); document.removeEventListener('visibilitychange', fetchShared);
       note?.remove(); resolve();
     }
     addEventListener('online', fetchShared); document.addEventListener('visibilitychange', fetchShared);

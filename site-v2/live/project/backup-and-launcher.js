@@ -120,12 +120,14 @@
       const sources = v('sources') || {}, size = v('package_size') || {}, boundary = v('capture_boundary') || {}, compression = v('compression') || {};
       const completed = v('config_completed'), filesAt = metric('files').at, captured = metric('capture_boundary').at;
       const configAt = date(completed), wechatAt = date(v('wechat_completed'));
-      // 包回执和采集回执分别更新。用原始时刻比对，不能按页面上显示的分钟合并。
+      // 先写包回执，热备和清理后才写采集回执。只合并成包后五分钟内的记录。
       const completedMs = Date.parse(completed);
       const filesDiffer = filesAt && Date.parse(filesAt) !== completedMs;
-      const samePackage = Date.parse(captured) === completedMs && !filesDiffer;
+      const captureDelay = Date.parse(captured) - completedMs;
+      const samePackage = !filesDiffer && captureDelay >= 0 && captureDelay <= 5 * 60_000;
       const captureTitle = samePackage ? '这包采集与恢复的边界' : join('采集与恢复的边界',
-        date(captured) || (Object.keys(boundary).length && '未提供采集时刻'), boundary.warning_count > 0 && read(boundary.warning_count, '条文件警告'));
+        date(captured) || (Object.keys(boundary).length && '未提供采集时刻'),
+        boundary.skipped_file_count > 0 && '有文件跳过', boundary.warning_count > 0 && read(boundary.warning_count, '条文件警告'));
       const copiesBody = (id, title, nextLabel) => {
         const data = copies(id);
         return `<div class="b2-copies">${diskCopy('G 盘', data.g, date)}${diskCopy('H 盘', data.h, date)}</div>

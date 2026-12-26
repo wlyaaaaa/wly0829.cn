@@ -187,26 +187,25 @@ test('中文速记员两版区分运行时显卡冲突缺数、实测零次和�
 test('配置包完成时间只在采集回执与包一致时用于整卡', async () => {
   const page = { ProjectAdditions: A, LiveUI: { ...U, html(el, text) { el.text = text; } } };
   vm.runInNewContext(await liveScript('project/backup-and-launcher'), {window: page});
-  const completed = '2026-12-25T20:00:00Z', later = '2026-12-26T20:00:00Z';
+  const completed = '2026-12-27T05:34:46.189+08:00', captured = '2026-12-26T21:34:51.052Z', later = '2026-12-28T05:34:51+08:00';
+  const stamp = s => new Date(Date.parse(s) + 8 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
   const graph = key => ({key, viz: {querySelectorAll: () => []}, cut: {}, explain: {}});
-  function render(at, filesAt = completed) {
+  function render(at, filesAt = completed, warnings = 2) {
     const metrics = [{id: 'config_completed', value: completed}, {id: 'files', value: 2, at: filesAt},
-      {id: 'capture_boundary', at, value: {changed_after_capture_count: 4, skipped_file_count: 1, warning_count: 2}}];
-    const [card] = page.ProjectPages['devconfig-backup'].board({sections: [{metrics}]}, 'public', graph,
-      {dataset: {}}, {route: String, stamp: s => s.slice(0, 16).replace('T', ' '), additions: {}});
-    return {body: plain(card.viz.text), cutoff: card.cut.text};
+      {id: 'capture_boundary', at, value: {changed_after_capture_count: 4, skipped_file_count: 1, warning_count: warnings}}];
+    const [card] = page.ProjectPages['devconfig-backup'].board({sections: [{metrics}]}, 'public', graph, {dataset: {}}, {route: String, stamp, additions: {}});
+    return plain(card.viz.text) + card.cut.text;
   }
-  for (const data of [render(null), render(later), render(completed, later)]) {
-    assert.equal(data.cutoff, '');
-    assert.match(data.body, /最新一包 2026年12月25日 20:00/);
-    assert.match(data.body, /采完又变化4 个/);
-    assert.doesNotMatch(data.body, /这包/);
+  for (const text of [render(null), render(later, completed, 0), render(captured, later), render('2026-12-26T22:34:51Z'), render('2026-12-26T21:34:40Z')]) {
+    assert.doesNotMatch(text, /这包|截至/);
+    assert.match(text, /最新一包 2026年12月27日 05:34.*采完又变化4 个/s);
   }
-  assert.match(render(null).body, /未提供采集时刻/);
-  assert.match(render(later).body, /采集与恢复的边界 · 2026年12月26日 20:00/);
-  assert.match(render(completed, later).body, /包里实际文件2 个2026年12月26日 20:00/);
-  assert.match(render('2026-12-26T04:00:00+08:00').body, /这包有文件跳过/);
-  assert.equal(render(completed).cutoff, '截至 2026年12月25日 20:00');
+  assert.match(render(null), /未提供采集时刻 · 有文件跳过 · 2 条文件警告/);
+  assert.match(render(later, completed, 0), /采集与恢复的边界 · 2026年12月28日 05:34 · 有文件跳过/);
+  assert.match(render(captured, later), /包里实际文件2 个2026年12月28日 05:34/);
+  for (const at of [completed, captured]) assert.match(render(at), /这包有文件跳过.*截至 2026年12月27日 05:34$/s);
+  assert.doesNotMatch(render(captured), /采集与恢复的边界 ·/);
+  assert.match(render('2026-12-26T21:37:51Z'), /截至 2026年12月27日 05:37$/);
 });
 
 test('零毫秒和分段耗时没采全分开显示', async () => {
