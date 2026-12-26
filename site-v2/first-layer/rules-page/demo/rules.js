@@ -165,7 +165,10 @@
     if (owner && token !== ownerDevice) render(publicParts, false);
     // 不读原文的（看公开版、示意数、没配对）就停在公开正文上
     if (isPublic() || new URLSearchParams(location.search).has('fixture') || !token && !lan) return void render(publicParts, false);
-    if (document.hidden || !navigator.onLine) return;
+    if (document.hidden || !navigator.onLine) {
+      if (!navigator.onLine && !owner) render(publicParts, false);
+      return;
+    }
     const request = active = new AbortController();
     const directLan = !token && lan;
     const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/'
@@ -180,19 +183,21 @@
       if (active !== request) return;
       const revoked = response.status === 401 || response.status === 403 || value?.viewer?.device === 'invalid';
       if (revoked) window.LiveView?.owner?.({ device: 'invalid' });
+      const heading = response.ok && value?.source_title
+        ? new DOMParser().parseFromString(value.source_title, 'text/html').querySelector('[data-source-title]') : null;
       if (revoked || [404, 410].includes(response.status) || isPublic() || token !== device()
-          || response.ok && (value?.release !== releaseId || value?.error)) {
+          || response.ok && (value?.release !== releaseId || value?.error || value?.viewer?.kind === 'public' || !heading)) {
         render(publicParts, false);
       } else if (response.ok) {
-        const heading = new DOMParser().parseFromString(value.source_title, 'text/html').querySelector('[data-source-title]');
-        if (!heading) throw new Error('Missing rule title');
         window.LiveView?.owner?.({ kind: 'owner' });
         ownerDevice = token;
         render([heading.innerHTML, value.toc, value.body, '约法 ' + value.charter_words + ' 字<br>' + value.topic_words + ' 字'], true);
+      } else if (!owner) {
+        render(publicParts, false);
       }
     } catch {
       // 超时和短时断线不等于撤销。只保留同一台设备已读到的原文，下一轮再核。
-      if (active === request && (isPublic() || token !== device())) render(publicParts, false);
+      if (active === request && (!owner || isPublic() || token !== device())) render(publicParts, false);
     } finally {
       if (active === request) timer = setTimeout(readOwner, 15000);
     }
