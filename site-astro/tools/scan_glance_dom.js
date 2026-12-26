@@ -83,7 +83,7 @@ window.scanGlance = config => {
       const lines = Number(s.webkitLineClamp), lineHeight = s.lineHeight === 'normal' ? r.rs[0].height : parseFloat(s.lineHeight);
       let expandable = false;
       if (lines > 0 && a.clientHeight >= lines * lineHeight + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) - 1) {
-        const toggle = a.matches('.au-last-summary.is-clipped[id]') && a.nextElementSibling;
+        const toggle = a.matches('.au-last-summary.is-clipped[id]') && [...(a.parentElement?.querySelectorAll('button[data-last-result]') || [])].find(b => b.getAttribute('aria-controls')?.split(/\s+/u).includes(a.id));
         const more = a.dataset.clip && document.querySelector('button[data-clip-for="' + CSS.escape(a.dataset.clip) + '"]');
         const book = a.matches('.book-clip,.book-cell--say > p:first-child') && a.closest('.book-row')?.querySelector('button[data-book-open]');
         const control = more || book || (toggle && toggle.matches('button[data-last-result]') &&
