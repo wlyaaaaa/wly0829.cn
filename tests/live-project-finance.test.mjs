@@ -5,7 +5,7 @@ import vm from 'node:vm';
 
 const script = readFileSync(new URL('../site-v2/live/project/finance.js', import.meta.url), 'utf8');
 
-function monthlyPanel(viewer, direction, top) {
+function financePage(viewer) {
   const panel = {}, wide = {
     addEventListener(_, fn) { this.click = month => fn({ target: { closest: () => ({ dataset: { month } }) } }); },
     querySelectorAll: () => [], querySelector: () => panel,
@@ -13,16 +13,27 @@ function monthlyPanel(viewer, direction, top) {
   const window = { LiveUI: { esc: String, hiddenReadingTag: () => '', html() {} }, ProjectAdditions: { missing: () => '' } };
   const document = { createElement: () => wide, addEventListener() {} };
   vm.runInNewContext(script, { window, document });
+  const page = window.ProjectPages['personal-finance'];
+  const text = html => html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  return {
+    render(spending, headline) {
+      const data = page.adapt({ sections: [{ id: 'spending', metrics: [{ id: 'spending', value: spending }, { id: 'headline', value: headline }] }] });
+      page.board(data, viewer, () => ({ head: { querySelector: () => null } }), { classList: { add() {} }, before() {} });
+      return text(page.strip(data, viewer));
+    },
+    read(month) { if (month) wide.click(month); return text(panel.innerHTML); },
+    chart: () => text(wide.innerHTML),
+  };
+}
+
+function monthlyPanel(viewer, direction, top) {
   const delta = { less: -50, more: 50, same: 0 }[direction];
   const month = { month: '2026-09', total: 600 + delta, height: 1,
     vs_prev3: { direction, delta: viewer === 'owner' ? delta : null, top } };
   const spending = { months: [month], provisional: [{ ...month, month: '2026-10' }], current: { ...month, month: '2026-11' } };
-  window.ProjectPages['personal-finance'].board({ finance: { spending } }, viewer,
-    () => ({ head: { querySelector: () => null } }), { classList: { add() {} }, before() {} });
-  return month => {
-    if (month) wide.click(month);
-    return panel.innerHTML.replace(/<[^>]+>/g, '');
-  };
+  const page = financePage(viewer);
+  page.render(spending);
+  return page.read;
 }
 
 test('整月总额和变动最大的类别分开讲，两版都不推断类别方向', () => {
@@ -37,4 +48,32 @@ test('整月总额和变动最大的类别分开讲，两版都不推断类别�
     }
     assert.doesNotMatch(monthlyPanel(viewer, 'less', null)(), /变化最大/);
   }
+});
+
+test('跨年暂计不重加通知，日报缺口不改变正式账期，补齐后首格和所选月一起更新', () => {
+  const page = financePage('owner');
+  const nov = { month: '2026-11', total: 610 };
+  const dec = { month: '2026-12', total: 830, notice_total: 70,
+    sources: [{ name: '银行卡', through: '2026-12-30', basis: '手机通知' }] };
+  const jan = { month: '2027-01', total: 320, notice_total: 30, foreign_totals: { USD: 23 } };
+  const pending = { complete_through: '2026-11-30', pending_sources: [{ name: '银行卡', through: '2026-11-30' }] };
+  assert.match(page.render({ ...pending, months: [nov], provisional: [dec], current: jan, daily_gap: true },
+    { label: '11月花了', amount: 610 }), /11月花了¥610/);
+  assert.match(page.chart(), /正式账单已齐至2026年11月30日.*银行日报暂时读不到.*银行卡只齐到2026年11月30日/);
+  assert.match(page.read(), /11月¥610/);
+  assert.match(page.read('2027-01'), /已含手机通知暂计的 ¥30\.00.*USD 23\.00.*1 月到目前¥320/);
+  assert.match(page.read('2026-12'), /按手机通知暂计，最近一笔在2026年12月30日.*已含手机通知暂计的 ¥70\.00.*12月暂计¥830/);
+  const closed = { month: dec.month, total: 854 };
+  assert.match(page.render({ months: [nov, closed], current: jan, complete_through: '2026-12-31' },
+    { label: '12月花了', amount: 854 }), /12月花了¥854/);
+  assert.match(page.read(), /12月¥854/);
+  assert.doesNotMatch(page.read() + page.chart(), /暂计|日报暂时读不到|¥830/);
+
+  const visitor = financePage('public');
+  const spendingPublic = { ...pending, months: [{ month: nov.month, height: 0.7 }],
+    provisional: [{ month: dec.month, height: 1, sources: dec.sources }], current: { month: jan.month, height: 0.4 } };
+  const strip = visitor.render(spendingPublic, { label: '11月花了' });
+  assert.match(strip, /11月花了••••/);
+  assert.match(visitor.read(dec.month), /12月暂计••••/);
+  assert.doesNotMatch(strip + visitor.chart() + visitor.read() + visitor.read(jan.month), /¥|USD|已含手机通知|银行日报暂时读不到/);
 });

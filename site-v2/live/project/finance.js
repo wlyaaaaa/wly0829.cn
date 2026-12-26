@@ -157,6 +157,7 @@
     const legend = pal.names.map(name => `<li><i class="fin-chip" style="--c:${pal.color[name]}"></i>${esc(name)}</li>`).join('');
     const currentSources = cur ? sourceLines(cur) : [];
     const foot = [sp.complete_through && `四处正式账单已齐至${dated(sp.complete_through, cur)}`,
+      viewer === 'owner' && sp.daily_gap && '本地银行日报暂时读不到，暂计金额可能不全',
       pendingNote(sp, cur, provisional), currentSources.length && `${monthNo(cur.month)}月：${currentSources.join('；')}`].filter(Boolean).map(esc).join(' · ');
     const counts = countLines(sp.purchase_counts, cur);
     wide.innerHTML = `<div class="fin-head${counts ? ' has-counts' : ''}"><div class="fin-head__main"><b class="fin-title">每月花多少、花在哪（图中共 ${all.length} 个月）</b>${counts}</div>${legend ? `<ul class="fin-legend">${legend}</ul>` : ''}</div>
@@ -211,9 +212,9 @@
       const gaps = shortfalls(sp, m.month, cur);
       sources.push(`正式账单未齐${gaps.length ? '，' + gaps.join('，') : ''}。`);
       for (const s of m.sources || []) if (s?.name && ymd(s.through))
-        sources.push(`${s.name}另按${(s.basis || '日报').replace('（末笔）', '')}暂计，最近一笔在${dated(s.through, cur)}。`);
+        sources.push(`${s.name}按${(s.basis || '日报').replace('（末笔）', '')}暂计，最近一笔在${dated(s.through, cur)}。`);
     }
-    if (owner && isCur && finite(m.notice_total) && m.notice_total > 0)
+    if (owner && (isCur || pending) && finite(m.notice_total) && m.notice_total > 0)
       sources.push(`人民币合计已含手机通知暂计的 ¥${m.notice_total.toLocaleString('zh-CN', { minimumFractionDigits: 2 })}。`);
     const foreign = owner ? Object.entries(m.foreign_totals || {}).filter(([, n]) => finite(n))
       .map(([code, n]) => `${code} ${n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 6 })}`) : [];
