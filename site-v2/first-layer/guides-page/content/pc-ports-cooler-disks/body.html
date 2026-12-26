@@ -368,9 +368,9 @@
   </div>
 </section>
 
-<section id="screens" data-copy-text="机箱竖屏是白底，左侧浅蓝 CPU、右侧浅绿 GPU，每秒跳秒。水冷屏是壁纸上叠时钟和手机电量，按分钟更新时间；通知靠左下，最新的在最下方。手册只模拟显示。&#10;CPU 温度　先看负载和功耗。重活结束后温度仍高，再查水泵、风扇转速和散热。&#10;GPU 温度　对照右表和帧时间。退出游戏后仍持续高温，再查显卡风扇和进风。&#10;物理盘活动率　先看哪块盘亮绿条。例图是 G 盘，若正在备份，等结束再看。98% 表示忙碌时间，不是容量快满。&#10;内存或显存　看第 5 区哪条接近满格。内存高先查占用最大的应用，显存高先看游戏纹理或本地模型。&#10;CPU 或 GPU 负载　游戏中显卡满载，帧时间平稳就不用处理。若突然卡顿，对照温度、帧时间峰值和应用排行。&#10;字段旁标「旧」　先看秒钟。秒钟在跳、只有一项旧，说明该项没更新。断采满 20 秒会报采集异常，旧值不能当成当前值。&#10;PC Panel Hub 统一驱动两屏，亮度默认 100%。机箱前右 TURZX 8.8 寸 IPS 竖屏（480×1920）左上时钟正常时每秒跳动。自上而下七区如下。&#10;1. 顶栏 北京时间精确到秒，旁边是日期星期、天气、空气质量（AQI）、湿度、前台程序或游戏名、刷新秒数。&#10;2. 状态条 绿勾表示系统正常。高亮后先看哪一项超限，再看持续了几秒。&#10;3. 左 CPU，右 GPU 处理器是 AMD Ryzen 9 9950X3D（16 核 32 线程），显卡是 RTX 5090 D。圆弧看负载，负载和温度各有 60 秒曲线。下方看功耗（W）、主频（GHz）和电压（V）。&#10;4. 帧率（FPS） 显示「未收到前台帧」时，先看前台是不是游戏。横线表示没收到相符的数据，不能当成 0 帧。当前值含插帧，和 10 秒平均、1% 低帧一起看。卡顿时查帧时间（ms）和近 60 秒峰值曲线。&#10;5. 内存和板温 内存 RAM 64 GB DDR5-6200，显存 VRAM 32 GB。再看显存频率、主板和两条内存（DIMM A / B）的温度。&#10;6. 网络和系统 下载、上传速率，延迟与抖动（ms），丢包率和 Windows 延迟过程调用（DPC）占用百分比。&#10;7. 四块物理盘与应用前三名 逐行看盘符、温度、容量、已用、剩余、实时读写及 60 秒活动率。应用按（CPU% + GPU%）÷ 2 排序。&#10;状态条告警门槛&#10;以下前五项持续至少 5 秒 才高亮，同时显示持续秒数。&#10;CPU 温度 ≥ 90°C&#10;GPU 温度 ≥ 85°C&#10;物理盘活动率 ≥ 95% 看亮绿条的盘。&#10;内存或显存 ≥ 90%&#10;CPU 或 GPU 负载 ≥ 95% 高负载持续时间本身不能说明故障。&#10;字段旁标「旧」 超过 3 秒 该传感器没更新。断采满 20 秒会报采集异常。&#10;每秒刷新。启动后第 60、120、180 帧各重建一次串口，之后每 900 帧（约 15 分钟）重建一次，整帧重画约 2.5 秒。&#10;联力隐流二代 360 HS2 水冷头 6.67 寸曲面 OLED（2288×1048）。左上时钟格式 HH:mm。&#10;有消息时，卡片从左下往上排，最新一条在最下面。左侧约占 2/3，放不下才用右侧。最多同时 6 张，没有卡片跨折线。&#10;左上是北京时间和手机电量环。闪电表示充电，15 秒没新采样就隐藏电量。画面会微移，防止烧屏。&#10;动态卡片按优先级从高到低如下。&#10;来电和正在传的文件 排在最前。&#10;手机通知 最新 3 条从下往上排，显示满 60 秒才收起。&#10;手机验证码 只把 4–8 位纯数字放大居中，隐藏来源和正文。显示满 15 秒收起。和普通通知一样，只算看得见的时间。&#10;网易云音乐 看歌名、歌手和封面，不显示进度条或歌词。&#10;Steam 游戏 玩时看游戏状态，退出后留 60 秒总结。&#10;设备与提醒 耳机和音箱切换、断网与恢复显示 12 秒，AI 等你回答时提醒 15 秒。&#10;Win+F1　清临时卡。清通知、系统事件、游戏总结和待答提醒。音乐、游戏、传输和来电还在继续。收起提醒不会代你答题。&#10;Win+F2　切换左上角。时钟和手机电量一起隐藏，再按恢复。开关状态会记住。&#10;Win+F3　查 AI 待答。显示 15 秒。多题每 5 秒翻页，想快一点就再按一次。&#10;Win+F4　回看通知。显示 15 秒，列出近 5 分钟最新 3 条和原北京时间。验证码与手动清掉的通知不会再出现。&#10;竖屏短暂停秒　重画期间停 2–3 秒后继续跳，属于自动恢复。睡眠或正常关机时，亮度归零、黑屏。硬卡死后强制重启没执行黑屏脚本，进桌面接管前留着上一帧也正常。&#10;竖屏一直是出厂图　换 USB 口后查串口驱动。旧 UNISOC rdavcom.inf 可能抢占微软 usbser.inf。双击桌面 TURZX SideScreen Start，确认左上角恢复跳秒。仍停刷就核对驱动，别重置共用集线器。&#10;水冷屏能亮，模式变了　常态为 Windows 扩展副屏，亮度由扩展显示驱动接管。开机或唤醒后若处于原生模式，守护程序先稳亮 30 秒，再自动尝试提升到 Windows 扩展副屏一次。扩展副屏工作正常就保持该模式。不要为调亮度在 L-Connect 里反复切模式。&#10;水冷屏单独掉线　若设备显示 A108:EAEF，屏处于 Boot ROM（启动固件）阶段，守护程序会转为只读等待。严禁强删设备或强刷。仅磁吸 OLED 屏盖可热插拔，动 USB 九针排针前必须关机拔电。&#10;水冷屏和蓝牙一起掉　先怀疑共用的 AMD USB 控制器挂起。正常重启 Windows（开启快速启动时改为彻底关机断电再开），确认水冷屏和蓝牙都恢复。严禁反复热拔插屏盖或强制重置 USB 控制器。&#10;手柄插哪里　机箱前置 USB（FU3C_20G、FU3A_5G_1/2）、底边 FUSB_1/2（HS2）和板载 M.2 蓝牙共用下级 X870E 芯片组的 AMD USB 控制器（本机总线 18，1022:43FD）。后置主板 USB 走 CPU 或上级芯片组，常拔插的有线手柄和外设接后置，避开总线 18。用 pnputil /enum-devicetree 核对设备树。&#10;只有主屏游戏浮窗变了　主屏左上角由 TimeAudit 和 RTSS 管。按 Ctrl+Shift+1 显示，Ctrl+Shift+2 隐藏。机箱双屏的快捷键不控制它。&#10;串口修复脚本 E:\Projects\Tools\TURZX-SideScreen\scripts\repair-panel.ps1。只有 HS2 掉线且非 A108:EAEF 时，在管理员 PowerShell 运行 E:\Projects\Tools\TURZX-SideScreen\scripts\repair-hs2.ps1 只读核对，确认后加 -Apply，检查时钟与通知是否恢复。">
+<section id="screens" data-copy-text="机箱竖屏是白底，左侧浅蓝 CPU、右侧浅绿 GPU，每秒跳秒。水冷屏是一块连续的曲面屏，卡片不跨转角。壁纸上叠时钟和手机电量，按分钟更新时间；通知靠左下，最新的在最下方。手册只模拟显示。&#10;CPU 温度　先看负载和功耗。重活结束后温度仍高，再查水泵、风扇转速和散热。&#10;GPU 温度　对照右表和帧时间。退出游戏后仍持续高温，再查显卡风扇和进风。&#10;物理盘活动率　先看哪块盘亮绿条。例图是 G 盘，若正在备份，等结束再看。98% 表示忙碌时间，不是容量快满。&#10;内存或显存　看第 5 区哪条接近满格。内存高先查占用最大的应用，显存高先看游戏纹理或本地模型。&#10;CPU 或 GPU 负载　游戏中显卡满载，帧时间平稳就不用处理。若突然卡顿，对照温度、帧时间峰值和应用排行。&#10;字段旁标「旧」　先看秒钟。秒钟在跳、只有一项旧，说明该项没更新。断采满 20 秒会报采集异常，旧值不能当成当前值。&#10;PC Panel Hub 统一驱动两屏，亮度默认 100%。机箱前右 TURZX 8.8 寸 IPS 竖屏（480×1920）左上时钟正常时每秒跳动。自上而下七区如下。&#10;1. 顶栏 北京时间精确到秒，旁边是日期星期、天气、空气质量（AQI）、湿度、前台程序或游戏名、刷新秒数。&#10;2. 状态条 绿勾表示系统正常。高亮后先看哪一项超限，再看持续了几秒。&#10;3. 左 CPU，右 GPU 处理器是 AMD Ryzen 9 9950X3D（16 核 32 线程），显卡是 RTX 5090 D。圆弧看负载，负载和温度各有 60 秒曲线。下方看功耗（W）、主频（GHz）和电压（V）。&#10;4. 帧率（FPS） 显示「未收到前台帧」时，先看前台是不是游戏。横线表示没收到相符的数据，不能当成 0 帧。当前值含插帧，和 10 秒平均、1% 低帧一起看。卡顿时查帧时间（ms）和近 60 秒峰值曲线。&#10;5. 内存和板温 内存 RAM 64 GB DDR5-6200，显存 VRAM 32 GB。再看显存频率、主板和两条内存（DIMM A / B）的温度。&#10;6. 网络和系统 下载、上传速率，延迟与抖动（ms），丢包率和 Windows 延迟过程调用（DPC）占用百分比。&#10;7. 四块物理盘与应用前三名 逐行看盘符、温度、容量、已用、剩余、实时读写及 60 秒活动率。应用按（CPU% + GPU%）÷ 2 排序。&#10;状态条告警门槛&#10;以下前五项持续至少 5 秒 才高亮，同时显示持续秒数。&#10;CPU 温度 ≥ 90°C&#10;GPU 温度 ≥ 85°C&#10;物理盘活动率 ≥ 95% 看亮绿条的盘。&#10;内存或显存 ≥ 90%&#10;CPU 或 GPU 负载 ≥ 95% 高负载持续时间本身不能说明故障。&#10;字段旁标「旧」 超过 3 秒 该传感器没更新。断采满 20 秒会报采集异常。&#10;每秒刷新。启动后第 60、120、180 帧各重建一次串口，之后每 900 帧（约 15 分钟）重建一次，整帧重画约 2.5 秒。&#10;联力隐流二代 360 HS2 水冷头 6.67 寸曲面 OLED（2288×1048）。左上时钟格式 HH:mm。&#10;通知从左下往上排，最新一条在底部。正面约占 2/3，放不下才用右侧。最多同时 6 张，没有卡片跨折线。&#10;左上显示北京时间。电量环里的闪电表示充电，15 秒没新采样就隐藏电量。画面会微移，防止烧屏。&#10;动态卡片按优先级从高到低如下。&#10;来电和正在传的文件 排在最前。&#10;手机通知 最新 3 条从下往上排，显示满 60 秒才收起。&#10;手机验证码 只把 4–8 位纯数字放大居中，隐藏来源和正文。显示满 15 秒收起。和普通通知一样，只算看得见的时间。&#10;网易云音乐 看歌名、歌手和封面，不显示进度条或歌词。&#10;Steam 游戏 玩时看游戏状态，退出后留 60 秒总结。&#10;设备与提醒 耳机和音箱切换、断网与恢复显示 12 秒，AI 等你回答时提醒 15 秒。&#10;Win+F1　清临时卡。清通知、系统事件、游戏总结和待答提醒。音乐、游戏、传输和来电还在继续。收起提醒不会代你答题。&#10;Win+F2　切换左上角。时钟和手机电量一起隐藏，再按恢复。开关状态会记住。&#10;Win+F3　查 AI 待答。显示 15 秒。多题每 5 秒翻页，想快一点就再按一次。&#10;Win+F4　回看通知。显示 15 秒，列出近 5 分钟最新 3 条和原北京时间。验证码与手动清掉的通知不会再出现。&#10;竖屏短暂停秒　重画期间停 2–3 秒后继续跳，属于自动恢复。睡眠或正常关机时，亮度归零、黑屏。硬卡死后强制重启没执行黑屏脚本，进桌面接管前留着上一帧也正常。&#10;竖屏一直是出厂图　换 USB 口后查串口驱动。旧 UNISOC rdavcom.inf 可能抢占微软 usbser.inf。双击桌面 TURZX SideScreen Start，确认左上角恢复跳秒。仍停刷就核对驱动，别重置共用集线器。&#10;水冷屏能亮，模式变了　常态为 Windows 扩展副屏，亮度由扩展显示驱动接管。开机或唤醒后若处于原生模式，守护程序先稳亮 30 秒，再自动尝试提升到 Windows 扩展副屏一次。扩展副屏工作正常就保持该模式。不要为调亮度在 L-Connect 里反复切模式。&#10;水冷屏单独掉线　若设备显示 A108:EAEF，屏处于 Boot ROM（启动固件）阶段，守护程序会转为只读等待。严禁强删设备或强刷。仅磁吸 OLED 屏盖可热插拔，动 USB 九针排针前必须关机拔电。&#10;水冷屏和蓝牙一起掉　先怀疑共用的 AMD USB 控制器挂起。正常重启 Windows（开启快速启动时改为彻底关机断电再开），确认水冷屏和蓝牙都恢复。严禁反复热拔插屏盖或强制重置 USB 控制器。&#10;手柄插哪里　机箱前置 USB（FU3C_20G、FU3A_5G_1/2）、底边 FUSB_1/2（HS2）和板载 M.2 蓝牙共用下级 X870E 芯片组的 AMD USB 控制器（本机总线 18，1022:43FD）。后置主板 USB 走 CPU 或上级芯片组，常拔插的有线手柄和外设接后置，避开总线 18。用 pnputil /enum-devicetree 核对设备树。&#10;只有主屏游戏浮窗变了　主屏左上角由 TimeAudit 和 RTSS 管。按 Ctrl+Shift+1 显示，Ctrl+Shift+2 隐藏。机箱双屏的快捷键不控制它。&#10;串口修复脚本 E:\Projects\Tools\TURZX-SideScreen\scripts\repair-panel.ps1。只有 HS2 掉线且非 A108:EAEF 时，在管理员 PowerShell 运行 E:\Projects\Tools\TURZX-SideScreen\scripts\repair-hs2.ps1 只读核对，确认后加 -Apply，检查时钟与通知是否恢复。">
   <h2><span class="number">02</span>机箱双屏读法</h2>
-  <p class="lead">先看竖屏左上角的秒钟。每秒跳一次是正常刷新，偶尔停两三秒再跳通常在重画。水冷屏的时钟按分钟走，没消息时只看见壁纸和时钟、电量也正常。两屏由 PC Panel Hub 驱动，默认亮度都是 100%。</p>
+  <p class="lead">先看竖屏左上角的秒钟。每秒跳一次是正常刷新，偶尔停两三秒再跳通常在重画。水冷屏按分钟走。没消息时只显示壁纸、时钟和手机电量也正常。两屏由 PC Panel Hub 驱动，默认亮度都是 100%。</p>
   <div class="panel monitor">
     <h3>机箱前右 · TURZX 8.8 寸竖屏 <small>示例 · 480 × 1920</small></h3>
     <div class="readout">
@@ -539,21 +539,10 @@
     <h3>联力隐流二代 360 HS2 水冷屏 <small>6.67 寸曲面 OLED · 2288 × 1048</small></h3>
     <div class="notifications">
       <div>
-        <svg class="hs2" viewBox="0 0 660 320" role="img" aria-label="水冷屏模拟通知。左侧三分之二为主阅读区，右侧三分之一满载才接短卡，卡片不跨折线。下方可切换快捷键示例。">
+        <div class="cooler-view">
+        <img src="assets/market.webp" width="1536" height="1024" alt="" loading="lazy">
+        <svg class="hs2" viewBox="0 0 1536 1024" role="img" aria-label="水冷屏模拟通知。左侧三分之二为主阅读区，右侧三分之一满载才接短卡，卡片不跨折线。下方可切换快捷键示例。">
           <defs>
-            <clipPath id="pc-window"><path d="M42 16H400Q470 16 615 54Q634 59 634 76V234Q634 251 616 256Q475 294 400 294H42Q17 294 17 269V41Q17 16 42 16Z"/></clipPath>
-            <linearGradient id="pc-ceramic" x2=".14" y2="1">
-              <stop stop-color="#e4e9ee"/><stop offset=".05" stop-color="#fff"/><stop offset=".63" stop-color="#f6f7f9"/>
-              <stop offset=".94" stop-color="white"/><stop offset="1" stop-color="#abb4bc"/>
-            </linearGradient>
-            <linearGradient id="pc-fold">
-              <stop stop-color="white" stop-opacity="0"/><stop offset=".34" stop-color="#cad9df" stop-opacity=".04"/>
-              <stop offset=".52" stop-color="#efeff2" stop-opacity=".22"/><stop offset=".68" stop-color="#bdcdd8" stop-opacity=".06"/>
-              <stop offset="1" stop-color="#12171c" stop-opacity="0"/>
-            </linearGradient>
-            <linearGradient id="pc-glass" x1=".08" y1="0" x2=".5" y2="1">
-              <stop stop-color="#fff" stop-opacity=".08"/><stop offset=".55" stop-color="#fff" stop-opacity="0"/>
-            </linearGradient>
             <g id="pc-music">
               <rect width="352" height="64" rx="12" fill="#fffffc" fill-opacity=".91" stroke="white"/>
               <rect x="9" y="8" width="48" height="48" rx="6" fill="#c9d7d3"/>
@@ -564,32 +553,22 @@
               <path class="tick" d="M298 28v9m7-16v22m7-28v34m7-26v19m7-14v8" stroke="#00a650" stroke-width="4" stroke-linecap="round"/>
             </g>
           </defs>
-          <path d="M40 9H400Q475 9 627 49Q651 54 651 81V243Q651 264 628 270Q477 313 400 313H40Q6 313 6 276V47Q6 9 40 9Z" fill="url(#pc-edge)" stroke="#8b949e" stroke-width="2"/>
-          <path d="M39 4H400Q476 4 625 44Q646 49 646 73V239Q646 259 624 265Q475 306 400 306H39Q5 306 5 272V39Q5 4 39 4Z" fill="url(#pc-ceramic)" stroke="#c7ccd2" stroke-width="2"/>
-          <image href="assets/market.webp" x="17" y="16" width="617" height="278" preserveAspectRatio="xMidYMid slice" clip-path="url(#pc-window)"/>
           <g fill="#0c2c3b" font-size="18">
-            <g class="clock">
+            <g transform="matrix(1.39 .448 .094 1.55 138 202)">
+            <g class="clock" transform="translate(0 -16)">
               <rect x="30" y="28" width="195" height="58" rx="23" fill="#fffffb" fill-opacity=".73"/>
               <text x="40" y="72" font-size="42" font-weight="550">20<tspan fill="#00a650">:48</tspan></text>
               <circle cx="192" cy="57" r="21" fill="none" stroke="#eff5eb" stroke-width="3"/>
               <circle cx="192" cy="57" r="21" fill="none" stroke="#00a650" stroke-width="3" stroke-dasharray="107 132" transform="rotate(120 192 57)"/>
               <text x="192" y="64" font-size="21" font-weight="600" text-anchor="middle">81</text>
             </g>
-            <g class="stack" transform="translate(1 51) scale(.82)">
+            <g class="stack">
               <g class="transient">
                 <rect x="42" y="78" width="352" height="48" rx="11" fill="#fffffc" fill-opacity=".91" stroke="white"/>
                 <path d="M58 93h24v15H68l-6 6v-6h-4Z" fill="none" stroke="#00a650" stroke-linejoin="round" stroke-width="2.5"/>
                 <text x="98" y="109">手机通知　文件已接收</text><text x="379" y="107" class="frost" text-anchor="end">20:47</text>
                 <rect x="42" y="134" width="352" height="64" rx="11" fill="#fffffc" fill-opacity=".91" stroke="white"/>
                 <text x="222" y="180" text-anchor="middle" font-size="39" font-weight="700" letter-spacing="7">123456</text>
-                <g transform="translate(552 75) skewY(5)">
-                  <rect width="155" height="65" rx="11" fill="#fffffc" fill-opacity=".91" stroke="white"/>
-                  <text x="16" y="23" font-weight="700">Steam</text><text x="16" y="53" class="frost">游戏已结束</text>
-                </g>
-                <g transform="translate(552 174) skewY(-5)">
-                  <rect width="155" height="65" rx="11" fill="#fffffc" fill-opacity=".91" stroke="white"/>
-                  <text x="16" y="23" font-weight="700">AI 待答</text><text x="16" y="53" class="frost">有 2 个问题</text>
-                </g>
               </g>
               <use href="#pc-music" x="42" y="206"/>
             </g>
@@ -612,12 +591,22 @@
               <text x="131" y="148">文件已接收</text><text x="131" y="201">日历　明天有新日程</text><text x="131" y="254">天气　夜间有小雨</text>
             </g>
           </g>
-          <path d="M42 17H400Q473 17 612 55L23 267V40Q23 17 42 17" fill="url(#pc-glass)"/>
-          <path d="M370 16H400Q449 16 500 28V282Q447 294 400 294H370Z" fill="url(#pc-fold)"/>
-
+          <g class="stack"><g class="transient">
+                <g transform="matrix(1.36 -.88 -.018 1.56 931 479)">
+                  <rect width="155" height="65" rx="11" fill="#fffffc" fill-opacity=".91" stroke="white"/>
+                  <text x="16" y="23" font-weight="700">Steam</text><text x="16" y="53" class="frost">游戏已结束</text>
+                </g>
+                <g transform="matrix(1.36 -.91 -.018 1.56 931 638)">
+                  <rect width="155" height="65" rx="11" fill="#fffffc" fill-opacity=".91" stroke="white"/>
+                  <text x="16" y="23" font-weight="700">AI 待答</text><text x="16" y="53" class="frost">有 2 个问题</text>
+                </g>
+          </g></g>
+          </g>
         </svg>
-        <p>有消息时，卡片从左下往上排，最新一条在最下面。左侧约占 2/3，放不下才用右侧。<b>最多 6 张卡，都不跨折线。</b></p>
-        <p>左上是北京时间和手机电量环。闪电表示充电，15 秒没新采样就隐藏电量。画面会微移，防止烧屏。</p>
+        </div>
+        <p><b>曲面屏示意</b>　正面和右侧共用一块屏。日常看壁纸上的时钟和手机电量，点「综合示例」看消息怎么绕开转角。</p>
+        <p>通知从左下往上排，最新一条在底部。正面约占 2/3，放不下才用右侧。<b>最多 6 张卡，都不跨折线。</b></p>
+        <p>左上显示北京时间。电量环里的闪电表示充电，15 秒没新采样就隐藏电量。画面会微移，防止烧屏。</p>
       </div>
       <div>
         <h4>来电最优先，其他卡按顺序让位</h4>
@@ -631,7 +620,7 @@
         </ol>
       </div>
     </div>
-    <div class="demo-head"><span>用示例预览按键效果，不会控制实体屏。</span>
+    <div class="demo-head"><span>点键帽预览，不会操作实体屏。</span>
       <label class="restore"><input type="radio" name="pc-hs" value="idle" checked>日常</label>
       <label class="restore"><input type="radio" name="pc-hs" value="all">综合示例</label>
     </div>
