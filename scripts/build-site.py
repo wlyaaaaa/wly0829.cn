@@ -253,7 +253,7 @@ def visitors(dist, runtime, redirects):
         runtime.copy(ROOT / 'scripts' / name, dist / '_site' / name)
     for path in dist.rglob('*.html'):
         relative = path.relative_to(dist).as_posix()
-        if relative in CV_ENTRIES or relative in redirects:
+        if relative in CV_ENTRIES or relative in redirects or relative == 'baidu_verify_codeva-DRgaQnAmTK.html':
             continue
         body = runtime.visitor_html(path.read_text(encoding='utf-8'))
         for marker, name in scripts.items():
