@@ -184,6 +184,7 @@ test('live-client originSync bypasses browser-direct OSS, strips stale ETag/gene
 // Run the ledger or single issue page with the real reader and a test transport.
 function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue }) {
   const listeners = new Map();
+  const events = new Map();
   let lastHtml = '';
   const root = {
     innerHTML: '',
@@ -245,15 +246,20 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
   const el = makeEl(), byId = key => el.querySelector(key);
   const sandbox = {
     ...browser(now),
-    window: { LiveUI, LiveTape, LiveRuns, LiveWait, addEventListener() {}, scrollTo(p) { this.y = p.top; },
+    window: { LiveUI, LiveTape, LiveRuns, LiveWait, scrollY: 0, addEventListener(type, fn) { events.set(type, fn); },
+      scrollTo(p) { this.y = this.scrollY = p.top; },
       performance: { getEntriesByType: () => [{ type: back ? 'back_forward' : 'navigate' }] } },
     location: new URL('https://wly0829.cn/live/' + (issue ? 'issue/?id=' + issue : 'ledger/' + search)),
     history: { state: back, replaceState(state, _, url) { this.state = structuredClone(state); sandbox.location.href = new URL(url, sandbox.location).href; } },
     innerHeight: 900,
-    ResizeObserver: class { observe() {} disconnect() {} },
+    ResizeObserver: class {
+      constructor(fn) { this.fn = fn; }
+      observe(node) { if (node === root) events.set('resizeRows', this.fn); }
+      disconnect() {}
+    },
     IntersectionObserver: class { observe() {} disconnect() {} },
-    requestAnimationFrame() {},
-    document: { hidden: false, addEventListener() {}, querySelector: byId, querySelectorAll: () => [],
+    requestAnimationFrame: fn => setImmediate(fn),
+    document: { body: makeEl(), hidden: false, addEventListener(type, fn) { events.set('doc:' + type, fn); }, querySelector: byId, querySelectorAll: () => [],
       getElementById: byId, createElement: makeEl },
     fetch: fetchHandler,
   };
@@ -274,7 +280,7 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
     assert.ok(fn, 'click listener registered');
     fn({ target: { closest: sel => sel.includes(`[${attr}]`) ? { dataset } : null } });
   };
-  return { sandbox, clickButton, html: () => lastHtml };
+  return { sandbox, root, events, clickButton, html: () => lastHtml };
 }
 
 test('board.js + live-client + EdgeOne: OSS Page 1 -> click 看更早的 syncs head from origin and appends on FIRST click without 这一页没读到', async t => {
@@ -779,9 +785,25 @@ test('本人续页断连后保留原稿，重连兑现一次点击，返回按�
   assert.equal(page.sandbox.window.Live.viewerKind(), 'owner');
   page.clickButton('data-pick', { pick: 'b' });
   const { location, history } = page.sandbox;
+  const mockRow = (p, y) => ({ dataset: { key: 'b' }, getBoundingClientRect: () => ({
+    top: y - p.sandbox.window.scrollY, bottom: y + 70 - p.sandbox.window.scrollY }) });
+  page.sandbox.window.scrollY = 4448;
+  page.root.querySelectorAll = () => [mockRow(page, 4460)];
+  page.events.get('doc:click')({ target: { closest: () => true } });
+  assert.deepEqual(history.state.ledger.row, { id: 'b', top: 12 });
   const back = { ...history.state, liveUI: { y: 1250 } };
   const restored = mountLedgerPage({ now, token, fetchHandler, back, search: location.search });
-  await waitFor(() => restored.sandbox.window.y === 1250);
+  let top = 4170;
+  restored.root.querySelectorAll = () => [mockRow(restored, top)];
+  await waitFor(() => restored.sandbox.window.y === 4158);
+  top += 290;
+  restored.events.get('resizeRows')();
+  await waitFor(() => restored.sandbox.window.y === 4448);
+  top += 100;
+  restored.events.get('resizeRows')();
+  restored.events.get('wheel')();
+  await flush();
+  assert.equal(restored.sandbox.window.y, 4448);
   assert.match(restored.html(), /data-filter="recovered" aria-pressed="true"[\s\S]*data-key="b" class="is-picked"/);
   const other = mountLedgerPage({ now, token: 'y'.repeat(43), fetchHandler, back, search: location.search });
   await waitFor(() => other.html().includes('同名事项'));

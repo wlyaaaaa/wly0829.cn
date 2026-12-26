@@ -35,8 +35,8 @@
   const clock = (iso) => U.time(iso);
   const recentClock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const usageMark = name => ({ 'Claude 桌面端': '✳️', ChatGPT: '◎', 'Google Chrome': '🌐',
-    '文件资源管理器': '📁', 'Windows 终端': '⌨️', 'PowerShell 7（命令行）': '⌨️' })[name];
+  const usageMark = name => ({ 'Claude 桌面端': 'star', ChatGPT: 'chat', 'Google Chrome': 'globe',
+    '文件资源管理器': 'folder', 'Windows 终端': 'terminal', 'PowerShell 7（命令行）': 'terminal' })[name];
   const BJ = 8 * 3600;
   const dayStart = (t) => Math.floor((t + BJ) / 86400) * 86400 - BJ;
   const dayKey = (t) => new Date((t + BJ) * 1000).toISOString().slice(0, 10);

@@ -67,7 +67,9 @@
     if (r.launch_state === 'observed') {
       const proof = list.find(s => valid(s.launch_at) && s.launch_at === r.launch_at) || list.find(s => s.launch_text && !/未取得/.test(s.launch_text));
       const word = EVIDENCE.find(([re]) => re.test(proof?.launch_text || r.launch_text || ''))?.[1] || '起来了';
-      return { tone: 'green', cls: 'ok', clock: clock(r.launch_at), word, title: said.join('；') };
+      const foreground = r.foreground_result_id || isCodexRow(r);
+      return { tone: 'green', cls: 'ok', clock: clock(r.launch_at), word: foreground && word === '起来了' ? '进程已启动' : word,
+        title: [...new Set([r.launch_text || '', ...said].filter(Boolean))].join('；') };
     }
     if (r.launch_state === 'not_run') return { tone: '', cls: 'none', clock: '', word: '这次没启动', title: said.join('；') };
     if (enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
@@ -97,7 +99,7 @@
       ...(Array.isArray(data.other?.items) ? data.other.items : []),
     ];
     return {
-      codex: all.find(isChatGptForeground) || all.find(isCodexRow) || null,
+      codex: all.find(r => String(r.foreground_result_id) === '39') || all.find(isChatGptForeground) || all.find(isCodexRow) || null,
       drive: all.find(isDriveRow) || null,
     };
   }
@@ -122,7 +124,10 @@
   }
   function automaticNote(r, key, targets) {
     if (!targets) return '';
-    if (targets.codex === r) return formatAutomatic('39', automaticResultFor('39', key));
+    if (targets.codex === r) {
+      const id = String(r.foreground_result_id || '39'), note = formatAutomatic(id, automaticResultFor(id, key));
+      return note ? '调到前台：' + note : '';
+    }
     if (targets.drive === r) return formatAutomatic('40', automaticResultFor('40', key));
     return '';
   }

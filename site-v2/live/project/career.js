@@ -113,7 +113,7 @@
       const tag = U.visitorHiddenMark(it, '这份成品', viewer, { keys: ['$'] }) || U.visitorLabel(it, ['title', 'recent_title'], '这份成品的名称', viewer);
       const hasTime = it.at_precision !== 'date' && it.kind !== '我上过的课';
       const description = it.recent_detail && U.labeledHtml(it, 'recent_detail', '这份成品的说明', viewer, U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer }));
-      return `<li><div>${artifactTitle(title)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
+      return `<li><div>${window.ProjectAdditions.artifactName(title, viewer, artifactTitle)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
     });
     const { readingHtml, readingStatus } = window.ProjectAdditions;
     const status = readingHtml(artState ? readingStatus(artState) : undefined);

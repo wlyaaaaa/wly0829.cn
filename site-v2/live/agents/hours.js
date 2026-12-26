@@ -22,14 +22,17 @@
   function scope(x, hosts = []) {
     const total = known(x?.actual_minutes) ? x.actual_minutes : null, split = !!(x?.by_activity && typeof x.by_activity === 'object');
     const kinds = Object.fromEntries(KINDS.map(([k]) => { const v = x?.by_activity?.[k]?.actual_minutes; return [k, known(v) ? v : null]; }));
-    const rawRest = !split ? total : known(x.unclassified_minutes) ? x.unclassified_minutes : null;
+    const restMissing = x?.unclassified_missing_timing || 0;
+    const classified = total != null && Object.values(kinds).some(known) && Math.abs(sum(Object.values(kinds)) - total) < .05;
+    const rawRest = !split ? total : known(x.unclassified_minutes) ? x.unclassified_minutes
+      : classified && !restMissing && !x.unclassified_in_progress ? 0 : null;
     const rest = rawRest ?? (total != null ? 0 : null);
     const amounts = { ...kinds, rest };
     const parts = Object.fromEntries(Object.entries(amounts).map(([k, v]) =>
       [k, v == null ? null : hosts.length && Math.abs(sum(hosts.map(host => host.amounts[k])) - v) < .05 ? sum(hosts.map(host => host.parts[k])) : Math.round(v / 6)]));
     const reconciled = total != null && Math.abs(sum(Object.values(kinds)) + (rest || 0) - total) < .05;
     const display = total == null ? null : split && reconciled ? sum(Object.values(parts)) : Math.round(total / 6);
-    return { total, kinds, amounts, by: x?.by_activity, rest: rest || 0, rawRest, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0, gaps: Array.isArray(x?.timing_gaps) ? x.timing_gaps : [] };
+    return { total, kinds, amounts, by: x?.by_activity, rest: rest || 0, rawRest, restMissing, split, parts, display, running: known(x?.in_progress) ? x.in_progress : 0, missing: known(x?.missing_timing) ? x.missing_timing : 0, gaps: Array.isArray(x?.timing_gaps) ? x.timing_gaps : [] };
   }
   function model(d) {
     const a = d.work_stats?.today?.activity;
@@ -48,7 +51,7 @@
       const sourceHost = HOSTS.find(h => h.name === g.source);
       const hosts = selected.filter(h => sourceHost ? h === sourceHost : !g.hosts?.length || g.hosts.includes(h.id));
       if (!hosts.length) return [];
-      const kind = g.activity || ({ 自动任务回执: 'automatic', 帮手: 'subagent' })[g.source];
+      const kind = g.activity === 'unclassified' ? 'rest' : g.activity || ({ 自动任务回执: 'automatic', 帮手: 'subagent' })[g.source];
       const label = KINDS.find(([k]) => k === kind)?.[1];
       const who = hosts.length === HOSTS.length ? '三家' : hosts.map(h => h.name).join('、') + ' ';
       const what = label ? label + '工时' : (!sourceHost && g.source) || '工时';
@@ -111,11 +114,14 @@
         return value(s.display, s.total, missing);
       }
       const raw = k === 'rest' ? s.rawRest : s.kinds[k];
-      const part = s.by?.[k], missing = k === 'rest' ? 0 : part?.missing_timing;
-      const partial = partMissing(s, k);
+      const part = s.by?.[k], missing = k === 'rest' ? s.restMissing : part?.missing_timing;
+      const partial = missing || partMissing(s, k);
+      // 历史来源不全时，已统计的分钟仍可全部归类。不能把别的来源缺口算成这格漏读。
+      if (k === 'rest' && raw === 0 && partial && !missing && !s.sources.some(g => g.kind === k))
+        return '<span class="tp-fog" title="已统计的工时都分了类，部分来源还没核全">—</span>';
       if (raw != null && s.parts[k] != null && !(partial && raw === 0)) return value(s.parts[k], raw, partial);
       if (missing > 0) {
-        const gaps = s.gaps.filter(g => g?.activity === k);
+        const gaps = s.gaps.filter(g => k === 'rest' ? g?.activity == null : g?.activity === k);
         const why = gapNote({ missing, gaps });
         return `<span class="tp-fog">${esc(why)}</span>`;
       }
@@ -279,7 +285,7 @@
       if (!host) cols.push({ h: ALL, s: scope(p.total, measured.every(s => s.split) ? measured : []) });
       for (const { h, s } of cols) s.sources = sources.filter(g => h === ALL || g.hosts.includes(h));
       const rows = host ? cols : [cols.at(-1), ...cols.slice(0, -1)], mine = host ? cols[0].s : cols.at(-1).s;
-      const anyRest = rows.some(r => r.s.rest > 0);
+      const anyRest = rows.some(r => r.s.rest > 0 || r.s.restMissing > 0);
       const key = ([kind, label]) => `<span><span class="ag-hswatches">${rows.map(({ h }) => `<i class="ag-hseg" data-kind="${kind}" style="--host:${h.color}"></i>`).join('')}</span>${label}</span>`;
       const legend = `<p class="ag-hlegend" aria-hidden="true">${KINDS.map(key).join('')}${anyRest ? key(['rest', '没分出类']) : ''}</p>`;
       const span = (Date.parse(p.as_of) - Date.parse(period === 'all' ? first || p.window_start : p.window_start)) / 3600000;

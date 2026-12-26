@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, { esc } = U, $ = id => document.getElementById(id);
-  const p = new URLSearchParams(location.search), id = p.get('id'), legacyRun = p.get('run');
+  const p = new URLSearchParams(location.search), id = p.get('id')?.trim(), legacyRun = p.get('run');
   const route = (path, query = {}) => {
     const u = new URL(path, location.origin);
     for (const [key, value] of Object.entries(query)) if (value) u.searchParams.set(key, value);
@@ -245,6 +245,8 @@
     }
     const dates = Array.isArray(days) && days.length ? days : Array.from({ length: 7 }, (_, i) => ({ date: dateKey(dayStart(now) - (6 - i) * DAY), state: null }));
     const cells = dates.map(day => {
+      if (day.outcome?.running > 0 && day.outcome.running === day.runs)
+        return { ...day, state: 'started', name: '还在跑', started: true };
       const tier = TIER[day.outcome?.state];
       if (tier) return { ...day, state: tier[0], name: tier[1], key: tier[1], counts: tierCounts(day.outcome), started: true };
       const sawRun = evidence.has(day.date), outcome = evidence.get(day.date);
@@ -290,15 +292,17 @@
     }
     const sum = pick => days.reduce((n, d) => n + (pick(d) || 0), 0);
     const total = sum(d => d.runs), ok = sum(d => d.outcome?.ok), failed = sum(d => d.outcome?.failed);
-    const skipped = sum(d => d.outcome?.skipped);
+    const skipped = sum(d => d.outcome?.skipped), warn = sum(d => d.outcome?.warn), running = sum(d => d.outcome?.running);
     const complete = days.length === 7 && days.every(d => d.coverage_complete === true && Number.isInteger(d.runs));
-    const exact = complete && days.every(d => !d.runs || d.outcome?.ok + d.outcome?.failed + (d.outcome?.skipped || 0) === d.runs);
-    const rest = total - ok - failed - skipped;
-    const notes = [skipped && `${complete ? '' : '至少 '}${skipped} 次跳过`, rest > 0 && `${rest} 次未细分`].filter(Boolean);
+    const exact = complete && days.every(({ runs, outcome: o }) => !runs ||
+      o?.ok + o?.failed + (o?.skipped || 0) + (o?.warn || 0) + (o?.running || 0) === runs);
+    const rest = total - ok - failed - skipped - warn - running;
+    const notes = [[skipped, '跳过'], [warn, '部分完成'], [running, '还在跑'], [rest, '未细分']]
+      .filter(([n]) => n > 0).map(([n, word]) => `${complete ? '' : '至少 '}${n} 次${word}`);
     const note = notes.length ? `<small class="task-stat__note">${notes.join('，')}</small>` : '';
     const average = stats.rows[3];
     average[1] = '明细平均用时';
-    return { ...stats, outcome: errors && !failed ? 'warn' : outcomeTone(null, ok, failed, exact && !skipped), rows: [
+    return { ...stats, outcome: (errors && !failed || warn && !failed) ? 'warn' : outcomeTone(null, ok, failed, exact && !skipped && !running && !warn), rows: [
       ['total', '近 7 天逐日合计' + note, count(total, complete)],
       ['success', '成功', count(ok, exact), '', '次数未确认'],
       ['failure', '出错', count(failed, exact && (!errors || failed > 0)), '', errors ? '有出错记录' : '次数未确认'], average,
@@ -337,7 +341,8 @@
     const totalRow = ['total', `${span && valid(from) ? `${stamp(from)} 起` : '近 7 天'}${besides ? `<small class="task-stat__note">${besides}</small>` : ''}`, count(s.total, exact)];
     const success = ['success', kind === 'pickup' ? '处理完' : kind === 'schedule' ? '完成' : '成功', count(s.ok, s.success_exact === true), '', why(ok)];
     const failure = ['failure', kind === 'schedule' ? '没跑成' : '出错', count(s.failed, s.success_exact === true), '', why(failed)];
-    const timed = n(s.duration_count), avg = timed && Number.isFinite(s.avg_duration_ms) ? duration(s.avg_duration_ms / 1000) : '';
+    const trace = plan && d.runs_detail_summary || s;
+    const timed = n(trace.duration_count), avg = timed && Number.isFinite(trace.avg_duration_ms) ? duration(trace.avg_duration_ms / 1000) : '';
     const average = ['average', '平均用时', avg, timed ? `按 ${timed} 次有起止时刻的记录计算` : '起止时刻待补读数',
       timed || !plan ? '' : running ? '还在跑' : total ? '没记到结束' : ''];
     return { covered: s.covered === true, coverage: d.coverage, outcome: outcomeTone(s.outcome, ok, failed, s.success_exact === true && ok + failed === total),
@@ -394,11 +399,15 @@
       const gap = history?.state === 'complete' ? '' : `${prefix}：${field(history?.reason, '缺数原因') || readingDash}`;
       return [esc(range), gap].filter(Boolean).join(' · ');
     }
-    const gap = covered ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
+    const trace = kind === 'plan' && d.runs_detail_summary;
+    const span = trace && [time(trace.from), time(trace.to)];
+    const detail = trace && Number.isInteger(trace.total) ? `近 7 天有 ${trace.total} 次可查明细` +
+      (trace.total && span.every(valid) ? `（${stamp(span[0])} 至 ${stamp(span[1])}）` : '') : '';
+    const gap = covered || detail ? '' : miss(runs.length ? '其余运行记录' : '运行记录');
     const freshHistory = valid(to) && time(d.runs_at) === to && coverage.reliable !== false && !coverage.gap_reason;
     const reason = range && !previous && (text(d.gap).startsWith('最近一次记录于') || freshHistory && U.isReadingCutoff(text(d.gap)))
       ? '' : field(d.gap, '缺数原因') || (previous ? '这次没读到最新的 Windows 运行日志' : '');
-    return [...new Set([esc(range), reason, esc(gap)].filter(Boolean))].join(' · ');
+    return [...new Set([esc(range), esc(detail), reason, esc(gap)].filter(Boolean))].join(' · ');
   }
   function disabledStatus(d) {
     const cutoff = time(d.disabled_since), checked = Math.min(now, time(d.at ?? packetAt));
@@ -501,7 +510,9 @@
     const first = time(d.coverage?.from), end = time(d.coverage?.to);
     const range = valid(first) && first <= end && end <= now
       ? ` · ${d.coverage.gap_reason === 'history_read_failed' ? '上次日志覆盖' : '日志覆盖'} ${stamp(first)} 至 ${stamp(end)}` : '';
-    const scope = total ? `可逐次查看 ${total} 次运行明细` : '暂未读到逐次明细';
+    const trace = d.runs_detail_summary;
+    const scope = Number.isInteger(trace?.total) ? `近 7 天可逐次查看 ${trace.total} 次运行明细`
+      : total ? `可逐次查看 ${total} 次运行明细` : '暂未读到逐次明细';
     const details = !quiet && (total || Array.isArray(d.runs))
       ? `<small class="task-status__note">${scope}${esc(range)}</small>` : '';
     write($('task-week'), kind === 'plan' ? week(d.days7, dayRuns, quiet) + gap + details : quiet ? `<div class="task-week"><strong>${quiet}</strong></div>` : '');
@@ -727,7 +738,7 @@
     const resource = runPath(d, r);
     U.html(target, resource ? U.waitLine() : '', false); readChecks(resource, target);
   }
-  const bar = U.topbar({ ask: () => task ? `请看实况的任务「${text(task.name)}」，说明怎么跑、最近结果及该关注什么。` : '' });
+  const bar = id && U.topbar({ ask: () => task ? `请看实况的任务「${text(task.name)}」，说明怎么跑、最近结果及该关注什么。` : '' });
   const stopChecks = () => { detailWatches.forEach(w => w.stop()); detailWatches = []; };
   function render(d) {
     const page = pageOf(d), kind = variantOf(d);
@@ -822,7 +833,12 @@
     for (const key of ['task-body', 'task-status', 'task-meta', 'task-purpose', 'task-week', 'task-acts', 'crumb-name', 'crumb-group']) $(key).hidden = true;
     U.html($('name'), denied ? field({ visibility: 'owner' }, '这个任务的内容') : esc(message), false);
   }
-  if (!id) empty('没有说是哪个任务');
+  if (!id) {
+    empty('链接里没有任务编号');
+    for (const button of document.querySelectorAll('.topbar .live-at, .topbar .live-ask')) button.remove();
+    $('task-acts').hidden = false;
+    U.html($('task-acts'), '<a class="back" href="/live/tasks/">返回计划任务列表，选一项查看详情 ›</a>', false);
+  }
   else {
     let changed = false;
     const reading = U.reading(hero.querySelector('.task-hero__copy'), { name: '任务' });

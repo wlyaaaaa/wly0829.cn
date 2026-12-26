@@ -105,7 +105,7 @@
     }
     const name = field(h.title, h, parent);
     return viewer === 'public' && (name.hidden || name.hidden_block || name.visibility === 'owner')
-      ? chatCell(name, '帮手名', parent) : '没有派单题目';
+      ? chatCell(name, '帮手名', parent) : '这项任务没有标题';
   }
   function helperTime(h, now, recorded) {
     const time = [recorded ? recorded.activity : helperAt(h, now), turnTime(h, true)].filter(Boolean).join(' · ');

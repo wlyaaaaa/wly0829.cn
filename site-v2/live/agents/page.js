@@ -347,7 +347,7 @@
     return `<article class="ag-work${dim(h.id)}" data-host="${h.id}"><header>${h.name}</header>
       ${cell('开工', w?.starts, '件', 'starts')}${cell('登记工时', known(minutes) ? minutes / 60 : null, '小时', 'hours', 'dec')}${cell('派出去', orders, '单', 'orders')}
       <div class="ag-modelbox">${!w ? `<p class="tp-muted ag-models__none">${gone('')}</p>` : shown.length ? `<ul class="ag-models">${shown.map(m => `<li><span>${esc(MODEL(m.model))} · ${esc(m.effort)}</span><b>${int(m.count)}</b></li>`).join('')}</ul>` : '<p class="tp-muted ag-models__none">没有派单</p>'}${more}</div>
-      ${lost ? '<p class="tp-small">开工和登记工时这一家还没采上，派单数是派活工具记的。</p>' : ''}
+      ${lost ? '<p class="tp-small">还没收到这家的开工时间和工时。任务数按分配记录统计。</p>' : ''}
       ${w?.unclassified_orders > 0 ? `<p class="tp-small">${estimateWords(`另有 ${int(w.unclassified_orders)} 单是早期记下的，看不出是不是干活派的，没算进来。`)}</p>` : ''}</article>`;
   }
   function workSection(d) {
@@ -467,7 +467,7 @@
     return `<section class="tp-panel" id="settings"><div class="tp-panel__head"><h2>开场和接续 · 动手和权限<small>三家一样的并成一格，不一样的标黄</small></h2></div>
       <table class="tp-table ag-config"><thead><tr><th scope="col">项目</th>${HOSTS.map(h => `<th scope="col" data-host="${h.id}"${dimAttr(h.id)}><i class="tp-swatch"></i>${h.name}</th>`).join('')}</tr></thead>
       <tbody>${rows.join('')}</tbody></table>
-      <p class="tp-small ag-foot">${codexReview ? 'Codex 动工具前要批准的，先由它自带的审核模型审；这只管工具请求，要你点头或验证的大事照规矩还是找你。' : ''}${rulesLink}</p></section>`;
+      <p class="tp-small ag-foot">${codexReview ? `Codex 使用工具前需要批准时，先由自带的审核模型检查。需要${U.you(viewer)}同意或验证的事，仍会请${U.you(viewer)}确认。` : ''}${rulesLink}</p></section>`;
   }
 
   // 拦、错各用后台给的样本数，比运行次数少时才写进说明。

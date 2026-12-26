@@ -31,10 +31,11 @@
     const { health, ...work } = it.field_gaps || {};
     const fields = Object.values(work).filter(Boolean);
     const keys = Array.isArray(it.partial) ? it.partial : [];
-    const healthGap = health || it.health_gaps?.join('、') || basisGap || (keys.includes('health') && '电脑健康状况暂缺最新依据');
-    const workPartial = Object.keys(work).length > 0 || keys.some(key => key !== 'health') ||
+    const missing = Array.isArray(it.health_gaps) ? it.health_gaps : Array.isArray(it.lamp_missing) ? it.lamp_missing : [];
+    const healthGap = missing.filter(Boolean).join('、') || health || basisGap || (keys.includes('health') && '电脑健康状况暂缺最新依据');
+    const workPartial = fields.length > 0 || keys.some(key => key !== 'health') ||
       it.q !== 'ok' && !(it.q === 'partial' && healthGap);
-    const jobs = it.items || [];
+    const jobs = Array.isArray(it.items) ? it.items : [];
     const count = it.count ?? (Number.isInteger(it.chats) && Number.isInteger(it.tasks) ? it.chats + it.tasks : jobs.length || null);
     const known = count > 0, clear = count === 0 && !workPartial;
     const title = known ? '建议先别重启' : healthGap ? '暂时无法判断是否适合重启' : clear ? '可以重启' : '还不能判断能否重启';

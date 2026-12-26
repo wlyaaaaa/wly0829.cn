@@ -22,7 +22,7 @@
   const isMail=r=>['mail','email'].includes(r.channel),isFeishu=r=>r.channel==='feishu';
   const classNames={ai_wait:'AI 等你回答',ai_done:'AI 回复了',done:'做完了',ai_stopped:'AI 停了',need_you:'要你做的事',know:'要你知道的事',later:'你放着的事',urgent:'大问题',
     report_question:'汇报页出题',report_update:'汇报页更新',notice:'AI 留言',notice_keep:'AI 留言',notice_urgent:'急事',undelivered:'之前没送到的提醒'};
-  const you=()=>viewer==='owner'?'你':'本人';
+  const you=()=>U.you(viewer);
   const className=r=>{const list=[].concat(r.class??[]).map(c=>classNames[c]).filter(Boolean);return [...new Set(list)].map(v=>viewer==='owner'?v:v.replace(/你/g,'本人')).join('、');};
   const routeNames={lan:'局域网',cloud:'云端',tailscale:'Tailscale',direct:'直连',bluetooth:'蓝牙',bluetooth_direct:'蓝牙直通'};
   const channel=r=>isMail(r)?'邮件':r.channel==='phone'?'手机':isFeishu(r)?'飞书':r.channel_label||r.channel_name||r.channel||'';
@@ -622,6 +622,7 @@
       if(!available&&sameViewer&&shown_&&!meta.withdrawn&&!meta.publicationRevoked)return;
       const version=available?snapshot(d,meta):null;
       viewer=meta.viewer.kind;redraw=true;
+      $('items-link').textContent=`等${you()}的事 ›`;
       if(available&&sameViewer&&version===reading.version){
         reading.first=d;reading.sources[0]=d;
         return;

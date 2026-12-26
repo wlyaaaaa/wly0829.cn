@@ -14,7 +14,7 @@
   const from = source ? new URL(source) : null;
   // 旧任务链接要先辨明是不是那一轮。只给共用的等数提示，不先画对话卡和返回链接。
   const automationEntry = from?.origin === location.origin && /^\/live\/(?:issue|ledger|automation|tasks?)(?:\/|$)/.test(from.pathname);
-  if (!automationEntry) document.title = 'AI 对话 · 实况';
+  if (!automationEntry) document.title = 'AI 对话详情 · 实况';
   const loadingRead = U.reading(automationEntry ? loading : heroBody, { name: automationEntry ? '详情' : 'AI 对话' });
   const runOf = chat => {
     const [type, run] = Array.isArray(chat?.automation_run) ? chat.automation_run : [];
@@ -413,7 +413,7 @@
   }
   function clearRendered() {
     turnPager.update(null);
-    document.title = 'AI 对话 · 实况';
+    document.title = 'AI 对话详情 · 实况';
     U.blockNote(heroBody, null);
     const fields = ['head', 'meta', 'say', 'acts', 'privacy', 'source'].map(part);
     ['plan', 'plan-sub', 'plan-note', 'now-step', 'now-text', 'facts', 'thinking',

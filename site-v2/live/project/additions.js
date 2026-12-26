@@ -2,6 +2,13 @@
 (() => {
   'use strict';
   const U = window.LiveUI, e = U.esc, finite = Number.isFinite;
+  function artifactName(value, viewer, render = e) {
+    const full = U.fieldText(value, viewer);
+    const short = full.replace(/(?<![a-f0-9])([a-f0-9]{8})(?:[a-f0-9]{28}|[a-f0-9]{52})([a-f0-9]{4})(?![a-f0-9])/gi, '$1…$2');
+    if (short === full) return render(value);
+    const label = typeof value === 'string' ? short : { ...value, value: short, text: short };
+    return `<span title="${e(full)}">${render(label)}</span>`;
+  }
   function recordCountUnit(project, section, total) {
     if (!section || !finite(total)) return '项';
     const metrics = project?.sections?.flatMap(s => s.metrics || []) || [];
@@ -57,7 +64,7 @@
   function recoverySet(v, stamp) { return describe(v, { complete: ['恢复组合', '完整', '不完整'], asset_count: '资产数', G_readback_verified: ['G 盘回读', '已核', '没核'], private_git_readback_verified: ['私有 Git 回读', '已核', '没核'], H_set_readback_verified: ['H 盘组合回读', '已核', '没核'], H_pointer_readback_verified: ['H 盘指针回读', '已核', '没核'] }, stamp); }
   function archiveCopies(v, stamp) { return describe(v, { hot_status: '热副本', cold_status: '冷副本', same_generation: ['两份代数', '一致', '不一致'], hot_readback_verified: ['热副本回读', '已核', '没核'], cold_readback_verified: ['冷副本回读', '已核', '没核'], coverage_complete: ['覆盖', '完整', '不完整'], omitted_file_count: '漏掉文件', hot_file_count: '热副本文件', cold_file_count: '冷副本文件', hot_completed_at: '热副本完成', cold_completed_at: '冷副本完成' }, stamp); }
   function cloudCopy(v, stamp) { return describe(v, { status: '副本', collection_status: '收取', verification_status: '核对', file_count: '文件数', verification_scope: '核对范围' }, stamp); }
-  function fileService(v, stamp) { return describe(v, { status: '文件服务', persistence_ready: ['任务落盘', '已就绪', '未就绪'], busy: ['正在处理', '是', '否'], active_job_status: '当前任务', queue_length: '排队任务', gpu_conflict_count: '显卡冲突' }, stamp); }
+  function fileService(v, stamp) { return describe(v, { status: '文件服务', persistence_ready: ['保存任务记录', '已就绪', '未就绪'], busy: ['正在处理', '是', '否'], active_job_status: '当前任务', queue_length: '排队任务', gpu_conflict_count: '显卡冲突' }, stamp); }
   function serviceReadiness(v, stamp) { return describe(v, { ok: ['文字识别服务', '正常', '异常'], readiness: '服务就绪', gpu_status: '显卡', active_jobs_count: '正在处理任务' }, stamp); }
   function readingGaps(v, stamp) { return describe(v, { affected_categories: '缺口影响类别' }, stamp); }
   function freezeRetention(v, stamp) { return describe(v, { retained: '现场保留份数', week: '本周份数', partial: '不完整份数' }, stamp); }
@@ -211,7 +218,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { refreshText, recordCountUnit, metricCountUnit, missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();

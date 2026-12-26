@@ -10,6 +10,39 @@ function section(path, from, to) {
   return src.slice(i, j);
 }
 
+test('项目成品标题只缩写完整的 40 和 64 位编号，悬停保留本版全名', () => {
+  const format = vm.runInNewContext(section('project/additions.js', 'function artifactName(', 'function recordCountUnit(') + 'value => artifactName(value, "public", String)',
+    { U: { fieldText: String }, e: s => s.replaceAll('"', '&quot;') });
+  for (const n of [40, 64]) {
+    const hash = 'aB'.repeat(n / 2);
+    const name = '报告_"' + hash + '.zip';
+    assert.equal(format(name), '<span title="报告_&quot;' + hash + '.zip">报告_"aBaBaBaB…aBaB.zip</span>');
+    assert.ok(format(hash).endsWith('>aBaBaBaB…aBaB</span>'));
+    assert.equal(format(hash + '0'), hash + '0');
+  }
+});
+
+test('长期只取公开成品的 960 档，CPU 卡未展开也订阅降频原因', () => {
+  const query = vm.runInNewContext(section('_lib/live-viz.js', 'const chartPointSteps', 'function sourcePoints') + 'chartQuery');
+  for (const width of [180, 900, 1440, 2560]) assert.equal(query('长期', '24h', width).points, 960);
+  assert.equal(query('电源和温度', '24h', 1440).points, 1920);
+  const cpu = { dataset: { key: 'cpu' }, querySelector: sel => sel === '.grp__head' ? '标题' : null };
+  let targets;
+  vm.runInNewContext(section('computer/page.js', 'function updateChartTargets()', 'function timedSeries(') + 'updateChartTargets()',
+    { chartsWatch: { targets: fn => targets = fn }, chartsLayoutReady: true, charts: null, chartDone: new Set(),
+      board: { cards: () => [cpu] }, $: () => ({ querySelectorAll: () => [] }) });
+  assert.ok(targets({ key: 'machine' }).includes('标题'));
+});
+
+test('电脑响应卡已在视口时不等第一次滚动就取数', () => {
+  let request;
+  const window = { Live: { get: resource => { request = resource; return new Promise(() => {}); } },
+    LiveUI: { html() {}, waitCell() {}, near: (_, start, afterScroll) => { if (!afterScroll) start(); } } };
+  vm.runInNewContext(read('live/computer/responsiveness.js'), { window, document: { addEventListener() {} }, clearTimeout });
+  window.ComputerResponsiveness.mount({});
+  assert.equal(request, 'computer/responsiveness');
+});
+
 test('estimate chart keeps the axis readable and the rightmost value clear of accuracy', () => {
   const HOSTS = [{ color: 'blue' }], SIZES = [['small', '小单']];
   const plot = vm.runInNewContext(section('agents/page.js', 'function ratioPlot(', 'function weekLabels(') + '\nratioPlot',
