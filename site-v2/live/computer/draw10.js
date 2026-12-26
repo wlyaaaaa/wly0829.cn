@@ -42,7 +42,7 @@
       return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
     }).join('');
   }
-  const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', timeout: '检查超时' };
+  const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', unconfigured: '未登录', timeout: '检查超时' };
   function loginText(x) {
     if (x.status == null && !x.checked_at) return '';
     const text = typeof x.text === 'string' ? x.text.trim() : '';
@@ -53,7 +53,7 @@
   }
   // 最近一次确认到的登录结果（后台 last_confirmed_status、last_confirmed_at）：跟这次检查不是同一次时并排写出来，
   // 比如这次检查超时、最近确认已登录是几天前；就是这一次的结果时不重复写（M1625）
-  const CONFIRMED_TEXT = { authenticated: '已登录', expired: '登录已过期' };
+  const CONFIRMED_TEXT = { authenticated: '已登录', expired: '登录已过期', unconfigured: '未登录' };
   const confirmedText = x => {
     const word = CONFIRMED_TEXT[x.last_confirmed_status], at = stamp(x.last_confirmed_at);
     const same = x.status === x.last_confirmed_status && Date.parse(x.checked_at) === Date.parse(x.last_confirmed_at);
@@ -83,10 +83,11 @@
   function loginSummary(items) {
     if (!items.length) return '';
     const total = items.length, expired = items.filter(x => x.status === 'expired').length;
-    const ok = items.filter(x => x.status === 'authenticated').length, unknown = total - ok - expired;
+    const ok = items.filter(x => x.status === 'authenticated').length;
+    const signedOut = items.filter(x => x.status === 'unconfigured').length, unknown = total - ok - expired - signedOut;
     const blocked = items.filter(x => x.search_issue?.text).length;
     return dotted(ok === total ? `${total} 个站都登着` : `${ok} 个站已登录`, expired && `${expired} 个已过期`,
-      unknown && `${unknown} 个还未确认`, blocked && `${blocked} 个站搜索受阻`);
+      signedOut && `${signedOut} 个未登录`, unknown && `${unknown} 个还未确认`, blocked && `${blocked} 个站搜索受阻`);
   }
   const yuan = n => `${n.toFixed(2)} 元`;
   function balanceState(name, row) {
