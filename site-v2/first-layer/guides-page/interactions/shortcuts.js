@@ -146,6 +146,8 @@ function filter(device) {
     const count = byKey(b.dataset.key).length;
     b.disabled = !count;
     b.title = b.ariaLabel + (count ? ' · 点按查看用途' : ' · 本册在所选设备下没有收录');
+    if (count) delete b.dataset.disabledReason;
+    else b.dataset.disabledReason = '本册在所选设备下没有收录';
   }
   board.hidden = !subset.length;
   if (!board.hidden) show(subset.includes(current) ? current : primary.find(a=>a.row.hasAttribute('data-initial')) || menu[0] || subset[0]);
