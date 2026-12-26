@@ -192,11 +192,12 @@ def substitutions(roster):
     sound = re.sub(r'\s*\(([^()]*)\)', r'（\1）', roster['sound_generation']['preferred_model_label']).strip()
     jobs = routing['automation_roles']
     backups = sum(bool(role.get('fallback')) for role in jobs.values())
+    total = len(ROWS) + 1  # 含按清单汇总的后台任务行
     actions = sum(bool(cells.get('U', ('',))[0]) for *_, cells in ROWS)
     names.update(IMAGE_PRIMARY=image['preferred_model_label'].strip(), IMAGE_FALLBACK=image['fallback_model_label'].strip(),
                  SOUND_PRIMARY=sound, SOUND_SHORT=sound.partition('（')[0].strip(), ROSTER_DATE=roster['updated_beijing_date'],
                  JOB_COUNT=str(len(jobs)), JOBS_WITH_BACKUP=str(backups), JOBS_NO_BACKUP=str(len(jobs) - backups),
-                 ACTIONS=str(actions), DIRECT=str(len(ROWS) + 1 - actions))
+                 TASK_COUNT=str(total), ACTIONS=str(actions), DIRECT=str(total - actions))
     if not all(names.values()):
         raise ValueError('清单缺少型号或通道名称')
     return models, names

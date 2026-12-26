@@ -496,7 +496,11 @@ class GuideBuild(unittest.TestCase):
         sync, template, data = self.ai_fixture()
         sync['ROWS'][0][-1]['U'] = ('定范围', '本人指定。')
         doc = BeautifulSoup(sync['render'](template, data), 'html.parser')
-        self.assertIn('9 类出手 / 5 类自理', doc.select_one('.overview').text)
+        self.assertIn('表内 14 类：9 类出手 / 5 类自理', doc.select_one('.overview').text)
+        sync['ROWS'].pop()
+        shorter = BeautifulSoup(sync['render'](template, data), 'html.parser')
+        self.assertIn('表内 13 类：9 类出手 / 4 类自理', shorter.select_one('.overview').text)
+        self.assertIn('13 类任务', shorter.select_one('.matrix')['aria-label'])
         with self.assertRaisesRegex(ValueError, '第三人称'):
             sync['render'](template.replace('<code>这场只给我看</code>', '这场只给我看'), data)
 

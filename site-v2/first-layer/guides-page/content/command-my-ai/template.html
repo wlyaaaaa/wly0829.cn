@@ -6,9 +6,9 @@
     <span><a href="/rules/">规则页</a> · AI 必守条款</span>
   </div>
   <div class="overview">
-    <a href="#task-grid"><b>脑力编队 <small>9 款推理模型</small></b>哪端接单哪端主持。新建网页用 @A xhigh，按图修旧错用 @O*，只调样式用 @A*。</a>
+    <a href="#task-grid"><b>脑力编队 <small>9 款推理模型</small></b>从哪个入口交代，就由该端主持统筹。新建网页用 @A xhigh，按图修旧错用 @O*，只调样式用 @A*。</a>
     <a href="#media-lines"><b>专职音画 <small>2 条实名产线</small></b>静图首选 {{IMAGE_PRIMARY}}，备选 {{IMAGE_FALLBACK}}。<br>非口播用 {{SOUND_SHORT}}，@N* 独立盲听。</a>
-    <a href="#changelog-appendix"><b>四端入口 <small>{{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>从 Claude、Codex、Antigravity 或手机交代目标。本人定方向、选图、接末步卡点，余下交 AI。</a>
+    <a href="#changelog-appendix"><b>四端入口 <small>表内 {{TASK_COUNT}} 类：{{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>从 Claude、Codex、Antigravity 或手机交代目标。本人定方向、选图、接末步卡点，余下交 AI。</a>
   </div>
   <div class="roster" id="task-grid">
     <div class="tools-row" data-no-copy>
@@ -16,9 +16,9 @@
       <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>主接</span><span><i class="alt"></i>协同 / 后备</span><span><b class="ban">✕</b> 禁区</span><span>本人留白由 AI 自理，型号留白通常不派</span></div>
     </div>
     <div class="table-pan" tabindex="0" role="region" aria-label="任务分工表，窄窗口可横向浏览">
-      <table class="matrix" aria-label="14 类任务、本人和 9 款模型的常规分工">
+      <table class="matrix" aria-label="{{TASK_COUNT}} 类任务、本人和 9 款模型的常规分工">
         <colgroup><col><col><col><col><col><col><col><col><col><col><col></colgroup>
-        <thead><tr><th class="task-col" rowspan="2" scope="col">14 类任务 <span>×</span> 本人和 9 款模型</th>
+        <thead><tr><th class="task-col" rowspan="2" scope="col">{{TASK_COUNT}} 类任务 <span>×</span> 本人和 9 款模型</th>
           <th class="owner-col" rowspan="2" scope="col"><button type="button" data-column="U" aria-pressed="false" data-limit="沉默、只勾选、关掉题目均不算答复。已有决定按原范围执行，重大操作另看身份验证。">本人</button></th>
           <th colspan="4" scope="colgroup">Claude</th><th colspan="3" scope="colgroup">GPT · Codex</th><th colspan="2" scope="colgroup">Gemini · Antigravity</th></tr>
         {{MATRIX}}
@@ -56,14 +56,14 @@
             <path fill="none" stroke="#a4ada2" stroke-linecap="round" d="M-53 69h23m49 8h31M-16 74H7M44 66h12"/>
           </g>
         </defs>
-        <g class="line fine"><path d="M273 16V270M926 16V270M20 159H1180"/></g>
+        <g class="line fine"><path d="M273 16V270M926 98V270M20 159H1180"/></g>
         <text x="21" y="28" class="head">画面 · 原样提示</text>
         <g class="line accent"><path d="M26 50V131"/><circle cx="26" cy="50" r="4"/><circle cx="26" cy="102" r="4"/></g>
         <g class="body-label">
           <text x="42" y="55" class="bold">{{IMAGE_PRIMARY}}</text><text x="42" y="77">Codex 直出 / @L* 转</text>
           <text x="42" y="107" class="bold">{{IMAGE_FALLBACK}}</text><text x="42" y="130">Antigravity 直出 · 重要并出</text>
         </g>
-        <g class="line"><path d="M300 31H907M365 27V36M539 27V36M713 27V36M887 27V36"/></g>
+        <g class="line"><path d="M300 31H900M365 27V36M539 27V36M713 27V36M887 27V36"/></g>
         <g class="center scale"><text x="365" y="21">0.0s</text><text x="539" y="21">2.0s</text><text x="713" y="21" class="green bold">4.0s · 合门帧</text><text x="887" y="21">6.0s</text></g>
         <g transform="translate(365 45)">
           <use href="#night-shop"/><path class="door" d="M-26 29H-19V59H-26ZM26 29H19V59H26Z"/>
@@ -78,8 +78,8 @@
           <path class="line accent" d="M-33 65H15m-27 4h40m-52 4H4m-10 5h23"/>
         </g>
         <g class="center body-label"><text x="365" y="148">店招锁定原字</text><text x="539" y="148">只改路面反光</text><text x="767" y="148">门扇合拢</text></g>
-        <g class="line"><path d="M443 84h18l-5-5m5 5-5 5M617 84h18l-5-5m5 5-5 5M796 84h111l-7-6m7 6-7 6"/></g>
-        <g class="scale center"><text x="852" y="72">示意</text></g>
+        <g class="line"><path d="M443 84h18l-5-5m5 5-5 5M617 84h18l-5-5m5 5-5 5M796 84H899q16 0 16-16V34q0-12 12-12H940l-6-5m6 5-6 5"/></g>
+        <g class="scale center"><text x="847" y="72">交眼审</text></g>
         <text x="948" y="29" class="head">眼审 · 先查错，再看美感</text>
         <g class="body-label"><text x="948" y="59">@N* / @A medium</text><text x="948" y="81" class="sub">核对店招、字形与保留区</text>
           <text x="948" y="110">@O medium</text><text x="948" y="132" class="sub">隐去来源，换序评观感</text></g>
@@ -156,9 +156,9 @@
 <section id="collaboration-live" data-copy-text="{{COPY_TEXT}}">
   <h2><span class="number">02</span>决策权、红线与协作现场</h2>
   <div class="rights">
-    <div class="panel"><h4><span>自办</span>按钮挤出屏幕</h4><p>用法已定，修到能点，再走一遍原操作。约半小时内的小活通常由主持办。</p></div>
-    <div class="panel"><h4><span>告知生效</span>按钮放哪交给 AI 选</h4><p>授权内选好就做。交付时单列「AI 建议」，讲清位置、理由和影响。没反对就生效。</p></div>
-    <div class="panel"><h4><span>必等明确答</span>存草稿改为直接发送</h4><p>先给选项、代价和建议。本人明确选了才改，其他照做。沉默、勾选或关题都不算答复。</p></div>
+    <div class="panel"><h4><span>自办</span><em>例：</em>按钮挤出屏幕</h4><p>用法已定，修到能点，再走一遍原操作。约半小时内的小活通常由主持办。</p></div>
+    <div class="panel"><h4><span>告知生效</span><em>例：</em>按钮放哪交给 AI 选</h4><p>授权内选好就做。交付时单列「AI 建议」，讲清位置、理由和影响。没反对就生效。</p></div>
+    <div class="panel"><h4><span>必等明确答</span><em>例：</em>存草稿改为直接发送</h4><p>先给选项、代价和建议。本人明确选了才改，其他照做。沉默、勾选或关题都不算答复。</p></div>
   </div>
   <p class="strip steps"><b>改外观或交互</b><span>改前实拍</span> → <span>改后生图</span> → <span>含点开态与周围变化</span><em>已有定稿沿用，涉及新取舍才等答。</em></p>
 
@@ -344,17 +344,18 @@
           <text x="948" y="76">回原页，实际点一次</text><text x="948" y="104" class="sub">结果符合选择才算办完</text>
         </g>
         <g class="route-retry">
-          <path class="line dashed" d="M477 122v23q0 9 9 9h262q9 0 9-9v-21l-6 7m6-7 6 7"/>
+          <path class="line dashed" d="M477 122v23q0 9 9 9h262q9 0 9-9v-17"/>
+          <path class="line" d="M757 133v-9m-6 7 6-7 6 7"/>
           <circle cx="477" cy="122" r="3.5"/>
           <text x="385" y="159" text-anchor="end">断线 · 确认未发后，沿原编号自动重试</text>
           <text x="778" y="159">结果未知先核实，避免重复发送</text>
         </g>
         <g class="route-manual">
-          <path class="line dashed" d="M412 122v69q0 10 10 10h506l-7-6m7 6-7 6"/>
+          <path class="line dashed" d="M412 122v69q0 10 10 10H926"/>
+          <path class="line" d="M921 201h10m-7-6 7 6-7 6"/>
           <circle cx="412" cy="122" r="3.5"/>
           <text x="391" y="206" text-anchor="end">明确提示未送达</text>
-          <rect x="463" y="186" width="417" height="32" rx="8" class="wash"/>
-          <text x="671" y="206" class="center">点「复制」 · 带短编号粘回原对话发送</text>
+          <text x="671" y="187" class="center">点「复制」 · 带短编号粘回原对话发送</text>
           <rect x="935" y="182" width="247" height="36" rx="8" class="box"/>
           <text x="1059" y="206" class="center bold">原对话接办 · 同号去重</text>
         </g>
