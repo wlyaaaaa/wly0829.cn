@@ -40,6 +40,20 @@
   const query = { ...(project ? { project } : {}), ...(view ? { view } : {}) };
   const field = view ? 'items' : 'history';
   let first, reading, failed = false, depth = 0, blockedHead, pendingRealign = null;
+  // 只记阅读位置和已展开的范围。历史返回重建文档时，等本版首段确认后再补读，不把正文放进历史。
+  const back = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
+  let resume = back && history.state?.ledger, restoreY = resume ? history.state.liveUI?.y : null;
+  if (resume) {
+    landed = true;
+    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
+      window.addEventListener(type, () => { restoreY = null; }, { once: true, passive: true });
+  }
+  function remember() {
+    const q = params.toString();
+    const ledger = { depth, showAll, audience: Live.navigationAudience?.() };
+    history.replaceState({ ...history.state, ledger }, '', location.pathname + (q ? '?' + q : '') + location.hash);
+    U.markLiveView?.();
+  }
   const F = (v, name) => T.field(v, viewer, name);
   const you = () => T.you(viewer);
   const publicText = text => text.replace(/“[^”]*”|你(?!们)/g, word => word === '你' ? '本人' : word);
@@ -265,7 +279,7 @@
   // 一件只剩摘要、没有逐轮经过时，写一句为什么
   function gapText(s = up) {
     const got = s.state?.data;
-    if (got === undefined) return U.waitLine();
+    if (got === undefined) return U.waitLine(U.waitWord, '', null, s.startedAt);
     const why = U.fieldText(got?.gap || got?.coverage?.gap || '', viewer).trim();
     return why ? `没有逐轮经过：${esc(why)}` : '账本只留了这一件的摘要，逐轮经过没有记下来。';
   }
@@ -292,8 +306,21 @@
     }
     return '';
   }
+  // 同一分钟内同名的多件事仍一件一行，按当前列表顺序编号，不显示内部编号。
+  function distinguish(rows) {
+    const groups = new Map(), labels = new Map();
+    for (const row of rows) {
+      const key = when(row.at) + '|' + U.fieldText(titleOf(row), viewer);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(row);
+    }
+    for (const group of groups.values()) if (group.length > 1)
+      group.forEach((row, i) => labels.set(row, ` · 第 ${i + 1} 件`));
+    return row => F(titleOf(row), '事项标题') + (labels.get(row) || '');
+  }
   function settled(d) {
     const rows = settledRows(d), shown = rows.filter(r => !filter || r.settled === filter || filter === 'fixed' && r.settled === 'repo_cleanup');
+    const label = distinguish(rows);
     const week = d.counts?.outcomes7 || {}, why7 = basis(d.outcomes7_basis ?? d.counts?.outcomes7_basis);
     const weekly = [known(week.fixed) && `${known(week.repo_cleanup) ? '其他事项办成' : '未分类'} ${int(week.fixed)} 次`,
       known(week.repo_cleanup) && `整理仓库 ${int(week.repo_cleanup)} 次`].filter(Boolean).join('，');
@@ -311,7 +338,7 @@
       <p class="tp-small lg-basis" id="lg-settled-basis">每件按最后的结局算一次。${breakdown}转交只算原单了结，问题是否解决要看接手记录。</p>
       ${weekly ? `<p class="tp-small lg-basis">近 7 天${weekly}。${known(week.repo_cleanup) ? why7 : '旧记录没有单列仓库整理。'}</p>` : ''}
       <ul class="lg-settled">${shown.map(r => `<li data-key="${esc(r.id)}" class="${r.id === up.id ? 'is-picked' : ''}"><span class="tp-tag" data-tone="${TONE[r.settled]}">${settledLabel(r.settled)}</span>
-        <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${F(titleOf(r), '事项标题')}</button>${titleMark(r)}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(when(r.at))}</time></li>`).join('')
+        <span><button type="button" class="lg-title" data-pick="${esc(r.id)}">${label(r)}</button>${titleMark(r)}${settledNote(r)}</span>${r.settled === 'to_owner' && r.owner_href ? link(r.owner_href, `已放进等${you()}的事 ›`) : ''}<time>${esc(when(r.at))}</time></li>`).join('')
         || `<li class="tp-empty">${filter ? '已读到的记录里没有这一类。' : '已读到的记录里还没有了结的。'}</li>`}</ul>
       <div class="lg-done__foot">${moreButton(next)}<span class="tp-small">已读到 ${int(rows.length)} 件${next ? '，还有更早的' : ''}</span></div></section>`;
   }
@@ -370,12 +397,12 @@
   }
   // 点开的这件为什么没有经过、正在读、读不到，写一句
   const endText = s => s.state?.denied ? U.fieldHtml({ visibility: 'owner' }, { name: '这件事的详情', kind: 'public' }) : s.state?.notFound ? '这件不在账上了，可能已经并进别的一件。' : '';
-  const offlineText = s => s.state?.offlineMissing && (viewer === 'owner' ? '离线时没存这件的详情' : '');
+  const offlineText = () => '这件的详情暂时没读到，正在重连。';
   const again = s => `<button type="button" class="lg-more" data-${s === up ? 'pick' : 'rep'}="${esc(s.id)}">${retry(s.state)}</button>`;
   function readNote(s, lines) {
     const st = s.state, oldAt = when(st?.shownAt);
     return endText(s) || (oldAt && (st?.pending || st?.failed) ? readingNote(st.shownAt)
-      : st?.pending ? U.waitLine(st?.readFailed ? U.againWord : U.waitWord, '', st.nextAt) : st?.offlineMissing ? offlineText(s) : st?.failed ? again(s) : lines ? '' : gapText(s));
+      : st?.pending ? U.waitLine(st?.readFailed ? U.againWord : U.waitWord, '', st.nextAt, s.startedAt) : st?.offlineMissing ? offlineText(s) : st?.failed ? again(s) : lines ? '' : gapText(s));
   }
   const chipsOf = (d, it) => [active(it) && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
   const relatedOf = it => [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
@@ -390,7 +417,7 @@
     const summary = summaryItem(d, up.id), fresh = up.state?.data?.item;
     const it = { ...summary, ...fresh };
     if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!up.id ? '点左边或上面任一件，这里看它的经过。'
-      : endText(up) || (up.state?.pending ? U.waitLine(up.state?.readFailed ? U.againWord : U.waitWord, '', up.state.nextAt)
+      : endText(up) || (up.state?.pending ? U.waitLine(up.state?.readFailed ? U.againWord : U.waitWord, '', up.state.nextAt, up.startedAt)
       : up.state?.offlineMissing ? offlineText(up) : again(up))}</p></section>`;
     const groups = merge(eventsOf(d, it, up), it), progress = progressOf(it, groups);
     const lines = groups.map(g => { const { head, body, go, failed } = step(g); return `<li${failed ? ' data-tone="bad"' : ''}><b>${head}</b>${body}${go}</li>`; }).join('');
@@ -756,7 +783,7 @@
   function viewList(d) {
     const rows = list(d.items), next = d.next;
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
-    const opened = view.startsWith('opened');
+    const opened = view.startsWith('opened'), label = distinguish(rows);
     const positions = view === 'open' ? rows.flatMap((it, i) => groupOf(it) === 'owed' ? [i + 1] : []) : [];
     const hint = view === 'open' && rows.length ? `${total === rows.length ? '其中' : '已列出的事项中'}欠着 ${int(positions.length)} 件${positions.length && positions.length <= 5 ? `（第 ${positions.join('、')} 件）` : ''}，放着 ${int(rows.length - positions.length)} 件`
       : view === 'due' ? '过期的排最前' : view.startsWith('closed') ? '转交只算原单了结，是否解决看接手记录' : '';
@@ -769,7 +796,7 @@
         : `<span class="tp-tag" data-tone="${over ? 'bad' : 'soft'}">${paused(it) ? '已暂停' : group}</span>`;
       const meta = done || opened ? (it.at ? `${opened ? '记下' : out === 'handed_off' ? '转交' : '了结'} ${esc(when(it.at))}` : '') : stamp(nx) ? `${over ? '原定' : nextLabel(it)} ${esc(when(nx))}` : '';
       const sub = [!done && (active(it) || paused(it)) && group, over && !active(it) && '已过期', it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it), !done && (it.wait?.text || it.wait?.kind === 'wait_claim' || it.park?.text || claimed(it)) && pendingText(it)].filter(Boolean).join(' · ');
-      return `<li data-key="${esc(it.id)}">${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), F(titleOf(it), '事项标题'))}${titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
+      return `<li data-key="${esc(it.id)}">${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), label(it))}${titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${hint ? `<small>${hint}</small>` : ''}</h2>
         <span class="tp-asof">${since ? `新账从 ${esc(yearPrefix(since) + day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
@@ -803,10 +830,11 @@
     const audience = T.viewerOf(state), same = slot.id === id && slot.read?.audience === audience;
     const previous = same ? slot.state : null, pending = same ? slot.read.pending : null;
     const read = slot.read = { audience, key: detailKey(state.data, id), pending };
+    if (!quiet || !same) slot.startedAt = Date.now();
     slot.id = id; slot.state = { ...previous, pending: true, failed: false };
     slot.draw();
     if (!quiet) {
-      params.set(slot.key, id); history.replaceState(null, '', `${location.pathname}?${params}${location.hash}`);
+      params.set(slot.key, id); remember();
       const panel = document.getElementById(slot.panel), top = panel?.getBoundingClientRect().top;
       if (top >= innerHeight) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       else if (slot === low && (top > innerHeight - 320 || top < -120)) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -817,17 +845,17 @@
     const s = await read.pending;
     if (slot.read !== read) return;
     read.pending = null;
-    const withdrawn = s?.publicPaused || s?.meta?.publicationRevoked || [403, 404, 410].includes(s?.meta?.status);
+    const withdrawn = s?.publicPaused || s?.meta?.publicationRevoked || [401, 403, 404, 410].includes(s?.meta?.status);
     const retrying = !withdrawn && Boolean(s?.again);
     slot.state = s?.data?.item?.id === id && T.viewerOf(s) === audience && !withdrawn
       ? { data: s.data, shownAt: s.data.at || s.shownAt || s.meta?.at, pending: retrying } : { ...(withdrawn ? null : previous), pending: retrying, failed: !retrying,
-        nextAt: s?.nextAt, readFailed: s?.readFailed, denied: s?.meta?.status === 403, notFound: [404, 410].includes(s?.meta?.status), offlineMissing: s?.phase === 'gone' && !(s.meta?.status >= 400 && s.meta?.status < 500) };
+        nextAt: s?.nextAt, readFailed: s?.readFailed, denied: [401, 403].includes(s?.meta?.status), notFound: [404, 410].includes(s?.meta?.status), offlineMissing: s?.phase === 'gone' && !(s.meta?.status >= 400 && s.meta?.status < 500) };
     slot.draw();
     if (retrying) s.again.then(() => { if (slot.read === read) pick(id, true, slot); });
   }
   function moreButton(next) {
-    const label = failed ? U.waitMissingHtml(null, '这一页没读到', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
-    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${reading ? ' disabled' : ''}>${reading ? U.busyHtml() : label}</button>` : '';
+    const label = failed ? U.waitMissingHtml(null, '这一页没读到，等下一次更新补读', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
+    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${reading ? ' disabled' : ''}>${reading ? U.busyHtml() + ' 正在补读' : label}</button>` : '';
   }
 
   function show(next) {
@@ -840,6 +868,10 @@
     else draw();
     // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
     if (d && !view && low.id && low.near && stale(low, low.id)) pick(low.id, true, low);
+    if (d && restoreY != null && (!d.next || d[field].length >= depth)) {
+      window.scrollTo({ top: restoreY, behavior: 'instant' });
+      restoreY = null;
+    }
   }
 
   const cutoff = s => s?.data?.at || s?.meta?.at;
@@ -926,6 +958,7 @@
     // 近期与更早的分界每天移动。自动补到目标时多带回的几行不累加到下次目标里。
     if (!d.next) depth = Infinity;
     else if (clicked || depth > state.data[field].length) depth = d[field].length;
+    remember();
     const apply = () => show({ ...base, data: d });
     if (clicked) T.keep(page.root, '.lg-done__foot', apply);
     else apply();
@@ -943,7 +976,13 @@
       depth = 0;
       failed = false;
       clearDetails();
+      if (denied || state?.data) { resume = null; restoreY = null; }
       if (denied || !next.data) return show({ ...next, data: null });
+      if (resume && resume.audience === Live.navigationAudience?.()) {
+        depth = resume.depth;
+        showAll = resume.showAll;
+      } else restoreY = null;
+      resume = null;
       show(next);
     }
     if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&
@@ -977,19 +1016,24 @@
   page.root.addEventListener('click', e => {
     const p = e.target.closest('button[data-pick]'), f = e.target.closest('[data-filter]');
     if (p) { autoPick = false; pick(p.dataset.pick); return; }
-    if (f) { filter = f.dataset.filter; T.keep(page.root, `[data-filter="${filter}"]`, draw); return; }
+    if (f) {
+      filter = f.dataset.filter;
+      if (filter) params.set('outcome', filter); else params.delete('outcome');
+      remember();
+      T.keep(page.root, `[data-filter="${filter}"]`, draw); return;
+    }
     const k = e.target.closest('[data-kind]');
     if (k) {
       kind = k.dataset.kind;
       // 网址跟着改（?kind=promised|repair），刷新后还是这一种；自动任务页“AI 约好的事 N 件在等 ›”就是带 ?kind=promised 进来的
       if (kind) params.set('kind', kind); else params.delete('kind');
-      const q = params.toString(); history.replaceState(history.state, '', `${location.pathname}${q ? `?${q}` : ''}${location.hash}`);
+      remember();
       T.keep(page.root, `[data-kind="${kind}"]`, draw); return;
     }
     const more = e.target.closest('[data-more]');
     if (more) {
       const key = more.dataset.more, selector = `[data-more="${key}"]`, close = showAll[key];
-      showAll[key] = !close;
+      showAll[key] = !close; remember();
       if (close) U.anchorFold(more, draw, () => page.root.querySelector(selector));
       else T.keep(page.root, selector, draw);
       return;

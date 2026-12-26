@@ -489,7 +489,7 @@
   };
   if (!id) empty('没有说是哪一件');
   else window.Live.watch(`ledger/${encodeURIComponent(id)}`, null, {
-    phase(s) { if (!item && !ended) readBody(s); },
+    phase(s) { if (!item && !ended && !s.readFailed && s.phase !== 'gone') readBody(s); },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
       if (kind !== viewer && item && (!d?.item?.id || d.q === 'warming')) { item = null; empty(U.waitWord); ended = false; }
@@ -510,9 +510,9 @@
           : holding ? { ...s, meta: { ...s.meta, at } } : s);
         L.offline(s.offline);
         if (!s.offline && s.meta?.publicationRevoked) { updating(); heroRead.set(s); return; }
-        if (s.meta?.status === 403) { item = null; readings.clear(); empty(s.text || '没有权限读这一件'); return; }
-        if (item) { if (s.offline) render(); return; }
+        if ([401, 403, 410].includes(s.meta?.status)) { item = null; readings.clear(); empty(s.meta.status === 410 ? '这件已撤下' : '没有权限读这一件'); return; }
         if (s.meta?.status === 404) {
+          item = null; readings.clear();
           // 缺件回包没有 viewer；沿用授权读口核对设备，由 Live 更新版本切换。
           if (!checkedViewer && !window.LiveView?.isPublic()) {
             checkedViewer = true;
@@ -526,9 +526,10 @@
           return empty((titleLine && headline) || text || prefix || '这件暂时打不开',
             [titleLine && `原题：${esc(originalTitle)}`, related].filter(Boolean).join('<br>'));
         }
+        if (item) { if (s.offline) render(); return; }
         if (ended) return;
         const phase = readBody(s);
-        if (phase === 'gone') empty('离线时没存这件的详情');
+        if (phase === 'gone' || s.readFailed) { empty(U.waitMissing(s.nextAt, '这件的详情暂时没读到，正在重连', true)); ended = false; }
         else if (phase === 'none') { empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed)); ended = false; }
       } finally {
         const old = !ended && item && at && !s.offline && (s.warming || s.meta?.status >= 500) && !s.meta?.publicationRevoked;

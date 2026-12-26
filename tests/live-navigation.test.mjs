@@ -63,3 +63,14 @@ test('body back to an overview card ignores the card hash only when the previous
     assert.deepEqual([history.returns, !!event.defaultPrevented], [expected, !!expected]);
   }
 });
+
+test('从单件回带参数的上一条账本，直开、换版和别的目标仍按链接走', () => {
+  for (const [previous, changed, expected] of [['/live/ledger/?id=a&kind=repair', false, 1],
+    ['/live/ledger/index.html?outcome=recovered', false, 1], [null, false, 0],
+    ['/live/ledger/?id=a', true, 0], ['/live/automation/', false, 0]]) {
+    const { link, restoreBack, event, history } = boot('/live/issue/index.html?id=a', previous, changed);
+    link.pathname = '/live/ledger/';
+    restoreBack(event);
+    assert.equal(history.returns, expected);
+  }
+});

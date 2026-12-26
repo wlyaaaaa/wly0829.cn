@@ -422,6 +422,15 @@ test('startup 页在缺少匹配行、缺少 automatic_results 以及翻页后�
   });
   const summaryWatch = su.watched.find(w => w.query?.section === 'startup_summary');
 
+  summaryWatch.cbs.data({
+    items: [{ important: { own: [page2Row], common: [] }, groups: [] }],
+    automatic_results: { '39': { state: 'error', detail: '两分钟里没能调到前台' } },
+  }, { viewer: { kind: 'public' } });
+  const missed = su.getEl('important-box').innerHTML;
+  assert.match(missed, /两分钟内没确认调到前台/);
+  assert.doesNotMatch(missed, /开机时没起来/);
+  assert.match(missed, /su-now--ok[\s\S]*起来了/);
+
   // (b) automatic_results undefined -> clean render with zero .su-auto and zero fallback notes
   const plainRow = { name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled', launch_state: 'observed', sources: [{ source: 'registry_run', name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled' }] };
   summaryWatch.cbs.data({
@@ -600,4 +609,5 @@ test('laptop 页承接 30 号笔记本键盘灯状态且不污染远程入口未
   assert.doesNotMatch(lp.getEl('laptop-notes').textContent, /没有要注意的/);
   assert.match(lp.getEl('laptop-notes').innerHTML, /class="laptop-alert" data-automatic-result="30"/);
   assert.match(lp.getEl('laptop-notes').textContent, /本次登录灯光初始化失败/);
+  assert.doesNotMatch(lp.getEl('laptop-notes').textContent, /开机时没起来/);
 });

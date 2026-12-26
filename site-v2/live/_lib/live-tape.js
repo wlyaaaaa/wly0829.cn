@@ -74,7 +74,7 @@
     ? `<span data-num="${fmt === 'dec' ? Math.round(value * 10) / 10 : Math.round(value)}" data-key="${esc(key)}" data-fmt="${fmt}">${fmt === 'dec' ? dec(value) : int(value)}</span>` : '';
 
   const terminalNote = state => state?.publicPaused || state?.meta?.publicationRevoked ? state.say || state.text
-    : state?.meta?.status === 403 ? '这部分只对本人开放' : state?.meta?.withdrawn ? '没有记录' : '';
+    : [401, 403].includes(state?.meta?.status) ? '这部分只对本人开放' : state?.meta?.withdrawn ? '没有记录' : '';
   // —— 快讯条：一直从右往左滚；新来的一条从最前面推进来，10 分钟内的标“新” ——
   function ticker(host) {
     host.innerHTML = '<div class="tp-ticker" data-state="on" role="region" aria-label="实时快讯"><span class="tp-ticker__label"><span class="tp-ticker__dot" aria-hidden="true"></span>实时</span>' +
@@ -246,10 +246,10 @@
   const viewerOf = state => state?.meta?.viewer?.kind === 'owner' || state?.viewer?.kind === 'owner' ? 'owner' : 'public';
   // 连接状态统一由页顶横幅显示。暂停公开仍在这里说明。
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
-  // 整页没存下来时直接说哪一块没存下来：“自动任务没存下来，连上后补上。”（这一页没有别的标题；首页有卡名的卡照旧写“这块没存下来，连上后补上。”）
-  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.offline || state?.hostOff ? `<span role="status">${esc(`${label}没存下来，连上后补上。`)}</span>`
-    : state?.meta?.publicationRevoked ? U.waitLine(U.againWord, label, state.nextAt)
-      : terminalNote(state) ? esc(terminalNote(state)) : state?.readFailed || state?.phase === 'error' ? U.waitLine(U.againWord, label, state?.nextAt)
+  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.meta?.publicationRevoked ? U.waitLine(U.againWord, label, state.nextAt)
+    : terminalNote(state) ? esc(terminalNote(state))
+      : state?.offline || state?.hostOff || state?.readFailed || state?.phase === 'error'
+        ? `<span role="status">${U.waitMissingHtml(state.nextAt, label + '暂时没读到，正在重连', true)}</span>`
       : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
   // 轮次、事项、日期会插队。按自己的标识找回原节点，其余同一格只改有变化的字和属性。
   const slot = n => n.nodeName + ':' + (n.id || n.dataset?.key || n.dataset?.pick || n.dataset?.day ||

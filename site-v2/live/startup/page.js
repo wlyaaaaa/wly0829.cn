@@ -83,7 +83,10 @@
     const last = window.Live.automaticTime?.(row.last_ok_at) || r.at;
     if (r.state === 'missing' && last) return prior && prior.includes('这次开机没回报') ? prior : [`这次开机没回报 · 上一次记录 ${last}`, prior].filter(Boolean).join('；');
     if (r.state === 'missing' && prior) return prior;
-    if (r.state === 'error') return [`${r.at ? `${r.at} ` : ''}开机时没起来 · ${r.detail}`, prior].filter(Boolean).join('；');
+    if (r.state === 'error') {
+      const detail = r.detail.replace(/两分钟里没能调到前台|chatgpt_foreground_not_verified/g, '两分钟内没确认调到前台');
+      return [detail ? [r.at, detail].filter(Boolean).join(' ') : r.text, prior].filter(Boolean).join('；');
+    }
     return [r.inline, prior].filter(Boolean).join('；');
   }
   function pickAutomaticTargets() {

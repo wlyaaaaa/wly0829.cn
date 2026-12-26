@@ -156,6 +156,16 @@
   }
 
   // 列表一行
+  // 程序交回一轮和原故障恢复是两件事，不能拿 completed 当修好的证据。
+  function repairResult(r) {
+    if (r.category !== 'auto-repair' || r.status === 'running' || !r.subject || U.visitorWholeHidden(r)) return '';
+    const result = r.repair_step?.result;
+    const verdict = r.outcome === 'waiting_verify' ? '原问题等下次运行验证'
+      : ['not_fixed', 'not_done'].includes(r.outcome) || ['still_open', 'rolled_back'].includes(result) ? '原问题还没解决'
+      : r.outcome === 'fixed' || result === 'recovered' ? '原问题已解决'
+      : ['repo_cleanup', 'repo_checked'].includes(r.outcome) ? '' : '原问题是否解决还没确认';
+    return [r.status === 'completed' && '程序这轮跑完', verdict].filter(Boolean).join(' · ');
+  }
   function run(raw, viewer) {
     const r = raw || {}, category = str(r.category), status = ['running', 'completed', 'incomplete'].includes(r.status) ? r.status : 'unknown';
     const who = whoOf(r.worker), started = r.started_at || r.queued_at;
@@ -183,7 +193,7 @@
           status === 'incomplete' && r.run_state?.kind === 'problem'),
       minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
       three: r.three && typeof r.three === 'object' ? r.three : null,
-      repairStep: repairStep(r, viewer),
+      repairStep: repairStep(r, viewer), repairResult: repairResult(r),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
       resumes: str(r.resumes_run_id), resumedBy: str(r.resumed_by_run_id),
       conversation: r.conversation_available === true, receipt: r.receipt_available === true,
@@ -333,7 +343,7 @@
         }
         if (r.status === 'completed' && !r.deferred && T.stamp(r.finishedAt)) {
           const empty = r.category === 'translator' && r.emptyCheck;
-          const label = empty ? '空查' : '跑完', summary = text(r.summary) || (empty ? '查过，没有新消息' : '跑完了');
+          const label = empty ? '空查' : r.repairResult || '跑完', summary = text(r.summary) || (empty ? '查过，没有新消息' : r.repairResult ? '' : '跑完了');
           out.push({ at: r.finishedAt, actor, mark: mark('summary'), html: message(label, summary), href: r.href, tone: empty ? 'info' : 'ok' });
         }
         if (r.deferred && T.stamp(r.finishedAt || r.lastAt)) out.push({ at: r.finishedAt || r.lastAt, actor, mark: mark('summary'), html: message('暂时不修', text(r.summary).replace(/^暂时不修\s*[·:：]\s*/, '') || '等下一次检查'), href: r.href, tone: 'info' });

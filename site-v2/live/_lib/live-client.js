@@ -942,7 +942,7 @@
   const backupAllowed = () => backupPages && offline() && !!fallbackFile?.last;
   const fallbackLoading = () => fallbackPanels && backupAllowed();
   const offlineLoading = () => backupPages && offline() && !!lastReading && !fallbackFile;
-  const offlineCardText = (otherwise = '这块没存下来，连上后补上。') => offlineLoading() ? '加载中' : otherwise;
+  const offlineCardText = (otherwise = '这块暂时没读到，正在重连。') => offlineLoading() ? '加载中' : otherwise;
   const stampOf = value => Number.isFinite(Date.parse(value)) ? new Date(value).toISOString() : null;
   const heartbeatStopped = link => link?.basis === 'heartbeat' && link.heartbeat === 'stopped';
   const connectionTitle = off => off ? '电脑关机了' : waitingForChatList() ? '正在重读本人名单' : '连不上电脑，正在重连';
@@ -1662,7 +1662,7 @@
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
     const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${shortStamp(at)} 的数据。`
-      : !liveRoute ? `${reason}，还没读到数` : `${reason} · 这页的数据没存下来。`;
+      : !liveRoute ? `${reason}，还没读到数` : `${reason} · 这页暂时没读到，正在重连。`;
     if (disconnected) text = line(upTo);
     if (publicPaused) text = publicPauseText;
     const stage = phase(e);
@@ -1890,16 +1890,16 @@
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
-    if (![403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
+    if (![401, 403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
     if (livePage && reachable && isMain(e)) {
       if (lastReading || fallbackFile?.last) resetFallback();
     }
-    if (status === 403 || status === 410 || status === 404 && body?.error === 'live_missing') {
+    if (status === 401 || status === 403 || status === 410 || status === 404 && body?.error === 'live_missing') {
       e.withdrawn = true;
       forgetData(e);
       e.source = fixture === null ? 'net' : 'fixture';
     }
-    if (status === 403) {
+    if (status === 401 || status === 403) {
       audience(e, { kind: 'public', device: 'invalid' });
     }
     e.error = status === 403 ? '这部分只对本人开放' : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
@@ -2165,8 +2165,10 @@
       return grant && (!grant.detail_text_sha256 || grant.detail_text_sha256 === row.descriptionHash);
     });
   }
+  // 配对账本的首段、续页和单件共用身份。临时失败只重读，不能让公开备用接管已核过的本人清单。
+  const pairedLedger = e => liveRoute === '/live/ledger' && !publicView && e.token && e.token !== rejectedToken;
   function readLast(e) {
-    if (lastReading || publicPaused || document.hidden) return;
+    if (lastReading || publicPaused || document.hidden || pairedLedger(e)) return;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
       const old = fallbackFile;
@@ -2597,7 +2599,7 @@
       }
       if (!site && body?.viewer) e.previewOwner = directLan && body.viewer.kind === 'owner' || response.headers.get('X-Wly-Preview-View') === 'owner';
       // 退订后仍遵守停公开和设备失效；该订阅本身不再读数、重试或参与整页离线判断。
-      if (e.stopped && response.status !== 403 && body?.error !== 'live_missing') return present(e);
+      if (e.stopped && ![401, 403].includes(response.status) && body?.error !== 'live_missing') return present(e);
       if (publicPaused) {
         if (oss || response.status !== 200 || !body || body.error) return present(e);
         publicPaused = false;
@@ -2613,7 +2615,7 @@
       const reportedVia = !visitor && response.headers.get('X-Live-Connection');
       const via = offlinePage && reportedVia === 'host-off' ? 'unreachable' : reportedVia;
       const offSince = via === 'host-off' ? response.headers.get('X-Live-Offline-Since') : null;
-      if (oss) {
+      if (oss || visitor && pairedLedger(e) && body?.viewer?.device !== 'invalid') {
         const marker = offlinePage && body ? { host_off_basis: body.host_off_basis, host_off_at: body.host_off_at } : null;
         failed(e, 503, marker, via || 'unreachable', offSince);
         await retryOrSettle();
@@ -2736,7 +2738,7 @@
           forgetData(e);
         }
         failed(e, response.status, retriedGeneration && generationExpired(response, body) ? null : body, via, offSince);
-        if (![403, 404, 410].includes(response.status)) {
+        if (![401, 403, 404, 410].includes(response.status)) {
           const notListening = !site && fixture === null && e.resource === 'home' &&
             /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname) &&
             response.status === 502 && body?.error === 'preview_upstream_not_listening';
@@ -2826,7 +2828,7 @@
     if (!path && !publicPaused) window.showRestart?.refresh(fresh === 'manual');
     // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮。
     if (fresh && !path) for (const e of entries.values()) {
-      if (e.listeners.size) continue;
+      if (e.listeners.size || e.pending && pairedLedger(e) && paged(e)) continue;
       Object.assign(e, { stopped: true, readId: 0, pending: null, receivedAt: null });
       clearFailure(e); freshArrived(e); end(e);
     }
@@ -2960,7 +2962,7 @@
     // 手上留着上一次的数、这一次没读到（比如项目换代后重读改动记录失败）也算没读到，不然要等下一次换代才重读
     const settled = state => {
       const fresh = state.data != null && state.meta?.status >= 200 && state.meta.status < 400;
-      if (fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 403, 404, 410].includes(state.meta?.status)) return state;
+      if (fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 401, 403, 404, 410].includes(state.meta?.status)) return state;
       return { ...state, again: new Promise(resolve => mainBack.push({ at: Date.now(), entry: e, resolve })) };
     };
     if (!paged(e)) return read(e, true, card, fresh || originSync, options).then(settled);
@@ -2968,7 +2970,8 @@
     return (async () => {
       let state = await read(e, true, card, originSync, options);
       for (const wait of [2000, 5000]) {
-        if (state.data != null || state.meta?.publicationRevoked || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
+        if (state.data != null && state.meta?.status >= 200 && state.meta.status < 400 || state.meta?.publicationRevoked ||
+            state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
         await new Promise(resolve => later(resolve, wait));
         if (document.hidden) await whenVisible();
         if (publicPaused || e.stopped || e.token !== device()) break;
@@ -3160,6 +3163,10 @@
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { olderBlock, rememberTicker, previousAt: () => previousAt, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    navigationAudience() {
+      const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
+      return main && [main.identity, main.viewer.kind, main.viewer.device].join(':');
+    },
     readProjectRosterTogether: () => false,
     screenHistory, restartReading,
     copy(item, intent = 'ask') {

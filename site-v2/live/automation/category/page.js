@@ -362,7 +362,7 @@
     const [choice, modelAt] = reading('model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
     const model = choice && [choice.model, choice.effort].filter(Boolean).map(esc).join(' · ');
     const [schedule, scheduleAt] = reading('schedule', F(c.schedule_text, '排期说明'));
-    const miss = state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
+    const miss = state?.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
     const rows = [['做什么', esc(g.purpose || g.short || '') || miss], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : miss],
       ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : miss]];
     if (['weekly-laptop', 'weekly-mcp'].includes(id) && g.off) rows.push(['关了会怎样', esc(g.off)]);
@@ -494,8 +494,8 @@
   }
 
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
-  // 访客的续页可能已换，即使首条仍是同一轮。
-  const runPageKey = st => T.viewerOf(st) === 'public' ? st?.data?.items : st?.data?.items?.[0]?.run_id;
+  // 首条仍是同一轮时，后面的结果也可能已换。新旧请求按这次首段区分。
+  const runPageKey = st => st?.data?.items;
   async function loadMore() {
     const info = allRuns();
     if (shown + STEP <= info.rows.length || !info.more) { shown += STEP; draw(); return; }
@@ -506,7 +506,8 @@
     const s = await Live.get('automation/runs', { category: id, cursor: next }).catch(() => null);
     paging = false;
     if (first !== runPageKey(runs)) { draw(); return; }
-    if (Array.isArray(s?.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && (T.viewerOf(runs) === 'public' || s.meta.at === runs.meta.at)) {
+    if (!s?.readFailed && !s?.meta?.readFailed && s?.meta?.status >= 200 && s.meta.status < 400 &&
+        Array.isArray(s.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && (T.viewerOf(runs) === 'public' || s.meta.at === runs.meta.at)) {
       more.push(...s.data.items); cursor = s.data.next ?? null; shown += STEP;
     } else if (P.retrying(s) && s.again) {
       pageRetry = s;
@@ -516,18 +517,22 @@
   }
   async function refreshRuns(st) {
     const same = U.listAudience(st.meta) === U.listAudience(runs?.meta) && !st.publicPaused && !st.meta.withdrawn && !st.meta.publicationRevoked;
+    if (same && pendingRuns && (pendingRuns.data === st.data || st.data === runs?.data && !st.refreshParts)) return;
+    pendingRuns = null;
     if (!same || runPageKey(st) !== runPageKey(runs) || T.viewerOf(st) === 'public' && st.refreshParts) {
       if (same && more.length && st.data?.next) {
-        if (pendingRuns === st.data) return;
-        pendingRuns = st.data;
-        const all = await U.refillList(st, () => shown, cursor => Live.get('automation/runs', { category: id, cursor }), () => pendingRuns === st.data);
+        const request = pendingRuns = { data: st.data };
+        const current = () => pendingRuns === request;
+        const all = await U.refillList(st, () => shown, cursor => Live.get('automation/runs', { category: id, cursor }), current);
+        if (!current()) return;
+        // 失败也释放本次占位。保留已展开的旧批，下次即使是同一对象的 304 也会再补。
+        pendingRuns = null;
         if (!all) return;
-        more = all.items.slice(st.data.items.length); cursor = all.next;
+        more = all.items.slice(st.data.items.length); cursor = all.next ?? null;
       } else { more = []; cursor = undefined; }
       pageFailed = false; pageRetry = null;
     }
-    if (pendingRuns && pendingRuns !== st.data && same && st.data === runs?.data) return;
-    pendingRuns = null; runs = st; schedule();
+    runs = st; schedule();
   }
 
   let watchingRuns = false;

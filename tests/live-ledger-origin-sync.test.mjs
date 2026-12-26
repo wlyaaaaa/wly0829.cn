@@ -186,7 +186,7 @@ test('live-client originSync bypasses browser-direct OSS, strips stale ETag/gene
 });
 
 // Helper to mount real live-client.js + real board.js + real EdgeOne handler in a lightweight VM harness.
-function mountLedgerPage({ now, fetchHandler, search = '' }) {
+function mountLedgerPage({ now, fetchHandler, search = '', token, back }) {
   const listeners = new Map();
   let lastHtml = '', tickerOff = false;
   const root = {
@@ -263,9 +263,10 @@ function mountLedgerPage({ now, fetchHandler, search = '' }) {
     addEventListener() {},
   });
   const sandbox = {
-    window: { LiveUI, LiveTape, LiveRuns, LiveWait },
+    window: { LiveUI, LiveTape, LiveRuns, LiveWait, addEventListener() {}, scrollTo(p) { this.y = p.top; },
+      performance: { getEntriesByType: () => [{ type: back ? 'back_forward' : 'navigate' }] } },
     location: new URL('https://wly0829.cn/live/ledger/' + search),
-    history: { state: null, replaceState() {} },
+    history: { state: back, replaceState(state, _, url) { this.state = structuredClone(state); sandbox.location.href = new URL(url, sandbox.location).href; } },
     innerHeight: 900,
     ResizeObserver: class { observe() {} disconnect() {} },
     IntersectionObserver: class { observe() {} disconnect() {} },
@@ -293,15 +294,16 @@ function mountLedgerPage({ now, fetchHandler, search = '' }) {
     fetch: fetchHandler,
   };
   sandbox.window.window = sandbox.window;
+  if (token) sandbox.localStorage.getItem = k => k === 'wly-cockpit-device' ? token : null;
   vm.runInNewContext(clientSource, sandbox);
   vm.runInNewContext(boardSource, sandbox);
 
-  const clickButton = (attr = 'data-older') => {
+  const clickButton = (attr = 'data-older', dataset = {}) => {
     const fn = listeners.get('click');
     assert.ok(fn, 'click listener registered');
     fn({
       target: {
-        closest: sel => sel.includes(`[${attr}]`) ? {} : null,
+        closest: sel => sel.includes(`[${attr}]`) ? { dataset } : null,
       },
     });
   };
@@ -787,4 +789,40 @@ test('board.js ?view=closed mode and expanded background refresh also origin-syn
   assert.ok(bgPage.html().includes('后台刷新源站首条') && bgPage.html().includes('后台刷新源站续页'));
   assert.ok(!bgPage.html().includes('这一页没读到'));
   assert.equal(bgSyncCalls, 2);
+});
+
+test('本人续页断连后保留原稿，重连兑现一次点击，返回按身份恢复深度，撤权清空', async () => {
+  const now = Date.now(), at = new Date(now).toISOString(), token = 'x'.repeat(43);
+  let attempts = 0, forbidden = false, backup = 0;
+  const fetchHandler = async url => {
+    const path = String(url), more = path.includes('cursor=50');
+    if (path.includes('visitor-content')) backup++;
+    if (path.includes('release-identity')) return Response.json({ release_id: 'test' });
+    if (forbidden) return Response.json({}, { status: 403 });
+    if (more && !attempts++) return Response.json({ host_off_basis: 'external_dual_probe', host_off_at: at }, { status: 503 });
+    const row = makeHistoryRow(more ? 'b' : 'a', at, '同名事项', { outcome: 'recovered', resolution: 'recovered' });
+    return Response.json(makeLedgerPayload(at, { history: [row], history_total: 2, next: more ? null : '50',
+      viewer: { kind: 'owner', device: 'paired' } }));
+  };
+  const page = mountLedgerPage({ now, token, fetchHandler });
+  await waitFor(() => page.html().includes('同名事项'));
+  page.clickButton('data-filter', { filter: 'recovered' });
+  page.clickButton();
+  await waitFor(() => attempts === 1);
+  assert.match(page.html(), /同名事项[\s\S]*正在补读/);
+  await waitFor(() => page.html().includes('第 2 件'), '补读成功', 450);
+  assert.equal(backup, 0);
+  assert.equal(page.sandbox.window.Live.viewerKind(), 'owner');
+  page.clickButton('data-pick', { pick: 'b' });
+  const { location, history } = page.sandbox;
+  const back = { ...history.state, liveUI: { y: 1250 } };
+  const restored = mountLedgerPage({ now, token, fetchHandler, back, search: location.search });
+  await waitFor(() => restored.sandbox.window.y === 1250);
+  assert.match(restored.html(), /data-filter="recovered" aria-pressed="true"[\s\S]*data-key="b" class="is-picked"/);
+  const other = mountLedgerPage({ now, token: 'y'.repeat(43), fetchHandler, back, search: location.search });
+  await waitFor(() => other.html().includes('同名事项'));
+  assert.doesNotMatch(other.html(), /第 2 件/);
+  forbidden = true;
+  await restored.sandbox.window.Live.get('ledger', {}, undefined, true);
+  assert.doesNotMatch(restored.html(), /同名事项/);
 });

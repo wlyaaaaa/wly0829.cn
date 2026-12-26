@@ -126,3 +126,41 @@ test('frametime: null and omitted minutes split actual chart runs; measured zero
     { finite: Number.isFinite, points, time: { t0: 0, t1: 540, bucketSeconds: 60, missingIntervals: [], offSpans: [] } });
   assert.deepEqual(JSON.parse(JSON.stringify(runs)), [[[0, 0]], [[120, 20]], [[480, 8]]]);
 });
+
+test('翻页回填失败保留旧行，同对象 304 能再补，迟到的失败不动新请求', async () => {
+  const U = vm.runInNewContext(section('_lib/live-ui.js', 'const listAudience =', 'function refreshList(') + '({ listAudience, refillList })');
+  for (const kind of ['owner', 'public']) {
+    const batch = (item, next) => ({ data: { items: [item], next }, meta: { viewer: { kind }, status: 200, at: 1 }, refreshParts: [] });
+    const Live = { get: async () => null };
+    const list = vm.runInNewContext(`let runs = batch('旧', 1), shown = 2, more = ['旧尾'], cursor, pendingRuns, pageFailed, pageRetry;
+      ${section('automation/category/page.js', 'const runPageKey =', 'let watchingRuns')}
+      ({ refreshRuns, rows: () => runs.data.items.concat(more).join(), busy: () => !!pendingRuns })`,
+      { U, Live, id: 'auto-repair', batch, T: { viewerOf: () => kind }, schedule() {} });
+    const head = batch('新', 1);
+    await list.refreshRuns(head);
+    assert.equal(list.rows(), '旧,旧尾');
+    Live.get = async () => batch('新尾');
+    await list.refreshRuns({ ...head, meta: { ...head.meta, status: 304 } });
+    assert.equal(list.rows(), '新,新尾');
+    const pending = [];
+    Live.get = () => new Promise(resolve => pending.push(resolve));
+    const old = list.refreshRuns(batch('迟到', 1)), current = list.refreshRuns(batch('最新', 1));
+    await Promise.resolve();
+    pending[0](null); await old;
+    assert.ok(list.busy());
+    pending[1](batch('最新尾')); await current;
+    assert.equal(list.rows(), '最新,最新尾');
+  }
+});
+
+test('自动修理按故障结论判断解决，断线不判未存', () => {
+  const result = vm.runInNewContext(section('automation/runs.js', 'function repairResult(', 'function run(raw') + 'repairResult',
+    { U: { visitorWholeHidden: () => false } });
+  const row = { category: 'auto-repair', subject: {}, status: 'completed' };
+  assert.match(result({ ...row, outcome: 'not_fixed' }), /程序这轮跑完.*还没解决/);
+  assert.match(result({ ...row, outcome: 'fixed' }), /原问题已解决/);
+  assert.match(result(row), /还没确认/);
+  const placeholder = vm.runInNewContext(section('_lib/live-tape.js', 'const placeholder =', 'function paint(') + 'placeholder',
+    { terminalNote: () => '', U: { waitMissingHtml: (_, reason) => reason } });
+  assert.match(placeholder({ offline: true }, '这一轮'), /这一轮暂时没读到，正在重连/);
+});

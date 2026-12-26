@@ -105,7 +105,7 @@ window.LegacyAutomation = function (bar) {
     return { key: t.id, cls: 'row row--flat lb-row', html: `<span class="lb-row__lamp">${dot(state, true)}</span><div class="lb-cell lb-cell--name"><a class="row__title" href="${esc(href)}">${P.keepRowWords(title)}</a></div>${cells.map(value => `<p class="lb-cell">${P.keepRowWords(value)}</p>`).join('')}<div class="row__acts">${actions}</div>` };
   }
   function rosterGap(name, waiting) {
-    if (connection?.offline) return '这块没存下来，连上后补上。';
+    if (connection?.offline) return '这块暂时没读到，正在重连。';
     if (waiting && !connection?.readFailed) return U.waitCell(U.waitWord, name);
     return U.waitMissingHtml(connection?.nextAt, '', connection?.readFailed);
   }

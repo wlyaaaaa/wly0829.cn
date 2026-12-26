@@ -109,9 +109,7 @@
     const last = window.Live.automaticTime?.(row.last_ok_at) || r.at;
     const text = r.state === 'missing'
       ? (row.detail || (last ? `这次开机没回报 · 上一次记录 ${last}` : r.inline))
-      : r.state === 'error'
-        ? `${r.at ? `${r.at} ` : ''}开机时没起来 · ${r.detail}`
-        : r.inline;
+      : r.inline;
     const cls = r.state === 'error' ? 'laptop-alert' : ['ok', 'recovered'].includes(r.state) ? 'laptop-ok' : '';
     return { state: r.state, cls, text };
   }

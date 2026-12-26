@@ -129,7 +129,7 @@
     const model = !r.who?.program && !r.who?.short && worker.model ? R.whoOf(worker).short : r.who?.text;
     const family = !r.who?.program && R.agentsPath(r.family || R.familyOf(worker), true);
     const who = !model ? '' : family ? link(family, `${esc(model)} ›`) : esc(model);
-    return [esc(name()), F(r.trigger, '为什么开这一轮'), who, r.status === 'running' ? '<b class="ar-live">正在跑</b>' : '', time].filter(Boolean)
+    return [esc(name()), r.repairResult, F(r.trigger, '为什么开这一轮'), who, r.status === 'running' ? '<b class="ar-live">正在跑</b>' : '', time].filter(Boolean)
       .map(t => `<span class="ar-tag"><span>${keepWords(t)}</span></span>`).join('');
   }
 

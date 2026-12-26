@@ -98,7 +98,7 @@
   // 数字格按意思分底色，0 用灰字。
   const stats = values => `<dl class="automation-stats aw-stats">${values.map(([label, count, tone, id]) => {
     const n = total(count), zero = n === 0 || n == null;
-    return `<div data-tone="${zero ? 'zero' : tone}"><dt>${id ? `<a href="#${id}">${label}</a>` : label}</dt><dd>${n ?? (state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`;
+    return `<div data-tone="${zero ? 'zero' : tone}"><dt>${id ? `<a href="#${id}">${label}</a>` : label}</dt><dd>${n ?? (state?.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`;
   }).join('')}</dl>`;
   const hero = '/live/img/automation-hero.webp', tea = '/live/automation/art-tea.webp';
   const dossier = '/live/automation/art-work.webp';
@@ -236,7 +236,7 @@
       : r.fixed === 0 ? '近 7 天还没有修好的，算不出平均修好时长' : '这份记录无法算出平均修好时长';
     const max = Math.max(1, ...days);
     const cols = [['新进', r.new], [cleanup == null ? '未分类' : '修好', r.fixed], ['没修好', r.not_fixed], ['定了不修', r.wont_fix], ['暂时不修', r.deferred], [`转给${own()}`, r.to_owner]];
-    return `<div class="aw-results"><dl>${cols.map(([label, n]) => `<div${n ? '' : ' class="is-zero"'}><dt>${label}</dt><dd>${total(n) ?? (state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`).join('')}</dl>
+    return `<div class="aw-results"><dl>${cols.map(([label, n]) => `<div${n ? '' : ' class="is-zero"'}><dt>${label}</dt><dd>${total(n) ?? (state?.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed))}</dd></div>`).join('')}</dl>
       <span class="aw-day-bars" title="近 7 天每天新进的件数" aria-hidden="true">${days.map(n => `<span style="--aw-bar:${Math.max(3, 46 * n / max)}px"></span>`).join('')}</span></div>
       <p class="aw-results__avg">${cleanup == null ? '' : `另整理仓库 ${cleanup} 件。`}${averageText}</p>`;
   }
@@ -499,7 +499,7 @@
     const kind = category && list(data.categories).find(row => row.id === type);
     if (category && !kind) {
       delete root._html;
-      root.innerHTML = `<p class="glass aw-load">${state.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`;
+      root.innerHTML = `<p class="glass aw-load">${state.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`;
       return;
     }
     const old = when(P.staleAt(state));

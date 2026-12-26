@@ -387,7 +387,7 @@
       if (earlier.length) rounds = `<p class="au-card__rounds">${earlier.map(x => {
         const step = x.repairStep, name = nth(x) ? `第 ${int(nth(x))} 轮` : step?.label || '处理';
         const next = step?.next ? ` · 下次 ${esc(step.next)}` : '';
-        return `<a href="${esc(x.href)}" data-tone="${tone(x)}">${name} · ${range(x)} · ${step?.result || word(x)}${next} ›</a>`;
+        return `<a href="${esc(x.href)}" data-tone="${tone(x)}">${name} · ${range(x)} · ${[step?.result, x.repairResult].filter(Boolean).join(' · ') || word(x)}${next} ›</a>`;
       }).join('')}</p>`;
     } else if (r.status === 'incomplete' || r.deferred) title = endText(r);
     else title = F(R.shortTitle(r.subject?.title || R.oneVersion(r.summary)), '这一轮做了什么') || (r.status === 'running' ? '正在跑' : '跑完了');
@@ -401,7 +401,7 @@
       why = r.deferred ? R.deferredWhy(r, Fm) : '';
       if (progress && (why === progress || why === Fm(r.subject.installProgress, '这件的进度'))) why = '';
       if (progress && why) why = `那一轮 · ${why}`;
-      meta = [range(r), who(r), Fm(r.trigger, '为什么开这一轮'), chain(r, v)].filter(Boolean).join(' · ');
+      meta = [r.repairResult, range(r), who(r), Fm(r.trigger, '为什么开这一轮'), chain(r, v)].filter(Boolean).join(' · ');
     }
     if (c.kind === 'repair' && c.subject.href) meta += ` · ${link(c.subject.href, '这件的全部经过 ›')}`;
     const privateTitle = title.includes('data-trust-view="private"');
@@ -740,7 +740,7 @@
   // 只有本人能点的按钮：访客版加 data-need-trusted，现成的可信设备弹框（trust-modal.js）在捕获阶段拦下、弹“这一步只有可信设备能做”；本人版不加，照常
   const ownerOnly = action => viewer === 'owner' ? '' : ` data-need-trusted="${esc(action)}"`;
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
-  const categoryGap = () => state?.offline ? '这块没存下来，连上后补上。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
+  const categoryGap = () => state?.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
   function switchCell(c, offline) {
     if (state?.meta?.source === 'previous') return U.waitCell(U.waitWord, '开关');
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”
@@ -849,6 +849,7 @@
     const [r, old] = categoryReading(c, 'last', resultRow || (Array.isArray(c.recent_runs) && !c.recent_runs.length ? false : null));
     const today = todayText(c);
     if (!r) return [`<small class="au-today">${today}</small><span class="tp-muted">${r === false ? '最近没有运行记录' : categoryGap()}</span>`, ''];
+    const repair = c.id === 'auto-repair' && r.run_id && rows.find(row => row.category === c.id && row.id === r.run_id)?.repairResult;
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id && nowSaysWhy(d, c, problem, r)) {
       const at = clock(r.started_at || r.at);
@@ -858,7 +859,7 @@
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
     const result = c.id === 'translator' ? R.oneVersion(r.text) : r.text;
-    const detail = [today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ' + T.lineDot);
+    const detail = [repair, today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ' + T.lineDot);
     const words = duplicate ? '' : dotNext(keepDates(F(result, '上次结果')));
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;
     const text = c.id === 'auto-repair' ? copy.replace(/\p{Script=Han}{5,8}[。！？]$/u, '<span class="au-nobr">$&</span>') : copy;
