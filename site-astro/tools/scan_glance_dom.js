@@ -99,7 +99,9 @@ window.scanGlance = config => {
       const buttonLabel = norm(a.closest('button[aria-label]')?.getAttribute('aria-label'));
       const taskRow = a.matches('.task-purpose[title]') && a.closest('.task-compact');
       const taskTooltip = taskRow && taskRow.querySelector('a.row__title[href]') ? norm(a.title) : '';
-      const ellipsis = s.textOverflow === 'ellipsis' && (buttonLabel.includes(r.text) || taskTooltip.includes(r.text));
+      const homeLink = a.matches('.hc-name[title]') && s.whiteSpace === 'nowrap' && r.e.closest('a[href]');
+      const homeTooltip = homeLink && a.contains(homeLink) && norm(a.title) === norm(homeLink.textContent);
+      const ellipsis = s.textOverflow === 'ellipsis' && (buttonLabel.includes(r.text) || taskTooltip.includes(r.text) || homeTooltip);
       const withinScroll = scrollLeft >= left - t.clip_tolerance_px && scrollRight <= right + t.clip_tolerance_px;
       const bounded = a.matches(q.clip_bounds), x = !ellipsis && !inMarquee && (bounded || /^(hidden|clip)$/u.test(s.overflowX));
       const y = !reachableY && (bounded || /^(hidden|clip)$/u.test(s.overflowY));

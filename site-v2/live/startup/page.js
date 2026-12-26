@@ -42,12 +42,17 @@
   // —— 一行：软件、从哪自启、设了自启、这次开机 ——
   // 不许拆开的一小段（“登录前后都启动”“（启用）”、时刻、“起来了”这类）：窄了折行只在这些段之间折，不甩一个字到下一行
   const keep = text => `<span class="su-keep">${esc(text)}</span>`;
+  const codexSources = { startup_folder: '启动文件夹快捷方式', packaged_app: '应用自带启动项', service: '沙盒服务' };
   function from(r) {
     const list = sourcesOf(r), mixed = new Set(list.map(s => s.enabled)).size > 1, seen = new Set();
+    const codex = isCodexRow(r);
     return list.map(s => {
-      const label = SOURCES[s.source] || sp(s.source || ''), when = TRIGGERS[s.trigger] || '', state = mixed && SETTINGS[s.enabled] ? `（${SETTINGS[s.enabled]}）` : '';
-      const labelHtml = SOURCE_BREAK[s.source] ? SOURCE_BREAK[s.source].map(keep).join('') : esc(label);
-      return { key: `${label}|${when}|${state}`, html: U.dottedParts([label && labelHtml, when && keep(when)]) + (state ? keep(state) : '') };
+      const role = codex && (s.source !== 'service' || /^CodexSandboxService$/i.test(s.raw_name)) && codexSources[s.source];
+      const label = role || SOURCES[s.source] || sp(s.source || ''), when = TRIGGERS[s.trigger] || '', state = mixed && SETTINGS[s.enabled] ? `（${SETTINGS[s.enabled]}）` : '';
+      const labelHtml = !role && SOURCE_BREAK[s.source] ? SOURCE_BREAK[s.source].map(keep).join('') : esc(label);
+      const raw = codex && s.raw_name || '';
+      const text = U.dottedParts([label && labelHtml, when && keep(when)]) + (state ? keep(state) : '');
+      return { key: `${label}|${when}|${state}|${raw}`, html: raw ? `<span title="${esc(raw)}">${text}</span>` : text };
     }).filter(p => p.html && !seen.has(p.key) && seen.add(p.key)).map(p => p.html);
   }
   // 长英文名只在词间折：一长串没有空格的（LibreHardwareMonitor、com.vivo.pcsuite）在大小写交界和点号、下划线后面留可折的地方；
@@ -77,7 +82,7 @@
   }
   const rowNames = r => [r?.name, r?.raw_name, ...sourcesOf(r).flatMap(s => [s?.name, s?.raw_name])].filter(v => typeof v === 'string');
   const isChatGptForeground = r => rowNames(r).some(n => /^ChatGPT 开机前台(?:\.lnk)?$/.test(n));
-  const isCodexRow = r => isChatGptForeground(r) || rowNames(r).some(n => /^OpenAI\.Codex!App$/i.test(n));
+  const isCodexRow = r => String(r.foreground_result_id) === '39' || isChatGptForeground(r) || rowNames(r).some(n => /^OpenAI\.Codex!App$/i.test(n));
   const isDriveRow = r => rowNames(r).some(n => /^GoogleDriveFS(?:\.exe)?$/i.test(n) || /^Google Drive$/i.test(n));
   function automaticResultText(row, prior = '') {
     const r = window.Live.automaticResult?.(row);
@@ -113,9 +118,8 @@
   function formatAutomatic(id, entry) {
     if (!entry) return '';
     if (id === '39') {
-      const prior = entry.state === 'missing' ? (entry.detail || '名字是旧的，实际是 Codex')
-        : entry.state === 'ok' && entry.detail || '名字是旧的，实际是 Codex';
-      return automaticResultText(entry, prior);
+      const detail = (entry.detail || '').split('；').filter(t => t.trim() !== '名字是旧的，实际是 Codex').join('；');
+      return automaticResultText({ ...entry, detail }, entry.state === 'missing' ? detail : '');
     }
     if (id === '40') {
       return automaticResultText(entry, entry.state === 'missing' ? entry.detail : entry.registration);
@@ -125,8 +129,9 @@
   function automaticNote(r, key, targets) {
     if (!targets) return '';
     if (targets.codex === r) {
-      const id = String(r.foreground_result_id || '39'), note = formatAutomatic(id, automaticResultFor(id, key));
-      return note ? '调到前台：' + note : '';
+      const id = String(r.foreground_result_id || '39'), entry = automaticResultFor(id, key), note = formatAutomatic(id, entry);
+      const earlier = Date.parse(entry?.recovered_at || entry?.at) < Date.parse(summary()?.boot_at);
+      return note ? (earlier ? '窗口前台记录（本次开机前）：' : '窗口调到前台：') + note : '';
     }
     if (targets.drive === r) return formatAutomatic('40', automaticResultFor('40', key));
     return '';
@@ -146,12 +151,14 @@
     return rows.length ? `<div class="su-auto-fallbacks">${rows.join('')}</div>` : '';
   }
   function row(r, bootAt, withNow = true, key = 'summary', targets = null) {
-    const n = now(r, bootAt), raw = [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
+    const codex = isCodexRow(r);
+    const n = now(r, bootAt), raw = codex ? '' : [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
     const set = SETTINGS[r.enabled] || (r.enabled !== 'unknown' && sp(r.state_text || '')) || missing(key), parts = from(r);
     const note = automaticNote(r, key, targets);
-    return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(r.name || r.raw_name || '没有名字'))}${note ? `<small class="su-auto">${esc(sp(note))}</small>` : ''}</span>` +
+    const name = codex && /^ChatGPT 开机前台(?:\.lnk)?$/.test(r.name || r.raw_name) ? 'Codex' : r.name || r.raw_name || '没有名字';
+    return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(name))}${note ? `<small class="su-auto">${esc(sp(note))}</small>` : ''}</span>` +
       // 几个来源各成一段，折行时整段换到下一行
-      `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${i < parts.length - 1 ? '、' : ''}</span>`).join('') : esc(missing(key))}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
+      `<span class="su-from">${parts.length ? parts.map((t, i) => `<span class="su-part">${t}${!codex && i < parts.length - 1 ? '、' : ''}</span>`).join(codex ? '<br>' : '') : esc(missing(key))}</span><span class="su-set${r.enabled === 'disabled' ? ' su-set--off' : ''}">${esc(set)}</span>` +
       (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${n.clock ? keep(n.clock) + ' ' : ''}${n.word.split(/(?<=，)/).map(keep).join('<wbr>')}</span></span>` : '') + '</div>';
   }
   // “这次开机”那一列几种说法是什么意思（本人要页面上讲清机制，M928）：后台按哪种证据认的照实写

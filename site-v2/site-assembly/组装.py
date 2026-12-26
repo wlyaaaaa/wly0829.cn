@@ -1379,7 +1379,7 @@ def build_project_pages(real_pages, hidden=None):
             e = html.escape
             entry = (f'<section class="picture" id="{e(first["id"])}" data-initial-cover>'
                      f'<img crossorigin="anonymous" src="{e(first["image"])}" data-cover-pending width="{first["width"]}" height="{first["height"]}" '
-                     f'alt="{e(first["title"])}" fetchpriority="high"><h2 class="picture-title-fallback">{e(title)}</h2>'
+                     f'alt="{e(first["title"])}" fetchpriority="high" style="max-width:100%;height:auto"><h2 class="picture-title-fallback">{e(title)}</h2>'
                      '<p class="picture-cover-error" role="status">封面图暂时没加载出来。'
                      f'<br>{e(descriptions[f.name])}</p></section>')
             text = re.sub(r'(<main id="pictures"[^>]*>)', lambda m: m[0] + entry, text, count=1)

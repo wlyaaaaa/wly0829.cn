@@ -222,15 +222,14 @@
     const cats = (m.categories || []).filter(c => c?.name).slice().sort((a, b) => (a.name === '没分清') - (b.name === '没分清')
       || (finite(b.share) ? b.share : finite(b.amount) ? b.amount : 0) - (finite(a.share) ? a.share : finite(a.amount) ? a.amount : 0));
     const rows = cats.map(c => `<li><i class="fin-chip" style="--c:${pal.color[c.name] || '#cccbd3'}"></i><span class="fin-row__name">${esc(c.name)}</span><span class="fin-row__amt">${money(c.amount, viewer)}</span><span class="fin-row__pct">${pct(finite(c.share) ? c.share : finite(c.amount) && finite(m.total) && m.total > 0 ? c.amount / m.total : null)}</span></li>`).join('');
-    // 比前 3 个月：后台给了 top 才写（前面不够 3 个整月可比时 delta、top 都是 null）；访客那份 delta 是 null，金额画“••••”
+    // direction 只描述整月总额，top 按各类变动的绝对值排序，两者方向可能相反。
     const v = m.vs_prev3, way = { more: 1, less: -1, same: 0 }[v?.direction], dir = way ?? (finite(v?.delta) ? Math.sign(v.delta) : undefined);   // 多还是少照后台的 direction（本人、访客都给），没给再看 delta 的正负
     const top = v?.top ? `<b class="fin-em">${esc(v.top)}</b>` : '';
     const delta = owner && finite(v?.delta) ? `<b class="fin-em">${esc(yuan(Math.abs(v.delta)))}</b>` : `<b class="fin-em">${DOTS}</b>`;
     // 不够 3 个整月可比时 direction、delta 都是 null，不写这行；top 是 null 时只写前半句
+    const comparison = dir ? `比前 3 个月平均${dir > 0 ? '多' : '少'} ${delta}。` : '和前 3 个月平均差不多。';
     const cmp = isCur || pending || dir === undefined ? ''
-      : dir === 1 ? `比前 3 个月平均多 ${delta}${top ? `，主要多在 ${top}` : ''}。`
-      : dir === -1 ? `比前 3 个月平均少 ${delta}${top ? `，主要少在 ${top}` : ''}。`
-      : `和前 3 个月平均差不多${top ? `，变化最大的是 ${top}` : ''}。`;
+      : comparison + (top ? `金额变化最大的是 ${top}。` : '');
     const unsure = m.unsure && finite(m.unsure.count) && m.unsure.count > 0 ? `另有 ${m.unsure.count} 笔 ${money(m.unsure.amount, viewer)} 认不清是不是重复，没算进去。` : '';
     return `${sources.length ? `<ul class="fin-src">${sources.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       <p class="fin-panel__head"><span class="fin-panel__month">${esc(name)}</span><span class="fin-panel__total">${total}</span>${tag('month', viewer)}</p>

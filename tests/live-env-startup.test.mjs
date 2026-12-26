@@ -354,6 +354,7 @@ test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且
     name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'mixed', launch_state: 'observed',
     sources: [
       { source: 'startup_folder', name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled' },
+      { source: 'service', raw_name: 'CodexSandboxService', trigger: 'boot', enabled: 'enabled' },
       { source: 'packaged_app', name: 'Codex', raw_name: 'OpenAI.Codex!App', enabled: 'disabled' },
     ],
   };
@@ -381,7 +382,9 @@ test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且
 
   const impHtmlBeforeDrive = su.getEl('important-box').innerHTML;
   assert.equal((impHtmlBeforeDrive.match(/class="su-auto"/g) || []).length, 1, '39 is rendered exactly once without duplicating');
-  assert.match(impHtmlBeforeDrive, /上次 00:12 · 正常；名字是旧的，实际是 Codex；12-25 00:12 开机后把 Codex 调到前台/);
+  assert.match(impHtmlBeforeDrive, /窗口调到前台：上次 00:12 · 正常/);
+  assert.doesNotMatch(impHtmlBeforeDrive, /名字是旧的|上次 00:12.*12-25 00:12/);
+  assert.match(impHtmlBeforeDrive, /title="ChatGPT 开机前台.lnk">启动文件夹快捷方式.*启用.*<br>.*title="CodexSandboxService">沙盒服务.*登录前启动.*<br>.*title="OpenAI.Codex!App">应用自带启动项.*停用/);
   // Before any Google Drive row exists in loaded items, 40 renders as registered-only fallback note
   assert.match(impHtmlBeforeDrive, /data-automatic-fallback="40"/);
   assert.match(impHtmlBeforeDrive, /Google Drive<\/b> · 只登记、没回报结果 — 主机有两条启动登记；挂上没有、同步没有，看 Google Drive 自己/);
@@ -420,6 +423,13 @@ test('startup 页在缺少匹配行、缺少 automatic_results 以及翻页后�
   assert.doesNotMatch(missed, /开机时没起来/);
   assert.match(missed, /调到前台：.*两分钟内没确认调到前台[\s\S]*su-now--ok[\s\S]*进程已启动/);
   assert.match(missed, /只确认启动记录，调到前台的结果另列/);
+  summaryWatch.cbs.data({
+    items: [{ boot_at: '2026-12-25T12:39:00+08:00', important: { own: [page2Row], common: [] }, groups: [] }],
+    automatic_results: { '39': { state: 'error', at: '2026-12-23T12:42:00+08:00', detail: '前台验证超时；名字是旧的，实际是 Codex' } },
+  }, { viewer: { kind: 'owner' } });
+  const past = su.getEl('important-box').innerHTML;
+  assert.match(past, /本次开机前.*两分钟内没确认调到前台.*su-now--ok.*进程已启动/s);
+  assert.doesNotMatch(past, /名字是旧的|su-now--bad/);
 
   // (b) automatic_results undefined -> clean render with zero .su-auto and zero fallback notes
   const plainRow = { name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled', launch_state: 'observed', sources: [{ source: 'registry_run', name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled' }] };

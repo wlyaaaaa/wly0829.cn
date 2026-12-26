@@ -392,12 +392,17 @@ class ScanGlanceTests(unittest.TestCase):
                     body {margin:20px;overflow-x:clip;font:16px/24px sans-serif}
                     .flat {display:contents;overflow:hidden}
                     .crop {height:9px;overflow:hidden}
+                    .hc-name {display:block;width:64px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
                     .preview {width:100px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden}
                     </style><div class="flat card"><span id="normal">Visible&#8203; words</span></div>
                     <div style="margin-left:-16px">Inside viewport</div>
                     <div style="overflow:hidden;width:100px;white-space:nowrap"><span id="long">A very long line across the whole viewport</span></div>
                     <div style="position:absolute;left:96vw;white-space:nowrap" id="outside">Real viewport overflow</div>
                     <div class="crop"><div class="flat"><span id="cropped">Cut&#8203; text</span></div></div>
+                    <span class="hc-name" title="Full task name"><a href="/task">Full task name</a></span>
+                    <span class="hc-name" title="Partial"><a id="partial" href="/task">Partial title only</a></span>
+                    <span class="hc-name crop" title="Full task name"><a id="short" href="/task">Full task name</a></span>
+                    <span class="hc-name" title="Missing link" id="noLink">Missing link</span>
                     <div class="card"><div class="preview" data-clip="a">Read all these words by expanding</div></div>
                     <button aria-expanded="false" data-clip-for="a">Expand</button>
                     <button data-rep="issue" title="A long question name"><span class="preview">A long ques&#8203;tion name</span></button>
@@ -408,7 +413,7 @@ class ScanGlanceTests(unittest.TestCase):
                 page.eval_on_selector('#long', 'e => e.textContent = e.textContent.repeat(8)')
                 page.evaluate((scan.HERE / 'scan_glance_dom.js').read_text('utf8'))
                 self.assertCountEqual(page.evaluate("c => scanGlance(c).map(f=>f.selector)", config),
-                                      ["#long", "#outside", "#cropped", "#noMore", "#tooShort", "#wrong"])
+                                      ["#long", "#outside", "#cropped", "#noMore", "#tooShort", "#wrong", "#partial", "#short", "#noLink"])
                 page.set_content("""<!doctype html><style>
                     div {width:24px;margin-left:92vw;white-space:nowrap}
                     #flat {display:contents}
@@ -619,7 +624,10 @@ class ScanGlanceTests(unittest.TestCase):
                 "chats": "board.card('done', {ids: {el: 'recent'}});",
                 "items": "for (const kind of ['closed', 'reports']) {\n"
                          "  const c = board.card(kind, {ids: {el: kind}});\n}",
+                "agents": "",
                 "project": "function block(key, kind) { el.id = key; }\n"
+                           "function graphBlock(key, label) { const b = block(key, 'figs'); }\n"
+                           "const [script, href] = ['/live/project/equipment.js', '/live/project/equipment.css']; import(script);\n"
                            "if (location.hash === '#artifacts') block('artifacts', 'rows');\n"
                            "if (location.hash === '#missing') showNotice();",
             }
@@ -628,7 +636,11 @@ class ScanGlanceTests(unittest.TestCase):
                 (directory / "index.html").write_text(
                     f'<script defer src="/releases/current/live/{route}/page.js"></script>', encoding="utf-8")
                 (directory / "page.js").write_text(script, encoding="utf-8")
-            links = ("/live/chats/#recent", "/live/items/#closed", "/live/items/#reports",
+            (dist / "live/agents/index.html").write_text('<script src="./hours.js"></script>', encoding="utf-8")
+            (dist / "live/agents/hours.js").write_text('const s = `<section id="hours">`;', encoding="utf-8")
+            (dist / "live/project/equipment.js").write_text("const card = (key, title) => { const b = graph(key, title); }; card('now', 'status');", encoding="utf-8")
+            (dist / "live/project/unused.js").write_text('const s = `<section id="missing">`;', encoding="utf-8")
+            links = ("/live/agents/#hours", "/live/project/?id=proxyclean#now", "/live/chats/#recent", "/live/items/#closed", "/live/items/#reports",
                      "/live/project/?id=demo#artifacts", "/live/project/?id=demo#missing")
             (dist / "index.html").write_text("".join(f'<a href="{link}">read</a>' for link in links), encoding="utf-8")
             subprocess.run([sys.executable, "-B", "-X", "utf8", str(ROOT / "site-astro/tools/link_check.py"),

@@ -83,15 +83,16 @@
       const parts = segs(r.s, r.h.color), pick = r.h.id === 'all' ? 'data-only="all"' : `data-pick="${r.h.id}"`;
       const empty = r.s.total == null || (r.s.total === 0 && partial(r.s));
       const tiny = partial(r.s) && !r.s.display && r.s.total > 0;
+      const width = r.s.total > 0 ? `max(3px, ${pct(r.s.total)})` : '0%';
       const hours = empty ? '' : tiny ? minsText(r.s.total) : hrs(r.s.display, r.s.total);
       const [none, noneWord] = partial(r.s) ? [unread, '没读到'] : [fog, '没记录'];
       const prefix = partial(r.s) ? '至少' : '';
       const value = empty ? none : prefix ? `<small>${prefix}</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
       return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${empty ? noneWord : `${prefix && prefix + ' '}${hours}${tiny ? '' : ' 小时'}`}`)}">
         <span class="ag-hbar__name">${esc(r.h.name)}</span>
-        <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${r.s.total ? pct(r.s.total) : '0%'}">${parts.map(x =>
+        <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${width}">${parts.map(x =>
           `<i class="ag-hseg" data-kind="${x.k}" style="flex:${x.v}" title="${esc(`${r.h.name} · ${detail(r.s, x)}`)}"></i>`).join('')}</span>
-          <span class="ag-hbar__num" style="left:${r.s.total ? pct(r.s.total) : '0%'}">${value}</span></span></button>`;
+          <span class="ag-hbar__num" style="left:${width}">${value}</span></span></button>`;
     };
     const grid = ticks.map(t => `<i class="ag-hgrid" style="left:${t / (max / 60) * 100}%"><span>${esc(T.dec(t))}</span></i>`).join('');
     return `<div class="ag-hchart${rows.some(r => partial(r.s)) ? ' is-least' : ''}"><div class="ag-hplot"><div class="ag-hgrids" aria-hidden="true">${grid}</div>${rows.map(line).join('')}</div>

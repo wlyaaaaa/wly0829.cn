@@ -22,16 +22,25 @@ def live_ids_of(path, source):
     rel = os.path.relpath(path, a.dist).replace("\\", "/")
     if not rel.startswith("live/"):
         return set()
-    script_rel = rel.rsplit("/", 1)[0] + "/page.js"
-    scripts = re.findall(r'<script\b[^>]*\bsrc\s*=\s*(["\x27])(.*?)\1', source, re.I)
-    if not any(urllib.parse.urlsplit(url).path.lstrip("/") == script_rel
-               or urllib.parse.urlsplit(url).path.endswith("/" + script_rel) for _, url in scripts):
-        return set()
-    script = os.path.join(a.dist, *script_rel.split("/"))
-    if not os.path.isfile(script):
-        return set()
-    with open(script, encoding="utf-8") as handle:
-        code = handle.read()
+    # 只跟随这页实际引用的同目录脚本，兼容构建后的 /releases/<指纹>/ 前缀。
+    folder = "/" + rel.rsplit("/", 1)[0] + "/"
+    pending = re.findall(r'<script\b[^>]*\bsrc\s*=\s*["\x27]([^"\x27]+)', source, re.I)
+    modules = {}
+    while pending:
+        url = urllib.parse.urljoin("/" + rel, H.unescape(pending.pop()))
+        parent, _, name = urllib.parse.urlsplit(url).path.rpartition("/")
+        if not (parent + "/").endswith(folder) or not re.fullmatch(r"[\w.-]+\.js", name) or name in modules:
+            continue
+        script = os.path.join(os.path.dirname(path), name)
+        if not os.path.isfile(script):
+            continue
+        with open(script, encoding="utf-8") as handle:
+            modules[name] = js = handle.read()
+        pending.extend(re.findall(r'\bimport\s*\(\s*["\x27]([^"\x27]+)', js))
+        # 项目页以 [脚本, 样式] 选取模块，随后 import(script)。
+        if "import(script)" in js:
+            pending.extend(re.findall(r'\[\s*["\x27]([^"\x27]+\.js)["\x27]\s*,\s*["\x27][^"\x27]+\.css["\x27]', js))
+    code = "\n".join(modules.values())
     literal = r'["\x27]([\w-]+)["\x27]'
     # A live page can render a fixed section anchor after its first data load.
     ids = set(re.findall(r'<section\b[^>]*?\s+id\s*=\s*' + literal, code))
@@ -44,6 +53,11 @@ def live_ids_of(path, source):
     if "function block(key, kind)" in code and "el.id = key;" in code:
         ids.update(set(re.findall(r'\bblock\(\s*' + literal + r'\s*,', code)) &
                    set(re.findall(r'\blocation\.hash\s*===\s*["\x27]#([\w-]+)["\x27]', code)))
+        # graphBlock 把 key 交给 block 设为 id。只认沿用它的卡，不能把 data-card 算成锚点。
+        if re.search(r'function graphBlock\(key, [^)]+\)\s*\{\s*const \w+ = block\(key,', code):
+            for js in modules.values():
+                if re.search(r'const card = \(key, [^)]*\) => \{\s*const \w+ = graph\(key,', js):
+                    ids.update(re.findall(r'(?<![\w.])card\(\s*' + literal + r'\s*,', js))
     return ids
 
 
