@@ -94,7 +94,9 @@ class ButtonConfigTests(unittest.TestCase):
             path.write_text('window.PROJECT_CONFIG = ' + json.dumps(config) + ';\nwindow.PAGE_DATA = ' +
                             json.dumps(cards) + ';', encoding='utf8')
             hashes = []
-            with patch.dict(os.environ, WLY_REPOSITORY_PATHS=str(registry)):
+            with patch.dict(os.environ, WLY_REPOSITORY_PATHS=str(registry)), \
+                    patch.object(ASSEMBLY, 'project_visibility', return_value={}), \
+                    patch.object(ASSEMBLY, 'connect_fixed', return_value={}):
                 for visibility in ('public', 'INTERNAL'):
                     registry.write_text(json.dumps({'entries': [{'repo': 'Org/DEMO', 'visibility': visibility}]}))
                     hashes.append(ASSEMBLY.external_values()['@assembly/repo-visibility'])

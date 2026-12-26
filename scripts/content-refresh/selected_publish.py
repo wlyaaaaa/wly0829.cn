@@ -6,6 +6,7 @@ import re
 import subprocess
 from functools import cache
 from html import unescape
+from http.client import HTTPException
 from pathlib import Path
 from urllib.parse import quote, unquote
 
@@ -81,11 +82,17 @@ def known_addresses(cloud):
     return result
 
 
-def project_page(body, slug):
+def project_page(body, slug, private=None):
     decoder = json.JSONDecoder()
     config = decoder.raw_decode(body.split("window.PROJECT_CONFIG = ", 1)[1])[0]
     pages = config.pop("pages")
     content = decoder.raw_decode(body.split("window.PAGE_DATA = ", 1)[1])[0]
+    if private:
+        # A retained page also makes the other cards in its shared script available.
+        cards = [card for rows in content.values() for card in rows if isinstance(card, dict)]
+        if strip_private_sources(config, {"all": cards}, private) or any(
+                repo_name(link) in private for link in re.findall(r"//github\.com/[\w.-]+/[\w.-]+", body, re.I)):
+            raise ValueError("旧项目成品仍包含私仓入口")
     return config, pages.get(slug), content.get(slug)
 
 
@@ -268,17 +275,59 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
             return match[0]
         return ASSET.sub(normalize_asset, body)
 
+    current_private_repos = cache(private_repos)
+
+    @cache
+    def project_bytes(asset, url=None):
+        try:
+            if url is None:
+                return (dist / asset).read_bytes()
+            return read_previous_asset(asset, url) if read_previous_asset else None
+        except (OSError, HTTPException, KeyError, ValueError):
+            # Missing or unverifiable old objects cannot justify keeping the old HTML.
+            return None
+
     @cache
     def same_project_asset(asset, url):
         # An old page may still point to an earlier release than the last manifest.
-        path = dist / asset
-        if not path.is_file():
+        raw = project_bytes(asset)
+        if not raw:
             return False
-        raw = path.read_bytes()
         row = old_objects.get(asset, {})
         if row.get("url") == url and row.get("sha256"):
             return hashlib.sha256(raw).hexdigest() == row["sha256"]
-        return bool(read_previous_asset and raw == read_previous_asset(asset, url))
+        return raw == project_bytes(asset, url)
+
+    def same_page(asset, before, after):
+        old_raw, new_raw = versions(WEB / asset)
+        if not PROJECT_DATA.fullmatch(asset):
+            return old_raw is not None and old_raw == new_raw
+        if not old_raw or not new_raw:
+            return False
+        urls = [url.decode() for url in ASSET.findall(before) if old_index.get(url) == asset]
+        if not urls:
+            return False
+        if old_raw == new_raw:
+            # Only build inputs changed: no selected source edit explains a new script.
+            return all(same_project_asset(asset, url) for url in urls)
+        match = HTML_PAGE.search(after)
+        if not match:
+            return False
+        try:
+            slug = match[1].decode("utf-8")
+            if project_page(old_raw.decode("utf-8-sig"), slug) != project_page(new_raw.decode("utf-8-sig"), slug):
+                return False
+            current = project_bytes(asset)
+            if not current:
+                return False
+            page = project_page(current.decode("utf-8-sig"), slug)
+            for url in urls:
+                prior = project_bytes(asset, url)
+                if not prior or project_page(prior.decode("utf-8-sig"), slug, current_private_repos()) != page:
+                    return False
+        except (KeyError, ValueError, IndexError, TypeError, AttributeError):
+            return False
+        return True
 
     retained = {}
     for change in changes:
@@ -294,29 +343,6 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
         compared = compare_beacon(rel, before)
         if normalize(compared, old_index, techniques, rel) != normalize(after, new_index, techniques):
             continue
-        # A generated project script holds separate arrays for each page.
-        # Compare the unselected page's own source data before retaining its old script.
-        same_content = True
-        for asset in techniques:
-            if PROJECT_DATA.fullmatch(asset):
-                urls = [url.decode() for url in ASSET.findall(before) if old_index.get(url) == asset]
-                if not urls or not all(same_project_asset(asset, url) for url in urls):
-                    same_content = False
-                    break
-            old_raw, new_raw = versions(WEB / asset)
-            if old_raw is not None and old_raw == new_raw:
-                continue
-            match = HTML_PAGE.search(after)
-            if not (match and old_raw and new_raw and PROJECT_DATA.fullmatch(asset)):
-                same_content = False
-                break
-            slug = match[1].decode("utf-8")
-            try:
-                same_content = project_page(old_raw.decode("utf-8-sig"), slug) == project_page(new_raw.decode("utf-8-sig"), slug)
-            except (KeyError, ValueError, IndexError):
-                same_content = False
-            if not same_content:
-                break
-        if same_content:
+        if all(same_page(asset, before, after) for asset in techniques):
             retained[rel] = before
     return retained
