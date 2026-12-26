@@ -18,7 +18,7 @@ for (const row of body.querySelectorAll('li.shortcut')) {
     cap.tabIndex = 0;
     cap.title = '在键盘图上看' + cap.textContent;
     cap.setAttribute('aria-label',cap.title);
-    cap.addEventListener('click', () => { show(a); board.scrollIntoView({block:'center',behavior:'smooth'}); board.focus({preventScroll:true}); });
+    cap.addEventListener('click', () => inspect(a));
     cap.addEventListener('keydown', event => { if (['Enter',' '].includes(event.key)) { event.preventDefault(); cap.click(); } });
   }
 }
@@ -26,7 +26,46 @@ for (const cap of body.querySelectorAll('.g3-esc')) {
   add(cap.closest('.shortcut'), cap, cap.dataset.name, cap.dataset.tip, true);
 }
 const remoteLink = (id, title) => '<a href="/guides/remote-streaming-mobile/#'+id+'">'+title+' ↗</a>';
-body.querySelector('[data-remote="input-hotkeys"]')?.closest('section').insertAdjacentHTML('beforeend', '<div class="g3-remote" data-demo>'+remoteLink('stream-blackout','画面卡住、变黑或连不上')+remoteLink('input-hotkeys','键鼠跑错电脑或点不到底边')+'</div>');
+const stream = body.querySelector('#part-05');
+stream.insertAdjacentHTML('beforeend', '<div class="g3-remote" data-demo>'+remoteLink('stream-blackout','画面卡住、变黑或连不上')+remoteLink('input-hotkeys','键鼠跑错电脑或点不到底边')+'</div>');
+
+// 这几项在第五节换成键帽和对照表。原行仍是无脚本正文、反查和逐节复制的来源。
+const moon = key => actions.find(a => a.combo === 'Ctrl+Alt+Shift+' + key);
+const cancel = actions.find(a => a.extra && stream.contains(a.row));
+const quick = [moon('D'), moon('Z'), moon('Q'), cancel];
+const pairs = ['D','S','M'].map(k => [moon(k), actions.find(a => a.combo === 'Ctrl+Alt+' + k)]);
+const panel = document.createElement('div');
+panel.dataset.demo = '';
+panel.className = 'g3-stream';
+const title = a => !a.extra && a.row.dataset.short ? html(a.row.dataset.short) : a.name;
+function keyTile(a) {
+  const keys = a.keys.slice(0,-1).map(k => k + ' + ').join('');
+  const note = a === quick[0] ? '收起串流窗口，保持连接。台式机上的工作照常继续。' : a.tip;
+  return `<button data-pick="${a.id}"><span>${keys}<b>${a.keys.at(-1)}</b></span><strong>${title(a)}</strong><span>${note}</span></button>`;
+}
+function comparison(a) {
+  const note = a === quick[0] ? '点任务栏里的 Moonlight 切回台式机。画面定住时也可这样切一次。' : a.tip;
+  return `<td><button data-pick="${a.id}" aria-label="${a.combo}，${a.name}。${note}"><b>${a.name}</b>　${note}</button>${a.device==='desktop'?'<span>仅台式机可用</span>':''}</td>`;
+}
+panel.innerHTML = `
+  <div class="g3-context"><b>在笔记本的 Moonlight 窗口里按</b><span>点键帽或表格看按法，不会操作电脑。</span></div>
+  <div class="g3-quick">${quick.map(keyTile).join('')}</div>
+  <table><thead><tr><th>键</th><th>Ctrl + Alt + <b>Shift</b>　<span>控制串流</span></th><th>Ctrl + Alt　<span>不按 Shift</span></th></tr></thead>
+  <tbody>${pairs.map(([left,right])=>`<tr><th scope="row"><b>${left.keys.at(-1)}</b></th>${comparison(left)}${comparison(right)}</tr>`).join('')}</tbody></table>`;
+stream.querySelector('ul').before(panel);
+for (const b of panel.querySelectorAll('[data-pick]')) {
+  const a = actions[b.dataset.pick];
+  if (stream.contains(a.row)) {
+    a.row.classList.add('g3-in-panel');
+    a.target ??= b;
+  }
+  b.addEventListener('click', () => inspect(a));
+}
+function inspect(a) {
+  show(a);
+  board.scrollIntoView({block:'center',behavior:'smooth'});
+  board.focus({preventScroll:true});
+}
 
 const board = document.createElement('div');
 board.className = 'g3-stage';
@@ -89,12 +128,12 @@ function show(a, remember = false) {
   legend.textContent = '当前按法';
   illuminate(a.keys);
   const all = [...body.querySelectorAll('section[id]')].map(section => {
-    const items = subset.filter(x => section.contains(x.row) && !x.extra);
+    const items = subset.filter(x => section.contains(x.row));
     if (!items.length) return '';
     const heading = html([...section.querySelector('h2').childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim());
     return '<optgroup label="'+heading+'">'+items.map(x => `<option value="${x.id}">${x.name}　${x.combo}</option>`).join('')+'</optgroup>';
   }).join('');
-  choices.innerHTML = menu.map(x => `<button data-pick="${x.id}" aria-pressed="${x.row===a.row && !a.extra}">${x.row.dataset.short ? html(x.row.dataset.short) : x.name}</button>`).join('')
+  choices.innerHTML = menu.map(x => `<button data-pick="${x.id}" aria-pressed="${x.row===a.row && x.extra===a.extra}">${title(x)}</button>`).join('')
     + '<label>全部操作<select aria-label="选择全部清单中的操作"><option hidden selected>按用途选</option>'+all+'</select></label>';
   const alternatives = subset.filter(x=>x.row===a.row && !x.extra && !a.extra);
   const combo = alternatives.length > 1
@@ -102,13 +141,15 @@ function show(a, remember = false) {
     : a.combo.split('+').join(' + ');
   const back = selectedKey && byKey(selectedKey.dataset.key).some(x=>x.row!==a.row);
   const remote = a.row.dataset.remote;
-  const link = remote ? remoteLink(remote, remote === 'stream-blackout' ? '串流排障' : '串流键鼠') : '';
+  const link = remote ? remoteLink(remote, {'stream-blackout':'串流排障','input-hotkeys':'串流键鼠','daily-remote':'日常远控'}[remote]) : '';
+  const other = pairs.find(pair => pair.includes(a))?.find(x => x !== a && subset.includes(x));
+  const contrast = other ? `<button class="g3-contrast" data-pick="${other.id}">${a.keys.includes('Shift') ? '不按' : '加按'} Shift → ${other.name}${other.device==='desktop'?'（台式机）':''}</button>` : '';
   result.innerHTML = `<div class="g3-purpose"><b>${a.name}</b><span>${a.label}</span></div>
     <div class="g3-chord">${combo}</div>
-    <div class="g3-tip">${a.tip}</div>
+    <div class="g3-tip">${a.tip}</div>${contrast}
     <div class="g3-foot">${back ? '<button data-reverse>‹ 返回 '+selectedKey.dataset.key+' 的组合</button>' : link}<button data-locate>在清单中查看 ↓</button></div>`;
   body.querySelector('.g3-current')?.classList.remove('g3-current');
-  a.cap.classList.add('g3-current');
+  (a.target || a.cap).classList.add('g3-current');
 }
 function reverse(b) {
   selectedKey = b;
@@ -131,17 +172,20 @@ board.addEventListener('click', event => {
   if (b.hasAttribute('data-reset')) show(current);
   if (b.hasAttribute('data-reverse')) reverse(selectedKey);
   if (b.hasAttribute('data-locate')) {
-    current.row.scrollIntoView({block:'center',behavior:'smooth'});
-    current.cap.focus({preventScroll:true});
-    current.row.animate([{background:'#dbf6e6'},{background:'transparent'}],{duration:1700});
+    const target = current.target || current.row;
+    target.scrollIntoView({block:'center',behavior:'smooth'});
+    (current.target || current.cap).focus({preventScroll:true});
+    target.animate([{background:'#dbf6e6'},{background:'transparent'}],{duration:1700});
   }
 });
 board.addEventListener('change', event => show(actions[event.target.value]));
 function filter(device) {
   subset = actions.filter(a => device === 'all' || a.device === 'both' || a.device === device);
-  const preferred = device === 'all' ? 'desktop' : device;
+  const preferred = device === 'all' ? 'laptop' : device;
   const primary = subset.filter(a => a.device === preferred && a.cap === a.row.querySelector('kbd'));
-  menu = primary.filter(a => a.row.dataset.example).sort((x,y) => x.row.dataset.example - y.row.dataset.example);
+  menu = primary.filter(a => a.row.dataset.example).sort((x,y) => x.row.dataset.example - y.row.dataset.example)
+    .flatMap(a => a.row === cancel.row ? [a, cancel] : [a]);
+  for (const b of panel.querySelectorAll('[data-pick]')) b.hidden = !subset.includes(actions[b.dataset.pick]);
   for (const b of buttons) {
     const count = byKey(b.dataset.key).length;
     b.disabled = !count;

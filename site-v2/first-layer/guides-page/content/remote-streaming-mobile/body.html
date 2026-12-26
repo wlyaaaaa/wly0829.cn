@@ -2,7 +2,7 @@
   <div class="g5-day" data-copy-text="场景是在外用笔记本远控家里的台式机。台式机运行软件、存文件，笔记本收画面和声音，键盘鼠标的操作传回台式机。以下是使用说明，并未要求启动连接或操作电脑。
 1. 台式机开着并已进入 Windows 桌面。登录笔记本通常会打开 Moonlight 6.2.0 的主机列表，关闭过就自己再开。在家同网优先走局域网，在外确认笔记本已联网、Tailscale 在线。用原配对选台式机 → Desktop（桌面），不必重配。主机在线但停在登录页时，先在 /computer-access/#cell-win 的 Windows 卡点「解锁」，看到「Windows 已解锁」再连。
 2. 点进串流画面，打开开始菜单或切换一个原有窗口，确认响应的是台式机。串流里的 AI、程序和保存的文件都在台式机上。需要把文件带走，先传到笔记本，再到笔记本确认收到。普通文字可直接复制，图片和文件见第 04 节。
-3. 在笔记本按 Ctrl+Alt+Shift+D 最小化 Moonlight，回笔记本做事。点任务栏的 Moonlight 回到台式机桌面。只想释放键鼠用 Ctrl+Alt+Shift+Z，点回串流窗口，再按一次把键鼠交还台式机。用笔记本自己的 AI 查台式机时，说清「去主驾驶」，详情见 /guides/#dual-ai。
+3. 在笔记本按 Ctrl+Alt+Shift+D 最小化 Moonlight，回笔记本做事。点任务栏的 Moonlight 回到台式机桌面。只放开键鼠就按 Ctrl+Alt+Shift+Z。要交回台式机，左键点一下串流画面即可。用笔记本自己的 AI 查台式机时，说清「去主驾驶」，详情见 /guides/#dual-ai。
 4. 收工前在台式机上保存，按 Ctrl+Alt+Shift+Q 只断开串流，不注销、不关机。程序和窗口仍留在台式机，下次进同一个 Desktop 继续。连接或重连等待中用 Esc 取消。
 只有画面断了先按第 01 节处理，不要根据串流中断判断整机卡死。台式机失联但笔记本能上网，可开笔记本开始菜单 → ChatGPT（本机 Codex），用最近同步的副本。笔记本也没网时只能用已有的本地资料，云端 AI 需要联网。详见第 03 节。">
     <h2>用笔记本远控家里的台式机</h2>
@@ -85,7 +85,7 @@
 
 <section id="input-hotkeys" data-copy-text="适用：笔记本自维护版 Moonlight 6.2.0 串流家里台式机。以下组合键都在笔记本按。进游戏自动改为相对移动，切回桌面恢复原模式；必须松开鼠标按键且串流窗口有焦点。
 • Ctrl+Alt+Shift+M：自动切换失灵、鼠标移动不对或点不到底边时，在游戏相对移动和桌面坐标间手动切换。试点菜单下沿；手动切换后在当前这个游戏窗口内不会被后台自动改回原模式，再按可切回。不改 DPI 或灵敏度。
-• Ctrl+Alt+Shift+Z：鼠标困在串流窗口时释放键鼠，再按重新捕获。Win、Alt+Tab、Ctrl+Win+R 若在笔记本生效，说明没捕获；先让串流窗口获得焦点，按这组键重新捕获，或切全屏再按。确认响应的是台式机。
+• Ctrl+Alt+Shift+Z：放开键鼠，保留串流画面。要交回台式机，左键点一下串流画面。若串流窗口仍有焦点，也可以直接再按这组键。两种办法任选一种，连着做会再次放开键鼠。Win、Alt+Tab、Ctrl+Win+R 若仍在笔记本生效，切到全屏再试。
 • Ctrl+Alt+Shift+S：打开延迟、帧率和网络丢帧悬浮层，排查前后对比毫秒数和丢帧率，再按收起。
 • Ctrl+Alt+Shift+X：窗口与全屏互切，再按恢复。分不清时切到窗口，窗口内是台式机，外面是笔记本。
 • Ctrl+Alt+Shift+V：三端文字没同步或登录框禁粘贴时，先在笔记本复制文字，点准远端输入框再按，文字会直接键入。
@@ -103,7 +103,7 @@
   </div>
   <div class="keypad">
     <div><kbd>Ctrl+Alt+Shift+D</kbd><b>暂时回笔记本</b><span>最小化串流窗口，台式机上的工作继续。点任务栏的 Moonlight 回到台式机桌面。</span></div>
-    <div><kbd>Ctrl+Alt+Shift+Z</kbd><b>释放或交回键鼠</b><span>按一次放开键鼠。点回串流窗口，再按一次交回台式机。</span></div>
+    <div><kbd>Ctrl+Alt+Shift+Z</kbd><b>释放或交回键鼠</b><span>按一次放开键鼠。要交回台式机，左键点一下串流画面即可。</span></div>
     <div><kbd>Ctrl+Alt+Shift+Q</kbd><b>断开当前串流</b><span>先在台式机保存。断开不注销、不关机。还在连接或自动重连时用 <kbd>Esc</kbd> 取消。</span></div>
     <div><kbd>Ctrl+Alt+Shift+X</kbd><b>全屏或窗口</b><span>切到全屏，再按一次切回窗口。</span></div>
     <div><kbd>Ctrl+Alt+Shift+V</kbd><b>把文字键入台式机</b><span>文字没同步时，在笔记本复制，点准远端输入框再按。<a href="#file-clipboard">图片和文件另传</a>。</span></div>
@@ -115,7 +115,7 @@
   <p class="jump">需要主屏置顶、水冷屏按键、听写或通用软件键位？<a href="/guides/shortcuts/">打开完整《台式机与笔记本快捷键》→</a></p>
   <details>
     <summary>Win、Alt+Tab 或 Ctrl+Win+R 发到了笔记本？Fn+F 控制哪一台？</summary>
-    <p>Moonlight 没捕获键鼠。点回串流窗口，按 <kbd>Ctrl+Alt+Shift+Z</kbd> 重新捕获，或按 <kbd>Ctrl+Alt+Shift+X</kbd> 切到全屏再试。确认这次响应的是台式机。</p>
+    <p>左键点一下串流画面，把键鼠交回台式机。若串流窗口仍有焦点，也可以直接按 <kbd>Ctrl+Alt+Shift+Z</kbd>。<b>两种办法任选一种，连着做会再次放开键鼠。</b>若响应的仍是笔记本，按 <kbd>Ctrl+Alt+Shift+X</kbd> 切到全屏再试。</p>
     <p>两台电脑默认直发 F1–F12。按 <kbd>Fn+F</kbd> 切的是笔记本风扇档位。</p>
   </details>
   <details>

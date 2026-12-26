@@ -1,46 +1,66 @@
 const one = selector => body.querySelector(selector);
 const first = one('#popup-choice');
 if (!first || first.querySelector('.g4-chooser')) return;
-first.querySelector('h2').insertAdjacentHTML('beforeend', '<span class="g4-hint" data-demo>点情境看区别，这里不会授权或解锁</span>');
-const choices = [
-  {
-    task: '只办眼前这一步', option: '只放行这次',
-    icon: '<path d="M4 4h16v5a3 3 0 0 0 0 6v5H4v-5a3 3 0 0 0 0-6zM9 12l2 2 4-4"/>',
-    scope: '<b>只认这次的动作和对象。</b>例如删除或转移一个 GitHub 仓库、查一条 BitLocker 恢复密钥、改一次验证方式或默认时长。换对象或动作都要重新批准。',
-    effect: '<b>不解锁资料，不开无限制授权，也不续期。</b>本机弹窗首次显示起 5 分钟超时。手机最多等 30 分钟，批准后原连接须在 5 分钟内领取并使用。'
-  },
-  {
-    task: '查资料、填普通密码', option: '解锁个人资料',
-    icon: '<path d="M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v2H3zM3 11h18l-1 8H4z"/>',
-    scope: '<b>这台电脑上的对话共用。</b>AI 能查受管私人文件夹，也能查看、复制或后台代填单个普通网站或软件密码。另开窗口或对话都不续期。',
-    effect: '<b>不开也不延长无限制授权。</b>下方六类操作仍要本人验证。资料期按当前设置预填，核对时为 24 小时，可填 0.5–72 小时，支持小数。'
-  },
-  {
-    task: '连续办几件要验证的事', option: '开无限制授权',
-    icon: '<path d="m12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8.5 11.5l2.5 2.5 4.5-5"/>',
-    scope: '<b>弹窗默认仅当前对话，</b>可选全局。网页和桌面入口开全局。所选范围和期限内，本人明确指令优先于 AI 自有规则，六类免复验。登记新通行密钥或账号仍需真实新凭据。',
-    effect: '<b>主机资料同时解锁，整机共用。</b>仅当前对话的授权不跨对话。授权时长按当前设置预填，核对时为 24 小时，可填 0.5–72 小时，支持小数。'
-  }
-];
+first.querySelector('h2').insertAdjacentHTML('beforeend', '<span class="g4-hint" data-demo>点选看区别，这里不会授权或解锁</span>');
 const nav = one('.choices');
+const tasks = [
+  ['只办眼前这一步', 'M4 4h16v5a3 3 0 0 0 0 6v5H4v-5a3 3 0 0 0 0-6zM9 12l2 2 4-4'],
+  ['查资料、填普通密码', 'M3 7a2 2 0 0 1 2-2h5l2 2h7a2 2 0 0 1 2 2v2H3zM3 11h18l-1 8H4z'],
+  ['连续办几件要验证的事', 'm12 2 8 3v6q0 7-8 11-8-4-8-11V5zM8.5 11.5l2.5 2.5 4.5-5']
+];
+// 增强时直接用这一版的正文。脚本没加载时，所有选项与双机场景仍顺排可读。
+const choices = [...nav.children].map(card => ({
+  option: card.querySelector('h3').textContent,
+  flag: card.querySelector('.flag')?.textContent,
+  paragraphs: [...card.querySelectorAll('p')]
+}));
 nav.className = 'g4-chooser';
 nav.dataset.demo = '';
 nav.innerHTML = `
   <div class="g4-picks" role="group" aria-label="点情境查看弹窗选项，仅作演示">
-    ${choices.map(({task, option, icon}, i) => `
+    ${choices.map(({ option, flag }, i) => `
       <button type="button" aria-controls="g4-effect" data-choice="${i}">
-        <svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg>
-        <span>${task}<strong>${option}</strong>${i === 1 ? '<small>日常默认</small>' : ''}</span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="${tasks[i][1]}"/></svg>
+        <span>${tasks[i][0]}<strong>${option}</strong>${flag ? '<small>' + flag + '</small>' : ''}</span>
       </button>`).join('')}
   </div>
   <div id="g4-effect" class="g4-effect" aria-live="polite"></div>`;
-function showChoice(i) {
-  nav.querySelectorAll('button').forEach((button, index) => button.setAttribute('aria-pressed', index === i));
-  const choice = choices[i];
-  one('#g4-effect').innerHTML = `<p>${choice.scope}</p><p>${choice.effect}</p>`;
+function selectIn(group, initial, update) {
+  const buttons = [...group.querySelectorAll('button')];
+  function select(i) {
+    buttons.forEach((b, index) => b.setAttribute('aria-pressed', index === i));
+    update(i);
+  }
+  buttons.forEach((button, i) => button.addEventListener('click', () => select(i)));
+  select(initial);
 }
-nav.querySelectorAll('button').forEach(button => button.addEventListener('click', () => showChoice(+button.dataset.choice)));
-showChoice(1);
+selectIn(nav, 1, i => one('#g4-effect').replaceChildren(...choices[i].paragraphs));
+
+const places = [...first.querySelectorAll('.g4-panel')];
+const switcher = document.createElement('div');
+switcher.setAttribute('role', 'group');
+switcher.setAttribute('aria-label', '办事的电脑和确认位置，仅作演示');
+switcher.dataset.demo = '';
+for (const panel of places) {
+  const name = panel.querySelector('h4');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.textContent = name.textContent;
+  button.dataset.place = panel.dataset.place;
+  name.hidden = true;
+  switcher.append(button);
+}
+one('.g4-locations').append(switcher);
+selectIn(switcher, places.findIndex(panel => panel.dataset.place === 'remote'), i => {
+  places.forEach((panel, index) => { panel.hidden = index !== i; });
+});
+
+// 跳入折叠的手机说明时，目录跟随目标节，避免展开前的高度把高亮留在第二节。
+one('a[href="#phone-approval"]').addEventListener('click', event => {
+  if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  api.go(1, 'phone-approval');
+});
 
 const demo = one('.links');
 demo.className = 'g4-demo';
@@ -52,7 +72,7 @@ const group = (key, label, values) => `
     <div class="g4-switch">${values.map(([v, text]) => `<button type="button" data-key="${key}" data-hour="${v}">${text}</button>`).join('')}</div>
   </div>`;
 demo.innerHTML = `
-  <div class="g4-title"><h3>授权结束后，资料还能用多久？</h3><span>主机示例 · 仅当前对话获授权</span></div>
+  <div class="g4-title"><h3>授权结束后，资料还能用多久？</h3><span>台式机示例 · 仅当前对话获授权</span></div>
   <p>假设 09:00 在台式机为当前对话开了 6 小时无限制授权，原定 15:00 到期。</p>
   <div class="g4-controls">
     ${group('old', '原资料期', [[0,'原来锁着'],[13,'到 13:00'],[19,'到 19:00']])}
@@ -99,23 +119,6 @@ demo.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
 scrub.addEventListener('input', inspectTime);
 draw();
 
-const exceptions = first.querySelector('details');
-exceptions.insertAdjacentHTML('beforebegin', `
-  <h3 class="g4-subhead">只解锁资料，这六类仍须本人验证</h3>
-  <ol class="g4-six">
-    <li>批量导出或成批外发私人资料、聊天记录</li>
-    <li>够扣款的银行卡信息、支付密码、网银密码或 Windows 登录密码</li>
-    <li>取 BitLocker 恢复密钥原文</li>
-    <li>删除、转移 GitHub 仓库或将私有仓库改为公开</li>
-    <li>改验证方式、恢复方式、AI 授权入口或授权设置</li>
-    <li>成批删除散落难找的重要个人资料唯一原件</li>
-  </ol>`);
-exceptions.querySelector('.answer').insertAdjacentHTML('afterbegin', `
-  <p><b>第②项</b>密码中心按记录保护 High Value/（高价值凭据）。改名或从浏览器重新导入也不会取消保护。查看、复制、使用、改写或退役，只有适用的无限制授权能免验。</p>`);
-const cross = first.querySelector('details:last-child .answer p:last-child b');
-cross.after('只有两机本次启动后由台式机签发的全局授权，笔记本才能复用。');
-first.dataset.copyText = first.dataset.copyText.replace('主机同时解锁资料，两项截止取晚。', '主机同时解锁资料，资料截止取原资料期和新授权期中较晚的那个。');
-
 // 每次切版都移动当前正文节点，保留该版的原文、改写标记和链接。
 function indexRows(selector, prompts, recovery) {
   const rows = one(selector);
@@ -125,6 +128,11 @@ function indexRows(selector, prompts, recovery) {
     const row = document.createElement('details');
     const extra = recovery ? `<span>${recovery[i]}</span>` : '';
     row.innerHTML = `<summary><span></span><span>${prompts[i]}</span>${extra}</summary>`;
+    const technical = title.querySelector('small');
+    if (technical) {
+      technical.className = 'g4-technical';
+      title.after(technical);
+    }
     row.querySelector('span').append(...title.childNodes);
     title.remove();
     entry.className = 'answer';
@@ -133,19 +141,11 @@ function indexRows(selector, prompts, recovery) {
   });
   if (recovery) rows.insertAdjacentHTML('afterbegin', '<div class="g4-tablehead"><span>工具</span><span>什么时候用</span><span>换机或恢复时看什么</span></div>');
 }
-indexRows('.entries', ['进「授权与状态」看剩余时间、用手机审批或管理备用远控',
-  '打开「密码中心」管全机资料、全局授权、密码和剪贴板历史',
-  '断网或换机时，从备份盘打开「密码中心.exe」查改所选密码库']);
-one('.sub span').textContent = '断网时优先用恢复码，带上同代完整恢复集';
+indexRows('.entries', ['看台式机的剩余时间，用手机批准一件事，或临时开备用远控',
+  '在顶部两张卡管理资料锁和全局授权，在下方查密码或剪贴板历史',
+  '选要办事的电脑，找回等待确认的窗口，或给笔记本单独授权',
+  '在笔记本上查密码，或在新电脑上打开备份，不改变电脑授权']);
 one('.factors').className = 'g4-factors';
-const bounds = one('.bounds');
-const windows = bounds.lastElementChild.querySelector('.unit').closest('p');
-windows.className = 'g4-windows';
-bounds.before(windows);
-const opened = bounds.lastElementChild.querySelector('p:nth-of-type(4)');
-bounds.firstElementChild.append(opened);
-bounds.firstElementChild.querySelector('h3').textContent = '锁定后，哪些访问会停？';
-bounds.lastElementChild.querySelector('h3').textContent = '哪些仍能照常使用？';
 indexRows('.tools', ['按条目取用账号密码、银行卡、密钥或加密笔记',
   '经本人明确同意，加密高敏文件、目录或 ZIP，保留原件',
   '用独立密码或密钥文件保护，或把内容藏进图片',

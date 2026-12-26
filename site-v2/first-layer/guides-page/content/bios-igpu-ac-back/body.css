@@ -31,6 +31,23 @@ section code { font: .93em/1.4 Consolas, monospace; }
 #before ol { margin: .55em 0 0; padding-left: 1.35em; color: #392e20; }
 #before li + li { margin-top: .24em; }
 #before li::marker { font-weight: 700; color: #975612; }
+.g8-backups { grid-column: 1 / -1; margin-top: .75em; }
+.g8-media {
+  display: grid;
+  grid-template-columns: .93fr 1.07fr;
+  gap: .8em;
+}
+.g8-media label {
+  padding: .97em 1.2em;
+  border: var(--card-border);
+  border-radius: var(--card-radius);
+  box-shadow: var(--card-shadow);
+  background: #fffefb;
+}
+.g8-media b { display: block; font-size: 1.48em; letter-spacing: .01em; }
+.g8-media b span { font-size: .78em; margin-left: .35em; white-space: nowrap; }
+.g8-foot { display: flex; align-items: center; justify-content: space-between; gap: 1em; margin-top: 1em; }
+#before .g8-stop { margin-top: .85em; font-size: .92em; }
 .phone { display: grid; justify-items: center; gap: .6em; }
 :scope .save {
   display: inline-flex;

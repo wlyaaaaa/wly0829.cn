@@ -50,9 +50,7 @@ const stage = document.createElement('div')
 stage.className = 'g6-stage'
 stage.dataset.demo = ''
 stage.innerHTML = `
-  <div class="g6-period">${icon('calendar')}三家都选 <b>上月 1 号 → 今天</b>，跨月退款也能对上。
-    <a href="#ondemand-exports">ChatGPT 要等邮件，可先按第 2 节申请 ${icon('go')}</a>
-  </div>
+  <div class="g6-period">${icon('calendar')}</div>
   <div class="g6-board">
     <div class="g6-routes">${sources.map((s, i) => `
       <div class="g6-row" data-source="${i}">
@@ -84,14 +82,9 @@ stage.innerHTML = `
   </div>`
 const rows = [...stage.querySelectorAll('.g6-row')]
 const tip = core.querySelector('.mep-tip')
+stage.querySelector('.g6-period').append(...tip.childNodes)
 if (api.owner) {
   // 本人稿的收件说明、附注和截图要求只从已挂载的当版正文读取。
-  const period = stage.querySelector('.g6-period')
-  const link = period.querySelector('a')
-  link.firstChild.textContent = '看第 2 节 '
-  const range = period.querySelector('b')
-  range.textContent = cards[0].querySelector('.mep-band span').textContent
-  period.replaceChildren(period.querySelector('svg'), range, '　' + tip.textContent, link)
   rows.forEach((row, i) => {
     const card = cards[i]
     row.querySelector('.g6-name h3').after(card.querySelector('.mep-when'))
@@ -165,7 +158,7 @@ const examples = [
   }, {
     fields: ['账户总额', '可用现金', '各持仓股数'],
     cases: [
-      ['股数可见', '首屏留总额和现金，股票名和股数要同框。', '多屏时相邻两张重叠一行，末张截到最后一只。'],
+      ['股数可见'],
       ['股数在右侧', '少了股数这一列。', '横向滑到股票名和股数同框，再向下截其余持仓。', 2]
     ]
   }, {
@@ -185,10 +178,10 @@ const examples = [
 ]
 shots.querySelector('.mep-grid').classList.add('g6-shots')
 shots.querySelectorAll('.mep-shot').forEach((card, i) => {
-  const {cases} = examples[i]
   const original = card.querySelector('.mep-phone')
-  const fields = api.owner ? [...original.querySelectorAll('.mep-field + text')]
-    .flatMap(el => i === 2 ? read(el).split(/\s*\/\s*/) : read(el)) : examples[i].fields
+  if (api.owner) examples[i].fields = [...original.querySelectorAll('.mep-field + text')]
+    .flatMap(el => i === 2 ? read(el).split(/\s*\/\s*/) : read(el))
+  const {cases, fields} = examples[i]
   const phone = document.createElement('div')
   const title = read(original.querySelector('.mep-display'))
   phone.className = 'g6-sample g6-phone'
@@ -201,7 +194,7 @@ shots.querySelectorAll('.mep-shot').forEach((card, i) => {
   switcher.innerHTML = cases.map(([name]) => `<button type="button">${name}</button>`).join('')
   const message = card.querySelector('.mep-check')
   const note = card.querySelector('.mep-note')
-  if (api.owner) cases[0] = [cases[0][0], message.textContent, note.textContent]
+  if (api.owner || cases[0].length === 1) cases[0] = [cases[0][0], message.textContent, note.textContent]
   message.before(switcher)
   message.setAttribute('aria-live', 'polite')
   const eye = phone.querySelector('button')
@@ -230,3 +223,47 @@ shots.querySelectorAll('.mep-shot').forEach((card, i) => {
   choices.forEach((b, n) => { b.onclick = () => { scenario = n; hidden = false; draw() } })
   draw()
 })
+
+const sequence = document.createElement('figure')
+sequence.className = 'mep-card g6-shots g6-stitch'
+sequence.dataset.demo = ''
+const stockHead = '<div class="g6-column-head">股票<span>股数</span></div>'
+const sameRow = '<div class="g6-overlap">乙<span>20 股</span></div>'
+const [total, cash] = examples[1].fields
+sequence.innerHTML = `
+  <figcaption>
+    <strong>持仓一屏截不完</strong>
+    <div class="g6-choices" role="group" aria-label="对比两种截法">
+      <button type="button">截全了</button><button type="button">漏了一只</button>
+    </div>
+  </figcaption>
+  <div class="g6-spread">
+    <div class="g6-phone g6-sample g6-cut">
+      <b>第 1 张</b>
+      <div>${total}<span>可见</span></div>
+      <div>${cash}<span>可见</span></div>
+      ${stockHead}<div>甲<span>10 股</span></div>${sameRow}
+      <small class="g6-hole" aria-hidden="true">漏了乙</small>
+    </div>
+    <div class="g6-phone g6-sample g6-cut">
+      <b>第 2 张</b>
+      ${stockHead}${sameRow}<div>丙<span>30 股</span></div>
+    </div>
+    <div class="g6-result" aria-live="polite" aria-atomic="true">
+      <small>示例持仓按甲、乙、丙排列</small>
+      <strong></strong><p></p>
+    </div>
+  </div>`
+const modes = [...sequence.querySelectorAll('button')]
+function compareShots(missing) {
+  sequence.classList.toggle('g6-gap', missing)
+  modes.forEach((button, i) => button.setAttribute('aria-pressed', i === Number(missing)))
+  sequence.querySelector('.g6-result strong').textContent = missing
+    ? '从甲跳到丙，漏了乙。' : '接着上张最后一行，截到最后一只。'
+  sequence.querySelector('.g6-result p').textContent = missing
+    ? '回到甲那一行，补截到丙。要是还得分屏，下一张就从乙开始。'
+    : '两张都有「乙 20 股」，只算一只。最后一张能看清丙和它的股数，才算截全。'
+}
+modes.forEach((button, i) => { button.onclick = () => compareShots(i === 1) })
+compareShots(false)
+shots.querySelector('.mep-grid').after(sequence)

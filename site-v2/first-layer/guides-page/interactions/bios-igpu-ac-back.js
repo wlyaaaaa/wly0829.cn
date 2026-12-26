@@ -18,21 +18,19 @@ const usb = icon(`
   <rect x="98" y="25" width="7" height="22" rx="3.5" fill="white"/>
 `, '0 0 120 72');
 const box = '<input type="checkbox" autocomplete="off">';
-before.querySelector('ol li:last-child').remove();
 before.querySelector('.phone').insertAdjacentHTML('afterbegin', '<b>重启前先存图</b>');
-before.insertAdjacentHTML('beforeend', `
-  <div class="g8-backups" data-demo>
-    <div class="g8-media">
-      <label>${chip}<span><span><kbd>F3</kbd> 第一份 · 主板</span><b>Setup Profile 1</b>清 CMOS 可能丢失这份存档。</span>${box}</label>
-      <label>${usb}<span><span><kbd>F3</kbd> 第二份 · U 盘 · Select File in HDD/FDD/USB</span><b>RECOVER <span>约 28 GB · FAT32</span></b>Kingston DataTraveler 3.0，别选 2 TB 致态盘。</span>${box}</label>
-    </div>
-    <div class="g8-foot"><b role="status" class="g8-back-status"></b><span>BIOS 不显示盘符，找 F 盘就认卷标 RECOVER。两份都只在同版 F4b 读回。</span></div>
-    <div class="g8-demo">点卡片打勾，只在本页做标记。换册或刷新后清空，不改电脑设置。<a href="#save-and-redline">看 F10 核对表 ↓</a></div>
+before.querySelectorAll('.g8-media label').forEach((card, index) => {
+  card.insertAdjacentHTML('afterbegin', index ? usb : chip);
+  card.insertAdjacentHTML('beforeend', box);
+});
+get('.g8-backups').insertAdjacentHTML('beforeend', `
+  <div class="g8-demo" data-demo><b role="status" class="g8-back-status"></b>
+    <span>点卡片打勾只在本页做标记，不改电脑设置。换册或刷新后清空。</span>
   </div>`);
 const backups = [...before.querySelectorAll('.g8-media input')];
 function showBackups() {
   const [board, stick] = backups.map(el => el.checked);
-  get('.g8-back-status').textContent = board && stick ? '两份都已勾选' : board ? '还差 U 盘存档' : stick ? '还差主板存档' : '两份都在，才开始改';
+  get('.g8-back-status').textContent = board && stick ? '两份都已勾选' : board ? 'U 盘还没勾' : stick ? '主板还没勾' : '备份已勾 0 / 2';
 }
 before.querySelector('.g8-media').addEventListener('change', () => { showBackups(); update(); });
 showBackups();
@@ -40,7 +38,7 @@ showBackups();
 const options = `<div class="g8-switch" data-demo role="group" aria-label="AC BACK 改前的值">
   <button type="button" data-ac="unknown">还没看</button>
   <button type="button" data-ac="kept">原本已是 Always On</button>
-  <button type="button" data-ac="change">需要改</button>
+  <button type="button" data-ac="change">原来是其他值</button>
 </div>`;
 ac.querySelector('table').outerHTML = `
   <div class="g8-ac">
@@ -51,8 +49,6 @@ const cpu = get('#cstate-pss');
 const explanation = document.createElement('div');
 explanation.className = 'g8-core';
 explanation.append(...cpu.querySelectorAll('table ~ p'));
-explanation.children[1].innerHTML = '改后 3–7 天里，如果只在待机或逛网页等轻载时突然重启，<b>只把本节两项改回 Disabled</b>。';
-explanation.querySelector('.result').innerHTML = '空闲核心能降频休眠，全天待机发热更少。待机功耗预计降低约 <span class="g8-watts">20–35 W</span>，以实测为准。';
 cpu.append(explanation);
 
 const records = [...body.querySelectorAll('#igpu tr, #cstate-pss tr')].map(tr => [
@@ -69,7 +65,7 @@ condition.remove();
 list.remove();
 how.insertAdjacentHTML('afterend', `
   <div class="g8-f10" data-demo>
-    <div class="g8-select"><b>AC BACK 改前的值</b>${options}<button class="g8-clear" type="button">清空表内勾选</button></div>
+    <div class="g8-select"><b>先选 AC BACK 改前的值</b>${options}<button class="g8-clear" type="button">清空表内勾选</button></div>
     <div class="g8-compare">
       <div class="g8-sheet">
         <div class="g8-line g8-head"><span>核对</span><span>章节</span><span>弹窗里的项目</span><span>改前</span><span></span><span>目标值</span></div>
@@ -81,15 +77,15 @@ how.insertAdjacentHTML('afterend', `
       </div>
       <div class="g8-aside">
         <div role="status" class="g8-live"></div>
-        <div class="g8-fix"><b>少了一项，或值对不上？</b>
-          <div>先别保存，回到对应页核对。</div>
+        <div class="g8-fix"><b>多了、少了，或值对不上？</b>
+          <div>先选 No 或按 Esc，再回对应页核对。</div>
           <div><a href="#igpu">01 核显</a><a href="#ac-back">02 来电</a><a href="#cstate-pss">03 休眠</a></div>
-          <b>还有其他项目？</b>
-          <div>不选 Yes。撤掉误改的项目，再核对整张表。拿不准就放弃本次改动。</div>
+          <b>还是拿不准？</b>
+          <div>选 Save &amp; Exit → <strong>Exit Without Saving</strong> → Yes，不保存退出。</div>
         </div>
       </div>
     </div>
-    <div class="g8-rule">逐项对上、没有额外改动、电压和时序都没变，才选 <b>Yes</b>。本表只记勾选，不检测或更改 BIOS。</div>
+    <div class="g8-rule">首次一起改 01–03，逐项对上、没有额外改动、电压和时序都没变，才在 F10 弹窗选 <b>Yes</b>。本表不检测或更改 BIOS。</div>
   </div>`);
 const rollback = document.createElement('div');
 rollback.className = 'g8-rollback';
@@ -114,7 +110,7 @@ function choose(next) {
   get('.g8-choice').innerHTML = ({
     kept: '保持 <b>Always On</b>，F10 应列 <b>5 项</b>，不含 AC BACK。',
     change: '改为 <b>Always On</b>，F10 应列 <b>6 项</b>，含 AC BACK。',
-    unknown: '目标是 <b>Always On</b>。原值决定 F10 列 5 项还是 6 项。'
+    unknown: '看到 Memory 或 Always Off 就选「原来是其他值」。'
   })[state];
   update();
 }
@@ -123,8 +119,8 @@ function update() {
   const count = marks.filter(Boolean).length;
   const pending = state === 'unknown';
   const title = pending ? '应有 5 或 6 项' : `应有 ${marks.length} 项`;
-  const detail = pending ? '只有 AC BACK 需要改时，弹窗里才会多出这一行。' :
-    state === 'kept' ? 'AC BACK 保持 Always On，不应列入变更。' : '应包含 AC BACK，原值按屏幕核对，目标是 Always On。';
+  const detail = pending ? '已是 Always On 就看 5 项。这次改成 Always On 才看 6 项。' :
+    state === 'kept' ? '核显 3 项＋休眠 2 项。AC BACK 没改，弹窗里不应有这一行。' : '核显 3 项＋休眠 2 项，再看 AC BACK → Always On。';
   const missing = lines.filter(row => !row.hidden && !row.querySelector('input').checked);
   const status = pending ? '请先选 AC BACK 原值' : missing.length === 1 ? `还差 ${missing[0].querySelector('b').textContent}` :
     missing.length ? `还有 ${missing.length} 项待勾选` :

@@ -4,8 +4,8 @@
   "visibility": "D",
   "order": 3,
   "layout": "wide",
-  "summary": "按使用场景查台式机和笔记本的快捷键、鼠标操作及适用设备。",
-  "updated_at": "2026-12-26",
+  "summary": "在笔记本远控台式机时查怎么切回本地、释放键鼠或断开。也能点键盘和鼠标反查两台电脑的快捷键。",
+  "updated_at": "2026-12-27",
   "devices": ["desktop", "laptop"],
   "maintenance": "on_change",
   "watch_sources": ["pcconfig", "pc-panel-hub", "chinese-asr", "emerald-veil", "sunshine-remote-streaming"],
@@ -13,11 +13,11 @@
     {
       "title": "主屏、窗口与屏保",
       "shortcuts": [
-        {"keys": [["Ctrl", "Win", "R"]], "name": "主屏黑幕", "text": "主屏变黑，远程桌面仍可见。远程画面顶部的白色状态卡亮绿点，再按变灰，主屏恢复。连续 15 分钟无键鼠操作且无声也会自动黑幕，动键鼠或有声音即恢复。", "device": "desktop", "tip": "只黑台式机主屏，远程画面顶部的状态卡会闪出绿点。再按一次，灰点表示主屏已恢复。", "example": 3, "remote": "stream-blackout"},
+        {"keys": [["Ctrl", "Win", "R"]], "name": "主屏黑幕", "text": "台式机主屏变黑，远程桌面仍可见。画面顶部的白卡亮绿点，再按一次变灰，主屏恢复。连续 15 分钟无键鼠操作且无声也会自动黑幕。动键鼠或有声音只能解除自动黑幕。", "device": "desktop", "tip": "只黑台式机主屏，远程画面顶部的状态卡会闪出绿点。再按一次，灰点表示主屏已恢复。", "example": 3, "remote": "stream-blackout"},
         {"keys": [["Alt", "鼠标左键拖动"]], "name": "拖动窗口", "text": "按住 Alt，用鼠标左键拖窗口的任意位置，不用找标题栏（AltSnap）。", "device": "desktop", "example": 5},
         {"keys": [["Alt", "鼠标右键拖动"]], "name": "缩放窗口", "text": "按住 Alt，改用鼠标右键拖窗口的任意位置，就能调大小（AltSnap）。", "device": "desktop"},
         {"keys": [["Ctrl", "Win", "↑"]], "name": "置顶窗口", "text": "先点中窗口，再按这组键。绿色空心边框表示已置顶，再按一次取消。", "device": "desktop", "example": 1, "initial": true},
-        {"keys": [["Ctrl", "Win", "↓"]], "name": "截取局部小窗", "text": "单击高亮段落或拖框，选中的区域会实时更新。把鼠标移进小窗，按 Esc 关闭。", "device": "desktop", "example": 2, "short": "局部小窗", "esc": {"name": "关闭局部小窗", "tip": "先把鼠标移进局部小窗，再按 Esc。"}},
+        {"keys": [["Ctrl", "Win", "↓"]], "name": "截取局部小窗", "text": "单击高亮段落或拖框，选中的区域会实时更新。框选时按右键取消。想关闭小窗，把鼠标移进去按 Esc。", "device": "desktop", "example": 2, "short": "局部小窗", "esc": {"name": "关闭局部小窗", "tip": "先把鼠标移进局部小窗，再按 Esc。还在框选时，Esc 只取消这次框选。"}},
         {"keys": [["Ctrl", "Win", "/"]], "name": "查桌面快捷键", "text": "再次按这组键、按 Esc 或点浮窗外面都能关闭。", "device": "desktop", "esc": {"name": "关闭快捷键浮窗", "tip": "在桌面快捷键速查浮窗里按 Esc，或直接点浮窗外面。"}},
         {"keys": [["Ctrl", "Win", "E"]], "name": "启动泡泡屏保", "text": "翠幕平时 6 分钟自动出现。动一下键鼠或手柄就能退出。", "device": "desktop"}
       ]
@@ -34,7 +34,7 @@
     {
       "title": "中文语音听写",
       "shortcuts": [
-        {"keys": [["Win", "H"], ["Ctrl", "Win", "H"]], "name": "中文听写", "text": "两组键任选。白绿胶囊出现就开始，再按收起并暂停。首次加载模型时亮黄灯，已经在录音，稍等就会出字。20 分钟内再按可直接听写。空闲满 20 分钟后模型退出，释放内存和显存，托盘仍在，下次再按会重新加载。", "device": "desktop", "tip": "两组键任选。白绿胶囊亮黄灯时已经在录音，稍等就会出字。再按暂停。", "example": 4},
+        {"keys": [["Win", "H"], ["Ctrl", "Win", "H"]], "name": "中文听写", "text": "先点输入框，两组键任选。白绿胶囊出现就开始，再按收起并暂停。首次亮黄灯时已经在录音，稍等就会出字。20 分钟内再按可直接听写。空闲满 20 分钟后模型退出，释放内存和显存，托盘仍在，下次再按会重新加载。", "device": "desktop", "tip": "先点输入框，两组键任选。亮黄灯时已经在录音，稍等就会出字。再按暂停。", "example": 4},
         {"keys": [["Esc"]], "name": "取消这一段", "text": "听写中只撤掉还没输入的段落。要暂停听写，再按一次启动听写的组合键。", "device": "desktop"}
       ]
     },
@@ -46,17 +46,18 @@
       ]
     },
     {
+      "id": "part-05",
       "title": "Moonlight 远程串流",
       "shortcuts": [
-        {"keys": [["Ctrl", "Alt", "Shift", "Q"]], "name": "断开串流", "text": "已连上时用这组键断开。正在连接或等自动重连时按 Esc 取消。需要时重连台式机的 Desktop（桌面）。", "device": "laptop", "tip": "已连上时断开串流。正在连接或等自动重连时，直接按 Esc 取消。", "example": 1, "esc": {"name": "取消串流等待", "tip": "连接或自动重连时按 Esc 取消等待。已连上时用 Ctrl+Alt+Shift+Q 断开。"}, "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "S"]], "name": "看串流统计", "text": "查看延迟、帧率和网络丢帧率，再按一次收起。少一个 Shift 就是划词翻译。", "device": "laptop", "example": 2, "short": "串流统计", "initial": true, "remote": "stream-blackout"},
-        {"keys": [["Ctrl", "Alt", "Shift", "Z"]], "name": "释放键鼠", "text": "鼠标困在串流里时按一次回到本地。点回串流窗口，再按一次把键鼠交给台式机。", "device": "laptop", "example": 3, "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "X"]], "name": "切换全屏", "text": "在全屏与窗口之间切换，再按一次恢复。", "device": "laptop", "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "D"]], "name": "最小化串流窗口", "text": "画面定住时先最小化再切回来。少一个 Shift 就是截图翻译。", "device": "laptop", "remote": "stream-blackout"},
-        {"keys": [["Ctrl", "Alt", "Shift", "C"]], "name": "显示本地鼠标指针", "text": "再按一次隐藏。要把键鼠交回本地，把末尾的 C 换成 Z。", "device": "laptop", "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "L"]], "name": "锁定鼠标范围", "text": "把鼠标限制在串流画面内。要临时回到本地，用 Ctrl+Alt+Shift+Z 释放键鼠。", "device": "laptop", "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "V"]], "name": "把文字键入远端", "text": "先在笔记本复制文字，点准远端输入框再按，剪贴板里的文字会直接输入。", "device": "laptop", "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "M"]], "name": "切换游戏鼠标", "text": "进退游戏会自动切换。若点不到菜单底边，松开鼠标键，让串流窗口获得焦点再按。当前游戏里会保留手动选择，再按可切回。", "device": "laptop", "tip": "点不到菜单底边时，松开鼠标键，点回串流窗口再按。再按一次切回。", "example": 4, "short": "游戏鼠标", "remote": "input-hotkeys"}
+        {"keys": [["Ctrl", "Alt", "Shift", "D"]], "name": "最小化串流窗口", "text": "在笔记本的 Moonlight 窗口里按，回到笔记本，串流继续。点任务栏里的 Moonlight 切回台式机。画面定住时也可这样切一次。少按 Shift，Ctrl+Alt+D 是截图翻译。", "device": "laptop", "tip": "回到笔记本，串流继续。点任务栏里的 Moonlight 切回台式机。", "short": "回笔记本", "initial": true, "example": 1, "remote": "daily-remote"},
+        {"keys": [["Ctrl", "Alt", "Shift", "Z"]], "name": "释放键鼠", "text": "画面保留，键鼠回到笔记本。要交回台式机，左键点一下画面，或趁串流窗口还在前台再按这组键。两种办法任选一种。", "device": "laptop", "tip": "保留画面，键鼠回笔记本。交回台式机时，左键点画面或在原窗口再按一次，二选一。", "example": 2, "remote": "input-hotkeys"},
+        {"keys": [["Ctrl", "Alt", "Shift", "Q"]], "name": "断开串流", "text": "已连上时先保存再断开。台式机不注销、不关机，程序继续运行。下次连台式机的 Desktop（桌面）。正在连接或等自动重连时按 Esc 取消。", "device": "laptop", "tip": "已连上时，先保存再断开。台式机上的程序继续运行，下次连 Desktop（桌面）。", "example": 3, "esc": {"name": "取消等待", "tip": "只在连接或自动重连时用。已经连上了，用 Ctrl+Alt+Shift+Q 断开。"}, "remote": "daily-remote"},
+        {"keys": [["Ctrl", "Alt", "Shift", "S"]], "name": "看串流统计", "text": "查看延迟、帧率和网络丢帧率，再按一次收起。少按 Shift，Ctrl+Alt+S 是划词翻译。", "device": "laptop", "tip": "查看延迟、帧率和网络丢帧率，再按一次收起。", "example": 4, "short": "串流统计", "remote": "stream-blackout"},
+        {"keys": [["Ctrl", "Alt", "Shift", "M"]], "name": "切换游戏鼠标", "text": "进游戏自动改为相对移动，切回桌面时恢复。点不到菜单底边时，松开鼠标键，让串流窗口处在前台再按。当前游戏里保留手动选择，再按可切回。少按 Shift，Ctrl+Alt+M 是台式机麦克风静音。", "device": "laptop", "tip": "进出游戏自动切换。点不到菜单底边时，松开鼠标键，在串流窗口里手动切换。本场游戏内有效，再按恢复。", "remote": "input-hotkeys"},
+        {"keys": [["Ctrl", "Alt", "Shift", "X"]], "name": "切换全屏", "text": "分不清正在操作哪台电脑时，先切到窗口。画面里是台式机，外面是笔记本。再按一次回全屏。", "device": "laptop", "remote": "input-hotkeys"},
+        {"keys": [["Ctrl", "Alt", "Shift", "V"]], "name": "把文字键入台式机", "text": "先在笔记本复制文字，点准台式机上的输入框再按。只能输入文字，不能传图片或文件。", "device": "laptop", "remote": "input-hotkeys"},
+        {"keys": [["Ctrl", "Alt", "Shift", "C"]], "name": "显示本地鼠标指针", "text": "桌面鼠标模式下，再按一次隐藏笔记本指针。要释放键鼠，用 Ctrl+Alt+Shift+Z。", "device": "laptop", "remote": "input-hotkeys"},
+        {"keys": [["Ctrl", "Alt", "Shift", "L"]], "name": "锁定鼠标范围", "text": "桌面鼠标模式下，把指针限制在串流画面内，再按一次解除。", "device": "laptop", "remote": "input-hotkeys"}
       ]
     },
     {
@@ -66,12 +67,12 @@
         {"keys": [["Ctrl", "Alt", "S"]], "name": "划词翻译", "text": "先选中能复制的文字，再用 STranslate 翻译。", "device": "both"},
         {"keys": [["Ctrl", "Alt", "D"]], "name": "截图翻译", "text": "图片上的字选不中时，用 STranslate 框选画面翻译。", "device": "both"},
         {"keys": [["Ctrl", "Alt", "F11"]], "name": "切换声音输出", "text": "用 SoundSwitch 在音箱与耳机之间切换。麦克风静音另有按键。", "device": "desktop"},
-        {"keys": [["Ctrl", "Alt", "M"]], "name": "麦克风静音", "text": "用 SoundSwitch 关闭麦克风，再按恢复。串流里多按一个 Shift 是切换游戏鼠标。", "device": "desktop"},
+        {"keys": [["Ctrl", "Alt", "M"]], "name": "麦克风静音", "text": "用 SoundSwitch 将台式机当前麦克风静音，再按恢复。串流里多按一个 Shift 是切换游戏鼠标。", "device": "desktop", "tip": "将台式机当前麦克风静音，再按恢复。"},
         {"keys": [["Ctrl", "Alt", "F"], ["双击", "Ctrl"]], "name": "全盘找文件", "text": "打开或收起 Everything，也可按 Esc 关闭。双击 Ctrl 只认台式机实体键盘，串流时用 Ctrl+Alt+F。", "device": "desktop", "tip": "双击 Ctrl 只认台式机实体键盘。串流时用 Ctrl+Alt+F，按 Esc 关闭。", "esc": {"name": "关闭文件搜索", "tip": "在 Everything 搜索窗口中按 Esc 关闭。"}},
         {"keys": [["Space"]], "name": "预览文件", "text": "先在资源管理器中选中文件，再按空格键用 QuickLook 预览。", "device": "both"},
         {"keys": [["双击桌面空白"]], "name": "切换桌面图标", "text": "用鼠标左键双击桌面空白处，显示或隐藏图标。展开 30 秒后自动收起。", "device": "desktop"},
         {"keys": [["鼠标前侧键"], ["后侧键"]], "name": "复制和粘贴", "text": "雷蛇鼠标的前侧键复制（Ctrl+C），后侧键粘贴（Ctrl+V）。", "device": "both", "key_names": {"鼠标前侧键": "复制", "后侧键": "粘贴"}},
-        {"keys": [["Fn", "F"]], "name": "切换风扇档位", "text": "只切换笔记本的风扇。两台电脑默认直接发送 F1–F12，按住 Fn 再按功能键才用附加功能。", "device": "laptop", "example": 5, "short": "切换风扇"}
+        {"keys": [["Fn", "F"]], "name": "切换风扇档位", "text": "只切换笔记本的风扇。两台电脑默认直接发送 F1–F12，按住 Fn 再按功能键才用附加功能。", "device": "laptop"}
       ]
     }
   ]

@@ -1,7 +1,7 @@
 {
   "slug": "bios-igpu-ac-back",
   "title": "BIOS 核显、来电与休眠改动",
-  "summary": "技嘉 X870E AORUS PRO ICE · F4b：核显只留 128 MB，恢复供电就开机（Always On），开启 9950X3D 核心休眠。",
+  "summary": "技嘉 X870E AORUS PRO ICE · F4b。先存两份设置，再把核显预留调到 128 MB、来电开机设为 Always On，开启 9950X3D 核心休眠。实际设置待进 BIOS 核对。",
   "visibility": "D",
   "layout": "canvas",
   "temporary": true,
@@ -11,6 +11,6 @@
   "watch_sources": ["pcconfig"],
   "body_file": "body.html",
   "style_file": "body.css",
-  "done_when": "在设置页确认 AC BACK 为 Always On，F10 中本次各项核对无误，正常进桌面，Windows 可见内存约 63.5 GB，C 盘 BitLocker 已恢复 Protection On。确认平衡电源计划、amd3dvcacheSvc 运行、空闲降频和游戏核心停靠，观察 3–7 天无轻载重启。AI 将新基线写回 E:\\PCConfig\\docs\\recovery\\bios-settings.md 并同步恢复介质（F 盘 RECOVER 及 G/H 备份盘）后撤册。",
-  "temporary_note": "轻载观察 3–7 天。核对通过后，AI 把新设置写回恢复文档及 F、G、H 三盘，再撤下这本手册。"
+  "done_when": "在设置页确认 AC BACK 为 Always On。首次一起改时，原来已是 Always On 就核对 F10 的 5 项，本次改为 Always On 就核对 6 项。正常进桌面，Windows 可见内存约 63.5 GB，C 盘 BitLocker 已恢复 Protection On。确认平衡电源计划、amd3dvcacheSvc 运行、空闲降频和游戏核心停靠，观察 3–7 天无轻载重启。AI 将新设置写回 E:\\PCConfig\\docs\\recovery\\bios-settings.md 并同步到 RECOVER U 盘和 G、H 备份盘后撤册。",
+  "temporary_note": "改后观察 3–7 天。核对通过后，AI 把新设置写回恢复文档，同步到 RECOVER U 盘和 G、H 备份盘，再撤下这本手册。"
 }

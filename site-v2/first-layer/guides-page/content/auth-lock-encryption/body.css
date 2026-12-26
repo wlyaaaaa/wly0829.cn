@@ -42,7 +42,7 @@ section + section { border-top: var(--rule); padding-top: 1.45em; }
 .choices .choice {
   position: relative;
   display: grid;
-  grid-row: span 4;
+  grid-row: span 3;
   grid-template-rows: subgrid;
   row-gap: 0;
   padding: 1em .92em .7em;
@@ -68,36 +68,10 @@ section + section { border-top: var(--rule); padding-top: 1.45em; }
   letter-spacing: .04em;
 }
 
-.links {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  margin: .85em 0 1.18em;
-  padding: .64em 0;
-  background: var(--wash);
-  border-radius: var(--card-radius);
-}
-.links div { display: flex; align-items: center; justify-content: center; gap: .5em; padding: 0 .55em; }
-.links div + div { border-left: 1px solid #c4d5c7; }
-.links span {
-  padding: .4em .85em;
-  text-align: center;
-  text-wrap: balance;
-  font-weight: 700;
-  line-height: 1.35;
-  border-radius: 2.5em;
-  background: #fffefa;
-  box-shadow: 0 2px 6px #302c2220;
-}
-.links small { display: block; margin-top: .15em; font-size: .83em; font-weight: 500; color: #53534e; }
-.links svg { flex: none; width: 2em; stroke: #4b4a46; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; fill: none; }
-.links i { display: grid; justify-items: center; color: #828681; font: 500 .72em/1.15 var(--sans); white-space: nowrap; }
-.links i svg { width: 3.2em; stroke: #818580; stroke-width: 2.5; }
-.links div:first-child svg { stroke: var(--green); stroke-width: 4; }
-.links div:first-child span:last-child { color: var(--green); }
-
+.links { margin: .85em 0; padding: .75em 1em; background: var(--wash); border-radius: var(--card-radius); }
 .sub { display: flex; align-items: baseline; gap: 1em; padding: 1.3em 0 .7em; font-size: 1.23em; }
-.sub span, h4 small, .tools h3 small { color: #62615a; font: 500 .82em/1.4 var(--sans); }
-.factors { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.sub span, .tools h3 small { color: #62615a; font: 500 .82em/1.4 var(--sans); }
+.entries, .factors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .factors h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: .3em; margin-bottom: .4em; font-size: 1.12em; }
 .factors .offline { border-color: var(--green); background: var(--wash); }
 .limit {
@@ -109,7 +83,7 @@ section + section { border-top: var(--rule); padding-top: 1.45em; }
 }
 .bounds, .tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .bounds div:first-child h3 { background: #efede7; }
-.restore { display: grid; grid-template-columns: 2fr 1fr; gap: 1.25em; border-color: var(--green); background: var(--wash); }
+.restore { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25em; border-color: var(--green); background: var(--wash); }
 .restore p + p { padding-left: 1.25em; border-left: 1px solid #c4d5c7; }
 .tools { align-items: start; }
 .tools h3 small { display: inline-block; margin-left: .55em; font-size: .69em; }
@@ -148,22 +122,11 @@ section details[open]::details-content { block-size: auto; opacity: 1; }
 .answer > * + * { margin-top: .55em; }
 .answer ol { padding-left: 1.65em; }
 .answer li::marker { color: var(--green); font-weight: 700; }
-.six > span { display: block; font-size: .94em; padding-left: 1.32em; text-indent: -1.32em; line-height: 1.42; }
 
 @media (max-width: 1610px) {
-  .links { font-size: .93em; }
-  .links span { padding-inline: .55em; }
-  .links div { gap: .32em; }
-  .links svg { width: 1.7em; }
   .tools h3 small { display: block; margin: .16em 0 0; }
 }
 @media (max-width: 1350px) {
-  .links { grid-template-columns: 1fr; gap: .7em; padding: .85em; font-size: 1em; }
-  .links div { display: grid; grid-template-columns: 1fr 2.4em 1fr; justify-items: stretch; gap: 1em; }
-  .links div + div { border-left: 0; }
-  .links div > svg { justify-self: center; }
-  .links small { display: inline; margin-inline-start: .65em; }
-  .factors { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   :is(.choices, .entries, .factors, .bounds, .tools) > div { padding-inline: .72em; }
 }
 @media (max-width: 1080px) {
@@ -171,7 +134,7 @@ section details[open]::details-content { block-size: auto; opacity: 1; }
   .restore { gap: .65em; }
   .restore p + p { border: 0; padding: 0; }
   .tools h3 small { display: inline-block; margin-left: .55em; }
-  .choice p b:first-child, .links small { display: block; margin: 0 0 .15em; }
+  .choice p b:first-child { display: block; margin: 0 0 .15em; }
   .choice h3 { padding-inline: .15em; font-size: 1.22em; }
   .choices { gap: 9px; }
   .choice p { font-size: .96em; }

@@ -102,11 +102,45 @@
 .guide-body[data-slug="shortcuts"] .keys kbd:is(.g3-current,:hover) { color:#00783d; border-color:#98d8af; background:linear-gradient(#f8fff9,#e9f8ed) }
 .guide-body[data-slug="shortcuts"] .keys kbd:hover { transform:translateY(-2px) }
 .g3-esc.g3-current { color:#00783d; background:#e9f8ed; font-weight:700 }
+.g3-stage .g3-contrast { align-self:flex-start; font-size:.88em; color:#006f38; text-align:left; font-weight:620 }
+.g3-contrast:hover { text-decoration:underline; text-underline-offset:.24em }
+.g3-in-panel { display:none }
+.g3-stream { margin-bottom:.9em; line-height:1.55 }
+.g3-context { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:.3em 1em; margin:.1em 0 .7em }
+.g3-context span,.g3-stream th span,.g3-stream td > span { font-size:.84em; color:#5b665e; font-weight:450 }
+.g3-stream button { color:inherit; cursor:pointer; background:none; border:none; font:inherit; transition:background .16s,box-shadow .16s }
+.g3-quick { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.85em; margin-bottom:1em }
+.g3-quick button {
+  display:flex; flex-direction:column; align-items:center; padding:.75em .88em; gap:.22em;
+  border-radius:1em; border:1px solid #dcded6; background:linear-gradient(#fff,#f7f6f1);
+  box-shadow:inset 0 1px white,0 2px 2px #392e2112,0 4px 8px #392e2110
+}
+.g3-quick button > span:first-child { line-height:1.44; font-size:.93em; white-space:nowrap }
+.g3-quick b,.g3-stream th b { color:#008341 }
+.g3-quick b { font-size:1.2em; font-weight:780 }
+.g3-quick strong { font-weight:710; font-size:1.11em }
+.g3-quick button > span:last-child { color:#48554c; font-size:.85em; text-wrap:pretty }
+.g3-quick button:is(:hover,.g3-current) { border-color:#7dcd9d; background:linear-gradient(#fbfffb,#eaf8ef); box-shadow:0 3px 8px #00834512 }
+.g3-stream table { width:100%; border:1px solid var(--line); border-radius:.82em; border-spacing:0; overflow:hidden; table-layout:fixed; font-size:.94em }
+.g3-stream th { padding:.5em .95em; text-align:left; line-height:1.38 }
+.g3-stream thead { background:#f8f8f5 }
+.g3-stream tr > * + * { border-left:1px solid var(--line) }
+.g3-stream tbody tr > * { border-top:1px solid var(--line) }
+.g3-stream tr > th:first-child { width:4.1em; text-align:center; padding:0 }
+.g3-stream tbody th b { background:#eaf7ee; border-radius:.5em; display:inline-grid; place-items:center; width:2em; height:1.8em; font-size:1.1em }
+.g3-stream td { padding:0 }
+.g3-stream td > button,.g3-stream td > span { display:block; padding:.62em .95em; text-align:left; width:100%; text-wrap:pretty }
+.g3-stream td > button:not([hidden]) + span { display:none }
+.g3-stream td > button:is(:hover,.g3-current) { background:#eff9f1 }
+.g3-stream td > button:focus-visible { outline-offset:-3px }
+.g3-stream td b { white-space:nowrap; font-weight:690 }
 @container (max-width:1030px) {
   .g3-stage { gap:2.5%; grid-template-columns:minmax(0,2fr) minmax(308px,1fr) }
   .g3-purpose { margin-top:.75em }
   .g3-foot { margin-top:0 }
   .g3-chord { font-size:1.48em }
+  .g3-quick { gap:.55em; font-size:.95em }
+  .g3-quick button { padding:.6em .55em }
 }
 @container (max-width:885px) {
   .g3-stage { grid-template-columns:1fr; gap:1.2em }
@@ -115,4 +149,8 @@
   .g3-purpose { margin-top:0 }
   .g3-chord { font-size:1.38em }
   .g3-match { flex-direction:column; gap:.9em; border-bottom:0 }
+  .g3-quick { grid-template-columns:repeat(2,minmax(0,1fr)) }
+  .g3-context { gap:.25em }
+  .g3-stream tr > th:first-child { width:3.4em }
+  .g3-stream th span { display:block; margin-top:.12em }
 }
