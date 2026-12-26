@@ -793,12 +793,15 @@ test('board.js ?view=closed mode and expanded background refresh also origin-syn
 
 test('本人续页断连后保留原稿，重连兑现一次点击，返回按身份恢复深度，撤权清空', async () => {
   const now = Date.now(), at = new Date(now).toISOString(), token = 'x'.repeat(43);
-  let attempts = 0, forbidden = false, backup = 0;
+  let attempts = 0, forbidden = false, substitute = false, backup = 0;
   const fetchHandler = async url => {
     const path = String(url), more = path.includes('cursor=50');
     if (path.includes('visitor-content')) backup++;
     if (path.includes('release-identity')) return Response.json({ release_id: 'test' });
     if (forbidden) return Response.json({}, { status: 403 });
+    if (substitute && path.endsWith('/ledger')) return Response.json(makeLedgerPayload(at, {
+      history: [makeHistoryRow('public', at, '公开改写词')], history_total: 1, next: null, seq: 2,
+    }), { headers: { 'X-Live-Source': 'visitor-content' } });
     if (more && !attempts++) return Response.json({ host_off_basis: 'external_dual_probe', host_off_at: at }, { status: 503 });
     const row = makeHistoryRow(more ? 'b' : 'a', at, '同名事项', { outcome: 'recovered', resolution: 'recovered' });
     return Response.json(makeLedgerPayload(at, { history: [row], history_total: 2, next: more ? null : '50',
@@ -822,6 +825,11 @@ test('本人续页断连后保留原稿，重连兑现一次点击，返回按�
   const other = mountLedgerPage({ now, token: 'y'.repeat(43), fetchHandler, back, search: location.search });
   await waitFor(() => other.html().includes('同名事项'));
   assert.doesNotMatch(other.html(), /第 2 件/);
+  substitute = true;
+  await restored.sandbox.window.Live.get('ledger', {}, undefined, true);
+  assert.equal(restored.sandbox.window.Live.viewerKind(), 'owner');
+  assert.match(restored.html(), /同名事项 · 第 2 件/);
+  assert.doesNotMatch(restored.html(), /公开改写词/);
   forbidden = true;
   await restored.sandbox.window.Live.get('ledger', {}, undefined, true);
   assert.doesNotMatch(restored.html(), /同名事项/);

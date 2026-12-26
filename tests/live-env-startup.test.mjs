@@ -76,21 +76,9 @@ function makeAutomaticClient() {
   const shortStamp = at => dateFmt.format(new Date(at)) === dateFmt.format(new Date(nowIso)) ? timeFmt.format(new Date(at)) : stamp(at);
   const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
-  function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
-    if (!row || !['ok', 'error', 'missing', 'recovered'].includes(row.state)) return null;
-    const at = automaticTime(row.at), recovered = automaticTime(row.recovered_at);
-    const state = row.state === 'missing' && row.waiting === true ? 'waiting' : row.state;
-    const last = recovered || at, reason = typeof row.detail === 'string' ? keepReadingTime(row.detail.trim()) : '';
-    const detail = state === 'error' ? (reason === failure ? '' : reason || '程序没记下原因') : state === 'missing' ? reason || '一条结果都没记下' : '';
-    const text = {
-      ok: last ? `上次 ${last} · ${ok}` : ok,
-      error: at ? `${at} 起${failure}` : failure,
-      missing: '没回报',
-      waiting: '等下一轮',
-      recovered: `${at} 出错一次，${recovered} 好了`,
-    }[state];
-    return { state, at, text, detail, inline: detail ? `${text} · ${detail}` : text };
-  }
+  const client = read('live/_lib/live-client.js');
+  const source = client.slice(client.indexOf('function automaticResult('), client.indexOf('const failingStamp ='));
+  const automaticResult = vm.runInNewContext(source + '\nautomaticResult', { automaticTime, keepReadingTime, clockOffset: 0 });
   return { stamp, automaticTime, automaticResult, clock: () => nowIso };
 }
 

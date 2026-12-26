@@ -1173,7 +1173,8 @@
       : !at.includes('\u00a0') && !recovered.includes('\u00a0'));
     const state = row.state === 'missing' && row.waiting === true ? 'waiting'
       : row.state === 'recovered' && !currentRecovery ? 'ok' : row.state;
-    const last = recovered || at, reason = typeof row.detail === 'string' ? keepReadingTime(row.detail.trim()) : '';
+    const last = recovered || at, reason = typeof row.detail === 'string' ? keepReadingTime(row.detail.trim())
+      .replace(/两分钟里没能调到前台|chatgpt_foreground_not_verified|前台验证超时/g, '两分钟内没确认调到前台') : '';
     const detail = state === 'error' ? (reason === failure ? '' : reason || '程序没记下原因') : state === 'missing' ? reason || '一条结果都没记下'
       : state === 'waiting' ? '刚开始记结果' : '';
     const next = automaticTime(row.next_at);
