@@ -1545,6 +1545,28 @@
     if (!savedComputerAt && !stale(x) && !expired(x, computerVisitorAt ?? window.Live.clock?.())) return '';
     return `上次${x.state === 'offline' ? '不通' : x.authenticated_at ? '通' : '入口通'}，现在未确认`;
   }
+  // 分组可能已经过期，却没被列入“本次读取失败”。各自按本版生成时刻和有效期核对。
+  function readingGaps(d, unread, names) {
+    const missing = Array.isArray(d?.missing_readings) ? d.missing_readings : [];
+    const gaps = new Set([...unread, ...missing].map(g => sp(U.fieldText(names[g?.key] ?? g?.name ?? g)).trim()).filter(Boolean));
+    const block = d?.blocks?.stutters, row = judge('stutter');
+    const stoppedAt = block?.recorded_at ?? row?.recorded_at ?? unread.find(g => g.key === 'stutter')?.recorded_at;
+    if (d && !offline()) {
+      const lost = x => x && (stale(x) || expired(x, computerVisitorAt) || x.read_error || x.refresh_error || x.gray_reason ||
+        ['gray', 'off'].includes(x.level) || ['unavailable', 'warming'].includes(x.state) ||
+        ['unknown', 'unavailable', 'partial', 'stale', 'warming'].includes(x.lamp_q ?? x.q));
+      for (const key of Object.keys(names)) if (lost(judge(key))) gaps.add(names[key]);
+      for (const [key, id] of Object.entries(LIGHT_READINGS)) {
+        const m = metric(id);
+        if (lost(m) || (m && m.value == null)) gaps.add(names[key]);
+      }
+      // 总览的更新时刻不代表最后一笔合格帧。电脑没有在用时，采集端会明确说明。
+      const quiet = (row?.lamp_q ?? block?.lamp_q) === 'ok' && /电脑没有在用/.test(block?.reason || row?.reason);
+      const oldFrame = expired({ at: stoppedAt, stale_after: block?.stale_after ?? row?.stale_after }, computerVisitorAt);
+      if (lost(block) || (!quiet && (d.stutters == null || oldFrame))) gaps.add(names.stutter);
+    }
+    return { givenMissing: [...gaps], stoppedAt };
+  }
   function renderCount(c) {
     const extra = ['yellow', 'red'].includes(computer?.stability?.level) ? [{ key: 'stability', name: '台式机稳定性', level: computer.stability.level, reason: computer.stability.text }] : [];
     const remote = (computer?.remote || []).filter(x => x.state === 'offline' || ['yellow', 'red', 'blue'].includes(x.level)).map(x => {
@@ -1587,15 +1609,16 @@
         ? `<a id="attention-protection" href="${protectionHref}">${U.withChevron(name)}</a>` : name;
       return heading + (stamp ? `<wbr><span class="computer-attention-at">（${esc(stamp)} 读到）</span>` : '');
     });
-    const stutterRow = (computer?.groups || []).find(x => x.key === 'stutter');
-    const earlier = [];
+    const { givenMissing, stoppedAt } = readingGaps(computer, groups.unread, names);
+    const stutterMissing = givenMissing.includes(names.stutter), stamp = when(iso(stoppedAt));
+    const stutterGap = stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂缺最新依据' : '';
+    const earlier = [], unresolved = [];
     const unread = g => {
-      if (readingRecovered(g.key, g)) return [];
+      if (g.key === 'stutter' || readingRecovered(g.key, g)) return [];
+      unresolved.push(g.name);
       const m = LIGHT_READINGS[g.key] && metric(LIGHT_READINGS[g.key]);
       const archive = offline() && (m?.archive_status ?? g.archive_status), failed = m?.read_error || m?.refresh_error;
-      const stamp = g.key === 'stutter'
-        ? (Object.hasOwn(g, 'recorded_at') ? g.recorded_at : stutterRow?.recorded_at)
-        : archive ? archive.at : m?.last_success_at ?? m?.sampled_at ?? m?.source_at ?? (failed && !stale(m) ? null : m ? m.at : g.at);
+      const stamp = archive ? archive.at : m?.last_success_at ?? m?.sampled_at ?? m?.source_at ?? (failed && !stale(m) ? null : m ? m.at : g.at);
       if (!offline() && LIGHT_READINGS[g.key]) {
         if (Number.isFinite(m?.value) && (failed || stale(m)) && when(stamp)) earlier.push(label(g) + (failed ? '这次没读到，' : '') + '上次实测 ' + esc(when(stamp)));
         else if (m?.value == null && [m?.why, m?.reason, g.why, g.reason].includes('没有记录')) earlier.push(label(g) + '没有记录');
@@ -1619,21 +1642,23 @@
       return `<a${screening ? ' id="attention-impersonation"' : ''} href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>${fields.length ? `（${fields.join('；')}）` : ''}`;
     });
     // M666：两版照缺组清单写。卡顿的最后一次读数用合格帧时刻，沿用 M004、M616 的口径。
-    const givenMissing = Array.isArray(computer?.missing_readings) ? [...new Set(computer.missing_readings.map(g => sp(U.fieldText(g?.name ?? g)).trim()).filter(Boolean))] : null;
-    const lacking = givenMissing ? givenMissing.flatMap(name => {
+    const lacking = givenMissing.flatMap(name => {
       const key = Object.keys(names).find(key => names[key] === name);
       const row = groups.unread.find(x => sp(U.fieldText(x.name)).trim() === name)
         || computer?.groups?.find(g => (g.key ?? g.id) === key);
       return unread({ ...row, key: row?.key ?? key, name });
-    }) : groups.unread.flatMap(unread);
+    });
     const latest = lacking.reduce((last, { stamp }) => Date.parse(stamp) > (last ? Date.parse(last) : -Infinity) ? stamp : last, null);
     const missingNames = lacking.slice(0, 3).map(({ name }) => name).join('、');
     const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
-    const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || !!givenMissing?.length;
+    const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || givenMissing.length > 0;
     const missing = lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`;
-    const lines = !confirmed.length && lacking.length
-      ? [missing, ...earlier, lacking.length < keys.length && '已读到的项目里，暂未发现异常']
-      : [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`, ...earlier, missing];
+    const basisGap = stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂缺最新依据' : '');
+    if (computer) window.showRestart(part('restart'), route, offline() || !!savedComputerAt, netViewer, computer.interrupt, basisGap);
+    else { window.showRestart.clear(true); U.html(part('restart'), ''); part('restart').hidden = true; }
+    const lines = !confirmed.length && basisGap
+      ? [esc(stutterGap), missing, ...earlier, !warnings.length && !review.length && givenMissing.length < keys.length && '已读到的项目里，暂未发现异常']
+      : [`<b>已确认异常 ${confirmed.length} 组</b>${confirmed.length ? '：' + confirmed.join('；') : ''}`, esc(stutterGap), ...earlier, missing];
     if (review.length) lines.push(`<b>需核实 ${review.length} 组</b> · ${review.join('、')}`);
     part('count').hidden = !known;
     U.html(part('count'), known ? lines.filter(Boolean).map(line => `<span style="flex-basis:100%">${keepHeroWords(line)}</span>`).join('') : '');
@@ -1961,7 +1986,6 @@
 
   function renderHero(d) {
     U.html(part('head'), U.status(d).lamp + U.head(headText(d), { lamp: false }));
-    window.showRestart(part('restart'), route, offline() || !!savedComputerAt, netViewer, d.interrupt);
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
     const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);

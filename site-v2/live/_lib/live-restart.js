@@ -15,7 +15,7 @@
   function paint() {
     clearTimeout(expiry);
     if (!panel?.host.isConnected) return;
-    const { host, route, archive, kind } = panel;
+    const { host, route, archive, kind, basisGap } = panel;
     const home = host.classList.contains('kv-restart');
     const it = reading?.impact;
     const stamp = it && U.archiveStamp(it.at);
@@ -23,7 +23,7 @@
     const left = until - Date.now();
     host.hidden = false;
     if (archive || window.Live.offline() || !stamp || !(left > 0) || U.isStale(it) || it.q === 'warming') {
-      U.html(host, '重启影响暂无实时状态，等待更新');
+      U.html(host, (basisGap ? U.esc(basisGap) + '。' : '') + '重启影响暂无实时状态，等待更新');
       return;
     }
     expiry = setTimeout(paint, left + 1);
@@ -32,7 +32,7 @@
     const jobs = it.items || [];
     const count = it.count ?? (Number.isInteger(it.chats) && Number.isInteger(it.tasks) ? it.chats + it.tasks : jobs.length || null);
     const known = count > 0, clear = count === 0 && !partial;
-    const title = known ? '建议先别重启' : clear ? '可以重启' : '还不能判断能否重启';
+    const title = basisGap ? '暂时无法判断是否适合重启' : known ? '建议先别重启' : clear ? '可以重启' : '还不能判断能否重启';
     const impact = `重启${partial ? '至少' : ''}会打断 ${count} 项工作`;
     const reason = known ? impact : clear ? '没有会被打断的工作' : '工作名单还没齐';
     const gaps = fields.length ? [...new Set(fields.flatMap(x => typeof x === 'string' ? x.split('，').map(reason =>
@@ -46,7 +46,7 @@
     const rows = links.map(link => `<div>${link}</div>`).join('');
     const open = host.querySelector('details[open]') ? ' open' : '';
     const list = !rows ? '' : home ? `<details data-fold-anchor data-key="restart-jobs"${open}><summary class="more">查看受影响的工作 <span class="more__chev">›</span></summary>${rows}</details>` : rows;
-    U.html(host, `<strong>${title}${stamp ? `　<time>${U.esc(stamp)}</time>` : ''}</strong><span>${reason}。${gap}</span>${list}`, false);
+    U.html(host, `<strong>${title}${stamp ? `　<time>${U.esc(stamp)}</time>` : ''}</strong><span>${basisGap ? U.esc(basisGap) + '。' : ''}${reason}。${gap}</span>${list}`, false);
   }
   function refresh(force = false) {
     if (!panel || panel.kind !== 'public' || document.hidden || pending || panel.archive || window.Live.offline()) return;
@@ -62,12 +62,12 @@
   function clearReading() {
     reading = checkedAt = pending = null;
   }
-  window.showRestart = (host, route, archive, viewer, impact) => {
+  window.showRestart = (host, route, archive, viewer, impact, basisGap = '') => {
     // 本人名单只随本页实时正文更新。切换来源时，晚到的公开稿也不能盖掉它。
-    const kind = viewer === 'owner' && impact ? 'owner' : 'public';
+    const kind = viewer === 'owner' ? 'owner' : 'public';
     if (archive || window.Live.offline() || panel?.kind !== kind) clearReading();
-    panel = { host, route, archive, kind };
-    if (kind === 'owner' && !archive && !window.Live.offline()) reading = { impact, until: deadline(impact.valid_until) };
+    panel = { host, route, archive, kind, basisGap };
+    if (kind === 'owner' && !archive && !window.Live.offline()) reading = impact ? { impact, until: deadline(impact.valid_until) } : null;
     paint();
     refresh();
   };

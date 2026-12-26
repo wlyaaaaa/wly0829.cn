@@ -949,7 +949,8 @@
     let parts, peak, slow, typical, scales, game, packet, focus, gaps, main = 1;
     function draw(box, kind) {
       const big = box === boxes[0], fps = kind === 1, H = big ? 378 : 166;
-      const W = box.clientWidth - (big ? 0 : 28), L = fps ? (big ? 48 : 32) : (big ? 68 : 53), R = W - (big ? 10 : 5);
+      const L = fps ? (big ? 48 : 32) : (big ? 68 : 53), right = big ? 10 : 5;
+      const W = Math.max(L + right + 1, box.clientWidth - (big ? 0 : 28)), R = W - right;
       const X = p => +(L + p * (R - L)).toFixed(2), label = names[kind];
       const hatch = `url(#session-gap-${kind})`;
       let svg = `<defs><pattern id="session-gap-${kind}" width="6" height="6" patternUnits="userSpaceOnUse">
@@ -1557,8 +1558,10 @@
       }
       note.hidden = five || !stage.hidden;
       if (five) {
-        note.hidden = !g.legacy && (frames || !finite(g.avg_fps));
-        note.textContent = g.legacy ? '旧记录无法核对逐秒帧率和单帧耗时，这两项留空。' : '只有瞬时样本，不能用来算整场实测平均。';
+        note.hidden = false;
+        const basis = '最慢一帧从逐帧记录里找，单帧耗时图只取每秒有效采样的最后一帧，图中峰值超出纵轴时用三角标出。';
+        note.textContent = g.legacy ? '旧记录无法核对逐秒帧率和单帧耗时，这两项留空。'
+          : (!frames && finite(g.avg_fps) ? '只有瞬时样本，不能用来算整场实测平均。' : '') + basis;
         return;
       }
       if (stage.hidden) {

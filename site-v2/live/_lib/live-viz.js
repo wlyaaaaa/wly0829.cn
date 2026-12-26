@@ -798,7 +798,7 @@
       <div class="vz-bars__plot"><svg class="vz-bars__svg" aria-hidden="true"></svg><div class="chart__axis" aria-hidden="true"></div></div><div class="vz-bars__x"></div>`;
     const vals = host.querySelector('.chart__vals'), plot = host.querySelector('.vz-bars__plot'), svg = plot.firstElementChild, xs = host.querySelector('.vz-bars__x'), axisEl = host.querySelector('.chart__axis');
     waitBox(plot, '加载中');
-    let data = null, hover = null, W = 0, H = 0;
+    let data = null, hover = null, W = 0, H = 0, inset = 0;
 
     function readout(i) {
       if (!data) { vals.innerHTML = ''; return; }
@@ -835,6 +835,8 @@
       axisEl.innerHTML = yTexts.map(t => `<span class="chart__y" style="visibility:hidden;width:auto">${esc(t)}</span>`).join('');
       PAD.left = Math.max(LEFT, Math.ceil(Math.max(0, ...[...axisEl.children].map(c => c.offsetWidth))) + 12);
       const band = (W - PAD.left) / n;
+      if (band <= 0 || base <= PAD.top) { axisEl.innerHTML = ''; xs.innerHTML = ''; return; }
+      inset = Math.min(2, band / 4);
       const defs = el('defs', {});
       defs.innerHTML = series.map((s) => `<linearGradient id="${id}-${esc(s.id)}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${s.color}" stop-opacity="${s.soft ? .42 : .92}"/><stop offset="1" stop-color="${s.color}" stop-opacity="${s.soft ? .16 : .38}"/></linearGradient>`).join('');
       const hatch = el('pattern', { id: `${id}-gap`, width: 8, height: 8, patternUnits: 'userSpaceOnUse' });
@@ -850,7 +852,7 @@
       }
       svg.append(grid);
       axisEl.innerHTML = ys.join('');
-      const hl = el('rect', { class: 'vz-bars__hl', y: PAD.top - 6, height: base - PAD.top + 6, rx: 8, width: band - 4 });
+      const hl = el('rect', { class: 'vz-bars__hl', y: PAD.top - 6, height: base - PAD.top + 6, rx: 8, width: band - 2 * inset });
       svg.append(hl);
       const body = el('g', { class: 'vz-bars__body' });
       const bw = opts.stack ? Math.min(band * .52, 26) : Math.min(band * .3, 13), gap = opts.stack ? 0 : 3;
@@ -896,7 +898,7 @@
       if (hl && data) {
         const band = (W - PAD.left) / data.labels.length;
         hl.classList.toggle('is-on', i != null);
-        if (i != null) hl.setAttribute('x', PAD.left + band * i + 2);
+        if (i != null) hl.setAttribute('x', PAD.left + band * i + inset);
       }
       readout(i);
     }

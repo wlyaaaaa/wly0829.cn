@@ -651,7 +651,7 @@
       gapHints = [];
       plot.removeAttribute('title');
       cursor = null;
-      if (!data || !W || !H) { axis.innerHTML = ''; return; }
+      if (!data || W <= pad.left || H <= pad.top + pad.bottom) { axis.innerHTML = ''; return; }
       const noteIntervals = [];
       drawnMode = modeAt(data.t1);
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);

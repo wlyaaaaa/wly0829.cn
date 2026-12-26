@@ -152,7 +152,7 @@
       <header><span>${h.name}</span><small>${ruleStatus(x.entry, undefined, true)} ${T.lineDot}${link('/rules/', '规则页 ›', 'ag-rulever')}${hooks ? ` ${T.lineDot}${keep(`登记钩子 ${int(hooks.length)} 条`)}` : ''}</small></header>
       <div class="ag-score__main"><div><p class="ag-score__word" data-tone="${tone}">${word}</p>${fix}
         <p class="tp-small">${summaryText}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
-        ${T.ring(none ? null : c.pass, c.total, { color: T.TONE[ringTone] || T.TONE.repair })}</div>
+        ${T.ring(none ? null : c.pass, c.total, { label: none ? undefined : `设置 ${c.pass}/${c.total}`, color: T.TONE[ringTone] || T.TONE.repair })}</div>
       ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('无法设置自带记忆开关。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}
       <a class="ag-score__today" href="${esc(todayHref)}" data-today-hours="${h.id}"><span>今日实干</span><span class="ag-score__todayval">${todayVal}<span class="ag-score__chev" aria-hidden="true">›</span></span></a></article>`;
   }
