@@ -128,7 +128,13 @@ data.forEach((item,index) => {
     if (button.href) el.href = button.href;else {el.type = 'button';el.disabled = true;el.title = '页面尚未建立';}
     groupFor(button.label).append(el);
   });
-  figure.querySelector('.more').addEventListener('click',event => openDetails(item,event.currentTarget));
+  const more = figure.querySelector('.more');
+  // 窄窗时按图内空白区定位，左距和顶距均为画幅百分比。
+  if (item.detailPos && !item.buttonsBelow) {
+    more.style.setProperty('--detail-left', item.detailPos[0] + '%');
+    more.style.setProperty('--detail-top', item.detailPos[1] + '%');
+  }
+  more.addEventListener('click',event => openDetails(item,event.currentTarget));
   if (figure !== firstPicture) pictures.insertBefore(figure, notes);
 });
 fitPictures();

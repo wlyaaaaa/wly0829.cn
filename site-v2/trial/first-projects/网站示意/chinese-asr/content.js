@@ -321,6 +321,7 @@ window.PAGE_DATA = {
     {
       "id": "project-04",
       "title": "几个小时的录音，交出去就能转完",
+      "detailPos": [78.7, 62.5],
       "buttonArea": [29, 4.7, 20],
       "image": "assets/总览-04-v5.webp",
       "width": 1983,

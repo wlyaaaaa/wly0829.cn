@@ -4,14 +4,17 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = file => readFileSync(new URL('../site-v2/live/' + file + '.js', import.meta.url), 'utf8');
 
-test('未指定任务时不订阅读数，撤下等待胶囊并给出列表入口', () => {
+test('未指定任务时只订阅页眉确认身份，撤下等待胶囊并给出列表入口', () => {
   const nodes = {}, el = id => nodes[id] ??= { addEventListener() {} };
   let removed = 0;
   const document = { getElementById: el, querySelector: el, querySelectorAll: sel => sel.includes('.live-at') ? [{ remove() { removed++; } }] : [] };
-  const window = { LiveUI: { esc: String, html: (e, html) => e.html = html, fold() {} } };
+  const reads = [];
+  const window = { LiveUI: { esc: String, html: (e, html) => e.html = html, fold() {} },
+    Live: { watch(resource, query) { reads.push(resource + '?' + new URLSearchParams(query)); } } };
   vm.runInNewContext(source('_lib/live-board') + '\n' + source('task/page'), { window, document, URL, URLSearchParams,
     requestAnimationFrame() {}, location: { search: '', origin: 'https://example.test' } });
   assert.equal(removed, 1);
+  assert.deepEqual(reads, ['home?view=header']);
   assert.match(nodes.name.html, /任务编号/);
   assert.match(nodes['task-acts'].html, /href="\/live\/tasks\/"/);
   assert.equal(nodes['task-acts'].hidden, false);

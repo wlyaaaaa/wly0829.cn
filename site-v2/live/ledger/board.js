@@ -898,9 +898,24 @@
     if (retrying) s.again.then(() => { if (slot.read === read) pick(id, true, slot); });
   }
   function moreButton(next) {
-    const label = failed ? U.waitMissingHtml(null, '这一页没读到，等下一次更新补读', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
-    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${reading ? ' disabled' : ''}>${reading ? U.busyHtml() + ' 正在补读' : label}</button>` : '';
+    const busy = reading && !reading.slow;
+    const label = reading?.slow ? '这一页还没读到，点这里重试 ›'
+      : failed ? U.waitMissingHtml(null, '这一页没读到，等下一次更新补读', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
+    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${busy ? ' disabled' : ''}>${busy ? U.busyHtml() + ' 正在补读' : label}</button>` : '';
   }
+
+  // 共用读口会在一次超时后继续补读。保留它的成功回包，但不让重试和换批反复锁住按钮。
+  let unlockTimer;
+  function allowRetry() {
+    if (!reading || reading.slow) return;
+    reading.slow = true;
+    draw();
+  }
+  function endReading() {
+    clearTimeout(unlockTimer);
+    reading = null;
+  }
+  window.addEventListener('pageshow', event => { if (event.persisted) allowRetry(); });
 
   function show(next) {
     const reconnected = state?.offline && !next.offline;
@@ -961,10 +976,11 @@
   // 两种清单的游标都是本批里的位置。件数不变也会换行，换批后从新首段接到原深度，再一起换上。
   async function extend(base, clicked = false, realignsLeft = clicked ? 2 : 1, prefetched = null) {
     let d = base.data;
-    const read = reading = {};
+    if (!reading) unlockTimer = setTimeout(allowRetry, Live.readWait);
+    const read = reading = { slow: !!reading?.slow };
     if (clicked) depth = Math.max(depth, d[field].length + 1);
     if (clicked || failed || state?.data?.next) draw();
-    const miss = () => { reading = null; failed = true; draw(); };
+    const miss = () => { endReading(); failed = true; draw(); };
     while (d.next && d[field].length < depth) {
       const cursor = d.next;
       let s;
@@ -973,7 +989,9 @@
         prefetched = null;
       } else {
         if (prefetched && !sameBatch(base, prefetched.state)) prefetched = null;
-        s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base)).catch(() => null);
+        // 本人手动重试时，不能接回已超时但仍在共用读口里自动重试的那一笔。
+        const options = clicked && failed && audience(base) === 'owner' ? { originSync: true } : undefined;
+        s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base), options).catch(() => null);
       }
       if (reading !== read) return;
       if (withdrawn(s) || invalid(s, audience(base)) ||
@@ -1005,7 +1023,7 @@
       }
     }
     if (!d.next && d[totalKey] > d[field].length) return miss();
-    reading = null;
+    endReading();
     failed = false;
     // 近期与更早的分界每天移动。自动补到目标时多带回的几行不累加到下次目标里。
     if (!d.next) depth = Infinity;
@@ -1024,7 +1042,8 @@
       next.meta?.viewer?.device !== state.meta?.viewer?.device || next.data && narrowed(next);
     if (reset || !next.data) {
       blockedHead = denied || !next.data ? cutoff(first) || blockedHead : null;
-      first = reading = pendingRealign = null;
+      endReading();
+      first = pendingRealign = null;
       depth = 0;
       failed = false;
       clearDetails();
@@ -1048,11 +1067,11 @@
       return;
     }
     first = next;
-    reading = null;
     const sync = pendingRealign; pendingRealign = null;
     if (depth && Array.isArray(next.data[field]) && next.data[field].length < depth) {
       return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
     }
+    endReading();
     failed = false;
     if (!reset) show(next);
   }
@@ -1093,8 +1112,10 @@
       else T.keep(page.root, selector, draw);
       return;
     }
-    if (e.target.closest('[data-older], [data-viewmore]') && !reading) {
-      if (failed) {
+    if (e.target.closest('[data-older], [data-viewmore]') && (!reading || reading.slow)) {
+      if (failed || reading?.slow) {
+        endReading();
+        failed = true;
         const sync = pendingRealign = { clicked: true, realignsLeft: 1, prefetched: null };
         Live.get('ledger', query, undefined, true, undefined, { originSync: true })
           .catch(() => null)

@@ -815,12 +815,14 @@
       const tone = offline ? 'off' : v.rows.some(need) ? 'owner' : repair.length ? 'repair' : ok === 3 ? 'ok' : 'off';
       // 标题右边写今天几号（本人 11-24 02:45 选 A，照 v3）；要本人看时照旧在标题后面写“要你看 ›”
       const status = tone === 'owner' ? link(v.rows.find(need).href, `要${own}看 ›`) : '';
-      // 每家一个小签：照规矩／差 N 处／差 N 处 · 在修 第 N 轮 ›（点到那一轮）
+      // 和智能体页一样，钩子运行出错不计作设置差异。
       const chip = row => {
         if (need(row)) return `<a class="b6-chip" data-kind="owner" href="${esc(route(row.href))}">要${own}看 ›</a>`;
         if (row.status === 'ok') return '<span class="b6-chip" data-kind="ok">照规矩</span>';
         if (['repair', 'owner'].includes(row.status)) {
-          const n = row.issues.length, gap = n ? `差 ${n} 处` : '';
+          const hooks = row.issues.filter(i => i.kind === 'hook' || i.category === 'hook' || /钩子/.test(U.fieldText(i.text, viewer))).length;
+          const n = row.issues.length - hooks;
+          const gap = [n && `差 ${n} 处`, hooks && `${hooks} 条钩子出错`].filter(Boolean).join('、');
           if (!row.fixing) return gap ? `<span class="b6-chip" data-kind="off">${gap}</span>` : '';
           const text = `在修${row.round ? ` 第 ${row.round} 轮` : ''}`;
           return row.fixHref ? `<a class="b6-chip" data-kind="repair" href="${esc(route(row.fixHref))}">${wrapPhrases([gap, U.withChevron(text)])}</a>` : `<span class="b6-chip" data-kind="repair">${wrapPhrases([gap, text])}</span>`;

@@ -35,7 +35,7 @@ button:focus-visible,a:focus-visible,.detail-body:focus-visible {outline:3px sol
 .more.art img {display:block;width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 .2rem .35rem #382b1733);transition:transform .15s ease}
 .more.art:hover img,.more.art:focus-visible img {transform:scale(1.07)}
 .more.art b {position:absolute;right:-.4rem;bottom:-.4rem;width:1.4rem;height:1.4rem;background:var(--paper);border:1px solid #DDD5C2;color:var(--p)}
-@media (max-width:101rem) {.more.art {right:.75rem;top:.75rem;width:3.25rem;height:3.25rem}}
+@media (max-width:101rem) {.more.art {left:var(--detail-left,auto);right:.75rem;top:var(--detail-top,.75rem);width:3.25rem;height:3.25rem}}
 .picture-title-fallback,.picture-cover-error {display:none}
 #pictures > .picture[data-initial-cover] {background:var(--paper)}
 [data-initial-cover]:has(> img[data-cover-pending])::after {display:none}

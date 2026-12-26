@@ -758,6 +758,35 @@ test('board.js ?view=closed mode and expanded background refresh also origin-syn
   assert.equal(bgSyncCalls, 2);
 });
 
+test('本人续页在单次超时或历史返回后可重试，迟到的旧请求不覆盖新页', async () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  for (const restored of [false, true]) {
+    let release;
+    const page = mountLedgerPage({ now, token: 'x'.repeat(43), fetchHandler: async url => {
+      if (String(url).includes('release-identity')) return Response.json({ release_id: 'test' });
+      const more = String(url).includes('cursor=50');
+      if (more && !release) return new Promise(resolve => { release = resolve; });
+      return Response.json(makeLedgerPayload(at, {
+        history: [makeHistoryRow(more ? 'b' : 'a', at)], history_total: 2, next: more ? null : '50',
+        viewer: { kind: 'owner', device: 'paired' },
+      }));
+    } });
+    await waitFor(() => page.html().includes('事项 a'));
+    if (!restored) page.sandbox.window.Live.readWait = 50;
+    page.clickButton();
+    await waitFor(() => release);
+    if (restored) page.events.get('pageshow')({ persisted: true });
+    await waitFor(() => page.html().includes('点这里重试'));
+    assert.doesNotMatch(page.html(), /data-older disabled/);
+    page.clickButton();
+    await waitFor(() => page.html().includes('事项 b'), '重新取续页');
+    release(Response.json({}, { status: 400 }));
+    await flush();
+    assert.match(page.html(), /事项 b/);
+    assert.doesNotMatch(page.html(), /正在补读|点这里重试/);
+  }
+});
+
 test('本人续页断连后保留原稿，重连兑现一次点击，返回按身份恢复深度，撤权清空', async () => {
   const now = Date.now(), at = new Date(now).toISOString(), token = 'x'.repeat(43);
   let attempts = 0, forbidden = false, substitute = false, backup = 0;

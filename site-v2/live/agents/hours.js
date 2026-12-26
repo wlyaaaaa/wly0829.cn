@@ -204,13 +204,16 @@
     if (host && slots.some(a => a.cells[0].c.kinds.unclassified > 0)) kinds.push(['unclassified', '没分出类']);
     const key = (id, color, height) => `<i class="ag-hseg" data-kind="${id === 'unclassified' ? 'rest' : id}" style="--host:${color}${height ? `;height:${height}%` : ''}"></i>`;
     const colsHtml = slots.map(a => {
-      const tip = hourDetail(a, host), height = a.mins / 60 / scale * 100;
-      let inner = '';
+      const tip = hourDetail(a, host);
+      let inner = '', height;
       if (a.state === 'active') {
         const parts = host ? kinds.map(([id]) => [id, host.color, a.cells[0].c.kinds[id]]) : a.cells.map(({h, c}) => [h.id, h.color, c.mins]);
-        inner = `<span class="ag-h24-bar${grow ? ' is-grow' : ''}" style="height:${height}%">${parts.filter(([, , v]) => v > 0).map(([id, color, v]) => key(id, color, v / a.mins * 100)).join('')}</span>`;
+        const active = parts.filter(([, , v]) => v > 0);
+        // 每段都有底线，当前小时另留绿纹的位置。峰值签跟着实际柱顶走。
+        height = `max(${a.mins / 60 / scale * 100}%, calc(${active.length} * var(--segment-min) + var(--stripe)))`;
+        inner = `<span class="ag-h24-bar${grow ? ' is-grow' : ''}" style="height:${height}">${active.map(([id, color, v]) => key(id, color, v / a.mins * 100)).join('')}</span>`;
       } else if (a.state === 'zero') inner = '<i class="ag-h24-zero"></i>';
-      const badge = a === peak && high > 0 ? `<em class="ag-h24-peak${grow ? ' is-grow' : ''}" style="bottom:calc(${height}% + 3px)">${high < .05 ? '&lt;0.1' : hrs(Math.round(a.mins / 6), a.mins)}</em>` : '';
+      const badge = a === peak && high > 0 ? `<em class="ag-h24-peak${grow ? ' is-grow' : ''}" style="bottom:calc(${height} + 3px)">${high < .05 ? '&lt;0.1' : hrs(Math.round(a.mins / 6), a.mins)}</em>` : '';
       return `<button type="button" class="ag-h24-col is-${a.state}${a.hasGap ? ' has-gap' : a.partial ? ' has-part' : ''}${a.i === H.currentHour ? ' is-current' : ''}" data-h24="${a.i}" aria-label="${esc(tip)}">${inner}${badge}</button>`;
     }).join('');
     const xTicks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(t => `<span style="left:${t / 24 * 100}%">${t === 0 || t === 24 ? `${t} 点` : t}</span>`).join('');

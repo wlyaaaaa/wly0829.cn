@@ -95,7 +95,13 @@
       const g = groups.find(x => x.key === key);
       if (g) g.names.push(s.name); else groups.push({ key, early, names: [s.name], through: s.through, basis: s.basis });
     }
-    return groups.map(g => g.early ? `${g.names.join('、')}${g.basis || `${cutoff(g.through)}，本月还没算进去`}` : `${g.names.join('、')}${cutoff(g.through)}${!g.basis ? '' : /[（(]/.test(g.basis) ? `，${g.basis}` : `（${g.basis}）`}`);   // 依据里自带括号的用逗号接，不套两层括号
+    return groups.map(({ names, early, through, basis }) => {
+      const who = names.join('、');
+      if (basis?.startsWith('正式账单到')) return `${who}的${basis}`;
+      if (basis === '银行每日邮件' && md(through)) return `${who}按${basis}暂计到 ${md(through)}${early ? '，本月还没算进去' : ''}`;
+      if (early) return who + (basis || `${cutoff(through)}，本月还没算进去`);
+      return `${who}${cutoff(through)}${!basis ? '' : /[（(]/.test(basis) ? `，${basis}` : `（${basis}）`}`;
+    });
   }
 
   // —— 卡名下两行笔数（本人 11-27 14:54 照图）：近 13 个月、有记录以来；后台 purchase_counts 两组 {from, through, count, count_at_least_100}，哪组缺就不写那行 ——

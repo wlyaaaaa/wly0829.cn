@@ -835,6 +835,8 @@
   }
   if (!id) {
     empty('链接里没有任务编号');
+    // 没有任务正文，用共用页眉读口确认当前版本。
+    window.Live.watch('home', { view: 'header' }, {});
     for (const button of document.querySelectorAll('.topbar .live-at, .topbar .live-ask')) button.remove();
     $('task-acts').hidden = false;
     U.html($('task-acts'), '<a class="back" href="/live/tasks/">返回计划任务列表，选一项查看详情 ›</a>', false);
