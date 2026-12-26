@@ -124,13 +124,23 @@ def href(guide):
 
 def shortcut(row):
     def keycap(combo):
-        label = '+'.join(combo)
-        return '<kbd>' + escape('Space（空格）' if label == 'Space' else label) + '</kbd>'
+        key = '+'.join(combo)
+        label = {'Space': 'Space（空格）', '双击+Ctrl': '双击 Ctrl', '后侧键': '鼠标后侧键'}.get(key, key)
+        name = row.get('key_names', {}).get(key)
+        attr = f' data-name="{escape(name)}"' if name else ''
+        return f'<kbd{attr}>{escape(label)}</kbd>'
     keys = ''.join(map(keycap, row['keys']))
     device = row['device']
-    label = DEVICES[device]
-    return (f'<li class="shortcut" data-device="{device}"><span class="keys">{keys}</span>'
-            f'<span>{escape(row["text"])}</span><small>{label}</small></li>')
+    attrs = ''.join(f' data-{k}="{escape(str(row[k]))}"' for k in ('tip', 'example', 'short', 'remote') if row.get(k))
+    if row.get('initial'):
+        attrs += ' data-initial'
+    title = f'<strong>{escape(row["name"])}</strong>　' if row.get('name') else ''
+    text = escape(row['text'])
+    if esc := row.get('esc'):
+        text = text.replace('Esc', f'<span class="g3-esc" tabindex="-1" data-name="{escape(esc["name"])}" '
+                                   f'data-tip="{escape(esc["tip"])}">Esc</span>', 1)
+    return (f'<li class="shortcut" data-device="{device}"{attrs}><span class="keys">{keys}</span>'
+            f'<span>{title}<span class="g3-detail">{text}</span></span><small>{DEVICES[device]}</small></li>')
 
 
 def render_sections(guide, *, public_dir=None):
@@ -291,6 +301,23 @@ def veil(guide):
             f'<b>{heading}</b><span>本人版能看到全部内容，所以这里不予展示。</span></div></div>')
 
 
+def write_interaction(guide, dest):
+    # 只按公开目录中有正文的册名取增强脚本，原稿和本人资源仍归独立包。
+    if guide['visibility'] not in ('C', 'D'):
+        return ''
+    source = HERE / 'interactions' / guide['slug']
+    script = source.with_suffix('.js')
+    if not script.is_file():
+        return ''
+    style = source.with_suffix('.css')
+    shutil.copyfile(style, dest / 'interaction.css')
+    code = script.read_text(encoding='utf-8-sig')
+    (dest / 'interaction.js').write_text(
+        "window.GuideInteraction = (body, api) => {\n'use strict';\n" + code + "\n};\n", encoding='utf-8')
+    return (f'<link rel="stylesheet" href="{href(guide)}interaction.css">\n'
+            f'<script src="{href(guide)}interaction.js"></script>')
+
+
 def write_public(public, site, header, with_motion):
     if any('_private' in guide or guide['visibility'] not in STATUS for guide in public.values()):
         raise ValueError('本人原稿不能写入公开目录')
@@ -346,5 +373,6 @@ def write_public(public, site, header, with_motion):
             menu=links if layout != 'standard' else '', links=links if layout == 'standard' else '',
             date=escape(guide['updated_at']), devices=devices, devices_hidden='' if devices else 'hidden',
             summary=escape(guide['summary']) if level == 'B' else '', mark=mark,
-            filter_hidden='' if 'class="shortcut"' in body else 'hidden', toc=toc, body=body)
+            filter_hidden='' if 'class="shortcut"' in body else 'hidden', toc=toc, body=body,
+            interaction=write_interaction(guide, dest.parent))
         dest.write_text(with_motion(text), encoding='utf-8')

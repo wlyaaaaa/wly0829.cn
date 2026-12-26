@@ -1,0 +1,115 @@
+@scope (.guide-body[data-slug="cyberpunk-2077-guide"]) {
+  .g7-tour button, .g7-link, .cp-rescue button {
+    display:inline-flex; align-items:center; justify-content:center; gap:.38em; padding:0;
+    background:none; border:0; font:650 .9em/1.4 var(--sans); color:#27352c; cursor:pointer;
+    transition:color .2s, background .2s, box-shadow .2s, transform .2s;
+  }
+  .g7-tour svg { width:1.15em; height:1.15em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round }
+  .g7-moods { display:flex; align-items:center; gap:.48em; margin:.1em 0 1.05em }
+  .g7-moods strong { font-weight:800; margin-right:.42em; letter-spacing:.02em }
+  .g7-moods button[data-mood] { padding:.48em .93em; border-radius:30px; border:1px solid #dde6de; background:#fff }
+  .g7-moods button[data-mood]:hover, .g7-moods button[aria-pressed="true"] { color:#096737; background:#e9f8ee; border-color:#00a650 }
+  .g7-moods [aria-pressed="true"] svg { color:#00a650 }
+  .g7-link, .g7-tour .g7-link { color:#17653b; font-weight:700 }
+  .g7-link:hover, .g7-tour .g7-link:hover { color:#008841; text-decoration:underline; text-underline-offset:.22em }
+  .g7-moods [data-pad] { margin-left:auto; font-size:.84em }
+  .g7-atlas {
+    display:grid; grid-template-columns:minmax(0,1.82fr) minmax(20em,1fr); border-radius:var(--card-radius);
+    overflow:hidden; background:white; box-shadow:var(--card-shadow); border:var(--card-border)
+  }
+  .g7-scene { position:relative; isolation:isolate; width:100%; min-height:100%; align-self:center; aspect-ratio:2/1; overflow:hidden; background:#edf4ef; cursor:pointer }
+  .g7-postcard { position:absolute; inset:0; background-position:center; background-size:cover; z-index:-1 }
+  [data-scene="0"] .g7-postcard { background-image:url('/guides/cyberpunk-2077-guide/assets/nightcity.webp') }
+  [data-scene="1"] .g7-postcard { background-image:url('/guides/cyberpunk-2077-guide/assets/nightlife.webp') }
+  [data-scene="2"] .g7-postcard { background-image:url('/guides/cyberpunk-2077-guide/assets/nightwork.webp') }
+  [data-scene="3"] .g7-postcard { background-image:url('/guides/cyberpunk-2077-guide/assets/nightarena.webp') }
+  [data-scene="4"] .g7-postcard { background-image:url('/guides/cyberpunk-2077-guide/assets/nightstory.webp') }
+  .g7-spots { position:absolute; left:0; right:0; bottom:7%; display:flex; justify-content:space-around; align-items:center }
+  .g7-spots button {
+    position:relative; padding:.38em .83em .38em .4em; border-radius:2em; color:#13251d;
+    font-size:clamp(14px, .9vw, 18px); font-weight:750; background:#fffffff7; box-shadow:0 2px 12px #0719126b;
+    white-space:nowrap; border:1px solid #ffffffcf; gap:.48em;
+  }
+  .g7-spots b { font-size:.82em; display:grid; place-items:center; width:1.9em; aspect-ratio:1; border-radius:50%; color:#1a492e; background:#e0f6e7; font-variant-numeric:tabular-nums }
+  .g7-spots button:hover { box-shadow:0 0 0 3px #fff7,0 2px 14px #051a11ad; transform:translateY(-3px) }
+  .g7-spots button[aria-pressed="true"] { background:#00a650; color:white; border-color:#fff; box-shadow:0 0 0 4px #eefff753,0 3px 12px #031a1469 }
+  .g7-spots button[aria-pressed="true"] b { background:#fff; color:#136339 }
+  [data-pin] .g7-spots { inset:0; display:block; --lift:clamp(16px,1.55vw,30px) }
+  [data-pin] .g7-spots button { position:absolute; translate:-50% -100%; margin-top:calc(-1 * var(--lift)) }
+  [data-scene="0"] [data-stop="0"] { left:19%; top:39% }
+  [data-scene="0"] [data-stop="1"] { left:57%; top:61% }
+  [data-scene="0"] [data-stop="2"] { left:84%; top:27% }
+  [data-scene="1"] [data-stop="0"] { left:19%; top:74% }
+  [data-scene="1"] [data-stop="1"] { left:50%; top:42% }
+  [data-scene="1"] [data-stop="2"] { left:83%; top:56% }
+  [data-scene="2"] [data-stop="0"] { left:16%; top:52% }
+  [data-scene="2"] [data-stop="1"] { left:46%; top:42% }
+  [data-scene="2"] [data-stop="2"] { left:79%; top:51% }
+  [data-pin] .g7-spots button::before, [data-pin] .g7-spots button::after {
+    content:""; position:absolute; left:50%; translate:-50%; top:100%; width:2px; height:var(--lift); background:white; box-shadow:0 1px 4px #061e18aa
+  }
+  [data-pin] .g7-spots button::after {
+    top:calc(100% + var(--lift) - 5px); width:9px; height:9px; border-radius:50%; background:#fff; border:2px solid #fff;
+    box-shadow:0 1px 4px #061e18aa,0 0 0 5px #fff4
+  }
+  [data-pin] .g7-spots button[aria-pressed="true"]::after { background:#00a650; animation:g7-ripple 2.5s ease-out infinite }
+  @keyframes g7-ripple { 0% { box-shadow:0 0 0 0 #fffe } 70%,100% { box-shadow:0 0 0 13px #fff0 } }
+  .g7-guide { padding:1.48em 1.55em 1.3em; display:flex; flex-direction:column; justify-content:space-between; gap:1em; min-width:0 }
+  .g7-stopno { font:700 .82em/1.5 var(--sans); letter-spacing:.045em; color:#17653b; display:flex; align-items:center; gap:.6em }
+  .g7-stopno::before { content:""; width:1.65em; height:3px; border-radius:3px; background:#00a650 }
+  .g7-info h3 { margin:.48em 0 .55em; font:800 1.35em/1.38 var(--sans); color:#19251f; text-wrap:balance }
+  .g7-info > * { animation:g7-change .25s ease-out }
+  @keyframes g7-change { from { opacity:.65; transform:translateY(4px) } }
+  .g7-info p { font:450 .95em/1.74 var(--sans); margin:.54em 0 0; color:#38443c }
+  .g7-actions { display:flex; align-items:center; justify-content:space-between; border-top:1px solid #e5ece6; padding-top:.9em; gap:.5em; font-size:.95em }
+  .g7-actions [data-next] { background:#e7f7ec; color:#116537; padding:.64em .94em; border-radius:2em; white-space:nowrap }
+  .g7-actions [data-next]:hover { background:#d3efdd; transform:translateX(2px) }
+  .g7-return { margin:.65em .5em .6em; padding:.45em .9em; background:#e8f6ec; border-radius:2em; font-size:.82em }
+  [id^="g7-point-"] { scroll-margin-top:var(--stick) }
+  [id^="g7-point-"]:has(.g7-return) { background:#f1f8f3; box-shadow:inset 3px 0 0 #00a650 }
+  li[id^="g7-point-"]:has(.g7-return) { padding:.4em .8em }
+  tr[id^="g7-point-"] .g7-return { margin:.4em 0 0; display:flex }
+  .cp-rescue { margin:1.15em 0 0; background:#f1f8f3; border-color:#dde6de; padding:.59em 1em }
+  .cp-rescue button { padding:.36em .28em; font-size:.98em; font-weight:500; gap:.48em }
+  .cp-rescue button::after { content:"›"; margin-left:.1em; font-size:1.16em; line-height:1; color:#17653b }
+  .cp-rescue button:hover { color:#008841 }
+  .copy-reading [data-demo] { display:none }
+  .g7-spec, .g7-note { color:#5c655d; font-size:.85em; margin:1.1em 0 0 }
+  .g7-spec { display:flex; flex-wrap:wrap; justify-content:space-between; gap:.35em 1em }
+  .g7-note { margin:0 0 .9em; display:flex; gap:1em; align-items:center }
+  .g7-note .g7-link { font-size:1em }
+  .g7-saves { border:1px solid #dde6de; border-radius:var(--card-radius); overflow:hidden; background:#fff }
+  .g7-saves details { border-bottom:1px solid #e7ede8 }
+  .g7-saves > :last-child:not(details) details, .g7-extra details:last-child { border-bottom:0 }
+  .g7-saves summary { display:grid; align-items:center; grid-template-columns:16% 34% 1fr 1.3em; gap:.5em; padding:.95em 1.35em; list-style:none; cursor:pointer; font-size:.93em }
+  .g7-saves summary::-webkit-details-marker { display:none }
+  .g7-saves summary > span:first-child { color:#636c64; font-size:.92em }
+  .g7-saves summary > span:nth-child(3) { color:#17653b }
+  .g7-saves summary i { display:block; width:.55em; height:.55em; margin:auto; border:solid #17653b; border-width:0 2px 2px 0; transform:rotate(45deg); transition:transform .16s }
+  .g7-saves summary:hover, .g7-saves [open] summary { background:#f1f8f3 }
+  .g7-saves [open] summary i { transform:rotate(-135deg) }
+  .g7-consequence { padding:.95em 1.35em; font:.94em/1.76 var(--serif) }
+  .g7-consequence p { margin:0 }
+  .g7-consequence p+p { margin-top:.55em }
+  .g7-extra summary { grid-template-columns:1fr 1.3em }
+  .g7-extra .cp-panel, .g7-extra .cp-callout { border:0; box-shadow:none; margin:0; border-radius:0 }
+  @media (max-width:1540px) {
+    .g7-atlas { grid-template-columns:minmax(0,1.6fr) minmax(20.5em,1fr); min-height:18.5em }
+    .g7-guide { padding:1.18em 1.15em 1.08em; gap:.8em }
+    .g7-info p { font-size:.93em; line-height:1.64 }
+    .g7-info h3 { font-size:1.21em }
+    .g7-actions { font-size:.95em; padding-top:.75em }
+    .g7-actions [data-next] { padding:.61em .75em }
+  }
+  @media (max-width:1190px) {
+    .g7-atlas { grid-template-columns:1fr }
+    .g7-scene { aspect-ratio:2.2/1; min-height:auto }
+    .g7-guide { display:grid; grid-template-columns:1fr minmax(11em,auto); align-items:center; gap:1.4em }
+    .g7-actions { flex-direction:column-reverse; padding:0; justify-content:center; gap:1em; border:0 }
+    .g7-moods { flex-wrap:wrap; gap:.35em }
+    .g7-moods button[data-mood] { padding:.45em .7em }
+    .g7-moods strong { display:none }
+    .g7-saves summary { padding:.8em .85em; grid-template-columns:15% 32% 1fr 1em }
+    .g7-extra summary { grid-template-columns:1fr 1em }
+  }
+}

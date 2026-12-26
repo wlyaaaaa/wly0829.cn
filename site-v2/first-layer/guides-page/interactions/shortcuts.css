@@ -1,0 +1,118 @@
+.guide-body[data-slug="shortcuts"] { container-type:inline-size }
+.g3-stage { display:grid; grid-template-columns:minmax(0,2.08fr) minmax(334px,1fr); align-items:center; gap:3.2%; padding:.3em 0 1.25em; margin-bottom:1.15em; border-bottom:1px solid var(--line); color:#19251f }
+.g3-stage button { border:0; color:inherit; font:inherit; padding:0; background:none; cursor:pointer }
+.g3-stage button:disabled { cursor:default }
+.g3-stage:focus { outline:none }
+.g3-figure { container-type:inline-size }
+.g3-desk { display:flex; justify-content:space-between; align-items:center; padding:.05em .34em .32em .06em; font-size:4.84cqi; line-height:1; user-select:none }
+.g3-keyboard {
+  flex:none; padding:.205em .235em .235em; border-radius:.39em;
+  background:linear-gradient(165deg,#fdfefa,#efefe9 38%,#f8f9f6 80%,#e5e7e1);
+  box-shadow:inset 0 0 0 .022em #cccec6,inset 0 .07em .05em white,inset 0 -.05em .04em #c7cbc4,
+    0 .06em .025em #e2e4df,0 .13em 0 #b7bcb4,0 .15em 0 #a6ada4,0 .2em .18em -.03em #232a2452,0 .34em .55em -.12em #35423930;
+}
+.g3-keyboard > div { display:flex }
+.g3-keyboard > div:first-child { margin-bottom:.12em }
+.g3-keyboard .g3-key { position:relative; height:1em; padding:.035em .034em .086em; flex:none; color:#2b3831; border-radius:.15em }
+.g3-key > span {
+  display:grid; place-items:center; height:100%; border-radius:.145em; position:relative; isolation:isolate;
+  background:linear-gradient(125deg,#fbfaf8 8%,#e0e2dc 32%,#f8f9f4 50%,#d9dcd6 87%);
+  box-shadow:0 0 0 .017em #c8cbc5,0 .077em .014em #c3c6bf,0 .104em .05em #333b346b,0 .04em .1em #44473430;
+  transition:transform .14s,box-shadow .14s;
+}
+.g3-key > span::before {
+  content:""; position:absolute; z-index:-1; inset:.024em .059em .058em; border-radius:.108em;
+  background:linear-gradient(165deg,#f7f8f5,#fff 68%,#f6f7f3); box-shadow:inset 0 .024em .05em #fff,inset 0 -.012em .035em #dce0d8;
+}
+.g3-key b { margin-bottom:.1em; font-family:var(--sans); font-weight:630; letter-spacing:0; white-space:nowrap }
+.g3-big { font-size:max(.368em,11px) }
+.g3-mid { font-size:max(.31em,10px) }
+.g3-small { font-size:max(.278em,9px) }
+.g3-key:is([data-key="Ctrl"],[data-key="Shift"],[data-key="Space"]) b { font-size:max(.304em,10px) }
+.g3-key:is([data-key="↑"],[data-key="↓"],[data-key="←"],[data-key="→"]) b { font-size:.44em }
+.g3-key:is([data-key="F"],[data-key="J"]) span::after { content:""; position:absolute; bottom:.105em; width:.27em; height:.035em; background:#dadfd8; border-radius:.04em; box-shadow:0 .02em white }
+.g3-key:disabled > span { color:#9b9f99 }
+.g3-key:not(:disabled):hover > span { color:#00783a; box-shadow:0 0 0 .035em var(--green),0 .09em .03em #99c7a9,0 .07em .2em #00a65042; transform:translateY(-.045em) }
+.g3-keyboard .g3-key.g3-on > span {
+  color:white; background:linear-gradient(125deg,#37c57b,#008541 62%,#005e33);
+  box-shadow:0 0 0 .019em #008742,0 .065em 0 #006632,0 .09em .085em #154e3280,0 .04em .26em #00a65070;
+}
+.g3-key.g3-on > span::before { background:linear-gradient(165deg,#10ba62,#00a650 60%,#009b4b); box-shadow:inset 0 .02em .01em #72d599,inset 0 0 .05em #4cc584 }
+.g3-keyboard .g3-key:active:not(:disabled) > span { transform:translateY(.068em) }
+.g3-led { width:1em; display:grid; place-items:center }
+.g3-led::after { content:""; width:.15em; height:.15em; border-radius:50%; background:var(--green); box-shadow:0 0 .14em #00a650a6,.27em 0 #c7cdc4,-.27em 0 #c7cdc4 }
+.g3-win { display:block; position:relative; width:.54em; height:.54em; background:currentColor; color:inherit; clip-path:polygon(0 0,46% 0,46% 46%,0 46%,0 54%,46% 54%,46% 100%,0 100%,0 0,54% 0,100% 0,100% 46%,54% 46%,54% 0,54% 54%,100% 54%,100% 100%,54% 100%,54% 0) }
+.g3-key .g3-win { font-size:3em }
+.g3-mouse {
+  position:relative; width:2.78em; height:4.93em; margin-right:.03em; transform:rotate(8deg); border-radius:49% 51% 47% 43%/33% 35% 34% 33%;
+  background:radial-gradient(ellipse at 40% 39%,#fff 15%,#f8f9f5 48%,#e0e3dd 74%,#b9beb6 96%);
+  box-shadow:inset .035em .04em .045em #fff,inset 0 -.04em .11em #a8afa4,0 0 0 .025em #c6cbc1,0 .08em .022em #b8beb4,0 .16em .16em #34433245,0 .26em .54em -.05em #404c3b36;
+}
+.g3-mouse button { position:absolute; box-shadow:inset 0 0 0 .024em #c8cfc4,inset .05em .04em .08em white; background:linear-gradient(125deg,#fafaf9,#fff,#e4e7df); transition:box-shadow .15s }
+.g3-mouse button:nth-child(-n+2) { top:.012em; height:2.14em; width:50% }
+.g3-mouse [data-key="左键"] { left:0; border-radius:100% 0 0 .12em/77% 0 0 .56em }
+.g3-mouse [data-key="右键"] { right:0; border-radius:0 100% .08em 0/0 80% .48em 0 }
+.g3-mouse button:nth-last-child(-n+2) { left:-.07em; width:.18em; height:.64em; border-radius:.14em; background:#c2c8bd; box-shadow:inset .02em .04em .05em #f0f4ec,0 0 0 .022em #858d80,0 .035em .06em #43473f75 }
+.g3-mouse [data-key="前侧键"] { top:1.64em }
+.g3-mouse [data-key="后侧键"] { top:2.34em }
+.g3-mouse button:nth-last-child(-n+2)::before { content:""; position:absolute; inset:-.01em -.18em -.01em -.52em }
+.g3-mouse button:nth-last-child(-n+2)::after { position:absolute; right:1.5em; top:0; transform:rotate(-8deg); font:550 max(10px,.285em)/2 var(--sans); color:#6b7169 }
+.g3-mouse [data-key="前侧键"]::after { content:"前" }
+.g3-mouse [data-key="后侧键"]::after { content:"后" }
+.g3-mouse button:not(:disabled):hover { box-shadow:inset 0 0 0 .032em var(--green),0 0 .17em #00a65050 }
+.g3-mouse button.g3-on:nth-child(n) { background:linear-gradient(150deg,#34c278,#00a650 55%,#008942); box-shadow:inset .03em .03em .05em #87dba9,0 0 0 .025em #008742,0 0 .19em #00a65070 }
+.g3-mouse button.g3-on::after { color:#00773b }
+.g3-wheel { position:absolute; left:50%; top:.43em; transform:translateX(-50%); height:1.1em; width:.325em; border-radius:.16em; background:repeating-linear-gradient(#737a71 0 .04em,#596057 .04em .072em); box-shadow:inset .05em 0 .06em #373a32,inset -.04em 0 .04em #3d423b,0 0 0 .055em #323831,0 .05em 0 .064em #a5aaa1 }
+.g3-caption { display:flex; align-items:center; justify-content:center; margin-top:.56em; gap:.55em; font-size:.78em; color:#53635a }
+.g3-caption i { width:.78em; height:.78em; background:var(--green); border-radius:.25em; box-shadow:0 1px #007f3a }
+.g3-caption span + span { margin-left:.44em; padding-left:1em; border-left:1px solid var(--line); line-height:1.2 }
+
+.g3-info { display:flex; flex-direction:column; align-self:stretch; min-width:0; font-size:clamp(14px,1.26cqi,18px) }
+.g3-shortcuts { display:grid; grid-template-columns:repeat(3,1fr); gap:.49em; font-weight:580; line-height:1.35; font-size:.94em }
+.g3-shortcuts > :is(button,label) { padding:.48em .1em; text-align:center; border-radius:.72em; border:1px solid #dedfd8; background:#fff; cursor:pointer; box-shadow:0 2px 3px #332f2608 }
+.g3-shortcuts label { position:relative }
+.g3-shortcuts label::after { content:""; display:inline-block; width:.34em; height:.34em; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:0 0 .2em .56em }
+.g3-shortcuts select { position:absolute; opacity:0; inset:0; width:100%; cursor:pointer; font:inherit }
+.g3-shortcuts :is(label:focus-within,label:hover,button:hover),.g3-chord button:hover { border-color:var(--green); color:#006d34 }
+.g3-info button[aria-pressed="true"] { border-color:#a6dfbc; background:#e6f6e9; color:#00793c; font-weight:680 }
+.g3-result { flex:auto; display:flex; flex-direction:column; justify-content:center; gap:.45em; position:relative }
+.g3-purpose { display:flex; gap:.85em; align-items:center; line-height:1.4; margin-top:1.09em }
+.g3-purpose b { font-size:1.16em }
+.g3-purpose span { font-size:.82em; color:#6a746d; border-left:1px solid #d9ddd6; line-height:1.18; padding-left:.86em }
+.g3-chord { font-size:1.69em; color:#007a3e; font-weight:750; line-height:1.4; display:flex; gap:.44em; align-items:center; white-space:nowrap; min-height:1.44em }
+.g3-chord button { border-radius:.59em; border:1px solid #dfe6dd; font-weight:650; font-size:.65em; padding:.3em .62em; color:#46534c }
+.g3-tip { line-height:1.63; min-height:3.26em; text-wrap:pretty; color:#3e4a43 }
+.g3-foot,.g3-remote { display:flex; gap:1.45em; flex-wrap:wrap; margin-top:.45em; font-size:.86em; color:#147547; font-weight:600 }
+.g3-foot a,.g3-remote a { text-decoration:none }
+.g3-remote { margin:.92em 0 0 1.5em }
+.g3-foot :is(a,button):hover,.g3-remote a:hover,.g3-match button:hover { text-decoration:underline; text-underline-offset:.3em }
+.g3-match { grid-column:1/-1; display:flex; justify-content:space-between; align-items:center; padding-bottom:.74em; border-bottom:1px solid var(--line) }
+.g3-match b { font-size:1.21em }
+.g3-match button { color:#137245 }
+.g3-matches { position:absolute; inset:0; overflow:auto; scrollbar-width:thin; scrollbar-color:#b8cabe transparent; overscroll-behavior:contain }
+.g3-matches button { display:flex; flex-wrap:wrap; width:100%; justify-content:space-between; align-items:center; gap:.42em; padding:.85em .25em; border-bottom:1px solid #e8eae4; font-size:.92em; text-align:left }
+.g3-matches::-webkit-scrollbar { width:6px }
+.g3-matches::-webkit-scrollbar-thumb { border-radius:6px; background:#b8cabe }
+.g3-explain { width:100%; color:#526157; font-size:.96em }
+.g3-matches button:hover { background:#f1f8f3 }
+.g3-matches b { color:#00753b; margin-left:auto; white-space:nowrap }
+.g3-matches small { color:var(--muted); flex:none }
+.guide-body[data-slug="shortcuts"] .shortcut strong { color:#19251f; font:650 .96em var(--sans); letter-spacing:0; white-space:nowrap }
+.guide-body[data-slug="shortcuts"] .keys kbd { cursor:pointer; transition:color .15s,border-color .15s,transform .15s }
+.guide-body[data-slug="shortcuts"] .keys kbd:is(.g3-current,:hover) { color:#00783d; border-color:#98d8af; background:linear-gradient(#f8fff9,#e9f8ed) }
+.guide-body[data-slug="shortcuts"] .keys kbd:hover { transform:translateY(-2px) }
+.g3-esc.g3-current { color:#00783d; background:#e9f8ed; font-weight:700 }
+@container (max-width:1030px) {
+  .g3-stage { gap:2.5%; grid-template-columns:minmax(0,2fr) minmax(308px,1fr) }
+  .g3-purpose { margin-top:.75em }
+  .g3-foot { margin-top:0 }
+  .g3-chord { font-size:1.48em }
+}
+@container (max-width:885px) {
+  .g3-stage { grid-template-columns:1fr; gap:1.2em }
+  .g3-info { display:grid; grid-template-columns:36% 1fr; gap:1.5em; min-height:9.6em }
+  .g3-shortcuts { grid-template-columns:repeat(2,1fr); align-content:center }
+  .g3-purpose { margin-top:0 }
+  .g3-chord { font-size:1.38em }
+  .g3-match { flex-direction:column; gap:.9em; border-bottom:0 }
+}

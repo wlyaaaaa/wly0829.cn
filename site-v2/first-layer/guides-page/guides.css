@@ -364,3 +364,4 @@ body {
   transform: translateY(-1px);
 }
 .guide .guide-body .copy-reading .copy-section { display: none; }
+.guide-body [id^="g7-point-"], .guide-body #mobile-card { scroll-margin-top: var(--stick); }

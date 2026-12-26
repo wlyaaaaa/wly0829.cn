@@ -18,11 +18,11 @@
   </div>
 </div>
 
-<section id="stream-blackout" data-copy-text="用笔记本上的自维护版 Moonlight 6.2.0 连家里台式机 wly 的 Desktop（桌面），台式机用 Sunshine 送画面。先问在哪里、声音和画面是否还在、别的远控能不能动。别盲改台式机 HDR、分辨率、缩放，台式机和笔记本都别关防火墙或 Clash Verge：Tailscale 的 UDP 流量已直连，关代理反而会断 AI 和网页。
+<section id="stream-blackout" data-copy-text="用笔记本上的自维护版 Moonlight 6.2.0 连家里台式机的 Desktop（桌面），台式机用 Sunshine 送画面。先问在哪里、声音和画面是否还在、别的远控能不能动。别盲改台式机 HDR、分辨率、缩放，台式机和笔记本都别关防火墙或 Clash Verge：Tailscale 的 UDP 流量已直连，关代理反而会断 AI 和网页。
 1. 在家，Moonlight 暴卡但 UU 远程流畅：笔记本回家连网自动锁定 5 GHz，离家恢复全频段。仍卡或掉回 2.4 GHz 时，断开 Wi-Fi，等 2 秒重连。别动路由器。笔记本按 Ctrl+Alt+Shift+S 看统计，延迟回到 4–9 ms、网络丢帧 0% 就好，再按收起。仍卡先去「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开 UU 远程。UU 远程和 ToDesk 开机时默认停用。选 0.5–72 小时（默认 2 小时），输 6 位动态码开启或延长。到期或重启自动停用，用完可在已配对设备上一键停用。
 2. 在公司、外网 Wi-Fi 或 5G 热点卡：按 Ctrl+Alt+Shift+S 区分网络丢帧和解码耗时抖动。家里上行约 32 Mbps，局域网用的 53 Mbps 超过上行。在笔记本 Moonlight 设置 → 视频码率，临时改为 15–25 Mbps，重连看丢帧和延迟是否下降；如果网络不丢帧、只是解码耗时忽高忽低，别当成丢包，优先检查笔记本是否接通电源、关掉占显卡的重负荷标签页，或在 Moonlight 设置里换一个视频解码器，仍掉帧就先切 UU 远程。若外网限制 UDP、经中继仍卡，改用约 2.5 Mbps 的 UU 远程。看完再按 Ctrl+Alt+Shift+S 收起统计，回家把码率调回 53 Mbps。
 3. 黑屏、有声无画或连不上桌面：首帧最多等 60 秒，断流 4 秒后自动重试最多 2 次，Esc 取消等待。仍黑屏就从「备用远控」限时开启 UU 远程或 ToDesk 再连。实体主屏黑幕只黑家里显示器、不会遮挡远程画面（默认排除串流捕获），远程黑屏别盲按 Ctrl+Win+R。
-4. 刚连上就定格，或 AI 在台式机后台桌面（另一个 Windows 会话）注销切换约 1 秒后画面冻住：按 Ctrl+Alt+Shift+D 最小化串流窗口再切回。仍定格按 Ctrl+Alt+Shift+Q 断开，再连 wly → Desktop；仍不动就从「备用远控」限时开启 UU 远程或 ToDesk。只重连画面，不退出台式机游戏或程序，不改显示排列。
+4. 刚连上就定格，或 AI 在台式机后台桌面（另一个 Windows 会话）注销切换约 1 秒后画面冻住：按 Ctrl+Alt+Shift+D 最小化串流窗口再切回。仍定格按 Ctrl+Alt+Shift+Q 断开，再连 台式机 → Desktop；仍不动就从「备用远控」限时开启 UU 远程或 ToDesk。只重连画面，不退出台式机游戏或程序，不改显示排列。
 5. 主屏关掉或掉线：优先抓物理主屏，离线自动改抓 2880×1800 HDR 备用虚拟屏 MTT1337 VDD。刚出过显卡内核故障会暂停自动换屏 15 分钟以免再次蓝屏，这段时间从「备用远控」限时开启 UU 远程或 ToDesk。
 6. 远程画面正常，想让家里 OLED 主屏全黑防烧屏：在远程桌面按 Ctrl+Win+R，或点台式机开始菜单 → 主屏息屏切换。顶部居中白卡闪 1.5 秒；绿点是黑幕开，远程仍见桌面和光标。再按一次，灰点是黑幕关，实体屏恢复。
 7. 游戏鼠标移动异常或点不到菜单底边：松开鼠标键、让串流窗口获得焦点，按 Ctrl+Alt+Shift+M 手动切换游戏鼠标。手动切换后，在当前这个游戏窗口里不会被后台再自动改回原模式，试点菜单下沿。退游戏或切回桌面自动恢复原模式，不改 DPI 和灵敏度。
@@ -61,7 +61,7 @@
   </details>
   <details>
     <summary>刚连上就冻住，或 AI 在后台桌面注销约 1 秒后画面停住？</summary>
-    <p>AI 在台式机后台桌面（另一个 Windows 会话）注销切换时可能白屏或黑屏约 1 秒。若画面停住，按 <kbd>Ctrl+Alt+Shift+D</kbd> 最小化串流窗口再切回。还不动，按 <kbd>Ctrl+Alt+Shift+Q</kbd> 断开，重连 <strong>wly → Desktop（桌面）</strong>。仍不恢复，从<a href="/computer-access/#standby-title">备用远控</a>开启 UU 远程或 ToDesk。</p>
+    <p>AI 在台式机后台桌面（另一个 Windows 会话）注销切换时可能白屏或黑屏约 1 秒。若画面停住，按 <kbd>Ctrl+Alt+Shift+D</kbd> 最小化串流窗口再切回。还不动，按 <kbd>Ctrl+Alt+Shift+Q</kbd> 断开，重连 <strong>台式机 → Desktop（桌面）</strong>。仍不恢复，从<a href="/computer-access/#standby-title">备用远控</a>开启 UU 远程或 ToDesk。</p>
     <p>只重连笔记本上的画面，不会退出台式机的游戏或程序，也不改显示排列。</p>
   </details>
   <details>
@@ -76,18 +76,18 @@
   </details>
 </section>
 
-<section id="input-hotkeys" data-copy-text="适用：笔记本自维护版 Moonlight 6.2.0 串流家里台式机 wly。以下组合键都在笔记本按。进游戏自动改为相对移动，切回桌面恢复原模式；必须松开鼠标按键且串流窗口有焦点。
+<section id="input-hotkeys" data-copy-text="适用：笔记本自维护版 Moonlight 6.2.0 串流家里台式机。以下组合键都在笔记本按。进游戏自动改为相对移动，切回桌面恢复原模式；必须松开鼠标按键且串流窗口有焦点。
 • Ctrl+Alt+Shift+M：自动切换失灵、鼠标移动不对或点不到底边时，在游戏相对移动和桌面坐标间手动切换。试点菜单下沿；手动切换后在当前这个游戏窗口内不会被后台自动改回原模式，再按可切回。不改 DPI 或灵敏度。
 • Ctrl+Alt+Shift+Z：鼠标困在串流窗口时释放键鼠，再按重新捕获。Win、Alt+Tab、Ctrl+Win+R 若在笔记本生效，说明没捕获；先让串流窗口获得焦点，按这组键重新捕获，或切全屏再按。确认响应的是台式机。
 • Ctrl+Alt+Shift+S：打开延迟、帧率和网络丢帧悬浮层，排查前后对比毫秒数和丢帧率，再按收起。
 • Ctrl+Alt+Shift+X：窗口与全屏互切，再按恢复。
 • Ctrl+Alt+Shift+V：三端文字没同步或登录框禁粘贴时，先在笔记本复制文字，点准远端输入框再按，文字会直接键入。
-• Ctrl+Alt+Shift+Q：断开串流；连接或等待自动重连时按 Esc 取消。需要时重新连 wly → Desktop。
+• Ctrl+Alt+Shift+Q：断开串流；连接或等待自动重连时按 Esc 取消。需要时重新连 台式机 → Desktop。
 手柄：飞智八爪鱼 5 已连接却没按键反应，在台式机打开飞智空间站 → 允许第三方应用接管映射，误开就关掉并保持关闭，走标准 XInput。约 2 秒后试按，无需重启游戏或 Steam。
 鼠标：笔记本巴塞利斯蛇 V3 侧键复制/粘贴失效或灯变默认彩虹，多半是雷云异常退出，卡在驱动模式。先等几秒让本地守卫切回板载模式；仍不行，笔记本开始菜单 → 雷云，开一次，试侧键恢复后退出，不丢板载映射。
 两台电脑默认直发 F1–F12，笔记本按 Fn+F 切风扇档位。主屏置顶、水冷屏、听写与通用软件键位见网站「手册」里的《台式机与笔记本快捷键》（/guides/shortcuts/）。">
   <h2><span class="number">02</span>键鼠失控与热键</h2>
-  <p class="lead">笔记本自维护版 Moonlight 6.2.0 连台式机 wly：进游戏自动切相对移动，回桌面自动恢复，以下键都在<strong>笔记本</strong>上按。</p>
+  <p class="lead">笔记本自维护版 Moonlight 6.2.0 连台式机。进游戏自动切相对移动，回桌面自动恢复，以下键都在<strong>笔记本</strong>上按。</p>
   <div class="keypad">
     <div><kbd>Ctrl+Alt+Shift+M</kbd><b>切换游戏鼠标</b><span>点不到底边？切换相对移动 / 桌面坐标。</span></div>
     <div><kbd>Ctrl+Alt+Shift+Z</kbd><b>释放 / 重新捕获键鼠</b><span>鼠标困在串流窗口里，按一次回本地，再按交回远端。</span></div>
@@ -234,7 +234,7 @@
 【通知还能收到吗】即使 5555 关闭，在电脑旁仍能通过蓝牙接收实况通知和撤回，不依赖 Wi-Fi。收到通知不代表文件传输和剪贴板已恢复。手机通知失联时，急件首轮发送失败就转发到飞书个人群机器人，普通件等 30 秒补发。到 120 秒手机和飞书都没确认，再补发邮件。
 【在外没重启却断联】先看电量并关省电模式，约 1 分钟内可恢复。vivo「掉到 20% 自动开省电模式」原已关闭，手动打开或升级复位仍会冻结 TailSocks 和个人采集 App。掉到 5% 会自动进微电（超级省电）模式，电脑断联且系统暂停定位，插电退出后会自动恢复。再看 TailSocks，断开就点连接；也可等 15 分钟让 MacroDroid「TailSocks保活」宏拉起，真要手动停就先关该宏。再核对是否处在手机刚重启还没连过家里 Wi-Fi 的时段。按上面排查完仍连不上，急用文件或截图先改用钉钉或微信文件传输助手。
 【在外取文件或传图慢】部分手机代理即便设了直连规则也可能绕海外中继，只有约 55–177 KB/s、延迟三百多毫秒，甚至慢过蓝牙。把手机 VPN 切换到支持应用访问控制、能绕过指定应用的客户端。例如 Clash Meta：设置 → 网络 → 访问控制模式 → 不允许已选择的应用 → 访问控制应用包列表勾选 TailSocks，断开并重连 VPN。用 5G 再传，直连约 500–1800 KB/s、延迟约 25 ms。切回原代理恢复原状。
-【手机往回连电脑】TailSocks 走代理模式、不占安卓唯一的 VPN 位，开官方 Tailscale 时不用先关 TailSocks；但官方 Tailscale 会临时顶掉手机常用代理 VPN（如 Clash Meta）。打开备用的官方 Tailscale App 开启 VPN，确认开关变绿、台式机节点显示在线后，再开 Artemis 或 Moonlight 连 wly → Desktop；仍连不上，先到「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开启 UU 远程或 ToDesk，再用手机连。官方 Tailscale 节点平时显示离线很正常，别当旧手机删。结束后关闭官方 Tailscale，重新打开常用代理 VPN（如 Clash Meta）。
+【手机往回连电脑】TailSocks 走代理模式、不占安卓唯一的 VPN 位，开官方 Tailscale 时不用先关 TailSocks；但官方 Tailscale 会临时顶掉手机常用代理 VPN（如 Clash Meta）。打开备用的官方 Tailscale App 开启 VPN，确认开关变绿、台式机节点显示在线后，再开 Artemis 或 Moonlight 连 台式机 → Desktop；仍连不上，先到「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开启 UU 远程或 ToDesk，再用手机连。官方 Tailscale 节点平时显示离线很正常，别当旧手机删。结束后关闭官方 Tailscale，重新打开常用代理 VPN（如 Clash Meta）。
 【在家无线调试连不上】手机连家里 Wi-Fi，进设置 → 开发者选项 → 无线调试，确认已开。若弹「允许无线调试」，勾始终允许，点「允许」。还连不上，在同页点「使用配对码配对设备」，弹窗别切走也别关（切屏可能让配对码立刻失效，可分屏或用另一台设备拍下来），把弹窗里的地址、配对端口和 6 位配对码仅当次原样交给电脑 AI 配对，不要用连接端口，不要存档。让电脑 AI 确认已连上。
 【系统升级后】电池设置核对「掉到 20% 自动开省电模式」仍关；别凭通知栏旧的「需要权限」提示判断，去系统无障碍设置确认「MacroDroid」和「MacroDroid UI 交互」都开着。手机发烫可能推迟后台任务，降温后会补跑，不必急着重装。">
   <h2><span class="number">05</span>手机断联与在外连</h2>
@@ -288,7 +288,7 @@
   <details>
     <summary>在外用手机 Artemis / Moonlight 串流家里台式机，为什么连不上？</summary>
     <p>常驻的 TailSocks 只管<strong>电脑连手机</strong>（走代理模式，不占手机唯一的 VPN 位，开官方 Tailscale 时不用先关它）。手机在外往回串流，要打开备用的<strong>官方 Tailscale App</strong>。它的节点平时显示离线很正常，别当旧手机删掉。</p>
-    <p>在官方 Tailscale 里开启 VPN（会临时顶掉常用代理 VPN，如 Clash Meta）→ 确认开关变绿、台式机节点显示在线 → 打开 Artemis 或 Moonlight 连接 <strong>wly → Desktop</strong>（仍连不上，先到<a href="/computer-access/#standby-title">授权与状态 → 备用远控</a>限时开启 UU 远程或 ToDesk 再连）。结束串流后关闭官方 Tailscale，重新打开常用代理 VPN。</p>
+    <p>在官方 Tailscale 里开启 VPN（会临时顶掉常用代理 VPN，如 Clash Meta）→ 确认开关变绿、台式机节点显示在线 → 打开 Artemis 或 Moonlight 连接 <strong>台式机 → Desktop</strong>（仍连不上，先到<a href="/computer-access/#standby-title">授权与状态 → 备用远控</a>限时开启 UU 远程或 ToDesk 再连）。结束串流后关闭官方 Tailscale，重新打开常用代理 VPN。</p>
   </details>
   <details>
     <summary>在家连不上无线调试，或电脑提示要重新配对、授权？</summary>
