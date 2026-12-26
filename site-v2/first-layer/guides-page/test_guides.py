@@ -193,25 +193,31 @@ class GuideBuild(unittest.TestCase):
                          ['#roster-matrix', '#collaboration-live', '#async-console',
                           '#evidence-failover', '#changelog-appendix'])
         self.assertEqual([svg.find_parent('section')['id'] for svg in doc.select('article svg')],
-                         ['async-console', 'evidence-failover'])
-        self.assertEqual(len(doc.select('.evidence .panel')), 6)
-        self.assertEqual(len(doc.select('.roster .groups button')), 6)
+                         ['roster-matrix', 'collaboration-live', 'async-console', 'evidence-failover'])
+        for svg, height in zip(doc.select('article svg'), (286, 228, 226, 220)):
+            self.assertEqual(svg['viewbox'], f'0 0 1200 {height}')
+            self.assertTrue(svg['aria-label'].strip() and svg.desc.get_text(strip=True))
+        self.assertTrue(all(len(a.find_all('span')[-1].text) <= 11 for a in doc.select('.chapters a')))
+        self.assertEqual(len(doc.select('.roster .groups button')), 5)
         self.assertEqual([b['data-column'] for b in doc.select('.matrix [data-column]')], list('UWOSFARLNH'))
-        self.assertEqual(len(doc.select('.matrix tbody tr')), 15)
-        self.assertEqual(len(doc.select('.matrix td')), 150)
-        self.assertEqual([c.text for c in doc.select('.matrix tbody td:first-of-type')],
-                         ['', '终拍板', '定范围 / 收货', '定方向', '收实跑', '仅接卡点', '选图 / 验页',
-                          '标故障 / 核图', '批大改'] + [''] * 6)
+        rows = doc.select('.matrix tbody tr')
+        self.assertEqual([len(doc.select(f'.matrix tr[data-category="{i}"]')) for i in range(1, 5)], [2, 5, 3, 4])
+        self.assertEqual(len(rows), 14)
+        self.assertEqual(len(doc.select('.matrix td')), 140)
         self.assertEqual(len(doc.select('.matrix td:first-of-type .owner')), 8)
-        self.assertEqual(len(doc.select('.dispatch p')), 2)
-        self.assertIn('8 类', doc.select_one('.dispatch').text)
-        self.assertIn('7 类', doc.select_one('.dispatch').text)
-        cells = [tr.select('td') for tr in doc.select('.matrix tbody tr')]
-        self.assertEqual(cells[4][6].select_one('.alt').text, 'xhigh/max')
-        self.assertEqual(cells[7][5].select_one('.alt').text, 'xhigh')
-        self.assertNotIn('data-fact', cells[5][5].button.attrs)
-        self.assertNotIn('data-fact', cells[9][1].button.attrs)
-        self.assertIn('免费调研', cells[10][0].button['data-reason'])
+        self.assertEqual(len(doc.select('.overview a')), 3)
+        self.assertIn('8 类出手 / 6 类自理', doc.select_one('.overview').text)
+        cells = [tr.select('td') for tr in rows]
+        self.assertNotIn('data-fact', cells[0][5].button.attrs)
+        self.assertEqual(cells[11][5].button['data-fact'], 'ev-fact')
+        self.assertIn('专业医疗', cells[0][1].button['data-reason'])
+        self.assertEqual(cells[6][1].button['data-fact'], 'ev-new')
+        for row, col, expect in [(2, 1, ['medium', 'high/max']), (3, 2, ['xhigh', 'max']),
+                                 (9, 5, ['medium', 'high'])]:
+            self.assertEqual([pill.text for pill in cells[row][col].select('span')], expect)
+        self.assertTrue(all(cells[9][i].select_one('.ban') for i in (1, 2)))
+        self.assertTrue(all('medium' in cells[i][9].text for i in (10, 12)))
+        self.assertNotRegex(str(doc.article), r'免费调研|免费深研|Lyria|video-scaffold|chinese-asr|法院|机关|data-compare-switcher')
         for index in (5, 8):
             self.assertEqual(len(cells[-1][index].select('span')), 1)
             self.assertTrue(cells[-1][index].button['data-backup'])
@@ -224,19 +230,20 @@ class GuideBuild(unittest.TestCase):
         scenario_titles = [tr.th.text for tr in doc.select('.scenarios tbody tr')]
         self.assertTrue(any('声音生成' in t for t in scenario_titles))
         self.assertTrue(any('听音查错' in t for t in scenario_titles))
-        appendix_cmd = doc.select('#changelog-appendix details')[0]
-        slash_rows = {tr.th.text: [td.text for td in tr.select('td')] for tr in appendix_cmd.select('table.slash')[0].select('tbody tr')}
-        self.assertEqual(slash_rows['插问不进主线上下文'][2], '/btw [问题]')
-        self.assertIn('撤回 / 回退检查点', slash_rows['回退检查点 / 撤改动'][2])
-        self.assertIn('Review 审阅面板', slash_rows['看未提交改动 / 独立审查代码'][2])
-        self.assertIn('Fork 分支', slash_rows['开分支试错 / 清空重开 / 接旧线'][2])
-        self.assertTrue(any('哪些最常用、哪些不用记或别乱用' in h.text for h in appendix_cmd.select('h3')))
-        self.assertIn('/run-workflow', appendix_cmd.text)
-        self.assertIn('/memory', appendix_cmd.text)
+        appendix = doc.select_one('#changelog-appendix')
+        self.assertEqual(len(appendix.select('.slash')), 1)
+        self.assertEqual(len(appendix.select('.slash tbody tr')), 9)
+        self.assertEqual(len(appendix.select('.extra-commands tbody tr')), 8)
+        self.assertEqual(len(appendix.select('.command-index a')), 6)
+        for link in appendix.select('.command-index a'):
+            self.assertTrue(appendix.select_one('.slash tr' + link['href']))
+        codex = {item.text for item in appendix.select('.slash tbody td:nth-of-type(2) code')}
+        self.assertTrue(set('/side /review /fork /new /model /reasoning /status /compact'.split()) <= codex)
+        self.assertFalse(codex.intersection('/undo /diff /resume /permissions /copy /mention'.split()))
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
-        self.assertEqual(matrix_text.count('本人｜通常由 AI 自理'), 7)
+        self.assertEqual(matrix_text.count('本人｜通常由 AI 自理'), 6)
         for head in doc.select('.matrix [data-column]'):
             self.assertIn(head['data-limit'], matrix_text)
         for tr in doc.select('.matrix tbody tr'):
@@ -249,6 +256,8 @@ class GuideBuild(unittest.TestCase):
         for section in doc.select('article section'):
             copied = section['data-copy-text']
             for link in section.select('a[href]'):
+                if link.find_parent(attrs={'data-no-copy': True}):
+                    continue
                 self.assertIn(link['href'], copied)
                 link.append('（' + link['href'] + '）')
             for item in section.select('.sheet td, .metric, svg desc, .lane td, .lane caption, .checks dt, .checks dd'):
@@ -261,7 +270,7 @@ class GuideBuild(unittest.TestCase):
             self.assertEqual(button['aria-pressed'], str(active).lower())
             self.assertFalse(table.has_attr('aria-hidden') or table.has_attr('hidden'))
             self.assertIn(button.text, table.caption.text)
-            self.assertEqual([th.text for th in table.select('tbody th')], ['本人动作', '根主持', '编队与界面'])
+            self.assertEqual([th.text for th in table.select('tbody th')], ['本人动作', '主持', '执行现场'])
             self.assertIn(len(table.select('tbody tr:first-child .act')), range(1, 4))
         self.assertEqual(len(doc.select('.record')), 0)
         self.assertEqual(len(doc.select('.checks dt')), 10)
@@ -269,6 +278,7 @@ class GuideBuild(unittest.TestCase):
         console = doc.select_one('#async-console')['data-copy-text']
         notice = '以下为口令示例，仅供参考，不代表已下达或授权。'
         self.assertLess(console.index(notice), console.index('这场只给我看'))
+        self.assertTrue(doc.select_one('#changelog-appendix')['data-copy-text'].startswith(notice))
         self.assertNotIn('派API', doc.select_one('#changelog-appendix')['data-copy-text'])
         self.assertEqual(len(doc.select('#changelog-appendix details')), 1)
         self.assertEqual(len(doc.select('#changelog-appendix > table.hosts tbody tr')), 4)
@@ -287,22 +297,34 @@ class GuideBuild(unittest.TestCase):
         template = (source / 'template.html').read_text('utf-8')
         cards = BeautifulSoup(template, 'html.parser').select('[data-evidence-for]')
         families = {sync['FAMILIES'][c['data-model']]: {'current_model': c['data-evidence-for']} for c in cards}
-        for alias, level in zip('WOSFARLNH', 'medium xhigh low high high xhigh max high high'.split()):
+        for alias, level in zip('WOSFARLNH', 'medium xhigh low high high xhigh low high high'.split()):
             family = sync['FAMILIES'][sync['KEYS'][alias]]
             families[family].update(default_effort=level, wrapper=dict(allowed_efforts='low medium high xhigh max'.split()))
         defaults = dict(excerpt=dict(effort='low'), gpt_build=dict(effort='high'), review_checklist=dict(effort='medium'))
         routing = dict(model_families=families, profiles={}, current_generation_defaults=defaults,
                        scenarios=[dict(scenario=name) for name in sync['SCENES']],
                        automation_roles={'excerpt': dict(model_family='luna', effort='low')})
-        return sync, template, dict(routing=routing, updated_beijing_date='2026-12-24')
+        return sync, template, dict(routing=routing, updated_beijing_date='2026-12-24',
+                                    image_generation=dict(preferred_model_label='Test Image', fallback_model_label='Alternate'),
+                                    sound_generation=dict(preferred_model_label='Test Sound (audio)'))
 
     def test_collaboration_quick_reference(self):
         page = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
         matrix, live, console, reasons, appendix = page.select('article section')
-        self.assertEqual(len(matrix.select('details + h3 + .capabilities .panel')), 6)
+        self.assertEqual(len(matrix.select('.quick-links a')), 6)
+        for a in page.select('article a[href^="#"]'):
+            self.assertTrue(page.select_one(a['href']), a['href'])
+        for demo in page.select('article .demo'):
+            self.assertEqual(len(demo.select('[data-demo]')), 3)
+            self.assertEqual(len(demo.select('[aria-pressed=true]')), 1)
+        self.assertEqual(len(page.select('article .demo')), 3)
+        self.assertEqual(len(console.select('.alerts li')), 13)
+        self.assertEqual(len(reasons.select('[data-fault]')), 5)
+        self.assertEqual([len(reasons.select(f'[data-kind="{k}"]')) for k in ('connection', 'account', 'media', 'job')],
+                         [1, 4, 2, 1])
         self.assertEqual(len(live.select('.thresholds li')), 7)
         self.assertEqual(len(live.select('.protocol dt')), 5)
-        self.assertEqual(len(console.select('.around .panel')), 3)
+        self.assertEqual(len(console.select('.around > div')), 3)
         self.assertEqual(len(console.select('.delivery > div')), 3)
         self.assertTrue(console.select_one('.around a[href="/live/ledger/?kind=promised"]'))
         self.assertIn('AI 约好的事', live.select_one('#lane-cross').text)
@@ -312,20 +334,14 @@ class GuideBuild(unittest.TestCase):
                 self.assertIn(word, answer)
         self.assertIn('有后续只复制', console.select_one('.gates tbody tr:nth-child(3)').text)
         self.assertIn('「刚交的」', console.select_one('.delivery').text)
-        clients = console.select('.clients tbody tr')
-        self.assertEqual(len(clients), 6)
-        for row, commands in zip(clients, ('/btw /side', 'Esc /rewind /undo', '/plan /grill-me',
-                                            '/review /diff', 'persistent ultracode /goal /boost /swarm',
-                                            '/compact /learn /schedule')):
-            for command in commands.split():
-                self.assertIn(command, [code.text for code in row.select('code')])
+        self.assertFalse(console.select('.clients, .slash'))
         self.assertEqual(len(appendix.select('.timeline')), 0)
         self.assertEqual(len(appendix.select('table.hosts tbody tr')), 4)
         self.assertEqual(len(appendix.select('.links a')), 6)
         for section in page.select('article section'):
             for link in section.select('a[href]'):
                 link.append('（' + link['href'] + '）')
-            for item in section.select('summary, h4, p, dt, dd, .thresholds b, .thresholds span, .clients td, .jobs p'):
+            for item in section.select('summary, p, dt, dd, .thresholds b, .thresholds span'):
                 if not item.find_parent(attrs={'data-no-copy': True}):
                     self.assertIn(item.get_text(), section['data-copy-text'])
 
@@ -354,9 +370,9 @@ class GuideBuild(unittest.TestCase):
         policy = self.root / 'review.json'
         policy.write_text(json.dumps({'guide': ['示例保留用语']}), 'utf-8')
         with patch.dict(os.environ, WLY_SITE_REVIEW_WORDS=str(policy)), self.assertRaisesRegex(ValueError, '非公开'):
-            sync['validate'](body.replace('查证与取料', '示例保留用语'))
+            sync['validate'](body.replace('查证取料', '示例保留用语'))
         with self.assertRaisesRegex(ValueError, '第三人称'):
-            sync['validate'](body.replace('查证与取料', '<code>我来查</code>'))
+            sync['validate'](body.replace('查证取料', '<code>我来查</code>'))
         with self.assertRaisesRegex(ValueError, '实测依据'):
             sync['validate'](body.replace('data-fact="ev-auto"', 'data-fact="ev-gone"', 1))
 
@@ -378,10 +394,12 @@ class GuideBuild(unittest.TestCase):
         run('--accept-routing').check_returncode()
         routing.update(temporary_claude_wrapper='changed', temporary_b={'example': 'new'})
         run('--check').check_returncode()
-        before = sync['routing_sha'](routing)
-        for key in ['scenarios', 'profiles', 'model_families', 'current_generation_defaults', 'effort_rule',
+        before = sync['routing_sha'](data)
+        for key in ['scenarios', 'profiles', 'basis', 'evals', 'model_families', 'current_generation_defaults', 'effort_rule',
                     'astra_dispatch', 'owner_wording', 'quota_fallbacks', 'quota_refusals', 'model_unavailable']:
-            self.assertNotEqual(sync['routing_sha']({**routing, key: 'changed'}), before)
+            self.assertNotEqual(sync['routing_sha'](dict(data, routing={**routing, key: 'changed'})), before)
+        for key in ['image_generation', 'sound_generation']:
+            self.assertNotEqual(sync['routing_sha']({**data, key: {**data[key], 'dispatch': 'changed'}}), before)
         routing['automation_roles']['excerpt'].update(model_family='astra', effort='medium',
                                                       fallback=dict(model_family='opus_56', effort='xhigh'))
         for args in [('--check',), (), ('--check',)]:
@@ -418,12 +436,67 @@ class GuideBuild(unittest.TestCase):
         self.assertIn('Opus 5.7', body)
         self.assertEqual(len(BeautifulSoup(body, 'html.parser').select('.timeline')), 0)
 
+    def test_all_compared_models_invalidate_scores(self):
+        sync, template, data = self.ai_fixture()
+        base = BeautifulSoup(sync['render'](template, data), 'html.parser')
+        for key, compare in [('new', 'OPUS_56,OPUS_55'), ('fix', 'OPUS_56,ASTRA'), ('hard', 'OPUS_56,OPUS_55')]:
+            self.assertEqual(base.find(id='ev-' + key)['data-compare'], compare)
+        families = data['routing']['model_families']
+        for key, family in sync['FAMILIES'].items():
+            with self.subTest(family=family):
+                old = families[family]['current_model']
+                families[family]['current_model'] = 'future-model'
+                result = BeautifulSoup(sync['render'](template, data), 'html.parser')
+                families[family]['current_model'] = old
+                self.assertEqual(result.select_one(f'[data-column="{list(sync["KEYS"])[list(sync["FAMILIES"]).index(key)]}"]').text,
+                                 'future-model')
+                for item in base.select('.metric'):
+                    actual = result.find(id=item['id']).text
+                    if key in [item['data-model'], *item.get('data-compare', '').split(',')]:
+                        self.assertIn('型号已换代', actual)
+                        self.assertNotIn(item.text, result.select_one('#evidence-failover')['data-copy-text'])
+                    else:
+                        self.assertEqual(actual, item.text)
+                if key == 'GEMINI_NEON':
+                    self.assertNotIn('8.33', result.select_one('#evidence-failover')['data-copy-text'])
+                if key in ('OPUS_55', 'OPUS_56'):
+                    self.assertNotIn('70.21%', str(result))
+                    self.assertNotIn('1938', str(result))
+                    self.assertNotIn('80.2', str(result))
+
+    def test_media_names_and_template_diagrams(self):
+        sync, template, data = self.ai_fixture()
+        original = sync['routing_sha'](data)
+        data['image_generation'].update(preferred_model_label='A & B', fallback_model_label='Second 4')
+        data['sound_generation']['preferred_model_label'] = 'New Sound (studio)'
+        self.assertNotEqual(sync['routing_sha'](data), original)
+        body = sync['render'](template, data)
+        page = BeautifulSoup(body, 'html.parser')
+        for label in ('A & B', 'Second 4', 'New Sound'):
+            self.assertIn(label, page.svg.desc.text)
+            self.assertIn(label, page.select_one('.rain').text)
+            self.assertIn(label, page.section['data-copy-text'])
+            self.assertIn(label, page.select_one('#evidence-failover')['data-copy-text'])
+        self.assertIn('New Sound（studio）', page.select_one('.tracks').text)
+        self.assertNotRegex(body, 'Test Image|Alternate|Test Sound')
+        for label in ('GPT Image 2.6', 'Nano Banana 3', 'Astra 6.3', 'Helium', 'OpenAI Sound', '5.7'):
+            with self.subTest(label=label), self.assertRaisesRegex(ValueError, 'SVG'):
+                sync['validate_template'](template.replace('<desc>', '<desc>' + label, 1))
+        for bad in (body.replace('<desc>', '<desc></desc>', 1),
+                    body.replace('aria-label="登录分流', 'aria-label="" data-invalid="登录分流', 1)):
+            with self.assertRaisesRegex(ValueError, '图解'):
+                sync['validate'](bad)
+        with self.assertRaisesRegex(ValueError, '第三人称'):
+            sync['validate'](body.replace('data-copy-text="', 'data-copy-text="我来读', 1))
+        for bad in (body.replace(sync['NOTICE'], '', 1), body.replace(sync['NOTICE'], '')):
+            with self.assertRaisesRegex(ValueError, '口令示例'):
+                sync['validate'](bad)
+
     def test_owner_actions_and_quoted_commands(self):
         sync, template, data = self.ai_fixture()
         sync['ROWS'][0][-1]['U'] = ('定范围', '本人指定。')
         doc = BeautifulSoup(sync['render'](template, data), 'html.parser')
-        self.assertIn('9 类', doc.select_one('.dispatch').text)
-        self.assertIn('6 类', doc.select_one('.dispatch').text)
+        self.assertIn('9 类出手 / 5 类自理', doc.select_one('.overview').text)
         with self.assertRaisesRegex(ValueError, '第三人称'):
             sync['render'](template.replace('<code>这场只给我看</code>', '这场只给我看'), data)
 
