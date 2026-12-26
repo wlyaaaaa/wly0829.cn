@@ -306,7 +306,7 @@
 ③ 在外 5G 或外网 Wi-Fi 走 TailSocks，不占手机 VPN 位。已经走这条线，靠近电脑不会自动切蓝牙；连上家里 Wi-Fi 就回局域网，或当前连接断开后才会在近处选蓝牙。为省流量每 60 秒读一次电量，台式机水冷屏为防闪烁故意不显示手机电量。低电量电脑弹窗（20%、15%、10%、5%、3%、1%）、通知、来电照常。
 【外出后重启过手机】重启会关掉远程调试的 5555 端口。即使 TailSocks 在线，在外也无法靠它恢复直连，不必反复开关。回家连上家里 Wi-Fi，保持无线调试开启。手机桥确认局域网连通后会立即在后台检查并重开 5555，不用等下一轮收件。端口关闭会标为 remote_port_closed，连接超时则是 remote_unreachable。在外急用文件或截图先用钉钉或微信文件传输助手。
 【通知还能收到吗】即使 5555 关闭，在电脑旁仍能通过蓝牙接收实况通知和撤回，不依赖 Wi-Fi。收到通知不代表文件传输和剪贴板已恢复。手机通知失联时，急件首轮发送失败就转发到飞书个人群机器人，普通件等 30 秒补发。到 120 秒手机和飞书都没确认，再补发邮件。
-【在外没重启却断联】先看电量并关省电模式，约 1 分钟内可恢复。vivo「掉到 20% 自动开省电模式」原已关闭，手动打开或升级复位仍会冻结 TailSocks 和个人采集 App。低于 5% 可能进微电模式，程序停、网络断。再看 TailSocks，断开就点连接；也可等 15 分钟让 MacroDroid「TailSocks保活」宏拉起，真要手动停就先关该宏。再核对是否处在手机刚重启还没连过家里 Wi-Fi 的时段。按上面排查完仍连不上，急用文件或截图先改用钉钉或微信文件传输助手。
+【在外没重启却断联】先看电量并关省电模式，约 1 分钟内可恢复。vivo「掉到 20% 自动开省电模式」原已关闭，手动打开或升级复位仍会冻结 TailSocks 和个人采集 App。掉到 5% 会自动进微电（超级省电）模式，电脑断联且系统暂停定位，插电退出后会自动恢复。再看 TailSocks，断开就点连接；也可等 15 分钟让 MacroDroid「TailSocks保活」宏拉起，真要手动停就先关该宏。再核对是否处在手机刚重启还没连过家里 Wi-Fi 的时段。按上面排查完仍连不上，急用文件或截图先改用钉钉或微信文件传输助手。
 【在外取文件或传图慢】部分手机代理即便设了直连规则也可能绕海外中继，只有约 55–177 KB/s、延迟三百多毫秒，甚至慢过蓝牙。把手机 VPN 切换到支持应用访问控制、能绕过指定应用的客户端。例如 Clash Meta：设置 → 网络 → 访问控制模式 → 不允许已选择的应用 → 访问控制应用包列表勾选 TailSocks，断开并重连 VPN。用 5G 再传，直连约 500–1800 KB/s、延迟约 25 ms。切回原代理恢复原状。
 【手机往回连电脑】TailSocks 走代理模式、不占安卓唯一的 VPN 位，开官方 Tailscale 时不用先关 TailSocks；但官方 Tailscale 会临时顶掉手机常用代理 VPN（如 Clash Meta）。打开备用的官方 Tailscale App 开启 VPN，确认开关变绿、台式机节点显示在线后，再开 Artemis 或 Moonlight 连 wly → Desktop；仍连不上，先到「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开启 UU 远程或 ToDesk，再用手机连。官方 Tailscale 节点平时显示离线很正常，别当旧手机删。结束后关闭官方 Tailscale，重新打开常用代理 VPN（如 Clash Meta）。
 【在家无线调试连不上】手机连家里 Wi-Fi，进设置 → 开发者选项 → 无线调试，确认已开。若弹「允许无线调试」，勾始终允许，点「允许」。还连不上，在同页点「使用配对码配对设备」，弹窗别切走也别关（切屏可能让配对码立刻失效，可分屏或用另一台设备拍下来），把弹窗里的地址、配对端口和 6 位配对码仅当次原样交给电脑 AI 配对，不要用连接端口，不要存档。让电脑 AI 确认已连上。
@@ -348,7 +348,7 @@
   <details>
     <summary>在外没重启手机，电脑却突然找不到它？</summary>
     <ol>
-      <li><strong>看电量、关省电模式。</strong>vivo 的「掉到 20% 自动开省电模式」已关，但手动开或升级复位后，仍会冻结 TailSocks 和个人采集 App。关掉省电模式，约 1 分钟内可恢复。低于 5% 还可能进微电模式，程序停、网络断。</li>
+      <li><strong>看电量、关省电模式。</strong>vivo 的「掉到 20% 自动开省电模式」已关，但手动开或升级复位后，仍会冻结 TailSocks 和个人采集 App。关掉省电模式，约 1 分钟内可恢复。掉到 5% 会自动进微电（超级省电）模式，电脑断联且系统暂停定位，插电退出后会自动恢复。</li>
       <li><strong>打开 TailSocks。</strong>显示断开就点连接，或等 15 分钟让 MacroDroid 的「TailSocks保活」宏自动拉起。真想手动停，得先关这条宏。</li>
       <li><strong>再确认最后一次重启时间。</strong>重启后还没连过家里 Wi-Fi，就按上面的重启分支处理。仍连不上时，急用文件或截图先改用<strong>钉钉</strong>或<strong>微信文件传输助手</strong>。</li>
     </ol>
@@ -388,7 +388,7 @@
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2d0f21cf2d76e508a3cf1dc354e2b9990e807a2429779b60b122c1da68b37940/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/490ba1871652ad002b708005f1b2e80d1d45595ecccc77c5a69595c7941d8c45/guides/guides.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e7bdade754f7d76f9fb041a9e6dd046585edfdc22e4fd51807e591893922f931/guides/guides.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
