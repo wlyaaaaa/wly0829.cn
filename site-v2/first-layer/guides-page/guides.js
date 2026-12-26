@@ -23,7 +23,11 @@
   let pinned, frame, rendered, controller, timer;
   const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
   const selectedGuide = () => selection()?.[1];
-  const target = hash => article.querySelector('[id="' + CSS.escape(hash.split('&part=').at(-1).replace(/^#/, '')) + '"]');
+  const escapeAttr = id => typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/["\\]/g, '\\$&');
+  const target = hash => {
+    const id = hash.split('&part=').at(-1).replace(/^#/, '');
+    return id ? article.querySelector('[id="' + escapeAttr(id) + '"]') : null;
+  };
   // 以同一入口解析普通锚点与带册名的章节链接，只展开要看的明细。
   function revealPart(hash) {
     const item = target(hash);
