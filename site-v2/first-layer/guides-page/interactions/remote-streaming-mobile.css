@@ -50,6 +50,19 @@
   border-radius: 1em; color: #304237;
 }
 .g5-machine svg { width: min(18cqw,245px); display: block; transition: transform .22s; }
+.g5-board .g5-pc {
+  background-image: url('/guides/remote-streaming-mobile/assets/dual-workstations.webp');
+  background-size: auto 100%; background-repeat: no-repeat;
+}
+.g5-board .g5-desktop { background-position: right top; }
+/* 插图原宽 2172，左侧 972，右侧 1200。两台设备保持同一高度。 */
+.g5-station .g5-desktop { width: min(26cqw, 320px); }
+.g5-station .g5-laptop { width: min(21.06cqw, 259.2px); }
+.g5-machine .g5-laptop { width: min(14.58cqw, 198.45px); }
+@container (max-width: 865px) {
+  .g5-station .g5-desktop { width: 31cqw; }
+  .g5-station .g5-laptop { width: 25.11cqw; }
+}
 .g5-machine strong { gap: .42em; margin: .35em 0 .06em; font-size: 1.09em; }
 .g5-machine strong::before {
   content:""; width: .63em; height: .63em; border: 1px solid #a8b9ad; border-radius: 50%;

@@ -35,13 +35,7 @@ const diagrams = `
   <linearGradient id="g5-sky" x1="0" y1="0" x2=".3" y2="1">
     <stop stop-color="#89ccb6"/><stop offset=".54" stop-color="#e0f4dc"/><stop offset="1" stop-color="#f7f4cd"/>
   </linearGradient>
-  <linearGradient id="g5-steel" x1="0" y1="0" x2=".25" y2="1">
-    <stop stop-color="#edf0ea"/><stop offset=".6" stop-color="#c0cac5"/><stop offset="1" stop-color="#8e9d97"/>
-  </linearGradient>
   <linearGradient id="g5-edge"><stop stop-color="#8a9a94"/><stop offset=".16" stop-color="#dde4df"/><stop offset=".8" stop-color="#c7d0cd"/><stop offset="1" stop-color="#788983"/></linearGradient>
-  <linearGradient id="g5-case" x1="0" y1="0" x2=".9" y2="1">
-    <stop stop-color="#44554e"/><stop offset="1" stop-color="#172923"/>
-  </linearGradient>
   <radialGradient id="g5-shadow"><stop stop-color="#122c23" stop-opacity=".26"/><stop offset="1" stop-color="#123529" stop-opacity="0"/></radialGradient>
   <g id="g5-mountains">
     <path fill="url(#g5-sky)" d="M0 0H160V90H0z"/>
@@ -54,18 +48,11 @@ const diagrams = `
     <path fill="#103f36" d="m0 69 25 10 20 3 33-5 10 1 19-7 22-2 31-10v31H0z"/>
     <path fill="none" stroke="#153f36" stroke-width=".85" d="m47 19 4 2 3-3m4-3 2 1 2-2m-30 9 2 1 3-2"/>
   </g>
-  <g id="g5-fan">
-    <circle r="10.5" fill="#11201d" stroke="#62877a"/><circle r="8.2" fill="#28423b" stroke="#69cc96" stroke-width="1.5"/>
-    ${Array.from({length:7},(_,i)=>`<path transform="rotate(${360*i/7})" fill="#719688" d="M0 0q-1-5 5-5l2 3Q4-2 0 0"/>`).join('')}
-    <circle r="2.7" fill="#192b24"/>
-  </g>
   <clipPath id="g5-phone-clip"><rect x="95" y="6" width="50" height="109" rx="8"/></clipPath>
 </defs></svg>`;
+// 两台电脑共用一幅透明插图，故障提示仍在各自屏幕上显示。
 const laptop = `
-  <ellipse cx="120" cy="121" rx="119" ry="10" fill="url(#g5-shadow)"/>
-  <rect x="34" y="9" width="172" height="102" rx="7" fill="#17251f" stroke="#82918c" stroke-width="2"/>
-  <circle cx="120" cy="12" r="1" fill="#8fa49b"/>
-  <g transform="translate(40 15)"><use href="#g5-mountains"/>
+  <g transform="translate(132 80) scale(4.44 4.55)">
    <g class="g5-stats"><rect x="7" y="7" width="52" height="27" rx="3" fill="#102f25" opacity=".84"/>
     <path stroke="#e5f4e8" d="M12 13h19m2 0h6M12 17h14"/>
     <path d="M12 28h7l4-4 4 2 5-5 3 5 3-3 4 4 3-5 2 2h8" fill="none" stroke="#72f5a7" stroke-width="1.6"/></g>
@@ -76,31 +63,14 @@ const laptop = `
     <path stroke="#50876e" stroke-width="4" d="M53 34h39m-39 11h52m-52 11h41"/>
     <path class="g5-tip" d="M86 55l1 23 6-6 6 10 5-3-6-10h9Z" stroke="#fff" stroke-width="1.8" fill="#112e23"/></g>
   </g>
-  <path d="M34 108h172l22 11v2q-1 3-8 3H20q-7 0-8-3v-2Z" fill="url(#g5-edge)" stroke="#75867f"/>
-  <path d="M34 108h172l22 11H12Z" fill="#dbe2de"/>
-  <path d="M46 109h148l10 6H36Z" fill="#56645e"/>
-  <path stroke="#adbdb5" d="M41 112h157m-40 0h16" stroke-width=".8"/>
-  <path stroke="#bac7c0" stroke-dasharray="1.5 8" d="M45 112h150" stroke-width="5"/>
-  <path d="M99 116h42l3 2H96ZM98 119h44l-3 2h-38Z" fill="#82918b"/> `;
+`;
 const desktop = `
-  <ellipse cx="120" cy="121" rx="118" ry="9" fill="url(#g5-shadow)"/>
-  <path d="M83 85h23l2 25 21 5v3H60v-3l21-5Z" fill="url(#g5-steel)" stroke="#859490"/>
-  <path d="M60 116h69" stroke="#71817a" stroke-width="2"/>
-  <rect x="7" y="9" width="175" height="102" rx="5" fill="#182822" transform="scale(1 .9)" stroke="#71877d" stroke-width="2"/>
-  <g transform="translate(11 12) scale(1.04 .9)"><use href="#g5-mountains"/>
+  <g transform="translate(38 63) scale(4.75 4.58)">
     <g class="g5-lock" fill="#fff"><circle cx="80" cy="45" r="20" fill="#0b3728" opacity=".74"/>
     <path d="M74 45v-6a6 6 0 1 1 12 0v6" fill="none" stroke="#fff" stroke-width="3"/><rect x="70" y="43" width="20" height="13" rx="2"/></g>
     <path class="g5-off" fill="#132620" d="M0 0H160V90H0z"/>
   </g>
-  <path d="M20 115h101l8 7H12Z" fill="#576960" stroke="#7c9187"/>
-  <path d="M20 118h101" stroke="#b5c2bc" stroke-width="4" stroke-dasharray="4 1.5"/>
-  <ellipse cx="144" cy="119" rx="9" ry="3.5" fill="url(#g5-steel)" stroke="#7e8c84"/>
-  <path d="M185 25l15-7 34 2v98l-32 3-17-4Z" fill="url(#g5-case)" stroke="#122921"/>
-  <path d="M185 25l18 3 31-8-34-2z" fill="#63766b"/>
-  <path d="M203 27l31-7v98l-31 3Z" fill="#24352e" stroke="#677970"/>
-  <path d="M188 35v68m4-68v68m4-68v68" stroke="#708079" opacity=".6"/>
-  <use href="#g5-fan" x="218" y="47"/><use href="#g5-fan" x="218" y="73"/><use href="#g5-fan" x="218" y="99"/>
-  <path d="M212 30l8-1" stroke="#6adca7" stroke-width="2"/>`;
+`;
 const mobile = `
   <ellipse cx="120" cy="121" rx="61" ry="7.5" fill="url(#g5-shadow)"/>
   <g transform="rotate(7 120 80)"><rect x="91" y="2" width="58" height="117" rx="11" fill="#263830" stroke="#8b9c94" stroke-width="2"/>
@@ -127,8 +97,13 @@ home.href = '#daily-remote';
 home.innerHTML = '<span class="number" aria-hidden="true">⌂</span><span>日常远控</span>';
 chapters.prepend(home);
 const wire = n => `<div class="g5-wire" data-wire="${n}"><b></b><i></i>${n === 2 ? '<i></i>' : ''}<span></span></div>`;
+const deviceArt = (n, overlay = '') => {
+  const attrs = ['class="g5-pc g5-laptop" viewBox="0 0 972 724"',
+    'class="g5-pc g5-desktop" viewBox="0 0 1200 724"', 'viewBox="0 0 240 132"'][n];
+  return `<svg ${attrs} aria-hidden="true">${overlay}</svg>`;
+};
 const machine = ([name,role,art],n) => `<button type="button" class="g5-machine" data-machine="${n}">
-  <svg viewBox="0 0 240 132" aria-hidden="true">${art}</svg>
+  ${deviceArt(n,art)}
   <strong>${name}<small>${role}</small></strong><span></span></button>`;
 board.insertAdjacentHTML('afterbegin', `${diagrams}
   <div class="g5-head"><div role="group" aria-label="所在地点">
@@ -140,7 +115,7 @@ board.insertAdjacentHTML('afterbegin', `${diagrams}
     <button type="button" data-mode="issues">按现象排查</button>
   </div>`);
 for (const [i, station] of day.querySelectorAll('.g5-station').entries()) {
-  station.insertAdjacentHTML('afterbegin', `<svg viewBox="0 0 240 132" aria-hidden="true">${devices[i][2]}</svg>`);
+  station.insertAdjacentHTML('afterbegin', deviceArt(i));
 }
 board.insertAdjacentHTML('beforeend', `<div class="g5-diagnosis" data-demo hidden>
   <div class="g5-map">${devices.map((d,n)=>(n?wire(n):'')+machine(d,n)).join('')}</div>
