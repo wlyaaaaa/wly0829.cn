@@ -415,16 +415,31 @@
     const request = controller = new AbortController();
     const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/' :
       !token && lan ? 'http://' + location.hostname + ':' + lanPort + '/__live/' : '/__live/';
-    const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8000)]);
-    async function get(path) {
-      const response = await fetch(base + 'guides/' + path, {
-        signal, cache: 'no-store', credentials: official || !token ? 'omit' : 'same-origin',
-        headers: token ? { 'X-Cockpit-Device': token } : {}
-      });
-      const data = await response.json();
-      if (controller !== request || publicView() || token !== deviceToken()) throw new Error('设备已变更');
-      if (response.status === 403 && data.error === 'privacy_locked') return null;
-      if (response.status !== 200 || data.schema !== 'wly.owner-guides.v1' || !/^G-[a-f0-9]{12}$/.test(data.version)) {
+    function checkDevice() {
+      if (controller !== request || publicView() || !navigator.onLine || token !== deviceToken()) throw new Error('设备已变更');
+    }
+    async function get(path, retried = false) {
+      checkDevice();
+      // 整次阅读一起取消，但目录、正文和每次重试都从发出请求时单独计时。
+      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+      let response, data;
+      try {
+        response = await fetch(base + 'guides/' + path, {
+          signal, cache: 'no-store', credentials: official || !token ? 'omit' : 'same-origin',
+          headers: token ? { 'X-Cockpit-Device': token } : {}
+        });
+        if (response.status === 200 || response.status === 403) data = await response.json();
+      } catch (error) {
+        if (request.signal.aborted || response?.status === 403 || retried) throw error;
+        response = null;
+      }
+      checkDevice();
+      if (!retried && (!response || [408, 429].includes(response.status) || response.status >= 500)) {
+        await new Promise(resolve => setTimeout(resolve, 600));
+        return get(path, true);
+      }
+      if (response.status === 403 && data?.error === 'privacy_locked') return null;
+      if (response.status !== 200 || data?.schema !== 'wly.owner-guides.v1' || !/^G-[a-f0-9]{12}$/.test(data.version)) {
         throw new Error('手册版本或设备已变更');
       }
       return data;
