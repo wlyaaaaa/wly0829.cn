@@ -39,7 +39,7 @@ showBackups();
 
 const options = `<div class="g8-switch" data-demo role="group" aria-label="AC BACK 改前的值">
   <button type="button" data-ac="unknown">还没看</button>
-  <button type="button" data-ac="kept">原本已是 Memory</button>
+  <button type="button" data-ac="kept">原本已是 Always On</button>
   <button type="button" data-ac="change">需要改</button>
 </div>`;
 ac.querySelector('table').outerHTML = `
@@ -47,7 +47,6 @@ ac.querySelector('table').outerHTML = `
     <b>AC BACK 原来是什么？</b>${options}
     <div class="g8-choice" role="status" data-demo></div>
   </div>`;
-ac.querySelector('.path + p').innerHTML = '按 <kbd>Esc</kbd> 退回「设置」。常见原值是 Always Off，以屏幕为准。';
 const cpu = get('#cstate-pss');
 const explanation = document.createElement('div');
 explanation.className = 'g8-core';
@@ -59,7 +58,7 @@ cpu.append(explanation);
 const records = [...body.querySelectorAll('#igpu tr, #cstate-pss tr')].map(tr => [
   tr.closest('section').id, tr.cells[0].textContent, tr.cells[1].textContent, tr.querySelector('strong').textContent
 ]);
-records.splice(3, 0, ['ac-back', 'AC BACK', '现场原值', 'Memory']);
+records.splice(3, 0, ['ac-back', 'AC BACK', '现场原值', 'Always On']);
 const rows = records.map(([id, name, was, goal], i) => `
   <label class="g8-line" data-id="${id}">${box}
     <span>${i < 3 ? '01' : i === 3 ? '02' : '03'}</span><b>${name}</b>
@@ -113,9 +112,9 @@ function choose(next) {
   acMark.disabled = state !== 'change';
   acLine.querySelector('.g8-was').textContent = state === 'unknown' ? '先选原值' : '现场原值';
   get('.g8-choice').innerHTML = ({
-    kept: '保持 <b>Memory</b>，F10 应列 <b>5 项</b>，不含 AC BACK。',
-    change: '改为 <b>Memory</b>，F10 应列 <b>6 项</b>，含 AC BACK。',
-    unknown: '目标是 <b>Memory</b>。原值决定 F10 列 5 项还是 6 项。'
+    kept: '保持 <b>Always On</b>，F10 应列 <b>5 项</b>，不含 AC BACK。',
+    change: '改为 <b>Always On</b>，F10 应列 <b>6 项</b>，含 AC BACK。',
+    unknown: '目标是 <b>Always On</b>。原值决定 F10 列 5 项还是 6 项。'
   })[state];
   update();
 }
@@ -125,7 +124,7 @@ function update() {
   const pending = state === 'unknown';
   const title = pending ? '应有 5 或 6 项' : `应有 ${marks.length} 项`;
   const detail = pending ? '只有 AC BACK 需要改时，弹窗里才会多出这一行。' :
-    state === 'kept' ? 'AC BACK 保持 Memory，不应列入变更。' : '应包含 AC BACK，原值按屏幕核对，目标是 Memory。';
+    state === 'kept' ? 'AC BACK 保持 Always On，不应列入变更。' : '应包含 AC BACK，原值按屏幕核对，目标是 Always On。';
   const missing = lines.filter(row => !row.hidden && !row.querySelector('input').checked);
   const status = pending ? '请先选 AC BACK 原值' : missing.length === 1 ? `还差 ${missing[0].querySelector('b').textContent}` :
     missing.length ? `还有 ${missing.length} 项待勾选` :
