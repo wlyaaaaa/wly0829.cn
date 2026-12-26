@@ -5,7 +5,7 @@
   "order": 3,
   "layout": "wide",
   "summary": "按使用场景查台式机和笔记本的快捷键、鼠标操作及适用设备。",
-  "updated_at": "2026-12-25",
+  "updated_at": "2026-12-26",
   "devices": ["desktop", "laptop"],
   "maintenance": "on_change",
   "watch_sources": ["pcconfig", "pc-panel-hub", "chinese-asr", "emerald-veil", "sunshine-remote-streaming"],
@@ -34,7 +34,7 @@
     {
       "title": "中文语音听写",
       "shortcuts": [
-        {"keys": [["Win", "H"], ["Ctrl", "Win", "H"]], "text": "弹出白绿胶囊小窗开始中文听写，再按隐藏暂停", "device": "desktop"},
+        {"keys": [["Win", "H"], ["Ctrl", "Win", "H"]], "text": "弹出白绿胶囊小窗开始中文听写，再按一次收起并暂停。首次按键才加载模型，亮黄灯时已在录音，出字要稍等。20 分钟内再按可直接听写。空闲满 20 分钟，模型自动退出，释放内存和显存。托盘仍在，下次按键会重新加载。", "device": "desktop"},
         {"keys": [["Esc"]], "text": "听写中取消尚未输入的段落", "device": "desktop"}
       ]
     },

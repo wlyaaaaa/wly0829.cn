@@ -6,7 +6,7 @@
   "layout": "wide",
   "style_file": "body.css",
   "summary": "弹窗三种放行方式、四选一断网依赖、资料锁正反边界与四套加密工具分界速查。",
-  "updated_at": "2026-12-24",
+  "updated_at": "2026-12-26",
   "devices": [
     "desktop",
     "laptop",

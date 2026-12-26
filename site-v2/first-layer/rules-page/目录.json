@@ -16,7 +16,8 @@
     {"label": "主对话代为确认", "heading": "根会话代确认的执行办法", "level": 2},
     {"label": "子代理和项目规则不扩大授权", "heading": "子代理和项目规则不扩大授权", "level": 1},
     {"label": "无限制授权", "heading": "无限制授权", "level": 1},
-    {"label": "受信任的 AI", "heading": "受信任的 AI", "level": 1}
+    {"label": "已接入的 AI", "heading": "已接入的 AI", "level": 1},
+    {"label": "手机临时验证", "heading": "手机临时验证", "level": 1}
   ]},
   "agents.protected-actions.md": {"toc": [
     {"label": "重大的事", "heading": "重大的事", "level": 1},
@@ -91,7 +92,7 @@
     {"label": "宿主接线", "heading": "宿主接线", "level": 1},
     {"label": "Hook 和个人资料状态", "heading": "Hook 和个人资料状态", "level": 1},
     {"label": "无限制授权", "heading": "无限制授权", "level": 1},
-    {"label": "受信任 AI 的其他能力", "heading": "受信任 AI 的其他能力", "level": 1},
+    {"label": "Claude 桌面程序的现有入口", "heading": "Claude 桌面程序的现有入口", "level": 1},
     {"label": "官方升级", "heading": "官方升级", "level": 1}
   ]},
   "agents.codex-adapter.md": {"toc": [

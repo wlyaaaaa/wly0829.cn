@@ -524,7 +524,7 @@ window.PAGE_DATA = {
         },
         {
           "label": "看实况 · 消息备料",
-          "href": "/live/project/?id=wechatdirect"
+          "href": "/live/project/?id=wechatdirect#message-prep"
         }
       ],
       "imageText": "实时接话\nAI 守着一个微信聊天替人接话：对方说完、用户没接才开口，一条条像人在打字，有人插话就停。"
