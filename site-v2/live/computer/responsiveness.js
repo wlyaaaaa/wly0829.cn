@@ -144,7 +144,7 @@
         paint();
       }
     } });
-    LiveUI.near(host, () => { started = true; poll(); }, true);
+    LiveUI.near(host, () => { started = true; poll(); });
     return (data, viewer) => {
       if (audience !== viewer) latest = null;
       audience = viewer;

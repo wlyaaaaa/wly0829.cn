@@ -4,6 +4,19 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = file => readFileSync(new URL('../site-v2/live/' + file + '.js', import.meta.url), 'utf8');
 
+test('未指定任务时不订阅读数，撤下等待胶囊并给出列表入口', () => {
+  const nodes = {}, el = id => nodes[id] ??= { addEventListener() {} };
+  let removed = 0;
+  const document = { getElementById: el, querySelector: el, querySelectorAll: sel => sel.includes('.live-at') ? [{ remove() { removed++; } }] : [] };
+  const window = { LiveUI: { esc: String, html: (e, html) => e.html = html, fold() {} } };
+  vm.runInNewContext(source('_lib/live-board') + '\n' + source('task/page'), { window, document, URL, URLSearchParams,
+    requestAnimationFrame() {}, location: { search: '', origin: 'https://example.test' } });
+  assert.equal(removed, 1);
+  assert.match(nodes.name.html, /任务编号/);
+  assert.match(nodes['task-acts'].html, /href="\/live\/tasks\/"/);
+  assert.equal(nodes['task-acts'].hidden, false);
+});
+
 test('七日格和可翻阅的明细分开计数，原定时间和触发证据各归其位', () => {
   const nodes = {}, el = id => nodes[id] ??= { dataset: {}, querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
   const document = { body: { dataset: {}, classList: { toggle() {} } }, getElementById: el, querySelector: el, querySelectorAll: () => [] };
@@ -24,6 +37,13 @@ test('七日格和可翻阅的明细分开计数，原定时间和触发证据�
   assert.match(nodes['task-week'].html, /可逐次查看 486/);
   assert.equal(nodes['task-status'].html.match(/原定/g).length, 1);
   assert.match(nodes.runs.html, /触发方式还没读到.*<details.*日志读取失败/);
+  days7[0].outcome = { ok: 1295, failed: 31, warn: 1, running: 1 };
+  watch.data({ days7, scheduler: 'windows', runs_summary: { total: 9272 }, runs: [],
+    runs_detail_summary: { total: 486, duration_count: 480, avg_duration_ms: 12000 } }, { viewer: { kind: 'public' } });
+  watch.link({ now: Date.parse('2026-12-26T12:26+08:00') });
+  assert.match(nodes['task-stats'].html, /1 次部分完成，1 次还在跑.*9272.*480 次.*12/);
+  assert.match(nodes['task-week'].html, /部分完成 1 次、还在跑 1 次.*近 7 天可逐次查看 486 次/);
+  assert.doesNotMatch(nodes['task-week'].html, /未细分/);
 });
 
 test('手机分网按各自的北京统计日，连接正常也要显示逾期的采集', () => {

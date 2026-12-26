@@ -147,17 +147,19 @@
     if (!Number.isInteger(runs) || runs <= 0) return '';
     const total = `${day.coverage_complete === true ? '' : '至少'}跑了 ${runs} 次`;
     // 同一日里有出错也有跳过。旧名册没分出跳过次数，不能从总数倒推。
-    const { ok = 0, failed = 0, skipped = 0 } = outcome || {};
-    const warn = day.state === 'warn' || outcome?.state === 'warn';
-    if (!ok && !failed && !skipped) {
+    const { ok = 0, failed = 0, skipped = 0, warn = 0, running = 0 } = outcome || {};
+    const partial = !warn && (day.state === 'warn' || outcome?.state === 'warn');
+    if (!ok && !failed && !skipped && !warn && !running) {
       if (day.state === 'skipped' || outcome?.state === 'skipped') return total + '，跳过';
-      if (warn) return total + '，有部分完成';
+      if (partial) return total + '，有部分完成';
       return total + '，没记下成没成';
     }
     const counts = ok || failed ? [`成功 ${ok} 次、出错 ${failed} 次`] : [];
     if (skipped) counts.push(`跳过 ${skipped} 次`);
-    const rest = runs - ok - failed - skipped;
-    const notes = [warn && '有部分完成', day.reason === 'run_result_unknown' && '有结果未确认'].filter(Boolean);
+    if (warn) counts.push(`部分完成 ${warn} 次`);
+    if (running) counts.push(`还在跑 ${running} 次`);
+    const rest = runs - ok - failed - skipped - warn - running;
+    const notes = [partial && '有部分完成', day.reason === 'run_result_unknown' && '有结果未确认'].filter(Boolean);
     return `${total}，${counts.join('、')}` + (rest > 0 ? `，另 ${rest} 次结果未细分` : '') +
       (notes.length ? '，' + notes.join('、') : '');
   }

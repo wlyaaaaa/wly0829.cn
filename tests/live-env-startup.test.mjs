@@ -399,6 +399,7 @@ test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且
 
 test('startup 页在缺少匹配行、缺少 automatic_results 以及翻页后出现更高优先级行时行为正确', async () => {
   const page2Row = {
+    foreground_result_id: '39', launch_text: '只确认启动记录，调到前台的结果另列',
     name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled', launch_state: 'observed',
     sources: [{ source: 'startup_folder', name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled' }],
   };
@@ -417,7 +418,8 @@ test('startup 页在缺少匹配行、缺少 automatic_results 以及翻页后�
   const missed = su.getEl('important-box').innerHTML;
   assert.match(missed, /两分钟内没确认调到前台/);
   assert.doesNotMatch(missed, /开机时没起来/);
-  assert.match(missed, /su-now--ok[\s\S]*起来了/);
+  assert.match(missed, /调到前台：.*两分钟内没确认调到前台[\s\S]*su-now--ok[\s\S]*进程已启动/);
+  assert.match(missed, /只确认启动记录，调到前台的结果另列/);
 
   // (b) automatic_results undefined -> clean render with zero .su-auto and zero fallback notes
   const plainRow = { name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled', launch_state: 'observed', sources: [{ source: 'registry_run', name: 'Plain App', raw_name: 'PlainApp', enabled: 'enabled' }] };

@@ -42,15 +42,58 @@
   let first, reading, failed = false, depth = 0, blockedHead, pendingRealign = null;
   // 只记阅读位置和已展开的范围。历史返回重建文档时，等本版首段确认后再补读，不把正文放进历史。
   const back = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
-  let resume = back && history.state?.ledger, restoreY = resume ? history.state.liveUI?.y : null;
+  let resume = back && history.state?.ledger, restoreY = resume ? resume.y ?? history.state.liveUI?.y : null;
+  const readingRow = resume?.row;
+  const rows = () => page.root.querySelectorAll('.lg-settled > li[data-key], li.lg-item[data-pick]');
+  const rowId = el => el.dataset.key || el.dataset.pick;
+  let settling;
+  function stopRestore() {
+    restoreY = null;
+    settling?.disconnect();
+    settling = null;
+  }
   if (resume) {
     landed = true;
-    for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown'])
-      window.addEventListener(type, () => { restoreY = null; }, { once: true, passive: true });
+    history.scrollRestoration = 'manual';
+    for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown', 'pagehide'])
+      window.addEventListener(type, stopRestore, { capture: true, once: true, passive: true });
   }
-  function remember() {
+  // 详情、字体和下方反复出现的卡片会分批撑开页面。每次重排按原行回位，行已移除才用绝对高度。
+  function restoreReading() {
+    if (settling || restoreY == null) return;
+    let frame, settled;
+    const align = () => {
+      if (frame || restoreY == null) return;
+      frame = requestAnimationFrame(() => {
+        frame = null;
+        if (restoreY == null) return;
+        const row = readingRow && [...rows()].find(el => rowId(el) === readingRow.id);
+        const top = row ? window.scrollY + row.getBoundingClientRect().top - readingRow.top : restoreY;
+        window.scrollTo({ top, behavior: 'instant' });
+        clearTimeout(settled);
+        if (Math.abs(window.scrollY - top) < 1 && !up.state?.pending && !low.state?.pending)
+          settled = setTimeout(stopRestore, 1500);
+      });
+    };
+    settling = new ResizeObserver(align);
+    settling.observe(document.body);
+    settling.observe(page.root);
+    if (repeatBox) settling.observe(repeatBox);
+    setTimeout(stopRestore, 8000);
+    align();
+  }
+  function remember(leaving = false) {
     const q = params.toString();
     const ledger = { depth, showAll, audience: Live.navigationAudience?.() };
+    if (leaving) {
+      ledger.y = window.scrollY;
+      const edge = Math.max(0, document.getElementById('topbar')?.getBoundingClientRect().bottom || 0);
+      for (const el of rows()) {
+        const rect = el.getBoundingClientRect();
+        if (rect.top >= innerHeight) break;
+        if (rect.bottom > edge) { ledger.row = { id: rowId(el), top: rect.top }; break; }
+      }
+    }
     history.replaceState({ ...history.state, ledger }, '', location.pathname + (q ? '?' + q : '') + location.hash);
     U.markLiveView?.();
   }
@@ -870,8 +913,7 @@
     // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
     if (d && !view && low.id && low.near && stale(low, low.id)) pick(low.id, true, low);
     if (d && restoreY != null && (!d.next || Array.isArray(d[field]) && d[field].length >= depth)) {
-      window.scrollTo({ top: restoreY, behavior: 'instant' });
-      restoreY = null;
+      restoreReading();
     }
   }
 
@@ -986,7 +1028,7 @@
       depth = 0;
       failed = false;
       clearDetails();
-      if (denied || state?.data) { resume = null; restoreY = null; }
+      if (denied || state?.data) { resume = null; stopRestore(); }
       if (denied || !next.data) return show({ ...next, data: null });
       if (resume && resume.audience === Live.navigationAudience?.()) {
         depth = resume.depth;
@@ -1018,6 +1060,9 @@
   const page = T.boot({ resource: 'ledger', query, back: '/live/#ledger',
     ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
     onState });
+  document.addEventListener('click', e => {
+    if (state?.data && e.target.closest('a[href]')) remember(true);
+  }, true);
   if (project && !view) Live.watch(`projects/${encodeURIComponent(project)}`, null, { phase(next) {
     if (next.data === projectRead?.data && T.viewerOf(next) === T.viewerOf(projectRead)) return;
     projectRead = next;

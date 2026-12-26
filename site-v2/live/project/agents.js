@@ -158,7 +158,7 @@
     U.html(make('usage-screenshots', '').head, `
       <b>累计至少 <strong>6,569</strong> 亿 token</b>
       <span>Codex 5,263.4 亿　Claude 1,306 亿</span>
-      <small>统计截至 12 月 20 日</small>`);
+      <small>各图统计日期见图注，最晚一张于 12 月 21 日截图</small>`);
     const destinations = [
       [route(AGENTS + '#settings'), '三家读到哪版', '各家入口版本和现行版对齐情况', 'versions'],
       [route(AGENTS + '#hooks'), '钩子表', '后台提醒程序跑多久、有没有出错', 'hooks'],

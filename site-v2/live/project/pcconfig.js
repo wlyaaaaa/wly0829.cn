@@ -76,7 +76,7 @@
       const label = U.fieldText(item.recent_title || item.title, viewer).replace(/^电脑大本营\s*·\s*/, '');
       const desc = U.fieldText(item.recent_detail, viewer);
       const action = typeof target?.href === 'string' ? `<a class="pc-link" href="${esc(target.href)}" aria-label="${esc(target.label + '：' + label)}">${esc(target.label)} ›</a>` : '';
-      return `<li class="pc-artifact"><b title="${esc(desc || label)}">${esc(label)}</b><time>${esc(stamp(item.at, item.at_precision))}</time>${action}</li>`;
+      return `<li class="pc-artifact"><b title="${esc(desc || label)}">${window.ProjectAdditions.artifactName(label, viewer)}</b><time>${esc(stamp(item.at, item.at_precision))}</time>${action}</li>`;
     });
     const list = entries => '<ul class="pc-artifacts">' + entries.join('') + '</ul>';
     const rest = rows.length > 5 ? '<details class="pc-more"><summary><span>展开</span><span>收起</span></summary>' + list(rows.slice(5)) + '</details>' : '';

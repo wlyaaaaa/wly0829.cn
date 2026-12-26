@@ -180,7 +180,7 @@
       const tag = (value, key) => U.helperNameTag(h, chat, viewer, value, key);
       const mark = markOf(task?.purpose || h.title, h);
       const name = task ? chatCell(task.purpose, '帮手名', chat, full ? 0 : task.limit, true)
-        : viewer === 'public' && mark === 'owner' ? '' : '没有派单题目';
+        : viewer === 'public' && mark === 'owner' ? '' : '这项任务没有标题';
       // 派活时的原名（多是内部代号）收在“帮手原名”里，点开能看；两版同一套（本人禁令 11-24 14:16），后台藏了的照后台
       const raw = field(h.title, h, chat, 'title'), words = visibleText(raw);
       const original = words && !U.chatHelperPurpose.placeholder.test(words) && words !== visibleText(task?.purpose) && chatCell(raw, '帮手名', chat, 0, true);

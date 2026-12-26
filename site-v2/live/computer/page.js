@@ -1550,7 +1550,7 @@
     const missing = Array.isArray(d?.missing_readings) ? d.missing_readings : [];
     const gaps = new Set([...unread, ...missing].map(g => sp(U.fieldText(names[g?.key] ?? g?.name ?? g)).trim()).filter(Boolean));
     const block = d?.blocks?.stutters, row = judge('stutter');
-    const health = d?.health_gaps;
+    const health = Array.isArray(d?.health_gaps) ? d.health_gaps : null;
     const stoppedAt = block && 'recorded_at' in block ? block.recorded_at : row?.recorded_at ?? unread.find(g => g.key === 'stutter')?.recorded_at;
     if (d && !offline()) {
       const lost = x => x && (stale(x) || expired(x, computerVisitorAt) || x.read_error || x.refresh_error || x.gray_reason ||
@@ -1613,7 +1613,7 @@
     });
     const { givenMissing, stoppedAt, healthGap } = readingGaps(computer, groups.unread, names);
     const stutterMissing = givenMissing.includes(names.stutter), stamp = when(iso(stoppedAt));
-    const stutterGap = stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂缺最新依据' : '';
+    const stutterGap = healthGap ?? (stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂缺最新依据' : '');
     const earlier = [], unresolved = [];
     const unread = g => {
       if (g.key === 'stutter' || readingRecovered(g.key, g)) return [];
@@ -1643,7 +1643,7 @@
       if (handling) fields.push(handling);
       return `<a${screening ? ' id="attention-impersonation"' : ''} href="${esc(href)}">${label(g)}${screening ? ' · ' + U.withChevron('看是哪几个') : ''}</a>${fields.length ? `（${fields.join('；')}）` : ''}`;
     });
-    // M666：两版照缺组清单写。卡顿的最后一次读数用合格帧时刻，沿用 M004、M616 的口径。
+    // 有健康摘要时按整段采样窗口判断，只有旧包才用最后一帧的时刻。
     const lacking = givenMissing.flatMap(name => {
       const key = Object.keys(names).find(key => names[key] === name);
       const row = groups.unread.find(x => sp(U.fieldText(x.name)).trim() === name)
@@ -1655,7 +1655,7 @@
     const missingCount = lacking.length > 3 ? `等 ${lacking.length} 项` : '';
     const known = computer?.attention_count != null || computer?.attention_groups != null || computer?.attention_summary || givenMissing.length > 0;
     const missing = lacking.length && `${missingNames}${missingCount}这次没读到${latest ? `（最后一次读到在 ${esc(when(latest))}）` : ''}`;
-    const basisGap = healthGap || stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂缺最新依据' : '');
+    const basisGap = stutterGap || (unresolved.length ? unresolved.slice(0, 3).join('、') + '暂缺最新依据' : '');
     if (computer) window.showRestart(part('restart'), route, offline() || !!savedComputerAt, netViewer, computer.interrupt, basisGap);
     else { window.showRestart.clear(true); U.html(part('restart'), ''); part('restart').hidden = true; }
     const lines = !confirmed.length && basisGap
@@ -1991,7 +1991,11 @@
     const why = typeof d.why === 'string' && (d.missing_readings?.length || d.attention_summary?.unread?.length)
       ? d.why.replace(/^判断状态的读数不完整[，,。]?/, '') : d.why;
     const handled = [...d.attention_summary?.confirmed || [], ...d.attention_summary?.review || [], ...d.attention_summary?.unread || []].some(g => g.handling);
-    const note = U.status({ ...d, why, attention_count: null, gray_count: null }, { showZeroFixing: false, showHandling: !handled }).note;
+    const gaps = Array.isArray(d.health_gaps) ? d.health_gaps : [];
+    const other = typeof why === 'string' && gaps.length ? why.split('、').filter(x => !gaps.includes(x)).join('、') : why;
+    const note = U.status({ ...d, why: other || why, text: why && !other ? why : d.text,
+      partial: d.partial?.filter(key => !gaps.includes(key)), attention_count: null, gray_count: null },
+      { showZeroFixing: false, showHandling: !handled }).note;
     const hardwareNote = computer && !offline() && publicationRevoked(hardware?.meta) ? U.waitCell(U.againWord, '硬件读数', true, hardware.nextAt) : '';
     part('note').hidden = !(note || hardwareNote);
     U.html(part('note'), keepHeroWords(note) + hardwareNote);
@@ -2153,7 +2157,7 @@
         g.key === 'network' && snapshot(networkTag()[0]) == null ? [hero.querySelector('.mach')] : []),
       // CPU 卡片还显示电源组的小图和机器组的显卡降频时间轴。
       g.key === 'power' ? cpuCard?.querySelector('.grp__main') : null,
-      g.key === 'machine' ? cpuCard?.querySelector('[data-x="tl"]') : null,
+      g.key === 'machine' ? cpuCard?.querySelector('.grp__head') : null,
       ...(g.key === 'long' ? [] : chartDone.has(g.group)
         ? rows.filter(row => groupsBySeries.get(row.dataset.series) === g.group)
         : [$('weave-card')]),

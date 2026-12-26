@@ -3,6 +3,22 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
+test('首页主读数先到即可撤下缓存时间，副卡先到不能替首页报新', () => {
+  const at = new Date().toISOString(), old = new Date(Date.now() - 3600000).toISOString();
+  const card = resource => ({ resource, at, data: {}, listeners: new Set([1]), token: 'sample', readId: 1 });
+  const env = { previousDb: Promise.resolve(null), previousEpoch: 1, previousRows: new Map(), previousMain: 'home',
+    liveRoute: '/live', lastHiddenRead: 0, lifetime: 86400000, window: {}, previousAt: old, setPreviousAt(v) { env.previousAt = v; },
+    recordKey: e => e.resource, readingAt: e => e.at, displayCopy: (_, d) => d };
+  const keep = runInNewContext(source.slice(source.indexOf('function keepReading('),
+    source.indexOf('if (fixture === null && (publicView')) + 'keepReading', env);
+  const viewer = { kind: 'owner', device: 'ok' };
+  keep(card('tasks'), viewer);
+  keep({ ...card('home'), warming: true }, viewer);
+  assert.equal(env.previousAt, old);
+  env.previousRows.set('tasks', { at: old });
+  keep(card('home'), viewer);
+  assert.equal(env.previousAt, null);
+});
 for (const [page, resource, query] of [['items','items'], ['automation','automation',{view:'summary'}],
   ['projects','home',{view:'header'}], ['records','projects/sample/records',{section:'days'}], ['','home']]) {
   test('late reading /live/' + page, async () => {
@@ -27,6 +43,7 @@ for (const [page, resource, query] of [['items','items'], ['automation','automat
     assert.equal(state.data.categories[0].last_result.at, newer);
     await deliver(older, true);
     assert.equal(state.data.items[0].at, older);
+    if (!page) assert.equal(Date.parse(state.readingAt), Date.parse(newer));
     await deliver(newer);
     await deliver(older, false, {visibility:'owner'});
     assert.equal(state.data.visibility, 'owner');

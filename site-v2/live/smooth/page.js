@@ -614,12 +614,12 @@
     el.innerHTML = '<div class="grp-split"><section><p class="grp-split__k" data-mode-title></p><div data-x="modes"></div></section><section><p class="grp-split__k">各程序的流畅度 · 帧算在真正画它的程序头上</p><div data-x="apps"></div><p class="grp-split__k smooth-rank-note"></p></section></div>';
     const modesHost = el.querySelector('[data-x="modes"]'), appsHost = el.querySelector('[data-x="apps"]');
     const rank = host => V.rank(host, { show: Infinity, trailing: r =>
-      `<span class="smooth-rank-icon${r.icon ? '' : ' is-window'}" aria-hidden="true">${U.esc(r.icon || '')}</span>` });
+      `<span class="smooth-rank-icon${r.icon ? '' : ' is-window'}" aria-hidden="true">${U.lineIcon(r.icon)}</span>` });
     const modes = rank(modesHost), apps = rank(appsHost);
     const fields = [['fps', '平均帧率', 'FPS'], ['low', '低谷帧率', 'FPS'], ['stutter_pct', '卡顿帧占比', '%']];
     function appLabel(label) {
       const named = U.sp(label), icon = /^([\p{Extended_Pictographic}\p{Regional_Indicator}]\uFE0F?)\s+/u.exec(named);
-      return { name: icon ? named.slice(icon[0].length) : named, icon: icon?.[1] === '⚙️' ? '' : icon?.[1] };
+      return { name: icon ? named.slice(icon[0].length) : named, icon: icon && !icon[1].startsWith('⚙') ? 'screen' : '' };
     }
     function row(r, key, label, hue, readings, icon) {
       return S.row({ key, name: label, icon, sub: readings, value: r.seconds, text: finite(r.seconds) ? V.fmt(r.seconds, '秒') : '', hue }, r, 'seconds');
@@ -641,7 +641,7 @@
       const ranked = sources.map((r, i) => {
         const name = r.process_name ? program(r.process_name) : missingProgram;
         const shown = appLabel(r.process_name && !wallpaperName(r.process_name) && r.display_label || name);
-        const icon = shown.icon || icons.get(U.sp(name).toLowerCase()) || (wallpaper.test(r.process_name || '') ? '🖼️' : '');
+        const icon = wallpaper.test(r.process_name || '') ? 'picture' : shown.icon || icons.get(U.sp(name).toLowerCase());
         return row(r, `source:${i}`, shown.name, 'stone', metrics(r, [...fields, ['stutter_events', '卡顿', '次']]), icon);
       });
       if (sources.every(r => r.process_name)) {

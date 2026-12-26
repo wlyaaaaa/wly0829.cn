@@ -447,7 +447,8 @@
         const code = reason?.reason_code ?? reason?.reason ?? reason;
         const explanation = !privateField(reason) && !pendingField(reason) && Object.hasOwn(missingReasons, code) ? missingReasons[code]
           : reason && (typeof reason === 'object' || /[\u3400-\u9fff]/.test(reason)) ? fieldHtml(reason, { name: '缺数原因' }) : '';
-        if (label) names.push(explanation ? `${label}（${explanation}）` : label);
+        if (isWait(explanation)) names.push(label + (isAgain(explanation) ? '正在重新读取' : '正在读取'));
+        else if (label) names.push(explanation ? `${label}（${explanation}）` : label);
         else if (explanation) reasons.push(explanation);
         else count++;
       }
@@ -487,11 +488,23 @@
   const actionKeys = new Map(), actionSets = new Map();
   let nextActionKey = 0;
   let viewer = 'public';
+  const iconPaths = {
+    screen: 'M3 4h18v13H3z M12 17v4 M8 21h8',
+    person: 'M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0 M4.5 21a7.5 7 0 0 1 15 0',
+    globe: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0 M2 12h20 M12 2c-6 5-6 15 0 20c6-5 6-15 0-20',
+    star: 'M12 2v20 M3 7l18 10 M3 17L21 7 M5 5l14 14 M5 19L19 5',
+    chat: 'M21 11a9 8 0 0 1-11 8l-6 2 1-5a9 8 0 1 1 16-5z M8 10h8 M8 14h5',
+    folder: 'M2 5h8l2 3h10v12H2z M2 10h20',
+    terminal: 'M2 4h20v16H2z M6 9l3 3-3 3 M12 15h5',
+    picture: 'M3 4h18v16H3z M3 17l5-5 4 4 4-5 5 6 M8 8h1',
+  };
+  const lineIcon = name => Object.hasOwn(iconPaths, name)
+    ? `<svg aria-hidden="true" width="1.2em" height="1.2em" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="${iconPaths[name]}"/></svg>` : '';
   const you = kind => kind === 'owner' ? '你' : '本人';
   const privateField = v => !!(v?.hidden_block || v?.hidden || v?.visibility === 'owner' || v?.public === 'owner');
   const pendingField = v => v?.visibility === 'pending' || v?.rewrite === 'pending';
   function explanationButton(type, label, subject, explanation, group = false, view = '') {
-    const lock = type === 'owner' ? '<span class="live-mark__lock" aria-hidden="true">🔒</span>' : '';
+    const lock = type === 'owner' ? '<span class="live-mark__lock" aria-hidden="true"></span>' : '';
     return `<button type="button" class="trust-note live-mark live-mark--${type}${group ? ' live-mark--group' : ''}" title="${esc(label)} · 点开看说明" data-trust-context="${esc(subject)}" data-trust-explanation="${esc(explanation)}" aria-haspopup="dialog" data-trust-view${view ? `="${view}"` : ''}>${lock}<span class="live-mark__label">${esc(label)}</span></button>`;
   }
   // 新私事规则（本人 11-24 02:56）：访客版沿后台给定的隐藏范围，不画锁、不打码、不变灰。
@@ -665,7 +678,7 @@
   }
   function escapeNotes(text) {
     // 只让共用函数生成的固定结构通过，其余内容一律按文字显示。
-    return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-haspopup="dialog" data-trust-view(?:="private")?>(?:<span class="live-mark__lock" aria-hidden="true">🔒<\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
+    return String(text ?? '').split(/(<button type="button" class="trust-note live-mark live-mark--(?:owner(?: live-mark--group)?|rewritten|reworded)" title="[^"<>]*" data-trust-context="[^"<>]*" data-trust-explanation="[^"<>]*" aria-haspopup="dialog" data-trust-view(?:="private")?>(?:<span class="live-mark__lock" aria-hidden="true"><\/span>)?<span class="live-mark__label">[^<]*<\/span><\/button>)/g).map((part, index) => index % 2 ? part : esc(part)).join('');
   }
   function trustText(text, kind = viewer) {
     if (typeof text === 'number' && !Number.isFinite(text)) text = '';
@@ -1747,9 +1760,9 @@
         clearTimeout(previewTimer); previewTimer = null; previewLate = false;
       } else if (previewing) {
         previewTimer ??= setTimeout(() => { previewLate = true; updatePending(); }, 30000);
-        const current = Date.parse(readingAt) > Date.parse(previousAt) ? readingAt : previousAt;
-        const stamp = date(current) === date(Date.now()) ? time(current) : date(current) + ' ' + time(current);
-        text = stamp + ' 读到' + (previewLate ? (last?.meta?.source === 'previous' ? ' · 还没等到新数' : ' · 部分读数还没更新') : '');
+        const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
+        text = Date.now() - Date.parse(previousAt) > 15 * 60000
+          ? `上次缓存 ${stamp} · 正在读最新` : stamp + ' 读到' + (previewLate ? ' · 还没等到新数' : '');
       }
       at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
       at.classList.toggle('has-refresh-result', !!result);
@@ -2401,7 +2414,8 @@
   }, { passive: true });
   if (homePath) window.addEventListener('pagehide', () => { clearTimeout(scrollSave); saveFolds(); departingCard = null; });
   window.addEventListener?.('pageshow', e => {
-    if (homePath || !returned || e.persisted) return;
+    // 账本补齐续页后按原行恢复，不能再用整页的旧高度把它推开。
+    if (homePath || !returned || e.persisted || !headerReload && history.state?.ledger) return;
     const back = () => window.scrollTo({ left: returned.x, top: returned.y, behavior: 'instant' });
     back();
     if (typeof ResizeObserver !== 'function') return;
@@ -2971,5 +2985,5 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

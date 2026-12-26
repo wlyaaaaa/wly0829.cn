@@ -83,7 +83,7 @@
     ];
     const rows = levels.map(([id, amount, unit, label, details]) => `<li ${id ? `id="${id}"` : ''}>${large('', n(amount), unit)}
       <strong>${label} ${count(amount, unit)}</strong><p class="mat-phrases mat-level-details">${phrases(details)}</p></li>`).join('');
-    return card('shelf', '书架能帮你找到多少', 'shelf', levels.some(row => Number.isFinite(row[1])) ? `<ol class="mat-levels">${rows}</ol>` : missing(),
+    return card('shelf', `书架能帮${U.you(viewer)}找到多少`, 'shelf', levels.some(row => Number.isFinite(row[1])) ? `<ol class="mat-levels">${rows}</ol>` : missing(),
       [coverage?.text && esc(coverage.text), noteOf(data, 'shelf', 'more-data', 'text')].filter(Boolean).join('<br>'), daily(data.readings.sources, ` · ${cadence}`), { subtitle: '从宽到窄四层，越往下越准' });
   }
   function recentWork(data, key, title) {

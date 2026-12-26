@@ -288,7 +288,7 @@
   const title = it => String(it.title || it.text || '').replace(/^[\p{Extended_Pictographic}\uFE0F\u200D\s]+/u, '').trim();
   function dashboardsCard(p, list, others) {
     const m = p.m('dashboards');
-    const readings = automaticRows(p.automatic, [['23', 'Grafana 看板']], '三个：电脑状态总览、处理器和显卡、内存和网络');
+    const readings = automaticRows(p.automatic, [['23', 'Grafana 看板']], '电脑状态总览、处理器和显卡、内存和网络');
     if (!m && !list.length && !readings && !others) return '';
     const pages = Math.max(1, Math.ceil(list.length / PAGE));
     pageAt = Math.min(pageAt, pages - 1);
@@ -303,7 +303,7 @@
     const total = count != null ? `全部 ${int(count)} 份${panels != null ? ` · ${int(panels)} 张图` : ''}` : m?.text || '';
     const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled'}>›</button></span>` : '';
     const body = `${rows ? `<ul class="ta-dashes">${rows}</ul>` : ''}<div class="ta-dash-foot">${total ? `<a class="more ta-go" href="${esc(records(m?.section || 'dashboards'))}">${esc(total)} <span class="more__chev">›</span></a>` : '<span></span>'}${pager}</div>`;
-    return card('dashboards', 'board', '留下的看板', body + readings + (others ? `<ul class="rows list ta-other-artifacts">${others}</ul>` : ''), { id: 'artifacts', note: notes(p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
+    return card('dashboards', 'board', '留下的看板', body + readings + (others ? `<ul class="rows list ta-other-artifacts">${others}</ul>` : ''), { id: 'artifacts', note: notes('Grafana 看板平时停用以节省内存。想看时可以让 AI 临时启动，日常采集和实况曲线照常更新。', p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
   }
 
   // —— 剪贴板：能翻回多少条，事件和库多大 ——

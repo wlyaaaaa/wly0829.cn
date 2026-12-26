@@ -303,7 +303,7 @@ button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { bord
   .page--chats .row--rest .row__main > :not(.row__title) { flex-shrink: 0; }
   .page--chats .row--rest .row__title { display: inline-flex; align-items: baseline; gap: .3em; }
   .page--chats .row--rest .row__title > .more__chev { flex: none; }
-  .page--chats .row--rest .chat-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .page--chats .row--rest .chat-name { min-width: 0; white-space: normal; word-break: normal; overflow-wrap: anywhere; }
   .page--chats .row--rest .chat-who__meta { display: flex; align-items: baseline; gap: 8px; }
   .page--chats .row--rest .chat-who__mark { flex: none; }
 }

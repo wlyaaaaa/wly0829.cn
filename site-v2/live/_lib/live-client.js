@@ -1023,6 +1023,7 @@
     if (resource === 'tasks') return stamp(d, d.runtime_at || d.roster_at || sourceTime(d));
     if (resource.startsWith('tasks/')) return stamp(d, d.last?.end || d.last?.start || sourceTime(d));
     if (resource === 'computer/traffic') return stamp(d, d.window?.to || d.to || sourceTime(d));
+    if (resource === 'home') return stamp(d, latestStamp([sourceTime(d), at]));
     return stamp(d, sourceTime(d) || (!Object.hasOwn(d, 'source_at') && (d.observed_at || d.window?.to))
       || (source === 'fixture' && d.as_of));
   }
@@ -1045,6 +1046,8 @@
       earlier(next.stutters?.classified_window?.to, held.stutters?.classified_window?.to);
   }
   const earlierReading = (held, next) =>
+    // 首页回包时刻包括实时叠加项，不能用它掩盖迟到的旧正文。
+    held.resource === 'home' && Date.parse(sourceTime(next.data)) < Date.parse(sourceTime(held.data)) ||
     smoothRange(held.path) && earlierSmooth(held.path, held.data, next.data) ||
     Date.parse(readingAt({ ...held, data: next.data, at: next.at, warming: false })) < Date.parse(savedTime(held) || readingAt(held));
   const restricted = row => row?.withdrawn || row?.restricted || row?.visibility === 'owner' || row?.public === 'owner' ||
@@ -1344,8 +1347,7 @@
     previousViewer = null;
     tickerText = '';
     previousRows.clear();
-    if (!previousAt) return;
-    setPreviousAt(null);
+    if (previousAt) setPreviousAt(null);
     for (const item of entries.values()) if (item.previous) {
       delete item.previous;
       emit(item);
@@ -1456,7 +1458,7 @@
       const saved = previousRows.get(previousMain);
       if (!saved || saved.identity !== e.identity || saved.path !== main.path || main.withdrawn) return;
       if (local) previousViewer = viewer;
-      if (main.data && !connectionEntries().some(item => item.listeners.size && !item.data && previousRows.has(recordKey(item)))) return;
+      if (main.data && !main.warming) return;
       restoreLayout();
       setPreviousAt(readingAt(main) || savedTime(saved) || readingAt({ ...main, ...saved }) || saved.at);
       for (const item of connectionEntries()) if (item.listeners.size) attachPrevious(item);
@@ -1494,7 +1496,7 @@
     }).catch(() => {});
     if (key !== previousMain) previousRows.delete(key);
     delete e.previous;
-    if (previousAt && !connectionEntries().some(item => item.listeners.size && item.previous && !item.data)) setPreviousAt(null);
+    if (previousAt && key === previousMain) setPreviousAt(null);
   }
   if (fixture === null && (publicView || livePage && !device())) clearPrevious();
   function coverPrevious() {

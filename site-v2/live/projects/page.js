@@ -770,7 +770,7 @@
     const rows = items.map(it => {
       const seconds = it.age_seconds, mins = Math.floor(seconds / 60), remainder = seconds % 60;
       const age = Number.isInteger(seconds) && seconds >= 0 && (mins < 60 && remainder ? [mins && `${mins} 分`, `${remainder} 秒`].filter(Boolean).join(' ') : U.minutes(Math.round(seconds / 60)));
-      const words = [it.files > 0 && `${it.files} 个文件没提交`, age && `已放 ${age}`, it.local_only === true && '按你说的只留本地', it.note && it.note !== '按你说的只留本地' && field(it.note)].filter(Boolean);
+      const words = [it.files > 0 && `${it.files} 个文件没提交`, age && `已放 ${age}`, it.local_only === true && `按${U.you(viewer)}的要求只留本地`, it.note && !/^按(?:你|本人)说的只留本地$/.test(it.note) && field(it.note)].filter(Boolean);
       const lead = it.commits > 0 ? `<p class="pj-mini__big"><span class="live-unit"><b>${esc(it.commits)}</b> 个</span>提交没推</p>` : '';
       const detail = words.map((word, index) => `<span>${index ? '·&nbsp;' : ''}${keepRosterUnits(word)}</span>`).join(' ');
       const tag = projectTag(roster?.find(row => it.id && row.id === it.id) || it);

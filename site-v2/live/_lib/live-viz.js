@@ -102,6 +102,8 @@
   const chartLimit = width => Number.isFinite(width) && width > 0 ? Math.max(5, Math.min(4096, Math.round(width))) : undefined;
   function chartQuery(group, range, width) {
     const limit = chartLimit(width);
+    // 90 天日值只有一档公开成品，放宽图表也不会增加采样点。
+    if (group === '长期' && limit != null) return { group, range, points: 960 };
     const points = chartPointSteps.find(step => step >= limit) ?? limit;
     return points == null ? { group, range } : { group, range, points };
   }
@@ -601,10 +603,11 @@
       focus = hovered ?? pinned;
       return (opts.legendObservedOnly ? observed : list).map((st) => {
         const pickable = canPick(st.id);
+        const label = esc(sp(st.label).replace(/^[🟢🟡🔴🟠🔵🟣⚪⚫]\s*/u, ''));
         const vals = shown.length === 1 ? `<span class="vz-legend__big">${durHtml(total(st, shown[0])) || '—'}</span>` : shown.map((r) => `<span><small>${esc(r.short || r.label)}</small> ${esc(dur(total(st, r)) || '—')}</span>`).join('');
         const state = pickable ? `${pinned === st.id ? ' is-picked' : ''}${focus != null && focus !== st.id ? ' is-dim' : ''}` : ' is-static';
         return `<li class="vz-legend__item${state}" data-state="${esc(st.id)}"${pickable ? ` tabindex="0" role="button" aria-pressed="${pinned === st.id}"` : ''}>
-          <span class="vz-legend__name" title="${esc(sp(st.label))}">${stateChip(st)}<b>${esc(sp(st.label).replace(/^[🟢🟡🔴🟠🔵🟣⚪⚫]\s*/u, ''))}</b></span>
+          <span class="vz-legend__name" title="${label}">${stateChip(st)}<b>${label}</b></span>
           ${st.note ? `<span class="vz-legend__note">${esc(sp(st.note))}</span>` : ''}
           <span class="vz-legend__vals">${vals}</span></li>`;
       }).join('');
@@ -1037,7 +1040,7 @@
       return {
         key: r.key,
         cls: `vz-rank__row${i === 0 && opts.top !== false && rowsLen > 1 ? ' is-top' : ''}`,
-        html: `${opts.bar === false ? '' : `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${c};--v:${max ? Math.max((r.value || 0) / max, 0).toFixed(4) : 0}"></i></span>`}${m ? `<span class="vz-mark" style="--c:${c}" aria-hidden="true">${esc(String(m).toUpperCase())}</span>` : ''}<span class="vz-rank__name" title="${esc(sp(r.name))}">${r.time ? `<span class="vz-rank__t">${esc(r.time)}</span>` : ''}${nameTag ? `<span class="vz-rank__line"><span class="vz-rank__label">${name}</span>${nameTag}</span>` : `<span class="vz-rank__label">${name}</span>`}${sub || note ? `<small>${[sub ? field(sub) : '', note].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="vz-rank__v">${missingHtml(r.text ?? fmt(r.value, r.unit ?? opts.unit) ?? window.LiveUI.collectionText(r.name, r))}</span>${opts.trailing?.(r) || ''}`,
+        html: `${opts.bar === false ? '' : `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${c};--v:${max ? Math.max((r.value || 0) / max, 0).toFixed(4) : 0}"></i></span>`}${m ? `<span class="vz-mark" style="--c:${c}" aria-hidden="true">${window.LiveUI.lineIcon(m) || esc(String(m).toUpperCase())}</span>` : ''}<span class="vz-rank__name" title="${esc(sp(r.name))}">${r.time ? `<span class="vz-rank__t">${esc(r.time)}</span>` : ''}${nameTag ? `<span class="vz-rank__line"><span class="vz-rank__label">${name}</span>${nameTag}</span>` : `<span class="vz-rank__label">${name}</span>`}${sub || note ? `<small>${[sub ? field(sub) : '', note].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="vz-rank__v">${missingHtml(r.text ?? fmt(r.value, r.unit ?? opts.unit) ?? window.LiveUI.collectionText(r.name, r))}</span>${opts.trailing?.(r) || ''}`,
       };
     };
     const markup = (r) => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.html}</li>`;

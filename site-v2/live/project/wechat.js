@@ -242,7 +242,7 @@
       <span class="wc-speed__bar"><i style="width:${(Math.max(0.03, secs(x) / max) * 100).toFixed(1)}%"></i><em>${esc(x.value?.text || x.text)}</em></span></li>`).join('');
     const links = [meas?.section && `<a class="more" href="${esc(records(meas.section))}">${esc(meas.label || '真机验收逐次记录')}${finite(meas.count) ? ` ${esc(int(meas.count))} 条` : ''} ${chev}</a>`,
       go && typeof go.href === 'string' && `<a class="more" href="${esc(go.href)}" target="_blank" rel="noopener">打开验收成品 ${chev}</a>`].filter(Boolean).join('');
-    return `<section class="pj-card glass wc-card wc-speed"><div class="wc-head"><b>${esc(sec?.label || '收到新消息，程序多快把材料备好')}</b></div>${lead ? `<p class="wc-lead">${esc(lead)}</p>` : ''}
+    return `<section id="message-prep" class="pj-card glass wc-card wc-speed"><div class="wc-head"><b>${esc(sec?.label || '收到新消息，程序多快把材料备好')}</b></div>${lead ? `<p class="wc-lead">${esc(lead)}</p>` : ''}
       <ul class="wc-speed__list">${bars}</ul>${noteBox(notes)}<div class="wc-foot">${explainBtn(notes)}${links}<span class="wc-cut">${esc(md(latest) ? `实测于 ${md(latest)}` : '')}</span></div></section>`;
   }
 
