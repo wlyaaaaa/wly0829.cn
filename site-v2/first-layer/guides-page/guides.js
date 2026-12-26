@@ -18,16 +18,27 @@
   const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
   const selectedGuide = () => selection()?.[1];
   const target = hash => article.querySelector('[id="' + CSS.escape(hash.split('&part=').at(-1).replace(/^#/, '')) + '"]');
-  // 矩阵只读折叠栏里的原文；只有跳到具体依据时才展开。
-  function revealEvidence(hash) {
-    if (article.dataset.slug !== 'command-my-ai' || !hash.startsWith('#ev-')) return;
-    const details = target(hash)?.closest('#evidence-details');
+  // 以同一入口解析普通锚点与带册名的章节链接，只展开要看的明细。
+  function revealPart(hash) {
+    if (article.dataset.slug !== 'command-my-ai') return;
+    const item = target(hash);
+    if (!item) return;
+    const details = item.closest('details');
     if (details) details.open = true;
+    for (const old of article.querySelectorAll('.located')) old.classList.remove('located');
+    if (item.matches('.metric, .slash tr')) item.classList.add('located');
+    for (const a of article.querySelectorAll('.command-index a')) {
+      if (a.hash === '#' + item.id) a.setAttribute('aria-current', 'location');
+      else a.removeAttribute('aria-current');
+    }
+  }
+  function publicPart() {
+    return publicSlug === 'command-my-ai' && selectedGuide() === publicSlug && !!selection()[2];
   }
   function locate() {
     if (!location.hash || (selectedGuide() && selectedGuide() !== main.dataset.slug)) return;
     if (selectedGuide() && !selection()[2]) return scrollTo(0, 0);
-    revealEvidence(location.hash);
+    revealPart(location.hash);
     target(location.hash)?.scrollIntoView();
   }
 
@@ -91,15 +102,46 @@
   // 读静态表格生成检查器；跨手册切换替换正文时，事件仍只绑定一次。
   article.addEventListener('click', event => {
     if (article.dataset.slug !== 'command-my-ai') return;
-    const link = event.target.closest('.reading a.source');
+    const link = event.target.closest('a[href^="#"]');
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
-      revealEvidence(link.hash);
+      revealPart(link.hash);
+      if (link.matches('.reading .source')) {
+        const origin = article.querySelector('.matrix [aria-pressed=true]');
+        const from = location.href;
+        article.querySelector('.back-to-grid')?.remove();
+        const back = document.createElement('button');
+        back.type = 'button';
+        back.className = 'back-to-grid';
+        back.textContent = '↑ 返回选中的格子';
+        back.onclick = () => {
+          back.remove();
+          history.replaceState(null, '', from);
+          origin.focus({ preventScroll: true });
+          origin.scrollIntoView({ block: 'center', inline: 'nearest' });
+        };
+        target(link.hash).after(back);
+      }
       return;
     }
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.matches('[data-demo], [data-fault]')) {
+      for (const chip of button.closest('.groups').querySelectorAll('button')) {
+        chip.setAttribute('aria-pressed', chip === button);
+      }
+      if (button.hasAttribute('data-demo')) {
+        const svg = button.closest('.demo').querySelector('svg');
+        svg.setAttribute('class', button.dataset.demo);
+      } else {
+        const group = button.dataset.fault;
+        for (const tr of button.closest('.failover-board').querySelectorAll('[data-kind]')) {
+          tr.hidden = group !== 'all' && tr.dataset.kind !== group;
+        }
+      }
+      return;
+    }
     const swim = button.closest('.swim');
-    if (swim) return selectLane(swim, button);
+    if (swim && button.hasAttribute('aria-controls')) return selectLane(swim, button);
     const roster = button.closest('.roster');
     if (!roster) return;
     const grid = roster.querySelector('.matrix');
@@ -116,6 +158,8 @@
       }
       for (const tr of grid.tBodies[0].rows) tr.hidden = group !== '0' && tr.dataset.category !== group;
     }
+    if (button.hasAttribute('data-clear')) grid.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
+    article.querySelector('.back-to-grid')?.remove();
     for (const old of grid.querySelectorAll('.picked')) old.classList.remove('picked');
     for (const old of grid.querySelectorAll('[aria-pressed="true"]')) old.setAttribute('aria-pressed', 'false');
     reading.replaceChildren();
@@ -132,6 +176,10 @@
     }
     const title = document.createElement('h4');
     title.textContent = [row?.cells[0].textContent, column?.textContent].filter(Boolean).join('　/　');
+    if (column && column.dataset.level) {
+      title.textContent += row ? '　' + [...button.children].map(b => b.textContent).join(' · ') :
+        '　默认 ' + column.dataset.level;
+    }
     reading.append(title);
     function field(label, text) {
       const item = document.createElement('p');
@@ -144,16 +192,19 @@
     const names = { main: '主接', alt: '协同后备', ban: '明确禁区' };
     function proof(label, id) {
       const metric = target('#' + id);
-      const heading = field(label, metric.textContent);
+      const sentences = metric.textContent.match(/[^。]+。?/g);
+      const score = metric.querySelector('b')?.textContent;
+      const last = sentences.findIndex(line => line.includes(score));
+      const heading = field(label, sentences.slice(0, Math.max(last + 1, 2)).join(''));
       const link = document.createElement('a');
       link.className = 'source';
       link.href = '#' + id;
-      link.textContent = '看第 04 节 →';
+      link.textContent = '看完整依据 →';
       heading.append(link);
     }
     if (column?.dataset.column === 'U') {
       if (row) {
-        field(button.textContent || '通常由 AI 自理', button.dataset.reason || row.dataset.result);
+        field(button.textContent || '这一段 AI 自理', button.dataset.reason || row.dataset.result);
         if (button.dataset.reason) field('交付标准', row.dataset.result);
       } else {
         const active = [], direct = [];
@@ -161,15 +212,16 @@
           const action = tr.cells[1].textContent;
           (action ? active : direct).push(tr.cells[0].textContent + (action ? '（' + action + '）' : ''));
         }
-        field('本人介入 ' + active.length + ' 类', active.join('；') || '无');
+        field('本人出手 ' + active.length + ' 类', active.join('；') || '无');
         field('AI 自理 ' + direct.length + ' 类', direct.join('；') || '无');
       }
       field('明确边界', column.dataset.limit);
     } else if (row && column) {
       const badges = [...button.children].map(b => names[b.className] + ' ' + b.textContent);
-      field(badges.join(' · '), button.dataset.reason);
+      if (button.dataset.backup) badges.push('固定后备 ' + button.dataset.backup);
+      field(button.querySelector('.ban') ? '为何不选' : '为何选它', badges.join(' · ') + '　' + button.dataset.reason);
+      field('何时换人', row.dataset.change);
       if (button.dataset.fact) proof('实测依据', button.dataset.fact);
-      field('切换条件', row.dataset.change);
       field('不可用后备', row.dataset.fallback);
     } else if (row) {
       const leads = headers.flatMap((head, i) => {
@@ -183,13 +235,13 @@
       field('交付标准', row.dataset.result);
     } else {
       const index = headers.indexOf(column) + 1;
-      for (const kind of ['main', 'alt']) {
+      for (const kind of ['main', 'alt', 'ban']) {
         const list = rows.flatMap(tr => {
           const level = tr.cells[index].querySelector('.' + kind)?.textContent ||
             (kind === 'alt' && tr.cells[index].querySelector('button')?.dataset.backup);
           return level ? [tr.cells[0].textContent + ' ' + level] : [];
         });
-        field(kind === 'main' ? '默认主接' : '协同后备', list.join('；') || '当前分类未列');
+        field(names[kind] + ' ' + list.length + ' 类', list.join('、') || '当前分类未列');
       }
       field('型号边界', column.dataset.limit);
       proof('实测拐点', column.dataset.fact);
@@ -214,7 +266,7 @@
   }
 
   function enhanceArticle() {
-    revealEvidence(location.hash);
+    revealPart(location.hash);
     // 本册最长目录项为 11 字，留出编号与左右内边距；换册时恢复外壳默认字号。
     chapters.style.fontSize = article.dataset.slug === 'command-my-ai' ? 'clamp(13px, .9vw, 17px)' : '';
     const swim = article.querySelector('#collaboration-live .swim');
@@ -237,7 +289,8 @@
       else block.prepend(button);
       button.onclick = async () => {
         const devices = aside.querySelector('.devices').textContent || '不限设备';
-        const header = '手册：《' + find('h1').textContent + '》｜适用：' + devices +
+        const name = article.dataset.slug === 'command-my-ai' ? 'AI 协作（/guides/）' : find('h1').textContent;
+        const header = '手册：《' + name + '》｜适用：' + devices +
           '｜核对：' + eyebrow.querySelector('time').textContent + '｜章节：' + title;
         block.classList.add('copy-reading');
         const text = block.dataset.copyText || block.innerText.trim().replace(titled ? heading.innerText.trim() : '', '').trim();
@@ -255,6 +308,7 @@
     if (event.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
   });
   enhanceArticle();
+  if (publicPart()) requestAnimationFrame(locate);
   schedule();
 
   const official = /(^|\.)wly0829\.cn$/i.test(location.hostname);
@@ -271,7 +325,7 @@
     } catch { return ''; }
   }
   function dropSelection() {
-    if (location.hash.startsWith('#guide=')) {
+    if (location.hash.startsWith('#guide=') && !publicPart()) {
       history.replaceState(null, '', location.pathname + location.search);
       scrollTo(0, 0);
     }
@@ -476,7 +530,10 @@
   addEventListener('hashchange', () => {
     if (oldShortcut()) return;
     release();
-    if (selectedGuide() === main.dataset.slug || (article.dataset.slug === 'command-my-ai' && location.hash.startsWith('#ev-'))) locate();
+    if (article.dataset.slug === 'command-my-ai' && !target(location.hash)?.matches('.metric')) {
+      article.querySelector('.back-to-grid')?.remove();
+    }
+    if (selectedGuide() === main.dataset.slug || (article.dataset.slug === 'command-my-ai' && target(location.hash)?.matches('.metric, details, .slash tr'))) locate();
     else if (selectedGuide() || main.dataset.slug !== publicSlug) read();
   });
   addEventListener('storage', event => {
