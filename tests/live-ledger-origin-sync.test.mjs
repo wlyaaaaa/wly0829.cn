@@ -758,17 +758,22 @@ test('board.js ?view=closed mode and expanded background refresh also origin-syn
   assert.equal(bgSyncCalls, 2);
 });
 
-test('本人续页在单次超时或历史返回后可重试，迟到的旧请求不覆盖新页', async () => {
+for (const owner of [true, false]) test(`${owner ? '本人' : '访客'}续页在单次超时或历史返回后可重试，迟到的旧请求不覆盖新页`, async () => {
   const now = Date.now(), at = new Date(now).toISOString();
   for (const restored of [false, true]) {
     let release;
-    const page = mountLedgerPage({ now, token: 'x'.repeat(43), fetchHandler: async url => {
+    const page = mountLedgerPage({ now, token: owner ? 'x'.repeat(43) : null, fetchHandler: async (url, init) => {
+      if (String(url) === OSS_DIR) return Response.json({ direct_read: false, generations: [] });
       if (String(url).includes('release-identity')) return Response.json({ release_id: 'test' });
       const more = String(url).includes('cursor=50');
       if (more && !release) return new Promise(resolve => { release = resolve; });
+      if (more && !owner) {
+        assert.equal(String(url), EDGE_PREFIX + 'ledger?cursor=50');
+        assert.equal(init.headers['X-Cockpit-Device'], undefined);
+      }
       return Response.json(makeLedgerPayload(at, {
         history: [makeHistoryRow(more ? 'b' : 'a', at)], history_total: 2, next: more ? null : '50',
-        viewer: { kind: 'owner', device: 'paired' },
+        viewer: owner ? { kind: 'owner', device: 'paired' } : undefined,
       }));
     } });
     await waitFor(() => page.html().includes('事项 a'));

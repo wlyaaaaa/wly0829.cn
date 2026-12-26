@@ -269,7 +269,7 @@
     const focus = currentFocus ? d.focus?.map(f => {
       const entries = f.programs ?? [{ name: f.display_label ?? f.app, visitor_labels: { name: f.visitor_labels?.app } }];
       const programs = entries.slice(0, 3).map(p => ({ ...p, name: program(p.name || '专注片段', '专注片段') }));
-      return { ...f, programs: programs.length ? programs : [{ name: program('专注片段') }] };
+      return { ...f, programs };
     }) : null;
     const summary = d.summary && { ...d.summary };
     if (summary && !currentFocus) summary.focus_count = summary.focus = summary.focus_longest = null;
@@ -777,15 +777,16 @@
       const apps = new Map((d?.apps || []).map(a => [focusAppKey(a.name), a]));
       const label = item => U.visitorLabel(item, ['$', 'name'], '这个程序名', viewer);
       rows = (d?.focus || []).map((f, id) => {
-        const category = apps.get(focusAppKey(f.programs[0].name))?.category || 'other';
+        const category = (f.programs.length && apps.get(focusAppKey(f.programs[0].name))?.category) || 'other';
         const names = f.programs.map(p => sp(p.name));
         const tags = f.programs.map(p => label(p) || (viewer === 'owner' ? label(apps.get(focusAppKey(p.name))) : ''));
         const programHtml = (name, i) => `<span class="focus-program">${esc(name)}${tags[i]}</span>`;
         const trackPrograms = names.slice(0, 2).map(name => focusChartNames.get(name) ?? name).map(programHtml);
-        const a = sec(f.from), b = sec(f.to), time = `${hm(a)}–${hm(b)}`, duration = read(f, 'seconds', n => focusDuration(n, true));
+        const a = sec(f.from), b = sec(f.to), time = `${hm(a)}–${hm(b)}`;
+        const duration = read(f, 'seconds', n => names.length ? focusDuration(n, true) : `${n}秒`);
         return { id, a, b, category, color: focusColor(category), date: md(a), time, duration,
           programHtml: names.map(programHtml).join('、'), trackPrograms,
-          detail: `${names.join('、')} · ${time} · ${duration}` };
+          detail: [names.join('、'), time, duration].filter(Boolean).join(' · ') };
       });
       count = d?.summary?.focus_count ?? rows.length;
       showList();
@@ -825,9 +826,9 @@
       const main = parts.reduce((best, p) => !best || p.b - p.a > best.b - best.a ? p : best, null);
       for (const p of parts) {
         const duration = esc(row.duration), allPrograms = row.trackPrograms.join('、');
-        const programs = [...new Set([allPrograms, row.trackPrograms[0]])];
+        const programs = [...new Set([allPrograms, row.trackPrograms[0]])].filter(Boolean);
         const labels = p === main ? [
-          ['full', `${allPrograms} · ${row.time} · ${duration}`],
+          ['full', [allPrograms, row.time, duration].filter(Boolean).join(' · ')],
           ...programs.map(names => ['program-duration', `${names} · ${duration}`]),
           ...programs.map(names => ['program', names]),
           ['duration', duration],

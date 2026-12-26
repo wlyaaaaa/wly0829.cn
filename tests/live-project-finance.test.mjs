@@ -56,17 +56,20 @@ test('跨年暂计不重加通知，日报缺口不改变正式账期，补齐�
   const dec = { month: '2026-12', total: 830, notice_total: 70,
     sources: [{ name: '银行卡', through: '2026-12-30', basis: '银行每日邮件（末笔）' },
       { name: '支付宝', through: '2026-12-28', basis: '已计入手机付款通知，等正式账单补齐' }] };
-  const jan = { month: '2027-01', total: 320, notice_total: 30, foreign_totals: { USD: 23 } };
+  const jan = { month: '2027-01', total: 320, notice_total: 30, foreign_totals: { USD: 23 },
+    sources: [{ name: '甲卡', through: '2026-12-30', basis: '银行每日邮件' },
+      { name: '乙卡', through: '2026-12-31', basis: '银行每日邮件' }] };
   const pending = { complete_through: '2026-11-30', pending_sources: [{ name: '银行卡', through: '2026-11-30' }] };
   assert.match(page.render({ ...pending, months: [nov], provisional: [dec], current: jan, daily_gap: true },
     { label: '11月花了', amount: 610 }), /11月花了¥610/);
   assert.match(page.chart(), /正式账单已齐至2026年11月30日.*银行日报暂时读不到.*银行卡只齐到2026年11月30日/);
   assert.match(page.read(), /11月¥610/);
   assert.match(page.read('2027-01'), /已含手机通知暂计的 ¥30\.00.*USD 23\.00.*1 月到目前¥320/);
+  assert.match(page.read(), /甲卡按银行每日邮件暂计到 12月30日.*乙卡按银行每日邮件暂计到 12月31日/);
   assert.match(page.read('2026-12'), /银行卡按银行每日邮件暂计，最近一笔在2026年12月30日.*已含手机通知暂计的 ¥70\.00.*12月暂计¥830/);
   assert.match(page.read(), /支付宝（已计入手机付款通知，等正式账单补齐），最近一笔在2026年12月28日。/);
   const closed = { month: dec.month, total: 854 };
-  assert.match(page.render({ months: [nov, closed], current: jan, complete_through: '2026-12-31' },
+  assert.match(page.render({ months: [nov, closed], current: { ...jan, sources: [] }, complete_through: '2026-12-31' },
     { label: '12月花了', amount: 854 }), /12月花了¥854/);
   assert.match(page.read(), /12月¥854/);
   assert.doesNotMatch(page.read() + page.chart(), /暂计|日报暂时读不到|¥830/);

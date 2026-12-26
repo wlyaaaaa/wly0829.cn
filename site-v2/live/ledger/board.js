@@ -989,8 +989,8 @@
         prefetched = null;
       } else {
         if (prefetched && !sameBatch(base, prefetched.state)) prefetched = null;
-        // 本人手动重试时，不能接回已超时但仍在共用读口里自动重试的那一笔。
-        const options = clicked && failed && audience(base) === 'owner' ? { originSync: true } : undefined;
+        // 手动重试的首段已回源，续页也要重取，不能接回上一笔挂起的请求。
+        const options = clicked && failed ? { originSync: true } : undefined;
         s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base), options).catch(() => null);
       }
       if (reading !== read) return;

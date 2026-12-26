@@ -4,20 +4,44 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 const source = file => readFileSync(new URL('../site-v2/live/' + file + '.js', import.meta.url), 'utf8');
 
-test('未指定任务时只订阅页眉确认身份，撤下等待胶囊并给出列表入口', () => {
-  const nodes = {}, el = id => nodes[id] ??= { addEventListener() {} };
+for (const page of ['item', 'issue', 'task']) test(`${page} 未指定编号时只订阅页眉确认身份，撤下等待胶囊`, () => {
+  const nodes = {}, el = id => nodes[id] ??= { addEventListener() {}, setAttribute() {}, querySelector: el,
+    dataset: {}, classList: { toggle() {} }, set href(path) { this.url = new URL(path, 'https://example.test').href; }, get href() { return this.url; } };
   let removed = 0;
   const document = { getElementById: el, querySelector: el, querySelectorAll: sel => sel.includes('.live-at') ? [{ remove() { removed++; } }] : [] };
   const reads = [];
-  const window = { LiveUI: { esc: String, html: (e, html) => e.html = html, fold() {} },
+  document.body = el('body');
+  document.addEventListener = () => {};
+  const window = { LiveUI: { esc: String, html: (e, html) => e.html = html, fold() {}, head: String, addressed: String,
+      reading: () => ({ done() {} }), ghost: { card() {}, rows() {} } },
+    addEventListener() {}, AutomationPresentation: { settingNotices() {}, onWideChange() {} }, LiveRuns: {}, LiveLight: { add() {}, tone() {}, lightUp() {} },
     Live: { watch(resource, query) { reads.push(resource + '?' + new URLSearchParams(query)); } } };
-  vm.runInNewContext(source('_lib/live-board') + '\n' + source('task/page'), { window, document, URL, URLSearchParams,
-    requestAnimationFrame() {}, location: { search: '', origin: 'https://example.test' } });
+  vm.runInNewContext(source('_lib/live-board') + '\n' + source(page + '/page'), { window, document, URL, URLSearchParams,
+    requestAnimationFrame() {}, location: { search: page === 'task' ? '' : '?id=%20', origin: 'https://example.test' } });
   assert.equal(removed, 1);
   assert.deepEqual(reads, ['home?view=header']);
+  if (page !== 'task') return assert.match(nodes['[data-part="head"]'].html, /没有说/);
   assert.match(nodes.name.html, /任务编号/);
   assert.match(nodes['task-acts'].html, /href="\/live\/tasks\/"/);
   assert.equal(nodes['task-acts'].hidden, false);
+});
+
+test('专注窗口只截到空档时保留日期、时间和秒数，不借用窗口外程序', () => {
+  const js = source('usage/page'), nodes = {}, el = id => nodes[id] ??= { querySelector: el, querySelectorAll: () => [],
+    addEventListener() {}, classList: { toggle() {}, contains() {} } };
+  const window = { LiveUI: { esc: String, sp: String, fieldHtml: String, programName: String, html: (e, v) => e.html = v },
+    UsageUnion: { create: () => ({}) }, LiveChart: { sync() {} }, LiveLight: { add() {} }, LiveViz: { categoryHues: {}, categoryNames: {}, hues: {} },
+    LiveStat: { text: (o, k, fmt) => fmt(o[k]) } };
+  const span = { from: '2026-12-10T01:00:00Z', to: '2026-12-10T01:01:15Z' };
+  const data = { focus_rule: { min_seconds: 900 }, focus_window: span, focus: [{ ...span, seconds: 75, programs: [], app: '外部程序' }] };
+  vm.runInNewContext(js.slice(0, js.indexOf('const board = V.board')) + 'focusView(hero).set(usageForView(data)); })();',
+    { window, data, URLSearchParams, location: {}, ResizeObserver: class { observe() {} },
+      document: { ...el('doc'), getElementById: el, fonts: { ready: Promise.resolve() } } });
+  assert.match(nodes.ol.html, /12-10 09:00–09:01.*75秒/);
+  assert.match(nodes['.use-focus-key'].html, /other/);
+  const chart = nodes['.focus-track'].html;
+  assert.match(chart, /aria-label="09:00–09:01 · 75秒"/);
+  assert.doesNotMatch(chart + nodes.ol.html, /undefined|专注片段|外部程序|data-label="program/);
 });
 
 test('七日格和可翻阅的明细分开计数，原定时间和触发证据各归其位', () => {

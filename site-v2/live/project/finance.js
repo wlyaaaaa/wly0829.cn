@@ -91,7 +91,7 @@
     const start = `${cur.month}-01`, groups = [];
     for (const s of cur.sources || []) {
       if (!s?.name) continue;
-      const early = !ymd(s.through) || s.through < start, key = early ? `early|${s.basis || ''}` : `${s.through}|${s.basis || ''}`;
+      const early = !ymd(s.through) || s.through < start, key = `${s.through || ''}|${s.basis || ''}`;
       const g = groups.find(x => x.key === key);
       if (g) g.names.push(s.name); else groups.push({ key, early, names: [s.name], through: s.through, basis: s.basis });
     }

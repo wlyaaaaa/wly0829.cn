@@ -5,7 +5,7 @@
   'use strict';
   const marker = (v, kind, name = '内容') => v && (v.hidden || v.visibility || v.public || v.rewrite) ? window.LiveUI.fieldHtml({ text: kind === 'owner' ? '' : undefined, hidden: kind !== 'owner' && (v.hidden || v.visibility === 'owner' || v.public === 'owner'), visibility: v.visibility, public: v.public, rewrite: v.rewrite, hidden_what: v.hidden_what }, { name, kind }) : '';
   const U = window.LiveUI, L = window.LiveLight, { esc, sp, addressed } = U, $ = id => document.getElementById(id);
-  const p = new URLSearchParams(location.search), id = p.get('id'), issue = document.body.dataset.record === 'issue';
+  const p = new URLSearchParams(location.search), id = (p.get('id') || '').trim(), issue = document.body.dataset.record === 'issue';
   const hero = $('hero'), part = name => document.querySelector(`[data-part="${name}"]`);
   const D = window.LiveDossier, dossier = !!(D && part('lead'));
   const issueReadings = issue ? window.LiveIssueReadings : null;
@@ -26,7 +26,7 @@
   const KIND = { choose: '要你选', do: '要你做', later: '你放着', know: '要你知道' };
   let viewer = 'public', record = null, at = null, historyRows = [], next = null, coverage = null, first = true, searching = false, revision = 0;
   const pages = new Map();
-  const bar = U.topbar({ ask: () => record ? `请看实况 ${issue ? '账本' : '事项'} ${record.id}（${at ? `${U.time(at)} 的数，` : ''}${text(record)}），请说明现在的情况。` : '' });
+  const bar = id && U.topbar({ ask: () => record ? `请看实况 ${issue ? '账本' : '事项'} ${record.id}（${at ? `${U.time(at)} 的数，` : ''}${text(record)}），请说明现在的情况。` : '' });
   L.add(hero);
   const back = document.querySelector('[data-back]');
   let from = null;
@@ -553,7 +553,10 @@
       }
     },
   });
-  if (!id) empty(issue ? '没有说是哪条账本' : '没有说是哪件事');
-  else detailWatch = watch(legacy);
+  if (!id) {
+    empty(issue ? '没有说是哪条账本' : '没有说是哪件事');
+    window.Live.watch('home', { view: 'header' }, {});
+    for (const button of document.querySelectorAll('.topbar .live-at, .topbar .live-ask')) button.remove();
+  } else detailWatch = watch(legacy);
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

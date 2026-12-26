@@ -6,7 +6,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, L = window.LiveLight, R = window.LiveRuns, { esc } = U, $ = id => document.getElementById(id);
-  const p = new URLSearchParams(location.search), id = p.get('id');
+  const p = new URLSearchParams(location.search), id = (p.get('id') || '').trim();
   const hero = $('hero'), part = name => hero.querySelector(`[data-part="${name}"]`);
   const SETTLED = { fixed: '已办成', repo_cleanup: '已整理仓库', repo_checked: '已检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你', handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
   function outcomeOf(row) {
@@ -100,7 +100,7 @@
     location.assign(known ? route(R.runHref({ category: type, run_id: run })) : a.href);
   });
 
-  const bar = U.topbar({ ask: () => item ? `请看实况 AI 自动任务账本里的这一件 ${item.id}（${T(titleOf(item))}），用大白话说明它现在到哪一步、在等什么。` : '' });
+  const bar = id && U.topbar({ ask: () => item ? `请看实况 AI 自动任务账本里的这一件 ${item.id}（${T(titleOf(item))}），用大白话说明它现在到哪一步、在等什么。` : '' });
   L.add(hero);
   const heroRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(2), name: '这件事' });
   const restRead = U.reading($('rest'), { ghost: U.ghost.rows(4), slow: false, retry: true, name: '这件事的经过' });
@@ -487,8 +487,11 @@
     heroRead.set(reading); restRead.set(reading);
     return heroRead.phase;
   };
-  if (!id) empty('没有说是哪一件');
-  else window.Live.watch(`ledger/${encodeURIComponent(id)}`, null, {
+  if (!id) {
+    empty('没有说是哪一件');
+    window.Live.watch('home', { view: 'header' }, {});
+    for (const button of document.querySelectorAll('.topbar .live-at, .topbar .live-ask')) button.remove();
+  } else window.Live.watch(`ledger/${encodeURIComponent(id)}`, null, {
     phase(s) { if (!item && !ended && !s.readFailed && s.phase !== 'gone') readBody(s); },
     data(d, meta) {
       const kind = meta.viewer?.kind || 'public';
