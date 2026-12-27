@@ -136,6 +136,7 @@
   };
   extraBusinessFields['phone-collector/daily_exact'] = extraBusinessFields['phone-collector/daily'];
   const skills = ['skill_rows', 'skill_rows_owner'].includes(section);
+  const launcherResults = id === 'ai-cli-profile-manager' && section === 'results';
   const book = window.LiveBook.create($('record-body'), bookSetup());
   if (siteSpeed || pageDwell || wechatArchive) {
     const sheet = document.createElement('div');
@@ -430,12 +431,13 @@
       columns: book.columns.filter((_, i) => keep[i]),
       rows: ordered.map((r, i) => bookRow(r, d, i)).map(r => r.wide ? r : { ...r, cells: r.cells.filter((_, i) => keep[i]) }),
     };
-    if (!skills && !knowledge && has('level')) {
+    if (launcherResults && items.some(r => r && r.level != null && r.level !== '')) {
+      const levels = new Map([['text', '只测回话'], ['tool', '只测工具'], ['tools', '只测工具'], ['all', '回话和工具'], ['agent', '实战']]);
       columns.splice(1, 0, { id: 'level', label: '测试级别' });
       rows.forEach((row, i) => {
         if (row.wide) return;
-        const r = ordered[i], level = r.level === 'text' ? '只测回话' : r.level === 'agent' ? '实战' : r.level;
-        row.cells.splice(1, 0, row.locked || level == null ? '' : U.labeledHtml(r, 'level', '测试级别', recordViewer, text(level)));
+        const r = ordered[i], level = levels.get(r.level) || '未记录级别';
+        row.cells.splice(1, 0, row.locked ? '' : U.labeledHtml(r, 'level', '测试级别', recordViewer, text(level)));
       });
     }
     let caption = '';
@@ -457,6 +459,10 @@
     const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '这次的记录没读到') : uncertain ? d.gap || '这组记录的范围暂未核实'
       : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : packetGap(recordReadState, d));
     const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
+    book.set(rows, {
+      columns, caption: caption || (dash ? '— 表示这一项还没有记录' : ''), hasNext: next != null,
+      empty: uncertain ? text(emptyNote) : extra?.empty || (hiddenOnly ? hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录') || marker({ visibility: 'owner' }, recordViewer, '这些记录') : text(emptyNote)),
+    });
     const canSortTime = new Set(timedRows.map(row => row.sort?.at).filter(Number.isFinite)).size > 1;
     const sort = book.el.sort;
     for (const option of sort?.options || []) {
@@ -464,10 +470,6 @@
       option.hidden = option.disabled = !canSortTime;
       if (!canSortTime && option.selected) book.sortBy('given');
     }
-    book.set(rows, {
-      columns, caption: caption || (dash ? '— 表示这一项还没有记录' : ''), hasNext: next != null,
-      empty: uncertain ? text(emptyNote) : extra?.empty || (hiddenOnly ? hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录') || marker({ visibility: 'owner' }, recordViewer, '这些记录') : text(emptyNote)),
-    });
     const archiveTime = wechatArchive && columns.some(c => c.id === 'at') && '完成时间从11月16日起才有记录';
     drawRecordNote(d, [archiveTime, extra?.note, !hiddenOnly && d.hidden && (hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录'))]);
     drawToc(ordered);
@@ -799,7 +801,7 @@
     };
     // 按字段摆的明细表（手机采集每天、夜检进度这类，每列一个字段）和技能用量表一样摆一整页：左右两页时一列只剩百来像素，日期、项目名被拆在词中间；一次摆出的行数和原来两页一样（40 行）
     const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]) ||
-      id === 'ai-cli-profile-manager' && section === 'results';
+      launcherResults;
     return {
       name: '名称', more: loadNext, spread: !skillUsageSection && !fieldTable, singleUntil: 8, ...(fieldTable ? { page: 40 } : {}),
       columns: [{ id: 'name', label: '这一项' }, { id: 'state', label: '情况' }, { id: 'at', label: wechatArchive ? '时间' : '时刻' }],
