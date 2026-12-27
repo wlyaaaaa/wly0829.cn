@@ -293,6 +293,20 @@
           if (byTime(value?.at) === latest) latest[key] = value;
       }
       for (const h of U.chatFields.helperList(chat)) {
+        if (Array.isArray(h.turns) && typed) {
+          const grouped = new Map();
+          for (const part of h.turns) {
+            const round = list.find(r => r.id === part.turn_id);
+            if (!round) continue;
+            // An earlier dispatch has its own result, never the helper's latest words or status.
+            const item = part.state ? { id: h.id, title: h.localized?.title || h.title, software: h.software,
+              visibility: h.visibility, content_locked: h.content_locked, ...part } : h;
+            if (!grouped.has(round)) grouped.set(round, []);
+            grouped.get(round).push(item);
+          }
+          for (const [round, items] of grouped) round.helpers.push({ ...items.at(-1), earlier: items.slice(0, -1) });
+          continue;
+        }
         const explicit = list.find(r => h.turn_id != null && h.turn_id === r.id ||
           h.id && Array.isArray(r.record.helper_ids) && r.record.helper_ids.includes(h.id));
         const round = explicit || (h.turn_id == null && byTime(h.started_at || h.dispatched_at));
@@ -332,20 +346,25 @@
       const modelLabel = words.replace(/^型号没记下(?: · |$)/, '');
       const reason = failed && !contentLocked(h, viewer) ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
       const name = helperWords(h, true).name;
-      let returned = '';
+      const lines = (h.earlier || []).map(part => roundHelper(part).returned).filter(Boolean);
       if (!failed && !(viewer === 'public' && (U.visitorWholeHidden(chat) || U.visitorWholeHidden(h)))) {
         const summary = h.localized?.summary?.text ? h.localized.summary : h.summary;
+        const shown = new Set([flatWords(name)]), current = [];
         for (const [key, value] of [['reply', h.reply], ['latest_reply', h.latest_reply], ['summary', summary]]) {
+          if (Date.parse(value?.at) < Date.parse(h.started_at)) continue;
           if (viewer === 'public' && (U.visitorFieldKind(h, key) === 'hidden' || U.visitorFieldKind(value, ['$', 'text', 'value']) === 'hidden')) continue;
           const body = field(value, h, chat, key);
           if (!visibleText(body)) continue;
-          const label = key === 'summary' ? '摘要' : key === 'latest_reply' && state !== 'done' ? '最新回复' : '交回';
+          const label = key !== 'summary' && state === 'done' && !h.field_gaps?.reply ? '交回' : '进展';
           const line = chatCell(body, label, chat, 0, true), words = flatWords(line);
-          if (!words || words === flatWords(name)) continue;
-          returned = /^(?:交回|进展|摘要|最新回复)[：:]/.test(words) ? line : `${label}：${line}`;
-          break;
+          const plain = words.replace(/^(?:交回|进展|摘要|最新回复|回复)[：:]\s*/, '');
+          if (!plain || shown.has(plain) || key === 'latest_reply' && current.length) continue;
+          shown.add(plain);
+          current.unshift(/^(?:交回|进展|摘要|最新回复)[：:]/.test(words) ? line : `${label}：${line}`);
         }
+        lines.push(...current);
       }
+      const returned = lines.join('<br>');
       return { state, failed, model: modelLabel, name, reason, returned, result: [label, helperTime(h, activity)].filter(Boolean).join(unknown ? '，' : ' · ') };
     }
     function events({ includeSteps = false } = {}) {
