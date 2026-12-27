@@ -793,9 +793,12 @@
     return s ? `${s.n}|${s.partial ? 1 : 0}|${s.at || ''}` : '';
   };
   function refreshSample() {
-    renderHeading(currentList(homeChats));
-    const b = boardOf(), col = b?.columns.working;
-    if (col && col.q !== 'warming') fillColumn(runningCard, 'working', col, b, true);
+    const run = () => {
+      renderHeading(currentList(homeChats));
+      const b = boardOf(), col = b?.columns.working;
+      if (col && col.q !== 'warming') fillColumn(runningCard, 'working', col, b, true);
+    };
+    returning?.watch ? run() : U.anchor(run);
   }
   function boardColumns(b) {
     const cols = b?.columns || {}, stopped = cols.stopped;
