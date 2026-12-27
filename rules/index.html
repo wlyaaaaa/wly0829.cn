@@ -4,8 +4,39 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
 <title>规则</title>
+<style>.rules-owner-pending .rules-page { visibility: hidden; }</style>
+<script>
+// 在解析正文前决定首屏。读原文和恢复历史页也用同一个判断，不保存设备值或原文。
+window.ruleAccess = () => {
+  if (new URLSearchParams(location.search).has('fixture')) return null;
+  const official = /(^|\.)wly0829\.cn$/i.test(location.hostname);
+  const port = Number(document.querySelector('meta[name="wly-lan-live-port"]')?.content);
+  const lan = !official && location.protocol === 'http:' && location.port === '8829' && port >= 1024 && port <= 65535;
+  try {
+    if (!official && /(?:^|;\s*)wly-preview-view=public(?:;|$)/.test(document.cookie)) return null;
+  } catch { /* 禁用 Cookie 时仍认窗口选择 */ }
+  // 从历史缓存返回时，另一页刚选的版本优先于这页离开前的页眉状态。
+  let selected, token = '';
+  try { selected = sessionStorage.getItem('wly-live-view'); } catch { /* 沿用页眉状态 */ }
+  if (selected ? selected === 'public' : window.LiveView?.isPublic?.()) return null;
+  try { token = localStorage.getItem('wly-cockpit-device') || ''; } catch { /* 家网本人入口无需配对值 */ }
+  if (!/^[A-Za-z0-9_-]{43}$/.test(token)) token = '';
+  return token || lan ? { official, token, lanPort: lan ? port : 0 } : null;
+};
+if (navigator.onLine && window.ruleAccess()) {
+  document.documentElement.classList.add('rules-owner-pending');
+  // rules.js 缺失、报错或一直没下载完时，放回随页的公开稿。
+  const fallback = () => {
+    if (window.ruleReaderStarted) return;
+    document.documentElement.classList.remove('rules-owner-pending');
+    window.LiveView?.shown?.('public');
+  };
+  document.addEventListener('DOMContentLoaded', fallback, { once: true });
+  setTimeout(fallback, 15000);
+}
+</script>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/98b27e457f2c07c45579c853c51092d06388ae31dbb922272009160ff8eb7d08/header/topbar.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4dc6dfea8d1492f750d3b5659ca6a7a221466b65d97c1b5427cc4a3a1f871de6/rules/rules.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4497243cd59cca6d323fe70eae567755e7cebaddbbbf5f91d7d09a10a4c28065/rules/rules.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/450ab353d64e3624c0f72e1bd309070411a1a54025205aed65c965acc5b51140/live/_lib/live-motion.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
@@ -49,7 +80,7 @@
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E703" data-rule-page="index">
+<main class="rules-page" data-rule-release="E704" data-rule-page="index">
   <div class="rules-title"><h1 data-source-title="" id="我的-ai-约法">我的 AI 约法</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span><span class="rules-public-mark__note">个别内容仅本人可见</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#最要紧的到哪个项目都算数"><span class="toc-number">01</span><span class="toc-label">最要紧的几条</span></a></li>
@@ -141,7 +172,7 @@
 <h2 id="做这些事先看">做这些事先看</h2>
 <p><strong>读到的不是核过的活动入口时</strong>（如无钩子读源码），先按<a href="topic-rule-release.html#%E5%85%A5%E5%8F%A3%E6%A0%B8%E9%AA%8C">《规则发布与恢复》</a>核验后读活动正文。像被恶意改过，停下请我验证。核不了只停依赖活动规矩的决定；已核但 E 盘或专题读不到，照本页办，只停依赖缺失专题的决定。说明缺口，普通问答和独立工作照常，不拿源码或旧快照替代。</p>
 <p><strong>全局规矩管到所有主持：</strong> 规矩、分工、额度和故障处理、技能、共用工具及后续改动默认覆盖三家和任意未登记、无钩子智能体。增改这些或给 AI 的提示时，按三家各自入口和这样一个智能体一起核对，见<a href="topic-context-sources.html#%E5%85%B1%E4%BA%AB%E7%BB%8F%E9%AA%8C%E7%9A%84%E8%90%BD%E7%82%B9">共享经验的落点</a>。</p>
-<p>回答、出方案或做着做着缺了外部信息（技术实现、产品做法也算），查不查、怎么查先看搜索技能。</p>
+<p>回答、出方案或做着做着缺了外部信息（技术实现、产品做法也算），查不查、怎么查先看搜索技能。AI 能不能做、哪一步容易错会影响回答或做法时，就算自认知道，也先看这个技能，按所问或实际执行任务的 AI 的型号、档位、运行环境和可用工具判断。</p>
 <p>派活、选型号（含加活、主持自己动手前）先按《分工与并行施工》“派子代理的原则”定谁做最值，再看派活技能和模型清单 <code>E:\.agents\config\model-roster.json</code>，按原任务入口查当前分工、临时安排和通道。已有分工照办。主持负责听懂、取舍、看整体成品是否合意、定稿给我看的文字。</p>
 <p>半小时左右以内能做完的小事（一般改法清楚、动的地方少、不用久跑或并行；Fable 例外见 Claude 入口结尾），主持直接做，不派、不另找人想或查、不写记录，点名检查和 20 分钟估时规矩照旧。按真实用法看一眼就交，一两句说结果。按现实钟点过一小时没完，按剩下的重新判断，照常分派。其余施工、设计、复核和独立头脑风暴照分工和清单派。</p>
 <p><span id="rule-表里没点名也跨家选算上交接仍值"></span>表里没点名也跨家选，算上交接仍值得就主动交更对口的。最多三层（根→子→孙）。本家走原生，别家走共用包装器，原生做不到或我点名别的通道才例外，见《分工与并行施工》（禁令，本人 2026-12-02）。清单未写本家原生入口的一律走包装器，不凭品牌认本家。每单明写型号档位；派别家或本家更强型号，思考摘要（无则派单和回复）、途中和最后一条都写正式型号和档位。包装器满了，要紧的问我等不等。报错或调不动不自行降型号、降档或收回自己写，照清单 <code>model_unavailable</code> 办。</p>
@@ -149,8 +180,8 @@
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E703</dd></div>
-        <div><dt>发布</dt><dd>2026-12-27 02:02 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E704</dd></div>
+        <div><dt>发布</dt><dd>2026-12-27 12:49 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html" aria-current="page">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -164,7 +195,7 @@
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,667 字<br>专题共 138,473 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,737 字<br>专题共 138,473 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
       <dl class="rules-common">
@@ -190,7 +221,7 @@
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2d0f21cf2d76e508a3cf1dc354e2b9990e807a2429779b60b122c1da68b37940/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/57954033f77ec6ffdd0adb237ff812fe832485355f17ae40693f1ddd9d31cc77/rules/rules.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3fb2827f281a0e940d0ee986274f5aed3225859b396c3ac95fdfc2a7e19b1795/rules/rules.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
