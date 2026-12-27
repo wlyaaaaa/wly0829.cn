@@ -411,9 +411,19 @@ def head_version(cli, profile, key, expected):
     return versions(cli, profile, key).get(key, [])
 
 
-def bucket_stat(cli, profile):
-    raw = command(cli, 'ossutil', 'api', 'get-bucket-stat', '--bucket', BUCKET, '--profile', profile,
-                  '--region', 'cn-shanghai', '--endpoint', 'oss-cn-shanghai.aliyuncs.com', timeout=20)
+def bucket_stat(cli, profile, lock_holder=None):
+    args = (cli, 'ossutil', 'api', 'get-bucket-stat', '--bucket', BUCKET, '--profile', profile,
+            '--region', 'cn-shanghai', '--endpoint', 'oss-cn-shanghai.aliyuncs.com')
+    try:
+        raw = command(*args, timeout=20)
+    except subprocess.TimeoutExpired:
+        if not lock_holder:
+            raise
+        time.sleep(1)
+        retry_seconds = 40
+        if require_lock(lock_holder)['remaining_seconds'] <= retry_seconds:
+            raise
+        raw = command(*args, timeout=retry_seconds)
     root = ElementTree.fromstring(raw)
     return {field: int(root.findtext(f'{{*}}{tag}')) for field, tag in
             (('objects', 'ObjectCount'), ('bytes', 'Storage'), ('provider_updated_at', 'LastModifiedTime'))}
@@ -554,7 +564,7 @@ def collect_verified(args):
         write(args.report, {**result, 'status': 'dry_run'})
         return 1 if deferred or missing_plans else 0
     try:
-        result['bucket_before'] = bucket_stat(args.cli, args.profile)
+        result['bucket_before'] = bucket_stat(args.cli, args.profile, args.lock_holder)
     except Exception as error:
         write(args.report, {**result, 'status': 'incomplete', 'reason': str(error), 'bucket_stat_failed': True})
         raise
@@ -594,7 +604,7 @@ def collect_verified(args):
     finally:
         result = read(args.report)
         try:
-            result['bucket_after'] = bucket_stat(args.cli, args.profile)
+            result['bucket_after'] = bucket_stat(args.cli, args.profile, args.lock_holder)
         except Exception as error:
             result['bucket_after_error'] = str(error)
         write(args.report, result)

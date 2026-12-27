@@ -6,6 +6,7 @@ import ssl
 from http.client import IncompleteRead, RemoteDisconnected
 from urllib.error import HTTPError, URLError
 import os
+import subprocess
 from pathlib import Path
 import tempfile
 import unittest
@@ -16,6 +17,29 @@ from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('retention', Path(__file__).resolve().parents[1] / 'scripts/oss-retention.py')
 retention = importlib.util.module_from_spec(spec); spec.loader.exec_module(retention)
+
+
+class BucketStatTests(unittest.TestCase):
+    def test_timeout_retries_only_the_read_under_the_same_lock(self):
+        xml = '<BucketStat><ObjectCount>9</ObjectCount><Storage>41</Storage><LastModifiedTime>1</LastModifiedTime></BucketStat>'
+        with patch.object(retention, 'command', side_effect=[subprocess.TimeoutExpired('stat', 20), xml]) as cmd, \
+             patch.object(retention, 'require_lock', return_value={'remaining_seconds': 60}) as lock, \
+             patch.object(retention.time, 'sleep') as sleep:
+            self.assertEqual(retention.bucket_stat('cli', 'profile', 'holder')['objects'], 9)
+        sleep.assert_called_once_with(1)
+        lock.assert_called_once_with('holder')
+        first, second = cmd.call_args_list
+        self.assertEqual(first.args[3], 'get-bucket-stat')
+        self.assertEqual(first.args, second.args)
+        self.assertEqual([first.kwargs['timeout'], second.kwargs['timeout']], [20, 40])
+
+    def test_no_retry_without_lock_or_on_command_failure(self):
+        for holder, error in [(None, subprocess.TimeoutExpired('stat', 20)),
+                              ('holder', subprocess.CalledProcessError(1, 'stat'))]:
+            with self.subTest(holder=holder), patch.object(retention, 'command', side_effect=error) as cmd:
+                with self.assertRaises(type(error)):
+                    retention.bucket_stat('cli', 'profile', holder)
+                cmd.assert_called_once()
 
 
 class RetentionTests(unittest.TestCase):
@@ -33,12 +57,34 @@ class RetentionTests(unittest.TestCase):
         public = patch.object(retention, 'predecessor', return_value={'release_id': None})
         public.start(); self.addCleanup(public.stop); self.public_patch = public
         stats = patch.object(retention, 'bucket_stat', side_effect=[{'objects': 10, 'bytes': 45}, {'objects': 9, 'bytes': 41}]*8)
-        stats.start(); self.addCleanup(stats.stop)
+        stats.start(); self.addCleanup(stats.stop); self.stats = stats
         lock = patch.object(retention, 'require_lock')
         lock.start(); self.addCleanup(lock.stop)
 
     def version(self, key):
         return {'key': key, 'size': 4, 'etag': 'A' * 32, 'kind': 'version', 'version_id': 'null', 'is_latest': True}
+
+    def test_stat_timeout_keeps_fresh_plan_incomplete_without_deleting(self):
+        self.stats.stop()
+        current = {'rollback_ref': 'old', 'oss': {'asset_base_url': retention.BASE, 'objects': {'x': {'key': self.keep}}}}
+        before = {self.obsolete: [self.version(self.obsolete)]}
+        for seconds, attempts in [(40, 1), (90, 2)]:
+            results = ['live refs/heads/site-dist', subprocess.TimeoutExpired('stat', 20), subprocess.TimeoutExpired('stat', 40)]
+            with self.subTest(seconds=seconds), patch.object(retention, 'shared', return_value=self.shared), \
+                 patch.object(retention, 'manifest', return_value=current), patch.object(retention.time, 'sleep'), \
+                 patch.object(retention, 'plan_pin', return_value=(self.shared/'pins/own.json', {}, {})), \
+                 patch.object(retention, 'require_lock', return_value={'remaining_seconds': seconds}), \
+                 patch.object(retention, 'exact_versions', return_value=before), patch.object(retention, 'delete_exact') as delete, \
+                 patch.object(retention, 'command', side_effect=results) as cmd:
+                with self.assertRaises(subprocess.TimeoutExpired):
+                    retention.collect(self.args)
+                self.assertEqual(cmd.call_count, attempts + 1)
+                delete.assert_not_called()
+                report = retention.read(self.args.report)
+                self.assertEqual(report['status'], 'incomplete')
+                self.assertTrue(report['bucket_stat_failed'])
+                self.assertEqual(report['planned_keys'], [self.obsolete])
+                self.assertEqual(report['deleted_keys'], [])
 
     def test_permanent_visitor_pixel_is_excluded_from_generated_pins(self):
         plan = {'schema': 'wly.oss-release-plan.v1', 'test_only': False, 'asset_base_url': retention.BASE,
