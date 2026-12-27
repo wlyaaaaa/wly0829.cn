@@ -187,15 +187,27 @@
   const recorded = (value, unit = '') => value == null ? noRecord : `${number(value)}${unit}`;
   const deviceColumns = [{ id: 'secondary_laptop', label: '笔记本' }, { id: 'phone', label: '手机' }];
   const hasDevices = rows => rows.some(r => r.devices != null);
+  function deviceGap(device, stamp, viewer) {
+    if (!device?.at || typeof device.installed !== 'boolean') return '';
+    const gap = U.fieldText(device.gap, viewer);
+    if (!gap) return '';
+    const last = device.installed && device.last_success_at && U.fieldText(device.version, viewer);
+    if (!last) return gap;
+    return device.last_success_at === device.at ? `${gap}（${last}）` : `${gap}（${stamp(device.last_success_at)} 是 ${last}）`;
+  }
   function deviceCell(row, key, stamp) {
     const device = row.devices?.[key];
+    if (key === 'secondary_laptop' && device?.installed === null) return '安装情况待核对';
+    const gap = deviceGap(device, stamp);
+    if (gap) return e(gap) + `<small>截至 ${e(stamp(device.at))}</small>`;
     if (!device?.version && device?.installed !== false) return '';
     const last = device?.last_success_at ? `<small>上次读到 ${e(stamp(device.last_success_at).slice(-11))}</small>` : '';
     const app = key === 'phone' && row.name === 'Claude 桌面版' ? '<small>（Claude 手机应用）</small>' : '';
     return (device?.installed === false ? '<span class="pj-nb">未安装</span>' : e(device?.version)) + last + app;
   }
   function softwareTable(rows, stamp) {
-    const devices = deviceColumns.filter(({ id }) => rows.some(r => r.devices?.[id]?.version));
+    const devices = deviceColumns.filter(({ id }) => rows.some(r => r.devices?.[id]?.version ||
+      id === 'secondary_laptop' && r.devices?.[id]?.installed === true));
     const headers = ['软件', '台式机', ...devices.map(c => c.label)];
     return `<table class="pj-device-table"><thead><tr>${headers.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => {
       const installed = r.installed_or_updated_on ? stamp(r.installed_or_updated_on, 'date') : noRecord;
@@ -230,7 +242,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, failedRead, readingGap, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, recorded, hasSkillUsage,
+  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, failedRead, readingGap, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, deviceGap, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp)].filter(Boolean),
   };
 })();
