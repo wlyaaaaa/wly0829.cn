@@ -493,7 +493,7 @@
       listWithdrawal = '';
       homeChats = activeChats = headerBoard = baseBoard = fullBoard = fullBoardStatus = null; resetArchive();
       activeIdleSeconds = null;
-      pinRows = []; quotaReadings.clear(); lastStats = null; lastHours.clear();
+      pinRows = []; quotaReadings.clear(); quotaPick = null; lastStats = null; lastHours.clear();
       if (homeFullKind !== next) homeFull = null;
       lastAutomation = homeFull?.automation ?? null;
       clearPins();
@@ -587,7 +587,15 @@
   }
   function render(d, at) {
     const selectedBoard = boardOf();
-    if (quotaPick && quotaFor(selectedBoard, quotaPick)?.state !== 'denied') quotaPick = null;
+    const source = quotaBoard(selectedBoard), progress = returning || pendingReturn;
+    if (progress?.viewer === viewer && progress.quotaPick && source?.quotas) {
+      quotaPick ||= progress.quotaPick;
+      progress.quotaPick = null;
+    }
+    if (quotaPick) {
+      const q = quotaFor(source, quotaPick);
+      if (q?.state !== 'denied' || !quotaImpact(q).some(Boolean)) quotaPick = null;
+    }
     const list = currentList(d), temporary = renderHeading(list);
     if (listWithdrawal) return;
     if (selectedBoard) {
@@ -751,6 +759,11 @@
   // 额度条点了哪一家：在干、等你两栏只看被它卡住的（额度用完、过了预计恢复点，或后台标了 quota_affected 的）
   const stuckBy = (c, soft) => String(c.software || /^(claude|codex|antigravity):/i.exec(c.id)?.[1] || '').toLowerCase() === soft &&
     (['quota_exhausted', 'quota_overdue'].includes(statusKind(c)) || !!c.quota_affected);
+  const quotaBoard = b => b && !b.quotas && supplement?.quotas ? supplement : b;
+  const quotaImpact = q => [
+    Number.isInteger(q.chat_count) && q.chat_count > 0 && `${q.chat_count} 场对话`,
+    q.software !== 'claude' && Number.isInteger(q.automation_count) && q.automation_count > 0 && `${q.automation_count} 个自动任务`,
+  ];
   const quotaFor = (b, software) => b?.quotas?.find?.(q => q?.software === software);
   const isCurrentQuota = (c, b) => quotaFor(b, c.software)?.state !== 'no_denial';
   function columnRows(col, added = []) {
@@ -763,8 +776,14 @@
   }
   const matchingRows = (rows, key) => quotaPick && (key === 'working' || key === 'waiting') ? rows.filter(c => stuckBy(c, quotaPick)) : rows;
   const loginFailures = rows => peopleIn(rows.filter(c => statusKind(c) === 'login_failed'));
+  function filteredCount(col, rows) {
+    if (!hasChatColumn(col)) return null;
+    const n = peopleIn(rows);
+    if (col.q !== 'partial' && (listedOf(col) ?? 0) === totalOf(col)) return n;
+    return n ? `至少 ${n}` : null;
+  }
   function workingCount(b, col, rows, reading) {
-    if (quotaPick && Array.isArray(col?.items)) return peopleIn(rows);
+    if (quotaPick) return filteredCount(col, rows);
     const sample = runningSampleFor(b, reading);
     if (sample) return sample.partial ? `已确认 ${sample.n}` : sample.n;
     if (Array.isArray(col?.items) && (rows.length || !totalOf(col))) {
@@ -837,7 +856,8 @@
   function countTiles(b, old, reading = null) {
     const cols = boardColumns(b), work = matchingRows(columnRows(cols.working), 'working');
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
-    const tile = (key, icon, name, value, extra = '') => `<a class="chat-tile" href="${JUMP[key]}" data-jump="${key}"${key === 'waiting' && totalOf(cols.waiting) > 0 ? ' data-on' : ''}><i aria-hidden="true">${window.LiveBoard.icon(icon)}</i><b${/^(?:至少 )?\d+$/.test(value) ? '' : ' class="is-word"'}>${value}</b><small>${esc(name)}${extra && ` · ${esc(extra)}`}</small><span class="chat-tile__go" aria-hidden="true">›</span></a>`;
+    const waiting = quotaPick ? filteredCount(cols.waiting, matchingRows(columnRows(cols.waiting), 'waiting')) : totalOf(cols.waiting) ?? old?.waiting;
+    const tile = (key, icon, name, value, extra = '') => `<a class="chat-tile" href="${JUMP[key]}" data-jump="${key}"${key === 'waiting' && waiting ? ' data-on' : ''}><i aria-hidden="true">${window.LiveBoard.icon(icon)}</i><b${/^(?:至少 )?\d+$/.test(value) ? '' : ' class="is-word"'}>${value}</b><small>${esc(name)}${extra && ` · ${esc(extra)}`}</small><span class="chat-tile__go" aria-hidden="true">›</span></a>`;
     const listed = key => { const n = listedOf(cols[key]); return n > (totalOf(cols[key]) ?? 0) ? `清单列出 ${n} 场` : ''; };
     const state = activeListState || headerState, archived = b && archivedOf(b);
     const num = (value, col, name) => value != null ? esc(String(value))
@@ -848,7 +868,7 @@
     const scope = workingScope(work, workingVal, login);
     const workExtra = [scope, login && `登录失效 ${login} 场`, blocked && `额度用完 ${blocked}`].filter(Boolean).join(' · ');
     return tile('working', 'play', '在干', num(workingVal, cols.working, '在干场数'), workExtra)
-      + tile('waiting', 'chat', colName('waiting'), num(totalOf(cols.waiting) ?? old?.waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
+      + tile('waiting', 'chat', colName('waiting'), num(waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
       + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), unconfirmed ? `另有 ${unconfirmed} 场状态还没确认` : listed('stopped'))
       + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archived && archived.q !== 'warming' ? archiveCount(archived) : num(null, archived, `近 ${ARCHIVED_DAYS} 天做完的场数`));
   }
@@ -941,7 +961,7 @@
       const old = cutoff ? `${cutoff} 的状态` : previous ? '上次读到' : '';
       if (reading.state === 'denied' || reading.state === 'no_denial') quotaReadings.set(id, { q: reading, at: b.as_of });
       const missing = r => Array.isArray(r.coverage?.gaps) ? r.coverage.gaps.map(g => U.fieldText(g, viewer).trim()) : [];
-      const tasks = !desktop && Number.isInteger(q.automation_count) && q.automation_count > 0 && `${q.automation_count} 个自动任务`;
+      const [chats, tasks] = quotaImpact(q);
       // reason 也含状态本身。只合并已由结构化字段表达的同一句，保留暂停、过期和其他来源说明。
       const notes = actual.filter(s => !(reading.state === 'no_denial' &&
         ['本轮未见对话因额度受限', '这轮已读来源没有发现额度拒绝'].includes(s)));
@@ -962,7 +982,7 @@
         const words = gaps.length ? gaps : [pending ? '正在核对额度报错' : '额度报错记录没读到'];
         return `<div class="chat-quota__cell" data-state="unknown"><span class="chat-quota__dot"></span><b>${name}</b>${quotaText(words)}</div>`;
       }
-      const stuck = [Number.isInteger(q.chat_count) && q.chat_count > 0 && `${q.chat_count} 场对话`, tasks].filter(Boolean);
+      const stuck = [chats, tasks].filter(Boolean);
       const overdue = gaps.some(s => s.includes('尚未确认恢复'));
       const words = [overdue ? '上次额度用完' : '额度用完', quotaWindow(q.window), !overdue && quotaRecovery(q.reset_at),
         stuck.length && `卡住 ${stuck.join('、')}`, old].filter(Boolean);
@@ -1050,7 +1070,8 @@
     }
     const login = key === 'working' && loginFailures(picked);
     const reading = b === fullBoard ? fullBoardStatus : b === baseBoard ? pinData : homeChats;
-    const headingCount = key === 'working' ? workingCount(b, col, picked, reading) : total;
+    const headingCount = key === 'working' ? workingCount(b, col, picked, reading)
+      : key === 'waiting' && quotaPick ? filteredCount(col, picked) : total;
     const name = colName(key), extra = [];
     if (key === 'working') extra.push(workingScope(picked, headingCount, login));
     if (login) extra.push(`另有 ${login} 场登录失效`);
@@ -1072,7 +1093,7 @@
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !all.length && total > 0;
     const none = matched.length > picked.length && !picked.length ? '这些对话已列在置顶区' : noRows ? countsOnlyText : total === 0 ? (key === 'working' ? '现在没有在干的对话' : key === 'stopped' ? '没有停下没归档的对话' : archived ? `近 ${ARCHIVED_DAYS} 天没有归档` : '')
-      : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : U.againWord) : quotaPick ? '这一栏没有被它卡住的对话' : countsOnlyText;
+      : total == null ? (b.source_gaps?.length ? [...new Set(b.source_gaps.map(g => [g.source, g.reason].filter(Boolean).join(' · ')))].join('；') : U.againWord) : quotaPick ? headingCount == null ? '已读名单中没有被它卡住的对话' : '这一栏没有被它卡住的对话' : countsOnlyText;
     const idle = (emptyWaiting || countsOnly) && [];   // 栏头已经说明，下面不再放空列表。
     const cut = U.shouldFold(rows.length - 5) ? 5 : rows.length;
     const main = rows.slice(0, cut), rest = rows.slice(cut), restCount = picked.slice(cut).reduce((n, c) => n + (c.private_count || 1), 0);
@@ -1103,7 +1124,7 @@
   }
   function drawBoard(b) {
     document.body.classList.add('chats-board');
-    drawQuota(!b.quotas && supplement?.quotas ? supplement : b);
+    drawQuota(quotaBoard(b));
     const cols = boardColumns(b);
     for (const key of Object.keys(COLUMN)) if (key !== 'running' && key !== 'waiting') { const old = board.get(key); if (old) old.el.hidden = true; }   // 按状态临时冒出来的小卡取消（设计第 4 节第 3 条）
     runningCard.el.hidden = waitingCard.el.hidden = false;
@@ -1126,7 +1147,7 @@
     const pages = archive.cursors.size;
     const row = link.pathname === '/live/chat/' && link.closest('.row--chat[data-key]');
     if (!row && !history.state?.chatReturn) return;
-    const chatReturn = row ? { viewer, pages, key: row.dataset.key, top: row.getBoundingClientRect().top,
+    const chatReturn = row ? { viewer, quotaPick, pages, key: row.dataset.key, top: row.getBoundingClientRect().top,
       helpers: helperBatches.get(row.dataset.key)?.shown || 0, open: [...openRows(row)].filter(key => typeof key === 'string') } : null;
     try { history.replaceState({ ...history.state, chatReturn }, ''); } catch { /* 不影响正常跳转 */ }
   }, true);
@@ -1142,7 +1163,7 @@
     if (!returning || !listShown || !missingBackup(meta) || activeListState?.meta?.source !== 'net') return;
     const { viewer, key, pages, top, helpers, open } = returning;
     stopReturn();
-    pendingReturn = { viewer, key, pages, top, helpers, open };
+    pendingReturn = { viewer, quotaPick, key, pages, top, helpers, open };
   }
   for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide', 'hashchange'])
     window.addEventListener(type, stopReturn, { capture: true, passive: true });
