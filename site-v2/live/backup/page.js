@@ -579,17 +579,19 @@
   // 首段和续页沿用同一套提示。换受众只接手新的首段，不把续页当首段。
   function removeFilesFor(s, prior, continuation = false) {
     const kind = fileViewer(s), meta = s.meta || {};
-    const denied = [401, 403].includes(meta.status) || meta.viewer?.device === 'invalid' || s.viewer?.device === 'invalid' ||
-      s.data?.visibility === 'owner' && kind !== 'owner' || kind === 'owner' && viewer !== 'owner' ||
-      s.viewer?.kind && s.viewer.kind !== kind;
-    const gone = meta.withdrawn || s.data?.withdrawn || [204, 410].includes(meta.status);
-    const switched = prior && kind !== fileViewer(prior) && (s.data || [200, 304].includes(meta.status));
+    // 无权回包也带 withdrawn。设备失效只撤掉本人份，仍可读本次返回的访客份。
+    const forbidden = [401, 403].includes(meta.status);
+    const gone = !forbidden && (meta.withdrawn || s.data?.withdrawn || [204, 410].includes(meta.status));
+    const invalid = meta.viewer?.device === 'invalid' || s.viewer?.device === 'invalid';
+    const denied = forbidden || invalid && kind !== 'public' || s.data?.visibility === 'owner' && kind !== 'owner' ||
+      kind === 'owner' && viewer !== 'owner' || s.viewer?.kind && s.viewer.kind !== kind;
+    const switched = prior && kind !== fileViewer(prior) && (invalid || s.data || [200, 304].includes(meta.status));
     if (!s.publicPaused && !meta.publicationRevoked && !denied && !gone && !switched) return false;
     clearFiles(true);
     if (s.publicPaused) return true;
     if (meta.publicationRevoked) U.html(files, U.waitLine(U.againWord, '', s.nextAt));
-    else if (denied || gone) U.html(files, `<p class="fe-l3b-note">${denied
-      ? U.fieldHtml({ visibility: 'owner' }, { name: '逐项明细', kind: 'public' }) : '没有这份逐项明细'}</p>`);
+    else if (gone || denied) U.html(files, `<p class="fe-l3b-note">${gone ? '没有这份逐项明细'
+      : U.fieldHtml({ visibility: 'owner' }, { name: '逐项明细', kind: 'public' })}</p>`);
     else return continuation;
     return true;
   }
