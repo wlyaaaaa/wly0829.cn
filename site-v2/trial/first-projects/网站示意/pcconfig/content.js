@@ -601,7 +601,7 @@ window.PAGE_DATA = {
         "两台电脑上单按 F5 就能刷新网页，要用键帽上另一项功能才按住 Fn。笔记本限充 80%，用电池时合盖休眠，接电时合盖不休眠。用电池、选了 Windows 的“高性能”方案时，电量降到 20% 只提醒充电，降到 2% 自动休眠。登录后 Moonlight 会打开配对过的电脑列表，选中台式机才开始串流。",
         "桌面快捷键速查卡：按 `Ctrl+Win+/` 打开快捷键速查卡，再按一次、按 Esc 或点卡外区域关闭，串流桌面也能呼出。",
         "笔记本在家自动限 5 GHz：笔记本核对连上家里网络后自动限定使用 5 GHz 频段（接不回就恢复全频段重试），外出离家自动恢复全频段。",
-        "仅我自己的桌面自启：QuickLook、Twinkle Tray 与 Moonlight 这类桌面预览、亮度调节与串流交互工具限定只在我登录自己的控制台桌面时自启，AI 后台桌面不会重复拉起。",
+        "仅我自己的桌面自启：QuickLook 与 Moonlight 这类桌面预览与串流交互工具限定只在我登录自己的控制台桌面时自启，AI 后台桌面不会重复拉起。",
         "颜色：同一台电脑按原来的颜色和 HDR（高动态范围显示）设置恢复；换了显示器按新屏的能力重选。",
         "出处：`docs/recovery/primary_oled_blackout.md`；`tools/PrimaryOledBlackout/`、`tools/DesktopIconController/`、`tools/Release-StuckModifierKeys.ps1`、`tools/RazerPolling/README.md`、`docs/recovery/副驾驶笔记本账本.md`、`docs/recovery/known_issues.md`（雷蛇键盘）"
       ],
