@@ -396,7 +396,10 @@
 
   function visitsCard(b, m, data, viewer, openingReadings) {
     const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
-    const v = value('visitors'), p = value('pageviews'), dev = value('devices'), cohort = value('cohorts') || {};
+    const v = value('visitors'), p = value('pageviews'), dev = value('devices');
+    const counted = Number.isFinite(v), cohort = counted ? value('cohorts') || {} : {};
+    const summary = counted ? `近 7 天 ${fmt(v, '个浏览器')}来过`
+      : esc(window.ProjectAdditions.readingGap(m.visitors, '近 7 天来访') || missingReading());
     const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
     const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
     if (b.signature === signature) {
@@ -426,11 +429,11 @@
     });
     // 父层更新会清空图和翻页器的子节点，不能复用还记着上次内容的空壳。
     const content = document.createElement('div');
-    U.html(content, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
+    U.html(content, `<p class="site-lead">${summary}${counted || Number.isFinite(p) ? `，页面被打开 ${fmt(p, '次')}` : ''}</p>
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
       <p class="site-cut">“来过”先去掉本人、配对过的设备、家里的网络和认得出的程序、爬虫，认不清是谁的先不算，填表单的也不算；其余按浏览器算，只留下停留记录的也算来过。“打开”只数页面被打开几次。</p>
       <p>${U.dottedParts(devices)}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
-      <p class="site-cv-reading">${heading} <span>${fmt(value('cv_visitors'), '个')}</span> ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
+      <p class="site-cv-reading">${heading} <span>${fmt(counted ? value('cv_visitors') : null, '个')}</span> ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
       <section><h3>${withIcon('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
@@ -454,8 +457,9 @@
     };
     const list = state.top_pages, drawRank = () => {
       const offset = list.page * first5;
-      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : '待补读数' }).set(list.rows.slice(offset, offset + first5).map(rankRow));
-      const empty = list.total !== 0 && rank.querySelector('.vz-rank__none');
+      const noOpens = list.total === 0 && p === 0;
+      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: noOpens ? '这段时间没有打开记录' : '待补读数' }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      const empty = !noOpens && rank.querySelector('.vz-rank__none');
       if (empty && list.status) U.html(empty, window.ProjectAdditions.readingLine(list.status, '被打开最多的页', esc), false);
       reading(rank, list);
       pager(nav, list, list.total, list.rows.length, list.next, async next => {

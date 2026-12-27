@@ -331,7 +331,17 @@ def visitor_metrics(result, routes):
         dwell=records([dict(page=p, text=f"{p}：已观察停留 {v['observed_seconds']} 秒，{v['unknown_opens']} 次停留未知", **v) for p, v in result['page_dwell'].items() if public_page(p, routes) != '其他地址']),
         speed=records([dict(group=g, text=g + '：' + '、'.join(f"{label} {v[key]['median']} 毫秒（{v[key]['samples']} 个样本）" for key, label in (('ttfb','首字节'),('dom','DOM 完成'),('load','load 完成')) if key in v), **v) for g, v in result['navigation_timing_ms'].items()]) or None,
         crawlers=records([dict(ua=k, text=f"{k}：至少 {v['requests']} 次，" + '、'.join(f'{d} {n} 次' for d,n in v['dates'].items()), **v) for k, v in result['ai_crawler_lower_bound']['by_ua'].items()]))
-    return metrics | dict(cv_visitors=result['entry']['cv']['unique_visitors'])
+    metrics['cv_visitors'] = result['entry']['cv']['unique_visitors']
+    # 有些天能核对，另一些天分不清站内外时，空分组不能证明整段为零。
+    if metrics['visitors'] is None:
+        metrics['cohorts'] = metrics['cv_visitors'] = None
+    if metrics['pageviews'] is None:
+        if not result['device_classes']:
+            metrics['devices'] = None
+        for key in ('top_pages', 'dwell'):
+            if not metrics[key]:
+                metrics[key] = None
+    return metrics
 
 
 def visitors(root, result, at, *, require_registered=False, registered_paths=None):
