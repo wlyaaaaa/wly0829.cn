@@ -138,13 +138,16 @@
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 5 个，不出按钮。
   const PROC_FIRST = 5, PROC_STEP = 10;
   const proc = { at: null, rows: null, prev: null, next: null, total: null, shown: PROC_FIRST, busy: false, failed: null, gen: 0, x: null, sampled: false };
+  const procSort = $('laptop-apps-title').querySelector('small'), procTitle = procSort.previousSibling;
   const procButton = document.createElement('button');
   procButton.type = 'button'; procButton.className = 'more'; procButton.hidden = true; procButton.style.marginTop = '10px';
   $('laptop-apps').closest('table').after(procButton);
-  function procSample(x, sampled) {
-    proc.x = x; proc.sampled = sampled;
+  function procSample(x, sampled, oldAt, now) {
+    proc.x = x; proc.sampled = sampled; proc.oldAt = oldAt; proc.now = now;
     const at = sampled ? x?.cpu_sample_at : null, scope = `${audience}:${readState.meta?.source}`;
     if (at === proc.at && scope === proc.scope) return;
+    // 展开的旧榜在新榜补齐前仍可见，保留它自己的采样时刻。
+    if (!proc.prev) proc.prevAt = proc.at;
     proc.prev = scope === proc.scope ? proc.prev || proc.rows : null; proc.scope = scope;
     proc.gen += 1; proc.at = at; proc.rows = null; proc.next = null; proc.total = null; proc.failed = null;
     if (at) procFill();
@@ -171,6 +174,10 @@
   }
   function drawProc() {
     const rows = proc.prev || proc.rows, open = proc.shown > PROC_FIRST && rows;
+    const stamp = open && proc.prev && proc.x ? time(proc.prevAt, proc.now) : proc.oldAt;
+    const title = stamp ? '当时在跑的程序 ' : '正在跑的程序 ';
+    if (procTitle.nodeValue !== title) procTitle.nodeValue = title;
+    U.html(procSort, stamp ? `（${keepSpan(stamp)} · 按 CPU 占用）` : '（按 CPU 占用）');
     if (open && proc.x) U.html($('laptop-apps'), processes(rows, proc.sampled, proc.shown));
     const total = proc.rows ? proc.total : null, left = total == null ? 0 : total - proc.shown;
     const waiting = proc.rows && proc.rows.length < Math.min(total, proc.shown);
@@ -256,7 +263,11 @@
     const batteryAt = time(battery?.at, now), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
     read('battery', metric(battery?.percent, '电量', pct), pending ? '' : [truth(battery?.charging, '已接电源', '未接电源', '供电状态'),
       batteryAt && U.esc(`${batteryAt}${batteryOld ? ' 的数' : ''}`)].filter(Boolean).join(' · '));
-    read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct));
+    // 在线探测和库存可以先更新，CPU 和进程榜仍是前一次采样。
+    const cpuOldAt = sampled && (!checked || state.offline || state.meta?.source === 'fallback' ||
+      readingsOld || x.q === 'stale' || x.stale === true || !fresh(x.cpu_sample_at, x.stale_after))
+      ? time(x.cpu_sample_at, now) : '';
+    read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct), cpuOldAt && `${cpuOldAt} 的数`);
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');
     // 联网方式和 Tailscale 都是笔记本自报的，主机探测的 observed_at 不能给它们续时。
@@ -297,7 +308,7 @@
       : mcp.state === 'offline' ? 'MCP 连不上' : 'MCP 这次没探出通不通',
       U.esc([probe, oldCount, mcpOld && !unconfirmed && '现在未确认'].filter(Boolean).join(' · ')));
     remoteResults(results);
-    procSample(pending ? null : x, sampled);
+    procSample(pending ? null : x, sampled, cpuOldAt, now);
     if (pending || !x || proc.shown <= PROC_FIRST || !(proc.prev || proc.rows)) U.html($('laptop-apps'), pending ? '<tr><td colspan="3">' + U.waitCell() + '</td></tr>' : processes(x?.processes, sampled));
     drawProc();
 
