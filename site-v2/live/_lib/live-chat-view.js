@@ -299,8 +299,10 @@
             const round = list.find(r => r.id === part.turn_id);
             if (!round) continue;
             // An earlier dispatch has its own result, never the helper's latest words or status.
-            const item = part.state ? { id: h.id, title: h.localized?.title || h.title, software: h.software,
-              visibility: h.visibility, content_locked: h.content_locked, ...part } : h;
+            const item = part.state ? { id: h.id, software: h.software, vendor: h.vendor,
+              visibility: h.visibility, public: h.public, content_locked: h.content_locked, visitor_labels: h.visitor_labels,
+              visitor_hidden_why: h.visitor_hidden_why, visitor_rewrite_why: h.visitor_rewrite_why, rewritten_fields: h.rewritten_fields,
+              ...part, historical: true, title: h.localized?.title || h.title } : h;
             if (!grouped.has(round)) grouped.set(round, []);
             grouped.get(round).push(item);
           }
@@ -316,7 +318,8 @@
           const previous = h.reply || h.latest_reply || h.summary, at = Date.parse(previous?.at);
           if (at >= Date.parse(explicit.at) && at <= end(explicit)) {
             explicit.helpers.push({ ...h, state: 'unknown', status_kind: 'unknown', at: previous.at, started_at: null,
-              elapsed_seconds: null, turn_worked_seconds: null, localized: null, summary: previous === h.summary ? previous : null,
+              elapsed_seconds: null, turn_worked_seconds: null, model: null, model_text: null, effort: null,
+              localized: null, summary: previous === h.summary ? previous : null,
               latest_reply: previous === h.latest_reply ? previous : null });
           }
           const targets = list.filter(r => start >= Date.parse(r.at) && (start <= end(r) || r.pending));
@@ -358,25 +361,39 @@
         h.state === 'failed' ? label : h.state;
       const words = helperWho(h);
       const modelLabel = words.replace(/^型号没记下(?: · |$)/, '');
-      const reason = failed && !contentLocked(h, viewer) ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
-      const name = helperWords(h, true).name;
-      const lines = (h.earlier || []).map(part => roundHelper(part).returned).filter(Boolean);
-      if (!failed && !(viewer === 'public' && (U.visitorWholeHidden(chat) || U.visitorWholeHidden(h)))) {
-        const summary = h.localized?.summary?.text ? h.localized.summary : h.summary;
-        const shown = new Set([flatWords(name)]), current = [];
+      const hidden = viewer === 'public' && (U.visitorWholeHidden(chat) || U.visitorWholeHidden(h));
+      const history = viewer === 'owner' && (h.historical || Array.isArray(h.turns));
+      const readable = !hidden && (!h.historical || history);
+      const reason = failed && readable ? chatCell(field(h.failure_reason, h, chat), '出错原因', chat, 0, true) : '';
+      const local = h.localized?.summary, note = h.summary, latest = h.reply || h.latest_reply;
+      const summary = !local?.text || viewer === 'owner' && note?.text && !(Date.parse(note.at) < Date.parse(h.started_at))
+        && (Date.parse(note.at) > Date.parse(local.at) || history && (!validTime(local.at) || local.at === latest?.at)) ? note : local;
+      const blocked = (key, value) => viewer === 'public' && (h.historical || U.visitorFieldKind(h, key) === 'hidden'
+        || U.visitorFieldKind(value, ['$', 'text', 'value']) === 'hidden');
+      const purpose = blocked('summary', summary) || latest && /^(?:交回|最新回复|回复)[：:]/.test(summary?.text) ? null : summary;
+      const name = hidden ? '' : helperWords({ ...h, localized: { title: h.localized?.title }, summary: purpose }, true).name;
+      const lines = readable && history ? (h.earlier || []).map(part => roundHelper(part).returned).filter(Boolean) : [];
+      if (!failed && readable) {
+        const prefix = /^(?:(?:交回|进展|摘要|最新回复|回复)[：:]\s*)+/;
+        const shown = new Set([flatWords(name).replace(prefix, '')]), current = [];
         for (const [key, value] of [['reply', h.reply], ['latest_reply', h.latest_reply], ['summary', summary]]) {
           if (Date.parse(value?.at) < Date.parse(h.started_at)) continue;
-          if (viewer === 'public' && (U.visitorFieldKind(h, key) === 'hidden' || U.visitorFieldKind(value, ['$', 'text', 'value']) === 'hidden')) continue;
+          if (blocked(key, value)) continue;
           const body = field(value, h, chat, key);
           if (!visibleText(body)) continue;
           const label = key !== 'summary' && state === 'done' && !h.field_gaps?.reply ? '交回' :
             unknown && key !== 'summary' ? '最新回复' : '进展';
           const line = chatCell(body, label, chat, 0, true), words = flatWords(line);
-          const plain = words.replace(/^(?:交回|进展|摘要|最新回复|回复)[：:]\s*/, '');
-          if (!plain || shown.has(plain) || key === 'latest_reply' && current.length) continue;
+          const plain = words.replace(prefix, '');
+          if (!plain || shown.has(plain) || current.length && (key !== 'summary' ||
+            !(Date.parse(value?.at) < Date.parse(latest?.at)) || /^(?:交回|最新回复|回复)[：:]/.test(words))) continue;
           shown.add(plain);
-          current.unshift(/^(?:交回|进展|摘要|最新回复)[：:]/.test(words) ? line : `${label}：${line}`);
-          if (viewer === 'public') break;
+          const tag = !U.visitorWholeHidden(chat) && (U.visitorLabel(h, ['$', key], label, viewer)
+            || U.visitorLabel(value, ['$', 'text', 'value'], label, viewer)
+            || body.visibility === 'rewritten' && U.visitorRewrittenTag(label, '', viewer)
+            || (h.historical || body.visibility === 'owner') && U.visitorHiddenTag(label, h.visitor_hidden_why, viewer));
+          current.unshift(withTag(`${label}：${line.replace(prefix, '')}`, tag));
+          if (!history) break;
         }
         lines.push(...current);
       }
