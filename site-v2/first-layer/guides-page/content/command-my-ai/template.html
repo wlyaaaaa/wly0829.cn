@@ -6,16 +6,24 @@
     <span><a href="/rules/">规则页</a> · AI 必守条款</span>
   </div>
   <div class="overview">
-    <a href="#task-grid"><b>谁来做 <small>表内 {{TASK_COUNT}} 类 · {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>点格看单项，点「全部依据」通读对比。照截图修旧页找 @O*，按定稿做新页找 @A xhigh。</a>
+    <a href="#task-grid"><b>谁来做 <small>表内 {{TASK_COUNT}} 类 · {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>点格看理由，切到「全部依据」通读。照截图修旧页找 @O*，按定稿做新页找 @A xhigh。</a>
     <a href="#media-lines"><b>画面与声音 <small>以雨夜关门为例</small></b>从零画优先 {{IMAGE_PRIMARY}}，保原样优先 {{IMAGE_FALLBACK}}。<br>{{SOUND_SHORT}} 做音效，@N* 独立盲听。</a>
     <a href="#dual-ai"><b>在笔记本前找谁 <small>双机的 5 种用法</small></b>在远控窗口里提要求，台式机接单。切到笔记本的 Codex，笔记本接单。</a>
   </div>
   <div class="roster" id="task-grid">
     <div class="tools-row" data-no-copy>
-      <div class="groups" role="group" aria-label="按任务分类">{{FILTERS}}<button type="button" class="all-reasons" data-all-reasons aria-expanded="false" aria-controls="reasons-list">全部依据</button></div>
+      <div class="groups roster-view" role="group" aria-label="分工表与全部依据">
+        <button type="button" data-view="matrix" aria-pressed="true" aria-controls="task-matrix">分工表</button>
+        <button type="button" data-view="reasons" class="all-reasons" aria-pressed="false" aria-controls="reasons-list">全部依据</button>
+      </div>
+      <div class="groups categories" role="group" aria-label="按任务分类">{{FILTERS}}</div>
+      <nav class="reference-links" aria-label="按内容定位">
+        <a href="#task-reasons">选型对照 {{TASK_COUNT}}</a><a href="#job-list">后台任务 {{JOB_COUNT}}</a>
+        <a href="#all-scenes">正式场景 27</a><a href="#evidence-details">选档说明 13</a>
+      </nav>
       <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>实心一起派</span><span><i class="assist"></i>按需协同</span><span><i class="alt"></i>备1 → 备2</span><span><i class="branch"></i>任选 / 分项</span><span><b class="ban">✕</b> 禁区</span></div>
     </div>
-    <div class="table-pan" tabindex="0" role="region" aria-label="任务分工表，窄窗口可横向浏览">
+    <div id="task-matrix" class="table-pan" tabindex="0" role="region" aria-label="任务分工表，窄窗口可横向浏览">
       <table class="matrix" aria-label="{{TASK_COUNT}} 类任务、本人和 9 款模型的常规分工">
         <colgroup><col><col><col><col><col><col><col><col><col><col><col></colgroup>
         <thead><tr><th class="task-col" rowspan="2" scope="col">{{TASK_COUNT}} 类任务 <span>×</span> 本人和 9 款模型</th>
@@ -25,9 +33,14 @@
       </table>
     </div>
     <div class="inspector" data-no-copy>
-      <p class="hint"><b>点格看单项，点「全部依据」看所有任务。</b>　本人空白由 AI 自理，型号空白通常不派。无编号的「备」按条件选。方向键换格，回车查看，Esc 收起。<span class="pan-tip">表格可左右滑动。</span></p>
+      <p class="hint"><b>点格看理由、档位和后备。</b>　本人空白由 AI 自理，型号空白通常不派。无编号的「备」按条件选。方向键换格，回车查看，Esc 收起。<span class="pan-tip">表格可左右滑动。</span></p>
     </div>
-    <div id="reasons-list" data-no-copy hidden></div>
+    <div id="reasons-list" data-no-copy hidden>
+      <div id="task-reasons">
+        <div class="basis-intro"><b>{{TASK_COUNT}} 类常规任务</b><span>按分工表顺序排列。数字只适用于所列任务和档位，缺测处用「—」标出。</span></div>
+      </div>
+      <button type="button" class="basis-back" data-view="matrix">返回分工表 ↑</button>
+    </div>
     <aside hidden data-no-copy data-proof-library>{{PROOFS}}</aside>
   </div>
 
@@ -141,12 +154,12 @@
         </div>
       </div>
     </details>
-    <details id="all-scenes">
-      <summary>全部 27 个场景 · 查主接、档位与后备</summary>
-      <p class="note">主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
+    <div class="basis-section" id="all-scenes">
+      <h3>27 个正式场景 · 主接、档位与后备</h3>
+      <p class="note">这里按正式清单的职责分类。上面的任务表按日常用法拆分或合并，行号不一一对应。主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
       {{SCENARIOS}}
       <p class="note">标明指定入口或设备的验收须在原处完成。看<a href="#dual-ai">两台电脑怎样分工</a>，再查<a href="#failover-board">故障与接替条件</a>。</p>
-    </details>
+    </div><!-- end all-scenes -->
   </div>
   <nav class="quick-links" aria-label="按目标查找"><a href="#all-scenes">查证取料</a><a href="#login-route">登录与取件</a><a href="#outbound">代拟与外发</a><a href="#media-lines">音画与网页</a><a href="#cleanup">维护与清理</a><a href="#privacy">资料锁与漏洞</a></nav>
 </section>
@@ -437,8 +450,12 @@
     <dt>难题一律用 max 吗？</dt>
     <dd>日常后端和终端操作交 @A*，独立修改非前端代码交 @W*。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，自动任务禁用。</dd>
   </dl>
-  <details id="evidence-details">
-    <summary>展开查看 · 13 项实测依据、比较口径与升档条件</summary>
+  <nav class="links" data-no-copy aria-label="通读正式分工" >
+    <a href="#task-reasons">全部选型依据</a><a href="#all-scenes">27 个正式场景</a>
+    <a href="#job-list">13 项后台任务</a><a href="#evidence-details">13 条选档说明</a>
+  </nav>
+  <div class="basis-section" id="evidence-details">
+    <h3>13 条选档说明 · 评测怎么读，哪些情形才升档</h3>
     <p class="note">以下为清单收录的外部评测和本机经验。AA 指 Artificial Analysis 评测机构，Elo 是比较评分。不同题集的分数、比率和费用各自比较。</p>
     <div class="evidence">
       <div class="panel"><h4>从零搭建与照图修复</h4>
@@ -456,7 +473,7 @@
       </div>
       <div class="panel"><h4>核代码与试读</h4>
         <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。独立代码查错另看 Macroscope 的 195 次提交。@A high 报告属实率 92.4%，已知问题检出率 73.1%。</span>
-        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">写作旁证 · 12 月 26 日英语口播榜，@O medium 得 <b>1852</b> 分。中文试读和审美缺同题分。看图找错曾有误报，依据是本机使用记录。</span>
+        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">试读时只给 @O medium 看成稿，让它先复述主张。对照事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
         <p>跨家评方案时，非 Claude 的技术实现交 @W high，产品体验和文案交 @O*。Claude 的方案交 @A*，重大方案升 xhigh。</p>
       </div>
       <div class="panel"><h4>极难题与深层排障</h4>
@@ -465,7 +482,7 @@
         <p>@F 获准后默认 high，指定 max、极难题或 high 答错才升。只说「最强的模型」按清单选 @W max。</p>
       </div>
       <div class="panel"><h4>核原件与转交画面</h4>
-        <span id="ev-fact" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A max 在 AA-Omniscience 闭卷知识净分 <b>43.2</b>。Vals Tax Agent 美国税务，实派 high 约 24.54%、max 31.03%，仅作核原件的旁证。</span>
+        <span id="ev-fact" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A max 在 AA-Omniscience 闭卷知识净分 <b>43.2</b>。闭卷知识和核原件是两种任务。查证时要能指出页码、数字和原句，不能单看这项分数。</span>
         <span id="ev-image" class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna">@L 各档 AA 综合分均低于 <b>28</b>。原样转交与短摘要用 low，这项成绩不能评价图像质量。</span>
         <p>转图时 @L* 交提示和参考图给 {{IMAGE_PRIMARY}}。后台摘要用第 04 节任务表所列档位。入口将 xhigh、ultra 映射到 max，均非常规转图档。</p>
       </div>
@@ -480,13 +497,13 @@
       </ol>
       <p>换代专项 · 新一代达到重看门槛，首次用 max 核限制，每代一次。特定项目按各自授权办。子代理需要 max 时交回根主持。</p>
     </div>
-  </details>
-  <details id="job-list">
-    <summary>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备　｜　按任务查主选、理由与后备</summary>
+  </div><!-- end evidence-details -->
+  <div class="basis-section" id="job-list">
+    <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备</h3>
     <p>主选不可用时找该项后备。普通条件复核还可按平台补选，登录每轮只试首个可用者。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
     {{AUTOMATION}}
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/ledger/">AI 自动任务账本</a>。</p>
-  </details>
+  </div><!-- end job-list -->
   <figure class="demo relay" id="dual-ai">
     <figcaption class="subhead">
       <h3>在笔记本前，哪台电脑接到了任务？</h3>

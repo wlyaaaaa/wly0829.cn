@@ -24,7 +24,7 @@ FAMILIES = {
     'GEMINI_NEON': 'gemini_neon', 'GEMINI_HELIUM': 'gemini_hydrogen',
 }
 KEYS = dict(zip('WOSFARLNH', FAMILIES))
-CATEGORIES = ('全部', '写作与策划', '代码与前端', '读料与排障', '审校与后台')
+CATEGORIES = ('全部任务', '写作与策划', '代码与前端', '读料与排障', '审校与后台')
 JOBS = {
     'auto-repair': ('自动修理', '按故障记录修复，交回改动和结果'),
     'auto-repair-verify': ('修后核验', '复查原故障与修复结果'),
@@ -44,33 +44,33 @@ JOBS = {
 # 清单中的场景有长段内部操作说明，以题名匹配公开摘要，不按数组下标取。
 # 每条保留主选、切换和后备。@ 表示按该家族读取的当代型号。
 SCENES = {
-    '听懂需求': ('根主持把关', '短答直接给结论。长稿可派起草，根主持定稿，不换主持。'),
-    '想设计': ('同题同材料，@O*、@A*、@N*、@H xhigh 各自提一案。', '重大方向、全局规则、此前被本人否决或选错要推倒重来时，@N、@A 升 xhigh。重大技术题无重做风险时 @A 可用 high。分歧尖锐或明显互补才挑两路互看一次。缺一路其余照做。'),
-    '读懂人的话': ('主持读原文、定意思。工程另有 AI 整理需求。材料太长时，长文先交 @H* 圈段落，字面摘录用 medium。', '其他材料按词筛用 @A medium，按意思筛用 @A*。@H 缺席或不能漏时用 @W* 筛原文。要第二意见，交 @O* 看原材料，后备 @N high/xhigh，再 @A*。'),
-    '规则和约法': ('根主持定稿。材料多由 @W* 起稿', '完整分析交 @O*。不可用选 @N* 或 xhigh，再选 @A*。'),
-    '写给本人': ('日常 @W*，高价值分析 @O*，齐料对比初稿 @H xhigh', '短稿主持直写。指定 Gemini 润色交 @H*，确因额度被拒可转 @O medium。Claude 缺席用 @A*，图表影音交 @N*。'),
-    '正式': ('高风险正式书面材料由 Claude 根主持或 @O* 主笔', '错过法定期限无法补救，动笔前由根主持派 @A max 做一次核心构思。正文后备 @N xhigh 或 high。本人最终确认前由 @A* 独立核对原件、事实与条文。'),
-    '凡是看得见': ('{{IMAGE_PRIMARY}} 由 Codex 直出或 @L* 转交。{{IMAGE_FALLBACK}} 由 Antigravity 直出或 @N* 转交。', '重要正式成品和本人明说要惊艳的设计，同一构思默认两家各出一张。自动接替另见第 04 节。动态数据和精密排版可用代码。'),
-    '抠图': ('优先保留原图时首选 {{IMAGE_FALLBACK}}，明确能改和要保留的区域。', '局部返修只改错处。对外证据用原件。系列图沿用定稿风格。'),
-    '表情包': ('@L* 转 {{IMAGE_PRIMARY}} 出 6 格图，@A medium 拼装。', '多帧沿用首图作参照。拼装后备 @R medium。GPT 不可用且无号可换时用 @W*。原生动图由 @A* 操作 ChatGPT 网页。'),
-    '声音生成': ('Codex 直调 {{SOUND_PRIMARY}}，其他入口派 @A* 生成、初听与精修。', '复杂音效或对时要求高时分轨混音。生成服务不可用时先问备用账号，再找本地素材，缺口标出时间段。'),
-    '听音查错': ('关键成品、视频粗剪与疑难原音复听交未参与的 @N*（先盲听报秒再对稿）', '初筛可用 @H* 或生成当下由 @A* 拦硬伤。不可用换 @H* 或全新 @A*，均缺则停终签。'),
-    '要惊艳': ('开放视觉由 @A xhigh、@O*、@H xhigh 各提一个构思。明说要惊艳才加 @N xhigh，@A 升 max。', '先核文字去重，再各出代表图。两家并出时每家一张。惊艳构思至少三路才免问。选图后 @A xhigh 做样板。惊艳样板后备 @O*，按定稿做新页先备 @W high。纯文案只交 @O* 一人主笔。'),
-    '写代码': ('@A* 常规与终端，xhigh 新前端。独立非前端改仓与复杂实现 @W*', '普通开发后备 @R*，深层排障与 3D 换 @R max。按定稿做新页先备 @W high，再 @O*。按图修旧页 @O*。跨系统查因 @N*，超大项目排障、独立读大库与有测试保障的代码精简用 xhigh。'),
-    '要先定方案': ('本人定方向，@A* 设计架构。独立构思按头脑风暴场景', '疑难设计 @A xhigh。单型号不可用回 @R max，GPT 不可用纯技术选 @W high。'),
-    '有失败条件': ('@A* 先查，疑难方案可直接 xhigh', '排除环境等干扰后按实测升级。深层排障后备 @R max，纯技术排障可用 @W high。'),
-    '查资料': ('日常综合和专业医疗与保健资料解读 @W*，齐料对比 @H xhigh，采集查证 @A*，机械摘录 medium。', '上网补搜 @H*。图表影音 @N*，金融研究、税务核对和独立读大库 @N xhigh。@A 不可用回 @R 对应档。'),
-    '操作电脑': ('@A* 走指定设备与本人 Chrome。免登录公开页和本地预览，Antigravity 可用内置浏览器自查。', '后备 @R medium 读单页、xhigh 多步。GPT 不可用、无号可换且操作可安全重做，网页才转 @N*，新连接要本人允许。桌面等恢复。'),
-    '照清单': ('程序先量，再交 @A medium 或 @N*', '两家互备。只缺 @A 可用 @R medium。争议处 @A* 复看，审美单交 @O medium。'),
-    '内容已定': ('@H xhigh 出分页、图表、常规对比初稿', '笔记本优先，允许时台式机同档接。仍不可用由原负责人完成。'),
-    '文档、图文': ('@A medium 核清单、high 深查。@O medium 试读', '密集图表与音视频 @N*。读者后备 @N* 再 @A*，常规纯文字对照后备 @W*。'),
-    '复核': ('查代码、技术方案和架构对不对交 @A*，按清单核对用 medium。看取舍好不好，非 Claude 写的纯技术方案交 @W high，产品体验交 @O*。Claude 写的方案交 @A*（重大 xhigh），第三家 @N*。高危完整复核根派 @A max。', '仅缺 @A 时一般复核 @R*，深查 @R max。确认 GPT 整家不可用时，普通代码查错先 @W high 再 @O*。其他一般正确性复核用 @O*。完整复核仅 GPT 不可用或本人明确排除 @A，且可回退时，用 @W max。'),
-    '笔记本和台式机': ('笔记本实操验收优先 @H*，台式机也可用。只核路径或版本可用 medium。', '在要求的电脑和应用上实操。远程操作指定电脑可以，只读材料筛选不能代验。专属入口按各自分工。'),
-    '复杂自动化': ('跨应用多步流程首选 @N xhigh。需本人 Chrome、桌面或重代码终端交 @A*', '原负责人继续。跨应用后备 @W high，再回 @A*，专属入口照原场景。'),
-    '批量标准化': ('固定步骤交 @S*，程序能一次完成则直接执行', '后备 @A medium，需读写代码升 high。指定入口验收例外。'),
-    'Claude 装': ('@S* 对照安装清单', '限定 Claude 原入口与同型号同档，缺失等恢复。'),
-    'Antigravity 内': ('@H* 筛多份材料，字面摘录 medium', '保留原位置与上下文。不可用改 @W* 或 @A medium，需判断用 @A*。'),
-    'Antigravity 装': ('原生子代理 @H*', '只核路径、版本 medium。等指定入口恢复，不跨端代验。'),
+    '听懂需求': ('根主持把关', '短答直接给结论。长稿可派起草，根主持定稿，不换主持。', '明确需求和最终取舍要结合整段对话，交给掌握原意的主持。'),
+    '想设计': ('同题同材料，@O*、@A*、@N*、@H xhigh 各自提一案。', '重大方向、全局规则、此前被本人否决或选错要推倒重来时，@N、@A 升 xhigh。重大技术题无重做风险时 @A 可用 high。分歧尖锐或明显互补才挑两路互看一次。缺一路其余照做。', '各路先独立选一案，避免互相暗示。四路属于常规安排，组合优劣缺直接比较。'),
+    '读懂人的话': ('主持读原文、定意思。工程另有 AI 整理需求。材料太长时，长文先交 @H* 圈段落，字面摘录用 medium。', '其他材料按词筛用 @A medium，按意思筛用 @A*。@H 缺席或不能漏时用 @W* 筛原文。要第二意见，交 @O* 看原材料，后备 @N high/xhigh，再 @A*。', '原文提供上下文。按意思筛选还要判断前后补充和否定关系。'),
+    '规则和约法': ('根主持定稿。材料多由 @W* 起稿', '完整分析交 @O*。不可用选 @N* 或 xhigh，再选 @A*。', '初稿先求写全，涉及多条约定时再核对例外和冲突。办公分析分只作参考。'),
+    '写给本人': ('日常 @W*，高价值分析 @O*，齐料对比初稿 @H xhigh', '短稿主持直写。指定 Gemini 润色交 @H*，确因额度被拒可转 @O medium。Claude 缺席用 @A*，图表影音交 @N*。', '按材料是否齐全、是否需要重要判断来选。短答交接一趟反而更慢。'),
+    '正式': ('高风险正式书面材料由 Claude 根主持或 @O* 主笔', '错过法定期限无法补救，动笔前由根主持派 @A max 做一次核心构思。正文后备 @N xhigh 或 high。本人最终确认前由 @A* 独立核对原件、事实与条文。', '重点是说法一致、事实可追溯。主笔与原件核对分开，各自查漏。'),
+    '凡是看得见': ('{{IMAGE_PRIMARY}} 由 Codex 直出或 @L* 转交。{{IMAGE_FALLBACK}} 由 Antigravity 直出或 @N* 转交。', '重要正式成品和本人明说要惊艳的设计，同一构思默认两家各出一张。自动接替另见第 04 节。动态数据和精密排版可用代码。', '转交提示和生成图片是两件事。转交者的能力分不能评价图像质量。'),
+    '抠图': ('优先保留原图时首选 {{IMAGE_FALLBACK}}，明确能改和要保留的区域。', '局部返修只改错处。对外证据用原件。系列图沿用定稿风格。', '以保留原图为先，核对边缘、字形和指定区域，其他地方尽量不变。'),
+    '表情包': ('@L* 转 {{IMAGE_PRIMARY}} 出 6 格图，@A medium 拼装。', '多帧沿用首图作参照。拼装后备 @R medium。GPT 不可用且无号可换时用 @W*。原生动图由 @A* 操作 ChatGPT 网页。', '先保证各帧画面一致，再按固定位置与时长拼装。'),
+    '声音生成': ('Codex 直调 {{SOUND_PRIMARY}}，其他入口派 @A* 生成、初听与精修。', '复杂音效或对时要求高时分轨混音。生成服务不可用时先问备用账号，再找本地素材，缺口标出时间段。', '生成、调时间和独立复听分别看结果。干轨便于单独修改某个声响。'),
+    '听音查错': ('关键成品、视频粗剪与疑难原音复听交未参与的 @N*（先盲听报秒再对稿）', '初筛可用 @H* 或生成当下由 @A* 拦硬伤。不可用换 @H* 或全新 @A*，均缺则停终签。', '先听原音再看脚本，减少照着文字猜声音。语音识别成绩只支持部分判断。'),
+    '要惊艳': ('开放视觉由 @A xhigh、@O*、@H xhigh 各提一个构思。明说要惊艳才加 @N xhigh，@A 升 max。', '先核文字去重，再各出代表图。两家并出时每家一张。惊艳构思至少三路才免问。选图后 @A xhigh 做样板。惊艳样板后备 @O*，按定稿做新页先备 @W high。纯文案只交 @O* 一人主笔。', '构思需要风格有差别，落地需要前后一致。因此先分开想，定样后集中做。'),
+    '写代码': ('@A* 常规与终端，xhigh 新前端。独立非前端改仓与复杂实现 @W*', '普通开发后备 @R*，深层排障与 3D 换 @R max。按定稿做新页先备 @W high，再 @O*。按图修旧页 @O*。跨系统查因 @N*，超大项目排障、独立读大库与有测试保障的代码精简用 xhigh。', '独立改仓、终端排障和修截图故障对应不同评测，不能按一个总分排。'),
+    '要先定方案': ('本人定方向，@A* 设计架构。独立构思按头脑风暴场景', '疑难设计 @A xhigh。单型号不可用回 @R max，GPT 不可用纯技术选 @W high。', '先确定取舍和改动范围，避免跨模块施工时各自理解不同。'),
+    '有失败条件': ('@A* 先查，疑难方案可直接 xhigh', '排除环境等干扰后按实测升级。深层排障后备 @R max，纯技术排障可用 @W high。', '先排除环境、材料和工具问题，升档才可能解决余下的技术难点。'),
+    '查资料': ('日常综合和专业医疗与保健资料解读 @W*，齐料对比 @H xhigh，采集查证 @A*，机械摘录 medium。', '上网补搜 @H*。图表影音 @N*，金融研究、税务核对和独立读大库 @N xhigh。@A 不可用回 @R 对应档。', '圈到页码只解决定位。影响结论的原句、单位和计算输入要回原件复查。'),
+    '操作电脑': ('@A* 走指定设备与本人 Chrome。免登录公开页和本地预览，Antigravity 可用内置浏览器自查。', '后备 @R medium 读单页、xhigh 多步。GPT 不可用、无号可换且操作可安全重做，网页才转 @N*，新连接要本人允许。桌面等恢复。', '接得上指定设备和当前窗口，才能确认操作真正生效。'),
+    '照清单': ('程序先量，再交 @A medium 或 @N*', '两家互备。只缺 @A 可用 @R medium。争议处 @A* 复看，审美单交 @O medium。', '可测的尺寸先量。识字、判断美感和发现整页错位是三种不同任务。'),
+    '内容已定': ('@H xhigh 出分页、图表、常规对比初稿', '笔记本优先，允许时台式机同档接。仍不可用由原负责人完成。', '文字与数字齐全时侧重图表和分页，原负责人保留核数与定稿责任。'),
+    '文档、图文': ('@A medium 核清单、high 深查。@O medium 试读', '密集图表与音视频 @N*。读者后备 @N* 再 @A*，常规纯文字对照后备 @W*。', '查对错需看原件。试读只给成品，才能发现缺少背景的读者会在哪里误解。'),
+    '复核': ('查代码、技术方案和架构对不对交 @A*，按清单核对用 medium。看取舍好不好，非 Claude 写的纯技术方案交 @W high，产品体验交 @O*。Claude 写的方案交 @A*（重大 xhigh），第三家 @N*。高危完整复核根派 @A max。', '仅缺 @A 时一般复核 @R*，深查 @R max。确认 GPT 整家不可用时，普通代码查错先 @W high 再 @O*。其他一般正确性复核用 @O*。完整复核仅 GPT 不可用或本人明确排除 @A，且可回退时，用 @W max。', '按错误类型和后果选择独立检查者。看见问题要能指出证据和触发条件。'),
+    '笔记本和台式机': ('笔记本实操验收优先 @H*，台式机也可用。只核路径或版本可用 medium。', '在要求的电脑和应用上实操。远程操作指定电脑可以，只读材料筛选不能代验。专属入口按各自分工。', '调用记录只能证明发过指令，指定设备上的实际结果才能说明能用。'),
+    '复杂自动化': ('跨应用多步流程首选 @N xhigh。需本人 Chrome、桌面或重代码终端交 @A*', '原负责人继续。跨应用后备 @W high，再回 @A*，专属入口照原场景。', '看整条流程多次都完成的比例。能否使用指定应用，优先于模拟成绩。'),
+    '批量标准化': ('固定步骤交 @S*，程序能一次完成则直接执行', '后备 @A medium，需读写代码升 high。指定入口验收例外。', '步骤固定后，重复判断的收益小。遇到新分支就按实际任务分派。'),
+    'Claude 装': ('@S* 对照安装清单', '限定 Claude 原入口与同型号同档，缺失等恢复。', '其他入口运行正常，不能证明这个应用已装好并能使用。'),
+    'Antigravity 内': ('@H* 筛多份材料，字面摘录 medium', '保留原位置与上下文。不可用改 @W* 或 @A medium，需判断用 @A*。', '摘录保留位置和上下文即可。需要归类或核实就换查证任务。'),
+    'Antigravity 装': ('原生子代理 @H*', '只核路径、版本 medium。等指定入口恢复，不跨端代验。', '原生入口实际启动、返回型号和操作结果，才说明安装可用。'),
 }
 
 # (分组、依据、任务、分法、切换、后备、交付、可复制的口令、单元格)。档位 * 跟随家族或角色默认。
@@ -85,12 +85,12 @@ ROWS = [
          'N': ('-*', '主选缺席，资料以图表、录音或视频为主时直接由它接手。平常也可核原件。'),
          'H': ('~high', '只需要顺句或非正式摘要时可帮忙。材料齐全的比较初稿另用 xhigh。')}),
     (4, 'reader', '试读文稿', '另请没看过草稿的人试读，才容易看出哪里需要读者自己猜。',
-     '只给成品，先复述主张、再标出歧义。事实和规格另派核对，试读只做一轮。',
+     '每篇只试读一轮，事实和规格另派核对。',
      'Claude 无法承接时先 @N*，Gemini 也不可用才换 @A*。三者都要用未参与写作的新对话。',
      '指出卡住的句子和读者可能误会的意思。', '第一次读这份稿子，哪些句子要看两遍？标出原句和容易误会的地方。', {
-         'O': ('+medium', '沿用换代前的读者分工。没有同一批中文稿的误读检出率，尚不能证明它比 @W medium 更准，或升档更好。'),
-         'N': ('1*', '成品试读这一项明确先用它接替。没有它比 @A high 更能找出歧义的实测。'),
-         'A': ('2*', '按成品试读的专门约定排第二后备。这个顺序不代表它的误读检出率更低。')}),
+         'O': ('+medium', '另开没参与写作的对话，只给成稿。请它复述主张，标出容易误解的原句。'),
+         'N': ('1*', 'Claude 无法试读时，先用它另开对话，只看最终稿。'),
+         'A': ('2*', '前两家都不能接才用它试读。需要查事实时另开核对任务。')}),
     (4, 'beauty', '看图挑风格', '隐藏作者、交换顺序再看两版，尽量减少先入为主。最终风格由本人选。',
      '要查错字、挤字和缺图时，改看「照清单看图找错」。',
      '@O 缺席由 @N* 接。两者均不可用时，先量尺寸和裁切，审美意见等能看图的人补。',
@@ -111,7 +111,7 @@ ROWS = [
      '重大方向、全局规则、此前被本人否决或选错须重做时，@A 和 @N 升 xhigh。无须重做的重大技术题，@A 可用 high。',
      '缺一路，其他路继续。明显互补或分歧很大时，选最关键的两路互看一次。',
      '主持比较各路理由，呈现少数能实际选的方案和代价。', '让几路分别想方案，先别互看，再挑最值得选的两三种，讲清结果会差在哪。', {
-         'U': ('选方案', '只在有实际差别的成品方案之间选。主持负责比较依据，票数不能代替判断。'),
+         'U': ('选方案', '只在有实际差别的成品方案之间选，主持说明收益和代价。'),
          'O': ('+*', '采用 @O xhigh 看重分析和权衡。与同档 @W 相比，分析占优、呈现落后，点子新意未直接比较。'),
          'A': ('+*', '另给一份能落地的方案。普通取舍 high，重大方向升 xhigh。无须重做的重大技术题可保留 high。'),
          'N': ('+*', '同题独立思考，减少沿用前一路假设的机会。重大方向用 xhigh。'),
@@ -156,9 +156,9 @@ ROWS = [
      '已定样的普通页面先换 @W high，再换 @O*。3D 和重交互优先 @R max。若 Claude 无法接前端，可用 @N xhigh。',
      '给出电脑与手机预览，实测按钮和关键流程。', '按选定的图做新页，做好给我看电脑和手机预览，关键按钮都试一遍。', {
          'U': ('选图验页', '选定效果图，完成后看预览、试按钮。'),
-         'A': ('+xhigh', '从零搭应用时，xhigh 的功能通过率明显高于 high。按样子做完还要把按钮和流程跑通。'),
+         'A': ('+xhigh', '从零搭应用时，xhigh 的功能通过率高于 high。按样子做完还要把按钮和流程跑通。'),
          'W': ('1high', '样子已定时先由它接手。它的应用功能通过率接近主选，前端偏好分也高于 @O max。'),
-         'N': ('-xhigh', '只有 Claude 接不了前端时才考虑。整页实现和交互用 xhigh，需实测功能和版式。'),
+         'N': ('-xhigh', 'Claude 接不了前端时才考虑。整页实现和交互用 xhigh，需实测功能和版式。'),
          'O': ('2*', '按图施工排第二后备。要定风格、做惊艳样板或照截图修旧页时，它的优先级更高。')}),
     (2, 'three', '3D 与重交互', '从样板到修改只交一家，减少中途换人重做场景、动画和交互的成本。',
      '构思可以多路，施工只留一路。@R 也用不了时，仍要定样交 @O*，纯施工按后备顺序走。',
@@ -225,7 +225,7 @@ ROWS = [
      '交付一版分页、图表和比较结构清楚的初稿。', '材料和数字都在这里，先排一版，保留每个数字的出处，重点放在比较和分页上。', {
          'H': ('+xhigh', '办公呈现项从 high 到 xhigh 有提升，适合材料齐全的比较稿、幻灯片和 PDF 的第一版。')}),
     (3, 'media', '图表、长文档与音视频取证', '重要结论要能回到原件中的那一页、那一格或那一秒。遗漏代价大时直接精读。',
-     '单次材料超过 512K 时先分段、转写或抽帧。金融研究、税务核算核对用 @N xhigh，Excel 建模用 @A*。',
+     '多来源查证交 @A*。单件超出 512K 时先分段、转写或抽帧。金融研究、税务核算核对用 @N xhigh，Excel 建模用 @A*。',
      '主选缺席时按材料任选 @A* 或 @O*。无法直接读原音视频时先做转写或抽帧。',
      '逐条给出页码、单位、原句或时间点，并标出证据缺口。', '逐页核这份材料，关键数字标页码和单位，录音或视频标秒数，没法确定的单列。', {
          'N': ('+*', 'high 负责密集图表、需找全的长文档和重要影音证据。能直接读多种原件，比单一 PDF 分数更切题。'),
@@ -305,9 +305,10 @@ def substitutions(roster):
 def table(kind, headings, rows):
     header = ''.join(f'<th scope="col">{name}</th>' for name in headings)
     body = []
-    for name, *fields in rows:
+    for i, (name, *fields) in enumerate(rows, 1):
         cells = ''.join(f'<td>{escape(field)}</td>' for field in fields)
-        body.append(f'<tr><th scope="row">{escape(name)}</th>{cells}</tr>')
+        ident = f' id="scene-{i}"' if kind == 'scenarios' else ''
+        body.append(f'<tr{ident}><th scope="row">{escape(name)}</th>{cells}</tr>')
     return (f'<table class="sheet {kind}"><thead><tr>{header}</tr></thead>\n<tbody>\n'
             + '\n'.join(body) + '\n</tbody></table>')
 
@@ -325,7 +326,7 @@ def scenes(routing):
         rows.append((title, *SCENES[key]))
     if seen != SCENES.keys():
         raise ValueError('场景数量有变，需核对公开摘要')
-    return table('scenarios', ('场景', '主接与档位', '切换与后备'), rows)
+    return table('scenarios', ('场景', '主接与档位', '切换与后备', '为什么这样分'), rows)
 
 
 # 后台任务按清单逐项取主选与固定后备。交互区复用第 04 节的表，不把不同任务画成同时派发。
@@ -374,7 +375,7 @@ def automation(routing, names):
         levels = '/'.join(primary.get(alias, {}))
         other = '/'.join(backup.get(alias, {}))
         cells[alias] = (('=' + levels if levels else '-' + other), ''.join(notes), other if levels else '')
-    row = (4, 'jobs', f'无人值守后台（{len(rows)} 项）', '各项独立到点运行。每一项只找自己的主选，下面展开看逐项安排。',
+    row = (4, 'jobs', f'无人值守后台（{len(rows)} 项）', '各项独立到点运行。每一项只找自己的主选，下表列出每项的安排。',
            '只判回执用 medium。仅当 @A 亲自操作网站完成多步恢复时才升 high，已有执行人就不另派。',
            '按每项找后备。普通条件复核还可按平台补选，登录每轮只试一位。没有可用人选就等恢复，短摘要超时直接交原文。',
            '逐项记录实际执行、卡点和恢复结果。', '列出这项后台任务由谁接、何时换人，再给最近一次实际运行的结果。', cells)
@@ -426,14 +427,14 @@ USUAL = {
 }
 # 需要补充条件的路线用文字交代，其他顺序一律从同一组徽标生成。
 PLANS = {
-    'jobs': ('按项分派', '每项只派一位主选，展开看各项后备'),
+    'jobs': ('按项分派', '每项只派一位主选，逐项看下表。'),
     'draft': ('主笔缺席时', '【@W*】 → 普通稿【@A*】 / 密集图表和影音【@N*】'),
     'search': ('初读接手', '【@H*】 → 摘录可选【@W*】或【@A medium】'),
     'trace': ('分情况选档', '【@N high】查因 / 【@N xhigh】超大项目或独立读库 → 【@A*】修复复验'),
     'review': ('按缺席范围', '【@A*】 → 仅缺此款【@R*】 / GPT 无号可换【@W high】 → 【@O*】'),
     'backend': ('按缺席范围', '【@A*】 → 仅缺此款【@R*】 / GPT 无号可换【@W high】'),
     'batch': ('机械 / 代码', '【@S*】 → 【@A medium】机械 / 【@A high】读写代码'),
-    'browser': ('接手顺序', '【@A*】 → 【@R medium】单页 / 【@R xhigh】多步 → 仅网页【@N*】'),
+    'browser': ('按缺席范围', '【@A*】 → 仅缺此款【@R medium】单页 / 【@R xhigh】多步。GPT 无号可换仅网页可选【@N*】'),
     'layout': ('先后顺序', '【@H xhigh】出初稿 → 原负责人核对定稿'),
     'device': ('实操优先', '笔记本优先【@H*】，仅核路径或版本【@H medium】。专用入口另验'),
 }
@@ -454,7 +455,7 @@ def plan(topic, badges):
         return '二选一', ' 或 '.join(badges['?'])
     if '-' in badges and '1' not in badges:
         return '按条件接手', leads[0] + ' → ' + ' 或 '.join(badges['-'])
-    return '接手顺序', ' → '.join(label for key in '+123' for label in badges.get(key, []))
+    return '接手顺序', ' → '.join((f'备 {key} ' if key != '+' else '') + label for key in '+123' for label in badges.get(key, []))
 
 
 def matrix(job_row, names, routing, levels):
@@ -478,8 +479,8 @@ def matrix(job_row, names, routing, levels):
             reason = '常规清单未指定它接这一项。' + USUAL[alias] + '留白不表示能力较差或禁止使用。'
             if alias == 'W' and topic in ('reader', 'ideas', 'report', 'beauty'):
                 reason = {
-                    'reader': '换代时没有两款 Opus 的中文试读对照。新版 medium 办公成品分较高，但没有证据表明它更善于发现读者误解。',
-                    'ideas': '新版 xhigh 的呈现和英语口播较强，旧款同档办公分析较强。构思重视取舍，沿用旧款。点子新意未分胜负。',
+                    'reader': '没有两代 Opus 在同一批中文稿上的试读对照，暂时沿用原主选。',
+                    'ideas': '新版 xhigh 的办公呈现分较高，旧款同档分析分较高。构思重视取舍，沿用旧款。点子新意未分胜负。',
                     'report': '新版 xhigh 在办公呈现上更强，分析分落后同档旧款。重要报告先看论据和分析。',
                     'beauty': '新版没有预测本人审美偏好的同档对照，暂未替换原来的独立评图人。',
                 }[topic]
@@ -532,47 +533,49 @@ TESTED = dict(W='claude-opus-5-6', O='claude-opus-5-5', S='claude-sonnet-5-6', F
               A='gpt-6.3-astra', R='gpt-6.2-sol', L='gpt-6-luna', N='gemini-4-neon', H='gemini-helium')
 
 
-def evidence_cards(models):
+def evidence_cards(models, routing):
+    # 来源指向表内原场景，清单换序时随新的顺序定位。
+    scenes = {prefix: f'scene-{i}' for i, record in enumerate(routing['scenarios'], 1)
+              for prefix in SCENES if record['scenario'].startswith(prefix)}
     cards = []
     for key, ev in EVIDENCE.items():
         rows = ev['rows']
         rule, reason, limit = DECISIONS[key]
+        if key == 'jobs':
+            anchor = 'job-list'
+        elif key == 'device':
+            anchor = scenes['笔记本和台式机']
+        else:
+            anchor = next(ref for prefix, ref in scenes.items() if rule.startswith(prefix))
         tested = {row[0] for row in rows} | set(re.findall(r'@([WOSFARLNH])', str((ev, reason, limit))))
         if any(TESTED[a] != models[KEYS[a]] for a in tested):
             cards.append(f'<div data-proof-id="{key}" data-source="型号已变更">'
                          '<div class="proof-brief"><h5>待补同题对照</h5><p>型号已换代，旧分数不套用到新型号。</p></div>'
                          '<div class="proof-full"><p>分工按当前清单，实测待更新。</p></div></div>')
             continue
-        bars, lines = [], []
+        lines = []
         for alias, level, *values in rows:
             attrs = f'data-model="{alias}" data-effort="{level}"'
             name = f'@{alias} {level}'
-            values_html = ''.join(f'<td>{escape(value)}</td>' for value in values)
+            # 百分比直接在数值格内标出比例，同一份数据用于单项和通读。
+            values_html = ''
+            for value in values:
+                bar = f' class="rate" style="--rate:{value}"' if re.fullmatch(r'\d+(?:\.\d+)?%', value) else ''
+                values_html += f'<td{bar}>{escape(value)}</td>'
             lines.append(f'<tr {attrs}><th scope="row">{name}</th>{values_html}</tr>')
-            # 新页的小图只比较实际用档与同型号低一档，max 另放在完整表里。
-            if ev['head'] and values[0] != '—' and not (key == 'front' and level == 'max'):
-                bars.append((float(values[0].rstrip('%')), attrs, name, values[0]))
-        brief, full = [], []
-        title = ev['head'][0] if bars else ev['title']
-        brief.append(f'<h5>{escape(title)}<small>{escape(ev["kind"])}</small></h5>')
-        if bars:
-            # 百分比按 100 作满格，相对评分从零到当组最高分。缺测不画成零。
-            high = 100 if bars[0][-1].endswith('%') else max(x[0] for x in bars)
-            for value, attrs, name, score in sorted(bars, key=lambda x: -x[0])[:4]:
-                brief.append(f'<div class="proof-bar" {attrs} aria-label="{name} {ev["head"][0]} {score}">'
-                             f'<b>{name}</b><i><em style="width:{100 * value / high:.2f}%"></em></i><span>{score}</span></div>')
-        brief.append(f'<p>{escape(ev["brief"])}</p>')
+        brief = [f'<p>{escape(ev["brief"])}</p>']
+        full = []
         if lines:
             heads = ''.join(f'<th scope="col">{escape(x)}</th>' for x in ('型号与档位', *ev['head'], '怎么用'))
             full.append(f'<table class="proof-table"><thead><tr>{heads}</tr></thead><tbody>{"".join(lines)}</tbody></table>')
-        missing = '「—」表示未取得该档的可比数据。' if '—' in str(rows) else ''
+        missing = '「—」表示该档缺可比数据。' if '—' in str(rows) else ''
         full.append(f'<p>{missing}{escape(ev["detail"])}</p>')
         if ev['links']:
             urls = ''.join(f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer">{escape(title)}</a>'
                            for title, url in ev['links'])
             full.append(f'<div class="proof-links">{urls}</div>')
         cards.append(f'<div data-proof-id="{key}" data-source="{escape(ev["source"])}" '
-                     f'data-rule="{escape(rule)}" data-why="{escape(reason)}" data-limit="{escape(limit)}" '
+                     f'data-scene="{anchor}" data-rule="{escape(rule)}" data-why="{escape(reason)}" data-limit="{escape(limit)}" '
                      f'data-kind="{escape(ev["kind"])}">'
                      f'<div class="proof-brief">{"".join(brief)}</div><div class="proof-full">{"".join(full)}</div></div>')
     return '\n'.join(cards)
@@ -683,7 +686,7 @@ def bind_evidence(template, models):
                 tag.string = '型号已换代，待补新一代实测'
         return str(block)
 
-    template = re.sub(r'<details id="evidence-details".*?</details>', bind, template, flags=re.S)
+    template = re.sub(r'<div class="basis-section" id="evidence-details".*?<!-- end evidence-details -->', bind, template, flags=re.S)
     if bound != FAMILIES.keys():
         raise ValueError('实测依据缺少型号绑定')
 
@@ -703,7 +706,7 @@ def render(template, roster):
                       for i, title in enumerate(CATEGORIES))
     body = bind_evidence(template, models)
     blocks = dict(MATRIX=matrix(last, values, routing, levels), AUTOMATION=jobs, SCENARIOS=scenes(routing),
-                  FILTERS=filters, PROOFS=evidence_cards(models), COPY_TEXT='{{COPY_TEXT}}')
+                  FILTERS=filters, PROOFS=evidence_cards(models, routing), COPY_TEXT='{{COPY_TEXT}}')
     body = re.sub(r'{{(\w+)}}', lambda m: blocks.get(m[1], m[0]), body)
     body = re.sub(r'{{(\w+)}}', lambda m: escape(values[m[1]]) if m[1] != 'COPY_TEXT' else m[0], body)
 

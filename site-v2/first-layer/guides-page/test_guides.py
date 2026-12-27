@@ -363,12 +363,15 @@ class GuideBuild(unittest.TestCase):
                 if not item.find_parent(attrs={'data-no-copy': True}):
                     self.assertIn(item.get_text(), section['data-copy-text'])
 
-    def test_collapsed_evidence(self):
+    def test_continuous_evidence(self):
         page = self.collaboration_doc()
         section = page.select_one('#evidence-failover')
         self.assertEqual(len(section.select('.forks dt')), 6)
-        evidence, jobs = section.select('details')
-        self.assertFalse(evidence.has_attr('open') or jobs.has_attr('open'))
+        evidence = section.select_one('#evidence-details')
+        jobs = section.select_one('#job-list')
+        for part in [evidence, jobs, page.select_one('#all-scenes')]:
+            self.assertNotEqual(part.name, 'details')
+            self.assertIsNone(part.select_one('details'))
         self.assertEqual(evidence['id'], 'evidence-details')
         self.assertEqual(len(evidence.select('.panel')), 6)
         self.assertEqual(len(jobs.select('.automation tbody tr')), 13)
