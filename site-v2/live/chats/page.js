@@ -588,8 +588,10 @@
   function render(d, at) {
     const selectedBoard = boardOf();
     const source = quotaBoard(selectedBoard), progress = returning || pendingReturn;
-    if (progress?.viewer === viewer && progress.quotaPick && source?.quotas) {
-      quotaPick ||= progress.quotaPick;
+    // 页眉先到时，尚未核实的额度不能替完整名单取消返回前的筛选。
+    const restore = progress?.viewer === viewer && progress.quotaPick;
+    if (restore && ['denied', 'no_denial'].includes(quotaFor(source, restore)?.state)) {
+      quotaPick ||= restore;
       progress.quotaPick = null;
     }
     if (quotaPick) {
@@ -868,7 +870,7 @@
     const scope = workingScope(work, workingVal, login);
     const workExtra = [scope, login && `登录失效 ${login} 场`, blocked && `额度用完 ${blocked}`].filter(Boolean).join(' · ');
     return tile('working', 'play', '在干', num(workingVal, cols.working, '在干场数'), workExtra)
-      + tile('waiting', 'chat', colName('waiting'), num(waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
+      + tile('waiting', 'chat', colName('waiting'), num(waiting, cols.waiting, `${colName('waiting')}的场数`), quotaPick ? '' : listed('waiting'))
       + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), unconfirmed ? `另有 ${unconfirmed} 场状态还没确认` : listed('stopped'))
       + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archived && archived.q !== 'warming' ? archiveCount(archived) : num(null, archived, `近 ${ARCHIVED_DAYS} 天做完的场数`));
   }
@@ -1073,14 +1075,15 @@
     const headingCount = key === 'working' ? workingCount(b, col, picked, reading)
       : key === 'waiting' && quotaPick ? filteredCount(col, picked) : total;
     const name = colName(key), extra = [];
+    const scope = quotaPick && (key === 'working' || key === 'waiting') ? '筛选前' : '';
     if (key === 'working') extra.push(workingScope(picked, headingCount, login));
     if (login) extra.push(`另有 ${login} 场登录失效`);
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
-    if (total != null && total > listed) extra.push(`共 ${total} 场，已读到 ${listed} 场${next != null ? '，展开后点“继续读”' : `，还有 ${total - listed} 场没读到`}`);
+    if (total != null && total > listed) extra.push(`${scope}共 ${total} 场，已读到 ${listed} 场${next != null ? '，展开后点“继续读”' : `，还有 ${total - listed} 场没读到`}`);
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
     if (gap && total != null) extra.push(gap);
     if (moved) extra.push(`其中 ${moved} 场见置顶`);
-    if (key !== 'working' && listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(activeListState?.nextAt, col?.gap, activeListState?.readFailed)}` : `，汇总是 ${total} 场`}`);
+    if (key !== 'working' && listed > (total ?? 0)) extra.push(`${scope}清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(activeListState?.nextAt, col?.gap, activeListState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
     U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${archived ? archiveCount(col) : headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(activeListState?.nextAt, col?.gap, activeListState?.readFailed) : esc(String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;
@@ -1161,9 +1164,9 @@
   const missingBackup = meta => meta.source === 'fallback' && meta.publicationRevoked;
   function holdReturn(meta) {
     if (!returning || !listShown || !missingBackup(meta) || activeListState?.meta?.source !== 'net') return;
-    const { viewer, key, pages, top, helpers, open } = returning;
+    const { viewer, key, pages, top, helpers, open, quotaPick: savedPick } = returning;
     stopReturn();
-    pendingReturn = { viewer, quotaPick, key, pages, top, helpers, open };
+    pendingReturn = { viewer, quotaPick: quotaPick || savedPick, key, pages, top, helpers, open };
   }
   for (const type of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'pagehide', 'hashchange'])
     window.addEventListener(type, stopReturn, { capture: true, passive: true });

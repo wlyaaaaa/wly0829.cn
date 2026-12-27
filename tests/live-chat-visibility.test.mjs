@@ -115,10 +115,10 @@ function boardRenderer() {
   runInNewContext(src('_lib/live-wait'), env);
   Object.assign(U, { waitBusy: env.window.LiveWait.waitBusy, isBusy: env.window.LiveWait.isBusy });
   runInNewContext(src('chats/draw10'), env);
-  const { dayClock, quotaRecovery, quotaWindow, listedOf, totalOf, peopleIn } = U.chatFields;
-  Object.assign(env, { dayClock, quotaRecovery, quotaWindow, listedOf, totalOf, peopleIn });
+  const { dayClock, quotaRecovery, quotaWindow, listedOf, totalOf, peopleIn, statusKind } = U.chatFields;
+  Object.assign(env, { dayClock, quotaRecovery, quotaWindow, listedOf, totalOf, peopleIn, statusKind });
   runInNewContext(portion('const loadingPhase', 'const listGap') + portion('const phraseDot', 'const clockWithSeconds') + portion('const SOFT =', 'document.addEventListener') +
-    portion('const { hasChatColumn }', 'function boardRowState') + portion('function columnRows(', 'const loginFailures') +
+    portion('const { hasChatColumn }', 'function boardRowState') + portion('const stuckBy =', 'function workingCount(') +
     portion('function archivedRows(', 'document.addEventListener') + portion('function nextArchived(', 'function drawBoard'), env);
   return env;
 }
