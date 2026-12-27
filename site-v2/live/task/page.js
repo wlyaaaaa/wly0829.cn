@@ -112,7 +112,15 @@
     return `<span class="task-result" data-state="${tone}"><i class="task-dot" data-state="${tone}" aria-hidden="true"></i>${esc(description || label(result, variant))}</span>`;
   };
   const runTime = r => r.start ?? r.end ?? r.due;
-  const keepRuns = rows => { for (const r of rows || []) { const t = time(r?.started ?? r?.start ?? r?.finished ?? r?.end); if (Number.isFinite(t)) olderRuns.set(Math.floor(t / 1000), r); } };
+  const keepRuns = rows => {
+    for (const r of rows || []) {
+      const key = Math.floor(time(r?.started ?? r?.start ?? r?.finished ?? r?.end) / 1000);
+      if (!valid(key)) continue;
+      const prior = olderRuns.get(key);
+      if (prior && r.result === 'running' && variantOf(task) === 'plan' && asRun(prior).end != null) continue;
+      olderRuns.set(key, r);
+    }
+  };
   const valid = Number.isFinite;
   function asRun(r) {
     const rawStart = r.started ?? r.start, rawEnd = r.finished ?? r.end;
@@ -153,6 +161,19 @@
       const key = plan ? Math.floor(at / 1000) : variantOf(d) === 'schedule' ? run.run_key ?? at : at, prior = runs.get(key);
       if (!prior) runs.set(key, run);
       else {
+        // 同轮有结束记录后，不论哪批先到，运行中的说明和状态都已失效。退出不代表成功。
+        if (plan && (prior.result === 'running' || run.result === 'running')) {
+          const [ended, active] = prior.result === 'running' ? [run, prior] : [prior, run];
+          if (ended.end != null && ended.result !== 'running') {
+            ended.run_key ??= active.run_key;
+            if (!ended.trigger && !ended.trigger_text) {
+              ended.trigger = active.trigger;
+              ended.trigger_text = active.trigger_text;
+            }
+            runs.set(key, ended);
+            continue;
+          }
+        }
         for (const [key, value] of Object.entries(run)) {
           if (prior[key] == null && value != null) prior[key] = value;
         }
