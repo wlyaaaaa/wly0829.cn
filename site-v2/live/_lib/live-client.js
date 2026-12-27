@@ -2508,7 +2508,7 @@
               return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);
             } finally { clearTimeout(timer); }
           }
-          const body = response.status === 204 || response.status === 304 ? null
+          const body = [204, 205, 304].includes(response.status) ? null
             : await response.json().catch(error => { if (response.ok) throw error; return null; });
           return { response, body };
         };
@@ -2777,10 +2777,10 @@
         const held = backup ? { ...e, ...backup } : e.data ? e : livePage && e.previous && { ...e, ...e.previous, warming: false };
         const comparable = (sameViewer || !e.data && e.previous && viewer?.kind === 'owner') && !requested && !syncLive && !e.withdrawn && held && body?.data &&
           !(detailRules && (backup?.rules || e.detailRules) && detailRules !== (backup?.rules || e.detailRules));
-        const backward = pairOlder || held && ((!switched && body?.seq < e.seq) ||
+        const backward = pairOlder || held && body && ((!switched && body.seq < e.seq) ||
           !screenSource && olderPacket(held, body));
         const older = livePage ? comparable && backward && !boardPriority && !takesPriority(body.data, held.data)
-          : backward || !switched && !(body.seq >= e.seq);
+          : backward || !switched && !(body?.seq >= e.seq);
         const reportedLink = visitor ? null : body?.link;
         const link = offlinePage && hostOffline(reportedLink) ? { ...reportedLink, reason: 'unreachable' }
           : reportedLink || { state: 'online', basis: 'response' };
@@ -2825,7 +2825,7 @@
         e.fallbackNote = '';
         e.source = fixture === null ? 'net' : 'fixture';
         if (waitingOnData) markOld(e, true);
-        else if (!older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
+        else if (body && !older && (e.path !== ACCESS || e.dataRead === id)) e.etag = e.status === 403 ? null : response.headers.get('ETag');
         if (renewed) rememberScreen(e);
         if (renewed && !visitor && !hostOff && response.status === 200) {
           keepReading(e, viewer);
