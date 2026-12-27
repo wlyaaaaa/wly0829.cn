@@ -88,6 +88,17 @@
       : `<p class="pj-note">${pending()}</p>`}</div>`;
   }
 
+  function serviceLine(metric, label, ready, fallback) {
+    if (metric?.read_error === 'source_timeout') {
+      const reason = U.fieldText(metric.gap || metric.unknown_text);
+      if (!reason.includes('超时')) metric = { ...metric, gap: ['这次读取超时', reason].filter(Boolean).join(' · ') };
+    }
+    const gap = (U.isStale?.(metric) || metric?.read_error || metric?.readFailed)
+      && window.ProjectAdditions.readingGap(metric, metric.label || '服务状态');
+    if (!gap) return label ? brief(label, ready ? 'ok' : 'idle') : fallback();
+    return brief(gap) + (label ? ` · 上次显示“${esc(label)}”` : metric.value ? ` · ${fallback()}` : '');
+  }
+
   function asr({ m, value, field, timed, detail, card, route, more }) {
     const file = value('file_service'), cloud = value('cloud_review'), dictation = value('dictation_status');
     const status = { auto: '开着', paused: '已暂停', expired: '已到期', error: '已暂停' }[cloud?.state] || pending();
@@ -97,8 +108,8 @@
       ? `${cloud.state === 'auto' ? '最早一路的' : ''}免费期 ${freeUntil} 已到` : `免费用到 ${freeUntil}`;
     const latest = date(cloud?.last_run_at);
     const lastResult = cloud?.last_result === 'success' ? '成功' : cloud?.last_result === 'failed' ? '未成功' : '';
-    const fileLine = file?.status === 'on_demand' ? brief('用到时会启动')
-      : file?.status === 'ok' ? brief('文件转写服务正常', 'ok') : field('file_service');
+    const fileLabel = { on_demand: '用到时会启动', ok: '文件转写服务正常' }[file?.status];
+    const fileLine = serviceLine(m.file_service, fileLabel, file?.status === 'ok', () => field('file_service'));
     const fileCounts = !file || file.status === 'on_demand' ? '' : [
       Number.isFinite(file.queue_length) && `排队 ${number(file.queue_length)}`,
       typeof file.busy === 'boolean' && `正在处理 ${file.busy ? '是' : '否'}`,
@@ -151,15 +162,15 @@
     const service = value('service_readiness');
     const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
     let status;
-    if (service?.readiness === 'on_demand' && m.service_readiness.q === 'ok') {
-      status = esc(m.service_readiness.note);
+    if (service?.readiness === 'on_demand') {
+      status = m.service_readiness.q === 'ok' ? esc(m.service_readiness.note) : '';
     } else {
       const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || window.ProjectAdditions.missing('显卡待补读数');
       const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
       status = `${gpu} · 正在处理 ${jobs}`;
     }
     card('ready', '现在能交给它吗', every(m, 'service_readiness'),
-      `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>`
+      `<div class="eq-ocr-ready">${serviceLine(m.service_readiness, readiness, service?.readiness === 'ready', () => field('service_readiness'))}</div>`
       + (status ? `<p class="eq-ocr-detail">${status}</p>` : '')
       + (m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
       + row('最近一次识别', timed('latest_completed'))
