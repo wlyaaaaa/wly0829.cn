@@ -931,9 +931,9 @@
       ? range === 'all' ? '还没有登记过成品' : `${rangeLabel(range)}没有新登记的成品` : '';
     const exact = !next && !incomplete && read > 0 && count === read && recent.at;
     const gap = !read && !next && !recent?.hidden && partialGroup(recent)
-      ? U.waitMissingHtml(range === '7d' ? overviewRead?.nextAt : recent.nextAt, U.fieldText(recent.gap, audience) || '有项目的成品清单没读到')
+      ? missingReading(range === '7d' ? overviewRead : recent, U.fieldText(recent.gap, audience) || '有项目的成品清单没读到')
       : incomplete && ['只列已读到的成品', recent.gap && field(recent.gap)].filter(Boolean).join(' · ');
-    const note = recent?.state === 'unread' ? '成品列表 · ' + U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed) : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent) : read || next || recent?.hidden || missing || quiet || incomplete ? [
+    const note = recent?.state === 'unread' ? '成品列表 · ' + missingReading(overviewRead) : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent) : read || next || recent?.hidden || missing || quiet || incomplete ? [
       recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || gap, quiet,
       // 近 30 天、全部一页没列完：写清列了几件、这一档一共几件，下面“更多成品 ›”接着翻
       next && !incomplete && Number.isInteger(count) && `${range === 'all' ? '已加载' : '已列出'} ${read} 件，${rangeLabel(range)}共 ${count} 件`,

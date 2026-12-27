@@ -15,6 +15,10 @@
 #pj-board[data-precise-project] .pj-card .pj-part { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: 8px; padding-right: 0; margin-bottom: 6px; }
 #pj-board[data-precise-project] .pj-part > b { font-size: clamp(20px, 1.8vw, 25px); letter-spacing: normal; }
 #pj-board[data-precise-project] .pj-part > .pp-tag { display: inline-block; color: #086236; }
+#pj-board[data-precise-project="passwordcenter"] #artifacts > .pj-part > .pj-history-range {
+  display: inline-flex; flex: none; margin-inline-start: auto; white-space: nowrap;
+  box-sizing: border-box; max-width: 100%; -webkit-line-clamp: unset; overflow: visible;
+}
 [data-precise-project] .pj-part > b small { color: var(--muted); font-size: 13px; font-weight: 400; }
 [data-precise-project] .pj-interface-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 [data-precise-project="passwordcenter"] .pj-interface-grid > figure:nth-child(-n + 4) .pj-interface-thumb { aspect-ratio: 1.7; }

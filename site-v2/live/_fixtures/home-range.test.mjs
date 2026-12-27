@@ -67,7 +67,7 @@ for (const key of ['artifacts', 'changes']) test(key + ': one click crosses a ne
   const U = vm.runInNewContext(section('_lib/live-ui.js', 'const listAudience =', 'function refreshList(') +
     '({ listAudience, refillList })');
   Object.assign(U, { waitBusy: noop, anchor: fn => fn(), fieldText: noop });
-  const api = vm.runInNewContext(section('projects/page.js', 'const incompleteGroup =', 'function drawRange(') +
+  const api = vm.runInNewContext(section('projects/page.js', 'const partialGroup =', 'function drawRange(') +
     section('projects/page.js', 'const pageWord =', 'function drawUnpushed(') +
     '({ watchRange, moreRange, rangeReads })', { window: { Live }, U, pick, ranged, viewer: 'owner', frozenOnly: false,
       restrictedRead: () => false, changeAt: d => d?.at, isStale: () => false, missingReading: () => '缺读',
