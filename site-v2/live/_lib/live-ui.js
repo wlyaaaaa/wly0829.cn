@@ -3018,11 +3018,19 @@
   const listAudience = meta => [meta?.viewer?.kind, meta?.source, meta?.addressKind].join(':');
   const listSample = ({ data, meta }) => data?.source_at || data?.at || meta?.at;
   // 以现有游标补齐新版。访客首页和续页可经不同渠道返回，仍须属于同一可见版本。
-  async function refillList(first, depth, read, current, size = data => data.items.length) {
+  async function refillList(first, depth, read, current, size = data => data.items.length, retry) {
     let d = first.data;
     const viewer = first.meta?.viewer?.kind;
     while (d.next && size(d) < depth()) {
-      const cursor = d.next, s = await Promise.resolve().then(() => read(cursor)).catch(() => null);
+      const cursor = d.next, fetchPage = () => Promise.resolve().then(() => read(cursor)).catch(() => null);
+      let s = await fetchPage();
+      // 只补仍在显示的这版。换首批、切受众后不再拿旧游标请求。
+      while (retry && current() && s?.again) {
+        retry();
+        await s.again;
+        if (!current()) return null;
+        s = await fetchPage();
+      }
       if (!current() || s?.readFailed || s?.meta?.readFailed || !(s?.meta?.status >= 200 && s.meta.status < 400) || !Array.isArray(s.data?.items) || s.data.next === cursor ||
           s.meta.viewer?.kind !== viewer || (viewer !== 'public' &&
             (listAudience(s.meta) !== listAudience(first.meta) || listSample(s) !== listSample(first) || s.meta.visitorAt !== first.meta?.visitorAt))) return null;
@@ -3030,17 +3038,20 @@
     }
     return current() ? d : null;
   }
-  function refreshList(read, paint, held, size = d => d.items.length, current = () => true) {
-    let latest, shown;
+  function refreshList(read, paint, held, size = d => d.items.length, current = () => true, onGap) {
+    let latest, shown, gap = '';
+    const note = text => { if (gap !== text) { gap = text; onGap?.(text); } };
     return (data, meta) => {
       const first = latest = { data, meta };
       const same = shown && listAudience(shown.meta) === listAudience(meta);
       const depth = () => same && Array.isArray(held()?.items) ? size(held()) : 0;
-      const apply = d => { shown = first; paint(d, meta); };
+      const apply = d => { shown = first; paint(d, meta); note(''); };
       if (!Array.isArray(data?.items) || !data.next || size(data) >= depth()) return apply(data);
-      if (same && shown.meta?.visitorAt === meta?.visitorAt && listSample(shown) === listSample(first) &&
+      if (same && shown.meta?.rev === meta?.rev && shown.meta?.visitorAt === meta?.visitorAt && listSample(shown) === listSample(first) &&
           JSON.stringify(shown.data) === JSON.stringify(data)) return apply(held());
-      return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
+      const valid = () => latest === first && current(meta);
+      return refillList(first, depth, read, valid, size, () => note('后续记录这次没读到，暂时显示上次的列表，下次刷新时自动补读。'))
+        .then(d => { if (d && valid()) apply(d); });
     };
   }
   window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink,

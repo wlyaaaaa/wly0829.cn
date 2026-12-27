@@ -862,7 +862,8 @@
         show(s);
         unavailable(s.meta, s.warming);
       }
-      U.blockNote(resource === 'home' ? $('hero').querySelector('.card__body') : $(resource === 'items/closed' ? 'closed' : 'reports'), s);
+      if (resource === 'items/closed') closedNote(s);
+      else U.blockNote(resource === 'home' ? $('hero').querySelector('.card__body') : $('reports'), s);
     } });
   }
   const missingHome = (text, meta = {}) => {
@@ -1099,9 +1100,13 @@
   }
   // 先摆上的那几件变了（办成、换成后台那条、到点不摆）时重画退出列表；退出列表还没读到时不先画
   function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
-  const refreshClosed = U.refreshList(cursor => window.Live.get('items/closed', { project, cursor }), (d, meta) => {
+  let closedGap = '';
+  const closedNote = s => U.blockNote($('closed'), closedGap ? { fallbackNote: closedGap } : s);
+  const refreshClosed = U.refreshList(cursor => window.Live.get('items/closed', { project, cursor }, undefined, true), (d, meta) => {
     if (d && viewer === meta.viewer?.kind) U.anchor(() => renderClosed(d, false, meta));
-  }, () => ({ items: closedItems, next }));
+  }, () => ({ items: closedItems, next }), undefined, meta => viewer === meta.viewer?.kind, text => {
+    closedGap = text; closedNote(states.get('items/closed'));
+  });
   watch('items/closed', refreshClosed, (text, meta) => {
     refreshClosed(null, meta);
     showCutoff('closed');

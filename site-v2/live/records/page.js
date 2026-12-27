@@ -87,7 +87,7 @@
   const route = (path) => path + (params.has('fixture') ? `&fixture=${enc(params.get('fixture'))}` : '');
   const hero = $('hero'), body = hero.querySelector('.card__body');
   let project = null, next = null, items = [], recordWatch = null, archiveOpen = false, recordViewer = 'public', projectRestricted = false;
-  let projectRead, recordReadState;
+  let projectRead, recordReadState, refillNote = '';
   let phoneBatchAt = null;
   const packetGap = (s, d) => U.offline?.() ? U.offlineCardText() : U.waitMissing(s?.nextAt, d?.gap, d?.read_error || s?.readFailed);
   let sectionName = label[section] || '逐项明细', recordTotal = null, recordSource = null, groupPrivate = false;
@@ -169,7 +169,7 @@
   function showRefreshNote(el, s) {
     const at = s.data && s.fallbackNote && (sourceTime(s.data) || s.shownAt);
     const note = !recordAt && at && !shownCutoff(staleText({ stale: true }, at)) && `数据截至 ${stamp(at)}`;
-    U.blockNote(el, { fallbackNote: note || '' });
+    U.blockNote(el, { fallbackNote: el === $('record-section') && refillNote || note || '' });
   }
   function knowledgeCells(r) {
     r = { ...r, text: uncite(r.text), detail: uncite(r.detail) };
@@ -330,10 +330,11 @@
       : recordTotal == null ? '' : `${total.startsWith('至少 ') ? '' : '共 '}${total}`;
     // 从别处点进某一次（诊断现场、手机传回这类 &record=）：写明只看这一条，并给回到全部的入口，不写“共 1 项”冒充全部。
     const allTotal = recordAt && recordSource ? recordSource.total : null;
-    if (recordAt && recordSource && (allTotal > items.length || recordSource.next)) {
+    const expired = recordReadState?.error === 'live_invalid_cursor';
+    if (recordAt && (expired || recordSource && (allTotal > items.length || recordSource.next))) {
       const all = new URL(location.href); all.searchParams.delete('record'); all.searchParams.delete('cursor');
       const allLabel = allTotal > items.length ? `看全部 ${count(allTotal, recordSource, 'total', unit)} ›` : '看全部 ›';
-      U.html(title, `${[showName && esc(showName), '只看这一条'].filter(Boolean).join(' · ')}<a class="book-hero__all" href="${esc(all.pathname + all.search)}">${esc(allLabel)}</a>`);
+      U.html(title, `${[showName && esc(showName), expired ? '定位链接已失效' : '只看这一条'].filter(Boolean).join(' · ')}<a class="book-hero__all" href="${esc(all.pathname + all.search)}">${esc(allLabel)}</a>`);
     } else title.textContent = [showName, countLabel].filter(Boolean).join(' · ');
     title.hidden = !title.textContent;
     drawRecordTime();
@@ -749,14 +750,23 @@
     $('record-section').hidden = $('record-title').hidden = false;
     const cursor = recordAt && params.get('cursor');
     const query = cursor ? { section, cursor } : { section };
-    const refresh = U.refreshList(cursor => window.Live.get(`projects/${enc(id)}/records`, { section, cursor }), (d, meta) => {
+    const refresh = U.refreshList(cursor => window.Live.get(`projects/${enc(id)}/records`, { section, cursor }, undefined, true), (d, meta) => {
       recordReadState = meta; recordViewer = meta.viewer?.kind || 'public'; drawRecords(withTime(d, meta));
       recordsStaleAt = isStale(d) ? sourceTime(d) || meta.at : null; updateCutoff();
-    }, () => recordAt || groupPrivate ? null : { ...recordSource, items });
+    }, () => recordAt || groupPrivate ? null : { ...recordSource, items }, undefined, undefined, text => {
+      refillNote = text; showRefreshNote($('record-section'), {});
+    });
     recordWatch = window.Live.watch(`projects/${enc(id)}/records`, query, {
       data: refresh,
       phase: (s) => { if (s.data == null) ['none', 'gone'].includes(s.phase) ? recordRead.done(false) : recordRead.set(s); },
       link(s) {
+        if (cursor && s.meta?.status === 400 && s.meta.error === 'live_invalid_cursor') {
+          recordWatch?.stop();
+          refresh(null, s.meta);
+          recordRead.done(false);
+          U.html($('record-note'), '这条记录的定位链接已失效，请点上方“看全部”重新查找。');
+          return;
+        }
         if (phoneBatch && batchReadBlocked(s.meta, s.publicPaused)) clearPhoneBatchTime();
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
           U.html($('record-note'), missingHtml(s, sectionName));

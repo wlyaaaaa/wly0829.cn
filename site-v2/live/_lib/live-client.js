@@ -265,11 +265,14 @@
   const GENERATION = 'X-Live-Visitor-Content-Generation';
   const ORIGIN_SYNC = 'X-Live-Origin-Sync';
   const liveInstance = response => /^(?:W\/)?"live-([a-f0-9]{16})-/.exec(response.headers.get('ETag'))?.[1];
-  function firstPageGeneration(e) {
+  function firstPage(e) {
     const query = new URLSearchParams(e.query);
     if (!query.has('cursor')) return null;
     query.delete('cursor');
-    return entries.get(e.identity + ':' + e.resource + (query.size ? '?' + query : ''))?.visitorGeneration;
+    return entries.get(e.identity + ':' + e.resource + (query.size ? '?' + query : ''));
+  }
+  function firstPageGeneration(e) {
+    return firstPage(e)?.visitorGeneration;
   }
   const generationExpired = (response, body) => response.status === 409 && body?.error === 'live_visitor_generation_expired';
   const screenGroup = liveRoute === '';
@@ -907,7 +910,7 @@
   let mainBack = [];
   function mainConfirmed(e) {
     if (!mainBack.length) return;
-    const sent = e.requestedAt || 0, ok = w => w.entry === e || isMain(e) && w.at < sent;
+    const ok = w => w.entry === e || w.after < e.readId && (isMain(e) || firstPage(w.entry) === e);
     const ready = mainBack.filter(ok);
     mainBack = mainBack.filter(w => !ok(w));
     ready.forEach(w => w.resolve());
@@ -1065,10 +1068,16 @@
   const chatResource = e => chatPage && (e.resource === 'home' || /^chats(?:\/|$)/.test(e.resource));
   const retired = new Set();
   let visibility, visibilityRead = 0;
-  function acceptVisibility(packet, id, source) {
+  function acceptVisibility(packet, id, source, authoritative = false) {
     const next = visibilityRevision(packet);
     if (!next) return visibility == null && packet.visibility_revision == null && packet.data?.visibility_revision == null;
-    if (next !== visibility && (retired.has(next) || id < visibilityRead)) return false;
+    // 首次并行读同一版时，较早发出的页眉和名单仍可入场。换过版后拦住换版前的请求。
+    if (id < visibilityRead && (next !== visibility || retired.size)) return false;
+    // 公开稿改回原样会复用指纹。只有换版后新发的电脑直读能确认恢复，备用档不能。
+    if (retired.has(next)) {
+      if (!authoritative || id <= visibilityRead) return false;
+      retired.delete(next);
+    }
     packet.data.visibility_revision = next;
     if (packet.data.chats && typeof packet.data.chats === 'object') packet.data.chats.visibility_revision = next;
     // 同轮后发的缓存命中可能先到。只在建立或切换修订时记下请求序号。
@@ -1726,6 +1735,7 @@
     const nextAt = publicPaused ? null : nextReadAt(e), readFailed = !publicPaused && !!e.failure;
     return { meta: { nextAt, readFailed, at: publicPaused ? null : e.at, seq: e.seq, rev: e.rev, viewer, addressKind: e.addressKind, dataRead: e.dataRead, failingSince,
       source: e.source, status: publicPaused ? 503 : e.status, withdrawn: !!e.withdrawn,
+      ...(!publicPaused && e.status === 400 && e.invalidCursor && { error: 'live_invalid_cursor' }),
       manualReading: e.manualReading, ...(!publicPaused && !disconnected && e.visitorAt && { visitorAt: e.visitorAt }),
       sectionUnavailable: section, sectionLoading,
       publicationRevoked: !publicPaused && e.status === 503 && !!e.publicationRevoked }, link, viewer, now,
@@ -1932,6 +1942,8 @@
   }
   function failed(e, status, body, via, offSince) {
     e.status = status; e.warming = false;
+    e.invalidCursor = status === 400 && body?.error === 'live_invalid_cursor' && paged(e);
+    if (e.invalidCursor) { forgetData(e); settle(e); }
     e.publicationRevoked = status === 503 && body?.error === 'live_publication_revoked';
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
@@ -2672,6 +2684,11 @@
       const reportedVia = !visitor && response.headers.get('X-Live-Connection');
       const via = offlinePage && reportedVia === 'host-off' ? 'unreachable' : reportedVia;
       const offSince = via === 'host-off' ? response.headers.get('X-Live-Offline-Since') : null;
+      const publicChat = response.ok && body?.viewer?.kind === 'public' && body.viewer.device !== 'invalid' && body.data && chatResource(e);
+      const cachedChat = publicChat && (oss || source === 'visitor-content' || response.headers.get('ETag')?.startsWith(groupTag));
+      if (cachedChat && !originSync && !pairedChats(e) && id > visibilityRead && retired.has(visibilityRevision(body))) {
+        return read(e, false, card, true, { ...readOptions, originSync: true });
+      }
       if (oss || (visitor && pairedLedger(e) || pairedChats(e) && (visitor || body?.viewer?.kind === 'public')) &&
           body?.viewer?.device !== 'invalid' && response.ok) {
         const marker = offlinePage && body ? { host_off_basis: body.host_off_basis, host_off_at: body.host_off_at } : null;
@@ -2681,10 +2698,9 @@
         if (e.data !== null || offline()) settle(e);
         return retryDone(emit(e));
       }
-      if (response.ok && body?.viewer?.kind === 'public' && body.viewer.device !== 'invalid' && body.data &&
-          chatResource(e) && !acceptVisibility(body, id, e)) {
+      if (publicChat && !acceptVisibility(body, id, e, !cachedChat && response.status === 200 && fixture === null)) {
         settle(e);
-        if (e.listeners.size) retryFailure(e);
+        if (e.listeners.size && !originSync) retryFailure(e);
         return discarded();
       }
       e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
@@ -3027,12 +3043,14 @@
     const settled = state => {
       const fresh = state.data != null && state.meta?.status >= 200 && state.meta.status < 400;
       if (fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 401, 403, 404, 410].includes(state.meta?.status)) return state;
-      return { ...state, again: new Promise(resolve => mainBack.push({ at: Date.now(), entry: e, resolve })) };
+      return { ...state, again: new Promise(resolve => mainBack.push({ after: readSequence, entry: e, resolve })) };
     };
     if (!paged(e)) return read(e, true, card, fresh || originSync, options).then(settled);
     // 这一批没读到（连不上或服务出错）：隔 2 秒、5 秒自己再取，还不行才交回页面在那一处写“这一批没读到”（M553）
     return (async () => {
-      let state = await read(e, true, card, originSync, options);
+      // 本人归档换版可能重用相同游标，不能合并到上一版仍在路上的续页。
+      const archive = fresh && e.resource === 'chats' && new URLSearchParams(e.query).get('state') === 'archived';
+      let state = await read(e, true, card, originSync || archive, options);
       for (const wait of [2000, 5000]) {
         if (state.data != null && state.meta?.status >= 200 && state.meta.status < 400 || state.meta?.publicationRevoked ||
             state.discarded || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;

@@ -150,7 +150,7 @@
   function waitBusy(button, busy, label) {
     if (!button) return;
     if (busy) {
-      if (!button.dataset.waitBusy) button.dataset.waitBusy = label ?? button.innerHTML;
+      if (button.dataset.waitBusy == null) button.dataset.waitBusy = label ?? button.innerHTML;
       button.disabled = true;
       button.setAttribute('aria-busy', 'true');
       button.innerHTML = busyHtml();
@@ -166,10 +166,11 @@
   }
   // 页面自己重画过按钮的，就不算还在取。
   function isBusy(button) {
-    if (!button?.dataset.waitBusy) return false;
+    if (button?.dataset.waitBusy == null) return false;
     if (button.querySelector(':scope > .wait')) return true;
     delete button.dataset.waitBusy;
     button.removeAttribute('aria-busy');
+    button.disabled = false;
     return false;
   }
   // 静态 HTML 里先占位的地方写 <span data-wait></span>（整块写 data-wait="line"），打开页面时画成共用样子，前 2.5 秒先不显。

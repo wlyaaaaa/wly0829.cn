@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
+import { harness } from './live-client-harness.mjs';
 
 const read = path => readFileSync(new URL('../site-v2/' + path, import.meta.url), 'utf8');
 
@@ -188,7 +189,7 @@ function loadEnvironment({ search = '', offline = false } = {}) {
     URL, URLSearchParams, Intl, Date, Math, Number, String, Array, Object, Set, Map, JSON, RegExp, Node: { TEXT_NODE: 3 },
     requestAnimationFrame: fn => fn(),
   });
-  return { watched, boardOpts, boardState, setOffline: v => { offline = v; } };
+  return { watched, boardOpts, boardState, getEl, setOffline: v => { offline = v; } };
 }
 
 test('environment 页开机自启动改为读取 startup_summary 的 359 项不可折叠摘要跳转卡', () => {
@@ -610,4 +611,34 @@ test('laptop 页承接 30 号笔记本键盘灯状态且不污染远程入口未
   assert.match(lp.getEl('laptop-notes').innerHTML, /class="laptop-alert" data-automatic-result="30"/);
   assert.match(lp.getEl('laptop-notes').textContent, /本次登录灯光初始化失败/);
   assert.doesNotMatch(lp.getEl('laptop-notes').textContent, /开机时没起来/);
+});
+
+test('日用软件临时失败保留名单，明确撤回清除名单和日用观察，冷开撤回也结束等待', async () => {
+  const { watched, getEl } = loadEnvironment();
+  const section = name => watched.find(w => w.query?.section === name).cbs;
+  const daily = section('software_versions'), viewer = { kind: 'owner' };
+  section('software').data({ items: [], total: 0 }, { viewer });
+  const panel = () => getEl('daily-software').innerHTML, monitor = () => getEl('monitor').innerHTML;
+  for (const status of [410, 404]) {
+    const { live, calls } = harness('environment/', true);
+    const resource = 'projects/pcconfig/records', query = { section: 'software_versions' };
+    live.watch(resource, query, daily);
+    const send = async response => {
+      const done = live.get(resource, query);
+      calls.shift().resolve(response);
+      await done;
+    };
+    const missing = () => Response.json({ error: 'live_missing' }, { status });
+    await send(missing());
+    assert.match(panel(), /已不可用/);
+    await send(Response.json({ viewer, at: new Date().toISOString(), seq: 1, rev: '1',
+      data: { items: [{ name: '示例应用', version: '1.0' }] } }));
+    await send(Response.json({}, { status: 503 }));
+    assert.match(panel(), /示例应用/);
+    assert.match(monitor(), /1 日用观察/);
+    await send(missing());
+    assert.match(panel(), /已不可用/);
+    assert.doesNotMatch(panel(), /示例应用/);
+    assert.doesNotMatch(monitor(), /日用观察/);
+  }
 });
