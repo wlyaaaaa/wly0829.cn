@@ -349,7 +349,18 @@
     const known = [
       group({ key: 'power', name: '功耗与能耗', pic: '/live/img/grp-power.webp', palette: ['teal', 'violet', 'pink'],
         line: dayUse(d) + '。电量含后台用电。' + (basis(d, 'power') === 'components' ? '曲线以瓦计，合计另含主板和外设估算值。' : '曲线以瓦计。'),
-        say: (_, [first]) => { peak = first; },
+        say: (chip, sums, payload) => {
+          if (!chip?.stack) { peak = sums[0]; return; }
+          const byTime = new Map();
+          for (const line of chip.lines || []) {
+            const s = payload?.series?.find(x => x.id === (line.id ?? line));
+            for (const [t, v] of s?.points || []) {
+              if (v != null && Number.isFinite(v)) byTime.set(t, (byTime.get(t) ?? 0) + v);
+            }
+          }
+          const sum = byTime.size ? C.sum({ points: [...byTime.entries()].sort((a, b) => a[0] - b[0]) }) : null;
+          peak = sum ? { id: 'parts', label: '各部分合计', unit: chip.unit, ...sum } : sums[0];
+        },
         figures: [fig('today', `${powerDay(d)}${kind(d, 'summary')}累计`, s?.today_kwh, '度', s, 'today_kwh'), month, { key: 'total', label: totalTitle(d), line: 'total' }, { key: 'cpu', label: 'CPU', line: 'cpu' }, { key: 'gpu', label: '显卡', line: 'gpu' }],
         chips: [
           { key: 'parts', label: '各部分功耗', lines: [L('cpu', 'CPU'), L('gpu', '显卡'), L('platform', '主板和外设估算')], unit: 'W', stack: true, floor: 0 },
