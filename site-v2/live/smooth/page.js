@@ -321,9 +321,15 @@
         return `<li style="--swatch:${absent ? '#aaa9a5' : color}">${label}${reading}</li>`;
       }).join(''));
       dailyKey.hidden = dailyHost.hidden = !hasDays;
-      if (hasDays) daily.set({ labels: days.map(d => ({ text: d.day.slice(5), title: d.day })),
-        values: Object.fromEntries(eventKinds.map(({ id }) => [id, days.map(d => eventCounts(d)[id])])),
-        quality: Object.fromEntries(eventKinds.map(({ id }) => [id, days.map(d => d[`${id}_complete`] === false ? 'partial' : '')])) });
+      if (hasDays) {
+        const values = {}, quality = {}, notes = {};
+        for (const { id } of eventKinds) {
+          values[id] = days.map(d => eventCounts(d)[id]);
+          quality[id] = days.map(d => d[`${id}_complete`] === false ? 'partial' : '');
+          notes[id] = values[id].map((v, i) => v === 0 && quality[id][i] === 'partial' ? '（仅部分时段）' : '');
+        }
+        daily.set({ labels: days.map(d => ({ text: d.day.slice(5), title: d.day })), values, quality, notes });
+      }
       mark();
     } };
   }
