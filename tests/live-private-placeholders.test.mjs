@@ -79,7 +79,7 @@ const A = window.ProjectAdditions;
 
 test('正常轮询不会把空值变成读失败，只有重试用倒数', () => {
   const state = { nextAt: new Date(Date.now() + 50000).toISOString(), readFailed: false, meta: {status: 200} };
-  for (const text of ['', '文件不在，无本机改动日期', '已停用', '暂无版本记录', '仅本人可见', '本轮未触发挪窗']) {
+  for (const text of ['', '默认目录下没有独立加密文件', '已停用', '暂无版本记录', '仅本人可见', '本轮未触发挪窗']) {
     assert.equal(window.LiveWait.hasAgainMark(A.missing(text, state)), false);
   }
   for (const reason of ['0 次', '本机文件仅本人可见', '未安装']) {
@@ -109,8 +109,14 @@ test('保险箱按实际回包区分两版可见、受限、真失败、过时�
   const vault = (mode, a, b, failed) => renderProject('vault-tool', mode, [a, b, key], failed);
   for (const mode of ['owner', 'public']) {
     const html = vault(mode, file, modified);
-    assert.match(html, /本机默认路径未找到独立加密文件/);
-    assert.match(html, /文件不在，无本机改动日期/);
+    assert.match(html, /默认目录下没有独立加密文件/);
+    const image = {...file, value: {kind: 'image', exists: true, bytes: 97749, standalone: file.value}};
+    const current = plain(vault(mode, image, {...modified, value: '12-24', q: 'ok'}));
+    assert.match(current, /本机加密图片在 · 95.5 KB图片最后改动 12-24/);
+    assert.match(current, /没有另存独立加密文件/);
+    const missing = plain(vault(mode, {...file, value: {...file.value, kind: 'image', standalone: {exists: true, bytes: 1024}}}, modified));
+    assert.match(missing, /未找到加密图片.*另有独立加密文件 · 1 KB/s);
+    assert.doesNotMatch(missing, /保险箱存在图片里/);
     assert.match(plain(html), /Key 仓密钥备份存了 8 版 · 最后入库 12-24/);
     assert.doesNotMatch(html, /待补读数|没读到|再读|\u2063/);
     assert.equal(U.projectHeadline({id: 'vault-tool', headline: file}, mode).text, '未找到本机文件');
