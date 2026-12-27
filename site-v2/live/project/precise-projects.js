@@ -113,16 +113,25 @@
     const { stamp, route, records } = ctx;
     const self = viewer === 'owner' ? '你自己复制' : '本人自己复制';
     const n = key => fmt(cell(m, key));
+    const usageParts = days => {
+      const [all, delivered, copied] = ['successful', 'delivered', 'copied'].map(key => cell(m, key + days));
+      const other = all - delivered - copied;
+      return U.dottedParts([
+        noBreak(`${days === 7 ? '近 7 天：' : ''}交给程序 <b>${fmt(delivered)}</b>`),
+        noBreak(`${self} <b>${fmt(copied)}</b>`),
+        [all, delivered, copied].every(Number.isFinite) && other > 0 && noBreak(`查看或使用 <b>${fmt(other)}</b>`),
+      ]);
+    };
     const lifetime = cell(m, 'delivery_series') || {};
     const last = cell(m, 'last_success');
     const chartDays = cell(m, 'days30');
     add('usage', '密码取用了多少次', '只算账本里记下的成功取用',
       `<div class="pp-usage"><div><span>近 30 天取用</span><strong class="pp-big">${valueUnit(cell(m, 'successful30'), '次')}</strong>
-        <p>${U.dottedParts([noBreak(`交给程序 <b>${n('delivered30')}</b>`), noBreak(`${self} <b>${n('copied30')}</b>`)])}</p>
-        <p>${U.dottedParts([noBreak(`近 7 天：交给程序 <b>${n('delivered7')}</b>`), noBreak(`${self} <b>${n('copied7')}</b>`)])}</p>
+        <p>${usageParts(30)}</p>
+        <p>${usageParts(7)}</p>
         <p>最近一次取用 ${safe(date(last, stamp))}</p>
         <p>累计交给程序 ${valueUnit(lifetime.total, '次')}${lifetime.since ? '（' + esc(stamp(lifetime.since)) + '起）' : ''}</p></div>
-        <div><b>近 30 天每天交给程序</b>${Number.isFinite(chartDays) ? '（有取用的天数含本人复制，共 ' + fmt(chartDays) + ' 天）' : ''}
+        <div><b>近 30 天每天交给程序</b>${Number.isFinite(chartDays) ? '（有取用的天数含复制、查看和使用，共 ' + fmt(chartDays) + ' 天）' : ''}
         ${chart(lifetime, m.delivery_series)}${link(records('caller_hosts'), '明细')}</div></div>`, cut(last || m.successful30?.at, stamp),
       '柱子按账本中成功交付给程序的记录统计。累计从现存账本最早一天起算。');
     add('interface', '界面', '更新网页时换图', '');
@@ -135,14 +144,20 @@
     ])}</span>`
       : m.packages?.count === 0 ? '0 个' : link(records('packages'), '明细');
     const androidAt = m.mobile_version?.at, newPackage = cell(m, 'newer_package');
+    const mobileTiming = key => {
+      const metric = m[key];
+      if (viewer === 'public' && U.privateField(metric)) return metricText(m, key, viewer);
+      if (metric?.q === 'unknown' || !Number.isFinite(metric?.value)) return '无实测值';
+      return metricText(m, key, viewer) + (metric.at ? `（${esc(stamp(metric.at))} 实测）` : '');
+    };
     add('installed', '装到哪一版', '装新版时顺带记',
       row('电脑程序装的版本', safe(desktop?.version), U.dottedParts([desktop?.source && esc(desktop.source), Number.isFinite(desktop?.epoch) && noBreak('安装内部编号 ' + fmt(desktop.epoch)), dateLabel(m.desktop_installed?.at, stamp)])) +
       row('手机装的版本', `${safe(mobile)}${Number.isFinite(mobileCode) ? '（内部版 ' + fmt(mobileCode) + '）' : ''}`, safe(date(androidAt, stamp))) +
       row('本地安装包', packageLine) +
       row('还没装到手机的新包', typeof newPackage === 'boolean' ? newPackage ? '有' : '没有' : metricText(m, 'newer_package', viewer), m.newer_package?.checked_at ? `每晚核对 · 最近成功 ${dateLabel(m.newer_package.checked_at, stamp)}` : '') +
-      row('手机解锁 · 同步', `${metricText(m, 'mobile_unlock', viewer)} · ${metricText(m, 'mobile_sync', viewer)}`, androidAt && `${esc(stamp(androidAt.slice(0, 10)))}本人实测`),
+      row('手机解锁 · 同步', `${mobileTiming('mobile_unlock')} · ${mobileTiming('mobile_sync')}`),
       cut(m.desktop_installed?.at || androidAt, stamp),
-      '电脑版本读取安装清单，内部编号随安装更新。手机速度沿用装机时的实测。');
+      '电脑版本读取安装清单，内部编号随安装更新。手机解锁和同步只列有记录的实测值。');
     const credentials = cell(m, 'credential_updates') || {}, recovery = cell(m, 'recovery_set') || {};
     const checks = [['G_readback_verified', 'G 盘读回'], ['private_git_readback_verified', '私有 Git 读回'], ['H_set_readback_verified', 'H 盘恢复集读回'], ['H_pointer_readback_verified', 'H 盘指针读回']];
     const task = cell(m, 'credential_task');

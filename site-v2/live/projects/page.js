@@ -843,17 +843,20 @@
           typeof v === 'string' && /(?:仅本人可见|可信设备可见)$/.test(v));
         const film = !privateTitle && typeof label === 'string' && /^成片摘要 · (.+?) · (\d+(?:\.\d+)?) 秒 · (.+)$/.exec(label);
         title = privateTitle ? '成品名称仅本人可见' : film ? field(`${film[1]} · 成片摘要`) : duration(field(label));
-        sub = it.recent_detail ? U.labeledHtml(it, 'recent_detail', '这份成品的说明', audience, keepRosterUnits(duration(field(it.recent_detail)))) : '';   // 没写说明就不写这一行，不再补兜底句
+        const publicLink = audience === 'public' && typeof it.open === 'string' && !it.web_open ? { href: it.open, label: '打开成品' } : it.web_open;
+        open = U.artifactAction({ ...it, web_open: publicLink }, audience, route);
+        const openNote = U.fieldText(it.open_note, audience).trim();
+        const pairedOnly = audience === 'public' && it.open?.guard === 'owner' && typeof open?.href !== 'string' && !openNote;
+        const detail = pairedOnly && typeof it.recent_detail === 'string'
+          ? it.recent_detail.replace(/^点开可查看/, '仅本人可在已配对设备上查看') : it.recent_detail;
+        sub = detail ? U.labeledHtml(it, 'recent_detail', '这份成品的说明', audience, keepRosterUnits(duration(field(detail)))) : '';   // 没写说明就不写这一行，不再补兜底句
         if (film) {
           const seconds = Math.round(Number(film[2])), minutes = Math.floor(seconds / 60);
           const length = seconds ? `${minutes ? minutes + ' 分 ' : ''}${seconds % 60} 秒` : '不到 1 秒';
           sub = [keepRosterUnits(field(`${length} · ${film[3]}`)), sub].filter(Boolean).join(' · ');
         }
-        const publicLink = audience === 'public' && typeof it.open === 'string' && !it.web_open ? { href: it.open, label: '打开成品' } : it.web_open;
-        open = U.artifactAction({ ...it, web_open: publicLink }, audience, route);
         // 新私事规则：登记时填了 open_note（“这里是这份材料的正文（8 页），所以不予展示”）的成品，访客版在打开链接的位置显示这句普通字；本人版照给链接，旁边挂签。
         // M684：访客那边正文看不到，挂“访客看不到”；后台给了 visitor_labels.open 时照它挂哪种。成品名称按 visitor_labels.title 挂在名称后面，改了名字的挂“对外换了说法”。
-        const openNote = U.fieldText(it.open_note, audience).trim();
         // 两版同一套：访客版正文那句照写，打开按钮也照摆，不再让那句把按钮压掉
         if (openNote && audience === 'public') item = { ...item, openNote };
         else if (audience === 'owner') {

@@ -430,6 +430,14 @@
       columns: book.columns.filter((_, i) => keep[i]),
       rows: ordered.map((r, i) => bookRow(r, d, i)).map(r => r.wide ? r : { ...r, cells: r.cells.filter((_, i) => keep[i]) }),
     };
+    if (!skills && !knowledge && has('level')) {
+      columns.splice(1, 0, { id: 'level', label: '测试级别' });
+      rows.forEach((row, i) => {
+        if (row.wide) return;
+        const r = ordered[i], level = r.level === 'text' ? '只测回话' : r.level === 'agent' ? '实战' : r.level;
+        row.cells.splice(1, 0, row.locked || level == null ? '' : U.labeledHtml(r, 'level', '测试级别', recordViewer, text(level)));
+      });
+    }
     let caption = '';
     // 每一行同一个时刻：时刻只在账簿底下写一次，不占一列
     const last = columns.length - 1;
@@ -449,6 +457,13 @@
     const emptyNote = recordAt ? (complete ? '这份清单里没有这次的记录' : '这次的记录没读到') : uncertain ? d.gap || '这组记录的范围暂未核实'
       : d.text || d.gap || (siteTodo ? '没有记录' : d.items ? '这一份范围内没有记录' : packetGap(recordReadState, d));
     const dash = (siteSpeed || pageDwell) && rows.some(r => r.cells?.includes('—'));
+    const canSortTime = new Set(timedRows.map(row => row.sort?.at).filter(Number.isFinite)).size > 1;
+    const sort = book.el.sort;
+    for (const option of sort?.options || []) {
+      if (!option.value.startsWith('at-')) continue;
+      option.hidden = option.disabled = !canSortTime;
+      if (!canSortTime && option.selected) book.sortBy('given');
+    }
     book.set(rows, {
       columns, caption: caption || (dash ? '— 表示这一项还没有记录' : ''), hasNext: next != null,
       empty: uncertain ? text(emptyNote) : extra?.empty || (hiddenOnly ? hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录') || marker({ visibility: 'owner' }, recordViewer, '这些记录') : text(emptyNote)),
@@ -601,7 +616,7 @@
   function measurementTable(d, ordered) {
     if (!d.columns?.length || id !== 'wechatdirect' || section !== 'measurements') return null;
     const A = window.ProjectAdditions, columns = A?.measurementColumns(d);
-    return columns?.length ? { columns: columns.map(c => ({ id: c.key, label: c.label })), rows: ordered.map((r, i) => ({ key: r.id || `measurement-${i}`, cells: columns.map(c => text(A.measurementCell(r, c.key, stamp))), sort: {}, title: U.fieldText(r.text || ''), text: U.fieldText(r.text || '') })) } : null;
+    return columns?.length ? { columns: columns.map(c => ({ id: c.key, label: c.label })), rows: ordered.map((r, i) => ({ key: r.id || `measurement-${i}`, cells: columns.map(c => text(A.measurementCell(r, c.key, stamp))), sort: { at: recordTime(r), name: U.fieldText(r.text || '').toLowerCase() }, title: U.fieldText(r.text || ''), text: U.fieldText(r.text || '') })) } : null;
   }
 
   function businessTable(d, ordered) {
@@ -638,7 +653,14 @@
     return { columns, rows };
   }
 
-  const STATE_KEYS = ['state', 'state_text', 'current_version', 'target_version', 'version', 'bytes'], TIME_KEYS = ['file_at', 'at', 'observed_utc'];
+  const STATE_KEYS = ['state', 'state_text', 'current_version', 'target_version', 'version', 'bytes'], TIME_KEYS = ['file_at', 'at', 'observed_utc', 'date', 'last_report_at'];
+  function recordTime(r) {
+    for (const key of TIME_KEYS) {
+      const at = typeof r[key] === 'string' ? Date.parse(r[key]) : NaN;
+      if (Number.isFinite(at)) return at;
+    }
+    return null;
+  }
   // 一条记录 → 账簿里的一行：各格的字照旧（访客那份、隐私占位都走 fieldHtml），另给排序、搜索、画条用的值和展开后的说明
   function bookRow(r, d, i, businessName) {
     const key = String(recordKey(r) || `record-${i}`);
@@ -670,7 +692,7 @@
     ] : [
       `${label}${small}${U.actions(r, r.actions)}`,
       (owns(STATE_KEYS) ? `<span>${text(states[r.state_text] || r.state_text || states[r.state] || r.state || r.version || (r.bytes == null ? '未记录状态' : ''))}</span>${r.current_version != null || r.target_version != null ? `<small>${[r.current_version, r.target_version].filter(v => v != null).map(text).join(' → ')}</small>` : ''}${r.version != null && (r.state_text || r.state) ? `<small>版本 ${text(r.version)}</small>` : ''}${r.bytes != null ? `<small>${esc(bytes(r.bytes))}</small>` : ''}` : '') + (hidden ? '' : summary),
-      wechatArchive ? r.at || r.at_gap ? gap('at', () => stamp(r.at)) : '' : owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc)) : '',
+      wechatArchive ? r.at || r.at_gap ? gap('at', () => stamp(r.at)) : '' : owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc || r.date || r.last_report_at)) : '',
     ];
     // 私事行只藏字：名称换成锁，状态、时刻这些后台给了的照常显示。
     if (hidden) return { key, locked: true, cells: knowledge ? cells : [U.fieldHtml({ hidden: 1 }, { name: '记录内容' }), ...cells.slice(1)], sort: {}, text: '', attention: attention(r) };
@@ -690,7 +712,7 @@
     return {
       key, cells, nameCell, skillMore, never, title: esc(labelText), text: labelText, attention: attention(r), detail, lamp: lamp ? status.lamp : '',
       expand: knowledge && long,
-      sort: { name: labelText.toLowerCase(), count: num(r.count), last: when(r.last), idle: never ? 0 : when(r.last), at: when(r.file_at || r.at || r.observed_utc) },
+      sort: { name: labelText.toLowerCase(), count: num(r.count), last: when(r.last), idle: never ? 0 : when(r.last), at: recordTime(r) },
       bar: skills ? num(r.count) : null,
     };
   }

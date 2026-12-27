@@ -20,8 +20,9 @@
   // —— 数怎么写 ——
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const int = n => Math.round(n).toLocaleString('zh-CN');
-  // 一位小数：和后台那几句（Python 的 .1f）同一种取法，按实际存的数取舍，204.45 写 204.4，不和悬停那句对不上
-  const one = n => { const [i, f] = Math.abs(n).toFixed(1).split('.'); return `${n < 0 && +`${i}.${f}` ? '−' : ''}${Number(i).toLocaleString('zh-CN')}.${f}`; };
+  // 一位小数：和后台那几句（Python 的 .1f）同一种取法，保留浮点尾数再按半偶舍入，204.45 写 204.4，5.25 写 5.2
+  const tenths = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' });
+  const one = n => tenths.format(n.toPrecision(21)).replace(/^-0\.0$/, '0.0').replace(/^-/, '−');
   const gb = b => { const g = b / 2 ** 30; return g >= 10 ? one(g) : (Math.round(g * 100) / 100).toFixed(2); };   // 全站写 GB（按 Windows 的算法，1 GB = 2³⁰ 字节）
   const size = b => b >= 2 ** 30 ? `${gb(b)} GB` : b >= 2 ** 20 ? `${one(b / 2 ** 20)} MB` : b >= 1024 ? `${one(b / 1024)} KB` : `${int(b)} 字节`;
   const zoned = at => {
@@ -114,7 +115,7 @@
       return row.state === 'error' || id === '24' && row.pending_count === 0 ? row.at : row.recovered_at || row.at;
     });
     return card('missed', 'days', '记全了吗', head + line + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : '') + readings, {
-      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: newestAt(...taskTimes) || m?.at || dm?.at,
+      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: newestAt(m?.at, dm?.at, ...days.map(day => day?.until), ...taskTimes),
     });
   }
   function barsHtml(days) {

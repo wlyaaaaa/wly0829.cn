@@ -77,7 +77,7 @@
   function catalog(block, metric, route) {
     const data = metric?.value || {}, list = Array.isArray(data.projects) ? data.projects : [];
     const figures = [[data.listed_projects, '个', '配套的项目'], [data.listed_entries, '个', '登记的文件'],
-      [data.measured_projects, '个', '核对过的']];
+      [data.measured_projects, '个', '核对过的项目']];
     U.html(block.viz, `<div class="companion-figures">${figures.map(([n, unit, label]) =>
         `<div><strong>${esc(fmt(n))}${Number.isFinite(n) ? ` <span>${unit}</span>` : ''}</strong><small>${label}</small></div>`).join('')}</div>` +
         (list.length ? `<table class="companion-table"><thead><tr><th scope="col">项目</th><th scope="col">登记的文件</th><th scope="col">核对结果</th><th scope="col"><span class="companion-sr">明细</span></th></tr></thead>
@@ -91,7 +91,7 @@
               <td>${esc(fmt(row.files))}</td><td>${badge(...state)}${Number.isFinite(row.missing) ? ` <small>缺 ${esc(fmt(row.missing))}</small>` : ''}</td>
               <td>${key ? detail(route, key) : ''}</td></tr>`;
           }).join('')}</tbody></table>` : '') +
-      footer(explain('登记数来自配套清单。每晚检查文件是否缺失、内容是否符合清单。'),
+      footer(explain('登记文件数来自清单。核对过的项目包括发现文件缺失或内容不符的项目。'),
         [cut(metric?.at, '清单截止'), cut(data.checked_at, '核对截止')].filter(Boolean).join(' · ')), false);
   }
 
@@ -124,7 +124,8 @@
       b.setHeading(title, cadence);
       return b;
     };
-    const list = card(grid[0], '哪些公开项目有私有配套', '清单接口实时 · 计划任务每晚核对');
+    const projects = get('catalog_coverage')?.projects;
+    const list = card(grid[0], Array.isArray(projects) && projects.length ? '哪些公开项目有私有配套' : '私有配套规模与核对进度', '计划任务每晚核对');
     const website = card(grid[1], '网站这套', '计划任务 · 每晚核对');
     const wechat = card(grid[2], '微信收发室这套', '计划任务 · 每晚核对');
     const changes = card(grid[3], '最近改动', window.ProjectAdditions.refreshText(changeLog));

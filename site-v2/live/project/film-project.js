@@ -42,7 +42,7 @@
 
   function results(row) {
     const value = row.check;
-    if (!value || value === '没有同名合并检查记录' || value === '没留记录') return '<span class="film-result">没留记录</span>';
+    if (!value || value === '没有同名合并检查记录' || value === '没留记录') return '<span class="film-result">未附检查记录</span>';
     const checked = /^(通过|未通过)[；;]\s*错误\s*(\d+)\s*处[、，]\s*提醒\s*(\d+)\s*条/.exec(value);
     if (!checked) return esc(value);
     const [, status, errors, reminders] = checked;
@@ -58,13 +58,16 @@
     const formats = resolutions.length === 1 && m.value.every(row => row.height === resolutions[0]) ?
       `这 ${m.value.length} 部都按 ${resolutions[0]}p 出片。` : '';
     const incompleteDuration = m.value.some(row => !Number.isFinite(row.seconds));
+    const original = metrics.films?.count;
+    const breakdown = Number.isInteger(original) && original >= 0 && original < m.value.length
+      ? `原表 ${original} 部，另从成品清单补登记 ${m.value.length - original} 部。` : '';
     const heading = `<div class="film-stats">${stat(unit(m.value.length, '部'), '已登记成片')}
       ${stat(minutes(total), incompleteDuration ? '已记录片长' : '总片长')}${stat(
       `${unit(versions?.count, '个版本')}${Number.isFinite(versions?.bytes) ? ` · ${(versions.bytes / 2 ** 30).toFixed(2)} GB` : ''}`, '留存文件', true)}</div>
-      <p class="film-format">${formats}工具最高能出 4K。 ${link(intro, '看讲解')}</p>`;
+      <p class="film-format">${breakdown}${formats}工具最高能出 4K。 ${link(intro, '看讲解')}</p>`;
     const links = `<div class="film-links">${link(records('checks'), '检查明细')}${link(records('versions'), '版本明细')}
       <details class="film-note"><summary class="more">说明 <span class="more__chev">›</span></summary>
-        <p>时长和画面取本机完整长版。保留的同片文件算版本，检查沿用出片时的回执。</p></details></div>`;
+        <p>时长和画面取本机完整长版。保留的同片文件算版本，检查沿用出片时的回执。未附检查记录只表示清单里没有这份回执，成片仍计入总数。</p></details></div>`;
     const tables = (rows, offset) => heading + `<table class="film-table"><thead><tr>
       <th scope="col">片子 <small class="film-alias">换了说法</small></th><th scope="col">最新一版</th><th scope="col">时长</th>
       <th scope="col">画面</th><th scope="col">版本</th><th scope="col" id="film-checks">出片时的检查</th><th scope="col">操作</th>
@@ -74,7 +77,7 @@
         const opening = action ? U.actions({ id: `film-${offset + i}-${row.at || ''}`, title }, [action]) : '—';
         return `<tr><th scope="row">${esc(title)}</th><td>${esc(date(row.at) || '—')}</td><td>${Number.isFinite(row.seconds) ? minutes(row.seconds) : '—'}</td>
           <td>${Number.isFinite(row.height) ? `${row.height}p${Number.isFinite(row.fps) ? ` · ${row.fps}帧` : ''}` : '—'}</td>
-          <td>${unit(row.versions, '个')}</td><td>${results(row)}</td><td>${opening}</td></tr>`;
+          <td>${row.versions == null ? '—' : unit(row.versions, '个')}</td><td>${results(row)}</td><td>${opening}</td></tr>`;
       }).join('')}</tbody></table>`;
     pager(block, { rows: m.value, size: 5, paint: tables, before: links, after: cutoff(m.at) });
   }
