@@ -140,7 +140,7 @@
     // 晚点提醒几点再提醒用回执的 until，回执没给就写“提醒时间还没确认”，等清单读回来换成后台那条
     const at = receipt?.created_at || null, base = { intent, since: closeThreshold(receipt, writeStarted.get(item.id) ?? receipt?.at ?? Date.now()), saved: receipt?.at ?? Date.now(), version: item.item_version };
     // 先摆上的“你放着”和后台那条一个样子：只留问情况、不办了和网站链接，不再挂“晚点提醒”
-    if (intent === 'later') landed.set(item.id, { ...base, key: 'later', row: { ...item, kind: 'later', act_from: receipt?.until || null, due: null, now: null, actions: (item.actions || []).filter(a => a.intent === 'ask' || a.intent === 'decline' || a.href), _landed: true } });
+    if (intent === 'later') landed.set(item.id, { ...base, key: 'later', row: { ...item, kind: 'later', act_from: receipt?.until || null, now: null, actions: (item.actions || []).filter(a => a.intent === 'ask' || a.intent === 'decline' || a.href), _landed: true } });
     else if (intent === 'close_report') {
       const id = item.owner_item || item.item_id || item.item || item.id;
       landed.set(id, { ...base, key: 'closed', row: { id, kind: 'choose', text: item.text, title: item.title, actions: [], closed: { at, kind: 'declined', text: '本人关掉了这份汇报' }, _landed: true } });
@@ -635,6 +635,7 @@
   }
   // M947：日期一并显示本期起办日和每月的日号（后台给整数 monthly_day）。
   const monthlyDay = it => Number.isInteger(it.monthly_day) && it.monthly_day >= 1 && it.monthly_day <= 31 ? `每月 ${it.monthly_day} 日` : '';
+  const itemWhen = stamp => [U.date(stamp), U.time(stamp)].filter(Boolean).join(' ');
   const narrowItems = matchMedia('(max-width: 900px)');
   const itemWords = Intl.Segmenter && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   narrowItems.addEventListener('change', redrawItems);
@@ -655,8 +656,13 @@
     const field = U.itemTitleField(it);
     const mark = U.itemTitleMark(it, viewer, U.visibilityNote(field, viewer, '这件事的内容'));
     const monthly = monthlyDay(it);
-    const deadline = monthly ? [it.act_from && `${U.date(it.act_from)} 起办`, monthly].filter(Boolean).join(' · ')
-      : it.act_from ? `${U.date(it.act_from)} 起该办了` : it._landed && it.kind === 'later' ? '提醒时间还没确认' : it.due ? `${U.date(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}` : '';
+    const deadline = it.due && `${itemWhen(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}`;
+    // 晚点提醒只改 act_from。转回待办时，截止后的提醒也不能当成起办时间。
+    const from = it.act_from && (it.due ? itemWhen(it.act_from) : U.date(it.act_from));
+    const reminder = from && it.due && (it.kind === 'later' || Date.parse(it.act_from) >= Date.parse(it.due));
+    const start = from ? `${from} ${reminder ? '提醒' : monthly ? '起办' : '起该办了'}`
+      : it._landed && it.kind === 'later' ? '提醒时间还没确认' : '';
+    const schedule = [start, monthly].filter(Boolean).join(' · ');
     let closing = it.closed?.text;
     if (typeof closing === 'string') closing = viewer === 'owner' ? closing.replace(/^本人(?=已|在|提交|关掉)/, '你') : addressed(closing, viewer);
     if (typeof closing === 'string' && it.closed?.kind === 'expired') closing = closing.replace(expiredText, '展示期已到');
@@ -666,7 +672,7 @@
     const age = closed || it.kind === 'later' ? '' : (it.waiting_at ? '' : itemAge(it))
       || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it));
     const now = !closed && U.capText(it.now, 60, true);
-    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [now, it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', age, deadline];
+    const sub = closed ? [...(sameStart(closing, closedText(it)) || it.closed?.kind === 'expired' && expiredText.test(sp(closing)) ? [closing] : [closedText(it), closing]), endedLabel, it.repeats > 1 && `同一件事关过 ${it.repeats} 次`] : [now, it.kind !== 'know' && mobile, it.kind !== 'know' && it.minutes != null ? `约 ${sp(it.minutes)} 分钟` : '', age, deadline, schedule];
     if (closed && KIND[it.kind]) sub.unshift('原分类：' + (addressed(KIND[it.kind], viewer)));
     // 标题和来源整句显示，放不下就换行，不按字数截成“…”（M760，同 M690：字数上限是给写的人的，不是显示时省略）
     const titleField = U.fieldHtml(field, { name: closed ? '已关闭事项' : '待办事项', place: 'title', kind: viewer });
@@ -687,7 +693,7 @@
       if (!closed && i === 0 && s === now) html = U.itemExplanation(it, 'now', html, viewer, true);
       if (s === closing) html = html.replace(/(?:自动任务页|跟进(?=[。<]|$))(?![^<]*>)/g, '<span class="live-unit">$&</span>');
       if (i < all.length - 1 || sourceText) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
-      return `<span class="item-bit${s === deadline || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
+      return `<span class="item-bit${s === schedule || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
     }).join('') + (sourceText ? `<span class="item-bit">${wrapItemWords(sourceText)}</span>` : '');   // 后面还接“ · ”的一段，句尾“。”去掉，不写成“到了。 · 约 2 分钟”（r83 返修第三轮）
     // M225：卡片只报自己的记录时刻；整组采集时刻（stale_text/gap）已在页头说过，不再逐卡重复。
     const { lamp, note } = U.status({ ...it, source_at: itemRecordedAt(it), stale_text: null, gap: null, level: it.light }, { small: true });
