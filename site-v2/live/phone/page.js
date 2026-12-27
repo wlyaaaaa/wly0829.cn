@@ -7,9 +7,9 @@
   U.date = window.LiveChart.date;
   const $ = id => document.getElementById(id), hero = $('hero'), part = k => hero.querySelector(`[data-part="${k}"]`);
   const params = new URLSearchParams(location.search), route = href => href + (params.has('fixture') ? `${href.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
-  const names = { usage: '今天怎么用的', network: '上网和流量', collect: '手机的数电脑收全了没有', battery: '电量和温度', storage: '存储和内存', apps: '装了什么、系统' };
+  const names = { usage: '手机和电脑的使用记录', network: '上网和流量', collect: '手机的数电脑收全了没有', battery: '电量和温度', storage: '存储和内存', apps: '装了什么、系统' };
   const chartNames = { usage: '用机时间图和应用排行', network: '上网记录和流量图', collect: '采集记录时间带', battery: '电量和温度曲线', storage: '存储占用图', apps: '应用和系统明细' };
-  const readingNames = { usage: '手机和电脑的使用记录', collect: '采集和收件记录', apps: '应用和系统信息' };
+  const readingNames = { usage: names.usage, collect: '采集和收件记录', apps: '应用和系统信息' };
   // 图址写全，构建才认得出、换成云端地址（页面里拼出来的地址构建认不出，图收不进产物）
   const groupPics = { usage: '/live/img/s1900-phone-corridor-v1.webp', network: '/live/img/s1900-phone-tower-v1.webp', collect: '/live/img/grp-phone-collect.webp', battery: '/live/img/grp-phone-battery.webp', storage: '/live/img/grp-phone-storage.webp', apps: '/live/img/grp-phone-apps.webp' };
   const palettes = [['violet', 'blue'], ['teal', 'blue'], ['blue', 'violet'], ['pink', 'apricot'], ['apricot', 'violet'], ['violet', 'teal']];
@@ -99,31 +99,34 @@
     return lowerText(m, 'value', sp(text));
   }
   function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `Wi-Fi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
-  function readingDay(id, archived = pcOffline(), m = metric(id)) {
-    const at = m?.period_date || m?.coverage?.from || m?.source_at || m?.at;
+  function readingDay(id, archived = pcOffline(), m = metric(id), unknown = '上次') {
+    const at = [m?.period_date, m?.coverage?.from, m?.source_at, m?.at].find(t => Number.isFinite(Date.parse(t)));
     if (archived) {
       const stamp = U.archiveStamp(at, 'date');
-      return stamp ? `${stamp} ` : '上次';
+      return stamp ? `${stamp} ` : unknown;
     }
-    if (!Number.isFinite(Date.parse(at))) return '上次';
+    if (!at) return unknown;
     return U.date(at) === U.date(Date.now()) ? '今天' : `${U.date(at)} `;
   }
   function networkDay(id) {
     return networkPrivate(metric(id)) ? '' : readingDay(id).trim();
   }
-  function usagePeriod(row) {
+  function usagePeriod(row, peer) {
     if (row?.basis === 'last_7_calendar_days' || row?.basis !== 'today' && shownRanges.usage === '7d') return '近 7 天';
-    return row ? readingDay(row.id, pcOffline(), row) : '今天';
+    if (!row) return '';
+    // 分类和排行取自同一用机图包，主卡独立刷新，不借主卡日期给旧图。
+    return readingDay(row.id, pcOffline(), row, '') || (peer && peer.basis !== 'last_7_calendar_days' ? readingDay(peer.id, pcOffline(), peer, '') : '');
+  }
+  function usageDay() {
+    const visible = figures.usage.map(([id]) => metric(id)).filter(m => m && !chartPrivate(m) && Number.isFinite(val(m.id)));
+    if (!visible.length) return '';
+    return visible.map(m => readingDay(m.id, pcOffline(), m, '')).find(Boolean) || readingDay('usage', pcOffline(), { at: phone?.usage_at }, '');
   }
   function datedReadingText(m, text) {
     if (!m || chartPrivate(m) || typeof text !== 'string' || !text.startsWith('今天')) return text;
-    if (!['screen_on', 'longest_screen_on', 'opens', 'unlocks', 'charges_today', 'max_temp', ...networkTotals].includes(m.id)) return text;
-    return readingDay(m.id, pcOffline(), m) + text.slice(2);
-  }
-  function usageTitle() {
-    if (shownRanges.usage === '7d') return '近 7 天怎么用的';
-    const primary = figures.usage.map(([id]) => metric(id)).find(m => m && !chartPrivate(m) && Number.isFinite(val(m.id)));
-    return usagePeriod(primary) + '怎么用的';
+    const usage = figures.usage.some(([id]) => id === m.id);
+    if (!usage && !['charges_today', 'max_temp', ...networkTotals].includes(m.id)) return text;
+    return (readingDay(m.id, pcOffline(), m, '') || (usage ? usageDay() : '')) + text.slice(2);
   }
   function headText(d) {
     // 和实况首页手机卡同一套说法（主持 11-26 定）：调试连接和 Tailscale 都找不到手机才叫离线，只有调试连接断叫“电脑连不上手机”
@@ -132,7 +135,7 @@
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
     const screenOn = val('screen_on');
     const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
-    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${topReading('screen_on')}`;
+    if (screenOn != null) return `${usageDay()}亮屏 ${topReading('screen_on')}`;
     if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${topReading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接正在核对”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况' + U.againWord;
@@ -762,7 +765,7 @@
       tl('usage-timeline', '近 24 小时 · 手机和电脑', [{ key: 'phone', label: '手机' }, { key: 'computer', label: '电脑' }]);
       const row = document.createElement('div'); row.className = 'use-two'; el.append(row);
       const idle = document.createElement('p'); idle.className = 'use-note'; idle.hidden = true; el.append(idle);
-      const shareOptions = { center: '今天已归类应用用时' }, shareHost = chartHost(row, '今天用在哪类应用'), share = V.share(shareHost, shareOptions), rankHost = chartHost(row, '今天哪个应用用得最久'), rank = V.rank(rankHost, { show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
+      const shareOptions = { center: '已归类应用用时' }, shareHost = chartHost(row, '用在哪类应用'), share = V.share(shareHost, shareOptions), rankHost = chartHost(row, '哪个应用用得最久'), rank = V.rank(rankHost, { show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
       let usageItems, shareSource, shareWidth;
       const paintUsageShare = () => {
         const folded = usageSlices(usageItems, viewer), legend = shareHost.querySelector('.vz-share__list');
@@ -786,18 +789,17 @@
       let checkedApps, rankItems;
       setters.push(() => {
         const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories');
-        const categoryData = chartPrivate(categories) ? null : categories, appData = chartPrivate(apps) ? null : apps;
-        const period = usagePeriod(categoryData), rankPeriod = usagePeriod(appData);
-        usageItems = categoryData?.items;
-        const appItems = appData?.items;
-        const previous = usageItems?.length && period !== '今天' || appItems?.length && rankPeriod !== '今天';
-        const quiet = shownRanges[key] === '7d' || previous ? '' : idleToday();
+        const categoryData = chartPrivate(categories) ? null : categories, appData = chartPrivate(apps) ? null : apps, appItems = appData?.items;
+        const period = usagePeriod(categoryData, appData), rankPeriod = usagePeriod(appData, categoryData);
+        shareSource = categories; usageItems = categoryData?.items;
+        const previous = (items, day) => items?.length && day && day !== '今天' && day.trim() !== U.date(Date.now());
+        const quiet = shownRanges[key] === '7d' || previous(usageItems, period) || previous(appItems, rankPeriod) ? '' : idleToday();
         const values = categoryData?.basis ? usageItems?.map(item => item.value).filter(Number.isFinite) : null;
         shareOptions.center = `${period}${categoryData?.center_label || '已归类应用用时'}`;
         shareOptions.centerValue = values?.length ? values.reduce((total, value) => total + value, 0) : undefined;
         U.html(shareHost.previousElementSibling, `${period}用在哪类应用`); U.html(rankHost.previousElementSibling, `${rankPeriod}哪个应用用得最久`);
         row.hidden = !!quiet; idle.hidden = !quiet; U.html(idle, esc(quiet)); row.classList.toggle('is-compact', usageItems?.filter(x => x.value > 0).length === 1 && (appItems?.length || 0) < 2);
-        shareSource = categories; paintUsageShare();
+        paintUsageShare();
         if (document.fonts?.status === 'loading') document.fonts.ready.then(() => { if (shareHost.isConnected) paintUsageShare(); });
         const hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
         if (checkedApps !== apps || !appItems) {
@@ -1327,9 +1329,8 @@
     const keys = [...new Set([...Object.keys(names), ...(phone?.groups || []).map(g => g.key || g.id).filter(Boolean)])];
     board.set(keys.map((key, i) => {
       const given = phone?.groups?.find(g => (g.key || g.id) === key);
-      const name = key === 'usage'
-        ? usageTitle()
-        : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
+      const day = key === 'usage' && (shownRanges.usage === '7d' ? '近 7 天' : usageDay());
+      const name = day ? day + '怎么用的' : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
       if (!Object.hasOwn(names, key)) {
         const color = Array.from(key).reduce((n, c) => (n + c.codePointAt(0)) % palettes.length, 0);
         return {
@@ -1355,7 +1356,8 @@
       const compact = key === 'battery' || key === 'storage', status = compact && g ? U.status(g, { missingNames }).note || '' : '';
       const inStatus = value => { const html = value && status && U.fieldHtml(value, { name: '状态说明' }); return html && status.includes(html); };
       const reason = inStatus(g?.reason) ? '' : headerNote(g?.reason);
-      const scope = key === 'usage' && shownRanges.usage !== '7d' && groupMetrics(key).find(m => m.lower_bound && m.note)?.note;
+      const limited = key === 'usage' && shownRanges.usage !== '7d' && groupMetrics(key).find(m => !chartPrivate(m) && m.lower_bound && m.note);
+      const scope = limited && datedReadingText(limited, limited.note);
       const summary = !reason && scope || line(key);
       // 卡头已单独标出充电状态的采时；同一笔电池读数的截至不再重复写。
       if (key === 'battery' && b?.text && val('charging') != null && seconds(chargingAt()) === seconds(block.source_at ?? block.at)) {
@@ -1376,7 +1378,7 @@
         const m = metric(id), n = val(id);
         if (key === 'usage' && shownRanges.usage === '7d') {
           if (id === 'screen_on' && weekly) return weekly;
-          label = readingDay(id) + label;
+          label = readingDay(id, pcOffline(), m, '') + label;
         }
         if (key === 'battery' && n != null) label = datedReadingText(m, label);
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
