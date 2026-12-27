@@ -63,7 +63,10 @@ async function curveStream(response, request, headers, signal) {
       first = await reader.read();
       if (first.done || signal.aborted) throw Error('missing curve data');
     } while (!first.value.byteLength);
-    if (/gzip/i.test(response.headers.get('Content-Encoding') || '') && new Uint8Array(first.value)[0] === 0x1f) {
+    const chunk = first.value;
+    const firstByte = ArrayBuffer.isView(chunk) ? new Uint8Array(chunk.buffer, chunk.byteOffset, 1)[0]
+      : new Uint8Array(chunk, 0, 1)[0];
+    if (/gzip/i.test(response.headers.get('Content-Encoding') || '') && firstByte === 0x1f) {
       if (acceptsGzip(request.headers.get('Accept-Encoding'))) headers.set('Content-Encoding', 'gzip');
       else body = stream.pipeThrough(new DecompressionStream('gzip'));
     }
@@ -218,6 +221,11 @@ async function visitorReadout(request, url, headers, instant, debug, {route, all
   // OSS's automatic gzip representation drops the stored object's ETag.
   const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
   const directoryUrl = VISITOR_CONTENT + 'index.json';
+  let body = null;
+  const discard = () => {
+    body?.cancel?.().catch(() => {});
+    controller.abort();
+  };
   try {
     debug.step = 'read-directory';
     const online = (allowStale ? Promise.resolve(snapshot) : visitorTimed(debug, 'live_metadata', cloudSnapshot))
@@ -248,7 +256,7 @@ async function visitorReadout(request, url, headers, instant, debug, {route, all
     const sendBody = !conditional && request.method === 'GET';
     const homePack = route === 'pages/home-v1';
     const checkHome = route === 'home' || route === 'home?view=header' || homePack;
-    let body = null, encoding = null, homeDeadline = Infinity;
+    let encoding = null, homeDeadline = Infinity;
     if (sendBody || checkHome) {
       debug.step = 'read-body';
       const stream = curveRoute(url);
@@ -319,7 +327,7 @@ async function visitorReadout(request, url, headers, instant, debug, {route, all
     const checkedAt = Date.now();
     if (!stillListed || controller.signal.aborted || checkedAt >= deadline || checkedAt >= homeDeadline ||
         !(visitorPublicationTime(confirmed, checkedAt, maxAge) >= published)) {
-      controller.abort();
+      discard();
       return null;
     }
     debug.step = 'make-response';
@@ -331,8 +339,10 @@ async function visitorReadout(request, url, headers, instant, debug, {route, all
     visitorTiming(headers, debug, instant);
     if (encoding) headers.set('Content-Encoding', encoding);
     return new Response(body, {status: conditional ? 304 : 200, headers});
-  } catch (error) { return visitorException(debug, debug.step, error); }
-  finally { clearTimeout(timer); }
+  } catch (error) {
+    discard();
+    return visitorException(debug, debug.step, error);
+  } finally { clearTimeout(timer); }
 }
 
 async function externalShutdown(deadline) {

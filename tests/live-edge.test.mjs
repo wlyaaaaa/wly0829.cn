@@ -405,8 +405,9 @@ function visitorFixture(t, route, age = 0) {
       url === index ? init.headers['If-None-Match'] ? 'confirm' : 'index' :
       url.includes('/generations/') ? 'body' : 'origin';
     state.reads.push(step);
-    await state.wait?.(step, init.signal);
+    const reply = await state.onFetch?.(step, init.signal);
     if (init.signal.aborted) throw Error('aborted');
+    if (reply instanceof Response) return reply;
     if (step === 'origin') return state.origin(init);
     if (step === 'probe') return Response.json({state: 'online', checked_at: new Date().toISOString()});
     if (step === 'metadata') {
@@ -438,9 +439,9 @@ async function timedResponse(t, pending) {
 }
 
 test('visitor retries finish before the browser deadline even after slow directory and origin timeout', async t => {
-  const f = visitorFixture(t, 'chats', 16 * 60_000);
-  const aborted = [];
-  f.wait = (step, signal) => {
+  const f = visitorFixture(t, 'chats', 16 * 60_000), aborted = [];
+  const request = (...args) => { f.reads.length = 0; return call(...args); };
+  f.onFetch = (step, signal) => {
     if (step === 'origin') return new Promise(resolve => signal.addEventListener('abort', () => {
       aborted.push(Date.now());
       resolve();
@@ -450,9 +451,8 @@ test('visitor retries finish before the browser deadline even after slow directo
     if (ms[step]) return new Promise(resolve => setTimeout(resolve, ms[step]));
   };
   for (const sync of [false, true]) {
-    f.reads.length = 0;
     const began = Date.now();
-    const response = await timedResponse(t, call('chats', 'GET', sync ? {'X-Live-Origin-Sync': '1'} : {}));
+    const response = await timedResponse(t, request('chats', 'GET', sync ? {'X-Live-Origin-Sync': '1'} : {}));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {via: 'visitor'});
     assert.deepEqual(f.reads, [...(sync ? [] : ['metadata', 'index']), 'origin', 'probe', 'metadata', 'index', 'body', 'confirm']);
@@ -461,13 +461,38 @@ test('visitor retries finish before the browser deadline even after slow directo
     assert.ok(originMs > 0);
     t.diagnostic(`${sync ? 'sync' : 'aged directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
   }
-  for (const [path, headers, limit] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
-    ['computer/hardware', {}, 22_000], ['../../state', {}, 6000]]) {
-    f.reads.length = 0;
+  for (const [path, headers, limit, method = 'GET'] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
+    ['computer/hardware', {}, 22_000], ['../../state', {}, 6000], ['chats', {}, 22_000, 'HEAD']]) {
     const began = Date.now();
-    await timedResponse(t, call(path, 'GET', headers));
-    assert.equal(aborted.pop() - began, limit, path);
-    assert.ok(!f.reads.includes('index'));
+    await timedResponse(t, request(path, method, headers));
+    assert.equal(aborted.pop() - began - (method === 'HEAD' ? 6500 : 0), limit, path);
+    assert.equal(f.reads.includes('index'), method === 'HEAD');
+  }
+  for (const [delay, wait] of [[13_995, 5], [14_020, 1]]) {
+    const pending = request('chats');
+    await new Promise(setImmediate);
+    t.mock.timers.tick(delay); // Late event loop resumes after the directory timer has fired.
+    await new Promise(setImmediate);
+    const began = Date.now();
+    t.mock.timers.tick(wait);
+    assert.equal(aborted.pop() - began, wait);
+    assert.equal((await timedResponse(t, pending)).status, 200);
+  }
+});
+
+test('a failed directory confirmation cancels the open curve before returning origin data', async t => {
+  const route = 'computer/charts', f = visitorFixture(t, route);
+  for (const status of [0, 404]) {
+    let cancelled = false, signal;
+    f.onFetch = (step, current) => {
+      if (step === 'body') return new Response(new ReadableStream({
+        start(c) { signal = current; c.enqueue(Uint8Array.of(91)); }, cancel() { cancelled = true; }
+      }));
+      if (step === 'confirm') { if (!status) throw TypeError('fetch failed'); return new Response(null, {status}); }
+    };
+    assert.deepEqual(await (await call(route)).json(), {via: 'origin'});
+    assert.deepEqual(f.reads.slice(-2), ['confirm', 'origin']);
+    assert.ok(cancelled && signal.aborted);
   }
 });
 
@@ -480,13 +505,13 @@ test('curve first byte must arrive before committing origin headers or bypassing
       if (mode === 'error') c.error(Error('lost'));
       if (mode === 'empty') { c.enqueue(new Uint8Array()); c.close(); }
     }}), {headers: {...upstream, ...(mode === 'error' ? {'Content-Encoding': 'gzip'} : {})}});
-    for (f.unavailable of [false, true]) {
-      const response = await timedResponse(t, call(route, 'GET', headers));
+    for (f.unavailable of [false, true]) for (const accept of [headers, {...headers, 'Accept-Encoding': 'gzip'}]) {
+      const response = await timedResponse(t, call(route, 'GET', accept));
       assert.equal(response.status, f.unavailable ? 503 : 200, mode);
       assert.notEqual(response.headers.get('Date'), upstream.Date);
       assert.match(response.headers.get('Content-Type'), /^application\/json/);
       if (f.unavailable) {
-        assert.equal(response.headers.get('ETag'), null);
+        for (const key of ['ETag', 'Content-Encoding', 'X-Live-Compression']) assert.equal(response.headers.get(key), null, key);
         assert.equal((await response.json()).error, 'snapshot_unavailable');
       } else {
         assert.equal(response.headers.get('X-Live-Source'), 'visitor-content');
@@ -532,7 +557,7 @@ test('an unverifiable Windows marker permits neither a direct visitor read nor a
 
 test('directory confirmation rechecks the final publication time for GET, HEAD and conditional reads', async t => {
   const f = visitorFixture(t, 'chats', 899_000);
-  f.wait = step => { if (step === 'confirm') t.mock.timers.tick(2000); };
+  f.onFetch = step => { if (step === 'confirm') t.mock.timers.tick(2000); };
   for (const [method, headers] of [['GET', {'If-None-Match': '*'}], ['GET', {}], ['HEAD', {}]]) {
     t.mock.timers.setTime(f.start);
     const response = await call('chats', method, headers);
