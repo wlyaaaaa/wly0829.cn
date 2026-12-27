@@ -34,7 +34,8 @@
       for (const p of providers) { const c = windowCount(p.windows?.[id]); win[id].v[p.fam.id] = c.n; win[id].lower[p.fam.id] = c.lower; }
     }
     return { at: m.as_of, win, days: merge(providers.map(p => ({ ...p, days: list(p.days).filter(r => r.date) }))),
-      today: { date: providers.map(p => p.today?.date).find(Boolean), v: Object.fromEntries(providers.map(p => [p.fam.id, num(p.today?.count)])) },
+      today: { dates: Object.fromEntries(providers.map(p => [p.fam.id, dateKey(p.today?.date)])),
+        v: Object.fromEntries(providers.map(p => [p.fam.id, num(p.today?.count)])) },
       last: Object.fromEntries(providers.map(p => [p.fam.id, p.last_at || null])), starts: Object.fromEntries(providers.map(p => [p.fam.id, dateKey(p.since)])),
       gaps: providers.filter(p => list(p.missing_months).length || list(p.unreadable_months).length).map(p => p.fam.name) };
   }
@@ -151,13 +152,23 @@
     const key = 'talk', p = period[key], w = t.win[p], f = only, days = inWindow(t.days, w.start);
     const hosts = f ? [fam(f)] : HOSTS, value = sum(w.v, hosts), lower = partial(w.v, hosts, w.lower);
     const incomplete = lower && !value && (hosts.some(h => known(w.v[h.id])) ? '已记 0 句，记录不全' : f ? `${fam(f).name} 的句数没读到` : '三家的句数没读到');
-    const todayN = sum(t.today.v, hosts), missing = hosts.filter(h => !known(t.today.v[h.id])).map(h => h.name);
-    const read = hosts.filter(h => known(t.today.v[h.id])).map(h => h.name);
+    const missing = hosts.filter(h => !known(t.today.v[h.id])).map(h => h.name);
+    const read = hosts.filter(h => known(t.today.v[h.id]));
     const lastAt = f ? t.last[f] : Object.values(t.last).filter(Boolean).sort().at(-1);
     const to = f ? `跟 ${fam(f).name} ` : '';
-    const todayText = `今天到 ${T.clock(t.at)} ` + (missing.length
-      ? `${read.length ? `${read.join('、')} ${read.length > 1 ? '共 ' : ''}${int(todayN)} 句，` : ''}${missing.join('、')} 的句数没读到`
-      : todayN > 0 ? `${to}说了 ${int(todayN)} 句` : `还没${to}说${lastAt ? ` · ${lastText(lastAt)}` : ''}`);
+    const now = T.dayKey(new Date().toISOString()), cutoff = T.dayKey(t.at);
+    const fallback = Object.values(t.today.dates).some(Boolean) ? '' : cutoff;
+    const dateOf = h => t.today.dates[h.id] || fallback;
+    const daysRead = new Set((read.length ? read : hosts).map(dateOf));
+    const date = daysRead.size === 1 && [...daysRead][0];
+    const label = day => day === now ? '今天' : day ? md(day) : '日期未确认';
+    const todayN = date && read.length ? sum(t.today.v, read) : null;
+    const cutoffText = cutoff === date ? (date === now ? '到 ' : ' 截至 ') + T.clock(t.at) : '';
+    const todayText = !date ? hosts.map(h => known(t.today.v[h.id])
+      ? `${h.name} ${label(dateOf(h))} ${int(t.today.v[h.id])} 句` : `${h.name} 的句数没读到`).join('，')
+      : `${label(date)}${cutoffText} ` + (missing.length
+        ? `${read.length ? `${read.map(h => h.name).join('、')} ${read.length > 1 ? '共 ' : ''}${int(todayN)} 句，` : ''}${missing.join('、')} 的句数没读到`
+        : todayN > 0 || date !== now ? `${to}说了 ${int(todayN)} 句` : `还没${to}说${lastAt ? ` · ${lastText(lastAt)}` : ''}`);
     return `<section class="tp-panel ag-moved" id="talk">${head(key, `${you()}跟三家说了多少`, t.win.all.start, asof(t.at, summaryAt))}
       <div class="tp-grid ag-mgrid"><div class="ag-mleft">
         <p class="ag-mbig">${esc(lead(p, f ? w.starts[f] || w.start : w.start))}${incomplete ? ` ${esc(incomplete)}` : `${you()}${esc(to)}<span class="ag-mbig__tail">说了 ${bigNum(key, value, f, lower)} 句</span>`}</p>

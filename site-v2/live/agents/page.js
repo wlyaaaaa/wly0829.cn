@@ -103,7 +103,17 @@
     return { pass: rows.filter(r => r.ok === true).length, fail: rows.filter(r => r.ok === false), unknown: open.length, total: rows.length,
       unread: open.filter(r => !r.read), pending: open.filter(r => r.read) };
   }
-  function scoreCard(d, h) {
+  // 按工时的北京自然日标注。昨天的截止是次日零点，不能当作统计日。
+  function workDates(d) {
+    const t = d.work_stats?.today, a = t?.activity, p = a?.periods?.today || a, y = a?.periods?.yesterday;
+    const now = T.dayKey(new Date().toISOString());
+    const previous = date => Number.isFinite(Date.parse(date)) ? T.dayKey(new Date(Date.parse(date) - 86400000).toISOString()) : '';
+    const label = (date, target) => /^\d{4}-\d\d-\d\d$/.test(date) && date !== target ? date.slice(5) : '';
+    const day = p?.date || T.dayKey(p?.window_start) || t?.date || T.dayKey(p?.as_of || a?.as_of || t?.as_of || d.work_stats?.as_of || d.at);
+    const before = y?.date || T.dayKey(y?.window_start) || previous(T.dayKey(y?.as_of) || day);
+    return { today: label(day, now), yesterday: label(before, previous(now)) };
+  }
+  function scoreCard(d, h, dates) {
     const c = checks(d, h), x = hostData(d, h), health = list(d.health?.providers).find(p => p.id === h.id) || {};
     const issues = list(health.issues);
     const owner = health.status === 'owner', ignored = health.status === 'ignored', failed = issues.length || c.fail.length;
@@ -154,11 +164,11 @@
         <p class="tp-small">${summaryText}${ignored ? ` · ${T.you(viewer)}定了不管` : ''}${owner && health.href ? ` · ${link(health.href, '在等你的事里 ›')}` : ''}</p></div>
         ${T.ring(none ? null : c.pass, c.total, { label: none ? undefined : `设置 ${c.pass}/${c.total}`, color: T.TONE[ringTone] || T.TONE.repair })}</div>
       ${list1 ? `<ul class="ag-diff">${list1}</ul>` : `<p class="ag-ok">${h.id === 'antigravity' ? keepWords('无法设置自带记忆开关。') : ''}${c.unknown ? open : keepWords('没有需要处理的差异。')}</p>`}
-      <a class="ag-score__today" href="${esc(todayHref)}" data-today-hours="${h.id}"><span>今日实干</span><span class="ag-score__todayval">${todayVal}<span class="ag-score__chev" aria-hidden="true">›</span></span></a></article>`;
+      <a class="ag-score__today" href="${esc(todayHref)}" data-today-hours="${h.id}"><span>${dates.today ? dates.today + ' ' : '今日'}实干</span><span class="ag-score__todayval">${todayVal}<span class="ag-score__chev" aria-hidden="true">›</span></span></a></article>`;
   }
   // 首卡不另写“截至”：它就是这一轮的 d.at，顶栏“读到”或大标题区已经写过（页头同一时刻只说一次，本人 11-24 16:13 看图点头，M746）
-  const statusSection = d => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>
-    <div class="tp-grid ag-scores">${HOSTS.map(h => scoreCard(d, h)).join('')}</div></section>`;
+  const statusSection = (d, dates) => `<section class="tp-panel" id="status"><div class="tp-panel__head"><h2>三家现在管得对不对</h2></div>
+    <div class="tp-grid ag-scores">${HOSTS.map(h => scoreCard(d, h, dates)).join('')}</div></section>`;
 
   // —— 二、工期准不准 ——
   const stats = (d, h) => d.work_stats?.hosts?.[h.id] || {};
@@ -655,10 +665,10 @@
       return;
     }
     const headerAt = state.offline || state.conn?.stage === 'retrying' ? state.conn?.shownAt : state.shownAt;
-    const headAt = asof(d.at, headerAt);
+    const headAt = asof(d.at, headerAt), dates = workDates(d);
     const html = `<div class="tp-head"><div><h1>智能体</h1><p>三家 AI 被管得对不对、估工期准不准、干了多少活，再往下是三家怎么被管：设置和钩子。</p></div>
         <div class="tp-head__side ag-headside">${headAt ? `<span>${esc(headAt)}</span>` : ''}${picker()}</div></div>
-      ${T.stateNote(state)}${statusSection(d)}${window.AgentsHours?.html(d, viewer, { only, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline, onPeriod() { syncView(); draw(); } }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
+      ${T.stateNote(state)}${statusSection(d, dates)}${window.AgentsHours?.html(d, viewer, { only, dates, asof: at => asof(at, headerAt, d.at), missing: gone('工时统计'), gone, offline: state?.offline, onPeriod() { syncView(); draw(); } }) || ''}${estimateSection(d)}${workSection(d)}${window.AgentsMoved?.html(d, viewer, { only, chips, asof, missing: gone, stale: state.offline || state.conn?.stage === 'retrying' }) || ''}${configSection(d)}${hooksSection(d)}`;
     const pointed = sameViewer && page.root.querySelector('.ag-h24-col.is-hi');
     T.paint(page.root, html, () => {
       measureCardSeparators();
@@ -680,6 +690,7 @@
   let landed = hookId === 'hooks' || STATIONS.some(([id]) => hookId === `hooks-${id}`), pinHooks;
   const page = T.boot({ resource: 'agents', ask: () => '请看实况智能体页：三家规则、钩子和设置有没有对上，工期估得准不准。先用大白话说，别动手。',
     onState(next) { state = next; draw(); pinHooks?.(); } });
+  U.onBeijingDayChange(() => { if (state?.data && !state.publicPaused && !state.meta?.publicationRevoked && !state.meta?.withdrawn) draw(); });
   new ResizeObserver(measureCardSeparators).observe(page.root);
   document.fonts.ready.then(measureCardSeparators);
   if (landed && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
