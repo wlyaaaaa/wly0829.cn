@@ -1916,11 +1916,8 @@
     const sized = !size ? U.offline?.() ? '' : `<span class="pj-none">${esc(window.ProjectAdditions.missing())}</span>`
       : `${esc(sizeText || window.ProjectAdditions.missing())}${size.at ? `<small>${esc(U.offline?.() || isStale(size) ? staleText(size, size.at) : size.moment || `${shortDate(size.at)} 取的`)}</small>` : ''}`;
     part('facts').hidden = false;
-    // 后台没给近 7 天改动数、而最近一次提交在 7 天以前：近 7 天就是 0 次
-    const quiet = d.changes7 == null && Number.isFinite(Date.parse(ch?.at)) && (Date.parse(d.at || at) || Date.now()) - Date.parse(ch.at) > 7 * 86400000;
-    // 后台说了为什么没数（changes7_gap）就只写原因，不再前面摆“没有记录”；数没核全（changes7_complete 为 false）写“至少”
-    // 次数已在页头下那一条的“近 7 天影响改动”格里，这里不再写一遍，只留口径和缺口
-    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : window.ProjectAdditions.missing(U.fieldText(d.changes7_gap, projectViewer) || '近 7 天影响改动次数没读到') : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7 != null && d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
+    // 最近改动时间可能沿用上次记录，近 7 天次数只认主仓统计。次数已在读数条，这里只写口径和缺口。
+    const changes = [d.changes7 == null ? window.ProjectAdditions.missing(U.fieldText(d.changes7_gap, projectViewer) || '近 7 天影响改动次数没读到') : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7 != null && d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
     const impactNote = !window.ProjectAdditions?.personalDetail(id) && Number.isFinite(d.changes7) && Number.isFinite(d.changes7_missing_note)
       ? '<small class="pj-impact-note">只算主仓库中写明了改了什么的提交，项目最近改动还包括配套库的相关提交</small>' : '';
     // 读数条已画出文档、代码和“规模 截止”的，这里整行不再画；读数条没有的（冻结项目借“仓库”卡的数）照画
