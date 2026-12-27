@@ -77,7 +77,7 @@
 |---|---|---|---|
 | agents.js:159–161、interface-data.json:47–53 | AI 百工谱两家 token 小计、累计下限、最晚截图日期和图注 | 截图能证实的用量，含缓存 | 按换图时采用的原图核各项，分家相加，合计取整亿下限；整理日与每张图的统计日、截图日分开核。现有 7 图，页面标注「各图统计日期见图注，最晚一张于 12 月 21 日截图」，不把整理日当所有图的统计截止日。见 `decided/agents.md` |
 | site-readings.js:234 | 个人网站详情外部巡检一行：“每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件” | 外部巡检的节奏和什么时候发邮件 | [发布与扫描](publish-and-scan.md) 讲关机依据和外部巡检的两段；跟自动任务页 work.js:207 那一行一起核 |
-| equipment.js:210 | 代理清道夫“现在谁在管上网”卡副标题“计划任务 · 每 30 秒核验” | 接管状态多久核一次 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
+| equipment.js:210 | 代理清道夫“现在谁在管上网”卡副标题“后台取数时核验”与更多数据卡“规模有变化才更新时间” | 接管状态与仓库规模何时核验更新 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
 | equipment.js:360 | 代理清道夫界面图注：“三张图右下原有的‘维护工具’入口 11月27日已撤下，图上已去掉。” | 已撤的入口 | 页内定稿 `decided/proxyclean.md`（三张界面图去掉已撤的“维护工具”按钮、图下注明）；入口恢复或换图时才改 |
 | pc-panel-hub.js:62、66 | 机箱两块屏的照片下“12月1日 05:36 实拍”“12月1日 02:33 实拍” | 照片是哪天拍的 | 只在换照片时按新照片的拍摄时间改（`decided/pc-panel-hub.md`）；这是拍摄时间，不是读数时间，不跟着更新网站改成当天 |
 | personal-projects.js:166、241 | GitHub 个人主页的贡献小蛇预览“11 月 29 日预览”（图的替代文字“截图截至 11 月 29 日”）；泡泡屏保画面旁“11-28 04:54” | 静态图是哪天截的、哪天做的 | 只在换图时按新图的截图或制图时间改（泡泡屏保见 `decided/emerald-veil.md`）；同上，不当成读数日期改成当天 |
