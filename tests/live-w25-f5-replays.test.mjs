@@ -176,18 +176,20 @@ test('已读到底时后台重取不露下一页，准备中的回包不重置�
 });
 
 test('账本不拿编号拼链接，第 50 行被推到下一页时先补页再回位', async () => {
+  const T = run(src('_lib/live-tape') + '\nwindow.LiveTape', { window: { LiveUI: U }, location: { search: '' }, URLSearchParams });
   const env = { view: 'closed', viewer: 'public', list: same, known: Number.isFinite, distinguish: () => it => it.title, finalOf: () => 'fixed',
-    settledLabel: () => '已办成', groupOf: noop, nextOf: noop, TONE: {}, titleMark: () => '', VIEW: {}, U, T: {},
+    settledLabel: () => '已办成', groupOf: noop, nextOf: noop, TONE: {}, titleMark: () => '', VIEW: {}, U, T, stamp: T.stamp, state: null,
     esc: U.esc, int: String, link: (href, text) => href ? '<a href="' + href + '">' + text + '</a>' : text, moreButton: noop,
     field: 'items', restoreY: 10, readingRow: { id: '50' }, returnDepth: 50, depth: 50 };
-  run(take(ledger, 'function viewList(d)', 'let drawn') + take(ledger, 'function needsPage(d)', 'function show(next)'), env);
+  run(take(ledger, 'const readingAt =', 'const asOf =') + take(ledger, 'function viewList(d)', 'let drawn') +
+    take(ledger, 'function needsPage(d)', 'function show(next)'), env);
   const d = { items: [{ id: 'x', title: '受限原题', restricted: true }, { id: 'y', title: '可看', href: '/live/issue/?id=y' }] };
   const html = env.viewList(d);
   assert.match(html, /仅本人可见/); assert.doesNotMatch(html, /受限原题|issue\/\?id=x/); assert.match(html, /issue\/\?id=y/);
   d.items = Array.from({ length: 50 }, (_, i) => ({ id: String(i) })); d.next = 50;
   assert.equal(env.needsPage(d), true);
   const meta = { viewer: { kind: 'public' }, status: 200 }, queries = [];
-  Object.assign(env, { state: null, failed: false, query: { view: 'closed' }, reading: {}, beginReading: () => env.reading,
+  Object.assign(env, { failed: false, query: { view: 'closed' }, reading: {}, beginReading: () => env.reading,
     endReading: noop, remember: noop, narrowed: () => false, window: { scrollY: 100 }, show: s => env.restored = s.data,
     Live: { async get(_, q) {
       queries.push(q.cursor);

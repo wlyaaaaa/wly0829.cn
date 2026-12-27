@@ -890,20 +890,22 @@
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
     const opened = view.startsWith('opened'), label = distinguish(rows);
     // 新账起算时间不随清单刷新。跨日或断线时，标题和各行都以这份清单的截至时刻为准。
-    const at = readingAt(d), historical = state.offline || U.isStale(d) || T.dayKey(at) !== T.dayKey(new Date().toISOString());
+    const at = readingAt(d), historical = state?.offline || U.isStale(d) || T.dayKey(at) !== T.dayKey(new Date().toISOString());
     const now = historical ? stamp(at) : Date.now();
     const date = t => esc(yearPrefix(t) + day(t));
     let heading = VIEW[view];
     if (historical && view === 'due') heading = at ? `截至 ${date(at)} 到日子的` : '到日子的';
-    if (historical && at && view.endsWith('_7d'))
-      heading = `${date(new Date(now - 6 * DAY).toISOString())} 至 ${date(at)} ${opened ? '进的' : '了结的'}`;
+    if (historical && view.endsWith('_7d')) {
+      const period = at ? `${date(new Date(now - 6 * DAY).toISOString())} 至 ${date(at)} ` : '7 天内';
+      heading = period + (opened ? '进的' : '了结的');
+    }
     const empty = historical ? (at ? '这一类当时一件都没有。' : '这一类一件都没有。') : '这一类现在一件都没有。';
     const positions = view === 'open' ? rows.flatMap((it, i) => groupOf(it) === 'owed' ? [i + 1] : []) : [];
     const hint = view === 'open' && rows.length ? `${total === rows.length ? '其中' : '已列出的事项中'}欠着 ${int(positions.length)} 件${positions.length && positions.length <= 5 ? `（第 ${positions.join('、')} 件）` : ''}，放着 ${int(rows.length - positions.length)} 件`
       : view === 'due' ? '过期的排最前' : view.startsWith('closed') ? '转交只算原单了结，是否解决看接手记录' : '';
     const row = it => {
       const out = finalOf(it), done = !it.state && Boolean(settledLabel(out)), nx = nextOf(it);
-      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) <= now));
+      const over = !done && (it.overdue || (now != null && stamp(nx) != null && stamp(nx) <= now));
       const group = opened ? '新进' : groupOf(it) === 'owed' ? '欠着' : '放着';
       const tag = done ? `<span class="tp-tag" data-tone="${TONE[out]}">${settledLabel(out)}</span>`
         : active(it) ? '<span class="tp-tag lg-running">正在办</span>'
