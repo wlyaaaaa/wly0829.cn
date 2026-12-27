@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gzipSync} from 'node:zlib';
+import {gzipSync, gunzipSync} from 'node:zlib';
 import handle from '../edge/edgeone/edge-functions/[[path]].js';
 
 const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
@@ -484,8 +484,77 @@ test('visitor retries finish before the browser deadline even after slow directo
   }
 });
 
-test('a failed directory confirmation cancels the open curve before returning origin data', async t => {
-  const route = 'computer/charts', f = visitorFixture(t, route);
+for (const route of ['chats', 'automation']) test(`${route} streams large JSON from both sources without buffering`, async t => {
+  const f = visitorFixture(t, route);
+  const json = JSON.stringify({route, text: '大'.repeat(route === 'chats' ? 1_981_970 : 367_345)});
+  assert.ok(Buffer.byteLength(json) > 1024 * 1024);
+  let buffered = 0;
+  for (const source of ['origin', 'body']) for (const gzip of [false, true]) {
+    f.reads.length = 0;
+    f.onFetch = step => {
+      if (step !== source) return;
+      // fetch has already decoded the body but kept the upstream encoding.
+      const res = new Response(json, {headers: {'Content-Encoding': 'gzip', 'Content-Type': 'application/json'}});
+      res.arrayBuffer = async () => { buffered++; throw RangeError('1 MB limit'); };
+      return res;
+    };
+    const response = await call(route, 'GET', {
+      ...(source === 'origin' ? {'X-Live-Origin-Sync': '1'} : {}),
+      'Accept-Encoding': gzip ? 'br, gzip' : 'gzip;q=0, *',
+    });
+    assert.equal(buffered, 0);
+    assert.equal(response.status, 200);
+    assert.deepEqual(f.reads, source === 'origin' ? ['origin'] : ['metadata', 'index', 'body', 'confirm']);
+    assert.match(response.headers.get('Server-Timing'), source === 'origin' ? /live_upstream_headers;/ : /live_body_headers;/);
+    assert.equal(response.headers.get('Content-Encoding'), gzip ? 'gzip' : null);
+    assert.equal(response.headers.get('X-Live-Compression'), gzip ? 'gzip-stream' : 'identity-stream');
+    const bytes = Buffer.from(await response.arrayBuffer());
+    assert.ok((gzip ? gunzipSync(bytes) : bytes).equals(Buffer.from(json)), 'complete original JSON');
+  }
+});
+
+test('visitor gzip without a header is recognized even across chunk boundaries', async t => {
+  const f = visitorFixture(t, 'chats'), packed = gzipSync('[123]');
+  f.onFetch = step => step === 'body' ? new Response(new ReadableStream({start(c) {
+    c.enqueue(packed.subarray(0, 1));
+    c.enqueue(new Uint8Array());
+    c.enqueue(packed.subarray(1));
+    c.close();
+  }})) : undefined;
+  for (const gzip of [true, false]) {
+    const response = await call('chats', 'GET', gzip ? {'Accept-Encoding': 'gzip'} : {});
+    assert.equal(response.headers.get('X-Live-Source'), 'visitor-content');
+    assert.equal(response.headers.get('Content-Encoding'), gzip ? 'gzip' : null);
+    assert.equal(response.headers.get('X-Live-Compression'), gzip ? 'gzip-stream' : 'identity-stream');
+    if (gzip) assert.deepEqual(Buffer.from(await response.arrayBuffer()), packed);
+    else assert.deepEqual(await response.json(), [123]);
+  }
+});
+
+test('an unavailable gzip encoder leaves the original JSON stream readable', async t => {
+  visitorFixture(t, 'automation');
+  t.mock.method(globalThis, 'CompressionStream', class { constructor() { throw Error('unavailable'); } });
+  const response = await call('automation', 'GET', {'Accept-Encoding': 'gzip'});
+  assert.equal(response.headers.get('Content-Encoding'), null);
+  assert.equal(response.headers.get('X-Live-Compression'), 'identity-stream');
+  assert.deepEqual(await response.json(), {via: 'visitor'});
+});
+
+test('a stalled gzip prefix is cancelled when the visitor read times out', async t => {
+  const f = visitorFixture(t, 'chats');
+  let cancelled = false;
+  f.onFetch = step => step === 'body' ? new Response(new ReadableStream({
+    start(c) { c.enqueue(Uint8Array.of(0x1f)); },
+    cancel() { cancelled = true; },
+  })) : undefined;
+  const response = await timedResponse(t, call('chats'));
+  assert.ok(cancelled);
+  assert.deepEqual(f.reads, ['metadata', 'index', 'body', 'origin']);
+  assert.deepEqual(await response.json(), {via: 'origin'});
+});
+
+for (const route of ['computer/charts', 'chats']) test(`failed confirmation cancels the open ${route} stream before fallback`, async t => {
+  const f = visitorFixture(t, route);
   for (const status of [0, 404]) {
     let cancelled = false, signal;
     f.onFetch = (step, current) => {
@@ -494,7 +563,9 @@ test('a failed directory confirmation cancels the open curve before returning or
       }));
       if (step === 'confirm') { if (!status) throw TypeError('fetch failed'); return new Response(null, {status}); }
     };
-    assert.deepEqual(await (await call(route)).json(), {via: 'origin'});
+    const response = await call(route, 'GET', route === 'chats' ? {'Accept-Encoding': 'gzip'} : {});
+    assert.equal(response.headers.get('X-Live-Source'), null);
+    assert.deepEqual(route === 'chats' ? JSON.parse(gunzipSync(await response.arrayBuffer())) : await response.json(), {via: 'origin'});
     assert.deepEqual(f.reads.slice(-2), ['confirm', 'origin']);
     assert.ok(cancelled && signal.aborted);
   }
@@ -519,7 +590,8 @@ test('curve first byte must arrive before committing origin headers or bypassing
         assert.equal((await response.json()).error, 'snapshot_unavailable');
       } else {
         assert.equal(response.headers.get('X-Live-Source'), 'visitor-content');
-        assert.deepEqual(await response.json(), {via: 'visitor'});
+        const bytes = Buffer.from(await response.arrayBuffer());
+        assert.deepEqual(JSON.parse(accept['Accept-Encoding'] ? gunzipSync(bytes) : bytes), {via: 'visitor'});
       }
     }
   }
