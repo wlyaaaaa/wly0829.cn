@@ -380,9 +380,22 @@ test("built access page binds the current grant model, formal origins and recove
   assert.match(runtime, /createGrantRecovery\(\(\) => query\(\)/);
   assert.match(runtime, /const local = !isAccessOrigin\(location\.origin, window\.top === window\)/);
   const imports = [];
+  const win = {};
   vm.runInNewContext(runtime.replace(/\bimport\s*\(/g, "captureImport("), {
+    window: win,
+    performance: { now: () => 0 },
+    setTimeout: () => 0,
+    clearTimeout() {},
     addEventListener() {},
-    document: { addEventListener() {} },
+    removeEventListener() {},
+    document: {
+      hidden: false,
+      addEventListener() {},
+      removeEventListener() {},
+      querySelectorAll: () => [],
+      createElement: () => ({ remove() {} }),
+      head: { append() {} },
+    },
     captureImport(specifier) {
       imports.push(specifier);
       return new Promise(() => {}); // Stop at the first request without loading the remote module.

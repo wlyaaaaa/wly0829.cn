@@ -402,9 +402,9 @@ test('startup 页将 39 Codex 前台与 40 Google Drive 并入对应启动行且
 
 test('startup 页在缺少匹配行、缺少 automatic_results 以及翻页后出现更高优先级行时行为正确', async () => {
   const page2Row = {
-    foreground_result_id: '39', launch_text: '只确认启动记录，调到前台的结果另列',
+    foreground_result_id: '39', launch_evidence: 'shell_login', launch_text: '只确认启动记录，调到前台的结果另列',
     name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled', launch_state: 'observed',
-    sources: [{ source: 'startup_folder', name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled' }],
+    sources: [{ source: 'startup_folder', name: 'ChatGPT 开机前台', raw_name: 'ChatGPT 开机前台.lnk', enabled: 'enabled', launch_evidence: 'shell_login' }],
   };
   let resolveNext;
   const su = loadStartup({
