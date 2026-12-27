@@ -1673,6 +1673,8 @@ def build_page_heads(real_pages, skill_cards):
             title = {'mcp': '连接电脑', 'computer-access': '授权与状态'}[path.parent.name]
             if path == SITE / 'computer-access/index.html':
                 access_description = '看个人资料、无限制授权和 Windows 现在各是什么状态；本人在可信设备上可以直接在这里办。'
+        if path == SITE / 'principles/index.html':
+            title = '我们怎样搭一套 Personal Agent 系统｜吴乐阳'
         if title != original_title:
             text = re.sub(r'<title>.*?</title>', lambda _: f'<title>{html.escape(title)}</title>', text, count=1, flags=re.S)
         if path.is_relative_to(SITE / 'live'):

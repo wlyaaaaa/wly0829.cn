@@ -127,7 +127,7 @@ def project_head(names):
 
 def controls(dist, live_projects=None):
     verification_files = ('baidu_verify_codeva-DRgaQnAmTK.html', 'sogousiteverification.txt')
-    for name in verification_files:
+    for name in (*verification_files, 'wly0829-cn-indexnow.txt', 'llms.txt'):
         shutil.copy2(ROOT / 'public' / name, dist / name)
     (dist / 'CNAME').write_text('wly0829.cn\n', encoding='utf-8')
     (dist / '.nojekyll').write_text('', encoding='utf-8')
