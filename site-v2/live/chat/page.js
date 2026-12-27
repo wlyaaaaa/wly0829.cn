@@ -429,6 +429,7 @@
   }
   let rereadTurns = false;
   window.Live.chatVisibilityChanged = () => {
+    if (viewer !== 'public') return;
     rereadTurns = true;
     chat = chatRead = null;
     missing('AI 对话 · 正在更新访客版');
@@ -542,8 +543,8 @@
         if (!leaving && !chat && !state.offline && ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
       },
       data(data, meta) {
-        if (chat && viewer === 'public' && meta.viewer?.kind === 'public' &&
-            (data?.visibility_revision !== chat.visibility_revision || window.Live.takesPriority(data, chat)))
+        if (chat && data && viewer === 'public' && meta.viewer?.kind === 'public' &&
+            (data.visibility_revision !== chat.visibility_revision || window.Live.takesPriority(data, chat)))
           window.Live.chatVisibilityChanged();
         // 已知轮次的旧链接直接替换地址。访客点“看对话页头”仍打开公开页头。
         const run = runOf(data);

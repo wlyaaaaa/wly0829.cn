@@ -34,6 +34,7 @@
   const offlinePage = /^\/(?:live|computer-access)(?:\/|$)/.test(location.pathname);
   const backupPages = offlinePage && fixture === null;
   const validAudience = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value);
+  const visibilityRevision = row => [row?.visibility_revision, row?.data?.visibility_revision].find(validAudience) || null;
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const key = localStorage.key(i);
@@ -612,9 +613,9 @@
         first.reading && confirmed.at !== first.reading.at) throw Error('group-changed');
     if (screenGroup && (routes.screen.viewer.device !== 'none' ||
         !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
-    const revision = value.visibility_revision ?? value.data?.visibility_revision;
+    const revision = visibilityRevision(value);
     if (directGroup === 'chats' && revision)
-      for (const route of Object.values(routes)) route.visibility_revision ??= revision;
+      for (const route of Object.values(routes)) route.visibility_revision = visibilityRevision(route) || revision;
     return { last, version: { id, etag, at: value.prepared_at }, routes, value };
   }
   async function restartReading() {
@@ -884,7 +885,7 @@
           if (!publicReading(packet) || packet.data.page !== 'home' || !packet.data.resources) return null;
           for (const key of ['home', 'home?view=header']) {
             const part = packet.data.resources[key];
-            if (part) part.visibility_revision ??= packet.visibility_revision ?? packet.data.visibility_revision;
+            if (part) part.visibility_revision = visibilityRevision(part) || visibilityRevision(packet);
           }
           const headers = new Headers(response.headers);
           headers.delete('ETag'); // The combined object's tag does not identify any individual route.
@@ -1065,13 +1066,14 @@
   const retired = new Set();
   let visibility, visibilityRead = 0;
   function acceptVisibility(packet, id, source) {
-    const next = packet.visibility_revision ?? packet.data?.visibility_revision;
-    if (next == null) return visibility == null;
+    const next = visibilityRevision(packet);
+    if (!next) return visibility == null && packet.visibility_revision == null && packet.data?.visibility_revision == null;
     if (next !== visibility && (retired.has(next) || id < visibilityRead)) return false;
     packet.data.visibility_revision = next;
     if (packet.data.chats && typeof packet.data.chats === 'object') packet.data.chats.visibility_revision = next;
-    visibilityRead = Math.max(id, visibilityRead);
+    // 同轮后发的缓存命中可能先到。只在建立或切换修订时记下请求序号。
     if (next === visibility) return true;
+    visibilityRead = Math.max(id, visibilityRead);
     const previous = visibility;
     visibility = next;
     const affected = currentEntries().filter(row => chatResource(row) && row.viewer.kind === 'public');
@@ -1093,7 +1095,7 @@
   }
   function takesPriority(row, prior) {
     if (!row || typeof row !== 'object') return false;
-    if (row.visibility_revision && row.visibility_revision !== prior?.visibility_revision ||
+    if (validAudience(row.visibility_revision) && row.visibility_revision !== prior?.visibility_revision ||
         row.withdrawn || restricted(row) && !restricted(prior) || row.hidden && !prior?.hidden ||
         Object.entries(row.visitor_labels || {}).some(([key, label]) => label && label !== prior?.visitor_labels?.[key])) return true;
     if (Array.isArray(row)) {
@@ -2238,8 +2240,11 @@
         return;
       }
       if (chatPage) {
-        const chats = file.resources.chats ?? file.resources.home ?? file.resources[e.path];
-        if (chats?.data && !acceptVisibility(chats, issued)) return;
+        // 先核齐整包，避免只采纳第一项就淘汰仍有效的修订，或让后一项切回旧稿。
+        const parts = Object.entries(file.resources || {}).filter(([path]) =>
+          path === 'home' || path === 'home?view=header' || /^chats(?:[/?]|$)/.test(path)).map(([, part]) => part);
+        if (parts.some(part => !part?.data || typeof part.data !== 'object') ||
+            new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) return;
       }
       const keep = !offline() && e.data != null;
       const keepList = !offline() && keepListReads(file);
@@ -2595,7 +2600,7 @@
             const lagging = () => !originSync && response.status === 200 && publicReading(body) && !e.data &&
               (tryBoard && !board || !manual && e.manualRead !== id) &&
               Date.parse(readingAt({ ...e, data: body.data, at: body.at })) < sampleClock(e.path) &&
-              !(chatResource(e) && body.visibility_revision && body.visibility_revision !== visibility) &&
+              !(chatResource(e) && (visibilityRevision(body) ?? visibility) !== visibility) &&
               !restricted(body.data) && !body.data.hidden && !offline() && directVisitor(e);
             // 重开总览只记了采时，没有上次正文。常见的改写标记本身不能证明刚收紧了范围。
             if (lagging() && (boardRoute(e) || !takesPriority(body.data))) {

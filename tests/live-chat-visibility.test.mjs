@@ -11,7 +11,7 @@ const now = new Date().toISOString(), earlier = new Date(Date.now() - 60000).toI
 const packet = (data, revision = old, at = now, who = viewer) => Response.json({
   at, now, viewer: who, seq: 7, rev: 'same', visibility_revision: revision, data
 });
-function harness(route, owner = false) {
+function harness(route, owner = false, script = client) {
   const calls = [], window = {}, document = { addEventListener() {}, querySelector: () => null };
   const env = { window, document, location: new URL('https://' + (owner ? 'wly0829.cn' : 'example.test') + '/live/' + route),
     localStorage: { getItem: key => owner && key === 'wly-cockpit-device' ? 'x'.repeat(43) : null, setItem() {} },
@@ -19,7 +19,7 @@ function harness(route, owner = false) {
     setInterval: () => 1, setTimeout: () => 1, clearTimeout() {},
     fetch: url => String(url).startsWith('/release-identity') ? Promise.resolve(Response.json({}))
       : new Promise(resolve => calls.push({ url: String(url), resolve })) };
-  runInNewContext(client, env);
+  runInNewContext(script, env);
   return { live: window.Live, calls, env };
 }
 
@@ -51,6 +51,7 @@ test('new public revision beats sample time and retires loaded archive, pending 
   const { live, calls, env } = harness('chats/');
   let cleared = 0, painted = 0;
   Object.assign(env, { viewer: 'public', returning: null, archive: { items: [{ id: 'before', title: 'fixture' }], cursors: new Set([50]) },
+    renderStats(d) { env.stats = d; }, drawBackground(d) { env.background = d; },
     doneCard: {}, lastHours: new Map(), drawSources() {}, document: { body: { classList: { remove() {} } } }, quotaReadings: new Map(), helperBatches: new Map(), clearPins() {}, clearBoards() { cleared++; }, setBar() {},
     updates: { cancel() { painted++; } }, U: { waitBusy() {} }, stopReturn() {}, missing() {}, renderRecent() {} });
   runInNewContext(portion('function resetArchive()', 'function readBoard(') +
@@ -62,16 +63,20 @@ test('new public revision beats sample time and retires loaded archive, pending 
   await first;
   const late = live.get('chats', { cursor: 100 });
   const fresh = live.refreshPath('chats');
+  const cached = live.get('chats', { window: '72h' });
+  calls[3].resolve(packet({ stats: [] }));
+  await cached; // 后发的旧修订先回，不得挡住先发的新修订。
   calls[2].resolve(packet({ board: { as_of: earlier, pinned: [{ id: 'neutral', content_locked: true }] } }, current, earlier));
   await fresh;
   assert.equal(env.archive.items.length + env.archive.cursors.size, 0);
   assert.equal(env.archive.depth, 1);
+  assert.equal(env.stats, null); assert.equal(env.background, null);
   assert.equal(cleared, 1);
   assert.equal(painted, 1);
   calls[1].resolve(packet({ items: [{ id: 'before' }] }));
   assert.equal((await late).data, null);
   const stale = live.refreshPath('chats', true);
-  calls[3].resolve(packet({ board: { as_of: now, pinned: [{ id: 'before' }] } }));
+  calls[4].resolve(packet({ board: { as_of: now, pinned: [{ id: 'before' }] } }));
   await stale;
   assert.deepEqual(shown, ['before', 'neutral']);
 });
@@ -144,6 +149,9 @@ test('archive distinguishes missing, count, failure and confirmed zero, and can 
   const draw = col => { env.fillColumn(card, 'archived', col, { columns: {} }); return card.main.html; };
   assert.match(draw(), /正在读近 7 天的归档名单/);
   assert.match(draw({ total: 6 }), /共 6 场，正在读名单/);
+  env.activeListState = { phase: 'ready' };
+  assert.match(draw({ total: 6 }), /共 6 场.*立刻重读/);
+  assert.doesNotMatch(draw({ total: 6, q: 'warming' }), /立刻重读/);
   env.activeListState = { readFailed: true };
   assert.match(draw(), /近 7 天归档名单这次没读到.*立刻重读/);
   assert.doesNotMatch(draw({ total: 0, q: 'partial' }), /没有归档/);
@@ -153,6 +161,11 @@ test('archive distinguishes missing, count, failure and confirmed zero, and can 
   env.archivedOf = runInNewContext('supplement = extra; archivedOf', env);
   assert.equal(env.archivedOf(env.summary), env.extra.archived7);
   assert.equal(env.pinsOf(env.summary), env.extra);
+  env.extra.archived7 = { total: 0, items: [] };
+  assert.equal(env.archivedOf(env.summary), env.summary.archived7);
+  env.archive.depth = 2; env.baseBoard = env.summary; env.boardOf = () => env.summary;
+  runInNewContext(portion('async function reloadArchive(', 'function resumeList(') + 'reloadArchive(archive)', env);
+  assert.equal(env.archive.depth, 0);
   assert.equal(env.archivedOf({ archived7: { total: 0 } }).total, 0);
 });
 
@@ -172,4 +185,55 @@ test('an older home sample can withdraw a displayed card before a late header ar
   calls[1].resolve(packet(home('first')));
   assert.equal((await late).data, null);
   assert.deepEqual(events, ['first', 'clear', 'replacement']);
+});
+
+test('an earlier data-only revision bypasses the sample check, malformed revisions do not', () => {
+  const lag = client.slice(client.indexOf('const lagging ='), client.indexOf('if (lagging()'));
+  const helpers = client.slice(client.indexOf('const validAudience'), client.indexOf('  try {', client.indexOf('const validAudience')));
+  const env = { originSync: false, response: { status: 200 }, publicReading: () => true, e: {}, tryBoard: false, manual: false, id: 1,
+    readingAt: () => earlier, sampleClock: () => Date.parse(now), chatResource: () => true, visibility: old,
+    restricted: () => false, offline: () => false, directVisitor: () => true };
+  const lagging = runInNewContext(helpers + lag + 'lagging', env);
+  for (const revision of ['', 'A'.repeat(64), 'x'.repeat(64), old]) {
+    env.body = { visibility_revision: revision, data: {} };
+    assert.equal(lagging(), true);
+  }
+  env.body = { data: { visibility_revision: current } };
+  assert.equal(lagging(), false);
+  env.body.visibility_revision = 'invalid';
+  assert.equal(lagging(), false);
+});
+
+test('fallback validates the whole batch and stamps every chat resource, without accepting malformed or retired revisions', async () => {
+  const { live } = harness('chats/', false, client.replace('window.Live = {', `window.Live = {
+    supply(file) { lastPublic = async () => file; readLast({ path: 'chats', token: '' }); },
+    saved: () => fallbackFile, revision: () => visibility,`));
+  const provide = async resources => {
+    live.supply({ last: 'fixture', resources });
+    await new Promise(setImmediate);
+    return live.saved()?.resources;
+  };
+  const part = revision => ({ visibility_revision: revision, data: {} });
+  for (const bad of ['', 'Z'.repeat(64)]) assert.equal(await provide({ chats: part(bad) }), undefined);
+  assert.equal(live.revision(), undefined);
+  const rows = { home: part(old), 'home?view=header': part(old), chats: part(old), 'chats?window=72h': part(old), 'chats/demo': part(old) };
+  assert.equal(await provide(rows), rows);
+  for (const row of Object.values(rows)) assert.equal(row.data.visibility_revision, old);
+  for (const bad of ['', 'Z'.repeat(64), current]) {
+    assert.equal(await provide({ ...rows, 'chats?window=72h': part(bad) }), rows);
+    assert.equal(live.revision(), old);
+  }
+  const next = { home: { data: { visibility_revision: current } }, chats: part(current) };
+  assert.equal(await provide(next), next);
+  assert.equal(await provide(rows), next);
+});
+
+test('detail refresh ignores owner notifications and empty data', () => {
+  const detail = src('chat/page'), env = { window: { Live: {} }, viewer: 'owner', chat: { visibility_revision: old }, missing() {} };
+  runInNewContext(detail.slice(detail.indexOf('let rereadTurns'), detail.indexOf('function missing(')) + 'window.Live.chatVisibilityChanged()', env);
+  assert.ok(env.chat);
+  env.viewer = 'public'; env.meta = { viewer }; env.data = null;
+  const start = detail.indexOf('if (chat &&', detail.indexOf('data(data, meta)'));
+  runInNewContext(detail.slice(start, detail.indexOf('const run = runOf(data)', start)), env);
+  assert.ok(env.chat);
 });

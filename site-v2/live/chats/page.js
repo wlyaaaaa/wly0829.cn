@@ -712,7 +712,8 @@
   }
   const { hasChatColumn } = U.chatFields;
   let supplement;
-  const columnOf = (col, extra) => !hasChatColumn(col) && hasChatColumn(extra) ? extra : col;
+  const columnOf = (col, extra) => !hasChatColumn(col) &&
+    (totalOf(col) > 0 ? listedOf(extra) > 0 : hasChatColumn(extra)) ? extra : col;
   const archivedOf = (board = boardOf()) => columnOf(board?.archived7, supplement?.archived7);
   function pinsOf(board) {
     if (!supplement?.pin_readings || !Array.isArray(supplement.pinned)) return board;
@@ -1005,7 +1006,8 @@
   }
   function fillColumn(card, key, col, b, headingOnly = false) {
     const archived = key === 'archived';
-    if (!hasChatColumn(col) && !(archived && col?.next != null)) {
+    const incomplete = activeListState?.phase === 'ready' && col?.q !== 'warming';
+    if (!hasChatColumn(col) && (incomplete || !archived || col?.next == null)) {
       if (archived) archiveRule.hidden = true;
       if (card.rule) card.rule.hidden = true;
       U.html(card.title, `<b>${colName(key)}</b>`, false);
@@ -1018,8 +1020,7 @@
         stopped: '已停下但没归档的对话名单', unknown: '状态还没确认的对话名单', archived: `近 ${ARCHIVED_DAYS} 天的归档名单`,
       }[key];
       const failed = state?.readFailed || state?.data?.read_error || col?.read_error || col?.q === 'read_failed' ||
-        state?.meta?.status >= 400 || !loadingPhase(state) && (col?.q === 'unknown' || reason && !refreshReason(reason) ||
-          state?.phase === 'ready' && (!col || col.q === 'partial' && !total));
+        state?.meta?.status >= 400 || incomplete || !loadingPhase(state) && (col?.q === 'unknown' || reason && !refreshReason(reason));
       const blocked = listWithdrawal || (state?.publicPaused && state.say) || (state?.offline && U.offlineCardText());
       const count = total > 0 ? `共 ${total} 场，` : '';
       const status = blocked ? U.waitText(blocked, { name, block: true }) : failed
@@ -1287,14 +1288,15 @@
   window.Live.chatVisibilityChanged = () => {
     if (viewer !== 'public') return;
     const depth = Math.max(archive.cursors.size, archive.depth || 0, returning?.pages || 0);
-    activeListState = headerState = homeFull = homeSources = recentSources = headingReading = hoursState = lastStats = null;
+    activeListState = headerState = homeFull = homeSources = recentSources = recentState = headingReading = hoursState = lastStats = null;
     lastHours.clear(); drawSources();
     clearList('');
     archive.depth = depth;
+    renderStats(null, U.waitWord); drawBackground(null);
     missing(U.waitWord); renderRecent();
   };
   async function reloadArchive(held) {
-    if (!held.depth || held.reading || !baseBoard && !supplement || nextArchived(archivedOf()) == null) return;
+    if (!held.depth || held.reading || !baseBoard && (!supplement || nextArchived(archivedOf()) == null)) return;
     held.reading = true;
     while (archive === held && held.cursors.size < held.depth && nextArchived(archivedOf()) != null) {
       const count = held.cursors.size;
