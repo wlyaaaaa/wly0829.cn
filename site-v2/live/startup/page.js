@@ -81,7 +81,7 @@
         title: [...new Set([r.launch_text || '', ...said].filter(Boolean))].join('；') };
     }
     if (r.launch_state === 'not_run') return { tone: '', cls: 'none', clock: '', word: '这次没启动', title: said.join('；') };
-    if (enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
+    if (r.enabled !== 'disabled' || enabledAny(r)) return { tone: 'amber', cls: 'wait', clock: '', word: '这次没确认', title: said.join('；') || '这次开机没找到它启动过的证据' };
     return { tone: '', cls: 'none', clock: '', word: '—', title: '设成停用，这次不该自己启动' };
   }
   const rowNames = r => [r?.name, r?.raw_name, ...sourcesOf(r).flatMap(s => [s?.name, s?.raw_name])].filter(v => typeof v === 'string');
@@ -157,7 +157,8 @@
   function row(r, bootAt, withNow = true, key = 'summary', targets = null) {
     const codex = isCodexRow(r);
     const n = now(r, bootAt), raw = codex ? '' : [...new Set(sourcesOf(r).map(s => s.raw_name).filter(Boolean))].join('\n');
-    const set = SETTINGS[r.enabled] || (r.enabled !== 'unknown' && sp(r.state_text || '')) || missing(key), parts = from(r);
+    const setting = r.enabled === 'mixed' && !enabledAny(r) ? 'unknown' : r.enabled;
+    const set = SETTINGS[setting] || (setting !== 'unknown' && sp(r.state_text || '')) || missing(key), parts = from(r);
     const note = automaticNote(r, key, targets);
     const name = codex && /^ChatGPT 开机前台(?:\.lnk)?$/.test(r.name || r.raw_name) ? 'Codex' : r.name || r.raw_name || '没有名字';
     return `<div class="su-row"><span class="su-name"${raw ? ` title="${esc(raw)}"` : ''}>${nameHtml(sp(name))}${note ? `<small class="su-auto">${esc(sp(note))}</small>` : ''}</span>` +
