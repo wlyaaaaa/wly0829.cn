@@ -309,6 +309,20 @@
         }
         const explicit = list.find(r => h.turn_id != null && h.turn_id === r.id ||
           h.id && Array.isArray(r.record.helper_ids) && r.record.helper_ids.includes(h.id));
+        // Older records associate a resumed helper with its first dispatch. Only
+        // move the current work if the parent times identify a single later turn.
+        const start = Date.parse(h.started_at), end = r => Date.parse(r.record.replied_at || r.reply?.at);
+        if (typed && explicit && !h.turn_id && /^(?:codex|gpt-child):/.test(h.id) && start > end(explicit)) {
+          const previous = h.reply || h.latest_reply || h.summary, at = Date.parse(previous?.at);
+          if (at >= Date.parse(explicit.at) && at <= end(explicit)) {
+            explicit.helpers.push({ ...h, state: 'unknown', status_kind: 'unknown', at: previous.at, started_at: null,
+              elapsed_seconds: null, turn_worked_seconds: null, localized: null, summary: previous === h.summary ? previous : null,
+              latest_reply: previous === h.latest_reply ? previous : null });
+          }
+          const targets = list.filter(r => start >= Date.parse(r.at) && (start <= end(r) || r.pending));
+          if (targets.length === 1) targets[0].helpers.push(h);
+          continue;
+        }
         const round = explicit || (h.turn_id == null && byTime(h.started_at || h.dispatched_at));
         if (round && (explicit || !Array.isArray(round.record.helper_ids))) round.helpers.push(h);
       }
@@ -355,12 +369,14 @@
           if (viewer === 'public' && (U.visitorFieldKind(h, key) === 'hidden' || U.visitorFieldKind(value, ['$', 'text', 'value']) === 'hidden')) continue;
           const body = field(value, h, chat, key);
           if (!visibleText(body)) continue;
-          const label = key !== 'summary' && state === 'done' && !h.field_gaps?.reply ? '交回' : '进展';
+          const label = key !== 'summary' && state === 'done' && !h.field_gaps?.reply ? '交回' :
+            unknown && key !== 'summary' ? '最新回复' : '进展';
           const line = chatCell(body, label, chat, 0, true), words = flatWords(line);
           const plain = words.replace(/^(?:交回|进展|摘要|最新回复|回复)[：:]\s*/, '');
           if (!plain || shown.has(plain) || key === 'latest_reply' && current.length) continue;
           shown.add(plain);
           current.unshift(/^(?:交回|进展|摘要|最新回复)[：:]/.test(words) ? line : `${label}：${line}`);
+          if (viewer === 'public') break;
         }
         lines.push(...current);
       }
