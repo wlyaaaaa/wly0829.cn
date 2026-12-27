@@ -122,6 +122,8 @@
   const publicMark = page.querySelector("[data-rule-public-mark]");
   const classes = document.documentElement.classList, pending = 'rules-owner-pending';
   let owner = false, ownerDevice, timer, active;
+  // 断线和超时不等于撤销。只有同一台设备仍选本人版，才保留已经读到的原文。
+  const sameOwner = () => owner && ownerDevice === window.ruleAccess()?.token;
   function reveal() {
     classes.remove(pending);
     if (entryHash && entryHash === location.hash) {
@@ -135,7 +137,7 @@
     // 右上角写现在这页是哪一版，跟着正文走（本人 12-03 02:25，M1619）
     window.LiveView?.shown?.(original ? 'owner' : 'public');
     if (owner === original) {
-      if (classes.contains(pending)) reveal();
+      if (classes.contains(pending)) { reveal(); update(); }
       return;
     }
     owner = original;
@@ -160,6 +162,10 @@
     if (!access) return void render(publicParts, false);
     const { official, token, lanPort } = access;
     if (owner && token !== ownerDevice) render(publicParts, false);
+    if (!navigator.onLine || event?.type === 'offline') {
+      if (!owner) render(publicParts, false);
+      return;
+    }
     if (event?.persisted && !owner) classes.add(pending);
     if (document.hidden && !classes.contains(pending)) return;
     let request = null;
@@ -177,7 +183,8 @@
       if (active !== request) return;
       const revoked = response.status === 401 || response.status === 403 || value?.viewer?.device === 'invalid';
       if (revoked) window.LiveView?.owner?.({ device: 'invalid' });
-      const heading = value?.source_title
+      if (!response.ok && !revoked && ![404, 410].includes(response.status) && sameOwner()) return;
+      const heading = typeof value?.source_title === 'string'
         ? new DOMParser().parseFromString(value.source_title, 'text/html').querySelector('[data-source-title]') : null;
       if (revoked || !heading || token !== window.ruleAccess()?.token || value.release !== releaseId || value.error
           || value.viewer?.kind === 'public' || typeof value.body !== 'string' || !value.body || typeof value.toc !== 'string') {
@@ -187,8 +194,9 @@
         ownerDevice = token;
         render([heading.innerHTML, value.toc, value.body, '约法 ' + value.charter_words + ' 字<br>' + value.topic_words + ' 字'], true);
       }
-    } catch {
-      if (active === request) render(publicParts, false);
+    } catch (error) {
+      // 读到损坏的 JSON 要撤回，传输中断则等下一轮再核。
+      if (active === request && (error instanceof SyntaxError || !sameOwner())) render(publicParts, false);
     } finally {
       if (active === request) {
         classes.remove(pending);

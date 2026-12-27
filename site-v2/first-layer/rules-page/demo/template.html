@@ -8,22 +8,22 @@
 <script>
 // 在解析正文前决定首屏。读原文和恢复历史页也用同一个判断，不保存设备值或原文。
 window.ruleAccess = () => {
-  if (!navigator.onLine || new URLSearchParams(location.search).has('fixture')) return null;
+  if (new URLSearchParams(location.search).has('fixture')) return null;
   const official = /(^|\.)wly0829\.cn$$/i.test(location.hostname);
   const port = Number(document.querySelector('meta[name="wly-lan-live-port"]')?.content);
   const lan = !official && location.protocol === 'http:' && location.port === '8829' && port >= 1024 && port <= 65535;
-  let token = '';
   try {
     if (!official && /(?:^|;\s*)wly-preview-view=public(?:;|$$)/.test(document.cookie)) return null;
-    // 从历史缓存返回时，另一页刚选的版本优先于这页离开前的页眉状态。
-    const selected = sessionStorage.getItem('wly-live-view');
-    if (selected ? selected === 'public' : window.LiveView?.isPublic?.()) return null;
-    token = localStorage.getItem('wly-cockpit-device') || '';
-  } catch { return null; }
+  } catch { /* 禁用 Cookie 时仍认窗口选择 */ }
+  // 从历史缓存返回时，另一页刚选的版本优先于这页离开前的页眉状态。
+  let selected, token = '';
+  try { selected = sessionStorage.getItem('wly-live-view'); } catch { /* 沿用页眉状态 */ }
+  if (selected ? selected === 'public' : window.LiveView?.isPublic?.()) return null;
+  try { token = localStorage.getItem('wly-cockpit-device') || ''; } catch { /* 家网本人入口无需配对值 */ }
   if (!/^[A-Za-z0-9_-]{43}$$/.test(token)) token = '';
   return token || lan ? { official, token, lanPort: lan ? port : 0 } : null;
 };
-if (window.ruleAccess()) {
+if (navigator.onLine && window.ruleAccess()) {
   document.documentElement.classList.add('rules-owner-pending');
   // rules.js 缺失、报错或一直没下载完时，放回随页的公开稿。
   const fallback = () => {
