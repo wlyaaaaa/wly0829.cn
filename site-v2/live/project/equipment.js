@@ -52,7 +52,6 @@
   const brief = (label, level = 'idle') => `<span class="eq-line" data-level="${level}"><i class="eq-dot" data-level="${level}" aria-hidden="true"></i>${esc(label)}</span>`;
   const subsection = (title, html) => `<div class="eq-sub"><h3>${title}</h3>${html}</div>`;
   const galleryHint = '<span class="eq-gallery-hint">点图看大图</span>';
-  const scaleCadence = '计划任务 · 代码变了才重量';
   const bar = (items, { overlap, labelsBelow = false } = {}) => {
     if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending()}</p>`;
     const total = items.reduce((n, [, value]) => n + value, 0);
@@ -216,7 +215,7 @@
   let actionPage = 0;
   const actionPageSize = 5;
 
-  function proxy({ m, value, field, detail, card, route, more, viewer }) {
+  function proxy({ m, value, field, detail, card, route, viewer }) {
     const running = value('running')?.count, takeover = value('takeover'), system = value('system_proxy');
     const none = takeover === '未发现活动 TUN';
     const off = none && running === 0 && system === '关';
@@ -238,10 +237,10 @@
     };
     const backupName = /^备用(.+?)保存的 TUN 开关$/.exec(U.fieldText(m.bird_tun?.label, viewer))?.[1];
     const backup = backupName ? `${esc(backupName)}（备用）${U.visitorRewrittenTag('备用客户端名称', '', viewer)}` : '备用客户端';
-    const now = card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
+    const now = card('now', '现在谁在管上网', '后台取数时核验', `<div class="eq-network">${flow}<div>`
       + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending()], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} ${esc(m.deviations.unit || '项')}` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
       + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`,
-    m.takeover, [intro('project-04', '怎么认出接管的代理')]);
+    takeover && m.takeover, [intro('project-04', '怎么认出接管的代理')]);
     now.footerLinks = link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')
       + link(route('/live/project/?id=pcconfig#pc-wiring'), 'AI 出口和守护 · 电脑大本营');
 
@@ -273,7 +272,15 @@
       newer.onclick = () => { actionPage--; show(); };
       show();
     } else actionPage = 0;
-    more(['installed', 'tracked_files', 'doc_files', 'code_files', 'doc_words'], { installed: clash(field('installed')) }, scaleCadence);
+    const scale = ['tracked_files', 'doc_files', 'code_files', 'doc_words'];
+    const installedAt = Number.isFinite(value('installed')?.count) && date(m.installed.at);
+    const scaleAt = scale.every(key => Number.isFinite(value(key)) && m[key].at === m.tracked_files?.at)
+      && date(m.tracked_files.at);
+    const rows = ['installed', ...scale].map(key => m[key]?.label
+      ? row(esc(m[key].label), key === 'installed' ? clash(field(key)) : field(key), detail(key)) : '');
+    const info = card('more-data', '更多数据', '规模有变化才更新时间', rows.join(''));
+    info.cut.textContent = [installedAt && '客户端核验于 ' + installedAt, scaleAt && '规模截至 ' + scaleAt].filter(Boolean).join(' · ');
+    info.cut.hidden = !info.cut.textContent;
   }
 
   let failoverPage = 0;
