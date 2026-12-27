@@ -18,6 +18,8 @@
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
   const phoneBatch = !!recordAt && section === 'phone_batch';
+  // 旧链接里的页码会随新批次移位。只给到日期的链接仍按原清单读取，不补造收件时刻。
+  const exactBatch = phoneBatch && /(?:Z|[+-]\d\d:\d\d)$/.test(recordAt);
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
   const archiveFold = archives ? document.createElement('div') : null;
   if (archiveFold) {
@@ -329,9 +331,9 @@
     const countLabel = uncertainEmpty(recordSource) ? '总数暂未核实'
       : recordTotal == null ? '' : `${total.startsWith('至少 ') ? '' : '共 '}${total}`;
     // 从别处点进某一次（诊断现场、手机传回这类 &record=）：写明只看这一条，并给回到全部的入口，不写“共 1 项”冒充全部。
-    const allTotal = recordAt && recordSource ? recordSource.total : null;
+    const allTotal = recordAt && !exactBatch && recordSource ? recordSource.total : null;
     const expired = recordReadState?.error === 'live_invalid_cursor';
-    if (recordAt && (expired || recordSource && (allTotal > items.length || recordSource.next))) {
+    if (recordAt && (expired || recordSource && (exactBatch || allTotal > items.length || recordSource.next))) {
       const all = new URL(location.href); all.searchParams.delete('record'); all.searchParams.delete('cursor');
       const allLabel = allTotal > items.length ? `看全部 ${count(allTotal, recordSource, 'total', unit)} ›` : '看全部 ›';
       U.html(title, `${[showName && esc(showName), expired ? '定位链接已失效' : '只看这一条'].filter(Boolean).join(' · ')}<a class="book-hero__all" href="${esc(all.pathname + all.search)}">${esc(allLabel)}</a>`);
@@ -745,8 +747,8 @@
   function watchRecords() {
     if (recordWatch) return;
     $('record-section').hidden = $('record-title').hidden = false;
-    const cursor = recordAt && params.get('cursor');
-    const query = cursor ? { section, cursor } : { section };
+    const cursor = recordAt && !exactBatch && params.get('cursor');
+    const query = exactBatch ? { section, record: recordAt } : cursor ? { section, cursor } : { section };
     const refresh = U.refreshList(cursor => window.Live.get(`projects/${enc(id)}/records`, { section, cursor }, undefined, true), (d, meta) => {
       recordReadState = meta; recordViewer = meta.viewer?.kind || 'public'; drawRecords(withTime(d, meta));
       recordsStaleAt = isStale(d) ? sourceTime(d) || meta.at : null; updateCutoff();
