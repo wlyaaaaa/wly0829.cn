@@ -47,14 +47,21 @@
   };
   function skillModel(s) {
     const providers = providersOf(s), win = {}, labels = new Map();
+    const legacyLast = providers.some(p => 'last_recorded_at' in p) ? null : s.as_of;
     for (const [id] of PERIODS) {
-      const rows = new Map(), v = {}, own = {}, complete = {}, onlyTop = [];
+      const rows = new Map(), v = {}, own = {}, complete = {}, lower = {}, last = {}, onlyTop = [];
       for (const p of providers) {
-        const w = p.windows?.[id];
-        v[p.fam.id] = num(w?.count);
+        const w = p.windows?.[id], host = p.fam.id, covered = p.coverage_by_window?.[id];
+        // 老回包只标整段历史是否有缺口，新回包逐段判断，首次使用日期不代表采集起点。
+        lower[host] = covered == null ? p.lower_bound === true : !covered;
+        v[host] = lower[host] && w?.count === 0 ? null : num(w?.count);
         const full = Array.isArray(w?.skills), items = list(full ? w.skills : w?.top).filter(t => t?.label);
-        complete[p.fam.id] = full && known(w.count) && p.lower_bound === false && !s.invalid_ledger_rows
-          && (id === 'all' || Date.parse(p.since) <= Date.parse(w.start));
+        complete[host] = full && known(v[host]) && (covered ?? (p.lower_bound === false && !s.invalid_ledger_rows
+          && (id === 'all' || Date.parse(p.since) <= Date.parse(w.start))));
+        const stamp = p.last_recorded_at || legacyLast, at = Date.parse(stamp);
+        if ((v[host] > 0 || items.length) && Number.isFinite(at) && (id === 'all' || at >= Date.parse(w.start))) {
+          last[legacyLast ? 'all' : host] = stamp;
+        }
         if (!full && items.length) onlyTop.push(p.fam.name);
         own[p.fam.id] = [...items].sort((a, b) => (num(b.count) || 0) - (num(a.count) || 0)).map(t => t.label);
         for (const t of items) { (rows.get(t.label) || rows.set(t.label, { name: t.label, v: {} }).get(t.label)).v[p.fam.id] = num(t.count); keepLabel(labels, t); }
@@ -62,12 +69,12 @@
       }
       const native = providers.find(p => p.fam.id === 'antigravity');
       const unverified = native?.windows?.[id]?.unverified_sources ?? (id === 'all' ? native?.unverified_sources : null);
-      win[id] = { start: earliest(providers.map(p => dateKey(p.windows?.[id]?.start))), v, own, rows, complete, onlyTop, unverified, starts: startsOf(providers, id) };
+      win[id] = { start: earliest(providers.map(p => dateKey(p.windows?.[id]?.start))), v, own, rows, complete, lower, last, onlyTop, unverified, starts: startsOf(providers, id) };
     }
     const cat = Array.isArray(s.catalog) ? s.catalog : Array.isArray(s.catalog?.skills) ? s.catalog.skills : null;
     const catalog = cat && [...new Set(cat.map(c => typeof c === 'string' ? c : c?.label).filter(c => typeof c === 'string' && c))];
     cat?.forEach(c => keepLabel(labels, c));
-    return { latest: s.as_of, refresh: num(s.refresh_seconds), win, catalog, labels, lower: Object.fromEntries(providers.map(p => [p.fam.id, p.lower_bound === true])),
+    return { refresh: num(s.refresh_seconds), win, catalog, labels,
       starts: Object.fromEntries(providers.map(p => [p.fam.id, dateKey(p.since)])),
       invalid: num(s.invalid_ledger_rows), href: '/live/records/?project=agents&section=skill_rows',
       through: Object.fromEntries(providers.map(p => [p.fam.id, p.recorded_through || null])), readAt: s.observed_at || s.as_of || null };
@@ -130,10 +137,10 @@
     const note = alias ? `<span class="ag-guide-name">讲解：${esc(alias)} ›</span>` : '';
     const title = href ? `<a class="tp-link ag-skill-guide" href="${esc(href)}" data-guide-tip="${esc(guide[1])}">${label}${note}</a>` : label;
     return `<details id="skill-${esc(encodeURIComponent(name))}"><summary class="ag-hrow__name">${tag ? `<span class="ag-hrow__label">${title}</span>${tag}` : title}</summary>
-      ${HOSTS.map(h => `<div>${h.name} ${readSkillCount(skillCount(name, h, w), s.lower[h.id])}</div>`).join('')}</details>`;
+      ${HOSTS.map(h => `<div>${h.name} ${readSkillCount(skillCount(name, h, w), w.lower[h.id])}</div>`).join('')}</details>`;
   }
   function bars(rows, keys, s, w) {
-    const f = only, { lower } = s, max = Math.max(1, ...rows.map(r => sum(r.v, keys)));
+    const f = only, { lower } = w, max = Math.max(1, ...rows.map(r => sum(r.v, keys)));
     return `<div class="ag-hrows">${rows.map(r => {
       const all = sum(r.v, keys), missing = keys.some(h => skillCount(r.name, h, w) == null);
       const right = `<b${f ? ` style="color:${fam(f).color}"` : ''}>${readSkillCount(all || (missing ? null : 0), missing || keys.some(h => lower[h.id]))}</b>${f && (all || !missing) ? '<small>次</small>' : ''}`;
@@ -184,7 +191,7 @@
     const every = f ? (w.own[f] || []) : [...w.rows.values()].sort((a, b) => sum(b.v, HOSTS) - sum(a.v, HOSTS)).map(r => r.name);
     const hs = f ? HOSTS.filter(h => h.id === f) : HOSTS;
     const nativeCount = hs.some(h => h.id === 'antigravity') && known(w.v.antigravity) ? w.v.antigravity : null;
-    const lower = hs.filter(h => s.lower[h.id] && (h.id !== 'antigravity' || nativeCount == null)).map(h => h.name);
+    const lower = hs.filter(h => w.lower[h.id] && (h.id !== 'antigravity' || nativeCount == null)).map(h => h.name);
     const missing = hs.filter(h => !known(w.v[h.id]) && !w.own[h.id]?.length).map(h => h.name);
     const names = missing.length === hs.length ? every : [...new Set([...every, ...(s.catalog || [])])];
     const unused = names.filter(n => hs.every(h => skillCount(n, h, w) === 0));
@@ -192,7 +199,7 @@
     const hidden = Math.max(0, visible.length - TOP) + unused.length, fold = U.shouldFold(hidden);
     const rows = (skillsOpen || !fold ? visible : visible.slice(0, TOP)).map(n => w.rows.get(n) || { name: n, v: {} });
     const total = f ? w.v[f] : null;
-    const line = !f ? '' : known(total) ? `${fam(f).name} ${lead(p, w.starts[f] || w.start)}一共用了${s.lower[f] ? '至少' : ''} ${int(total)} 次技能${total === 0 ? '' : `，用到 ${every.length} 个`}` : rows.length ? `${fam(f).name} 这段时间的技能没采到` : '';
+    const line = !f ? '' : known(total) ? `${fam(f).name} ${lead(p, w.starts[f] || w.start)}一共用了${w.lower[f] ? '至少' : ''} ${int(total)} 次技能${total === 0 ? '' : `，用到 ${every.length} 个`}` : rows.length ? `${fam(f).name} 这段时间的技能没采到` : '';
     const more = fold ? `<button type="button" class="ag-more ag-skillmore" data-skills-more aria-expanded="${skillsOpen}">${skillsOpen ? '收起' : `另 ${hidden} 个技能`}<span class="tp-chev" aria-hidden="true"></span></button>` : '';
     const never = (skillsOpen || !fold) && unused.length ? `<div class="ag-unused"><p class="ag-unused__head">没用过的 ${unused.length} 个</p><div class="ag-hrows">${unused.map(n =>
       `<div class="ag-hrow is-unused">${skillName(n, s, w)}<span class="ag-hrow__track"></span><span class="ag-hrow__num"><b>没用过</b></span></div>`).join('')}</div></div>` : '';
@@ -210,7 +217,8 @@
     const interval = seconds > 0 && (seconds % 60 ? `${seconds} 秒` : `${int(seconds / 60)} 分钟`);
     const old = (stale || !(s.refresh > 0)) && T.clock(lastRefresh?.at);
     const cadence = interval ? `每 ${interval}汇总一次${old ? `（按 ${old} 的设置）` : ''}` : '';
-    const reading = [asof(s.readAt, summaryAt), cadence, s.latest && `最近一次用技能在 ${T.when(s.latest)}`].filter(Boolean).join(' · ');
+    const latest = f ? w.last[f] : Object.values(w.last).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    const reading = [asof(s.readAt, summaryAt), cadence, latest && `${f ? fam(f).name + ' ' : ''}最近一条技能记录在 ${T.when(latest)}`].filter(Boolean).join(' · ');
     const title = s.catalog ? `三家常用的技能 · 共 ${int(s.catalog.length)} 个` : '三家常用的技能';
     return `<section class="tp-panel ag-moved" id="skills-used">${head(key, title, s.win.all.start, reading)}
       ${chips()}
