@@ -37,6 +37,7 @@
   let pinned = null;
   let ticking = false;
   let entryHash = location.hash;
+  let restoredHash = '';
 
   function mark(item) {
     if (item === current) return;
@@ -67,9 +68,20 @@
     return found;
   }
 
+  // 前进、后退时浏览器会在 popstate 后恢复滚动位置。只有回到标题的落点才按目录标。
+  function restoredItem() {
+    if (!restoredHash) return;
+    const item = items.find(({ a }) => a.hash === restoredHash);
+    if (!item) return;
+    const top = item.el.getBoundingClientRect().top;
+    const margin = parseFloat(getComputedStyle(item.el).scrollMarginTop);
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 1;
+    if (Math.abs(top - margin) <= 1 || (atEnd && top > margin)) return item;
+  }
+
   function update() {
     ticking = false;
-    mark(pinned || pick());
+    mark(pinned || restoredItem() || pick());
   }
 
   function schedule() {
@@ -85,6 +97,7 @@
     if (!item) return;
     event.preventDefault();
     if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+    restoredHash = '';
     pinned = item;
     mark(item);
     item.el.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -93,7 +106,8 @@
   // 读的人自己动了（滚轮、触摸、键盘、拖滚动条），就回到按位置标
   const release = () => {
     entryHash = '';
-    if (!pinned) return;
+    if (!pinned && !restoredHash) return;
+    restoredHash = '';
     pinned = null;
     schedule();
   };
@@ -106,7 +120,7 @@
 
   addEventListener('scroll', schedule, { passive: true });
   addEventListener('resize', schedule);
-  addEventListener('popstate', () => { pinned = null; schedule(); });
+  addEventListener('popstate', () => { pinned = null; restoredHash = location.hash; schedule(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(schedule);
   update();
 
