@@ -180,9 +180,20 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(d.select('.shortcut')), 34)
         self.assertIn('Ctrl+Win+/', d.article.text)
 
+    def collaboration_doc(self):
+        doc = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
+        resource = doc.select_one('script[src="/guides/readings.js"]')['src']
+        # 连同组装器发出的随页数据一起核对。实际交互另在浏览器中检查。
+        script = (self.dist / resource.lstrip('/')).read_text('utf-8')
+        content, _ = json.JSONDecoder().raw_decode(script.split('const data = ', 1)[1])
+        doc.select_one('#task-grid').append(BeautifulSoup(content['proof'], 'html.parser'))
+        for key, text in content['copies'].items():
+            doc.find(id=key)['data-copy-text'] = text
+        return doc
+
     def test_default_and_alias(self):
         root = self.dist / 'guides'
-        doc = BeautifulSoup((root / 'index.html').read_text('utf-8'), 'html.parser')
+        doc = self.collaboration_doc()
         self.assertEqual(doc.h1.text, '如何和我的 AI 协作')
         self.assertEqual(doc.main['data-slug'], 'command-my-ai')
         self.assertEqual(doc.main['data-level'], 'D')
@@ -201,22 +212,27 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(doc.select('.roster .groups button')), 5)
         self.assertEqual([b['data-column'] for b in doc.select('.matrix [data-column]')], list('UWOSFARLNH'))
         rows = doc.select('.matrix tbody tr')
-        self.assertEqual([len(doc.select(f'.matrix tr[data-category="{i}"]')) for i in range(1, 5)], [2, 5, 3, 4])
-        self.assertEqual(len(rows), 14)
-        self.assertEqual(len(doc.select('.matrix td')), 140)
-        self.assertEqual(len(doc.select('.matrix td:first-of-type .owner')), 8)
+        topics = {row['data-proof']: row for row in rows}
+        proofs = {item['data-proof-id']: item for item in doc.select('.roster [data-proof-id]')}
+        self.assertEqual(set(topics), set(proofs))
+        self.assertEqual({tr['data-category'] for tr in rows}, set('1234'))
+        self.assertEqual(len(doc.select('.matrix td button')), len(rows) * 10)
         self.assertEqual(len(doc.select('.overview a')), 3)
-        self.assertIn('8 类出手 / 6 类自理', doc.select_one('.overview').text)
+        actions = len(doc.select('.matrix td:first-of-type .owner'))
+        self.assertIn(f'{actions} 类出手 / {len(rows) - actions} 类自理', doc.select_one('.overview').text)
+        for key, row in topics.items():
+            self.assertTrue(row['data-say'] and row['data-route'] and row.th.button['data-reason'])
+            self.assertTrue(all(button['data-reason'] for button in row.select('td button')))
+            self.assertTrue(proofs[key].select_one('.proof-brief p').text and proofs[key].select_one('.proof-full p').text)
+        self.assertEqual(len(topics['visual'].select('.main')), 3)
+        self.assertEqual(len(topics['ideas'].select('.main')), 4)
+        self.assertEqual(len(topics['check'].select('.branch')), 2)
+        self.assertFalse(topics['check'].select('.main'))
+        self.assertFalse(topics['jobs'].select('.main'))
+        self.assertEqual([s.text for s in topics['front'].select('.alt')], ['备1 high', '备2 xhigh'])
+        self.assertIn('Opus 5.6 high', topics['front']['data-route'])
+        self.assertEqual(topics['front'].select_one('.main').text, 'xhigh')
         cells = [tr.select('td') for tr in rows]
-        self.assertNotIn('data-fact', cells[0][5].button.attrs)
-        self.assertEqual(cells[11][5].button['data-fact'], 'ev-fact')
-        self.assertIn('专业医疗', cells[0][1].button['data-reason'])
-        self.assertEqual(cells[6][1].button['data-fact'], 'ev-new')
-        for row, col, expect in [(2, 1, ['medium', 'high/max']), (3, 2, ['xhigh', 'max']),
-                                 (9, 5, ['medium', 'high'])]:
-            self.assertEqual([pill.text for pill in cells[row][col].select('span')], expect)
-        self.assertTrue(all(cells[9][i].select_one('.ban') for i in (1, 2)))
-        self.assertTrue(all('medium' in cells[i][9].text for i in (10, 12)))
         self.assertNotRegex(str(doc.article), r'免费调研|免费深研|Lyria|video-scaffold|chinese-asr|法院|机关|data-compare-switcher')
         for index in (5, 8):
             self.assertEqual(len(cells[-1][index].select('span')), 1)
@@ -243,7 +259,7 @@ class GuideBuild(unittest.TestCase):
         matrix_text = doc.section['data-copy-text']
         self.assertNotIn('清除选中', matrix_text)
         self.assertIn('任务｜本人｜', matrix_text)
-        self.assertEqual(matrix_text.count('本人｜通常由 AI 自理'), 6)
+        self.assertEqual(matrix_text.count('本人｜通常由 AI 自理'), len(rows) - actions)
         for head in doc.select('.matrix [data-column]'):
             self.assertIn(head['data-limit'], matrix_text)
         for tr in doc.select('.matrix tbody tr'):
@@ -251,7 +267,7 @@ class GuideBuild(unittest.TestCase):
         for row in doc.select('.matrix tbody tr'):
             self.assertEqual(len(row.select('td')), 10)
             self.assertIn(row.th.text, matrix_text)
-            for button in row.select('[data-reason]'):
+            for button in row.select('[data-reason]:not([data-role="通常不派"])'):
                 self.assertIn(button['data-reason'], matrix_text)
         for section in doc.select('article section'):
             copied = section['data-copy-text']
@@ -309,7 +325,7 @@ class GuideBuild(unittest.TestCase):
                                     sound_generation=dict(preferred_model_label='Test Sound (audio)'))
 
     def test_collaboration_quick_reference(self):
-        page = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
+        page = self.collaboration_doc()
         matrix, live, console, reasons, appendix = page.select('article section')
         self.assertEqual(len(matrix.select('.quick-links a')), 6)
         for a in page.select('article a[href^="#"]'):
@@ -346,7 +362,7 @@ class GuideBuild(unittest.TestCase):
                     self.assertIn(item.get_text(), section['data-copy-text'])
 
     def test_collapsed_evidence(self):
-        page = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
+        page = self.collaboration_doc()
         section = page.select_one('#evidence-failover')
         self.assertEqual(len(section.select('.forks dt')), 6)
         evidence, jobs = section.select('details')
@@ -354,7 +370,7 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(evidence['id'], 'evidence-details')
         self.assertEqual(len(evidence.select('.panel')), 6)
         self.assertEqual(len(jobs.select('.automation tbody tr')), 13)
-        # 检视条读取隐藏节点的文本，每个有依据的列头和单格都须指到折叠栏内唯一的实测项。
+        # 第 04 节的原有直达地址和列头引用仍指向对应实测。
         metrics = evidence.select('.metric[id^=ev-]')
         linked = {button['data-fact'] for button in page.select('.matrix [data-fact]')}
         self.assertEqual(len(metrics), 13)
@@ -378,7 +394,7 @@ class GuideBuild(unittest.TestCase):
 
     def test_routing_review(self):
         source = HERE / 'content/command-my-ai'
-        for name in ('guide.json', 'template.html', 'sync_from_roster.py'):
+        for name in ('guide.json', 'template.html', 'sync_from_roster.py', 'evidence.py'):
             (self.root / name).write_bytes((source / name).read_bytes())
         script = self.root / 'sync_from_roster.py'
         sync, _, data = self.ai_fixture()
@@ -412,7 +428,7 @@ class GuideBuild(unittest.TestCase):
         doc = BeautifulSoup((self.root / 'body.html').read_text('utf-8'), 'html.parser')
         self.assertEqual([td.text for td in doc.select('.automation tbody td')][-2:],
                          ['Astra 6.3 medium', 'Opus 5.6 xhigh'])
-        self.assertEqual(doc.select_one('.matrix tbody tr:last-child .main').text, 'medium')
+        self.assertIn('medium', doc.select_one('.matrix tbody tr:last-child .branch').text)
         self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#evidence-failover')['data-copy-text'])
 
     def test_generation_change_drops_old_evidence(self):
@@ -458,7 +474,7 @@ class GuideBuild(unittest.TestCase):
                     else:
                         self.assertEqual(actual, item.text)
                 if key == 'GEMINI_NEON':
-                    self.assertNotIn('8.33', result.select_one('#evidence-failover')['data-copy-text'])
+                    self.assertNotIn('8.06', result.select_one('#evidence-failover')['data-copy-text'])
                 if key in ('OPUS_55', 'OPUS_56'):
                     self.assertNotIn('70.21%', str(result))
                     self.assertNotIn('1938', str(result))
@@ -496,11 +512,13 @@ class GuideBuild(unittest.TestCase):
         sync, template, data = self.ai_fixture()
         sync['ROWS'][0][-1]['U'] = ('定范围', '本人指定。')
         doc = BeautifulSoup(sync['render'](template, data), 'html.parser')
-        self.assertIn('表内 14 类：9 类出手 / 5 类自理', doc.select_one('.overview').text)
+        total = len(sync['ROWS']) + 1
+        count = len(doc.select('.matrix td:first-of-type .owner'))
+        self.assertIn(f'{count} 类出手 / {total - count} 类自理', doc.select_one('.overview').text)
         sync['ROWS'].pop()
         shorter = BeautifulSoup(sync['render'](template, data), 'html.parser')
-        self.assertIn('表内 13 类：9 类出手 / 4 类自理', shorter.select_one('.overview').text)
-        self.assertIn('13 类任务', shorter.select_one('.matrix')['aria-label'])
+        self.assertIn(f'{count} 类出手 / {total - count - 1} 类自理', shorter.select_one('.overview').text)
+        self.assertIn(f'{total - 1} 类任务', shorter.select_one('.matrix')['aria-label'])
         with self.assertRaisesRegex(ValueError, '第三人称'):
             sync['render'](template.replace('<code>这场只给我看</code>', '这场只给我看'), data)
 

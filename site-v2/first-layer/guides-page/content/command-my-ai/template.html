@@ -6,14 +6,14 @@
     <span><a href="/rules/">规则页</a> · AI 必守条款</span>
   </div>
   <div class="overview">
-    <a href="#task-grid"><b>谁来做 <small>9 款模型 · 本人 {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>「修好网页上挤在一起的字，附对比图。」照截图修网页交 @O*，新建网页交 @A xhigh。</a>
+    <a href="#task-grid"><b>谁来做 <small>表内 {{TASK_COUNT}} 类 · {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>点任意格，就在这行看理由和后备。照截图修旧页找 @O*，按定稿做新页找 @A xhigh。</a>
     <a href="#media-lines"><b>画面与声音 <small>以雨夜关门为例</small></b>从零画优先 {{IMAGE_PRIMARY}}，保原样优先 {{IMAGE_FALLBACK}}。<br>{{SOUND_SHORT}} 做音效，@N* 独立盲听。</a>
     <a href="#dual-ai"><b>在笔记本前找谁 <small>双机的 5 种用法</small></b>在远控窗口里提要求，台式机接单。切到笔记本的 Codex，笔记本接单。</a>
   </div>
   <div class="roster" id="task-grid">
     <div class="tools-row" data-no-copy>
       <div class="groups" role="group" aria-label="按任务分类">{{FILTERS}}</div>
-      <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>主接</span><span><i class="alt"></i>协同 / 后备</span><span><b class="ban">✕</b> 禁区</span><span>本人留白由 AI 自理，型号留白通常不派</span></div>
+      <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>主接 · 多个一起派</span><span><i class="assist"></i>按需协同</span><span><i class="alt"></i>备 1 → 备 2</span><span><i class="branch"></i>任选 / 分项</span><span><b class="ban">✕</b> 禁区</span></div>
     </div>
     <div class="table-pan" tabindex="0" role="region" aria-label="任务分工表，窄窗口可横向浏览">
       <table class="matrix" aria-label="{{TASK_COUNT}} 类任务、本人和 9 款模型的常规分工">
@@ -25,12 +25,9 @@
       </table>
     </div>
     <div class="inspector" data-no-copy>
-      <button type="button" data-clear hidden>清除选中</button>
-      <div aria-live="polite" aria-atomic="true">
-        <p class="hint"><b>点任务查分工</b>　点型号看它负责哪些任务，点档位看理由和后备。本人栏可点空格，再点收起。<span class="pan-tip">表格可左右滑动。</span></p>
-        <div class="reading" hidden></div>
-      </div>
+      <p class="hint"><b>点任意格，就在这行看依据。</b>　本人空白由 AI 自理，型号空白通常不派。无编号的「备」按条件选。方向键换格，回车查看，Esc 收起。<span class="pan-tip">表格可左右滑动。</span></p>
     </div>
+    <aside hidden data-no-copy data-proof-library>{{PROOFS}}</aside>
   </div>
 
   <figure class="demo rain">
@@ -427,9 +424,9 @@
   <h3>六个最容易选错的地方<small>先看题目，再看实测档和日常用档</small></h3>
   <dl class="forks">
     <dt>同一页，建新还是修旧？</dt>
-    <dd>建新页用 @A xhigh，修挤字用 @O*，微调样式用 @A*。<span data-requires="ev-new ev-fix">两项评测各有领先者。修旧测 max，日常用 xhigh。</span> <a href="#ev-new">建新</a> · <a href="#ev-fix">修旧</a></dd>
+    <dd>建新页用 @A xhigh，修挤字用 @O*，微调样式用 @A*。<span data-requires="ev-new ev-fix">定稿新页后备先 @W high 再 @O*。修旧测 max，日常用 xhigh。</span> <a href="#ev-new">建新</a> · <a href="#ev-fix">修旧</a></dd>
     <dt>读大项目就该升档？</dt>
-    <dd><span data-requires="ev-read">@N 从 high 升到 xhigh，读代码答题的正确率提高 <b>8.33 个百分点</b>，模拟排障反少 <b>2.5 分</b>。</span> 读代码和排障分开派。<a href="#ev-read">看两组结果</a></dd>
+    <dd><span data-requires="ev-read">@N 从 high 升到 xhigh，读代码答题的正确率提高 <b>8.06 个百分点</b>，模拟排障反少 <b>2.5 分</b>。</span> 读代码和排障分开派。<a href="#ev-read">看两组结果</a></dd>
     <dt>日常稿和正式报告谁写？</dt>
     <dd>日常整理交 @W*，重要报告由 @O* 统稿。固定步骤的批量工作交 @S*。</dd>
     <dt>找错和挑图能合并吗？</dt>
@@ -437,7 +434,7 @@
     <dt>找到页码就能引用吗？</dt>
     <dd>@H* 圈位置，@N* 精读图表影音。事实、单位和计算输入回原件逐项核，材料太长分段保留出处。</dd>
     <dt>难题一律用 max 吗？</dt>
-    <dd>常规代码由 @A* 接。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，自动任务禁用。</dd>
+    <dd>日常后端和终端操作交 @A*，独立修改非前端代码交 @W*。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，自动任务禁用。</dd>
   </dl>
   <details id="evidence-details">
     <summary>展开查看 · 13 项实测依据、比较口径与升档条件</summary>
@@ -448,17 +445,17 @@
         <span class="metric" id="ev-fix" data-compare="OPUS_56,ASTRA" data-compare-for="claude-opus-5-6,gpt-6.3-astra" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">Vals SWE-bench Multimodal v1，480 道带截图的前端仓库题，统一工具跑隐藏测试。max 同档改对率，@O <b>70.21%</b>、@W 61.67%、@A 43.13%。日常用 xhigh，缺这个档的同题比较。</span>
       </div>
       <div class="panel"><h4>大库问答、排障与版式</h4>
-        <span id="ev-read" class="metric" data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon">@N high → xhigh，读库问答 <b>59.41% → 67.74%</b>，后者第 1。Horizon-SRE 模拟排障评分 <b>61.0 → 58.5</b>。常规跨系统查因先只读，独立重读大库才升档。</span>
-        <span id="ev-draft" class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium">@H xhigh 在 AA-Briefcase 呈现项 <b>1884，第 1</b>，总分 1753、分析 1834。GDP.pdf 信息提取 high 全达标率 36.4%。闭卷 xhigh 的 18.1% 指未全答对时的错答占比，不能当作 PDF 错误率。</span>
+        <span id="ev-read" class="metric" data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon">@N high → xhigh，读库问答 <b>59.68% → 67.74%</b>，后者第 1。Horizon-SRE 模拟排障评分 <b>61.0 → 58.5</b>。常规跨系统查因先只读，独立重读大库才升档。</span>
+        <span id="ev-draft" class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium">@H xhigh 在 AA-Briefcase 呈现项 <b>1882</b>，总分 1751、分析 1833。GDP.pdf 信息提取 high 全达标率 36.4%。闭卷 xhigh 的 18.1% 指未全答对时的错答占比，不能当作 PDF 错误率。</span>
       </div>
       <div class="panel"><h4>日常执行、正式成品与批处理</h4>
         <span id="ev-auto" class="metric" data-model="OPUS_56" data-evidence-for="claude-opus-5-6" data-compare="OPUS_55" data-compare-for="claude-opus-5-5">@O → @W，同为 medium。AutomationBench-AA 目标达成率 <b>52.92% → 82.10%</b>，AA v5.1 综合每题 $2.91 → $1.62。52.96% 单指 @W medium 在 AA 自家编程工具上的改仓子项。</span>
-        <span id="ev-report" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6">AA-Briefcase v1.1，同为 xhigh，@O / @W 成品 Elo <b>1753 / 1702</b>，分析 2055 / 1931。</span>
+        <span id="ev-report" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6">AA-Briefcase v1.1，同为 xhigh，@O / @W 成品 Elo <b>1750 / 1700</b>，分析 2052 / 1929。</span>
         <span id="ev-batch" class="metric" data-model="SONNET" data-evidence-for="claude-sonnet-5-6">AutomationBench-AA，历史基线 Sonnet 5.5 low 39.55% → @S low <b>73.59%</b>。旁证固定步骤执行，本机安装验收缺同题比较。</span>
       </div>
       <div class="panel"><h4>核代码与试读</h4>
-        <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。AA-Briefcase 成品 1644 / 1689 是另一项，不能推算代码审查命中率。</span>
-        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">写作旁证 · @O medium 在 ToneBench 英语脚本写作的 Elo 为 <b>2487</b>。审美缺同题分。看图定位文字误报较多来自本机使用经验。</span>
+        <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。独立代码查错另看 Macroscope 的 195 次提交。@A high 报告属实率 92.4%，已知问题检出率 73.1%。</span>
+        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">写作旁证 · 12 月 26 日英语口播榜，@O medium 得 <b>1852</b> 分。中文试读和审美缺同题分。看图找错曾有误报，依据是本机使用记录。</span>
         <p>跨家评方案时，非 Claude 的技术实现交 @W high，产品体验和文案交 @O*。Claude 的方案交 @A*，重大方案升 xhigh。</p>
       </div>
       <div class="panel"><h4>极难题与深层排障</h4>
@@ -484,8 +481,8 @@
     </div>
   </details>
   <details id="job-list">
-    <summary>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项等原入口恢复　｜　按任务查主选与后备</summary>
-    <p>主选不可用时找该项后备。两者都不可用或没有后备时，记下原因，提醒并暂停这一项。</p>
+    <summary>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备　｜　按任务查主选、理由与后备</summary>
+    <p>主选不可用时找该项后备。普通条件复核还可按平台补选，登录每轮只试首个可用者。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
     {{AUTOMATION}}
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/ledger/">AI 自动任务账本</a>。</p>
   </details>
@@ -601,13 +598,13 @@
       <thead><tr><th>卡点</th><th>① 先做什么</th><th>② 实名接替</th><th>③ 何时恢复</th></tr></thead>
       <tbody>
         <tr data-kind="connection"><th>连接异常<br>429 / 5xx / 401</th><td>无额度标记的 429、满载或 5xx 按提示重试。401 先修登录。</td><td>保留原型号原档。同额度主持仍能用、只有子任务报耗尽时，接续原线程。</td><td>提交结果未知先核实，只接未完部分。</td></tr>
-        <tr data-kind="account"><th>只有 @A 不可用</th><td>账号仍可用时，按任务转给 @R。机械活 low 或 medium，单页只读、规格和改法明确的小单 medium。</td><td>@R xhigh 接开发、多步网页和一般复核，复杂设计、架构评审与深查用 max。普通前端和惊艳样板转 @O*。3D 和重交互先 @R max 再 @O*。</td><td>纯前端或 3D 技术后备可选 @W high。限定型号或 @A max 不自动替代。</td></tr>
-        <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。前端、重要查证交 @O*，大库交 @N xhigh。可安全重做的网页交 @N*，用 Antigravity 命令行 <code>/browser</code> 连本人 Chrome，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
+        <tr data-kind="account"><th>只有 @A 不可用</th><td>账号仍可用时，按任务转给 @R。机械活 low 或 medium，单页只读、规格和改法明确的小单 medium。</td><td>@R xhigh 接开发、多步网页和一般复核，复杂设计、架构评审与深查用 max。定稿新页先 @W high 再 @O*。惊艳样板和视觉构思保留 @O*。3D 和重交互先 @R max。</td><td>3D 也缺 @R 时，纯施工先 @W high 再 @O*，仍需定样用 @O*。限定型号或 @A max 不自动替代。</td></tr>
+        <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。定稿新页和普通代码查错先 @W high，再 @O*。重要查证交 @O*，大库交 @N xhigh。可安全重做的网页交 @N*，用 Antigravity 命令行 <code>/browser</code> 连本人 Chrome，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
         <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>单独转交且生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，能安全重派才自动换。仅超时或 429 先核实。</td><td>@N* 原样转给 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调不自动换，两家已并行时也不重复派。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
         <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>
         <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本离线、报错、缺额度或型号，回执允许才转台式机 @H 同档做只读快筛。其他端缺型号先问换 Antigravity 账号，等答。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>均缺只停听审签收。指定验收等原机。额度恢复，快筛先用笔记本。</td></tr>
-        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>只按该行接替。无人接手时，说明原因，提醒并暂停该项。</td><td>等原入口恢复，不随对话换号。</td></tr>
+        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>按该项安排接替。普通条件复核还可按平台补选。无人接手时，说明原因，提醒并暂停该项。</td><td>等原入口恢复，不随对话换号。</td></tr>
       </tbody>
     </table>
     <p class="note">由接手者把这单做完。原入口实际能接单后，新任务才回去。其他独立工作继续。</p>

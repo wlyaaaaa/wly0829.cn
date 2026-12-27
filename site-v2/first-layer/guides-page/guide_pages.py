@@ -1,7 +1,7 @@
 """Build the public workbench exclusively from public files. Originals go to a separate archive."""
 from base64 import b64encode
 from hashlib import sha256
-from html import escape
+from html import escape, unescape
 import json
 import mimetypes
 import os
@@ -318,6 +318,24 @@ def write_interaction(guide, dest):
             f'<script src="{href(guide)}interaction.js"></script>')
 
 
+def split_readings(body, folder):
+    """将协作册点击才用的依据和复制稿随页交付。无脚本时仍能直接读表和五节正文。"""
+    copies = {}
+    def take_copy(m):
+        copies[m[1]] = unescape(m[2])
+        return f'<section id="{m[1]}">'
+    body = re.sub(r'<section id="([^"]+)" data-copy-text="([^"]*)">', take_copy, body)
+    proof = re.search(r'<aside hidden data-no-copy data-proof-library>.*?</aside>', body, re.S)
+    if not proof:
+        raise ValueError('协作手册缺少行内依据')
+    payload = json.dumps(dict(copies=copies, proof=proof[0]), ensure_ascii=False, separators=(',', ':'))
+    script = (f'(() => {{\nconst data = {payload};\n'
+              'for (const [id, text] of Object.entries(data.copies)) document.getElementById(id).dataset.copyText = text;\n'
+              'document.querySelector("#task-grid").insertAdjacentHTML("beforeend", data.proof);\n})();\n')
+    (folder / 'readings.js').write_text(script, encoding='utf-8')
+    return body[:proof.start()] + body[proof.end():] + '<script src="/guides/readings.js"></script>'
+
+
 def write_public(public, site, header, with_motion):
     if any('_private' in guide or guide['visibility'] not in STATUS for guide in public.values()):
         raise ValueError('本人原稿不能写入公开目录')
@@ -354,6 +372,8 @@ def write_public(public, site, header, with_motion):
             toc, body = '<p>本篇正文仅本人可见</p>', veil(guide)
         else:
             toc, body, _ = render_sections(guide, public_dir=dest.parent)
+            if slug == DEFAULT:
+                body = split_readings(body, dest.parent)
             if assets := guide.get('_assets'):
                 for source in assets.rglob('*'):
                     if source.is_file():

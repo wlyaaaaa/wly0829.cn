@@ -132,22 +132,6 @@
     const link = event.target.closest('a[href^="#"]');
     if (link && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
       revealPart(link.hash);
-      if (link.matches('.reading .source')) {
-        const origin = article.querySelector('.matrix [aria-pressed=true]');
-        const from = location.href;
-        article.querySelector('.back-to-grid')?.remove();
-        const back = document.createElement('button');
-        back.type = 'button';
-        back.className = 'back-to-grid';
-        back.textContent = '↑ 返回选中的格子';
-        back.onclick = () => {
-          back.remove();
-          history.replaceState(null, '', from);
-          origin.focus({ preventScroll: true });
-          origin.scrollIntoView({ block: 'center', inline: 'nearest' });
-        };
-        target(link.hash).after(back);
-      }
       return;
     }
     const button = event.target.closest('button');
@@ -170,116 +154,233 @@
     const swim = button.closest('.swim');
     if (swim && button.hasAttribute('aria-controls')) return selectLane(swim, button);
     const roster = button.closest('.roster');
-    if (!roster) return;
+    if (roster && button.matches('[data-group], [data-clear], .matrix [aria-pressed]')) {
+      inspectGrid(roster, button);
+    }
+  });
+
+  // 表格只占一个 Tab 停靠点。方向键在可见行里走，Tab 直接进入本行说明。
+  function gridStop(grid, button) {
+    const old = grid.querySelector('button[tabindex="0"]');
+    if (old) old.tabIndex = -1;
+    button.tabIndex = 0;
+  }
+  article.addEventListener('keydown', event => {
+    if (article.dataset.slug !== 'command-my-ai') return;
+    const grid = event.target.closest('.matrix');
+    if (!grid) return;
+    if (event.key === 'Escape') {
+      grid.querySelector('[data-clear]')?.click();
+      return;
+    }
+    const cell = event.target.closest('button[aria-pressed]');
+    if (!cell || event.ctrlKey || event.metaKey || event.altKey) return;
+    const rows = [null, ...grid.querySelectorAll('tr[data-category]:not([hidden])')];
+    const headers = [null, ...grid.querySelectorAll('[data-column]')];
+    let y = rows.indexOf(cell.closest('tr[data-category]'));
+    let x = y ? cell.parentElement.cellIndex : headers.indexOf(cell);
+    switch (event.key) {
+      case 'ArrowUp': y--; break;
+      case 'ArrowDown': y++; break;
+      case 'ArrowLeft': x--; break;
+      case 'ArrowRight': x++; break;
+      case 'Home': x = y ? 0 : 1; break;
+      case 'End': x = headers.length - 1; break;
+      default: return;
+    }
+    event.preventDefault();
+    const next = y ? rows[y]?.cells[x]?.querySelector('button') : headers[Math.max(1, x)];
+    if (next) {
+      gridStop(grid, next);
+      next.focus({ preventScroll: true });
+      next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  });
+
+  function inspectGrid(roster, button) {
     const grid = roster.querySelector('.matrix');
+    const selected = grid.querySelector('button[aria-pressed=true]');
+    const origin = button.hasAttribute('data-clear') ? selected : button;
+    const before = origin.getBoundingClientRect().top;
+    const margin = parseFloat(getComputedStyle(article).getPropertyValue('--stick')) + 8;
+    grid.querySelector('.roster-detail')?.remove();
+    for (const old of grid.querySelectorAll('.picked')) old.classList.remove('picked');
+    if (selected) {
+      selected.setAttribute('aria-pressed', 'false');
+      selected.removeAttribute('aria-controls');
+    }
+    const inspector = roster.querySelector('.inspector');
+    inspector.hidden = false;
     const headers = [...grid.querySelectorAll('[data-column]')];
-    const cell = button.closest('td, th');
-    const row = cell?.closest('tbody tr');
-    const column = cell?.matches('td') ? headers[cell.cellIndex - 1] : button.closest('[data-column]');
-    const reading = roster.querySelector('.reading');
-    const reset = !cell || button.getAttribute('aria-pressed') === 'true';
     if (button.hasAttribute('data-group')) {
       const group = button.dataset.group;
-      for (const chip of roster.querySelectorAll('[data-group]')) {
-        chip.setAttribute('aria-pressed', chip === button);
-      }
+      for (const chip of roster.querySelectorAll('[data-group]')) chip.setAttribute('aria-pressed', chip === button);
       for (const tr of grid.tBodies[0].rows) tr.hidden = group !== '0' && tr.dataset.category !== group;
+      const task = grid.querySelector('.task-col');
+      if (!task.dataset.all) task.dataset.all = task.innerHTML;
+      if (group === '0') task.innerHTML = task.dataset.all;
+      else task.textContent = button.textContent;
+      gridStop(grid, headers[0]);
+      return;
     }
-    if (button.hasAttribute('data-clear')) grid.querySelector('[aria-pressed=true]')?.focus({ preventScroll: true });
-    article.querySelector('.back-to-grid')?.remove();
-    for (const old of grid.querySelectorAll('.picked')) old.classList.remove('picked');
-    for (const old of grid.querySelectorAll('[aria-pressed="true"]')) old.setAttribute('aria-pressed', 'false');
-    reading.replaceChildren();
-    reading.hidden = roster.querySelector('[data-clear]').hidden = reset;
-    roster.querySelector('.hint').hidden = !reset;
-    if (reset) return;
-
+    gridStop(grid, origin);
+    if (origin === selected) {
+      origin.focus({ preventScroll: true });
+      origin.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      return;
+    }
+    const cell = button.parentElement;
+    const row = cell.closest('tr[data-category]');
+    const column = row ? headers[cell.cellIndex - 1] : button;
     const rows = [...grid.tBodies[0].rows].filter(tr => !tr.hidden);
+    inspector.hidden = true;
     button.setAttribute('aria-pressed', 'true');
+    button.setAttribute('aria-controls', 'roster-reading');
     if (row) row.classList.add('picked');
     if (column) {
       column.parentElement.classList.add('picked');
       for (const tr of rows) tr.cells[headers.indexOf(column) + 1].classList.add('picked');
+      const pan = grid.parentElement;
+      if (pan.scrollWidth > pan.clientWidth) {
+        const edge = grid.querySelector('.task-col').getBoundingClientRect().right;
+        const rect = cell.getBoundingClientRect();
+        pan.scrollLeft += Math.min(0, rect.left - edge) + Math.max(0, rect.right - pan.getBoundingClientRect().right + 1);
+      }
     }
-    const title = document.createElement('h4');
-    title.textContent = [row?.cells[0].textContent, column?.textContent].filter(Boolean).join('　/　');
-    if (column && column.dataset.level) {
-      title.textContent += row ? '　' + [...button.children].map(b => b.textContent).join(' · ') :
-        '　默认 ' + column.dataset.level;
+    const detail = document.createElement('tr');
+    detail.className = 'roster-detail';
+    const box = detail.insertCell();
+    box.colSpan = headers.length + 1;
+    const reading = add(box, 'div', 'reading');
+    reading.id = 'roster-reading';
+    reading.setAttribute('role', 'region');
+    reading.setAttribute('aria-labelledby', 'roster-title');
+    function add(parent, tag, name, text) {
+      const node = document.createElement(tag);
+      if (name) node.className = name;
+      if (text) node.textContent = text;
+      parent.append(node);
+      return node;
     }
-    reading.append(title);
-    function field(label, text) {
-      const item = document.createElement('p');
-      const heading = document.createElement('b');
-      heading.textContent = label;
-      item.append(heading, text);
-      reading.append(item);
-      return heading;
+    function field(parent, heading, value) {
+      if (!value) return;
+      const item = add(parent, 'div', 'grid-field');
+      add(item, 'h5', '', heading);
+      add(item, 'p', '', value);
     }
-    const names = { main: '主接', alt: '协同后备', ban: '明确禁区' };
-    function proof(label, id) {
-      const metric = target('#' + id);
-      const sentences = metric.textContent.match(/[^。]+。?/g);
-      const score = metric.querySelector('b')?.textContent;
-      const last = sentences.findIndex(line => line.includes(score));
-      const heading = field(label, sentences.slice(0, Math.max(last + 1, 2)).join(''));
-      const link = document.createElement('a');
-      link.className = 'source';
-      link.href = '#' + id;
-      link.textContent = '看完整依据 →';
-      heading.append(link);
-    }
-    if (column?.dataset.column === 'U') {
-      if (row) {
-        field(button.textContent || '这一段 AI 自理', button.dataset.reason || row.dataset.result);
-        if (button.dataset.reason) field('交付标准', row.dataset.result);
-      } else {
-        const active = [], direct = [];
+    const header = add(reading, 'div', 'reading-title');
+    const owner = column?.dataset.column === 'U';
+    const label = [column?.textContent, row && button.dataset.effort].filter(Boolean).join(' ');
+    const title = add(header, 'h4', '', [row?.cells[0].textContent, label].filter(Boolean).join('　/　'));
+    title.id = 'roster-title';
+    const role = row ? button.dataset.role : owner ? '' : '默认 ' + column.dataset.level;
+    if (role) add(title, 'small', '', role);
+    const close = add(header, 'button', '', '收起');
+    close.type = 'button';
+    close.dataset.clear = '';
+    const body = add(reading, 'div', 'reading-body');
+    const left = add(body, 'div', 'reading-why');
+    const right = add(body, 'div', 'reading-proof');
+    if (!row) {
+      // 表头只统计筛选后的任务。后台同一型号可能兼任不同任务的主选和后备。
+      const col = headers.indexOf(column) + 1;
+      const kinds = owner ? { owner: '本人出手', direct: 'AI 自理' } :
+        { main: '主接', assist: '协同', alt: '后备', branch: '按条件或分项', ban: '禁区' };
+      for (const [kind, name] of Object.entries(kinds)) {
+        const list = [];
         for (const tr of rows) {
-          const action = tr.cells[1].textContent;
-          (action ? active : direct).push(tr.cells[0].textContent + (action ? '（' + action + '）' : ''));
+          const item = tr.cells[col];
+          const level = item.querySelector('.' + kind)?.textContent;
+          const backup = kind === 'alt' && item.querySelector('button')?.dataset.backup;
+          if (level || backup || (kind === 'direct' && !item.textContent)) {
+            list.push([tr.cells[0].textContent, level || backup]);
+          }
         }
-        field('本人出手 ' + active.length + ' 类', active.join('；') || '无');
-        field('AI 自理 ' + direct.length + ' 类', direct.join('；') || '无');
+        if (!list.length) continue;
+        const group = add(left, 'div', 'grid-field');
+        add(group, 'h5', '', name + ' ' + list.length + ' 类');
+        const items = add(group, 'ul', 'reading-list');
+        for (const [task, level] of list) {
+          const entry = add(items, 'li', '', task);
+          if (level && kind !== 'ban') add(entry, 'em', '', level);
+        }
       }
-      field('明确边界', column.dataset.limit);
-    } else if (row && column) {
-      const badges = [...button.children].map(b => names[b.className] + ' ' + b.textContent);
-      if (button.dataset.backup) badges.push('固定后备 ' + button.dataset.backup);
-      field(button.querySelector('.ban') ? '为何不选' : '为何选它', badges.join(' · ') + '　' + button.dataset.reason);
-      field('何时换人', row.dataset.change);
-      if (button.dataset.fact) proof('实测依据', button.dataset.fact);
-      field('不可用后备', row.dataset.fallback);
-    } else if (row) {
-      const leads = headers.flatMap((head, i) => {
-        const level = row.cells[i + 1].querySelector('.main');
-        return level ? [head.textContent + ' ' + level.textContent] : [];
-      });
-      field('主接与档位', leads.join('、'));
-      field('本人动作', row.cells[1].textContent || '通常由 AI 自理');
-      field('升级与切换', row.dataset.change);
-      field('不可用后备', row.dataset.fallback);
-      field('交付标准', row.dataset.result);
+      if (!left.children.length) field(left, '当前分类', '这些任务通常不派给这个型号。');
+      field(right, owner ? '什么时候要本人决定' : '使用限制', column.dataset.limit);
+      const metric = column.dataset.fact && target('#' + column.dataset.fact);
+      if (metric) field(right, '相关实测', metric.textContent);
     } else {
-      const index = headers.indexOf(column) + 1;
-      for (const kind of ['main', 'alt', 'ban']) {
-        const list = rows.flatMap(tr => {
-          const level = tr.cells[index].querySelector('.' + kind)?.textContent ||
-            (kind === 'alt' && tr.cells[index].querySelector('button')?.dataset.backup);
-          return level ? [tr.cells[0].textContent + ' ' + level] : [];
-        });
-        field(names[kind] + ' ' + list.length + ' 类', list.join('、') || '当前分类未列');
+      const data = row.dataset;
+      const strip = add(reading, 'div', 'reading-plan');
+      body.before(strip);
+      const action = row.cells[1].querySelector('button');
+      field(strip, '本人要做的', action.dataset.reason || action.textContent || '由 AI 自理');
+      const plan = add(strip, 'div', 'grid-field');
+      add(plan, 'h5', '', data.plan);
+      const route = add(plan, 'p');
+      const excluded = button.dataset.role === '通常不派' || button.querySelector('.ban');
+      const levels = button.dataset.effort?.split('/') || [];
+      const names = levels.map(level => column.textContent + ' ' + level);
+      for (const [index, bit] of data.route.split(/【([^】]+)】/).entries()) {
+        if (!bit) continue;
+        if (index % 2) add(route, !excluded && (names.includes(bit) || bit === label) ? 'mark' : 'span', '', bit);
+        else route.append(bit);
       }
-      field('型号边界', column.dataset.limit);
-      proof('实测拐点', column.dataset.fact);
+      if (!owner) field(left, !column ? '为什么这样分' : excluded ? '为什么不派' : '为什么选它', button.dataset.reason);
+      if (owner || !column) field(left, '交付标准', data.result);
+      field(left, '什么时候换人', data.change);
+      const proof = roster.querySelector('[data-proof-id="' + escapeAttr(button.dataset.proof || data.proof) + '"]');
+      if (excluded) add(right, 'small', 'proof-note', '本任务的分工依据');
+      if (proof) right.append(proof.querySelector('.proof-brief').cloneNode(true));
+      else field(right, '接手安排', data.fallback);
+      const more = add(reading, 'details', 'proof-more');
+      const summary = add(more, 'summary');
+      add(summary, 'b', '', '展开完整依据');
+      add(summary, 'small', '', proof?.dataset.source);
+      const full = proof ? proof.querySelector('.proof-full').cloneNode(true) : document.createElement('div');
+      more.append(full);
+      if (data.proof === 'jobs') full.append(article.querySelector('#job-list table.automation').cloneNode(true));
+      if (column && !owner && !excluded && button.dataset.effort) {
+        for (const item of reading.querySelectorAll('[data-model]')) {
+          if (item.dataset.model === column.dataset.column && levels.includes(item.dataset.effort)) {
+            item.classList.add('matched');
+          }
+        }
+        if (right.querySelector('.proof-bar') && !right.querySelector('.proof-bar.matched')) {
+          add(right, 'p', 'proof-gap', '图中未列 ' + label + '，其他档的成绩不能代替。');
+        }
+      }
+      const extra = add(more, 'div', 'reading-extra');
+      field(extra, '不可用时', data.fallback);
+      if (column && !owner) field(extra, '交付标准', data.result);
+      if (owner) field(extra, '本人决定的范围', column.dataset.limit);
+      const say = add(more, 'div', 'reading-say');
+      field(say, '可以这样说', data.say);
+      const copy = add(say, 'button', '', '复制这句话');
+      copy.type = 'button';
+      copy.setAttribute('aria-live', 'polite');
+      copy.onclick = async () => {
+        copy.textContent = await copyText(data.say) ? '已复制' : '复制失败，请选中文字';
+        if (document.activeElement === document.body) copy.focus({ preventScroll: true });
+        setTimeout(() => { copy.textContent = '复制这句话'; }, 1800);
+      };
+      more.ontoggle = () => {
+        summary.firstElementChild.textContent = more.open ? '收起完整依据' : '展开完整依据';
+        if (more.open && more.isConnected) fit();
+      };
     }
-    // 大屏让说明完整入镜；窄屏保留被点的格子，避免滚出视野。
-    const tray = reading.closest('.inspector').getBoundingClientRect();
-    const room = button.getBoundingClientRect().top - 108;
-    if (tray.bottom > innerHeight && room > 0) {
-      scrollBy({ top: Math.min(room, tray.bottom - innerHeight + 16), behavior: 'smooth' });
+    if (row) row.after(detail);
+    else grid.tBodies[0].prepend(detail);
+    // 移除上方的长说明后先原地稳住所点的格子，只再滚动读完面板所需的距离。
+    const shift = button.getBoundingClientRect().top - before;
+    if (shift) scrollBy({ top: shift, behavior: 'instant' });
+    function fit() {
+      const room = button.getBoundingClientRect().top - margin;
+      const spill = reading.getBoundingClientRect().bottom - innerHeight + 12;
+      if (room > 0 && spill > 0) scrollBy({ top: Math.min(room, spill), behavior: 'smooth' });
     }
-  });
+    fit();
+  }
   async function copyText(text) {
     try { await navigator.clipboard.writeText(text); return true; } catch { /* 局域网预览可能没有剪贴板接口 */ }
     const area = document.createElement('textarea');
@@ -320,6 +421,10 @@
     revealPart(location.hash);
     // 本册最长目录项为 11 字，留出编号与左右内边距；换册时恢复外壳默认字号。
     chapters.style.fontSize = article.dataset.slug === 'command-my-ai' ? 'clamp(13px, .9vw, 17px)' : '';
+    if (article.dataset.slug === 'command-my-ai') {
+      const stops = article.querySelectorAll('.matrix button[aria-pressed]');
+      stops.forEach((button, index) => { button.tabIndex = index ? -1 : 0; });
+    }
     const swim = article.querySelector('#collaboration-live .swim');
     if (swim) {
       selectLane(swim, swim.querySelector('[aria-pressed=true]'));
@@ -585,9 +690,6 @@
   addEventListener('hashchange', () => {
     if (oldShortcut()) return;
     release();
-    if (article.dataset.slug === 'command-my-ai' && !target(location.hash)?.matches('.metric')) {
-      article.querySelector('.back-to-grid')?.remove();
-    }
     if (selectedGuide() === main.dataset.slug || (interactive() && !selectedGuide() && target(location.hash)) ||
         (article.dataset.slug === 'command-my-ai' && target(location.hash)?.matches('.metric, details, .slash tr'))) locate();
     else if (selectedGuide() || main.dataset.slug !== publicSlug) read();

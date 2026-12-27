@@ -2,6 +2,8 @@
 
 共用页眉的「手册」默认打开[《如何和我的 AI 协作》](../site-v2/first-layer/guides-page/content/command-my-ai/guide.json)（`/guides/`，`/guides/command-my-ai/` 跳回首页）；[《台式机与笔记本快捷键》](../site-v2/first-layer/guides-page/content/shortcuts.json)位于 `/guides/shortcuts/`，旧首页 `#part-01`–`#part-06` 自动跳转至快捷键对应章节。内容和外观按[手册设计总纲](design/guides-blueprint.md)及[页内说明](../site-v2/first-layer/guides-page/AGENTS.md)。公开部分放在 `site-v2/first-layer/guides-page/content/`，本人稿及其图片放在本机私有目录，用环境变量 `WLY_PRIVATE_GUIDES_DIR` 指向它。
 
+协作册按常规分工生成，`content/command-my-ai/sync_from_roster.py` 编排行列、档位和接手条件，`evidence.py` 保存每行的来源、日期、档位、分数和适用范围。组合档、间接对照和未测档分开写。按[页内说明](../site-v2/first-layer/guides-page/AGENTS.md)更新后，构建将本册公开的逐节复制稿和行内依据放在同目录的 `readings.js`，在 `guides.js` 启动前随正文载入。无脚本仍可阅读总表、五节正文、场景和后台明细。其余册与设备版沿用原来的正文交付方式。
+
 | 档位 | 公开目录 | 本人稿目录 |
 | --- | --- | --- |
 | D | 完整稿 | 不需要另一份 |
