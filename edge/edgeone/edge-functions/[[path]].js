@@ -45,11 +45,9 @@ function acceptsGzip(header) {
   return weights.get('gzip') ?? weights.get('*') ?? false;
 }
 
-const curveRoute = url => url.pathname === prefix + 'computer/smooth' || url.pathname === prefix + 'computer/charts';
-
-// EdgeOne limits arrayBuffer() to 1 MB. A fetch can also decode gzip while
-// retaining its header, so inspect only the first byte of these JSON streams.
-async function curveStream(response, request, headers, signal) {
+// EdgeOne limits arrayBuffer() to 1 MB. OSS can omit the gzip header and
+// fetch can retain it after decoding, so check the bytes before forwarding.
+async function jsonStream(response, request, headers, signal) {
   const [probe, stream] = response.body.tee();
   const reader = probe.getReader();
   // Cancellation of one tee branch need not settle until the other finishes.
@@ -57,18 +55,26 @@ async function curveStream(response, request, headers, signal) {
   signal.addEventListener('abort', cancel);
   let body = stream;
   try {
-    let first;
-    do {
-      if (signal.aborted) throw Error('aborted');
-      first = await reader.read();
-      if (first.done || signal.aborted) throw Error('missing curve data');
-    } while (!first.value.byteLength);
-    const chunk = first.value;
-    const firstByte = ArrayBuffer.isView(chunk) ? new Uint8Array(chunk.buffer, chunk.byteOffset, 1)[0]
-      : new Uint8Array(chunk, 0, 1)[0];
-    if (/gzip/i.test(response.headers.get('Content-Encoding') || '') && firstByte === 0x1f) {
-      if (acceptsGzip(request.headers.get('Accept-Encoding'))) headers.set('Content-Encoding', 'gzip');
+    const nextChunk = async () => {
+      while (!signal.aborted) {
+        const {done, value} = await reader.read();
+        if (done || signal.aborted) break;
+        if (value.byteLength) return ArrayBuffer.isView(value)
+          ? new Uint8Array(value.buffer, value.byteOffset, value.byteLength) : new Uint8Array(value);
+      }
+      throw Error('missing JSON data');
+    };
+    const first = await nextChunk();
+    const packed = first[0] === 0x1f && (first[1] ?? (await nextChunk())[0]) === 0x8b;
+    const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
+    if (packed) {
+      if (gzip) headers.set('Content-Encoding', 'gzip');
       else body = stream.pipeThrough(new DecompressionStream('gzip'));
+    } else if (gzip) {
+      try {
+        body = stream.pipeThrough(new CompressionStream('gzip'));
+        headers.set('Content-Encoding', 'gzip');
+      } catch { /* Keep the plain stream if the runtime cannot start gzip. */ }
     }
   } catch (error) {
     stream.cancel().catch(() => {});
@@ -203,7 +209,7 @@ function homeReadingTime(packet) {
   return Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
 }
 
-async function visitorReadout(request, url, headers, instant, debug, {route, allowStale, maxStaleAge, snapshot, deadline = Infinity}) {
+async function visitorReadout(request, headers, instant, debug, {route, allowStale, maxStaleAge, snapshot, deadline = Infinity}) {
   const maxAge = allowStale ? maxStaleAge : MAX_VISITOR_AGE;
   const pinned = request.headers.get(VISITOR_GENERATION);
   const expired = () => {
@@ -259,45 +265,42 @@ async function visitorReadout(request, url, headers, instant, debug, {route, all
     let encoding = null, homeDeadline = Infinity;
     if (sendBody || checkHome) {
       debug.step = 'read-body';
-      const stream = curveRoute(url);
-      const bodyRead = visitorTimed(debug, stream ? 'live_body_headers' : 'live_body', async () => {
+      const bodyRead = visitorTimed(debug, checkHome ? 'live_body' : 'live_body_headers', async () => {
         const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
-        return [snapshot.status, !snapshot.ok ? null : stream ? snapshot : await snapshot.arrayBuffer()];
+        return [snapshot.status, !snapshot.ok ? null : checkHome ? await snapshot.arrayBuffer() : snapshot];
       }).then(packet => ({packet}), error => ({error}));
       // Read the selected object while metadata is still in flight. Nothing can
       // be sent until the rules match and the final directory check succeeds.
-      if (!await admitted) { controller.abort(); return null; }
+      if (!await admitted) {
+        controller.abort();
+        bodyRead.then(({packet}) => packet?.[1]?.body?.cancel()).catch(() => {});
+        return null;
+      }
       const {packet, error} = await bodyRead;
       if (error) throw error;
       const [code, wire] = packet;
       if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
-      if (stream) {
-        body = await curveStream(wire, request, headers, controller.signal);
+      if (!checkHome) {
+        body = await jsonStream(wire, request, headers, controller.signal);
       } else {
         let bytes = new Uint8Array(wire);
         const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
-        let plain;
-        if (checkHome) {
-          // A new directory can still point to an old conversation reading.
-          debug.step = 'read-home-clock';
-          plain = compressed ? await gunzip(bytes) : bytes;
-          const home = JSON.parse(new TextDecoder().decode(plain));
-          const resources = home?.data?.resources;
-          const times = homePack
-            ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
-            : [homeReadingTime(home)];
-          const checkedAt = Date.now();
-          homeDeadline = Math.min(...times) + maxAge;
-          if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
-        }
+        // A new directory can still point to an old conversation reading.
+        debug.step = 'read-home-clock';
+        const plain = compressed ? await gunzip(bytes) : bytes;
+        const home = JSON.parse(new TextDecoder().decode(plain));
+        const resources = home?.data?.resources;
+        const times = homePack
+          ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
+          : [homeReadingTime(home)];
+        const checkedAt = Date.now();
+        homeDeadline = Math.min(...times) + maxAge;
+        if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
         if (sendBody) {
           const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
           if (compressed) {
             if (gzip) encoding = 'gzip';
-            else {
-              debug.step = 'decompress-body';
-              bytes = plain ?? await gunzip(bytes);
-            }
+            else bytes = plain;
           } else if (gzip && bytes.length) {
             try {
               bytes = await transformBytes(new CompressionStream('gzip'), bytes);
@@ -388,7 +391,7 @@ export default async function onRequest({request, env = {}}) {
     try {
       route = visitorRoute(url, request.headers.get(VISITOR_GENERATION));
       if (route && request.headers.get(ORIGIN_SYNC) !== '1') {
-        const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant, debug, {route});
+        const visitor = await visitorReadout(request, new Headers(Array.from(headers.entries())), instant, debug, {route});
         if (visitor) return visitor;
       }
     } catch (error) {
@@ -425,7 +428,7 @@ export default async function onRequest({request, env = {}}) {
         // 平台单次读超时上限 22 秒，整笔回源由上面的计时器提前截止。
         ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
-      stream ||= !empty && upstream.status === 200 && curveRoute(url);
+      stream ||= !empty && upstream.status === 200;
       bytes = empty || stream ? null : new Uint8Array(await upstream.arrayBuffer());
     } catch (error) {
       // A broken error body is still an HTTP error, especially for 503.
@@ -456,29 +459,14 @@ export default async function onRequest({request, env = {}}) {
     }
     let body = empty ? null : old ? upstream.body : bytes;
     if (stream && !old) {
-      try { body = await curveStream(upstream, request, headers, controller.signal); }
+      try { body = await jsonStream(upstream, request, headers, controller.signal); }
       catch (error) { transportFailure = true; throw error; }
     }
     for (const key of ['Content-Type', 'ETag', 'Date']) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
     if (stream && !old) return new Response(body, {headers});
-    const encoding = request.headers.get('Accept-Encoding'), gzip = acceptsGzip(encoding);
-    let codec = gzip ? 'not-encoded' : encoding === null ? 'no-accept-encoding' : 'identity-requested';
-    if (packed && encoding !== null && !gzip) body = await gunzip(bytes);
+    const encoding = request.headers.get('Accept-Encoding');
+    if (packed && encoding !== null && !acceptsGzip(encoding)) body = await gunzip(bytes);
     else if (packed) headers.set('Content-Encoding', 'gzip');
-    else if (!gzipBytes && bytes?.length && gzip && upstream.status === 200 &&
-             /^application\/json(?:\s*;|$)/i.test(headers.get('Content-Type') || '')) {
-      let phase = 'constructor';
-      try {
-        const stream = new CompressionStream('gzip');
-        phase = 'stream';
-        body = await transformBytes(stream, bytes);
-        headers.set('Content-Encoding', 'gzip');
-      } catch {
-        // Keep the readable upstream response if local encoding fails.
-        codec = typeof CompressionStream === 'function' ? 'encoder-' + phase + '-error' : 'encoder-unavailable';
-      }
-    }
-    if (!old && !empty && upstream.status === 200) headers.set('X-Live-Compression', headers.has('Content-Encoding') ? 'gzip' : codec);
     return new Response(body, {status: upstream.status, headers});
   } catch { if (old) return new Response('Upstream unavailable', {status: 504, headers}); }
   finally { clearTimeout(timer); }
@@ -499,7 +487,7 @@ export default async function onRequest({request, env = {}}) {
       const retryHeaders = new Headers(Array.from(headers.entries()));
       retryHeaders.delete(VISITOR_ERROR);
       retryHeaders.set('Date', new Date(Date.now()).toUTCString());
-      const visitor = await visitorReadout(request, url, retryHeaders, instant, debug,
+      const visitor = await visitorReadout(request, retryHeaders, instant, debug,
         {route, deadline, allowStale: true, maxStaleAge: 30 * 60_000, snapshot});
       if (visitor?.status === 200) return visitor;
     } catch { /* Keep the original disconnection response. */ }

@@ -234,19 +234,27 @@
     const hidden = key => viewer === 'public' && U.privateField(m[key]);
     const issue = gap(m.local_file, '本机文件') || (file.error ? '本机文件检查失败' : '');
     const absent = !hidden('local_file') && !issue && file.exists === false;
+    const image = !hidden('local_file') && file.kind === 'image';
+    const extra = image && file.standalone;
     const fileText = hidden('local_file') ? metricText(m, 'local_file', viewer)
-      : issue || (absent ? '本机默认路径未找到独立加密文件'
-        : Number.isFinite(file.bytes) ? `在 · ${safe(U.trafficBytes(file.bytes))}` : '本机文件检查未返回文件属性');
+      : issue || (absent ? (image ? '本机未找到加密图片' : '默认目录下没有独立加密文件')
+        : file.exists && Number.isFinite(file.bytes) ? `${image ? '本机加密图片' : '独立加密文件'}在 · ${noBreak(safe(U.trafficBytes(file.bytes)))}`
+        : '本机文件检查未返回文件属性');
     const change = hidden('modified') ? metricText(m, 'modified', viewer)
-      : absent ? '文件不在，无本机改动日期'
+      : absent ? (image ? '请到 Key 核对备份记录。' : '这次只检查了独立文件，不能据此判断加密图片是否还在。')
       : issue ? '本机改动日期尚未核实'
-      : gap(m.modified, '本机改动日期') || (modified ? `最后改动 ${dateLabel(modified, stamp)}` : '文件检查未返回本机改动日期');
+      : gap(m.modified, '本机改动日期') || (modified ? `${image ? '图片' : ''}最后改动 ${dateLabel(modified, stamp)}` : '文件检查未返回本机改动日期');
+    const standalone = !image || issue ? ''
+      : extra?.exists === false ? `${absent ? '' : '保险箱存在图片里，'}默认目录下没有另存独立加密文件。`
+      : extra?.exists && Number.isFinite(extra.bytes) ? `另有独立加密文件 · ${noBreak(safe(U.trafficBytes(extra.bytes)))}` +
+        (extra.modified ? ` · 最后改动 ${dateLabel(extra.modified, stamp)}` : '')
+      : '独立加密文件的属性未能读取。';
     add('vault', '手边的保险箱', job, `<strong class="pp-big">${fileText}</strong><p>${change}</p>
-      <p>每晚只检查本机默认路径是否存在、大小和日期，${noBreak('不打开')}、${noBreak('不解密')}。</p>
+      ${standalone ? `<p>${standalone}</p>` : ''}
       ${row('Key 仓密钥备份', `${Number.isFinite(backup.versions) ? '存了 ' + fmt(backup.versions) + ' 版' : gap(m.key_backup, 'Key 备份') || '未返回版本数'}` +
         (backup.changed ? ` · 最后入库 ${dateLabel(backup.changed, stamp)}` : backup.versions > 0 ? ' · 缺少入库日期' : '') +
         ' ' + link(route(keyPage), '去 Key'), backup.at && `Key 截至 ${dateLabel(backup.at, stamp)}`)}`,
-      cut(m.local_file?.at, stamp), 'Key 仓备份的是密钥，和本机默认路径的加密文件分开存放。');
+      cut(m.local_file?.at, stamp), '每晚只查文件是否存在、大小和改动时间，不解密。存了几版看 Key 的入库记录。');
     const required = cell(m, 'windows_required_packages');
     add('capabilities', '能做什么', job, `<div class="pp-pair">${tile(valueUnit(cell(m, 'slot_capacity'), '套'), '两套解锁，任一套都能打开<br>' + link('/vault-tool/双层密码.html', '双层密码怎么用'))}
       ${tile(required === 0 ? '不用装' : valueUnit(required, '个'), required === 0 ? 'Windows 上加密无需另装第三方包' : 'Windows 上加密需要的第三方包')}</div>`, cut(m.slot_capacity?.at, stamp),
