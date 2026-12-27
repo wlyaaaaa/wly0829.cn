@@ -159,7 +159,7 @@
   function unknownRule() {
     const seconds = idleLimitSeconds();
     const limit = seconds % 3600 === 0 ? `${seconds / 3600} 小时` : `${seconds / 60} 分钟`;
-    return `满 ${limit}没有新记录、也没有这一轮结束记录的对话会列在这里，原因见各行`;
+    return `没有活动和结束时刻，或满 ${limit}没有新记录、也没有这一轮结束记录时，进展还不能确认。原因见各行`;
   }
   // 排序时刻缺失时可显示已有的最后记录，仍按后台的排序规则摆。
   function whenCell(c) {
@@ -227,7 +227,7 @@
       const shown = initialHelpers(c, helpers, b.as_of) + (helperBatches.get(String(c.id))?.shown || 0);
       return [brief(c), helperLabel(c, helpers), helpers.slice(0, shown).map(h => brief(h, true))];
     };
-    return JSON.stringify([b.pinned?.map?.(row), ...[b.columns.working, b.columns.waiting, b.columns.stopped, b.archived7]
+    return JSON.stringify([b.pinned?.map?.(row), ...[b.columns.working, b.columns.waiting, b.columns.stopped, b.columns.unknown, b.archived7]
       .map(col => [col?.total, col?.items?.map?.(row)])]);
   }
   function chat(c, at, completed = false, column = '') {
@@ -724,6 +724,7 @@
   const BOARD = {
     working: { name: '在干', about: '按这一轮开工的时刻，新的在上；查不到开工时刻的排在最后' },
     waiting: { name: '等你', about: '要你回答或选一下才能接着做' },
+    unknown: { name: '状态还没确认', about: '还不能确定这些对话是否已经停下' },
     stopped: { name: '停下了，没归档', about: '一般对话没归档就不算做完：接着做，或者归档' },
     archived: { name: archivedName, about: `近 ${ARCHIVED_DAYS} 天已归档的对话和做完的侧边对话` },
   };
@@ -743,6 +744,7 @@
     return bySortAt([...rows.values()]);
   }
   const matchingRows = (rows, key) => quotaPick && (key === 'working' || key === 'waiting') ? rows.filter(c => stuckBy(c, quotaPick)) : rows;
+  const loginFailures = rows => peopleIn(rows.filter(c => statusKind(c) === 'login_failed'));
   const listedWorking = (col, rows) => quotaPick && Array.isArray(col?.items) ? peopleIn(rows) : Math.max(peopleIn(rows), totalOf(col) ?? 0) || totalOf(col);
   const workingNumber = (col, n) => col?.q === 'partial' && n > 0 ? `已确认 ${n}` : n;
   function columnStatus(col, state) {
@@ -781,8 +783,16 @@
     const s = b && runningSampleFor(b, (b === fullBoard ? fullBoardStatus : b === baseBoard ? pinData : homeChats));
     return s ? `${s.n}|${s.partial ? 1 : 0}|${s.at || ''}` : '';
   };
+  function boardColumns(b) {
+    const cols = b?.columns || {}, stopped = cols.stopped;
+    const unknown = stopped?.items?.filter(c => c.status_kind === 'unknown') || [];
+    if (!unknown.length) return cols;
+    const items = stopped.items.filter(c => c.status_kind !== 'unknown');
+    const total = totalOf(stopped) == null ? null : Math.max(peopleIn(items), stopped.total - peopleIn(unknown));
+    return { ...cols, stopped: { ...stopped, items, total }, unknown: cols.unknown ?? { items: unknown, total: peopleIn(unknown) } };
+  }
   function countTiles(b, old, reading = null) {
-    const cols = b?.columns || {}, work = matchingRows(columnRows(cols.working), 'working');
+    const cols = boardColumns(b), work = matchingRows(columnRows(cols.working), 'working');
     const blocked = work.filter(c => statusKind(c) === 'quota_exhausted' && isCurrentQuota(c, b)).length;
     const tile = (key, icon, name, value, extra = '') => `<a class="chat-tile" href="${JUMP[key]}" data-jump="${key}"${key === 'waiting' && totalOf(cols.waiting) > 0 ? ' data-on' : ''}><i aria-hidden="true">${window.LiveBoard.icon(icon)}</i><b${/^(?:至少 )?\d+$/.test(value) ? '' : ' class="is-word"'}>${value}</b><small>${esc(name)}${extra && ` · ${esc(extra)}`}</small><span class="chat-tile__go" aria-hidden="true">›</span></a>`;
     const listed = key => { const n = listedOf(cols[key]); return n > (totalOf(cols[key]) ?? 0) ? `清单列出 ${n} 场` : ''; };
@@ -792,11 +802,13 @@
     const sample = !quotaPick ? runningSampleFor(b, reading) : null;
     const sampleN = sample ? sample.n : null;
     const workColN = listedWorking(cols.working, work);
-    const workingVal = sampleN != null ? (sample.partial ? `已确认 ${sampleN}` : sampleN) : workingNumber(cols.working, workColN) ?? old?.running;
-    const workExtra = [sampleN != null && Number.isInteger(workColN) && workColN > sampleN ? `本栏共 ${workColN} 场` : '', blocked ? `额度用完 ${blocked}` : ''].filter(Boolean).join(' · ');
+    const login = loginFailures(work);
+    const unconfirmed = totalOf(cols.unknown) ?? listedOf(cols.unknown);
+    const workingVal = sampleN != null ? (sample.partial ? `已确认 ${sampleN}` : sampleN) : workingNumber(cols.working, login ? workColN - login : workColN) ?? old?.running;
+    const workExtra = [login ? `登录失效 ${login} 场` : sampleN != null && Number.isInteger(workColN) && workColN > sampleN ? `本栏共 ${workColN} 场` : '', blocked ? `额度用完 ${blocked}` : ''].filter(Boolean).join(' · ');
     return tile('working', 'play', '在干', num(workingVal, cols.working, '在干场数'), workExtra)
       + tile('waiting', 'chat', colName('waiting'), num(totalOf(cols.waiting) ?? old?.waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
-      + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), listed('stopped'))
+      + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), unconfirmed ? `另有 ${unconfirmed} 场状态还没确认` : listed('stopped'))
       + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archived && archived.q !== 'warming' ? archiveCount(archived) : num(null, archived, `近 ${ARCHIVED_DAYS} 天做完的场数`));
   }
   function boardHeading(b, reading) {
@@ -914,14 +926,19 @@
     if (boardOf()) updateBoard(activeAt ?? homeAt, true);
     if (quotaPick) $('active').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+  let unknownCard;
   function stoppedColumn() {
     if (stoppedCard) return stoppedCard;
     stoppedCard = recentBoard.card('stopped', { icon: 'moon', tint: 'blue', art: 'queued', ids: { el: 'stopped' } });
-    stoppedCard.sub.insertAdjacentHTML('afterend', `<details class="chat-archive-rule" data-fold-anchor hidden>
+    unknownCard = recentBoard.card('unknown', { icon: 'clock', tint: 'blue', art: 'queued', ids: { el: 'chat-unknown' } });
+    unknownCard.el.hidden = true;
+    doneCard.el.before(unknownCard.el);
+    U.fold(unknownCard.more, unknownCard.box, null, true);
+    unknownCard.sub.insertAdjacentHTML('afterend', `<details class="chat-archive-rule" data-fold-anchor hidden>
       <summary class="more">“进展待确认”怎么算？<span class="more__chev" aria-hidden="true">›</span></summary>
       <p class="row__sub"></p>
     </details>`);
-    stoppedCard.rule = stoppedCard.sub.nextElementSibling;
+    unknownCard.rule = unknownCard.sub.nextElementSibling;
     recentBoard.el.prepend(stoppedCard.el);
     stoppedCard.bound = true; U.fold(stoppedCard.more, stoppedCard.box, null, true);
     return stoppedCard;
@@ -930,7 +947,7 @@
   // 已经挪到别的栏、或已经出了归档窗口的，从留着的几批里去掉
   function archivedRows(b, col) {
     if (archive.cursors.size && col.next == null && listedOf(col) === totalOf(col) && totalOf(col) != null) resetArchive();
-    const elsewhere = new Set([b.columns.working, b.columns.waiting, b.columns.stopped].flatMap(c => c?.items?.map(x => x.id ?? x.key) || []));
+    const elsewhere = new Set([b.columns.working, b.columns.waiting, b.columns.stopped, b.columns.unknown].flatMap(c => c?.items?.map(x => x.id ?? x.key) || []));
     const from = Date.parse(col.as_of ?? b.as_of) - ARCHIVED_DAYS * 24 * 3600000;
     // 把本次首批也留在已读名单里，下一次新归档挤走首批末条时仍接得上。
     const rows = columnRows(col, archive.items).filter(c => !elsewhere.has(c.id ?? c.key) && !(Date.parse(c.sort_at) < from));
@@ -941,7 +958,7 @@
     const archived = key === 'archived';
     if (!col || col.q === 'warming') {
       if (archived) archiveRule.hidden = true;
-      if (key === 'stopped' && card.rule) card.rule.hidden = true;
+      if (card.rule) card.rule.hidden = true;
       U.html(card.title, `<b>${colName(key)}</b>`, false);
       U.html(card.sub, '');
       card.el.classList.remove('lb-card--quiet');
@@ -950,7 +967,7 @@
       const text = listWithdrawal || reason || columnStatus(col, state);
       const name = {
         waiting: `${colName(key)}回复的对话名单`, working: '进行中的对话名单',
-        stopped: '已停下但没归档的对话名单', archived: `近 ${ARCHIVED_DAYS} 天做完的对话名单`,
+        stopped: '已停下但没归档的对话名单', unknown: '状态还没确认的对话名单', archived: `近 ${ARCHIVED_DAYS} 天做完的对话名单`,
       }[key];
       U.list(card.main, [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${U.waitText(text, { name, block: true, nextAt: state?.nextAt })}</p>` }]);
       U.list(card.rest, []);
@@ -959,19 +976,22 @@
       return;
     }
     const all = archived ? archivedRows(b, col) : columnRows(col);
-    const completed = key === 'stopped' || key === 'archived';
+    const completed = key === 'stopped' || key === 'unknown' || archived;
     const matched = matchingRows(all, key), picked = completed ? matched.filter(c => !isPinned(c)) : matched;
     const total = totalOf(col), listed = peopleIn(all), moved = peopleIn(matched) - peopleIn(picked);
     const next = key === 'archived' ? nextArchived(col) : null;
     const countsOnly = completed && total > 0 && !all.length && next == null;
     if (archived) archiveRule.hidden = countsOnly;
-    if (key === 'stopped' && card.rule) {
+    if (card.rule) {
       card.rule.hidden = countsOnly;
       U.html(card.rule.lastElementChild, esc(unknownRule()), false);
     }
-    const headingCount = key === 'working' ? workingNumber(col, listedWorking(col, picked)) : total;
+    const login = key === 'working' && loginFailures(picked);
+    const working = key === 'working' && listedWorking(col, picked);
+    const headingCount = key === 'working' ? workingNumber(col, login ? working - login : working) : total;
     const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];
+    if (login) extra.push(`另有 ${login} 场登录失效`);
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
     if (total != null && total > listed) extra.push(`共 ${total} 场，已读到 ${listed} 场${next != null ? '，展开后点“继续读”' : `，还有 ${total - listed} 场没读到`}`);
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
@@ -1012,14 +1032,17 @@
   function drawBoard(b) {
     document.body.classList.add('chats-board');
     drawQuota(b);
-    const cols = b.columns || {};
+    const cols = boardColumns(b);
     for (const key of Object.keys(COLUMN)) if (key !== 'running' && key !== 'waiting') { const old = board.get(key); if (old) old.el.hidden = true; }   // 按状态临时冒出来的小卡取消（设计第 4 节第 3 条）
     runningCard.el.hidden = waitingCard.el.hidden = false;
     for (const card of [runningCard, waitingCard]) if (!card.bound) { card.bound = true; U.fold(card.more, card.box, null, true); }
     fillColumn(runningCard, 'working', cols.working, b);
     fillColumn(waitingCard, 'waiting', cols.waiting, b);
     const stopped = stoppedColumn(); stopped.el.hidden = false;
-    fillColumn(stopped, 'stopped', b.columns.stopped, b);
+    fillColumn(stopped, 'stopped', cols.stopped, b);
+    unknownCard.el.hidden = !(totalOf(cols.unknown) || listedOf(cols.unknown));
+    if (!unknownCard.el.hidden) fillColumn(unknownCard, 'unknown', cols.unknown, b);
+    else { unknownCard.main.replaceChildren(); unknownCard.rest.replaceChildren(); }
     fillColumn(doneCard, 'archived', archivedOf(b), b);
     drawBackground(lastAutomation);
     layoutBoards();
@@ -1144,6 +1167,7 @@
       fillColumn(waitingCard, 'waiting', null, {});
     }
     fillColumn(stoppedColumn(), 'stopped', null, {});
+    unknownCard.el.hidden = true;
     fillColumn(doneCard, 'archived', null, {});
     layoutBoards();
   }

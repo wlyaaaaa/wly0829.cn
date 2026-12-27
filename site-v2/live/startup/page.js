@@ -23,7 +23,8 @@
   const missing = (key = 'summary', reason = '') => offline() ? U.offlineCardText() : U.waitMissing(links[key]?.nextAt, reason, links[key]?.readFailed);
   const SETTINGS = { enabled: '启用', disabled: '停用', mixed: '部分启用' };
   // 后台按哪种证据认的“这次起来了”：任务被开机或登录触发、服务在跑、驱动已载入、开机后见到进程（只说明开机后跑过）
-  const EVIDENCE = [[/启动失败/, '启动失败'], [/触发/, '起来了'], [/服务/, '服务在跑'], [/驱动/, '驱动已载入'], [/进程/, '见到在跑']];
+  const EVIDENCE = { task_trigger: '起来了', shell_login: '起来了', service: '服务在跑', service_process: '服务在跑',
+    service_stopped: '跑过，已停', task_run: '开机后跑过', driver: '驱动已载入', process: '见到在跑' };
   const CHANGES = { added: '新加', removed: '删掉', enabled: '启用', disabled: '停用' };
   const FIRST_CHANGES = 10;
   const num = v => typeof v === 'number' && Number.isFinite(v);
@@ -71,9 +72,11 @@
     }
     if (r.launch_state === 'observed') {
       const proof = list.find(s => valid(s.launch_at) && s.launch_at === r.launch_at) || list.find(s => s.launch_text && !/未取得/.test(s.launch_text));
-      const word = EVIDENCE.find(([re]) => re.test(proof?.launch_text || r.launch_text || ''))?.[1] || '起来了';
+      const evidence = r.launch_evidence || proof?.launch_evidence;
+      const word = EVIDENCE[evidence] || '开机后跑过';
+      const past = evidence === 'service_stopped' || word === '开机后跑过';
       const foreground = r.foreground_result_id || isCodexRow(r);
-      return { tone: 'green', cls: 'ok', clock: clock(r.launch_at), word: foreground && word === '起来了' ? '进程已启动' : word,
+      return { tone: past ? '' : 'green', cls: past ? 'none' : 'ok', clock: clock(r.launch_at), word: foreground && word === '起来了' ? '进程已启动' : word,
         title: [...new Set([r.launch_text || '', ...said].filter(Boolean))].join('；') };
     }
     if (r.launch_state === 'not_run') return { tone: '', cls: 'none', clock: '', word: '这次没启动', title: said.join('；') };
@@ -162,7 +165,7 @@
       (withNow ? `<span class="su-now su-now--${n.cls}"${n.title ? ` title="${esc(n.title)}"` : ''}>${n.tone ? `<span class="lamp lamp--sm" data-tone="${n.tone}" aria-hidden="true"></span>` : ''}<span class="su-now__t">${n.clock ? keep(n.clock) + ' ' : ''}${n.word.split(/(?<=，)/).map(keep).join('<wbr>')}</span></span>` : '') + '</div>';
   }
   // “这次开机”那一列几种说法是什么意思（本人要页面上讲清机制，M928）：后台按哪种证据认的照实写
-  const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“见到在跑”“服务在跑”“驱动已载入”只说明这次开机后它在跑；“这次没启动”是系统确认没跑，“这次没确认”是证据不足；“报错”包括两种：“启动失败”是没能启动，“已启动，随后报错”是启动后运行出了错。</p>';
+  const LEGEND = '<p class="su-say su-legend">“这次开机”那一列：“起来了”是开机或登录时真把它拉起来了；“开机后跑过”只说明有运行记录，“跑过，已停”表示服务运行过，盘查时已停止。“见到在跑”“服务在跑”“驱动已载入”是盘查时看到的状态；“这次没启动”是系统确认没跑，“这次没确认”是证据不足；“报错”包括两种：“启动失败”是没能启动，“已启动，随后报错”是启动后运行出了错。</p>';
   const cols = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span><span>这次开机</span></div>';
   // “这次没确认”的名单：这一列全是同一句，上面那行已经说了这次开机没见它启动，所以不摆这一列
   const UNC_COLS = '<div class="su-cols" aria-hidden="true"><span>软件</span><span>从哪自启</span><span>设了自启</span></div>';
@@ -210,7 +213,7 @@
     $('checked').hidden = false;
     const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${key === 'unconfirmed' && s.not_run > 0 ? s.not_run + ' / ' : ''}${v}</b><small>项</small>` : `<small>${esc(missing())}</small>`}</dd></div>`;
     // 两类报错合计一格、红字，只在后台给的 failed 大于 0 时出；确认没启动的项和还没确认的项分开写
-    U.html($('figs'), fig('observed', '这次起来了', s.observed) + fig('disabled', '停用', s.disabled) + fig('unconfirmed', s.not_run > 0 ? '没启动 / 没确认' : '这次没确认', num(s.unconfirmed) ? s.unconfirmed : s.enabled_unconfirmed)
+    U.html($('figs'), fig('observed', '开机后跑过', s.observed) + fig('disabled', '停用', s.disabled) + fig('unconfirmed', s.not_run > 0 ? '没启动 / 没确认' : '这次没确认', num(s.unconfirmed) ? s.unconfirmed : s.enabled_unconfirmed)
       + (num(s.failed) && s.failed > 0 ? fig('failed', '报错', s.failed) : ''));
     $('figs').hidden = false;
   }

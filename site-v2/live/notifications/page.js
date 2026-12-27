@@ -15,9 +15,15 @@
   const combine=values=>values.find(v=>v&&typeof v==='object')||values.filter(Boolean).join(' · ');
   const lower=(o,key)=>[o,o?.[key]].some(v=>v?.lower_bound===true||v?.at_least===true||v?.isPartial===true)||o?.q==='partial'&&(!Array.isArray(o.partial)||o.partial.includes(key));
   const countText=(o,key,n)=>n==null?(U.offline?.()?'':U.collectionText('',o)):`${lower(o,key)?'至少 ':''}${n}`;
-  // 到没到：手机回了“已弹出”、或 Gmail 收下发出，算到了；其余按人话分三种。
-  const kindOf=r=>r.status==='sent'?'sent':r.status==='failed'?'failed':r.status==='not_started'?'not_started':'unsure';
-  const stateWords={sent:'到了',failed:'没到',not_started:'等待发送',unsure:'还没确认到没到'};
+  // 到没到：手机回了“已弹出”、或 Gmail 收下发出，算到了；没有回执时，按派送记录区分排队、未开始、失败和结果未确认。
+  function kindOf(r){
+    if(r.status==='sent'||r.status==='failed')return r.status;
+    if(r.status!=='not_started')return 'unsure';
+    if(r.error_code==='delivery_error')return r.error_detail_code==='effect_unknown'?'unsure':'failed';
+    if(r.started_at)return 'unsure';
+    return r.queued_at&&!r.at&&!r.error_code?'queued':'not_started';
+  }
+  const stateWords={sent:'到了',failed:'派送失败',not_started:'未开始',queued:'还在排队',unsure:'还没确认到没到'};
   const stateWord=r=>r.status==='not_started'&&(r.error_code==='start'||r.error_code==='feishu_start_failed')?'启动失败':typeof r.status==='object'&&r.status?r.status:stateWords[kindOf(r)];
   const isMail=r=>['mail','email'].includes(r.channel),isFeishu=r=>r.channel==='feishu';
   const classNames={ai_wait:'AI 等你回答',ai_done:'AI 回复了',done:'做完了',ai_stopped:'AI 停了',need_you:'要你做的事',know:'要你知道的事',later:'你放着的事',urgent:'大问题',
@@ -36,7 +42,9 @@
   function stuck(r){
     const k=kindOf(r),e=r.error_code,mail=isMail(r),feishu=isFeishu(r);
     if(k==='sent')return '';
-    if(k==='not_started')return e==='start'||e==='feishu_start_failed'?`没开始发：${feishu?'飞书发送程序':'发信程序'}没启动起来`:'还在排队';
+    if(k==='queued')return '已入队，还没开始发送';
+    if(k==='failed'&&e==='delivery_error')return detailWords[r.error_detail_code]||'发送程序报告投递出错';
+    if(k==='not_started')return e==='start'||e==='feishu_start_failed'?`没开始发：${feishu?'飞书发送程序':'发信程序'}没启动起来`:'没有开始发送的记录';
     const step=mail?'卡在交给 Gmail 那一步':feishu?'卡在交给飞书那一步':'卡在推到手机那一步';
     const noMailConfirmation='Gmail 没回确认';
     const why={interrupted:'正发的时候通知程序重启了，没等到回话',timeout:mail?'发信程序超时，没等到 Gmail 回话':feishu?'等飞书回话超时':'等手机回话超时',auth:mail?'Gmail 登录验证没通过':'手机那边验证没通过',
@@ -102,7 +110,7 @@
     return list.map(x=>{
       const o=x?.other_channel,hasStatus=typeof o?.status==='string',k=kindOf(o||{});
       const reason=x?.email_decision?.reason,decision=name==='邮件'&&emailDecisions.get(reason);
-      const pending=decision&&(k==='not_started'||!hasStatus);
+      const pending=decision&&(k==='not_started'||k==='queued'||!hasStatus);
       const retrying=decision&&k==='failed'&&['retry_queued','sending'].includes(reason);
       const attempted=name==='邮件'&&['unknown','unconfirmed'].includes(o?.status)&&(o.started_at||o.error_code==='effect_unknown');
       const state=pending?decision:retrying?(reason==='sending'?'补过一次没送到，正在再补':'补过一次没送到，等着再补'):attempted?'补了，没收到回执'
@@ -152,7 +160,7 @@
     return {duration:retry?`重试了 ${retry}`:duration};
   }
   // 原始原因代码的人话；没收录的只给代码
-  const detailWords={effect_unknown:'Gmail 发信接口没回“已发出”，也没给邮件编号，可能发出去了也可能没有',provider_response_invalid:'发信程序的回话看不懂',provider_response_oversize:'发信程序的回话太长，没法读',
+  const detailWords={provider_network_error:'连接发信服务时网络出错',effect_unknown:'Gmail 发信接口没回“已发出”，也没给邮件编号，可能发出去了也可能没有',provider_response_invalid:'发信程序的回话看不懂',provider_response_oversize:'发信程序的回话太长，没法读',
     process_timeout:'发信程序超时',mail_timeout:'发信程序超时',phone_timeout:'等手机回话超时',process_start_failed:'发信程序没启动起来',mail_worker_start_failed:'发信程序没启动起来',
     process_interrupted:'正发的时候通知程序重启了',mail_exception:'发信程序出错了',phone_exception:'推手机的程序出错了',dry_run:'只是试发，没有真的发'};
   const clock=t=>{const n=parse(t);if(!Number.isFinite(n))return '';const s=new Date(n+8*HOUR).toISOString(),day=s.slice(5,10);return `${day===beijingDay(Date.now()).slice(5)?'':day+' '}${s.slice(11,19)}`;};
@@ -440,7 +448,10 @@
   }
   function tally(rows){
     const counts={total:rows.length,sent:0,failed:0,pending:0,unconfirmed:0};
-    for(const {status} of rows)counts[status==='not_started'?'pending':['sent','failed'].includes(status)?status:'unconfirmed']++;
+    for(const r of rows){
+      const k=kindOf(r);
+      counts[k==='queued'||k==='not_started'?'pending':k==='unsure'?'unconfirmed':k]++;
+    }
     return counts;
   }
   const audience=meta=>JSON.stringify([meta.viewer?.kind,meta.viewer?.device]);

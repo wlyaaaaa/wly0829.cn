@@ -209,6 +209,12 @@
   // 旧筛选清单只带事项编号。账本合入的自动修理保留 auto- 号，约好的事沿用 pending- 号。
   const kindOf = it => [it.registered_by, it.registered_by_text].some(v => U.fieldText(v ?? '', viewer).trim() === '自动修理')
     || !it.registered_by && !it.registered_by_text && /^auto-/.test(it.id) ? 'repair' : 'promised';
+  function filteredGroups(all) {
+    const shown = kind ? all.filter(it => kindOf(it) === kind) : all;
+    const group = key => shown.filter(it => groupOf(it) === key).sort((a, b) =>
+      Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)) || (stamp(nextOf(a)) ?? 9e15) - (stamp(nextOf(b)) ?? 9e15));
+    return { owed: group('owed'), parked: group('parked') };
+  }
   function kinds(d) {
     const all = owed(d), n = k => k ? all.filter(it => kindOf(it) === k).length : all.length;
     return `<nav class="lg-kinds" id="kinds" aria-label="只看一种">${KINDS.map(([k, label]) =>
@@ -283,9 +289,7 @@
   function track(d) {
     const limit = key => previous(key, positive(d.policy?.[key]) ? d.policy[key] : null, d.at || state?.shownAt);
     const [repairLimit, repairAt] = limit('repair_limit'), [checkLimit, checkAt] = limit('check_limit');
-    const all = owed(d), shown = kind ? all.filter(it => kindOf(it) === kind) : all;
-    const sort = rows => rows.sort((a, b) => Number(Boolean(b.overdue)) - Number(Boolean(a.overdue)) || (stamp(nextOf(a)) ?? 9e15) - (stamp(nextOf(b)) ?? 9e15));
-    const blocks = { owed: sort(shown.filter(it => groupOf(it) === 'owed')), parked: sort(shown.filter(it => groupOf(it) === 'parked')) };
+    const all = owed(d), blocks = filteredGroups(all);
     const now = Date.now(), today = Math.floor((now + 8 * 3600000) / DAY) * DAY - 8 * 3600000;
     const first = Math.min(...all.map(it => stamp(it.accepted)).filter(Boolean), today - 7 * DAY);
     const from = Math.max(first - DAY, today - 21 * DAY), to = today + 5 * DAY;
@@ -423,8 +427,7 @@
   }
   function summaryItem(d, id) {
     const repeat = list(d.repeat_fixes?.items).map(r => ({ ...r, repeat: true }));
-    return [...owed(d), ...settledRows(d), ...list(d.items), ...repeat].find(r => r.id === id)
-      || (!id ? owed(d).find(r => r.id === d.summary?.oldest?.id) || owed(d)[0] : null);
+    return [...owed(d), ...settledRows(d), ...list(d.items), ...repeat].find(r => r.id === id);
   }
   function detailKey(d, id) {
     const it = summaryItem(d, id);
@@ -478,7 +481,7 @@
   function detail(d) {
     const summary = summaryItem(d, up.id), fresh = up.state?.data?.item;
     const it = { ...summary, ...fresh };
-    if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!up.id ? '点左边或上面任一件，这里看它的经过。'
+    if (!it.id) return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2></div><p class="tp-empty">${!up.id ? kind ? '这一类没有还在跟进的事项。' : '点左边或上面任一件，这里看它的经过。'
       : endText(up) || (up.state?.pending ? U.waitLine(up.state?.readFailed ? U.againWord : U.waitWord, '', up.state.nextAt, up.startedAt)
       : up.state?.offlineMissing ? offlineText(up) : again(up))}</p></section>`;
     const groups = merge(eventsOf(d, it, up), it), progress = progressOf(it, groups);
@@ -947,7 +950,13 @@
     state = next;
     const d = next.data;
     const stale = (slot, id) => slot.read?.audience !== T.viewerOf(next) || slot.read.key !== detailKey(d, id) || reconnected && slot.state?.failed;
-    const want = d && !view && (autoPick ? d.summary?.oldest?.id || owed(d)[0]?.id || up.id : up.id);
+    let want = d && !view && up.id;
+    if (d && !view && autoPick) {
+      const items = owed(d), blocks = filteredGroups(items);
+      const oldest = !kind && items.find(it => it.id === d.summary?.oldest?.id);
+      want = (oldest || blocks.owed[0] || blocks.parked[0])?.id;
+      if (!want) up.id = up.state = up.read = null;
+    }
     if (want && stale(up, want)) pick(want, true);
     else draw();
     // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
@@ -1129,10 +1138,13 @@
     const k = e.target.closest('[data-kind]');
     if (k) {
       kind = k.dataset.kind;
+      autoPick = true;
+      pickedRow = null;
+      params.delete('id');
       // 网址跟着改（?kind=promised|repair），刷新后还是这一种；自动任务页“AI 约好的事 N 件在等 ›”就是带 ?kind=promised 进来的
       if (kind) params.set('kind', kind); else params.delete('kind');
       remember();
-      T.keep(page.root, `[data-kind="${kind}"]`, draw); return;
+      T.keep(page.root, `[data-kind="${kind}"]`, () => show(state)); return;
     }
     const more = e.target.closest('[data-more]');
     if (more) {

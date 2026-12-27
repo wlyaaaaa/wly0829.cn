@@ -540,7 +540,9 @@
       const who = [[version, ...detail].filter(Boolean).map(esc).join(' · '), p.repairing === true ? '<b class="au-ok">AI 在修</b>' : '',
         problemHandler(d, p)].filter(Boolean).join(' · ');
       const once = p.counts_as_round === false || v.byId.get(`${p.category}:${p.run_id}`)?.who.program;
-      const go = run ? `<a class="au-prob__go" href="${esc(run)}">${once ? '看这一次' : known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮'} <span aria-hidden="true">›</span></a>` : '';
+      const label = !p.run_id ? (run && new URL(run, location.origin).searchParams.has('work') ? '看这件事' : '看详情')
+        : once ? '看这一次' : known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮';
+      const go = run ? `<a class="au-prob__go" href="${esc(run)}">${label} <span aria-hidden="true">›</span></a>` : '';
       return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };

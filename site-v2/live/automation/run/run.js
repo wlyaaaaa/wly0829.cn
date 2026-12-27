@@ -14,11 +14,20 @@
   const retired = category === R.RETIRED;
   // 从自动任务页点进来的，返回回进来时那个网址，三家、状态这些筛选原样留着（验收 11-24 06:40）；
   // 那一页没筛这一类时，返回链接写“自动任务”，不写这一类的名字
-  const fromList = (() => {
-    try { const u = new URL(document.referrer); return u.origin === location.origin && u.pathname === '/live/automation/' ? u : null; } catch { return null; }
+  const source = (() => {
+    // 同标签页优先用上一条历史，保留来源页筛选、锚点和原来的滚动位置。
+    const nav = window.navigation, index = nav?.currentEntry?.index;
+    const previous = index > 0 ? nav.entries()[index - 1]?.url : null;
+    try {
+      const u = new URL(previous || document.referrer);
+      return u.origin === location.origin && ['/live/automation/', '/live/automation/work/', '/live/automation/run/'].includes(u.pathname)
+        && u.href !== location.href ? u : null;
+    } catch { return null; }
   })();
-  const back = fromList ? fromList.pathname + fromList.search + fromList.hash : T.path('/live/automation/', retired ? {} : { category });
-  const listLabel = retired || fromList && fromList.searchParams.get('category') !== category ? '自动任务' : '';
+  const back = source ? source.pathname + source.search + source.hash : T.path('/live/automation/', retired ? {} : { category });
+  const listLabel = source?.pathname === '/live/automation/run/' ? '返回来源轮次'
+    : source?.pathname === '/live/automation/work/' ? '返回事项'
+    : retired || source && source.searchParams.get('category') !== category ? '自动任务' : '';
   let state, viewer = 'public', board = null, siblings = null, others = null, fromReferrer = false;
   // 访客版称呼：画之前把指本人的“你”换成“本人”（runs.js 的 asOwner；私事线 11-26）
   const paint = (root, html) => {
@@ -136,7 +145,18 @@
 
   // 另一轮（接着做的、被接着做的、上一轮、下一轮）：先看这一类的列表里有没有
   const other = rid => siblings?.rows.find(x => x.id === rid);
-  const ordered = () => (siblings?.rows || []).slice().sort((a, b) => (T.stamp(a.startedAt || a.queuedAt) || 0) - (T.stamp(b.startedAt || b.queuedAt) || 0));
+  const runTime = r => T.stamp(r.queuedAt || r.startedAt || r.finishedAt);
+  const ordered = () => (siblings?.rows || []).filter(r => runTime(r) != null)
+    .sort((a, b) => runTime(a) - runTime(b) || a.id.localeCompare(b.id));
+  function neighbours(r, d) {
+    const rows = ordered(), at = rows.findIndex(x => x.id === r.id);
+    const prev = r.prev || rows[at - 1]?.id, next = r.next || (at >= 0 && rows[at + 1]?.id);
+    // 名字可能相同或改写过。只认同一事项编号或后台明确给出的续办关系。
+    const subject = d.subject?.id;
+    const same = subject && at >= 0 ? rows.filter(x => siblings.subjects.get(x.id) === subject) : [];
+    const pos = same.findIndex(x => x.id === r.id);
+    return { prev, next, before: r.resumes || same[pos - 1]?.id, after: r.resumedBy || (pos >= 0 && same[pos + 1]?.id) };
+  }
   const plainOf = v => U.fieldText(v, viewer).replace(/\s+/g, ' ').trim();
   const loose = s => String(s || '').replace(/[\s，,。．.；;、：:！!？?「」『』“”"（）()·]/g, '');
 
@@ -146,8 +166,9 @@
   // —— 三格：发生了什么、有什么影响、接下来。后台给的 three；“发生了什么”还等于后台标题那句（还没拆出单独一句）时先不画，
   // “没有记下……”这种空话不画，缺哪格就不画那格（单子第 4 条）——
   function three(r) {
+    const after = r.neighbours.after, next = after && other(after);
     const t = r.three || {}, head = plainOf(r.headline), shown = loose(title(r).replace(/<[^>]+>/g, ''));
-    const cells = [['发生了什么', t.happened, 'happened'], ['有什么影响', t.impact, 'impact'], ['接下来', t.next, 'next']].filter(([key, v]) => {
+    const cells = [['发生了什么', t.happened, 'happened'], ['有什么影响', t.impact, 'impact'], ['接下来', after || t.next, 'next']].filter(([key, v]) => {
       if (v == null || v === '') return false;
       const words = plainOf(v);
       if (typeof v === 'string' && /^没有记下/.test(words)) return false;
@@ -155,6 +176,10 @@
       return !(key === '发生了什么' && ((head && loose(words) === loose(head)) || (shown && loose(words) === shown)));
       // 访客那边这一格换了说法的（visitor_labels 的 three.happened、three.impact、three.next），这一格末尾挂全站同一个签，规则同标题、成品
     }).map(([h, v, key]) => {
+      if (key === 'next' && after) {
+        const start = next?.startedAt || next?.queuedAt;
+        return [h, link(R.runPath(category, after), `同件下一轮${T.stamp(start) ? ' · ' + esc(when(start)) : ''} ›`), ''];
+      }
       const html = F(v, h);
       return [h, html, P.resultTag(r, `three.${key}`, viewer, html, `“${h}”这一格`)];
     }).filter(([, html]) => html.trim());   // 画出来是空的（本人版里没给原字的占位）不画
@@ -323,8 +348,8 @@
 
   // 最后派活程序说结论：做完的照这一轮的结局，暂缓的写为什么先放着，没做成的照真原因（stop：停在哪一步、几点再接着做）
   function closing(r, lastWords, items) {
-    const end = r.finishedAt || r.lastAt, after = r.resumedBy ? other(r.resumedBy) : null;
-    const later = r.resumedBy ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, r.resumedBy))}">${after ? `${esc(clockOf(r, after.startedAt))} ` : '后来'}那一轮接着做 ›</a></p>` : '';
+    const end = r.finishedAt || r.lastAt, next = r.neighbours.after, after = next && other(next);
+    const later = next ? `<p class="ar-msg__more"><a href="${esc(R.runPath(category, next))}">同件下一轮${after?.startedAt ? ' · ' + esc(clockOf(r, after.startedAt)) : ''} ›</a></p>` : '';
     const note = U.labeledHtml(r.receipt, 'closing_note', '这轮任务的结论', viewer, programCopy(r, F(r.receipt.closingNote, '结局')));
     const stopText = programCopy(r, F(r.stop?.text, '原因'));
     const stopTag = stopText && !stopText.includes('data-trust-view') ? U.visitorLabel(r.stop, ['$', 'text'], '这次停止的原因', viewer) : '';
@@ -349,7 +374,7 @@
       // 这一轮做了什么（summary）另起一行，和原因是同一句的不再写（公网复核 11-26：暂缓原因没显示）
       const why = F(r.reason, '为什么先放着'), whyPlain = plainOf(r.reason), note = R.deferredNote(r, F);
       const hasWhy = whyPlain && whyPlain !== '暂时不修', dupNote = hasWhy && note && loose(whyPlain).includes(loose(note.replace(/<[^>]+>/g, '')));
-      body = `收到结论：暂时不修，等下一次检查再看。${hasWhy ? `<br>为什么先放着：${why}` : ''}${note && !dupNote ? `<br>${hasWhy ? '这一轮做了：' : ''}${note}` : ''}`; tone = 'off';
+      body = `收到结论：暂时不修${next ? '。' : '，等下一次检查再看。'}${hasWhy ? `<br>为什么先放着：${why}` : ''}${note && !dupNote ? `<br>${hasWhy ? '这一轮做了：' : ''}${note}` : ''}`; tone = 'off';
     } else if (r.excerptFallback) {
       const reason = U.fieldText(r.stop?.text || r.reason, viewer).trim()
         .match(/^这次没写成摘要，用了原来的回复。\s*原因：\s*([\s\S]+)$/u)?.[1];
@@ -357,7 +382,7 @@
     } else if (r.status === 'incomplete') {
       const why = stopText || programCopy(r, F(r.reason, '原因') || '原因没记下');
       // 后台的原因句里已经写了“停在「这一步」”的，不再另写一遍“停在：……”
-      const stepWords = plainOf(r.stop?.step), step = stepWords && !plainOf(r.stop?.text || r.reason).includes(stepWords) ? `停在：${F(r.stop.step, '这一步')}。` : '', until = T.stamp(r.stop?.until) ? `${esc(T.when(r.stop.until))} 再接着做。` : '';
+      const stepWords = plainOf(r.stop?.step), step = stepWords && !plainOf(r.stop?.text || r.reason).includes(stepWords) ? `停在：${F(r.stop.step, '这一步')}。` : '', until = !next && T.stamp(r.stop?.until) ? `${esc(T.when(r.stop.until))} 再接着做。` : '';
       body = `${r.receipt.available ? '没做成' : '没收到结论'}：${taggedStop(why + (/[。！？]$/.test(why) ? '' : '。'))}${step}${until}`; tone = 'bad';
       // 失败原因和实际查到的情况可能不同。只补本轮摘要里还没显示的话，不当作 AI 的原文。
       if (r.summary && !r.who?.program) {
@@ -611,8 +636,7 @@
   // —— 右栏：这一轮在办（属于账本哪件、第几次看、欠着还是放着；这件修理的全部几轮；谁约的→谁做的）、这一类和怎么干、上一轮和下一轮（带钟点） ——
   const GROUP = { owed: '欠着', parked: '放着' };
   function side(r) {
-    const rows = ordered(), at = rows.findIndex(x => x.id === r.id);
-    const prevId = r.prev || (at > 0 ? rows[at - 1].id : ''), nextId = r.next || (at >= 0 && at < rows.length - 1 ? rows[at + 1].id : '');
+    const { prev, next, before, after } = r.neighbours;
     const unit = translatorProgram(r) ? '次' : '轮';
     const clock = rid => { const o = rid && other(rid), t = o && (o.startedAt || o.queuedAt); return T.stamp(t) ? ` ${esc(clockOf(r, t))}` : ''; };
     const step = (rid, text, back) => {
@@ -626,7 +650,7 @@
       r.promisedBy?.title && `<p>谁约的：${r.promisedBy.href ? `<a class="ar-inline" href="${esc(r.promisedBy.href)}">${F(r.promisedBy.title, '约的那场对话')} ›</a>` : F(r.promisedBy.title, '约的那场对话')}${U.visitorLabel(r.promisedBy, ['$', 'title'], '约定这件事的对话标题', viewer)}${r.who?.text ? ` → 谁做的：<span class="live-unit">${esc(r.who.text)}</span>` : ''}</p>`].filter(Boolean);
     return `<aside class="ar-side">${doing.length ? `<section class="tp-panel ar-sidecard"><h2>这一轮在办</h2>${doing.join('')}</section>` : ''}
       <section class="tp-panel ar-sidecard">${retired ? `<p>${esc(name())}</p>` : `<a href="${esc(T.path('/live/automation/', { category }))}">${esc(name())} <i>›</i></a><a href="${esc(T.path('/live/automation/', { type: category }) + `#cat-${category}`)}">这一类怎么干 <i>›</i></a>`}</section>
-      <section class="tp-panel ar-sidecard"><p class="ar-steps">${step(prevId, `上一${unit}`, true)}${step(nextId, `下一${unit}`, false)}</p></section></aside>`;
+      <section class="tp-panel ar-sidecard"><p class="ar-steps">${before || after ? `${step(before, `同件上一${unit}`, true)}${step(after, `同件下一${unit}`, false)}</p><p class="ar-steps">` : ''}${step(prev, `同类上一${unit}`, true)}${step(next, `同类下一${unit}`, false)}</p></section></aside>`;
   }
 
   function draw() {
@@ -639,12 +663,13 @@
     if (!category || !id) { T.paint(page.root, '<p class="tp-placeholder" role="status">网址里没写是哪一轮。</p>'); return; }
     if (!d) { T.paint(page.root, T.placeholder(state, '这一轮')); return; }
     const r = R.detail(d, viewer);
+    r.neighbours = neighbours(r, d);
     watchChat(r.who?.program ? {} : r.conversation);
     // false 表示备份后来已覆盖，仍要交代这一轮实际读到了哪里。
     const scope = category === 'message-review' && typeof d.receipt?.waiting_phone_backup === 'boolean'
       ? F(r.reason, '这一轮读到的范围') : '';
     const scopeNote = scope ? `<p class="tp-note" data-tone="off">${withTag(keepWords(scope), P.resultTag(r, 'reason', viewer, scope, '这一轮读到的范围'))}</p>` : '';
-    const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.repairStep.intro)}${r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
+    const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.repairStep.intro)}${!r.neighbours.after && r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
     const compactOpen = page.root.querySelector('[data-compaction] details')?.open;
     // 大标题：日期、时刻不从中间断开；访客那边换了说法的挂签，签和标题最后几个字连着换行（标题和签包在一个 span 里，不让 h1 的 flex 把它们拆成几块）
@@ -668,12 +693,29 @@
   P.onWideChange(() => state && draw());   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   P.onDayChange(() => state && draw());
   // 从实况首页、等你的事、账本、AI 对话、智能体点进来的，返回回那一页（首页落回那张卡）；别的照旧回这一类（live-runs.js 的来回的路）
-  fromReferrer = !!window.LiveRuns?.backToReferrer(document.querySelector('[data-back]'));
+  fromReferrer = !source && !!window.LiveRuns?.backToReferrer(document.querySelector('[data-back]'));
   // 等 T.boot 先订上这一轮本身再订同类列表、全部几类和总览：页顶那条“下面是……最后一份（几点）”说的是本页主数据（第一个订的那份）。
   // 原来同类列表先订、成了主数据，关机重开时页顶写列表的时刻、页眉写这一轮的时刻，一页两个“最后一份”（和自动任务页 M960 同一回事）
+  async function readSiblings(st) {
+    const group = siblings = R.page(st.data, T.viewerOf(st));
+    if (group) group.subjects = new Map(st.data.items.map(row => [row.run_id, row.subject?.id]));
+    if (state) draw();
+    // 同类列表按最新活动倒序分页。打开旧轮时读到它所在的那一页，才知道紧接着的是哪一轮。
+    let cursor = st.data?.next;
+    while (group && cursor && !other(id) && category === 'auto-repair') {
+      const more = await Live.get('automation/runs', { category, cursor }, undefined, false, st.data.at).catch(() => null);
+      if (siblings !== group || !more?.data || T.viewerOf(more) !== T.viewerOf(st) || more.data.at !== st.data.at) return;
+      const page = R.page(more.data, T.viewerOf(st));
+      if (!page?.rows.length || more.data.next === cursor) return;
+      for (const row of more.data.items) group.subjects.set(row.run_id, row.subject?.id);
+      group.rows.push(...page.rows);
+      cursor = more.data.next;
+      if (state) draw();
+    }
+  }
   let allRuns = null;
   queueMicrotask(() => {
-    if (category) Live.watch('automation/runs', { category }, { phase(st) { siblings = R.page(st.data, viewer); if (state) draw(); } });
+    if (category) Live.watch('automation/runs', { category }, { phase: readSiblings });
     // 全部几类（不含摘一句）一次读：数据约定写了列表可带 exclude=excerpt。后台还不认这个参数（回 4xx）时停掉这一份，快讯条退回只排这一类
     allRuns = Live.watch('automation/runs', { exclude: 'excerpt' }, { phase(st) {
       const status = st.meta?.status;
