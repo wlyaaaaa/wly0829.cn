@@ -2,18 +2,18 @@
   <h2><span class="number">01</span>任务分工与音画制作</h2>
   <div class="compass">
     <span><a href="/principles/">原理页</a> · 为什么这样搭</span><i>→</i>
-    <strong>本页 · 按任务查常规分工　<span>清单同步 {{ROSTER_DATE}}</span></strong><i>→</i>
+    <strong>正式分工 · 常规安排　<span>清单同步 {{ROSTER_DATE}}</span></strong><i>→</i>
     <span><a href="/rules/">规则页</a> · AI 必守条款</span>
   </div>
   <div class="overview">
-    <a href="#task-grid"><b>谁来做 <small>表内 {{TASK_COUNT}} 类 · {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>点任意格，就在这行看理由和后备。照截图修旧页找 @O*，按定稿做新页找 @A xhigh。</a>
+    <a href="#task-grid"><b>谁来做 <small>表内 {{TASK_COUNT}} 类 · {{ACTIONS}} 类出手 / {{DIRECT}} 类自理</small></b>点格看单项，点「全部依据」通读对比。照截图修旧页找 @O*，按定稿做新页找 @A xhigh。</a>
     <a href="#media-lines"><b>画面与声音 <small>以雨夜关门为例</small></b>从零画优先 {{IMAGE_PRIMARY}}，保原样优先 {{IMAGE_FALLBACK}}。<br>{{SOUND_SHORT}} 做音效，@N* 独立盲听。</a>
     <a href="#dual-ai"><b>在笔记本前找谁 <small>双机的 5 种用法</small></b>在远控窗口里提要求，台式机接单。切到笔记本的 Codex，笔记本接单。</a>
   </div>
   <div class="roster" id="task-grid">
     <div class="tools-row" data-no-copy>
-      <div class="groups" role="group" aria-label="按任务分类">{{FILTERS}}</div>
-      <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>主接 · 多个一起派</span><span><i class="assist"></i>按需协同</span><span><i class="alt"></i>备 1 → 备 2</span><span><i class="branch"></i>任选 / 分项</span><span><b class="ban">✕</b> 禁区</span></div>
+      <div class="groups" role="group" aria-label="按任务分类">{{FILTERS}}<button type="button" class="all-reasons" data-all-reasons aria-expanded="false" aria-controls="reasons-list">全部依据</button></div>
+      <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>实心一起派</span><span><i class="assist"></i>按需协同</span><span><i class="alt"></i>备1 → 备2</span><span><i class="branch"></i>任选 / 分项</span><span><b class="ban">✕</b> 禁区</span></div>
     </div>
     <div class="table-pan" tabindex="0" role="region" aria-label="任务分工表，窄窗口可横向浏览">
       <table class="matrix" aria-label="{{TASK_COUNT}} 类任务、本人和 9 款模型的常规分工">
@@ -25,8 +25,9 @@
       </table>
     </div>
     <div class="inspector" data-no-copy>
-      <p class="hint"><b>点任意格，就在这行看依据。</b>　本人空白由 AI 自理，型号空白通常不派。无编号的「备」按条件选。方向键换格，回车查看，Esc 收起。<span class="pan-tip">表格可左右滑动。</span></p>
+      <p class="hint"><b>点格看单项，点「全部依据」看所有任务。</b>　本人空白由 AI 自理，型号空白通常不派。无编号的「备」按条件选。方向键换格，回车查看，Esc 收起。<span class="pan-tip">表格可左右滑动。</span></p>
     </div>
+    <div id="reasons-list" data-no-copy hidden></div>
     <aside hidden data-no-copy data-proof-library>{{PROOFS}}</aside>
   </div>
 

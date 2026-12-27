@@ -209,7 +209,7 @@ class GuideBuild(unittest.TestCase):
             self.assertEqual(svg['viewbox'], f'0 0 1200 {height}')
             self.assertTrue(svg['aria-label'].strip() and svg.desc.get_text(strip=True))
         self.assertTrue(all(len(a.find_all('span')[-1].text) <= 11 for a in doc.select('.chapters a')))
-        self.assertEqual(len(doc.select('.roster .groups button')), 5)
+        self.assertEqual(len(doc.select('.roster [data-group]')), 5)
         self.assertEqual([b['data-column'] for b in doc.select('.matrix [data-column]')], list('UWOSFARLNH'))
         rows = doc.select('.matrix tbody tr')
         topics = {row['data-proof']: row for row in rows}

@@ -542,3 +542,54 @@ svg.screen ~ .screen, svg.desktop ~ .desktop { visibility: visible; }
   .clock-bars b { grid-column: 2; }
   .clock-bars strong { grid-column: 3; }
 }
+
+
+/* 总表与单格共用内容。只显一张表，原选中格和分类都保留。 */
+.roster.show-reasons > :is(.table-pan,.inspector),
+.roster.show-reasons .tools-row :is([data-group],.legend) { display: none; }
+.roster .all-reasons, .basis-back {
+  background: var(--mint); border: 1px solid var(--green); border-radius: 2em; color: var(--leaf);
+  padding: .24em .85em; font: 650 1em/1.35 var(--sans); cursor: pointer;
+}
+.roster .all-reasons { margin-left: .3em; color: white; background: var(--green); }
+.roster .tools-row { gap: .35em; }
+.roster .legend { gap: .66em; }
+.roster.show-reasons .tools-row { position: sticky; z-index: 4; top: var(--stick); background: var(--paper); }
+.roster.show-reasons .tools-row::after { content: "正式分工　/　全部依据"; font-weight: 650; color: var(--leaf); }
+#reasons-list { font-size: clamp(14px,1.1cqw,16px); line-height: 1.55; text-align: left; }
+.basis-intro { display: flex; align-items: baseline; gap: .3em 1.2em; flex-wrap: wrap; color: var(--muted); padding: .24em 0 .76em; }
+.basis-intro b { font-size: 1.14em; color: var(--ink); }
+.basis-table { width: 100%; border-spacing: 0; table-layout: fixed; border: var(--card-border); border-radius: 12px; overflow: hidden; }
+.basis-table > :is(thead,tbody) > tr > * { vertical-align: top; text-align: left; padding: .96em; }
+.basis-table > thead > tr > th { font-size: 1.05em; background: #eaf2ea; padding-block: .65em; }
+.basis-table > thead th:first-child { width: 17%; }
+.basis-table > thead th:nth-child(2) { width: 38%; }
+.basis-table > thead th:nth-child(3) { width: 23%; }
+.basis-table > tbody > tr > * { border-top: var(--card-border); }
+.basis-table > tbody > tr:nth-child(even) { background: #fafbf8; }
+.basis-table > tbody > tr > * + * { border-left: var(--card-border); }
+.basis-table th[scope=row] > b { font-size: 1.12em; display: block; }
+.basis-table th[scope=row] > span { display: block; color: var(--leaf); margin-top: .22em; font-weight: 650; }
+.basis-table small { display: block; margin-top: .56em; font-size: .89em; font-weight: 450; color: var(--muted); }
+.basis-table .basis-fallback { border-top: 1px solid var(--line); margin-top: .6em; padding-top: .55em; }
+.basis-table .proof-table { font-size: .91em; margin-top: .72em; font-variant-numeric: tabular-nums; }
+.basis-table .proof-table :is(th,td) { padding: .3em .38em; }
+.basis-table .proof-table th[scope=row] { width: 39%; }
+.basis-table strong { display: inline-block; margin-bottom: .35em; color: var(--leaf); font-weight: 650; }
+.basis-table .proof-links { justify-content: flex-start; gap: .2em .9em; margin-top: .5em; }
+.basis-back { margin: .75em 0; }
+.matrix [data-category] button > span:not(.ban) { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+@container (max-width: 1060px) {
+  .basis-table, .basis-table > tbody { display: block; }
+  .basis-table > thead { display: none; }
+  .basis-table > tbody > tr { display: grid; grid-template-columns: 1fr 1fr; }
+  .basis-table > tbody > tr > :is(th,td:nth-child(2),td[colspan]) { grid-column: 1 / -1; }
+  .basis-table > tbody > tr > th { background: #eaf2ea; }
+  .basis-table th[scope=row] > span { display: inline-block; margin-right: 1em; }
+}
+
+.basis-table .proof-table tr[data-model] > td:last-child { text-align: center; }
+.basis-table .proof-table tr[data-model] > td:nth-child(2):last-child { text-align: left; }
+.basis-table .proof-table th:first-child { min-width: 7em; }
+.basis-table .proof-table thead th { font-weight: 650; }
+.basis-table .proof-table td { font-variant-numeric: tabular-nums; }

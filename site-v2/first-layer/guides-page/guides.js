@@ -154,6 +154,10 @@
     const swim = button.closest('.swim');
     if (swim && button.hasAttribute('aria-controls')) return selectLane(swim, button);
     const roster = button.closest('.roster');
+    if (roster && button.hasAttribute('data-all-reasons')) {
+      showReasons(roster);
+      return;
+    }
     if (roster && button.matches('[data-group], [data-clear], .matrix [aria-pressed]')) {
       inspectGrid(roster, button);
     }
@@ -196,6 +200,94 @@
       next.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     }
   });
+
+  // 两种读法共用每行的分工、原始分数、适用限制和出处。切回时保留选格、筛选和横向位置。
+  function showReasons(roster) {
+    const list = roster.querySelector('#reasons-list');
+    const toggle = roster.querySelector('.all-reasons');
+    const opening = list.hidden;
+    const grid = roster.querySelector('.matrix');
+    if (opening && !list.children.length) {
+      const add = (parent, tag, content, cls) => {
+        const n = document.createElement(tag);
+        if (content) n.textContent = content;
+        if (cls) n.className = cls;
+        parent.append(n);
+        return n;
+      };
+      const rows = grid.querySelectorAll('tr[data-category]');
+      const headers = [...grid.querySelectorAll('[data-column]')];
+      const intro = add(list, 'div', '', 'basis-intro');
+      add(intro, 'b', rows.length + ' 类常规任务 · 全部依据');
+      add(intro, 'span', '按原表顺序连续阅读，含所有分类。分工规定谁来做，评测只支持它测过的部分。');
+      add(intro, 'span', '— 表示缺少可比结果。');
+      const table = add(list, 'table', '', 'basis-table');
+      const header = table.createTHead().insertRow();
+      for (const name of ['任务与主选', '为什么这样选 · 原始对照', '档位和后备', '依据与局限']) {
+        add(header, 'th', name).scope = 'col';
+      }
+      const body = table.createTBody();
+      for (const row of rows) {
+        const data = row.dataset;
+        const card = roster.querySelector('[data-proof-id="' + escapeAttr(data.proof) + '"]');
+        const tr = body.insertRow();
+        const task = add(tr, 'th');
+        task.scope = 'row';
+        add(task, 'b', row.cells[0].textContent);
+        const role = data.proof === 'jobs' ? '按各任务分别派发' :
+          row.querySelector('.branch') ? '任选其一' :
+          row.querySelectorAll('.main').length > 1 ? '同时派出' : '常规主选';
+        add(task, 'small', role);
+        if (data.proof !== 'jobs') {
+          for (const lead of row.querySelectorAll('td :is(.main,.branch)')) {
+            const btn = lead.parentElement;
+            add(task, 'span', headers[btn.parentElement.cellIndex - 1].textContent + ' ' + btn.dataset.effort);
+          }
+        }
+        const why = tr.insertCell();
+        add(why, 'p', card?.dataset.why || row.querySelector('[data-row]').dataset.reason);
+        const scores = card?.querySelector('.proof-table')?.cloneNode(true);
+        if (scores) {
+          // 第二列保留同档横比，第四列记录证据边界。非量化分工也保留原始行。
+          if (scores.rows[0].cells.length > 2) {
+            for (const line of scores.rows) line.deleteCell(-1);
+          }
+          why.append(scores);
+        }
+        const route = tr.insertCell();
+        add(route, 'p', data.change);
+        add(route, 'p', data.fallback, 'basis-fallback');
+        const bans = [...row.querySelectorAll('.ban')].map(x => headers[x.closest('td').cellIndex - 1].textContent);
+        if (bans.length) add(route, 'small', '本项禁用　' + bans.join('、'));
+        const limit = tr.insertCell();
+        add(limit, 'strong', card?.dataset.kind || '待补同题对照');
+        add(limit, 'p', card?.dataset.limit || card?.querySelector('.proof-brief p')?.textContent);
+        if (card?.dataset.rule) add(limit, 'small', '正式分工 · ' + card.dataset.rule);
+        add(limit, 'small', card?.dataset.source);
+        const links = card?.querySelector('.proof-links');
+        if (links) limit.append(links.cloneNode(true));
+        const note = card?.querySelector('.proof-full > p')?.textContent;
+        if (note) add(why, 'small', note.replace('「—」表示未取得该档的可比数据。', ''));
+        if (data.proof === 'jobs') {
+          const box = body.insertRow().insertCell();
+          box.colSpan = 4;
+          box.append(article.querySelector('#job-list table.automation').cloneNode(true));
+        }
+      }
+      const back = add(list, 'button', '返回分工表 ↑', 'basis-back');
+      back.type = 'button';
+      back.dataset.allReasons = '';
+    }
+    list.hidden = !opening;
+    if (!opening && location.hash === '#reasons-list') history.replaceState(null, '', '#task-grid');
+    roster.classList.toggle('show-reasons', opening);
+    toggle.setAttribute('aria-expanded', String(opening));
+    toggle.textContent = opening ? '返回分工表' : '全部依据';
+    if (toggle.getBoundingClientRect().top < 0 || !opening) {
+      toggle.focus({preventScroll:true});
+      roster.scrollIntoView({block:'start'});
+    }
+  }
 
   function inspectGrid(roster, button) {
     const grid = roster.querySelector('.matrix');
@@ -326,17 +418,25 @@
         if (index % 2) add(route, !excluded && (names.includes(bit) || bit === label) ? 'mark' : 'span', '', bit);
         else route.append(bit);
       }
-      if (!owner) field(left, !column ? '为什么这样分' : excluded ? '为什么不派' : '为什么选它', button.dataset.reason);
-      if (owner || !column) field(left, '交付标准', data.result);
-      field(left, '什么时候换人', data.change);
       const proof = roster.querySelector('[data-proof-id="' + escapeAttr(button.dataset.proof || data.proof) + '"]');
+      if (!owner) {
+        const primary = !column || button.querySelector('.main,.branch');
+        const own = data.plan === '同时派出' || data.proof === 'jobs' || data.proof === 'check';
+        const reason = primary && (!column || !own) && proof?.dataset.why ? proof.dataset.why : button.dataset.reason;
+        field(left, !column ? '为什么这样分' : excluded ? '为什么不派' : '为什么选它', reason);
+      }
+      if (owner || !column) field(left, '交付标准', data.result);
+      field(left, '选档与例外', data.change);
       if (excluded) add(right, 'small', 'proof-note', '本任务的分工依据');
-      if (proof) right.append(proof.querySelector('.proof-brief').cloneNode(true));
+      if (proof) {
+        right.append(proof.querySelector('.proof-brief').cloneNode(true));
+        if (proof.dataset.limit && !['reader', 'ideas'].includes(data.proof)) add(right, 'p', 'proof-gap', proof.dataset.limit);
+      }
       else field(right, '接手安排', data.fallback);
       const more = add(reading, 'details', 'proof-more');
       const summary = add(more, 'summary');
-      add(summary, 'b', '', '展开完整依据');
-      add(summary, 'small', '', proof?.dataset.source);
+      add(summary, 'b', '', '看本项数据与出处');
+      add(summary, 'small', '', [proof?.dataset.rule, proof?.dataset.source].filter(Boolean).join(' · '));
       const full = proof ? proof.querySelector('.proof-full').cloneNode(true) : document.createElement('div');
       more.append(full);
       if (data.proof === 'jobs') full.append(article.querySelector('#job-list table.automation').cloneNode(true));
@@ -365,7 +465,7 @@
         setTimeout(() => { copy.textContent = '复制这句话'; }, 1800);
       };
       more.ontoggle = () => {
-        summary.firstElementChild.textContent = more.open ? '收起完整依据' : '展开完整依据';
+        summary.firstElementChild.textContent = more.open ? '收起本项依据' : '看本项数据与出处';
         if (more.open && more.isConnected) fit();
       };
     }
@@ -463,6 +563,14 @@
     if (event.key === 'Escape' && menu.open) { menu.open = false; menu.querySelector('summary').focus(); }
   });
   enhanceArticle();
+  // 允许分享完整对照。手册内切换仍保留读者原来的位置和选择。
+  if (location.hash === '#reasons-list') {
+    const all = find('#reasons-list[hidden]');
+    if (all) {
+      showReasons(all.closest('.roster'));
+      requestAnimationFrame(() => all.closest('.roster').scrollIntoView());
+    }
+  }
   if (interactive() && !filters.hidden) filterBy('all');
   if (publicPart() || (interactive() && location.hash)) requestAnimationFrame(locate);
   schedule();
