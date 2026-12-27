@@ -157,7 +157,7 @@ ROWS = [
      '给出电脑与手机预览，实测按钮和关键流程。', '按选定的图做新页，做好给我看电脑和手机预览，关键按钮都试一遍。', {
          'U': ('选图验页', '选定效果图，完成后看预览、试按钮。'),
          'A': ('+xhigh', '从零搭应用时，xhigh 的功能通过率明显高于 high。按样子做完还要把按钮和流程跑通。'),
-         'W': ('1high', '样子已定时先由它接手。前端偏好分和应用功能通过率都高于旧款 max，缺旧款 xhigh 的直接对照。'),
+         'W': ('1high', '样子已定时先由它接手。它的应用功能通过率接近主选，前端偏好分也高于 @O max。'),
          'N': ('-xhigh', '只有 Claude 接不了前端时才考虑。整页实现和交互用 xhigh，需实测功能和版式。'),
          'O': ('2*', '按图施工排第二后备。要定风格、做惊艳样板或照截图修旧页时，它的优先级更高。')}),
     (2, 'three', '3D 与重交互', '从样板到修改只交一家，减少中途换人重做场景、动画和交互的成本。',
@@ -537,12 +537,11 @@ def evidence_cards(models):
             name = f'@{alias} {level}'
             values_html = ''.join(f'<td>{escape(value)}</td>' for value in values)
             lines.append(f'<tr {attrs}><th scope="row">{name}</th>{values_html}</tr>')
-            if ev['head'] and values[0] != '—':
+            # 新页的小图只比较实际用档与同型号低一档，max 另放在完整表里。
+            if ev['head'] and values[0] != '—' and not (key == 'front' and level == 'max'):
                 bars.append((float(values[0].rstrip('%')), attrs, name, values[0]))
         brief, full = [], []
         title = ev['head'][0] if ev['head'] else ev['title']
-        if key == 'front':
-            title = ev['title']
         brief.append(f'<h5>{escape(title)}<small>{escape(ev["kind"])}</small></h5>')
         if bars:
             # 百分比按 100 作满格，相对评分从零到当组最高分。缺测不画成零。

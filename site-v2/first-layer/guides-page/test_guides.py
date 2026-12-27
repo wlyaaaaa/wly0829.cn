@@ -229,7 +229,9 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(topics['check'].select('.branch')), 2)
         self.assertFalse(topics['check'].select('.main'))
         self.assertFalse(topics['jobs'].select('.main'))
-        self.assertEqual([s.text for s in topics['front'].select('.alt')], ['备1 high', '备2 xhigh'])
+        self.assertEqual([(b['data-role'], b['data-effort']) for b in topics['front'].select('td button:has(.alt)')],
+                         [('第一后备', 'high'), ('第二后备', 'xhigh'), ('按条件接手', 'xhigh')])
+        self.assertNotIn('Neon', topics['front']['data-route'])
         self.assertIn('Opus 5.6 high', topics['front']['data-route'])
         self.assertEqual(topics['front'].select_one('.main').text, 'xhigh')
         cells = [tr.select('td') for tr in rows]
