@@ -213,7 +213,7 @@ test('initial and renewed directories accept plain or precompressed JSON across 
 test('a missing route goes to the origin; an unavailable generation asks for the first page', async t => {
   const now = Date.parse(at) + 1_000;
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
-  const route = 'automation/types/auto-repair';
+  const route = 'projects/changes';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
   let bodyReads = 0, invalidated = false, withdrawDuringBody = false, directoryRenewed = false, homeReading;
   const directoryHeaders = {ETag: '"current-directory"'};
@@ -235,7 +235,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         home: file, 'home?view=header': file, 'pages/home-v1': file,
         [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
         'phone/charts?group=usage&points=960&range=7d': file,
-        'projects/pcconfig/records?section=software_changes': file,
+        'projects/pcconfig/records?section=software_changes': file, 'automation/types/auto-repair': file,
         'projects/wly0829.cn/records?section=daily': file,
         'projects/pcconfig/records': file, 'tasks?section=daily': file,
         'computer/charts?group=cpu&points=480&range=30d': file,
@@ -257,9 +257,13 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   assert.equal(ready.headers.get(header), id);
   assert.equal((await ready.json()).data.via, 'oss');
   for (const route of ['computer/charts?range=24h&points=480&group=cpu',
-    'phone/charts?range=7d&points=960&group=usage', 'projects/wly0829.cn/records?section=daily',
-    'projects/pcconfig/records?section=software_changes']) {
+    'phone/charts?range=7d&points=960&group=usage']) {
     assert.equal((await (await call(route)).json()).data.via, 'oss', route);
+  }
+  for (const route of ['projects/wly0829.cn/records?section=daily', 'projects/pcconfig/records?section=software_changes',
+    'automation/types/auto-repair']) {
+    assert.deepEqual(await (await call(route)).json(), direct, route);
+    assert.equal((await (await call(route, 'GET', pinned)).json()).data.via, 'oss', route);
   }
   for (const route of ['computer/charts?range=24h&points=481&group=cpu',
     'computer/charts?range=24h&points=240&group=cpu', 'computer/charts?range=24h&points=480&group=cpu&since=1700000000',
@@ -277,7 +281,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.equal((await call(route, 'GET', pinned)).status, 409);
-  assert.equal(bodyReads, 7);
+  assert.equal(bodyReads, 8);
   withdrawDuringBody = invalidated = false;
   for (const path of ['home', 'home?view=header', 'pages/home-v1']) {
     const reading = path === 'home' ? at => ({root_counts: {at}}) : as_of => ({board: {as_of}});
