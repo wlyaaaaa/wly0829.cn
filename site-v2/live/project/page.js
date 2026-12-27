@@ -760,11 +760,17 @@
   function readSoftware(save, watch) {
     return watch('projects/pcconfig/records', { section: 'software_versions' }, {
       data(d, meta) { if (!sameViewer(meta)) return;
+        if (d?.q === 'warming') return;
+        if (meta?.publicationRevoked || !Array.isArray(d?.items) || d.read_error || d.q === 'unknown') {
+          if (meta?.publicationRevoked) delete additions.software;
+          else if (d?.items?.length && Array.isArray(d.items)) additions.software = d;
+          return save('softwareRead', { phase: 'none', meta });
+        }
         delete additions.softwareRead;
         save('software', d);
       },
       link(state) {
-        if (!sameViewer(state.meta) || Array.isArray(state.data?.items) || !(['none', 'gone'].includes(state.phase) || state.meta?.status >= 400)) return;
+        if (!sameViewer(state.meta) || !(['none', 'gone'].includes(state.phase) || state.readFailed || state.meta?.status >= 400)) return;
         const old = additions.softwareRead;
         if (old && old.offline === state.offline && old.meta?.status === state.meta?.status) return;
         save('softwareRead', { ...state, phase: 'none' });
@@ -785,7 +791,7 @@
       additions[key] = data;
       if (proj && !first) renderBoard(false);
     };
-    if (id === 'agents') reads.push(fetch('/live/project/weekly-new.json', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : null).then(d => save('weekly', d)).catch(() => {}));
+    if (id === 'agents') reads.push(fetch('/live/project/weekly-new.json', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : null).then(d => save('weekly', d)).catch(() => save('weekly', null)));
     // 自己画卡的项目不用通用批次进度；电脑户口本仍用电脑的远程连接读数。
     if (id === 'pcconfig' || !(custom?.ownsSections || custom?.ownsBoard)) {
       additionWatches.push(watch('computer', null, { data(d, meta) {
@@ -1345,7 +1351,7 @@
     if (proj) {
       if (custom?.board) {
         const graph = id === 'pcconfig' ? (key, title) => graphBlock(key === 'artifacts' ? 'pc-artifacts-legacy' : key, title) : graphBlock;
-        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange, visitorAt, openingReadings,
+        left.push(...custom.board(proj, projectViewer, graph, board, { additions, records, route, stamp, skillGuides, pcActions, historyRange, artifactAt, artifactStart, defaultArtifactRange, visitorAt, openingReadings,
           arts, extraArtifactRows, dayStamp, changeLog, changeIssue, changeRow, loadMoreChanges: () => loadChanges(), block, fill, kvRow, metricHref, value, animate }).filter(b => b.key !== 'pc-artifacts-legacy'));
       }
       for (const card of custom?.ownsSections ? [] : window.ProjectAdditions?.cards(id, proj, projectViewer, additions, stamp) || []) { const b = graphBlock(card.key, card.title); b.group = card.key; window.ProjectAdditions.render(card, b, (el, h, ...rest) => U.html(el, keepWords(h), ...rest), window.LiveViz.bars); left.push(b); }
@@ -1657,6 +1663,7 @@
     return v ? `${sp(m.label || '')} ${v}${id === 'agents' && m.id === 'release' && m.at ? ` · ${stamp(m.at)} 生效` : ''}` : '';
   }
   // 页头下那一条里点得过去的几格：名下任务、技能、AI 手上、等你的、最近产物；有才摆，0 不摆入口。格子的 title 是一整句（“名下自动任务 7 个”）
+  const skillGuides = d => d.skills_href ? new Set(new URL(d.skills_href, location.href).searchParams.getAll('skill').filter(Boolean)).size : 0;
   function links(d, notes) {
     const c = d.counts || {};
     const out = [];
@@ -1666,11 +1673,11 @@
     go(c.tasks, '名下计划任务', '项', d.tasks_href || `/live/tasks/?project=${enc(d.id)}`, 'tasks');
     const supply = d.id === 'agents';
     const skillsHref = d.skills_href || ((d.sections || []).some(s => s.id === 'skills') ? '#skills' : '');
-    const visible = supply && d.skills_href && new Set(new URL(d.skills_href, location.href).searchParams.getAll('skill').filter(Boolean)).size;
-    if (visible && (c.skills || c.skills === 0 && partial('skills'))) {
-      const label = `提供 ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能`;
-      const title = esc(`${label}，本项目可看 ${visible} 个`);
-      out.push(`<a href="${esc(route(skillsHref))}" class="pj-cell" title="${title}" aria-label="${title}"><span class="pj-cell__k">${esc(label)}${metricArrow}</span><span class="pj-cell__v"><small class="pj-atleast">可看</small><b>${visible}</b><small>个</small></span></a>`);
+    const visible = skillGuides(d);
+    if (visible && (supply || visible !== c.skills || partial('skills')) && Number.isFinite(c.skills)) {
+      const label = `${supply ? '提供' : '名下'} ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能`;
+      const title = esc(`${label}，可看 ${visible} 篇讲解`);
+      out.push(`<a href="${esc(route(skillsHref))}" class="pj-cell" title="${title}" aria-label="${title}"><span class="pj-cell__k">${esc(label)}${metricArrow}</span><span class="pj-cell__v"><small class="pj-atleast">可看</small><b>${visible}</b><small>篇讲解</small></span></a>`);
     } else go(c.skills, supply ? '提供' : '名下技能', supply ? '个技能' : '个', skillsHref, 'skills');
     go(c.ai, 'AI 手上', '件', d.ai_href || `/live/ledger/?project=${enc(d.id)}`, 'ai');
     go(c.need, `等${projectViewer === 'public' ? '本人的' : '你的'}`, '件', c.need > 0 ? `/live/items/?project=${enc(d.id)}` : (d.need_href || `/live/?project=${enc(d.id)}#needs`), 'need');

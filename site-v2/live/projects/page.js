@@ -380,6 +380,10 @@
         const range = from && to ? `现有日志从 ${from} 到 ${to}` : from ? `现有日志自 ${from} 起` : to ? `现有日志截至 ${to}` : '';
         if (range && (!scope || typeof scope === 'string' && !(scope.includes(from) && scope.includes(to)))) scope = [range, scope].filter(Boolean).join(' · ');
       }
+      if (it.id === 'sunshine-remote-streaming' && h?.id === 'switches7' && !restricted && !marked) {
+        label = '近 7 天远程桌面自动换屏';
+        if (!scope || typeof scope === 'string') scope = ['手机远程用电脑时，主屏不可用就换到备用屏。按日志统计，连续选中同一类屏只算一次。', scope].filter(Boolean).join(' ');
+      }
       if (it.id === 'typora-theme-pack' && h?.id === 'menus' && scope === 'Current installed theme and configured menus; export was not run') scope = '当前已安装的主题和已配置的菜单，本次未执行导出';
       // M316：项目自己起的读数名和说明，外人读不懂的几句换成人话；只换说法，数照后台给的。
       if (it.id === 'ai-cli-profile-manager' && h?.id === 'latest_agent' && label === '最后一次实战（含旧版）') label = '最近一次让 AI 真干活的测试';

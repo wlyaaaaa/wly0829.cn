@@ -183,7 +183,7 @@
   }
   // 页头数字格点了只看对应的任务，再点同一格回到全部（M350）。判法照后台算这几个数的口径，格里的数和筛出的行数对得上：
   // 没写用途＝分在“用途未登记”；新增、状态变化按 changes7 的 kind；要处理跟行灯共用后台判断。
-  const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
+  const changeIds = kinds => new Set((Array.isArray(page?.changes7) ? page.changes7 : []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
   // 运行数取 Windows 盘查时的状态，行里的上次结果可能稍晚才写入。
   const runningAtSample = t => t.missing_from_windows !== true && t.enabled !== false && t.not_running_reason !== 'disabled'
     && t.source_readable !== false && !['disabled', 'failed'].includes(t.state)
@@ -355,8 +355,8 @@
   const GROUP_STEP = 10;
   const keepGroupWords = html => html.replace(/<[^>]+>|自动维护|计划任务|计划|任务/g, word =>
     word.startsWith('<') || !maintenance && word === '自动维护' ? word : `<span class="task-phrase">${word}</span>`);
-  function showChangeEmpty(text) {
-    const show = maintenance && !!text, panel = $('changes-empty');
+  function showChangeEmpty(text, missing = false) {
+    const show = (maintenance || missing) && !!text, panel = $('changes-empty');
     panel.hidden = !show;
     $('changes-box').hidden = show;
     if (show) {
@@ -429,7 +429,7 @@
       s.next.disabled = false; text.textContent = label;
       if (ticket === generation) {
         s.failed = !loaded;
-        if (s.keep && loaded) redraw(); else { drawGroup(s); L.lightUp([s.el]); taskWords(); }
+        if (loaded && (s.keep || query)) redraw(); else { drawGroup(s); L.lightUp([s.el]); taskWords(); }
       }
     }
   }
@@ -461,7 +461,7 @@
     const groups = keep ? Object.assign(new Map([...full].map(([id, list]) => [id, list.filter(keep)])), { labels: full.labels }) : full;
     const labels = new Map((page?.groups || d?.groups || []).map(g => [g.id, g.name || g.label || g.id]));
     if (!board) { $('groups').replaceChildren(); board = window.LiveBoard.create($('groups'), { columns: COLUMNS }); }
-    let cards = 0;
+    let cards = 0, matched = false;
     for (const [id, list] of groups) {
       const visible = Math.min(5, list.length);
       if (!sections.has(id)) {
@@ -478,7 +478,8 @@
       const gap = group?.gap || (group?.q === 'partial' && group?.total == null ? U.collectionText('这一组的件数', group) : '');
       const groupHidden = viewer === 'public' && groupName && typeof groupName === 'object' && (groupName.hidden || groupName.visibility === 'owner' || groupName.public === 'owner' || groupName.rewrite === 'pending') && groupName.text == null && groupName.value == null;
       const s = sections.get(id); s.remote = Array.isArray(group?.items) && whole.length < wholeSize; s.keep = !!keep; s.preview = new Set(list.slice(0, visible).map(t => t.id));
-      const bare = (keep || maintenance || group?.total === 0) && !list.length; s.el.hidden = bare; if (!bare) cards++;
+      matched ||= list.length > 0 || !keep && !!s.loadedRows?.length;
+      const bare = (keep || maintenance || query && !s.remote || group?.total === 0) && !list.length; s.el.hidden = bare; if (!bare) cards++;
       const name = (typeof LOOK === 'undefined' || !Object.hasOwn(LOOK, id) ? null : LOOK[id].name) || groupName || groups.labels?.get(id) || labels.get(id) || (id === 'ai-today' ? '今天 AI 后台自动维护' : id === 'other' ? '其他' : id), status = U.status(group);
       s.label = `${sp(name)}（${count}）`;
       U.html(s.title, `<b>${keepGroupWords(U.fieldHtml(name, { name: '任务分组', place: 'label', kind: viewer }))}</b><span class="lb-card__count">${U.fieldHtml(count, { kind: viewer })}</span>${status.lamp}`);
@@ -515,8 +516,10 @@
     const rounds = maintenanceRounds(d);
     const noTasks = maintenance && (d.q !== 'ok' || rounds !== 0)
       ? missingTree(U.fieldText(d.gap, viewer), d.read_error)
+      : STAT[statPick]?.kinds && !Array.isArray(d.changes7) ? '任务清单已到，近 7 天的变化没取到'
+      : (keep || query) && partialList(d) ? '已读部分没找到，任务清单还没读全'
       : keep ? '名册里没有对应的任务' : query ? '没有这个名字的任务' : maintenance ? `${project ? '这个项目' : ''}今天没有 AI 后台自动维护` : '没有任务';
-    let none = $('task-empty'); if (!none) { none = document.createElement('ul'); none.className = 'rows list'; none.id = 'task-empty'; $('groups').append(none); } none.hidden = cards > 0; U.list(none, empty(noTasks));
+    let none = $('task-empty'); if (!none) { none = document.createElement('ul'); none.className = 'rows list'; none.id = 'task-empty'; $('groups').append(none); } none.hidden = query ? matched : cards > 0; U.list(none, empty(noTasks));
     statChip(keep, groups, full);
     const ranges = Array.isArray(d.coverage) ? d.coverage : [];
     const wording = ranges.length ? ranges.map(c => c.text).filter(Boolean) : [d.coverage?.text].filter(Boolean);
@@ -531,8 +534,9 @@
     const detailLock = viewer === 'public' && Array.isArray(d.changes7) && d.changes7.length && !d.changes7.some(c => typeof c.owner_detail === 'string')
       ? [{ key: 'detail-lock', cls: 'row row--flat', html: `<span></span><p class="row__sub">${U.fieldHtml({ value: null, visibility: 'owner', hidden_what: '每条变化的详情（任务在电脑上的原名和最近运行时间）' }, { place: 'body', kind: viewer })}</p>` }] : [];
     const changeEmpty = maintenance && !Object.hasOwn(d, 'changes7') ? '任务变化在计划任务页查看。'
-      : Array.isArray(d.changes7) && !d.changes7.length ? moved.empty : '';
-    showChangeEmpty(changeEmpty);
+      : !Array.isArray(d.changes7) ? '任务清单已到，近 7 天的变化没取到'
+      : !d.changes7.length ? moved.empty : '';
+    showChangeEmpty(changeEmpty, !Array.isArray(d.changes7));
     U.list($('changes'), changeEmpty ? empty(changeEmpty) : [...detailLock, ...(d.changes7 || []).map(c => ({
       key: c.id, cls: 'row row--flat',
       html: `<span></span><div class="row__text"><p class="row__main">${taskTitle(U.fieldHtml(changeName(c) || '自动任务', { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(c.id)}`))}${U.visitorLabel(c, ['$', 'name', 'display_name'], '发生变化的任务名称', viewer)}<span class="row__meta">${keepTaskWords(U.nowrap({ added: '新增', disabled: '停用了', enabled: typeof c.label === 'string' && c.label || '又开启' }[c.kind] || '有变化'))} · ${U.nowrap(stamp(c.at))}</span></p>${changeDetail(c)}</div>`,
@@ -959,13 +963,19 @@
     return { since, title, empty, countable, added: list.filter(c => kinds[c?.kind] === 'added').length, changed: list.filter(c => kinds[c?.kind] === 'changed').length };
   }
   // 选了数字格时，搜索栏那一排写清只看哪一格、筛出几项，带“看全部 ×”；状态变化里现在找不到的任务名册里没有，单写一句
+  function partialList(d) {
+    return !!d.next || d.task_list_complete === false || (d.groups || []).some(g => {
+      const s = sections.get(g.id);
+      return g.q === 'partial' || s?.remote && (s.loadedRows == null || s.cursor != null);
+    });
+  }
   function statChip(keep, groups, full) {
     $('stat-filter').hidden = !keep;
     if (!keep) return;
     const s = STAT[statPick], known = new Set(listedTasks(full).map(t => t.id)), n = listedTasks(groups).length;
     const gone = s.kinds ? [...changeIds(s.kinds)].filter(id => !known.has(id)).length : 0;
-    const pending = [...sections.values()].some(x => x.remote && (x.loadedRows == null || x.cursor != null)), since = s.kinds && changeCounts(page)?.since;
-    U.html($('stat-label'), esc(`只看${since && since !== '已读' ? since : ''}${s.what}的${pending ? `，已读到 ${n} 项` : ` ${n} 项`}${gone ? `，另 ${gone} 项现在找不到` : ''}`));
+    const pending = partialList(page), since = s.kinds && changeCounts(page)?.since;
+    U.html($('stat-label'), esc(`只看${since && since !== '已读' ? since : ''}${s.what}的${pending ? `，已读到 ${n} 项` : ` ${n} 项`}${gone && !pending ? `，另 ${gone} 项现在找不到` : ''}`));
   }
   function redraw() { if (page && page.q !== 'warming' && scheduledPacket(page)) U.anchor(() => render({ ...page, items: rows })); }
   function setStat(key) {

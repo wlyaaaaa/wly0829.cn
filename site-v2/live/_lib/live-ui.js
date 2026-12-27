@@ -216,7 +216,8 @@
   }
   const missingReasons = {
     not_applicable: '不适用', not_recorded: '未登记', not_collected: '尚未采集',
-    not_counted: '暂未统计', read_failed: '正在重试', warming: '加载中',
+    not_counted: '暂未统计', read_failed: '这次没读到', warming: '加载中',
+    unknown: '还没有核实结果', stale: '没有新的读数',
   };
   const readingAt = data => Object.hasOwn(data || {}, 'source_at') ? data.source_at : data?.at;
   const cutoffPattern = /^(?:数据截[止至]|最近一次记录于|上一次读到是|最后读到)\s*((?:\d{4}-)?\d\d-\d\d(?:\s+\d\d:\d\d(?::\d\d)?)?|\d\d:\d\d(?::\d\d)?)[。.]?$/;
@@ -243,24 +244,28 @@
       const at = archiveStamp(archive.at);
       return label + (at ? `最后一次读到是 ${at}` : '这份数据里没有这一项的读数');
     }
-    const missing = meta?.missing?.[key];
+    const missing = typeof meta?.missing === 'string' ? meta.missing : meta?.missing?.[key];
     const codes = [missing?.reason_code, missing?.reason, missing?.text, missing, meta?.missing_reason, meta?.reason_code, meta?.reason, meta?.state, meta?.q];
     const code = meta?.applicable === false ? 'not_applicable' : codes.find(code => typeof code === 'string' && Object.hasOwn(missingReasons, code));
-    const failed = code === 'read_failed' || !code && !!meta?.read_error;
-    const reason = failed ? missingReasons.read_failed : missingReasons[code];
+    const failed = code === 'read_failed' || !!meta?.read_error && (!code || code === 'unknown' || code === 'stale');
+    const gap = [missing, missing?.gap, missing?.reason, meta?.gap, meta?.missing_reason, meta?.reason]
+      .map(v => fieldText(v).trim()).find(v => v && !/^[\w.-]+$/.test(v));
+    if (meta?.accumulating && !gap && !failed && (!code || code === 'unknown')) return accumulatingText(meta.accumulating);
+    const reason = code === 'not_applicable' ? missingReasons[code] : gap || (failed ? missingReasons.read_failed :
+      missingReasons[code] || (isStale(meta) ? missingReasons.stale : ''));
     if (reason) {
-      const last = failed && (missing?.last_success_at ?? (Object.hasOwn(typeof missing === 'object' && missing || {}, 'source_at') ? missing.source_at
-        : meta?.last_success_at ?? meta?.source_at));
+      const last = code !== 'not_applicable' && (missing?.last_success_at ?? (missing && Object.hasOwn(missing, 'source_at') ? missing.source_at
+        : meta?.last_success_at ?? ((failed || code === 'stale' || isStale(meta)) && meta?.source_at)));
       const stamp = last && cutoffStamp(last);
-      return `${label}${stamp ? `上次记录于 ${stamp}，` : ''}${reason}`;
+      const prefix = !label || reason.startsWith(label) ? '' : gap && gap === reason ? label + '：' : label;
+      return `${prefix}${stamp ? `上次记录于 ${stamp}，` : ''}${reason}`;
     }
-    if (meta?.accumulating) return accumulatingText(meta.accumulating);
     const since = meta?.since || meta?.from || meta?.coverage?.from, at = Date.parse(since && !/(?:Z|[+-]\d\d:\d\d)$/.test(since) ? `${since}${since.length === 10 ? 'T00:00:00' : ''}+08:00` : since);
     if (Number.isFinite(at)) {
       const start = new Date(at + 8 * 3600000).toISOString().slice(0, 10), year = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
       return `从 ${start.startsWith(String(year)) ? start.slice(5) : start} 开始记`;
     }
-    return `${label}加载中`;
+    return `${label}${meta?.q || meta?.state || missing ? '这次没读到' : '加载中'}`;
   }
   const isStale = data => data?.stale === true || data?.q === 'stale' || data?.state === 'stale';
   function cutoffStamp(at, precision, now = Date.now()) {
@@ -2806,6 +2811,25 @@
     };
   }
 
+  // 冷备盘本轮没接入时沿用上次核对结果，不能抹掉那一轮的真实失败。
+  function coldCopyState(copy) {
+    if (!copy) return 'unknown';
+    if (copy.required === false || copy.applicable === false || copy.state === 'not_applicable') return 'none';
+    const outcome = copy.outcome?.state;
+    if (outcome === 'mostly_successful' || outcome === 'partial_success') return outcome;
+    if (outcome === 'failed' || copy.state === 'failed' || copy.failed > 0) return 'failed';
+    if (copy.error === 'receipt_unconfirmed') return 'unknown';
+    if (copy.error) return 'failed';
+    if (['missing', 'stale', 'partial', 'gap'].includes(copy.state)) return copy.state;
+    if (copy.copy_evidence?.state === 'gap') return 'gap';
+    if (copy.stale === true) return 'stale';
+    const skipped = ['offline', 'locked'].includes(copy.h_media || copy.state) || Number.isFinite(Date.parse(copy.h_skipped_at));
+    if (copy.copy_evidence?.state === 'unknown' || !skipped && (copy.state === 'unknown' || copy.q === 'unknown' || copy.read_error || copy.refresh_state === 'failed')) return 'unknown';
+    if (copy.copy_evidence?.state === 'ready') return 'complete';
+    const confirmed = Object.hasOwn(copy, 'confirmed_state') || Object.hasOwn(copy, 'confirmed_at')
+      ? copy.confirmed_state === 'complete' && !!copy.confirmed_at : ['ready', 'complete', 'completed'].includes(copy.state);
+    return confirmed ? 'complete' : 'unknown';
+  }
   function backupSummary(d) {
     if (!d.protection) return '';
     const missing = offline() ? '这块没存下来，连上后补上。' : collectionText("副本情况");
@@ -2999,5 +3023,5 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

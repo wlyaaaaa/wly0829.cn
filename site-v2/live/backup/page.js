@@ -73,9 +73,10 @@
   const pointPlaces = p => pointTargets(p).map(target => PLACES.find(([key]) => key === target)?.[1] || CLOUDS[target]).filter(Boolean).join('、');
   function copyEvidence(copy, key, name, summary, gaps = {}) {
     const original = key === 'local', retired = key === 'g' && copy?.retired === true;
-    if (!retired && (notApplicable(copy) || original && copy?.original_state === 'not_applicable')) return { skip: true };
-    const current = original ? copy?.original_state ?? copy?.state : copy?.state;
-    const media = key === 'h' && (copy?.h_media === 'offline' ? '未接入' : copy?.h_media === 'locked' ? '已锁定' : '');
+    const hState = key === 'h' && U.coldCopyState(copy);
+    if (!retired && (hState === 'none' || notApplicable(copy) || original && copy?.original_state === 'not_applicable')) return { skip: true };
+    const current = original ? copy?.original_state ?? copy?.state : hState || copy?.state;
+    const media = key === 'h' && ({offline: '未接入', locked: '已锁定'})[copy?.h_media || copy?.state];
     const skipped = key === 'h' && Number.isFinite(Date.parse(copy?.h_skipped_at)) && `${stamp(copy.h_skipped_at)} 跳过冷备`;
     const cold = [media, skipped].filter(Boolean).join(' · ');
     const published = copy?.at_precision === 'h_recovery_set_published';
@@ -84,13 +85,13 @@
     // latest_usable.basis=backup_completed 是备份完成的时刻，单写“备份完成”，不当内容日期
     const ev = original ? null : copy?.copy_evidence, evReady = ev?.state === 'ready';
     const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
-    const confirmed = original ? current === 'confirmed' || current === 'ready' && copy.original_state == null
+    const confirmed = hState ? hState === 'complete' : original ? current === 'confirmed' || current === 'ready' && copy.original_state == null
       : evReady || ev?.state !== 'unknown' && (hasConfirmation ? copy.confirmed_state === 'complete' && !!copy.confirmed_at
       : !published && ['ready', 'complete', 'completed'].includes(current) && !!copy?.content_at);
     const problems = original ? { failed: '原件读取失败', missing: '原件缺失', stale: '原件记录已过期', partial: '只核实部分原件' } : PROTECTION;
     // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state）：少数没备上写“大部分成功”，较多没备上写“部分成功”，和备份总表一个说法（M780）
     const exact = copy?.outcome?.exact === true;
-    const tier = (key === 'g' || key === 'h') && (copy?.state === 'failed' || copy?.failed > 0) && ({
+    const tier = (key === 'g' || key === 'h') && (hState || copy?.state === 'failed' || copy?.failed > 0) && ({
       mostly_successful: exact ? '大部分成功（没备上的不超过一半）' : '大部分成功（备份程序自己报的，份数没数全）',
       partial_success: exact ? '部分成功（没备上的超过一半）' : '部分成功（备份程序自己报的，份数没数全）',
     })[copy?.outcome?.state];
@@ -98,7 +99,8 @@
     const image = D.imageBackupResult(id, key, copy, stamp);
     const problem = image?.label || tier || (copy?.failed > 0 ? (original ? problems.failed : `${key === 'photos' ? '上传失败' : '失败'} ${D.transferCount(copy, 'failed', key)}`)
       : problems[copy?.state] || problems[current] || (copy?.stale === true ? problems.stale : copy?.refresh_state === 'failed' ? '本次未刷新' : ''));
-    const anomaly = cold && problem && problem !== '本次未刷新' ? '上次记录：' + problem : problem;
+    const pending = hState === 'unknown' ? media === '已锁定' ? '等解锁后核实副本' : media ? '等接回后核实副本' : '副本待确认' : '';
+    const anomaly = cold && problem && problem !== '本次未刷新' ? '上次记录：' + problem : problem || (hState === 'gap' ? '副本有缺' : pending);
     const priorText = text => cold && typeof text === 'string' ? text.replace(/这轮|本轮/g, '上次') : text;
     const status = retired ? '已停用，保留旧副本' : copy?.status_text ? priorText(U.fieldText?.(copy.status_text, viewer) ?? sp(copy.status_text))
       : confirmed ? original ? '已确认有原件' : '上次确认有副本' : '';
@@ -138,7 +140,7 @@
     }
     if (unknown.length) reasons.unshift(`${unknown.join('、').replace(/、([^、]+)$/, '和$1')}尚未核实`);
     // 本次结果、原因和下一步放在说明最前面（M376）。
-    const failedAt = !image && !original && !tier && (copy?.state === 'failed' || copy?.failed > 0) && copy?.last_attempt_at
+    const failedAt = !image && !original && !tier && (current === 'failed' || copy?.failed > 0) && copy?.last_attempt_at
       && copy.last_attempt_at !== copy.last_success_at ? `${stamp(copy.last_attempt_at)} ${cold ? '上次' : '这次'}没备份成` : '';
     const cause = anomaly && !(copy?.failure_reason === 'cold_group_failed' && copy.status_text && status)
       ? priorText(D.backupFailureReason(copy?.failure_reason)) : null;
@@ -157,11 +159,14 @@
       const bytes = archiveBytes.get(at);
       return `<span class="live-unit">${esc(stamp(at))}${Number.isFinite(bytes) ? `（${esc(U.gb(bytes))}）` : ''}</span>`;
     }).join('、')}` : '';
-    return { name, cold, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [esc(cold), tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content: rowContent, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
+    return { name, cold, tone, text: [first, failureText, checked, content].filter(Boolean).join(' · '), lead: [esc(cold), tone ? `<span class="backup-copy-state" data-state="${tone}">${esc(anomaly)}</span>` : esc(anomaly), ...evidence].filter(Boolean).join(' · '), checked, content: rowContent, quantity, archiveList, reasons, why: reasons.join(' · '), anomaly, confirmed, retired };
   }
   function copySummary(d) {
     const copies = PLACES.map(([key, name]) => copyEvidence(d[key], key, name, d.copy_summary, key === 'g' ? D.imageBackupGaps(d) : undefined));
-    const state = U.status(d);
+    const h = copies[2];
+    const unknownH = U.coldCopyState(d.h) === 'unknown';
+    const state = U.status(h.anomaly && (!unknownH || d.level === 'green' || d.level === 'ok')
+      ? { ...d, level: unknownH ? 'gray' : h.tone === 'failed' || d.level === 'red' ? 'red' : 'yellow' } : d);
     const available = [...copies].reverse().filter(c => !c.retired && c.text);
     const selected = available.find(c => c.anomaly) || available.find(c => c.confirmed) || available[0];
     const cloudProblems = Object.entries(CLOUDS).map(([key, name]) => copyEvidence(d[key], key, name)).filter(c => c.anomaly).map(c => c.text);
@@ -170,7 +175,7 @@
     const extra = (!primary?.quantity || !primary?.checked) && available.find(c => c !== primary && !c.anomaly && c.quantity && c.checked);
     const reason = modern ? esc(notes.join('。').replace(/。$/, '')) : selected?.why;
     return { ...state, copies,
-      text: [copies[2].cold && `H 盘 ${copies[2].cold}`, modern ? headline : selected?.text, modern && primary?.cold && primary.anomaly, modern && checked && !headline.includes(checked) && `${checked} 清单核对`,
+      text: [copies[2].cold && `H 盘 ${copies[2].cold}`, modern ? headline : selected?.text, modern && primary === copies[2] && primary.anomaly && !headline.includes(primary.anomaly) && primary.anomaly, modern && checked && !headline.includes(checked) && `${checked} 清单核对`,
         extra?.text && !headline.includes(extra.text) && extra.text, ...available.filter(c => c !== primary && c.anomaly).map(c => c.text), ...cloudProblems].filter(Boolean).join(' · '),
       why: [reason ? `${primary?.name ? esc(primary.name) + '：' : ''}${reason}` : (!(modern ? headline : selected) && esc(missing('副本情况'))), state.note].filter(Boolean).join('。') };
   }
@@ -384,7 +389,7 @@
     overview.hidden = !summary.text && !summary.why;
     renderHow();
     U.html($('actions'), actionHtml(set));
-    Light.tone(hero, set);
+    Light.tone(hero, summary.tone);
     $('media-section').hidden = id !== 'personal_media';
     if (id === 'personal_media') U.html($('media-counts'), table(['类别', '个数', '大小'], [['photos', '照片'], ['videos', '视频'], ['music', '音乐'], ['audio', '录音']].map(([key, name]) => { const m = set.media?.find(m => m.id === key); return [name, count(m, 'count') + gap(m), esc(count(m, 'bytes', U.gb.scaled))]; }), '照片、视频、音乐、录音'));
     const localPackage = set.local_package;

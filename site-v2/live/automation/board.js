@@ -348,7 +348,27 @@
   const tone = r => r.status === 'running' ? 'run' : r.deferred || r.away ? 'off' : r.status === 'incomplete' ? 'bad' : r.status === 'completed' ? 'ok' : 'off';
   // 暂缓的轮次大字只写“暂时不修”，为什么放着单独写一行小字（主控 11-25；QA 11-26 从下面那行拆出来）
   // 笔记本真离线（M1457）不算故障：大字只写后台那句“笔记本这周没连上”，不写“没做成：”
-  const endText = r => r.deferred ? '暂时不修' : r.away ? F(R.shortTitle(r.reason || r.summary), '结局') || '笔记本这周没连上' : `没做成：${F(R.shortTitle(r.reason), '原因') || '原因没记下'}`;
+  const translatorFailures = {
+    TimeoutError: '等待操作完成超时', TimeoutExpired: '等待程序返回超时', PermissionError: '读写权限不足',
+    FileNotFoundError: '需要的文件没找到', OperationalError: '数据库操作没完成', OSError: '系统操作失败',
+    ValueError: '收到的数据不符合要求', KeyError: '缺少必需的数据项', JSONDecodeError: '返回的内容格式不完整',
+    ModelExecutionError: '调用 AI 时出错', model_timeout: '等待 AI 回复超时', model_empty_result: 'AI 没有交回稿件',
+    model_exit_without_error_event: 'AI 中途退出，没留下错误说明', model_http_5xx: 'AI 服务暂时出错',
+    model_error_event: 'AI 报错中断', model_turn_failed: 'AI 没能完成这一段', worker_timeout: '翻译超时',
+    worker_interrupted: '翻译程序中途退出', translator_ledger_busy: '派活记录正被占用，没写进去',
+    translator_document_changed: '翻译期间底稿有改动', translator_document_exists_without_version: '已有底稿缺少版本号',
+    translator_review_unknown_entry: '没找到要校对的条目', translator_review_source_not_specific: '缺少具体的校对依据',
+  };
+  function translatorText(value) {
+    if (value && typeof value === 'object') {
+      const key = typeof value.value === 'string' ? 'value' : 'text';
+      return typeof value[key] === 'string' ? { ...value, [key]: translatorText(value[key]) } : value;
+    }
+    if (typeof value !== 'string') return value;
+    return value.replace(/出错了[（(]([\w]+)[）)]|\b((?:translator|model|worker)_[a-z0-9_]+|[A-Z]\w*(?:Error|Exception))\b/g,
+      (_, wrapped, raw) => Object.hasOwn(translatorFailures, wrapped || raw) ? translatorFailures[wrapped || raw] : '翻译程序出错，回执没说明具体原因');
+  }
+  const endText = r => r.deferred ? '暂时不修' : r.away ? F(R.shortTitle(r.reason || r.summary), '结局') || '笔记本这周没连上' : `没做成：${F(R.shortTitle(r.category === 'translator' ? translatorText(r.reason) : r.reason), '原因') || '原因没记下'}`;
   function repairResultParts(result, fixed) {
     // 修好的结论和后续核验分行。其余长摘要也沿原文拆开；带可见性标记的 HTML 整段保留。
     if (result.includes('<') || !fixed && result.length <= 38) return [result, ''];
@@ -420,7 +440,7 @@
     const at = T.stamp(dispatchReadingAt(d));
     return at != null && tick != null && known(x?.interval_seconds) && x.interval_seconds > 0 && at - tick > 2.5 * x.interval_seconds * 1000;
   };
-  // —— 页头右边：派活程序几点转过一圈 ——
+  // —— 页头右边：派活程序最近一次检查任务的时间 ——
   function dispatchText(d) {
     const x = d.dispatch || {}, at = dispatchReadingAt(d);
     const interval = x.interval_seconds > 0 && known(x.interval_seconds) ? x.interval_seconds : null;
@@ -428,9 +448,9 @@
     const tickAt = T.stamp(tick);
     const failure = x.last_failure, failedStart = failure?.started_at, failedAt = when(failedStart);
     const failureText = at => {
-      if (!failure.stage) return `<span class="live-unit">${esc(at)} 那一圈没跑完</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
+      if (!failure.stage) return `<span class="live-unit">${esc(at)} 那轮检查没完成</span>（${R.original(esc(failure.reason || '当时没留下原因'))}）`;
       const cause = failure.database_busy ? '：存派活记录的库当时被占着，没读写成' : '，程序出错';
-      return `<span data-dispatch-failure><time class="live-unit">${esc(at)}</time> 那一圈派活停在“${esc(failure.stage)}”这一步${cause}，这一圈没做完。</span>`;
+      return `<span data-dispatch-failure><time class="live-unit">${esc(at)}</time> 那轮派活停在“${esc(failure.stage)}”这一步${cause}，这轮没做完。</span>`;
     };
     const failed = failedAt ? failureText(failedAt) : '';
     const withFailure = status => [status, failed].filter(Boolean).join(failure?.stage ? '。' : '；');
@@ -454,7 +474,7 @@
     const seconds = interval ?? priorInterval?.value;
     const every = seconds ? (seconds % 60 === 0 ? `${int(seconds / 60)} 分钟` : `${int(seconds)} 秒`) : '';
     const frequency = every ? `<span class="live-unit">每 ${every}一次</span>` : '';
-    if (stalled(d)) return withFailure(`<span class="au-warn">派活程序 ${esc(when(tick))} 以后没再转（该${frequency}）</span>`);
+    if (stalled(d)) return withFailure(`<span class="au-warn">派活程序 ${esc(when(tick))} 以后没有新的检查记录（该${frequency}）</span>`);
     const plan = frequency ? frequency + old(priorInterval) : '';
     // last_tick_at 是最近动静。成功收尾要看终态回执或成功心跳。
     const finished = x.last_result === 'ok' ? x.last_finished_at || x.heartbeat_at : x.heartbeat_at;
@@ -465,9 +485,10 @@
       return `派活程序 ${[failed, plan].filter(Boolean).join('，')}`;
     }
     const lastTick = failed ? finished : priorTick?.value ?? (tickAt != null ? tick : null);
+    const checked = successAt != null && successAt === T.stamp(lastTick);
     const sameMinute = failed && Math.floor(successAt / 60000) === Math.floor(T.stamp(failedStart) / 60000);
     const withSeconds = at => `${when(at)}:${String(new Date(T.stamp(at)).getUTCSeconds()).padStart(2, '0')}`;
-    const turns = lastTick ? `${esc(sameMinute ? withSeconds(lastTick) : when(lastTick))} 转过一圈${!failed && priorTick?.at !== priorInterval?.at ? old(priorTick) : ''}` : '';
+    const turns = lastTick ? `${esc(sameMinute ? withSeconds(lastTick) : when(lastTick))} ${checked ? '已检查到期任务' : '有运行记录'}${!failed && priorTick?.at !== priorInterval?.at ? old(priorTick) : ''}` : '';
     const status = turns || plan ? `派活程序 ${[turns, plan].filter(Boolean).join('，')}` : '';
     const detail = sameMinute ? failureText(withSeconds(failedStart)) : failed;
     return [status, detail].filter(Boolean).join('；<br>');
@@ -502,7 +523,7 @@
   // 出毛病的：按天排一长列（本人 11-24 选的 03 那种）：几点、哪一类、坏了什么、谁在处理、看这一轮
   const problemCopy = (d, p, category = p.category) => {
     if (category === 'translator') {
-      const text = U.fieldText(p.text, viewer).trim();
+      const text = translatorText(U.fieldText(p.text, viewer).trim());
       const match = /^(?:(.*?)\s*·\s*)?这一轮没做成[：:]\s*(.+)$/u.exec(text);
       if (match && match[2].split('。').some(Boolean)) {
         const [, project, body] = match;
@@ -516,10 +537,22 @@
       }
     }
     const href = T.path(p.href), work = href && list(d.works).find(w => T.path(w.href) === href);
-    return { title: R.shortTitle(work?.title || p.title || p.headline || p.text) };
+    const title = work?.title || p.title || p.headline || p.text;
+    return { title: R.shortTitle(category === 'translator' ? translatorText(title) : title) };
   };
-  const problemHandler = (d, p) => p.handler || p.repairing
-    ? F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '') : '';
+  function problemHandler(d, p, category = p.category) {
+    if (category !== 'translator' && !p.handler && !p.repairing) return '';
+    const handler = F(p.handler_text, '谁在处理') || (p.handler ? `已交${catLabel(d, p.handler)}` : '');
+    if (category !== 'translator' || p.repairing || p.handler) return handler;
+    const c = list(d.categories).find(row => row.id === category), pause = pauseOf(d, category);
+    if (mode(c) === 'off') return '翻译官已关闭，未安排续办';
+    if (mode(c) === 'paused' || pause) return '翻译官已暂停，恢复后再检查';
+    if (stalled(d)) return '派活程序没按时运行，翻译官下次检查时间未定';
+    if (c?.running || c?.state?.kind === 'running') return '翻译官正在处理新一轮';
+    const next = c?.state?.next_at || c?.next_at;
+    const check = T.stamp(next) > (T.stamp(d.at) ?? Date.now()) ? `翻译官计划 ${esc(when(next))} 再检查` : '翻译官下次检查时间未定';
+    return [handler, check].filter(Boolean).join(' · ');
+  }
   function problemList(d, v) {
     const partial = d.board_problems === null ? '<p class="tp-note" data-tone="off">这次没读到问题清单，只能看各类任务自己报出的问题。</p>' : '';
     if (!v.problems.length) return partial || '<p class="au-empty">现在没有挂着的毛病。</p>';
@@ -784,7 +817,7 @@
       const name = F(c.title, '类别'), prefix = `${name} · `;
       const problem = name && headline.startsWith(prefix) ? headline.slice(prefix.length) : headline;
       tone = 'warn'; main = `出毛病：${problem || headline}`;
-      sub = [[...detail, version].filter(Boolean).map(esc).join(' · '), pr.repairing === true ? 'AI 在修' : '', problemHandler(d, pr),
+      sub = [[...detail, version].filter(Boolean).map(esc).join(' · '), pr.repairing === true ? 'AI 在修' : '', problemHandler(d, pr, c.id),
         (pr.handler || pr.repairing) && known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，');
     } else if (c.running || st.kind === 'running' || live) {
       tone = 'run';
@@ -860,7 +893,7 @@
     const headline = problem?.headline || problem?.title || problem?.text;
     const bare = s => s.trim().replace(/[。.]$/, '');
     const duplicate = typeof headline === 'string' && typeof r.text === 'string' && bare(headline) === bare(r.text);
-    const result = c.id === 'translator' ? R.oneVersion(r.text) : r.text;
+    const result = c.id === 'translator' ? translatorText(R.oneVersion(r.text)) : r.text;
     const detail = [repair, today, keepDates(esc(when(r.at) + P.readingNote(old)))].filter(Boolean).join(' ' + T.lineDot);
     const words = duplicate ? '' : dotNext(keepDates(F(result, '上次结果')));
     const copy = once ? words.replace('这一轮没做成', '那次没做成') : words;

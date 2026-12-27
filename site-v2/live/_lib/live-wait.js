@@ -78,6 +78,9 @@
   const hasAgainMark = s => typeof s === 'string' && s.includes(MARK);
   // 确认不存在或无权查看的项目不会随下一次轮询补出读数。
   const confirmedAbsent = text => /^(?:不适用|没有记录|没记录|没有历史记录|历史未采集|无记录|访客看不到|未安装|未运行|未启用|已停用|未分类|无安装日期记录|暂无版本记录|本轮未触发挪窗|0\s*次)[。.]?$|(?:仅本人可见|可信设备可见)[。.]?$/.test(text);
+  // 只有暂时读不到的值才跟随下一轮请求倒计时，晚来的轮询补不回采样前的历史。
+  const retryable = (text, failed) => !confirmedAbsent(text) && !/(?:尚未采集|未登记|暂未统计|没有记录|没记录)[。.]?$|开始记|缺口|未覆盖|没有?前台帧|无前台帧|相隔.*天|(?:历史|当时|过去|那天|这段|当天|此前|以前|旧记录).*(?:缺|没记|未记|没采|未采|没有记录|没留下)/.test(text)
+    && (failed || /没(?:有)?读到|读取失败|没取到|读不到|待补读数|重试|超时|连不上/.test(text));
   const missingSay = (reason, failed) => {
     const text = typeof reason === 'string' ? reason : reason && typeof reason === 'object'
       ? window.LiveUI?.fieldText(reason, window.Live?.viewerKind?.()) : '';
@@ -86,7 +89,7 @@
   };
   function waitMissing(at, reason, failed, html = false) {
     const text = missingSay(reason, failed);
-    const retry = confirmedAbsent(text) ? '' : html ? againHtml(at, ' · ') : againMark(at, ' · ');
+    const retry = !retryable(text, failed) ? '' : html ? againHtml(at, ' · ') : againMark(at, ' · ');
     return (html ? esc(text) : text) + retry;
   }
   const waitMissingHtml = (at, reason, failed) => waitMissing(at, reason, failed, true);

@@ -319,7 +319,7 @@
   // 不再拿库存的 at 写“数据截止”，免得和“在线”打架（M253、M319）
   const laptopBattery = (x, now, visitorAt) => {
     const b = x.battery, t = Date.parse(b?.at);
-    if (b?.percent == null) return U.collectionText('电量', b || x);
+    if (b?.percent == null) return U.collectionText('电量', b ? { ...b, gap: b.gap || x.gap, q: b.q || 'unknown' } : x, null, b ? 'percent' : 'battery');
     const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && ((Date.parse(visitorAt) || now) - t) / 1000 > b.stale_after;
     const when = Number.isFinite(t) ? [U.date(b.at) !== U.date(now) && U.date(b.at), U.time(b.at)].filter(Boolean).join(' ') : '';
     return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? '\u00a0· 接着电源' : ''}${when ? `\u00a0· ${when}` : ''}`;
@@ -542,9 +542,9 @@
     const longest = list?.length ? Math.max(...list.map((s) => s.seconds || 0)) : null;
     return {
       key: 'stutter', name: '卡顿', pic: '/live/img/head-smooth.webp', palette: ['pink', 'violet'],
-      line: list == null ? '' : `近 24 小时卡过 ${Stat.text(list.length, '次', computer?.blocks?.stutters)}`,
+      line: list == null ? '' : `近 24 小时记到卡顿 ${Stat.text(list.length, '次', computer?.blocks?.stutters)}，只统计有前台帧的时段`,
       figures: list == null ? [] : [
-        { key: 'n', label: `近 24 小时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
+        { key: 'n', label: `近 24 小时有前台帧时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
         { key: 'long', label: '最长区间', text: longest ? `${intervalSeconds(longest)} 秒` : '—' },
         { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : '—' },
       ],
@@ -587,7 +587,7 @@
     });
     const draw = () => {
       const list = computer?.stutters;
-      U.html(box, list == null ? (offline() ? '' : `<p class="vz-wait">${missing()}</p>`) : !list.length ? '<p class="vz-wait">近 24 小时没卡过</p>'
+      U.html(box, list == null ? (offline() ? '' : `<p class="vz-wait">${missing()}</p>`) : !list.length ? '<p class="vz-wait">近 24 小时有前台帧的时段没记到卡顿</p>'
         : stutterCards(list));
       showLink(selection());
     };
@@ -1614,7 +1614,8 @@
     const { givenMissing, stoppedAt, healthGap } = readingGaps(computer, groups.unread, names);
     const stutterMissing = givenMissing.includes(names.stutter), stamp = when(iso(stoppedAt));
     const stutterGap = healthGap ?? (stutterMissing ? (stamp ? `卡顿读数停在 ${stamp}` : '这次没读到卡顿记录') + '，暂无最新依据' : '');
-    const earlier = [], unresolved = [];
+    const frameScope = /前台帧|卡顿采样/.test(stutterGap) && '卡顿次数只统计有前台帧的时段';
+    const earlier = frameScope ? [frameScope] : [], unresolved = [];
     const unread = g => {
       if (g.key === 'stutter' || readingRecovered(g.key, g)) return [];
       unresolved.push(g.name);

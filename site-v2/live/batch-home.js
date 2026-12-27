@@ -927,8 +927,9 @@
     const dueTotal = c.due == null ? miss(`${dueLabel}的件数没读到`)
       : emptyBar && c.due === 0 ? '' : `<a href="${esc(route(c.dueHref))}">${dueLabel} <b>${esc(c.due)}</b> 件</a>`;
     const week = d.outcomes7 || d.counts?.outcomes7;
-    const breakdown = count(week?.repo_cleanup) && count(week.fixed) && `整理仓库 ${num(week.repo_cleanup)} 次，其他事项办成 ${num(week.fixed)} 次`;
-    const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, c.closed == null ? miss('近 7 天了结的件数没读到') : `近 7 天了结 <b>${num(c.closed)}</b> 件`), breakdown])}</p>`;
+    const breakdown = count(week?.repo_cleanup) && count(week.fixed)
+      ? ['近 168 小时每件只算最后一次结果', `整理仓库 ${num(week.repo_cleanup)} 次，办成其他事 ${num(week.fixed)} 次`, '与了结件数不相加'] : [];
+    const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, c.closed == null ? miss('近 7 天了结的件数没读到') : `近 7 个自然日了结 <b>${num(c.closed)}</b> 件（含未办成）`), ...breakdown])}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
     const clock = x => timeInDay(x, ledgerNow);
     const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">${c.owed == null ? miss('欠着的件数没读到') : `欠着 <em>${num(c.owed)}</em> 件`}</a><i class="b6-lg__sep" aria-hidden="true"></i>`

@@ -154,6 +154,9 @@
     }
     const total = full && finite(summary.classified_total) ? summary.classified_total : null;
     if (notes) gaps.push(gapWords(notes));
+    const missingFrames = summary?.coverage?.without_frame_seconds;
+    if (missingFrames > 0) gaps.push(`电脑显示在用的时间里，有 ${hours(missingFrames)}没采到可统计的前台帧`);
+    if (readings.game || missingFrames > 0) gaps.push('游戏画面卡只统计有前台帧的时段');
     return { values, readings, gaps, total };
   }
   function renderHero() {
@@ -223,7 +226,7 @@
     return join(grade, finite(e.max_frame_ms) && `最慢一帧 ${Math.round(e.max_frame_ms)} 毫秒`);
   }
   function stutterChapter(el) {
-    el.innerHTML = keepTerms('<div class="stutter-layout"><div data-x="moments"></div><div data-x="graphs"><div data-x="band"><p class="grp-split__k">卡顿发生在哪一段</p><div data-x="timeline"></div><ul class="smooth-legend"></ul></div><div data-x="daily"></div></div><footer class="stat-gap">同一进程连续无响应算一次 · 没打游戏时不量画面卡</footer></div>');
+    el.innerHTML = keepTerms('<div class="stutter-layout"><div data-x="moments"></div><div data-x="graphs"><div data-x="band"><p class="grp-split__k">卡顿发生在哪一段</p><div data-x="timeline"></div><ul class="smooth-legend"></ul></div><div data-x="daily"></div></div><footer class="stat-gap">同一进程连续无响应算一次 · 画面卡只算游戏在前台且有帧记录的时段</footer></div>');
     const host = which => el.querySelector(`[data-x="${which}"]`);
     const listHost = host('moments'), timelineHost = host('timeline'), dailyHost = host('daily'), legends = el.querySelector('.smooth-legend');
     const tl = V.timeline(timelineHost, { rows: [{ key: 'day', label: '卡顿' }], interactiveObservedOnly: true, actualEnd: true });
@@ -244,7 +247,7 @@
     }
     const batch = 5;
     let limit = 2 * batch;
-    const moments = V.moments(listHost, { show: batch, empty: '近 24 小时没有卡顿',
+    const moments = V.moments(listHost, { show: batch, empty: '近 24 小时有记录的时段没记到卡顿',
       more: () => toggle.getAttribute('aria-expanded') === 'true' ? '收起明细' : `展开明细 · 共 ${list.length} 条`,
       onPick(key) { picked = key; mark(); } });
     const toggle = listHost.querySelector('.more'), more = document.createElement('button');

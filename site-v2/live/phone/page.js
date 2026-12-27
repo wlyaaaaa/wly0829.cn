@@ -462,7 +462,8 @@
     for (const li of host.querySelectorAll('li[data-key]')) {
       const a = rows?.[Number(li.dataset.key)]; if (!a) continue;
       const name = nameField(a), label = name === a || marked(name) ? U.fieldHtml(name, { name: '应用名', kind: viewer, marker: true }) : listName(a, unit === 'B');
-      const coverage = field === 'seconds' && shownRanges.usage === '7d' && a.usage_coverage_complete === false ? '<small>只记部分</small>' : '';
+      const coverage = field === 'seconds' && shownRanges.usage === '7d' && a.usage_coverage_complete === false ? '<small>用时只记到一部分</small>'
+        : isPartial(a, field) && Number.isFinite(a.covered_s) ? `<small>记录覆盖 ${esc(V.dur(a.covered_s))}</small>` : '';
       U.html(li.querySelector('.vz-rank__name'), label + coverage + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
       const bar = li.querySelector('.vz-rank__bar > i'); if (bar) { bar.style.setProperty('--v', max > 0 ? a[field] / max : 0); bar.hidden = a[field] == null; }
     }
@@ -1120,9 +1121,36 @@
       .find(t => typeof t === 'string' && /[T ]\d{2}:\d{2}/.test(t) && Number.isFinite(seconds(t)));
     return at ? `当天亮屏时间统计到 ${stamp(at)}，此前 7 天的同期均值还不能计算` : '';
   }
+  function packageCoverage(week) {
+    const chart = series('collect', 'collect-timeline'), timeline = !chartPrivate(chart) && chart?.timeline, row = timeline?.rows?.packages;
+    const end = seconds(phone?.apps?.changes90?.window?.to || phone?.at || week.checked_at || row?.to), start = end - 7 * 86400;
+    const dates = new Set();
+    const add = (a, b) => {
+      const left = Math.max(start, a), right = Math.min(end, b);
+      if (!(left < right)) return;
+      for (let day = Math.floor((left + 28800) / 86400); day * 86400 - 28800 < right; day++) dates.add(day);
+    };
+    const first = seconds(phone?.apps?.changes90?.coverage?.from);
+    if (first > start && first <= end) add(start, first);
+    for (const g of phone?.collect?.gaps || [])
+      if (!chartPrivate(g) && g.source === 'packages' && g.kind === 'data_gap' && !g.recovered && !waitingGap(g)) add(seconds(g.from), seconds(g.to));
+    row?.spans?.forEach(([at, state], i, spans) => {
+      if (timeline.states?.[state]?.id === 'gap') add(at, spans[i + 1]?.[0] ?? seconds(row.to));
+    });
+    const days = [...dates].sort((a, b) => a - b).map(day => U.date(iso(day * 86400)));
+    return days.length ? `装机清单在 ${days.join('、')} 有时段缺记录，变化只算已记录的部分` :
+      '装机清单没记全，现有记录没标出缺哪几天';
+  }
   function line(key) {
     const r = phone?.received;
-    if (key === 'usage') return shownRanges.usage === '7d' ? '' : compareText(phone?.usage?.compare_text) || '';
+    if (key === 'usage' && shownRanges.usage === '7d') {
+      const usage = series('usage', 'usage-days'), days = !chartPrivate(usage) && usage?.daily_states?.days || [];
+      const gaps = days.filter(d => d.phone?.unrecorded > 0 || d.phone?.pending > 0);
+      if (!gaps.length) return '';
+      const observed = days.reduce((s, d) => s + d.elapsed_s - (d.phone?.unrecorded || 0) - (d.phone?.pending || 0), 0);
+      return `手机用时在 ${gaps.map(d => d.date.slice(5)).join('、')} 没记全${Number.isFinite(observed) ? '，记录覆盖 ' + V.dur(observed) : ''}`;
+    }
+    if (key === 'usage') return compareText(phone?.usage?.compare_text) || '';
     if (key === 'network') return val('net_kind') == null && !pcOffline() ? unread() : '';
     if (key === 'collect') {
       const gaps = phone?.collect?.gaps?.filter(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g)) || [];
@@ -1140,10 +1168,10 @@
       return [charging ? '在充电' : '没充电', at && `状态 ${at} 读到`].filter(Boolean).join(' · ');
     }
     if (key === 'storage') return [!pcOffline() || val('storage_free') != null ? `还剩 ${reading('storage_free')}` : '', !pcOffline() || val('storage_total') != null ? `共 ${reading('storage_total')}` : ''].filter(Boolean).join(' · ');
-    const text = phone?.apps?.text;
-    if (!text || !atLeast(metric('changes7_count'))) return text || '';
+    const text = phone?.apps?.text, week = metric('changes7_count');
+    if (!atLeast(week)) return text || '';
     const total = Number.isFinite(val('changes7_count')) ? reading('changes7_count') : '';
-    return `${text}（${total ? total + '，' : ''}只算有记录的时段）`;
+    return [text, total, packageCoverage(week)].filter(Boolean).join(' · ');
   }
   const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '走 SIM 卡'], ['network_switches', '切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
   function weekScreen() {
@@ -1283,7 +1311,7 @@
       const compact = key === 'battery' || key === 'storage', status = compact && g ? U.status(g, { missingNames }).note || '' : '';
       const inStatus = value => { const html = value && status && U.fieldHtml(value, { name: '状态说明' }); return html && status.includes(html); };
       const reason = inStatus(g?.reason) ? '' : headerNote(g?.reason);
-      const scope = key === 'usage' && groupMetrics(key).find(m => m.lower_bound && m.note)?.note;
+      const scope = key === 'usage' && shownRanges.usage !== '7d' && groupMetrics(key).find(m => m.lower_bound && m.note)?.note;
       const summary = !reason && scope || line(key);
       // 卡头已单独标出充电状态的采时；同一笔电池读数的截至不再重复写。
       if (key === 'battery' && b?.text && val('charging') != null && seconds(chargingAt()) === seconds(block.source_at ?? block.at)) {
@@ -1307,6 +1335,8 @@
           label = readingDay(id) + label;
         }
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
+        const covered = m?.coverage?.observed_s ?? m?.covered_s;
+        if (n != null && atLeast(m) && Number.isFinite(covered)) label += ` · 记录覆盖 ${V.dur(covered)}`;
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
         if (id === 'apps_count' && n != null) value.text = lowerText(m, 'value', `${sp(n)} 个应用`);
         if (id === 'last_received') value.text = phone?.received?.last_at ? U.time(phone.received.last_at) : unread();

@@ -15,8 +15,8 @@
     const project = query.get('project');
     const skills = new Set(query.getAll('skill').filter(Boolean).map(id => `s-${id}`));
     const matchesProject = piece => skills.size ? skills.has(piece.id) : piece.dataset.group === project;
-    const matches = project ? pieces.filter(matchesProject) : [];
-    if (project && (matches.length || skills.size)) {
+    if (project || skills.size) {
+      const matches = pieces.filter(matchesProject);
       for (const piece of pieces) {
         if (!matchesProject(piece)) piece.remove();
       }
@@ -27,6 +27,12 @@
       link.href = '/skills/';
       link.textContent = '看全部技能';
       wall.prepend(link);
+      if (!matches.length) {
+        const note = document.createElement('p');
+        note.textContent = skills.size ? '这个入口对应的讲解已经不在列表里' : '没找到这个项目的技能讲解';
+        wall.prepend(note);
+        return;
+      }
     }
   }
   const revealAll = params.get('reveal') === 'all'; // 截图自查用：不等滑到，全部直接显示，也不放过渡

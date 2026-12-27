@@ -74,13 +74,13 @@
   const bytes = n => { const power = Math.abs(n) >= 2 ** 30 ? 30 : Math.abs(n) >= 2 ** 20 ? 20 : Math.abs(n) >= 1024 ? 10 : 0, value = n / 2 ** power; return `${Number(value.toFixed(Math.abs(value) < 10 ? 2 : 1))} ${{ 30: 'GB', 20: 'MB', 10: 'KB', 0: 'B' }[power]}`; };
   const format = s => String(s ?? '').replace(iso, humanTime).replaceAll('登记', '记录');
   const stamp = at => {
-    const value = format(at || (U.offline?.() ? '' : U.collectionText()));
+    const value = format(at || (U.offline?.() ? '' : '未记下时间'));
     return companionFiles ? value.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, year, month, day) =>
       `${year ? year + '年' : ''}${+month}月${+day}日`) : value;
   };
-  const text = s => s && typeof s === 'object' ? U.fieldHtml(s, { name: '记录内容', kind: recordViewer }) : U.fieldHtml(sp(format(s == null || U.offline?.() && s === '还没读到' ? U.offline?.() ? '这块没存下来，连上后补上。' : U.collectionText() : s)), { name: '记录内容', kind: recordViewer });
+  const text = s => s && typeof s === 'object' ? U.fieldHtml(s, { name: '记录内容', kind: recordViewer }) : U.fieldHtml(sp(format(s == null || U.offline?.() && s === '还没读到' ? U.offline?.() ? '这块没存下来，连上后补上。' : '记录里没有这一项' : s)), { name: '记录内容', kind: recordViewer });
   const count = (n, source, key, unit = '') => { const partial = source?.lower_bound === true || source?.at_least === true || source?.isPartial === true || source?.q === 'partial' && (!source.partial || source.partial.includes(key));
-    return n == null ? U.collectionText('', source) : `${partial ? '至少 ' : ''}${Number(n).toLocaleString('zh-CN')}${unit}${partial && source.gap ? ` · ${source.gap}` : ''}`; };
+    return n == null ? U.collectionText('', source, null, key) : `${partial ? '至少 ' : ''}${Number(n).toLocaleString('zh-CN')}${unit}${partial && source.gap ? ` · ${source.gap}` : ''}`; };
   const rowName = (r) => r.label === '' ? '' : r.label && r.label !== r.id ? r.label : meaning[r.id] || '这一类结果';
   const attention = r => ['waiting', 'pending'].includes(r.state) || ['waiting', 'pending', '在等'].includes(r.state_text);
   const recordKey = r => r.id || r.component_id || r.name || r.label || r.text;
@@ -668,7 +668,7 @@
     const key = String(recordKey(r) || `record-${i}`);
     if (r.private_count) return { key, wide: U.privateSummary(r.private_count) };
     const hidden = recordViewer === 'public' && (r.hidden || r.hidden_block || r.visibility === 'owner' || r.public === 'owner');
-    const states = { ready: '好了', done: '好了', ok: '已核对', waiting: '在等', pending: '在等', partial: '只读到一部分', failed: '没成', unknown: U.collectionText() };
+    const states = { ready: '好了', done: '好了', ok: '已核对', waiting: '在等', pending: '在等', partial: '只读到一部分', failed: '没成', unknown: U.collectionText('', r, null, 'state') };
     const plain = value => U.fieldText(value, recordViewer).trim();
     const candidate = [r.title, r.name, r.label, businessName, r.component_id, r.id].find(value => plain(value) && !/^(?:没有记录|未记录|未知)$/.test(plain(value)));
     const captured = section === 'freeze_records' && r.at ? `诊断现场 · ${U.date(r.at)} ${U.time(r.at)}` : '';

@@ -173,10 +173,16 @@
     const registry = v('registry'), check = v('config_checks'), reasons = check.skipped_by_reason || v('skip_reasons');
     const reconcile = v('reconciliation'), maintenance = v('maintenance'), governance = v('governance_schedule');
     const groups = [['retired', '已退役'], ['other_host', '另一台电脑'], ['secret_bearing', '含秘密'],
-      ['conditional_expectation', '有条件'], ['not_provably_read_only', '只读未确认'], ['unsupported_shape', '格式暂不支持']]
+      ['conditional_expectation', '有条件'], ['not_provably_read_only', '无法保证只查看、不改动'], ['unsupported_shape', '格式暂不支持']]
       .filter(([key]) => finite(reasons[key]));
     const counts = [['repositories', '仓库', '个'], ['software', '保养的软件', '个'], ['settings', '设置', '项']]
       .map(([key, label, unit]) => '<div>' + esc(label) + (paragraph(amount(registry[key], unit), 'pc-reading') || U.ghost.value()) + '</div>').join('');
+    const { checked, mismatched, unavailable, skipped } = check;
+    const matched = [checked, mismatched, unavailable].every(finite) ? checked - mismatched - unavailable : null;
+    const checkedText = finite(checked) ? `这次核对 ${number(checked)} 项` : '这次核对项数没取到';
+    const resultText = checked > 0 && matched === checked ? '都相符' :
+      numbers({ matched, mismatched, unavailable }, { matched: '相符', mismatched: '不符', unavailable: '查不了' });
+    const skipText = finite(skipped) ? `另有 ${number(skipped)} 项按条件跳过` : '跳过项数没取到';
     const reasonBar = groups.length ? '<div class="pc-reasons">' + groups.map(([key, label]) => '<div>' + esc(label) +
       '<b>' + esc(number(reasons[key])) + '</b></div>').join('') + '</div>' : '';
     const envCounts = [['software', '软件版本', '#software'], ['software_changes', '变化已有记录', '#software-changes'],
@@ -209,7 +215,7 @@
           join(maintenance.execution_status === 'error' && '运行有错误', say('后续', amount(maintenance.attention, '项')))) +
         links(nextGovernance && jump(task('governance'), (maintenance.status === 'fail' ? '整轮能否通过，看下次周检 ' : '下次周检 ') + nextGovernance)),
         small(say('周检回执', dated(metric('maintenance').at)))) +
-      row(title('配置核对'), paragraph(numbers(check, { checked: '查过', skipped: '还没查', mismatched: '不符', unavailable: '查不了' })) + reasonBar) +
+      row(title('配置核对'), paragraph(join(checkedText, resultText) + '。' + skipText) + reasonBar) +
       row(title('上次全盘目录盘点'), paragraph(format(v('inventory'))), links(rec('inventory_report', '盘点记录'))) + links(...envCounts) +
       links(jump('/live/project/?id=devconfig-backup#config', '这些软件的设置打包在配置搬家箱'));
 
@@ -246,7 +252,8 @@
       row(title('蓝屏自动重启'), paragraph(join(typeof blue.auto_reboot === 'boolean' && (blue.auto_reboot ? '开' : '关'),
         say('转储类型', number(blue.dump_type)))), small(at('recovery_config')));
 
-    const software = additions.software, idle = v('codex_idle'), items = (software?.items || []).filter(item => !guarded(item));
+    const software = additions.software, idle = v('codex_idle'), daily = Array.isArray(software?.items);
+    const items = daily ? software.items.filter(item => !guarded(item)) : [];
     const deviceReading = device => !device || guarded(device) ? '' :
       device.installed === false ? '未安装' : U.fieldText(device.version, viewer);
     const devicesShown = [['secondary_laptop', '笔记本'], ['phone', '手机']].filter(([key]) =>
@@ -267,7 +274,7 @@
       const logo = iconUrl ? `<img class="pc-app-icon" src="${iconUrl}" alt="" loading="lazy" decoding="async">` : '';
       const reading = version || (item.installed === false ? '未安装' : '');
       return '<div class="pc-row pc-tool"><p class="pc-tool__head">' + logo + title(name) +
-        (reading ? '<span class="pc-nowrap">' + esc(reading) + '</span>' : U.ghost.value()) + '</p>' + small(date) +
+        '<span class="pc-nowrap">' + esc(reading || '版本没取到') + '</span></p>' + small(date) +
         (devices ? '<div class="pc-tool__devices">' + devices + '</div>' : '') + '</div>';
     }).join('');
     const deviceNotes = small(join(...devicesShown.map(([key, label]) => {
@@ -278,11 +285,14 @@
     const managed = new Map((additions.managedSoftware || []).filter(item => !guarded(item)).map(item => [item.component_id, item]));
     const cli = managed.get('codex'), cliVersion = U.fieldText(cli?.current_version, viewer) || (idleName === '已升级' ? idle.target_version : '');
     const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
-    const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}${version ? `<span class="pc-nowrap">${esc(version)}</span>` : ''}</p>${small(note)}</div>`;
-    const tools = toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', parse(software?.next_run_at) && dayStamp(software.next_run_at))), ' pc-device-note') +
+    const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}<span class="pc-nowrap">${esc(version || '版本没取到')}</span></p>${small(note)}</div>`;
+    const dailyNotice = additions.softwareRead || !daily && software !== undefined
+      ? items.length ? '台式机的每日清单这次没取回来，仍显示上次的清单' : '台式机的每日清单这次没取回来，下面只列按周维护的工具'
+      : !daily ? '正在读台式机的每日清单' : !software.items.length ? '台式机的每日清单里没有工具' : '';
+    const tools = paragraph(dailyNotice) + toolRows + deviceNotes + small(join(cutoff(software?.at, '台式机每日采样'), say('下次', parse(software?.next_run_at) && dayStamp(software.next_run_at))), ' pc-device-note') +
       small('台式机的日用清单：固定常用的、不常用但要紧的，再按最近 30 天实际用过的已登记程序补到 10 个左右；同一个软件、同一个下载渠道才比新旧。按周维护的工具清单另算。', ' pc-device-note') +
-      (cliVersion || cliNote ? managedTool('Codex 命令行', cliVersion, join(cliNote, format(cli?.current_observed_at) || at('codex_idle'))) : '') +
-      ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(item => item && U.fieldText(item.current_version, viewer))
+      (cli || cliVersion || cliNote ? managedTool('Codex 命令行', cliVersion, join(cliNote, format(cli?.current_observed_at) || at('codex_idle'))) : '') +
+      ['pwsh7', 'git', 'python'].map(key => managed.get(key)).filter(Boolean)
         .map(item => managedTool(U.fieldText(item.name, viewer), U.fieldText(item.current_version, viewer), format(item.current_observed_at))).join('');
 
     const limits = keepParts(numberParts(v('delivery_watch'), { not_started_minutes: '排队没开工（分钟）', ended_grace_minutes: '收尾等（分）', max_silence_minutes: '没跑出结果（分钟）' }));

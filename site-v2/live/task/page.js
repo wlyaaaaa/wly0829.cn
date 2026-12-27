@@ -93,13 +93,13 @@
   const monitorReason = r => r?.end != null && r.result === 'unknown' && r.reason_code === 'cockpit_monitor_receipt'
     && typeof r.reason === 'string' && r.reason.trim();
   const unknownRun = r => {
-    if (r?.end == null) return r?.start != null ? '没记到结束' : '';
+    if (r?.end == null) return r?.start != null ? '有开始记录，还没有结束记录' : '';
     if (monitorReason(r)) return '已跑完，未确认网站是否正常';
-    return '跑完了，没记下成没成';
+    return '程序已退出，任务是否办成还没收到回执';
   };
   const scheduleResult = (state, run) => {
     if (run?.launch_only) return state === 'failed' ? '启动失败' : '未确认启动';
-    if (run?.pendingEnd && state !== 'running' && !failureResult(state)) return '未确认结束';
+    if (run?.pendingEnd && state !== 'running' && !failureResult(state)) return run.start != null ? '有开始记录，还没有结束记录' : '未确认结束';
     if (run?.end != null && run.reply_confirmed === true && ['done', 'ok', 'warn'].includes(state)) return '对话已回复';
     return state === 'done' ? '对话已跑完，结果未读到' : '';
   };

@@ -395,10 +395,17 @@
     $('categories-note').hidden = !directories.length;
     $('volume-usage').hidden = !volumes.length;
     hiddenCount('categories-private', K.hiddenRows(hidden, '存储分类', '分类名称、占用、增长和清理与测量说明'));
+    // 老回包只在说明里给了按十亿字节折算的预算，且新增临时目录后没更新项数。
+    const budgetMembers = ['claude_temp', 'codex_temp', 'antigravity_temp', 'shared_temp', 'legacy_temp', 'codex_workspaces', 'ai_reports']
+      .map(id => listed.find(row => row.id === id)).filter(Boolean).map(row => field(row.name || row.label, '分类名称'));
     const usageRow = (c, maxUsage) => {
       const usage = c.usage_note || [c.q === 'stale' && c.bytes != null && !c.at && '沿用上次量全的数据', categoryScope(c.bytes_scope), byteBasis(c.bytes_basis), c.bytes != null && c.at && `${when(c.at)} 量的数据`].filter(Boolean).join(' · ');
       const change = c.growth == null ? field(c.growth_gap, '分类增长说明') : [growth(c), byteBasis(c.growth_basis), c.growth_from && `基准 ${when(c.growth_from)}`, c.growth_to && `截至 ${when(c.growth_to)}`].filter(Boolean).join(' · ');
-      const local = [...new Set([c.cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
+      const cleaner = c.id === 'ai_cache_total' && typeof c.cleaner === 'string' && c.cleaner.includes('只算其余六项')
+        ? c.cleaner.replace(/只算其余六项(?:的实际占用)?/, budgetMembers.length >= 6
+          ? '只算 ' + budgetMembers.join('、') + ' 的实际占用' : '不含 Codex 代码工作副本，分类清单没读全')
+          .replace(/预算为 ([\d.]+) GB/, (_, n) => '预算约 ' + U.trafficBytes(Number(n) * 1e9)) : c.cleaner;
+      const local = [...new Set([cleaner, c.cleanup, categoryNote(c)].map(v => htmlField(v, '清理与测量说明')).filter(Boolean))];
       const tag = c.auto_clean === true ? '自动清' : c.auto_clean === false ? '不自动删' : field(c.auto_clean, '自动清理状态');
       const bar = Math.max(0, usageBytes(c)) / maxUsage * 100;
       const amount = fieldDisplay(fieldValue(c.bytes, '分类占用', n => bytes(n, c, 'bytes')), c, 'bytes');
