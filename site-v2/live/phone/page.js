@@ -111,6 +111,10 @@
   function networkDay(id) {
     return networkPrivate(metric(id)) ? '' : readingDay(id).trim();
   }
+  function usageDay(row) {
+    const day = row && readingDay(row.id, pcOffline(), row);
+    return day && day !== '上次' ? day : '今天';
+  }
   function headText(d) {
     // 和实况首页手机卡同一套说法（主持 11-26 定）：调试连接和 Tailscale 都找不到手机才叫离线，只有调试连接断叫“电脑连不上手机”
     const at = value => Number.isFinite(Date.parse(value)) ? `${U.date(value) !== U.date(Date.now()) ? `${U.date(value)} ` : ''}${U.time(value)}` : '';
@@ -771,7 +775,8 @@
       const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
       let checkedApps, rankItems;
       setters.push(() => { const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories'), quiet = shownRanges[key] === '7d' ? '' : idleToday();
-        const period = ({ today: '今天', last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : '今天');
+        const day = usageDay({ at: categories?.at ?? apps?.at ?? categories?.source_at ?? apps?.source_at });
+        const period = ({ today: day, last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : day);
         const values = categories?.basis ? categories.items?.map(item => item.value).filter(Number.isFinite) : null;
         shareOptions.center = `${period}${categories?.center_label || '已归类应用用时'}`;
         shareOptions.centerValue = values?.length ? values.reduce((total, value) => total + value, 0) : undefined;
@@ -1307,7 +1312,9 @@
     const keys = [...new Set([...Object.keys(names), ...(phone?.groups || []).map(g => g.key || g.id).filter(Boolean)])];
     board.set(keys.map((key, i) => {
       const given = phone?.groups?.find(g => (g.key || g.id) === key);
-      const name = key === 'usage' && shownRanges.usage === '7d' ? '近 7 天怎么用的' : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
+      const name = key === 'usage'
+        ? shownRanges.usage === '7d' ? '近 7 天怎么用的' : usageDay(groupMetrics(key).find(m => Number.isFinite(val(m.id)))) + '怎么用的'
+        : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
       if (!Object.hasOwn(names, key)) {
         const color = Array.from(key).reduce((n, c) => (n + c.codePointAt(0)) % palettes.length, 0);
         return {
