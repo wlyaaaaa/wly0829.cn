@@ -17,9 +17,11 @@
   const companionFiles = id === 'public-project-private-backup' && ['website_files', 'wechat_files'].includes(section);
   const artifactRecordFields = { freeze_records: 'at', phone_batch: 'last_received_at', inventory_report: 'at', governance: null };
   const recordAt = id === 'pcconfig' && Object.hasOwn(artifactRecordFields, section) && params.get('record');
-  const phoneBatch = !!recordAt && section === 'phone_batch';
+  const batchRows = id === 'pcconfig' && section === 'phone_batch';
+  const phoneBatch = !!recordAt && batchRows;
+  const hasZone = /(?:Z|[+-]\d\d:\d\d)$/;
   // 旧链接里的页码会随新批次移位。只给到日期的链接仍按原清单读取，不补造收件时刻。
-  const exactBatch = phoneBatch && /(?:Z|[+-]\d\d:\d\d)$/.test(recordAt);
+  const exactBatch = phoneBatch && hasZone.test(recordAt);
   const archives = section === 'archives', knowledge = id === 'daily-preferences' && /^group-[0-5]$/.test(section);
   const archiveFold = archives ? document.createElement('div') : null;
   if (archiveFold) {
@@ -86,7 +88,37 @@
     return n == null ? U.collectionText('', source, null, key) : `${partial ? '至少 ' : ''}${Number(n).toLocaleString('zh-CN')}${unit}${partial && source.gap ? ` · ${source.gap}` : ''}`; };
   const rowName = (r) => r.label === '' ? '' : r.label && r.label !== r.id ? r.label : meaning[r.id] || '这一类结果';
   const attention = r => ['waiting', 'pending'].includes(r.state) || ['waiting', 'pending', '在等'].includes(r.state_text);
-  const recordKey = r => r.id || r.component_id || r.name || r.label || r.text;
+  const rowKey = Symbol('record');
+  function recordKey(r) {
+    if (r[rowKey]) return r[rowKey];
+    if (r.id != null && r.id !== '') return String(r.id);
+    if (r.component_id) return r.component_id;
+    if (batchRows) return hasZone.test(r.last_received_at) ? r.last_received_at : null;
+    if (id === 'pcconfig') {
+      if (section === 'remote_tools') return r.tool;
+      if (section === 'transport') return String(r.http_status ?? '');
+      if (section === 'nightly_progress') return r.project_id || r.project;
+      if (section === 'freeze_records' || section === 'inventory_report') return r.at;
+    }
+    return r.name || r.label || r.text;
+  }
+  function orderRecords(rows, keyOf) {
+    // 同名或缺少标识的行仍须逐条列出，排序和账簿共用这一行的键，不改回包。
+    const used = new Set();
+    const keyed = rows.map((r, i) => {
+      const original = keyOf(r);
+      let key = typeof original === 'string' || typeof original === 'number' ? String(original) : '';
+      if (!key || used.has(key)) {
+        key = `record-${i}`;
+        while (used.has(key)) key += '-';
+      }
+      used.add(key);
+      return key === original ? r : { ...r, [rowKey]: key };
+    });
+    // 这两组按时间倒序给出，新增的一批仍排在最前。
+    return batchRows || (id === 'pcconfig' && section === 'freeze_records') ? keyed
+      : U.order(keyed, attention, `records:${section}`, keyOf);
+  }
   const route = (path) => path + (params.has('fixture') ? `&fixture=${enc(params.get('fixture'))}` : '');
   const hero = $('hero'), body = hero.querySelector('.card__body');
   let project = null, next = null, items = [], recordWatch = null, archiveOpen = false, recordViewer = 'public', projectRestricted = false;
@@ -402,6 +434,8 @@
     const field = recordAt && artifactRecordFields[section];
     const received = (d.items || []).filter(r => !recordAt || (field ? r[field] : d.at) === recordAt);
     items = append ? [...items, ...received] : received;
+    // 同批按原收件时刻更新，保留小数秒。旧数据只有日期时不能据此合并。
+    if (batchRows) items = [...new Map(items.map((r, i) => [recordKey(r) || i, r])).values()];
     if (append) fillMiss = 0;
     next = recordAt && (field || d.at !== recordAt) ? null : d.next;
     recordTotal = recordAt && (field || d.at !== recordAt) ? items.length : d.total; recordSource = d;
@@ -424,7 +458,7 @@
       return;
     }
     const siteTodo = section.startsWith('site_todo_');
-    const sorted = U.order(items, attention, `records:${section}`, siteTodo ? siteTodoKey : recordKey);
+    const sorted = orderRecords(items, siteTodo ? siteTodoKey : recordKey);
     const ordered = knowledge ? sorted : U.mergePrivateRows(sorted, { value: r => r.name || r.label || r.text || r, kind: recordViewer });
     const hiddenOnly = !ordered.length && d.hidden > 0;
     // 后端本来就不给的字段，那一列不摆；给了但没数的格子照旧写原因或“还在采集”
@@ -598,7 +632,7 @@
     const note = data.unrecorded30?.length ? `近 30 天账本里没有记录：${data.unrecorded30.join('、')}` : '';
     return { columns, rows, note: text([recordViewer === 'public' && '这张表只列能公开的技能', note, 'Antigravity 只统计可确认的技能原文件读取次数。「没确认到读取」表示这段时间账本里没有可确认的读取。'].filter(Boolean).join(' · ')), empty: data.items == null ? U.againWord : '0 项' };
   }
-  const siteTodoKey = r => r.id || JSON.stringify([r.kind, recordKey(r)]);
+  const siteTodoKey = r => r[rowKey] || r.id || JSON.stringify([r.kind, recordKey(r)]);
   function siteTodoTable(d, ordered) {
     const fields = [
       ['kind', '类别', r => text(r.kind)],
