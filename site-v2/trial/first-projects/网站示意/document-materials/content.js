@@ -496,7 +496,7 @@ window.PAGE_DATA = {
     {
       "id": "personal-formal-documents-03",
       "title": "资料取最新的，签过的旧文书一个字不跟着变",
-      "image": "assets/起草文书-03-v5.webp",
+      "image": "assets/起草文书-03-v6.webp",
       "width": 1774,
       "height": 887,
       "detail": [
