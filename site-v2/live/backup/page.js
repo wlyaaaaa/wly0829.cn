@@ -111,9 +111,10 @@
     const archiveBytes = new Map((copy?.archives || []).map(({ at, bytes }) => [at, bytes]));
     const allArchiveSizes = archiveDates.length > 0 && archiveDates.length === archives
       && archiveDates.every(at => Number.isFinite(archiveBytes.get(at)));
-    const chain = copy?.count_basis === 'verified_chain_files';
-    const quantity = copy?.count == null ? '' : chain ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个镜像链文件` : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
-      : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
+    const unit = ({ archive_payload_files: '个包内文件', verified_chain_files: '个镜像链文件',
+      verified_managed_logical_files: '个受管文件' })[copy?.count_basis]
+      || (archives != null || key === 'h' && ['devconfig', 'timeaudit'].includes(id) ? '个受管文件' : '份');
+    const quantity = copy?.count == null ? '' : `${count(copy, 'count', n => n.toLocaleString('en-US'))} ${unit}`;
     const missingFields = [gaps.count, gaps.bytes].filter(Boolean).join(' · ').replace(/。 · /g, '。');
     const content = gaps.content_at || (copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : id === 'system_images' ? '镜像文件写入' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '');
     const rowContent = gaps.content_at && !missingFields ? U.waitMissing(nextAt, content, true) : content;
@@ -121,15 +122,15 @@
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = cold && (copy.confirmed_at || listedAt) ? `${stamp(copy.confirmed_at || listedAt)} 上次核对`
       : confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} ${image && Date.parse(listedAt) < Date.parse(copy.last_attempt_at) ? '上次清单核对' : '清单核对'}` : '';
-    const rest = [status, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${archives} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
-    const unverified = [['count', '份数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
+    const rest = [status, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${count(copy, 'archive_count')} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
+    const unverified = [['count', unit === '份' ? '份数' : '文件数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
       .filter(([k]) => copy?.[k] == null && !gaps[k] && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
     if (!confirmed && !anomaly && !retired) unknown.push(original ? '原件' : '完整性');
     const reasons = unverified.filter(([key, , reason]) => key === 'count' || reason).map(([key, label, reason]) => {
       if (key === 'count') {
         if (reason === '等待读数更新') return U.waitMissing(nextAt);
-        if (!reason || reason === '没有记录') return '份数没记录到';
+        if (!reason || reason === '没有记录') return `${label}没记录到`;
       }
       return reason === '没有记录' ? `<span class="backup-evidence-label">${label}没记录到</span>`
         : `<span class="backup-evidence-label">${label}：</span>${said(reason, label)}`;
@@ -154,7 +155,7 @@
       : !retired && (current === 'failed' || copy?.failed > 0) ? 'failed' : '';
     const evidence = rest.map(value => value === '上次确认有副本'
       ? `<span class="backup-evidence-label">${esc(value)}</span>`
-      : esc(value).replace(/^((?:已读|核对过) [\d,.]+ (?:份|个受管文件|个镜像链文件))|保留旧副本/g, '<span class="backup-phrase">$&</span>'));
+      : esc(value).replace(/^((?:已读|核对过) [\d,.]+ (?:份|个(?:受管|镜像链|包内)文件))|保留旧副本/g, '<span class="backup-phrase">$&</span>'));
     const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => {
       const bytes = archiveBytes.get(at);
       return `<span class="live-unit">${esc(stamp(at))}${Number.isFinite(bytes) ? `（${esc(U.gb(bytes))}）` : ''}</span>`;

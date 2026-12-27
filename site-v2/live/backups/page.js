@@ -181,7 +181,7 @@
       fault ||= BAD.includes(c.state);
       const failed = c.state === 'failed' || /失败/.test(c.label);
       red ||= failed;
-      const o = copy?.outcome, missed = o?.exact && o.failed > 0 ? `，${o.failed} 份没备上` : '';
+      const o = copy?.outcome, missed = o?.exact && o.failed > 0 ? `，${o.failed} ${c.unit || '份'}没备上` : '';
       const reason = copy?.why || D.backupFailureReason(copy?.failure_reason) || copy?.gap || (failed && copy?.status_text);
       const streak = failed && copy?.failure_streak > 1 && !reason ? `，连续 ${copy.failure_streak} 次` : '';
       const when = c.state === 'stale' && copy?.content_at ? `，停在 ${stamp(copy.content_at)}` : '';
@@ -283,11 +283,17 @@
       // latest_usable.basis=backup_completed 是备份完成的时刻，不当内容日期；旧随站包没有这个字段时照原来的判法
       const ev = !cloud && !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
       const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
+      // count 和 archive_count 是两种数量。前者按这一格清单的口径读，后者才是保留的归档数。
+      const archives = Number.isInteger(copy?.archive_count);
+      const unit = ({ archive_payload_files: '个包内文件', verified_chain_files: '个镜像链文件',
+        verified_managed_logical_files: '个受管文件' })[copy?.count_basis]
+        || (archives || cold && ['devconfig', 'timeaudit'].includes(s.id) ? '个受管文件' : '份');
+      const countLabel = unit === '份' ? '份数' : '文件数';
       const cell = (state, label, lines = [], details = '') => {
         const short = { '已确认有原件': '已确认', '上次确认有副本': '上次确认', '只核实部分副本': '部分核实',
           '不适用：以 G 盘那份为准': '以 G 盘为准', '不适用：历史存档只放在 G 盘': '仅存档', '不适用：按系统清单现生成': '按清单生成' };
-        cells.set(`${s.id}:${key}`, { state, label, short: short[label] });
-        const count = key === 'g' && state === 'complete' && label === '齐了' && copy?.count > 1 && copy.count < 100 ? ` ${D.count(copy, 'count')}份` : '';
+        cells.set(`${s.id}:${key}`, { state, label, short: short[label], unit });
+        const count = key === 'g' && state === 'complete' && label === '齐了' && copy?.count > 1 && copy.count < 100 ? ` ${D.count(copy, 'count')}${unit}` : '';
         const text = cloud ? photoTag(copy, state, label) : tableText((short[label] || label) + count);
         const info = [short[label] && label, ...lines].filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('') + details;
         const tag = cloud ? 'div' : 'td';
@@ -349,10 +355,10 @@
       const countReason = copy?.missing?.count, countCode = countReason?.reason_code ?? countReason;
       const lines = [image?.note, earlier && anomaly && '上次冷备结果', cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
         cloud && copy?.sent == null && copy?.total != null && `共 ${D.transferCount(copy, 'total', key)}`,
-        key === 'g' && s.id === 'timeaudit' && countCode === 'not_applicable' && Number.isInteger(copy.archive_count)
-          ? `${D.count(copy, 'archive_count')} 份归档` : !cloud && copy?.count != null && `${D.count(copy, 'count')} 份`,
+        archives && `保留 ${D.count(copy, 'archive_count')} 份归档`,
+        !cloud && copy?.count != null && `${D.count(copy, 'count')} ${unit}`,
         !cloud && (copy?.count != null || earlier) && copy?.checked_at && (!lastCheck || Date.parse(confirmedAt) !== Date.parse(copy.checked_at)) && `${earlier ? '上次核对' : '清单核对'} ${stamp(copy.checked_at).trim()}`,
-        !cloud && !original && copy?.count == null && (gaps.count || receiptField('份数', copy?.missing?.count)),
+        !cloud && !original && copy?.count == null && (gaps.count || receiptField(countLabel, copy?.missing?.count)),
         gaps.bytes,
         copy?.failed > 0 && `${cloud ? '上传失败' : '失败'} ${D.transferCount(copy, 'failed', key)}`,
         lastCheck,
@@ -384,7 +390,7 @@
         if (tier[0] !== 'complete') tierSeen = true;
         const tierLabel = earlier && tier[0] === 'complete' ? hLabel : tier[1];
         if (usageSentences.length > 1) return compactUsage(tier[0], tierLabel);
-        const counts = split ? `${earlier ? '上次' : '这轮'}备上 ${o.ok} 份、没备上 ${o.failed} 份` : '';
+        const counts = split ? `${earlier ? '上次' : '这轮'}备上 ${o.ok} ${unit}、没备上 ${o.failed} ${unit}` : '';
         // 没备全、失败的那一档，后台给的这一轮说明（如“这轮未备份……”）也写上
         const said = !told && copy.status_text != null && priorText(sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim());
         const note = causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '';
@@ -396,7 +402,7 @@
       const evidenceLabel = gConfirmed || evReady ? '上次确认有副本' : '只核实部分副本';
       if (gEvidenceOnly) {
         if (refresh === 'failed' && !batchFailed) lines.unshift('本次核对未完成');
-        if (countMissing && !receiptField('份数', countReason)) lines.unshift(countCode ? `份数：${U.fieldText(reason(countReason), viewer)}` : '没有份数记录');
+        if (countMissing && !receiptField(countLabel, countReason)) lines.unshift(countCode ? `${countLabel}：${U.fieldText(reason(countReason), viewer)}` : `没有${countLabel}记录`);
       }
       // 证据说这一格有缺（如有文件跳过），不因为原状态是齐的就标绿（M382）
       const unchecked = !earlier && (refresh === 'failed' || copy?.read_error || current === 'unknown' || copy?.q === 'unknown');
