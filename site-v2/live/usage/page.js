@@ -45,7 +45,7 @@
   const sec = (iso) => Date.parse(iso) / 1000;
   // 数字旁边写明算到几点：页头和“用在哪”各读各的汇总，截止时刻可能差几分钟（M349）。
   // 时刻跟全站一个写法：今天只写时分，别的日子带月日（断线看随站数据时尤其要带，M1541）。
-  const dayTime = (t) => `${md(t) === md(Date.now() / 1000) ? '' : md(t) + ' '}${hm(t)}`;
+  const dayTime = (t) => `${dayKey(t) === dayKey(Date.now() / 1000) ? '' : md(t) + ' '}${hm(t)}`;
   const upTo = (iso) => { const t = sec(iso); return Number.isFinite(t) ? `（截至 ${dayTime(t)}）` : ''; };
   const FOCUS_MIN_SECONDS = 15 * 60;
   function rangeText(window) {
@@ -1147,6 +1147,11 @@
     recoveryUsed = false;
     recovery = null;
     watchUsage();
+  });
+  U.onBeijingDayChange(() => {
+    if (!usage) return;
+    renderHero(usage);
+    renderBoard();
   });
   watchUsage();
   if (!rawUsage) {

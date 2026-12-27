@@ -333,7 +333,7 @@
   }
   const daily = window.LiveViz.bars($('chat-days'), { stack: true, unit: '个', missingText: label => `${label}对话数没读到`, series: [{ id: 'claude', label: 'Claude', hue: 'apricot' }, { id: 'gpt', label: 'Codex', hue: 'teal' }, { id: 'antigravity', label: 'Antigravity', hue: 'violet' }] });
   // LINK1125（本人 11-25 选 A）：“今天”“近 7 天”第二行写“干了 X 小时 ›”，只算对话和帮手、不含自动任务（和这页“不含定时和自动”一致），
-  // 点了去智能体页“三家干了多少”、选同一时段；“今天”再接“自动任务另跑了 N 轮 ›”，点了去自动任务页只看今天。
+  // 点了去智能体页“三家干了多少”、选同一时段；“今天”再接“自动任务另跑了 N 轮 ›”，点了去自动任务页看这份读数对应的北京日期。
   // 数取首页回包：agents.today.activity.periods.<today|d7>.total.by_activity（智能体页同一份）、automation.results_today.finished_runs（首页自动任务卡同一个数）。
   let homeFull = null, homeFullKind, hoursState = null;
   const lastHours = new Map();
@@ -362,19 +362,39 @@
     const changed = next.some((r, i) => r !== false && JSON.stringify(r) !== JSON.stringify(old[i]));
     s.refreshParts.push({ missed: next.some(r => r == null), changed });
   }
+  // 统计、工时、自动任务分别到达，跨零点时各用自己的北京日期。
+  function beijingDay(...dates) {
+    for (const at of dates) {
+      const ms = typeof at === 'number' ? at : Date.parse(at);
+      if (Number.isFinite(ms)) return new Date(ms + 8 * 3600000).toISOString().slice(0, 10);
+    }
+    return '';
+  }
+  function statDate(day, today) {
+    if (!day) return '日期未注明';
+    if (day === today) return '今天';
+    return day.slice(0, 4) === today.slice(0, 4) ? day.slice(5) : day;
+  }
   function statLinks() {
+    const now = Date.now(), today = beijingDay(now), yesterday = beijingDay(now - 86400000);
+    const prefix = day => day === today && (!statsDay || statsDay === today) ? '' : `${statDate(day, today)} `;
     const home = homeFullKind === viewer ? homeFull : null;
+    const agents = home?.agents?.today;
+    const results = home?.automation?.results_today, runs = results?.finished_runs;
+    const runsDay = beijingDay(results?.from, results?.at);
+    const runsHref = '/live/automation/' + (runsDay ? `?date=${runsDay === today ? 'today' : runsDay}` : '');
     const state = hoursState?.meta?.viewer?.kind === viewer ? hoursState : null;
     document.querySelectorAll('#chat-counts [data-links]').forEach(host => {
       const key = host.dataset.links === 'today' ? 'today' : 'd7';
-      const activity = home?.agents?.today?.activity, period = activity?.periods?.[key], by = period?.total?.by_activity;
+      const activity = agents?.activity, period = activity?.periods?.[key], by = period?.total?.by_activity;
       const parts = ['conversation', 'subagent'].map(k => by?.[k]), mins = parts.map(p => p?.actual_minutes).filter(Number.isFinite);
       const withheld = isPrivate(home?.agents) || isPrivate(activity) || isPrivate(period) || parts.some(isPrivate) || viewer === 'public' && state?.meta.status === 403;
       const missing = parts.flatMap((p, i) => Number.isFinite(p?.actual_minutes) || p?.missing_timing > 0 ? [] : [i ? '帮手' : '对话']);
       // 后台按有时间缺口的工作记录计数，一场对话可以有多条。
       const gaps = parts.map((p, i) => p?.missing_timing > 0 && `${p.missing_timing} 条${i === 0 ? '对话' : '帮手'}记录`).filter(Boolean);
-      const at = period?.as_of ?? activity?.as_of;
+      const at = period?.as_of ?? activity?.as_of ?? (key === 'today' ? agents?.as_of : null);
       const current = !withheld && parts.some(Boolean) ? {
+        day: key === 'today' && beijingDay(period?.date, agents?.date, period?.window_start, at),
         minutes: mins.reduce((a, b) => a + b, 0), missing, partial: missing.length > 0 || gaps.length > 0, gaps, at,
       } : null;
       if (withheld || state?.publicPaused || state?.meta.withdrawn || state?.meta.publicationRevoked) lastHours.delete(key);
@@ -386,27 +406,30 @@
       const timingGap = value?.gaps.length ? `<small>（有 ${esc(value.gaps.join('、'))}计时不全）</small>` : '';
       const missingHours = state?.publicPaused ? '' : U.offline?.() ? '对话和帮手工时没存下来'
         : !home && (!state || loadingPhase(state)) ? U.waitWord : U.againWord;
-      const runs = home?.automation?.results_today?.finished_runs;
+      const hours = key !== 'today' || value?.day === today ? key : value?.day === yesterday ? 'yesterday' : '';
+      const hoursHref = hours ? `/live/agents/?hours=${hours}#hours` : '/live/agents/#hours';
       const worked = value?.partial && value.minutes < 3 ? (value.minutes ? `至少 ${value.minutes.toFixed(2)} 分钟` : '计时不全')
         : value && `干了 ${value.partial ? '至少 ' : ''}<strong>${hoursText(value.minutes)}</strong><small>小时</small>`;
-      const links = [value ? `<a class="chat-stat-link" href="${esc(route(`/live/agents/?hours=${key}#hours`))}">${worked}${timingGap}${short}${cutoff} ›</a>` : withheld ? U.visitorPrivateTag('对话和帮手工时仅本人可见', viewer) : U.waitCell(missingHours, '工时', true),
-        key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route('/live/automation/?date=today'))}">自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
+      const links = [value ? `<a class="chat-stat-link" href="${esc(route(hoursHref))}">${key === 'today' ? prefix(value.day) : ''}${worked}${timingGap}${short}${cutoff} ›</a>` : withheld ? U.visitorPrivateTag('对话和帮手工时仅本人可见', viewer) : U.waitCell(missingHours, '工时', true),
+        key === 'today' && Number.isInteger(runs) && runs >= 0 && `<a class="chat-stat-link" href="${esc(route(runsHref))}">${prefix(runsDay)}自动任务另跑了 <strong>${runs}</strong><small>轮</small> ›</a>`].filter(Boolean);
       if (!host.firstChild) delete host._html;
       U.html(host, links.map(link => `<span class="chat-stat-piece">${link}</span>`).join(' '), false);
     });
   }
-  let lastStats = null, statsVisitorAt;
+  let lastStats = null, statsVisitorAt, statsDay = '';
   const STATS = {
     today: ['今天', '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/>'],
     week: ['近 7 天', '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'],
   };
-  const statCard = (key, body, at = '') => `<div class="glass chat-stat" data-stat="${key}"><header class="chat-stat__head"><span class="lb-card__badge" aria-hidden="true"><svg class="lb-ico" viewBox="0 0 24 24">${STATS[key][1]}</svg></span><h2>${STATS[key][0]}</h2>${at ? `<small>${at}</small>` : ''}</header><div class="chat-stat__body">${body}</div></div>`;
+  const statCard = (key, body, at = '', title = STATS[key][0]) => `<div class="glass chat-stat" data-stat="${key}"><header class="chat-stat__head"><span class="lb-card__badge" aria-hidden="true"><svg class="lb-ico" viewBox="0 0 24 24">${STATS[key][1]}</svg></span><h2>${title}</h2>${at ? `<small>${at}</small>` : ''}</header><div class="chat-stat__body">${body}</div></div>`;
   const statLinksRow = key => `<p class="chat-go" data-links="${key}"></p>`;
   function renderStats(stats, unavailable = '') {
     const state = recentState;
     const holding = stats?.q === 'warming' && !!lastStats;
     if (holding) stats = lastStats;
     else if (stats && stats.q !== 'warming') lastStats = stats;
+    statsDay = beijingDay(stats?.today?.window?.to, stats?.today?.window?.from);
+    const today = beijingDay(Date.now());
     $('chat-days-card').hidden = false;
     if (!stats || stats.q === 'warming') {
       // 暂停公开、电脑连不上又没存下来：整排收成一张，写卡名“对话统计”加一句
@@ -460,7 +483,8 @@
       const old = (holding || U.offline?.() || Date.parse(now) - Date.parse(at) > 120000) && dayClock(at);
       const description = [d?.note, d?.gap].filter(Boolean).map(gapHtml).join('；');
       const notes = [...new Set([description, modelGap && gapHtml(modelGap)].filter(Boolean))].map(html => `<p class="chat-stat__note">${html}</p>`).join('');
-      return statCard(key, `<p class="chat-nums"><span>${n(d?.opened, sure(d), 'opened', '对话')}</span> <span>${n(d?.helpers, d, 'helpers', '帮手')}</span> <span class="is-mine">${n(d?.manual_opened, d, 'manual_opened', '本人对话')}</span></p>${statLinksRow(key)}${modelList}${notes}`, old && gapHtml(`${old} 的数`));
+      const title = key === 'today' && d ? statDate(statsDay, today) : STATS[key][0];
+      return statCard(key, `<p class="chat-nums"><span>${n(d?.opened, sure(d), 'opened', '对话')}</span> <span>${n(d?.helpers, d, 'helpers', '帮手')}</span> <span class="is-mine">${n(d?.manual_opened, d, 'manual_opened', '本人对话')}</span></p>${statLinksRow(key)}${modelList}${notes}`, old && gapHtml(`${old} 的数`), title);
     }).join('');
     U.html($('chat-counts'), counts);
     statLinks();
@@ -468,6 +492,10 @@
     daily.set(daysKnown ? { labels: stats.days.map(d => ({ text: U.date(d.at), note: d.q === 'partial' ? U.fieldText(d.gap, viewer) : '' })), values: Object.fromEntries(['claude', 'gpt', 'antigravity'].map(k => [k, stats.days.map(d => d[k] ?? null)])) } : null);
     if (!daysKnown) daily.wait(U.offline?.() ? U.offlineCardText() : U.collectionText('每天开的对话', stats));
   }
+  U.onBeijingDayChange(() => {
+    if (statsDay) renderStats(recentState?.warming ? { q: 'warming' } : lastStats);
+    else statLinks();
+  });
   let activeChats = null, activeAt = null, homeChats = null, homeAt = null, recentState = null;
   let listWithdrawal = '';
   function newerReading(primary, other, time) {

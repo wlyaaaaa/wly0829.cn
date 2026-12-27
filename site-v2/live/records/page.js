@@ -67,11 +67,12 @@
   };
   const iso = /\b\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?\b/g;
   function humanTime(at) {
-    if (at.length === 10) return at.startsWith('2026-') ? at.slice(5) : at;
+    const yearPrefix = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 5);
+    if (at.length === 10) return at.startsWith(yearPrefix) ? at.slice(5) : at;
     const d = new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}+08:00`);
     if (!Number.isFinite(d.getTime())) return at;
     const out = new Date(d.getTime() + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
-    return out.startsWith('2026-') ? out.slice(5) : out;
+    return out.startsWith(yearPrefix) ? out.slice(5) : out;
   }
   const bytes = n => { const power = Math.abs(n) >= 2 ** 30 ? 30 : Math.abs(n) >= 2 ** 20 ? 20 : Math.abs(n) >= 1024 ? 10 : 0, value = n / 2 ** power; return `${Number(value.toFixed(Math.abs(value) < 10 ? 2 : 1))} ${{ 30: 'GB', 20: 'MB', 10: 'KB', 0: 'B' }[power]}`; };
   const format = s => String(s ?? '').replace(iso, humanTime).replaceAll('登记', '记录');

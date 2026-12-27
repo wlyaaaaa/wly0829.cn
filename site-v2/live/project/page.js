@@ -168,8 +168,10 @@
     const days = (Date.parse(today) - Date.parse(at)) / 86400000;
     return days === 0 ? '今天' : days === 1 ? '昨天' : days > 0 ? `${days} 天前` : `${-days} 天后`;
   }
-  function stamp(at, precision, year = '2026') {
+  const historyYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
+  function stamp(at, precision) {
     if (!at) return '';
+    const year = historyYear.format(Date.now());
     if (precision === 'date') at = at.slice(0, 10);
     if (/^\d{4}-\d\d-\d\d$/.test(at)) return at.startsWith(`${year}-`) ? at.slice(5) : at;
     const fields = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}+08:00`)).map(p => [p.type, p.value]));
@@ -177,11 +179,10 @@
   }
   const shortDate = stamp;
   // 照本人定的写法写成“11月26日 13:30”（只给了日期的只写日期）
-  const dayStamp = (at, precision, year) => stamp(at, precision, year).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? `${y}年` : ''}${+m}月${+d}日`);
+  const dayStamp = (at, precision) => stamp(at, precision).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? `${y}年` : ''}${+m}月${+d}日`);
   const cutoffDates = text => text.replace(/(数据截[止至]|记录截至)(\s+)(?:(\d{4})-)?(\d\d)-(\d\d)/g,
     (_, label, space, year, month, day) => `${label.replace('截止', '截至')}${space}${year ? `${year}年` : ''}${+month}月${+day}日`);
-  const historyYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
-  const historyStamp = (at, precision) => dayStamp(at, precision, historyYear.format(Date.now()));
+  const historyStamp = dayStamp;
   const isStamp = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d(?:T|$)/.test(v);
   // 读数句子里夹着的机器时刻（2026-11-17T15:47:23.82+08:00）按北京时间写成“11-17 15:47”
   const isoText = t => typeof t === 'string' ? t.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?/g, x => { const at = /(?:Z|[+-]\d\d:\d\d)$/.test(x) ? x : `${x}+08:00`; return Number.isFinite(Date.parse(at)) ? stamp(x) : x; }) : t;
