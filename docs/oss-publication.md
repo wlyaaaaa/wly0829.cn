@@ -23,7 +23,7 @@
 - `oss-plan.json`：源包与输出身份、大小、版本对象键、引用闭包、逐字符 URL 改写记录、控制文件例外与汇总。本地准备状态不会冒充远端通过。
 - `release-manifest.json`：`files` 对应 Pages 文件，`oss.objects` 对应 OSS 对象；已有批次、基线或回退字段保持它们原来的历史证据身份。
 
-控制文件包括 `CNAME`、存在时的 `.nojekyll`、`robots.txt`、`sitemap.xml` 和发布清单，保留域名及抓取行为。根目录另保留 favicon.ico、apple-touch-icon.png 和 icon-192.png，后者从改写版本 10 开始留在 Pages，旧清单中的 OSS 图标继续按原对象凭证校验。当前 `site-dist` 成品另带最小 `.github/workflows/pages.yml`，使成品 push 能触发部署；该目录和 `.git` 不进入 Pages 上传包。
+控制文件包括 `CNAME`、存在时的 `.nojekyll`、`robots.txt`、`sitemap.xml` 和发布清单，保留域名及抓取行为。搜狗、IndexNow 的站点验证文本和中英文项目索引 `llms.txt` 也从主域名根目录直接返回。根目录另保留 favicon.ico、apple-touch-icon.png 和 icon-192.png，后者从改写版本 10 开始留在 Pages，旧清单中的 OSS 图标继续按原对象凭证校验。当前 `site-dist` 成品另带最小 `.github/workflows/pages.yml`，使成品 push 能触发部署；该目录和 `.git` 不进入 Pages 上传包。
 
 ## 确定性地址改写
 
