@@ -127,7 +127,7 @@
     const unloaded = d.next ? Number.isFinite(d.total) ? Math.max(0, d.total - d.items.length) : null : 0;
     const left = rows.length - head.length + (unloaded || 0), fetch = head.length >= rows.length && unloaded !== 0;
     const label = paging ? U.busyHtml() : pageFailed ? '重试下一页 ›' : left > 0 ? `再看 ${Math.min(STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›';
-    const more = left > 0 || fetch ? `<button type="button" class="more" data-change-more${fetch ? ' data-needs-pc' : ''}${paging ? ' disabled' : ''}>${label}</button>` : '';
+    const more = left > 0 || fetch || pageFailed ? `<button type="button" class="more" data-change-more${fetch || pageFailed ? ' data-needs-pc' : ''}${paging ? ' disabled' : ''}>${label}</button>` : '';
     const cover = coverage(d);
     // 起点之前没记录造成的“快照缺口”已由上一句说清；起点之后真缺了日子才照后台原话说
     const gap = d.gap && !(d.q === 'partial' && cover.late && !cover.inner)
@@ -164,32 +164,61 @@
       requestAnimationFrame(() => host.scrollIntoView());
     }
   }
-  const readPage = cursor => window.Live.get(RESOURCE, { ...QUERY, cursor });
-  const refresh = U.refreshList(readPage, (d, meta) => {
-    read?.done(false); read = null;
-    last = { d, viewer: meta.viewer?.kind }; pageFailed = false; draw(); fill();
-  }, () => last?.d, d => visible(d, last?.viewer).length);
-  // 手里的不够摆时沿游标接着取；刷新在补齐后才换正文。
-  async function fill() {
-    while (last && !paging) {
-      const d = last.d;
-      if (!Array.isArray(d?.items) || !d.next || shown <= visible(d, last.viewer).length || U.offline?.()) return;
-      paging = true; pageFailed = false; draw();
-      let s = null;
-      try { s = await readPage(d.next); } catch { s = null; }
-      paging = false;
-      if (last?.d !== d) continue;
-      if (!Array.isArray(s?.data?.items)) { pageFailed = true; draw(); return; }
-      // 每周件数只在第一页，续页接上来时留着第一页那份
-      last.d = { ...d, ...s.data, [WEEKLY]: d[WEEKLY], items: [...d.items, ...s.data.items], next: s.data.items.length && s.data.next !== d.next ? s.data.next : null };
-      draw();
+  // 访客首段和续页能走不同渠道。核对软件快照和统计窗口，不拿传输时刻或单页版本作批号。
+  const sample = s => s.data.source_at || s.data.at || s.data.observed_at || s.meta.at;
+  const sameBatch = (a, b) => a.meta.viewer?.kind === b.meta.viewer?.kind && sample(a) && sample(a) === sample(b) &&
+    a.data.window?.from === b.data.window?.from && a.data.window?.to === b.data.window?.to && a.data.total === b.data.total;
+  const usable = s => Array.isArray(s?.data?.items) && !s.readFailed && !s.meta?.readFailed &&
+    [200, 304].includes(s.meta?.status) && !s.meta.withdrawn && !s.meta.publicationRevoked;
+  let attempt = 0, aligning = null;
+  function refresh(data, meta) {
+    const first = { data, meta }, old = last?.first;
+    const held = old?.data?.next && last.d !== old.data && data?.next && U.listAudience(meta) === U.listAudience(old.meta) &&
+      old.meta.rev === meta.rev && old.meta.visitorAt === meta.visitorAt && sameBatch(old, first) &&
+      JSON.stringify(old.data) === JSON.stringify(data);
+    return fill(first, held ? last.d : data, aligning);
+  }
+  // 手点和后台补读都先在原列表之外接齐，周图只随首段一起换。
+  async function fill(first, d, sync) {
+    const id = ++attempt, current = () => id === attempt, viewer = first.meta.viewer?.kind;
+    const size = data => visible(data, viewer).length;
+    const show = data => {
+      read?.done(false); read = null;
+      last = { d: data, first, viewer }; paging = pageFailed = false; draw();
+    };
+    if (!Array.isArray(d?.items) || !d.next || shown <= size(d) || U.offline?.()) return show(d);
+    if (!last || last.viewer !== viewer) show(d);
+    paging = true; pageFailed = false; draw();
+    let shifted;
+    const readPage = async cursor => {
+      if (!current()) return null;
+      const s = sync?.cursor === cursor && usable(sync.state) && sameBatch(first, sync.state)
+        ? sync.state : await window.Live.get(RESOURCE, { ...QUERY, cursor }, undefined, true, first.meta.at);
+      if (usable(s) && sameBatch(first, s)) return s;
+      if (s?.again && first !== last.first) s.again.then(() => { if (current() && pageFailed) fill(first, d); });
+      if (s?.meta?.generationRetryFailed || usable(s) && s.meta.viewer?.kind === viewer) shifted = { cursor, state: s };
+      return null;
+    };
+    const full = await U.refillList({ data: d, meta: first.meta }, () => shown, readPage, current, size);
+    if (!current()) return;
+    if (full && (full.next || !Number.isInteger(full.total) || full.items.length === full.total))
+      return show({ ...full, [WEEKLY]: first.data[WEEKLY] });
+    if (shifted && !sync) {
+      // 新首段一般由订阅先接手；相同版本没触发回调时在这里续读。只重新对齐一次。
+      aligning = shifted;
+      const head = await window.Live.get(RESOURCE, QUERY, undefined, true, undefined, { originSync: true }).catch(() => null);
+      aligning = null;
+      if (!current()) return;
+      if (usable(head) && head.meta.viewer?.kind === viewer) return fill(head, head.data, shifted);
     }
+    paging = false; pageFailed = { first, d }; draw();
   }
   host.addEventListener('click', e => {
     const btn = e.target.closest('[data-change-more]');
     if (!btn || btn.disabled || paging) return;
     if (!pageFailed) shown += STEP;
-    pageFailed = false; draw(); fill();
+    const { first, d } = pageFailed || last;
+    fill(first, d);
     host.querySelector('[data-change-more]')?.focus({ preventScroll: true });
   });
   function mount() {
