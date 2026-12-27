@@ -226,3 +226,82 @@ test('缺合格帧与工作名单缺项分开判断，首页与电脑页保留�
     }
   }
 });
+
+const before = '2026-12-31T15:59:59Z', after = '2026-12-31T16:00:00Z';
+const newYearClock = () => class extends Date {
+  static at = Date.parse(before);
+  static now() { return this.at; }
+};
+
+test('北京元旦一到，项目、逐项记录和微信档案都只省略当年年份', () => {
+  const Date = newYearClock(), run = (code, names) => vm.runInNewContext(code + names, { Date, sp: String });
+  const { stamp, metricText } = run(section('project/page.js', 'const historyYear =', 'const SCOPE_WORDS'), '({stamp, metricText})');
+  const human = run(section('records/page.js', 'function humanTime(', 'const bytes ='), 'humanTime');
+  const { md, dash } = run(section('project/wechat.js', 'const year =', 'const n2 ='), '({md, dash})');
+  for (const format of [stamp, human, dash, metricText]) {
+    assert.equal(format(before), '12-31 23:59');
+    assert.equal(format(after), '2027-01-01 00:00');
+  }
+  assert.equal(md(before), '12月31日');
+  Date.at = Date.parse(after);
+  for (const format of [stamp, human, dash, metricText]) {
+    assert.equal(format('2026-12-31'), '2026-12-31');
+    assert.equal(format(before), '2026-12-31 23:59');
+    assert.equal(format(after), '01-01 00:00');
+  }
+  assert.equal(md(after), '1月1日');
+  assert.equal(md(before), '2026年12月31日');
+});
+
+test('对话统计跨北京零点沿用真实日期，首页分批换日不串数', () => {
+  const Date = newYearClock(), card = { querySelector() {} }, links = { dataset: { links: 'today' } };
+  const data = { opened: 1, manual_opened: 1, helpers: 0, window: { to: before } };
+  const agents = { date: '2026-12-31', activity: { periods: { today: { as_of: before, total: {
+    by_activity: { conversation: { actual_minutes: 60 }, subagent: { actual_minutes: 0 } } } } } } };
+  const runs = { from: '2026-12-30T16:00:00Z', at: after, finished_runs: 3 };
+  let midnight;
+  const U = { onBeijingDayChange: f => midnight = f, html: (el, html) => el.html = html,
+    fieldHtml: String, collectionText: (_, d, n) => String(n) };
+  const render = vm.runInNewContext(section('chats/page.js', 'let homeFull =', 'let activeChats =') +
+    'homeFull = home; homeFullKind = viewer; renderStats', { Date, U, viewer: 'public', esc: String, route: String,
+      home: { agents: { today: agents }, automation: { results_today: runs } }, $: () => card, recentState: null,
+      dayClock: String, boardOf() {}, fullVisitorAt: null, document: { querySelectorAll: () => [links] }, daily: { set() {}, wait() {} } });
+  render({ today: data, week: data });
+  assert.match(card.html, /<h2>今天<\/h2>/);
+  assert.match(links.html, /hours=today.*date=today/);
+  Date.at = Date.parse(after);
+  midnight();
+  assert.match(card.html, /<h2>2026-12-31<\/h2>/);
+  assert.match(links.html, /hours=yesterday.*2026-12-31 干了.*date=2026-12-31.*自动任务另跑了/);
+  render({ today: { ...data, window: { to: after } }, week: data });
+  assert.match(card.html, /<h2>今天<\/h2>/);
+  assert.doesNotMatch(links.html, /hours=today|date=today/);
+  delete runs.from;
+  agents.date = '2027-01-01';
+  render({ today: data, week: data });
+  assert.match(links.html, /今天 干了.*date=today.*今天 自动任务/);
+});
+
+test('使用时间跨北京零点不等新包，两个图和截止说明一起换日', () => {
+  const Date = newYearClock(), nodes = {}, el = key => nodes[key] ??= { set(d) { this.last = d.labels.at(-1); } };
+  let midnight;
+  const usage = { days: Array.from({ length: 14 }, (_, i) => ({ day: '2026-12-' + (18 + i), active: 60 })), window: { to: before } };
+  const part = (a, b) => section('usage/page.js', a, b);
+  const env = { Date, usage: null, renderHero() {}, esc: String, S: { partial: () => false }, IN_USE_HUE: '', LAST_WEEK_HUE: '',
+    U: { onBeijingDayChange: f => midnight = f, html: (e, v) => e.html = v }, host: { querySelector: el },
+    V: { bars: e => e, dayLabel: day => ({ md: day.slice(5), wd: '周四' }) } };
+  const draw = vm.runInNewContext(part('const BJ =', 'const FOCUS_MIN_SECONDS') + part('function cutStart(', 'const span =') +
+    part('function yearDays(', 'const focusMinutes =') + 'const renderBoard = [' + part("{ key: 'days'", "{ key: 'where'") +
+    '][0].build(host).set;\n' + part('U.onBeijingDayChange(', 'watchUsage();') + 'renderBoard', env);
+  midnight();
+  assert.equal(el('[data-x="days"]').last, undefined);
+  env.usage = usage;
+  draw();
+  const plots = ['days', 'cmp'].map(key => el(`[data-x="${key}"]`)), key = el('[data-x="cmp-key"]');
+  assert.ok(plots.every(p => p.last.text === '今天'));
+  assert.match(key.html, /今天只算到 23:59/);
+  Date.at = Date.parse(after);
+  midnight();
+  assert.ok(plots.every(p => !p.last.title.includes('今天') && p.last.text !== '今天'));
+  assert.doesNotMatch(key.html, /今天只算到/);
+});

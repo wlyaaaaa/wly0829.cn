@@ -45,7 +45,7 @@
   const sec = (iso) => Date.parse(iso) / 1000;
   // 数字旁边写明算到几点：页头和“用在哪”各读各的汇总，截止时刻可能差几分钟（M349）。
   // 时刻跟全站一个写法：今天只写时分，别的日子带月日（断线看随站数据时尤其要带，M1541）。
-  const dayTime = (t) => `${md(t) === md(Date.now() / 1000) ? '' : md(t) + ' '}${hm(t)}`;
+  const dayTime = (t) => `${dayKey(t) === dayKey(Date.now() / 1000) ? '' : md(t) + ' '}${hm(t)}`;
   const upTo = (iso) => { const t = sec(iso); return Number.isFinite(t) ? `（截至 ${dayTime(t)}）` : ''; };
   const FOCUS_MIN_SECONDS = 15 * 60;
   function rangeText(window) {
@@ -296,6 +296,29 @@
     });
     return { ...hours, minutes, from: window?.from, to: window?.to, gaps };
   }
+  function rankedApps(apps, program) {
+    if (!apps) return apps;
+    const ranked = [], aliases = new Map();
+    apps.forEach((a, i) => {
+      const field = a.display_label ?? a.name, name = program(field, `程序 ${i + 1}`);
+      // 原程序名也要能按现有对照表认出同一个应用。改写、隐藏和缺读的行保留原位说明。
+      const known = typeof a.name === 'string' && a.name && typeof field === 'string' && name === U.programName(a.name)
+        && !a.visibility && !a.visitor_labels && Number.isFinite(a.seconds);
+      const key = known && `${a.category}\0${name}`;
+      const prior = key && aliases.get(key);
+      // 来源已按原名分组。两行原名也完全相同，可能只剩同一句占位，不能据此认作别名。
+      if (!prior || prior.raw === a.name) {
+        const row = { ...a, name_field: field, name };
+        ranked.push(row);
+        if (key) aliases.set(key, { raw: a.name, row });
+      } else {
+        const { row } = prior;
+        row.seconds += a.seconds;
+        if (S.partial(a, 'seconds')) Object.assign(row, { q: 'partial', partial: ['seconds'], gap: row.gap || a.gap });
+      }
+    });
+    return ranked.length === apps.length ? ranked : ranked.sort((a, b) => (b.seconds ?? -1) - (a.seconds ?? -1));
+  }
   function usageForView(d) {
     if (!d) return d;
     let namesHidden = false;
@@ -315,7 +338,7 @@
     }
     const result = { ...d, window: d.window && { ...d.window, label: named(d.window.label, '所选时段') },
       states: d.states?.map((s, i) => ({ ...s, label: named(s.label, { work: '在用', active: '在用', away: '人不在', sleep: '睡着', off: '关机离线', 'screen-off': '屏幕关闭' }[s.id] || `状态 ${i + 1}`) })),
-      categories: d.categories?.map((c, i) => ({ ...c, label: named(c.label, `分类 ${i + 1}`) })), apps: d.apps?.map((a, i) => ({ ...a, name_field: a.display_label ?? a.name, name: program(a.display_label ?? a.name, `程序 ${i + 1}`) })),
+      categories: d.categories?.map((c, i) => ({ ...c, label: named(c.label, `分类 ${i + 1}`) })), apps: rankedApps(d.apps, program),
       titles: d.titles?.map((t, i) => ({ ...t, title_field: t.title, app: program(t.display_label ?? t.app, `窗口 ${i + 1}`), title: named(t.title, `窗口 ${i + 1}`), visibility: t.visibility || t.title?.visibility })),
       summary, focus, recent: d.recent?.map((r, i) => ({ ...r, title_field: r.title, app: program(r.display_label ?? r.app, `前台记录 ${i + 1}`), title: named(r.title, '窗口标题'), visibility: r.visibility || r.title?.visibility })) };
     return { ...result, hours: hoursForView(d), namesHidden };
@@ -365,7 +388,7 @@
           for (const id of unnoted.keys()) {
             if (drawn.has(id)) continue;
             const vals = el.querySelector(`.vz-legend__item[data-state="${CSS.escape(id)}"] .vz-legend__vals`);
-            if (vals) vals.innerHTML = '<span>没有这类记录</span>';
+            if (vals) vals.innerHTML = id === 'sleep' && d.summary.sleep_unpaired ? '<span>时长无法确定</span>' : '<span>没有这类记录</span>';
           }
           note.textContent = [sourceReading(d?.day?.recorded_to, d?.blocks?.day),
             missed.total >= 60 && `没测到的时长是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,
@@ -405,7 +428,13 @@
       } },
     { key: 'days', name: '每天用了多久', palette: ['teal', 'apricot'],
       // 日均只算整天：统计时段起点那天只读到后半天，算进去会把日均拉低。
-      line: (d) => { const l = daysForView(d); if (!l?.length) return ''; const a = l.slice(-8, -1).filter((x) => x.active != null && !cutStart(d, x.day)); return a.length ? `${a[0].day.slice(5)}–${a.at(-1).day.slice(5)} ${a.length} 个整天日均 ${lowerRows(a, 'active') ? '至少 ' : ''}${dur(a.reduce((s, x) => s + x.active, 0) / a.length)}` : ''; },
+      line: (d) => {
+        const days = daysForView(d)?.slice(-8, -1).filter(x => x.active != null && !cutStart(d, x.day));
+        if (!days?.length) return '';
+        const span = `${days[0].day.slice(5)}–${days.at(-1).day.slice(5)} ${days.length}`;
+        const avg = dur(days.reduce((s, x) => s + x.active, 0) / days.length);
+        return lowerRows(days, 'active') ? `${span} 天有记录，日均至少 ${avg}（部分时段缺测）` : `${span} 个整天日均 ${avg}`;
+      },
       build(el) {
         el.innerHTML = `<div class="use-two use-days"><div><div data-x="days"></div><p class="use-compare-key" data-x="days-key"></p></div><div><div data-x="cmp"></div><p class="use-compare-key" data-x="cmp-key"></p></div></div>`;
         const days = V.bars(el.querySelector('[data-x="days"]'), { title: '每天的在用时长', ceil: 24 * 3600, axisStep: 6 * 3600, labelWidth: 34, series: [{ id: 'active', label: '在用', hue: IN_USE_HUE }] });
@@ -1118,6 +1147,11 @@
     recoveryUsed = false;
     recovery = null;
     watchUsage();
+  });
+  U.onBeijingDayChange(() => {
+    if (!usage) return;
+    renderHero(usage);
+    renderBoard();
   });
   watchUsage();
   if (!rawUsage) {

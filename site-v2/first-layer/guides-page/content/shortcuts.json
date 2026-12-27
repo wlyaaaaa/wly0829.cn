@@ -19,7 +19,7 @@
         {"keys": [["Ctrl", "Win", "↑"]], "name": "置顶窗口", "text": "先点中窗口，再按这组键。绿色空心边框表示已置顶，再按一次取消。", "device": "desktop", "example": 1, "initial": true},
         {"keys": [["Ctrl", "Win", "↓"]], "name": "截取局部小窗", "text": "单击高亮段落或拖框，选中的区域会实时更新。框选时按右键取消。想关闭小窗，把鼠标移进去按 Esc。", "device": "desktop", "example": 2, "short": "局部小窗", "esc": {"name": "关闭局部小窗", "tip": "先把鼠标移进局部小窗，再按 Esc。还在框选时，Esc 只取消这次框选。"}},
         {"keys": [["Ctrl", "Win", "/"]], "name": "查桌面快捷键", "text": "再次按这组键、按 Esc 或点浮窗外面都能关闭。", "device": "desktop", "esc": {"name": "关闭快捷键浮窗", "tip": "在桌面快捷键速查浮窗里按 Esc，或直接点浮窗外面。"}},
-        {"keys": [["Ctrl", "Win", "E"]], "name": "启动泡泡屏保", "text": "翠幕平时 6 分钟自动出现。动一下键鼠或手柄就能退出。", "device": "desktop"}
+        {"keys": [["Ctrl", "Win", "E"]], "name": "启动泡泡屏保", "text": "电脑闲置 6 分钟后，翠幕自动出现。持续有声播放会重新计时。动一下键鼠或手柄就能退出。", "device": "desktop"}
       ]
     },
     {

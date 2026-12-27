@@ -312,7 +312,8 @@
     if (!directGroup || performance.now() < groupRetryAt) return false;
     if (screenGroup) return e.path === 'screen' && (!screenViaOriginAfterFirst || !e.answered);
     if (detailGroup === 'blackbox') return timePair ? e.path === timeProject || e.path === week : e.path === 'projects/pcconfig';
-    return readingGroup(e).keys.has(e.path) || !detailGroup && (e.path === 'home' || e.path === 'home?view=header');
+    return readingGroup(e).keys.has(e.path) || !detailGroup &&
+      (e.path === 'home?view=header' || directGroup === 'chats' && e.path === 'home');
   }
   const visitorHost = location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn';
   const directVisitor = e => fixture === null && visitorHost &&
@@ -329,13 +330,15 @@
     return now - read < directAge;
   }
   let directFirst, directSwitch = directOverride;
+  const onlineOnly = e => e.resource === 'agents/startup' || e.resource.startsWith('automation/types/') ||
+    /^projects\/(?!(?:changes|artifacts)$)/.test(e.resource) || new URLSearchParams(e.query).has('project');
   function canReadDirect(e, card, replace, generation) {
     // 默认计划任务的首批和续页在同一份目录。其余翻页仍从原路读。
     const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
       !groupRoute(e) && !sessionDetail(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
-      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|projects\/(?!(?:changes|artifacts)$)|computer\/(?:usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(e.resource) &&
-      !new URLSearchParams(e.query).has('record');
+      !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|computer\/(?:usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(e.resource) &&
+      !onlineOnly(e) && !new URLSearchParams(e.query).has('record');
   }
   // 只补传输已断的读请求。原来的取消和截止时间仍有效；HTTP 错误交给各读口处理。
   const disconnectedRead = (error, signal) => livePage && fixture === null && error?.name === 'TypeError' &&
@@ -671,9 +674,8 @@
     if (!currentHomeReading(e.path, body.data, last.clock.upper + performance.now())) throw Error('home-reading-time');
     return directPacket(last, selected, etag, false, body);
   }
-  // 七天摘要与柱图一起交付。分组未就绪时用普通目录的项目代号取明细，换代则整对重读一次。
-  async function originalWeek(fetchPacket, timeout) {
-    const signal = AbortSignal.timeout(timeout);
+  // 分组未就绪时在线读同批摘要和明细。旧回包带目录代号时沿用，换代则整对重读一次。
+  async function originalWeek(fetchPacket, signal) {
     for (let attempt = 0; ; attempt++) {
       const project = await fetchPacket(base + timeProject, signal, null, null);
       if (project.response.status !== 200) return { failed: project };
@@ -704,8 +706,9 @@
       localStorage.removeItem(key);
     } catch { /* 存储不可用仍按页内采时判断。 */ }
   }
-  async function readGroup(e, allowed, fetchPacket, timeout) {
-    const signal = AbortSignal.timeout(smoothKey ? timeout : directBudget);
+  const groupSignal = readSignal => AbortSignal.any([readSignal, AbortSignal.timeout(directBudget)]);
+  async function readGroup(e, allowed, fetchPacket, readSignal) {
+    const signal = smoothKey ? readSignal : groupSignal(readSignal);
     const group = readingGroup(e);
     if (!group.keys.has(e.path)) return readGroupShared(e, signal, allowed);
     // 明细页的两处订阅也共用一次重读，包括只催读其中一项的场合。
@@ -724,7 +727,7 @@
         const prior = Math.max(!target?.data && sampleClock(key) || 0, Date.parse(sourceTime(header?.data?.needs)) || 0);
         if (row && target && target.manualRead !== target.readId && !takesPriority(row.data, target.data) &&
             Date.parse(sourceTime(row.data)) < prior) {
-          if (timePair) return originalWeek(fetchPacket, timeout);
+          if (timePair) return originalWeek(fetchPacket, readSignal);
           return { ...result, slowGroup: key };
         }
         return result;
@@ -735,12 +738,12 @@
         if (standaloneGroup && (missing || error.message === 'group-closed'))
           return { failed: { response: new Response(null, { status: 503 }), body: { error: 'live_publication_revoked' } } };
         if (detailGroup && missing) clearChangedGroup();
-        if (timePair) return originalWeek(fetchPacket, timeout);
+        if (timePair) return originalWeek(fetchPacket, readSignal);
         throw error;
       })
       .finally(() => { group.pending = null; }));
     if (!allowed()) throw Error('connection-changed');
-    if (slowGroup === e.path) return fetchPacket(base + e.path, AbortSignal.timeout(timeout), null, null);
+    if (slowGroup === e.path) return fetchPacket(base + e.path, readSignal, null, null);
     if (failed) {
       if (failed.response.status === 202) return { response: failed.response, body: { ...failed.body, data: null } };
       return failed;
@@ -758,7 +761,7 @@
     });
     if (original) return { ...original[e.path], pairOlder };
     const unchanged = e.data !== null && e.etag === version.etag;
-    if (!unchanged && !routes) return readGroup(e, allowed, fetchPacket, timeout);
+    if (!unchanged && !routes) return readGroup(e, allowed, fetchPacket, readSignal);
     const packet = directPacket(last, { ...version, at: unchanged ? e.visitorAt : version.at }, version.etag,
       unchanged, unchanged ? null : routes[e.path]);
     Object.assign(packet, { detailRules: last.value.rules, pairOlder });
@@ -766,7 +769,7 @@
   }
   const boardUnavailable = () => ({ response: new Response(null, { status: 503 }), body: { error: 'live_source_unavailable' } });
   // 首屏先订摘要、再订两表。只合并这一轮正在看的三份，切到按日或老服务时仍用原来的查询。
-  async function readBoard(e) {
+  async function readBoard(e, readSignal) {
     if (!boardGroup.pending) {
       const reads = new Map();
       boardGroup.reads = reads;
@@ -778,7 +781,7 @@
           row.requestVersion === publicationVersion && row.token === device() && directVisitor(row));
         if (!current()) return;
         let result;
-        try { result = await groupObject(AbortSignal.timeout(directBudget), false, null, boardGroup); }
+        try { result = await groupObject(groupSignal(readSignal), false, null, boardGroup); }
         catch (error) {
           if (current() && (error.message === 'group-closed' || error.message === 'group-state' && error.status === 404))
             clearChangedGroup(null, boardGroup);
@@ -827,9 +830,9 @@
       response.headers.get('X-Live-Connection') === 'host-off' || response.headers.get('X-Live-Source') === 'oss' ||
       ['live_public_paused', 'live_publication_revoked'].includes(body?.error);
   }
-  async function preferDirect(e, original, allowed, generation) {
+  async function preferDirect(e, original, allowed, generation, readSignal) {
     const started = performance.now(), cancelDirect = new AbortController(), cancelOriginal = new AbortController();
-    const signal = AbortSignal.any([cancelDirect.signal, AbortSignal.timeout(directBudget)]);
+    const signal = AbortSignal.any([cancelDirect.signal, readSignal, AbortSignal.timeout(directBudget)]);
     let startOriginal, timer, reason, directError;
     const fallback = new Promise((resolve, reject) => {
       startOriginal = why => {
@@ -2547,11 +2550,11 @@
           }
           return { response, body };
         };
-        const fetchOnce = async (requestUrl, timeout) => {
+        const fetchOnce = async (requestUrl, readSignal) => {
           const allowed = () => !obsolete() && !e.stopped && directVisitor(e);
           if (!originSync && !target.headers['X-Cockpit-Device'] && groupRoute(e) && allowed() && directOverride !== false) {
             if (smoothKey && firstBody()) transportAt = Date.now();
-            const packet = await readGroup(e, allowed, fetchPacket, timeout).catch(error => {
+            const packet = await readGroup(e, allowed, fetchPacket, readSignal).catch(error => {
               if (smoothKey && !error.hostOff) throw error;
               return allowed() ? error.hostOff : null;
             });
@@ -2560,8 +2563,7 @@
             if (standaloneGroup) throw Error(standaloneGroup + '-read');
             if (obsolete() || e.stopped) throw Error('obsolete');
           }
-          const signal = AbortSignal.timeout(timeout);
-          ({ response, body } = await normalPacket(requestUrl, signal));
+          ({ response, body } = await normalPacket(requestUrl, readSignal));
         };
         if (bounded) {
           const deadline = e.retryDeadline = Date.now() + 120000;
@@ -2571,7 +2573,8 @@
             error = null;
             const requestUrl = delay === 5000 ? url : target.url;
             e.requestedAt = Date.now();
-            await fetchOnce(requestUrl, Math.min(READ_WAIT_MS, Math.max(1, deadline - Date.now()))).catch(failure => {
+            const round = AbortSignal.timeout(Math.min(READ_WAIT_MS, Math.max(1, deadline - e.requestedAt)));
+            await fetchOnce(requestUrl, round).catch(failure => {
               error = failure; response = body = null;
             });
             if (obsolete() || e.stopped) return discarded();
@@ -2598,11 +2601,13 @@
           retrying(false, e.retryExhausted);
           if (error) throw error;
         } else {
+          // 一次读取只起一个总计时器，分组、同批两份、原路和兼容重读共用。
+          const readSignal = AbortSignal.timeout(Math.max(1, e.requestedAt + READ_WAIT_MS - Date.now()));
           const quiet = QUIET_MISS_MS.map(ms => later(() => { if (!obsolete()) quietMiss(e); }, ms));
           try {
             const bundled = isInitial && !replace && !originSync && !target.headers['X-Cockpit-Device'] && firstHomePart(e);
             const tryBoard = !originSync && boardRoute(e) && !card && directOverride !== false && directVisitor(e) && e.listeners.size;
-            const board = tryBoard && await readBoard(e);
+            const board = tryBoard && await readBoard(e, readSignal);
             if (tryBoard && (obsolete() || e.stopped)) return discarded();
             if (board) ({ response, body, detailRules, priority: boardPriority } = board);
             else if (!target.headers['X-Cockpit-Device'] && canReadDirect(e, card, manual || replace || originSync, generation)) {
@@ -2610,25 +2615,25 @@
                 const part = await (bundled || isInitial && !replace && firstHomePart(e));
                 if (obsolete() || e.stopped) return null;
                 if (part && !publicPaused && !offline()) return part;
-                const signal = AbortSignal.any([cancel, AbortSignal.timeout(Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)))]);
+                const signal = AbortSignal.any([cancel, readSignal]);
                 return normalPacket(url, signal);
               };
               const packet = await preferDirect(e, original, () => !obsolete() && !e.stopped && !publicPaused && !offline() &&
-                (!generation || !retriedGeneration && firstPageGeneration(e) === generation), generation);
+                (!generation || !retriedGeneration && firstPageGeneration(e) === generation), generation, readSignal);
               if (!packet) return discarded();
               ({ response, body } = packet);
             } else {
               const part = bundled && await bundled;
               if (bundled && (obsolete() || e.stopped)) return discarded();
               if (part && !publicPaused && !offline()) ({ response, body } = part);
-              else await fetchOnce(url, bundled || tryBoard ? Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)) : READ_WAIT_MS);
+              else await fetchOnce(url, readSignal);
             }
             const legacy = !e.variantBase && variantBase(e.path);
             if (!obsolete() && fixture === null && legacy && [400, 404, 405, 422, 501].includes(response.status) &&
                 !['live_publication_revoked', 'live_public_paused'].includes(body?.error)) {
               e.etag = null;
               e.variantBase = legacy;
-              await fetchOnce(readRequest(legacy, e.token).url, READ_WAIT_MS);
+              await fetchOnce(readRequest(legacy, e.token).url, readSignal);
             }
             // 普通目录可能仍是前几分钟的数。手点也要真读，但这份旧答复不能把刚核过的整批倒拨。
             if (tryBoard && !board && e.detailRules && e.data && response.status === 200 && publicReading(body) &&
@@ -2642,11 +2647,10 @@
               !restricted(body.data) && !body.data.hidden && !offline() && directVisitor(e);
             // 重开总览只记了采时，没有上次正文。常见的改写标记本身不能证明刚收紧了范围。
             if (lagging() && (boardRoute(e) || !takesPriority(body.data))) {
-              if (!groupRoute(e)) {
-                const signal = AbortSignal.timeout(Math.max(1, READ_WAIT_MS - (Date.now() - e.requestedAt)));
-                const latest = (await directDirectory(signal)).value?.generations?.[0];
+              if (!groupRoute(e) && !onlineOnly(e)) {
+                const latest = (await directDirectory(readSignal)).value?.generations?.[0];
                 if (!obsolete() && latest?.routes?.[e.path] && /^[a-f0-9]{32}$/.test(latest.id))
-                  ({ response, body } = await fetchPacket(base + e.path, signal, latest.id, null));
+                  ({ response, body } = await fetchPacket(base + e.path, readSignal, latest.id, null));
               }
               if (lagging() && boardRoute(e)) ({ response, body } = boardUnavailable());
               else if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');

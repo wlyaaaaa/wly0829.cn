@@ -84,7 +84,7 @@ CHECK = r"""([page, keys, declarations, result]) => {
   const wrapPhrases = parts => parts.join(' '), lamp = empty, route = identity, projectName = () => '示例项目', projectTag = empty;
   const historyStamp = empty, restricted = no, keepWords = identity, P = {keepWords}, list = x => x || [];
   const note = empty, marked = no, hiddenName = no, isPrivate = no, publicCategory = empty;
-  const column = no, blank = empty, data = {}, path = identity, taskTitle = identity, detail = '', uncite = identity;
+  const column = no, blank = empty, data = {}, read = null, path = identity, taskTitle = identity, detail = '', uncite = identity;
   const markdown = identity, quietRows = no, MARKDOWN = /NEVER/, plain = identity, characters = empty, num = identity, blocks = empty;
   const samples = keys.split(' '), checks = [];
   for (const viewer of ['owner', 'public']) {

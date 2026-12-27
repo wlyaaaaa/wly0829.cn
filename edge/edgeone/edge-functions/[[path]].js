@@ -129,13 +129,12 @@ function visitorRoute(url, pinned) {
       'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only', 'section', 'points'].includes(key)) return null;
     query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
   }
-  // 与 live_visitor_content.py 的 fixed_resource 保持一致。指定代号的续页仍按原目录校验。
+  // 普通目录按 offline_route 排除在线现读的详情。指定代号的续页仍按原目录校验。
   if (!pinned) {
     if (['computer/hardware', 'computer/usage', 'computer/responsiveness',
-         'computer/displays/recovery', 'backups/recovery-kit/verification'].includes(resource) ||
-        /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/artifacts$/.test(resource)) return null;
-    if (query.has('project') && (resource !== 'projects/changes' ||
-        !['phone-collector', 'personal-finance'].includes(query.get('project')))) return null;
+         'computer/displays/recovery', 'backups/recovery-kit/verification', 'agents/startup'].includes(resource) ||
+        resource.startsWith('projects/') && !['projects/changes', 'projects/artifacts'].includes(resource) ||
+        resource.startsWith('automation/types/') || query.has('project')) return null;
   }
   if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
       resource === 'ledger' && query.has('before')) return null;
@@ -244,10 +243,11 @@ async function visitorReadout(request, url, headers, instant, debug, {route, all
     if (allowStale && manifest.rules !== snapshot.rules) return null;
     const admitted = online.then(status => status?.rules === manifest.rules);
     const selected = visitorGeneration(manifest, pinned);
-    const at = Date.parse(selected?.at);
-    const published = visitorPublicationTime(selected, instant, maxAge);
+    // 目录在请求途中可能刚发布。按解析完成时刻判龄，总预算和耗时仍从原请求起算。
+    const at = Date.parse(selected?.at), parsedAt = Date.now();
+    const published = visitorPublicationTime(selected, parsedAt, maxAge);
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
-        !Number.isFinite(at) || at > instant || !Number.isFinite(published)) return await admitted ? expired() : null;
+        !Number.isFinite(at) || at > parsedAt || !Number.isFinite(published)) return await admitted ? expired() : null;
     const file = visitorFile(selected, route);
     if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
     const etag = '"visitor-' + selected.id + '-' + file + '"';
@@ -445,7 +445,8 @@ export default async function onRequest({request, env = {}}) {
       const plain = async () => JSON.parse(new TextDecoder().decode(packed ? await gunzip(bytes) : bytes));
       // 源站答了、只是这一项读不到（live_source_unavailable、live_variant_unavailable）也原样转：浏览器按“在线、这一项暂时读不到”显示，不当整个服务掉线（M813）。
       const preserve503 = upstream.status === 503 && (request.method === 'HEAD' ||
-        ['live_public_paused', 'live_publication_revoked', 'live_detail_unavailable', 'live_source_unavailable', 'live_variant_unavailable']
+        ['live_public_paused', 'live_publication_revoked', 'live_detail_unavailable', 'live_source_unavailable',
+          'live_variant_unavailable', 'agents_startup_unavailable', 'agent_hooks_source_unavailable']
           .includes((bytes && await plain().catch(() => null))?.error));
       if (!preserve503) {
         transportFailure = [502, 504].includes(upstream.status);
@@ -495,10 +496,10 @@ export default async function onRequest({request, env = {}}) {
       typeof snapshot.rules === 'string' && snapshot.rules) {
     const debug = {timing: [headers.get('Server-Timing')]};
     try {
-      const retryHeaders = new Headers(Array.from(headers.entries())), retryAt = Date.now();
+      const retryHeaders = new Headers(Array.from(headers.entries()));
       retryHeaders.delete(VISITOR_ERROR);
-      retryHeaders.set('Date', new Date(retryAt).toUTCString());
-      const visitor = await visitorReadout(request, url, retryHeaders, retryAt, debug,
+      retryHeaders.set('Date', new Date(Date.now()).toUTCString());
+      const visitor = await visitorReadout(request, url, retryHeaders, instant, debug,
         {route, deadline, allowStale: true, maxStaleAge: 30 * 60_000, snapshot});
       if (visitor?.status === 200) return visitor;
     } catch { /* Keep the original disconnection response. */ }

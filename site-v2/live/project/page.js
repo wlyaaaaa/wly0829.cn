@@ -168,8 +168,10 @@
     const days = (Date.parse(today) - Date.parse(at)) / 86400000;
     return days === 0 ? '今天' : days === 1 ? '昨天' : days > 0 ? `${days} 天前` : `${-days} 天后`;
   }
-  function stamp(at, precision, year = '2026') {
+  const historyYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
+  function stamp(at, precision) {
     if (!at) return '';
+    const year = historyYear.format(Date.now());
     if (precision === 'date') at = at.slice(0, 10);
     if (/^\d{4}-\d\d-\d\d$/.test(at)) return at.startsWith(`${year}-`) ? at.slice(5) : at;
     const fields = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}+08:00`)).map(p => [p.type, p.value]));
@@ -177,11 +179,10 @@
   }
   const shortDate = stamp;
   // 照本人定的写法写成“11月26日 13:30”（只给了日期的只写日期）
-  const dayStamp = (at, precision, year) => stamp(at, precision, year).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? `${y}年` : ''}${+m}月${+d}日`);
+  const dayStamp = (at, precision) => stamp(at, precision).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? `${y}年` : ''}${+m}月${+d}日`);
   const cutoffDates = text => text.replace(/(数据截[止至]|记录截至)(\s+)(?:(\d{4})-)?(\d\d)-(\d\d)/g,
     (_, label, space, year, month, day) => `${label.replace('截止', '截至')}${space}${year ? `${year}年` : ''}${+month}月${+day}日`);
-  const historyYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
-  const historyStamp = (at, precision) => dayStamp(at, precision, historyYear.format(Date.now()));
+  const historyStamp = dayStamp;
   const isStamp = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d(?:T|$)/.test(v);
   // 读数句子里夹着的机器时刻（2026-11-17T15:47:23.82+08:00）按北京时间写成“11-17 15:47”
   const isoText = t => typeof t === 'string' ? t.replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?/g, x => { const at = /(?:Z|[+-]\d\d:\d\d)$/.test(x) ? x : `${x}+08:00`; return Number.isFinite(Date.parse(at)) ? stamp(x) : x; }) : t;
@@ -1916,11 +1917,8 @@
     const sized = !size ? U.offline?.() ? '' : `<span class="pj-none">${esc(window.ProjectAdditions.missing())}</span>`
       : `${esc(sizeText || window.ProjectAdditions.missing())}${size.at ? `<small>${esc(U.offline?.() || isStale(size) ? staleText(size, size.at) : size.moment || `${shortDate(size.at)} 取的`)}</small>` : ''}`;
     part('facts').hidden = false;
-    // 后台没给近 7 天改动数、而最近一次提交在 7 天以前：近 7 天就是 0 次
-    const quiet = d.changes7 == null && Number.isFinite(Date.parse(ch?.at)) && (Date.parse(d.at || at) || Date.now()) - Date.parse(ch.at) > 7 * 86400000;
-    // 后台说了为什么没数（changes7_gap）就只写原因，不再前面摆“没有记录”；数没核全（changes7_complete 为 false）写“至少”
-    // 次数已在页头下那一条的“近 7 天影响改动”格里，这里不再写一遍，只留口径和缺口
-    const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : window.ProjectAdditions.missing(U.fieldText(d.changes7_gap, projectViewer) || '近 7 天影响改动次数没读到') : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7 != null && d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
+    // 最近改动时间可能沿用上次记录，近 7 天次数只认主仓统计。次数已在读数条，这里只写口径和缺口。
+    const changes = [d.changes7 == null ? window.ProjectAdditions.missing(U.fieldText(d.changes7_gap, projectViewer) || '近 7 天影响改动次数没读到') : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7 != null && d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
     const impactNote = !window.ProjectAdditions?.personalDetail(id) && Number.isFinite(d.changes7) && Number.isFinite(d.changes7_missing_note)
       ? '<small class="pj-impact-note">只算主仓库中写明了改了什么的提交，项目最近改动还包括配套库的相关提交</small>' : '';
     // 读数条已画出文档、代码和“规模 截止”的，这里整行不再画；读数条没有的（冻结项目借“仓库”卡的数）照画

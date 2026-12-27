@@ -509,6 +509,10 @@ function loadLaptop() {
   const apps = fakeEl('tbody', 'laptop-apps');
   apps.closest = () => fakeEl('table');
   els.set('laptop-apps', apps);
+  const title = fakeEl('h2', 'laptop-apps-title'), sort = fakeEl('small');
+  sort.previousSibling = { nodeValue: '正在跑的程序 ' };
+  title.querySelector = sel => sel === 'small' ? sort : null;
+  els.set(title.id, title);
   const toggle = fakeEl('button', 'laptop-remote-toggle');
   toggle.firstChild = { nodeValue: '查看各入口' };
   els.set('laptop-remote-toggle', toggle);

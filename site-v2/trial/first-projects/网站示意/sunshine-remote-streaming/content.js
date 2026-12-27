@@ -236,7 +236,7 @@ window.PAGE_DATA = {
         "想暂停时：电脑上另有一个专门的维护窗口（在〔电脑大本营〕那一套里），能停下或恢复这里的自动监测；关掉这个窗口只是不看了，后台照样守着。",
         "默认先看计划：调画质、修连接、第一次改 Sunshine 的设置这几样，运行时默认只列出要改什么，明确选了“执行”才真改。",
         "手机这头的软件：Moonlight 之外，同类的 Artemis 也能连；这个项目不改手机上的软件。",
-        "〔随身桌面〕的自动选屏由 Sunshine 内置完成，串流中也能热切、不靠重启服务；把窗口搬回主屏时才需要确认无人串流及窗口、屏幕身份，不必等显卡恢复。〔机箱小屏〕另有一套搬窗程序，主屏回来就能收回普通窗口，不等串流断开。",
+        "随身桌面的自动选屏由 Sunshine 内置完成，串流中也能热切、不靠重启服务；把窗口搬回主屏时才需要确认无人串流及窗口、屏幕身份，不必等显卡恢复。〔机箱小屏〕另有一套搬窗程序，主屏回来就能收回普通窗口，不等串流断开。",
         "〔只让自己连〕教 AI 核实哪些设备能连进指定程序，也能按次在台式机和笔记本之间传图片、文件或文件夹。",
         "出处：`README.md`、`AGENTS.md`、`docs/operations.md`（含「游戏鼠标自动切换」）、`Install-SunshineCaptureFailoverTask.ps1`、〔电脑大本营〕`docs/recovery/streaming_maintenance.md`、`docs/recovery/副驾驶笔记本账本.md`、〔机箱小屏〕`docs/hs2-crystal-overlay.md`、`skills/tailscale-safe-exposure/SKILL.md`、个人网站 `/guides/remote-streaming-mobile/`。"
       ],
@@ -298,7 +298,7 @@ window.PAGE_DATA = {
       "width": 1983,
       "height": 793,
       "detail": [
-        "〔随身桌面〕只搬普通窗口，桌面、任务栏和机箱小屏上的窗口都留在原地。有人远程看时，它会等。要是这时窗口已经回到主屏，可能是〔机箱小屏〕先搬回来的。它有自己的一套检查，不用等串流结束。",
+        "随身桌面只搬普通窗口，桌面、任务栏和机箱小屏上的窗口都留在原地。有人远程看时，它会等。要是这时窗口已经回到主屏，可能是〔机箱小屏〕先搬回来的。它有自己的一套检查，不用等串流结束。",
         "一页讲透：窗口怎么认、什么时候搬、搬完怎么核对，都在〔窗口归位〕。",
         "出处：`sunshine-capture-failover.psm1`、`Invoke-SunshineCaptureFailover.ps1`、`docs/operations.md`、〔机箱小屏〕`docs/hs2-crystal-overlay.md`。"
       ],

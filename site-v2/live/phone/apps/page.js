@@ -65,15 +65,15 @@
     const category = publicCategory(a, viewer, read?.readFailed || a.read_error || a.q === 'unknown'
       ? blank(a.category_gap || '这次未能读取应用类别') : U.isStale(a) ? '分类记录已过期' : '未分类');
     return `<tr><td>${label ? `<b>${label}</b>` : ''}${mark ? ` <span class="phone-mark">${mark}</span>` : ''}${outside ? ' <span class="phone-mark">不在装机清单</span>' : ''}</td>
-      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${data?.items?.some(a => a.usage_seconds != null) ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at_hidden ? '' : a.installed_at_label || (a.installed_at ? stamp(a.installed_at) : a.installed_at_gap || '安装时间没读到'))}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
+      ${column('category') ? `<td>${U.fieldHtml(typeof category === 'string' ? U.sp(category) : category, { name: '类别', kind: viewer })}</td>` : ''}${column('usage_seconds') ? `<td>${usageHtml(a)}</td>` : ''}${column('installed_at') ? `<td>${esc(a.installed_at_hidden ? '' : a.installed_at_label || (a.installed_at ? stamp(a.installed_at) : a.installed_at_gap || '安装时间没读到'))}</td>` : ''}${column('updated_at') ? `<td>${esc(a.updated_at ? stamp(a.updated_at) : '最近更新时间没读到')}</td>` : ''}</tr>`;
   }
   // 使用时长没有值时，当前回包不能证明这个应用没打开过。
-  function blanks(items, hasUsage) {
+  function blanks(items) {
     // 装机清单里有、但安装时间被认成默认值的（有“最近更新”）；装机清单里没有、只在用量记录里出现的（两样时间都没有）。
     const preset = column('installed_at') ? items.filter(a => a.installed_at_missing && !a.installed_at_hidden && !a.installed_at_label && !a.installed_at && a.updated_at && a.in_inventory !== false).length : 0;
     const marked = items.some(a => a.in_inventory != null) ? items.filter(a => a.in_inventory === false).length : null;
     const outside = marked ?? (data?.total != null && (data?.loaded ?? items.length) > data.total ? (data.loaded ?? items.length) - data.total : 0);
-    const noUsage = hasUsage ? items.filter(a => a.usage_seconds == null).length : 0;
+    const noUsage = column('usage_seconds') ? items.filter(a => a.usage_seconds == null).length : 0;
     const since = data?.usage_from ? stamp(data.usage_from) : '';
     const lines = [preset && `装机清单里安装时间写“安装时间没读到”的 ${preset} 个：手机给它们报的是出厂或系统统一写入的默认时间，看不出真正哪天装的。`,
       outside && `标“不在装机清单”的 ${outside} 个（系统应用或应用分身）是从近 7 天用量里补出来的行，不算进现装总数；装机总数只算主用户自己装的非系统应用。这些行另有凭据时才补上类别、安装和更新时间；确认已经卸载的不放进当前这张表，以前的用量照留。`,
@@ -83,9 +83,17 @@
   function render() {
     const partial = data?.q === 'partial';
     U.html($('head'), U.status(data).lamp + U.head(data?.total == null ? '全部应用' : `装了 ${isPartial(data, 'total') ? '至少 ' : ''}${data.total} 个应用`, { lamp: false }));
-    const gap = partial && data.gap || data?.usage_gap || '', stateNote = U.fieldHtml(data?.stale_text || U.staleText(data), {name:'清单截止时间', kind:viewer});
-    $('partial').hidden = !(gap || stateNote); U.html($('partial'), (stateNote && gap ? stateNote+' · ' : stateNote) + (gap ? U.trustText(pcOffline() && !(partial && data.gap) && data?.usage_gap ? '部分应用的使用时长没存下来，连上后补上。' : gap, viewer) : ''));
     const items = data?.items, hasUsage = items?.some(a => a.usage_seconds != null), searching = Boolean(search.value.trim());
+    const allMissing = items?.length && !hasUsage;
+    let usageGap = data?.usage_gap || '';
+    if (pcOffline() && (usageGap || allMissing)) usageGap = allMissing ? '这份清单没有保存应用使用时长。' : '部分应用的使用时长没存下来，连上后补上。';
+    else if (allMissing && typeof usageGap === 'string') {
+      if (usageGap === '记录的统计时段不完整，缺少用量的应用留空') usageGap = '用时统计时段不完整。';
+      if (usageGap === '部分应用的用量没有记录') usageGap = '';
+      usageGap = [usageGap, '清单里所有应用的使用时长都没读到。'].filter(Boolean).join(' ');
+    }
+    const gap = partial && data.gap || usageGap, stateNote = U.fieldHtml(data?.stale_text || U.staleText(data), {name:'清单截止时间', kind:viewer});
+    $('partial').hidden = !(gap || stateNote); U.html($('partial'), (stateNote && gap ? stateNote+' · ' : stateNote) + (gap ? U.trustText(gap, viewer) : ''));
     const rows = items == null ? null : filtered(byUsage(items), search.value, viewer);
     const displayed = rows?.slice(0, shown), remaining = (rows?.length ?? 0) - (displayed?.length ?? 0);
     $('ordering').textContent = items == null && pcOffline() ? '' : `${orderText(data)}${hasUsage && data.usage_from && data.usage_to ? ` · ${stamp(data.usage_from)}—${stamp(data.usage_to)}` : ''}`;
@@ -93,10 +101,10 @@
     const loaded = data?.loaded ?? items?.length, extra = data?.total != null && loaded > data.total ? loaded - data.total : 0;
     const total = data?.total == null ? `已读到 ${loaded} 个` : extra ? `表里 ${loaded} 个（装机清单 ${data.total} 个，另 ${extra} 个只在用量记录里）` : `${isPartial(data, 'total') ? '至少' : '共'} ${data.total} 个`;
     $('count').textContent = rows == null ? '' : `${searching ? `找到 ${rows.length} 个` : total}，当前显示 ${displayed.length} 个`;
-    const sheet = list => `<div class="phone-apps__sheet"><table class="phone-apps__table"><thead><tr><th scope="col">应用</th>${column('category') ? '<th scope="col">类别</th>' : ''}${hasUsage ? '<th scope="col">使用时长</th>' : ''}${column('installed_at') ? '<th scope="col">安装时间</th>' : ''}${column('updated_at') ? '<th scope="col">最近更新</th>' : ''}</tr></thead><tbody>${list.map(appRow).join('')}</tbody></table></div>`;
+    const sheet = list => `<div class="phone-apps__sheet"><table class="phone-apps__table"><thead><tr><th scope="col">应用</th>${column('category') ? '<th scope="col">类别</th>' : ''}${column('usage_seconds') ? '<th scope="col">使用时长</th>' : ''}${column('installed_at') ? '<th scope="col">安装时间</th>' : ''}${column('updated_at') ? '<th scope="col">最近更新</th>' : ''}</tr></thead><tbody>${list.map(appRow).join('')}</tbody></table></div>`;
     const content = rows == null ? `<p class="use-note">${!data && !pcOffline() && !read?.readFailed && !['none', 'gone'].includes(read?.phase) ? U.waitLine(U.waitWord, '应用列表') : esc(blank(data?.gap))}</p>` : !rows.length
       ? `<p class="use-note">${searching ? `${partial ? '已读到的应用中' : ''}没有匹配的应用` : partial ? esc(blank(data.gap)) : '没有应用'}</p>`
-      : sheet(displayed) + (remaining ? `<button type="button" class="more" data-app-more>再看 ${Math.min(30, remaining)} 个（还有 ${remaining} 个应用） ›</button>` : '') + blanks(items, hasUsage);
+      : sheet(displayed) + (remaining ? `<button type="button" class="more" data-app-more>再看 ${Math.min(30, remaining)} 个（还有 ${remaining} 个应用） ›</button>` : '') + blanks(items);
     U.html($('apps-list'), content, false);
     for (const cell of $('apps-list').querySelectorAll('td')) cell.title = cell.textContent.trim();
     if (items == null) { $('ordering').textContent = ''; $('count').textContent = ''; }

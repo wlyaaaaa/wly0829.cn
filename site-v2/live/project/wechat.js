@@ -22,6 +22,7 @@
   // —— 数怎么写 ——
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const int = n => Math.round(n).toLocaleString('zh-CN');
+  const year = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
   const zoned = at => {
     if (typeof at !== 'string' || !/^\d{4}-\d\d-\d\d/.test(at)) return null;
     if (/^\d{4}-\d\d-\d\d$/.test(at)) return { y: at.slice(0, 4), m: +at.slice(5, 7), d: +at.slice(8, 10), time: '' };
@@ -30,9 +31,9 @@
     const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value]));
     return { y: f.year, m: +f.month, d: +f.day, time: `${f.hour}:${f.minute}` };
   };
-  const md = at => { const z = zoned(at); return z ? `${z.y === '2026' ? '' : `${z.y}年`}${z.m}月${z.d}日` : ''; };
+  const md = at => { const z = zoned(at); return z ? `${z.y === year.format(Date.now()) ? '' : `${z.y}年`}${z.m}月${z.d}日` : ''; };
   const mdTime = at => { const z = zoned(at); return z ? `${md(at)}${z.time ? ` ${z.time}` : ''}` : ''; };
-  const dash = at => { const z = zoned(at); return z ? `${z.y === '2026' ? '' : `${z.y}-`}${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}${z.time ? ` ${z.time}` : ''}` : ''; };
+  const dash = at => { const z = zoned(at); return z ? `${z.y === year.format(Date.now()) ? '' : `${z.y}-`}${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}${z.time ? ` ${z.time}` : ''}` : ''; };
   const n2 = n => n.toLocaleString('zh-CN', { maximumFractionDigits: Math.abs(n) < 10 ? 2 : 1 });
   function amount(m) {
     const v = m?.value && typeof m.value === 'object' ? m.value.value ?? m.value.count : m?.value;

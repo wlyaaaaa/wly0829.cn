@@ -164,7 +164,7 @@ window.PAGE_DATA = {
         "出处：`README.md`；`docs/product-design.md`“Scope and display policy”一节"
       ],
       "buttons": [],
-      "imageText": "翠幕屏保\n电脑闲置六分钟，Windows 原版的玻璃泡泡就浮到实体桌面屏上选好的壁纸上，一碰就退；桌面和锁屏壁纸也能一条命令换回来。\n怎么用 → 装好就不用管；想马上看，按 Ctrl+Win+E；壁纸被别的软件换掉了，跟 AI 说一声换回来。"
+      "imageText": "翠幕屏保\n电脑闲置 6 分钟后，泡泡浮在绿河画面上。持续有声播放会重新计时。桌面和锁屏可另换成雨林黑猫。\n怎么用 → 装好就不用管；想马上看，按 Ctrl+Win+E；壁纸被别的软件换掉了，跟 AI 说一声换回来。"
     },
     {
       "id": "project-02",
