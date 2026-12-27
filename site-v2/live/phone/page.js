@@ -100,7 +100,7 @@
   }
   function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `Wi-Fi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
   function readingDay(id, archived = pcOffline(), m = metric(id)) {
-    const at = m?.period_date || m?.coverage?.from || m?.at;
+    const at = m?.period_date || m?.coverage?.from || m?.source_at || m?.at;
     if (archived) {
       const stamp = U.archiveStamp(at, 'date');
       return stamp ? `${stamp} ` : '上次';
@@ -111,9 +111,19 @@
   function networkDay(id) {
     return networkPrivate(metric(id)) ? '' : readingDay(id).trim();
   }
-  function usageDay(row) {
-    const day = row && readingDay(row.id, pcOffline(), row);
-    return day && day !== '上次' ? day : '今天';
+  function usagePeriod(row) {
+    if (row?.basis === 'last_7_calendar_days' || row?.basis !== 'today' && shownRanges.usage === '7d') return '近 7 天';
+    return row ? readingDay(row.id, pcOffline(), row) : '今天';
+  }
+  function datedReadingText(m, text) {
+    if (!m || chartPrivate(m) || typeof text !== 'string' || !text.startsWith('今天')) return text;
+    if (!['screen_on', 'longest_screen_on', 'opens', 'unlocks', 'charges_today', 'max_temp', ...networkTotals].includes(m.id)) return text;
+    return readingDay(m.id, pcOffline(), m) + text.slice(2);
+  }
+  function usageTitle() {
+    if (shownRanges.usage === '7d') return '近 7 天怎么用的';
+    const primary = figures.usage.map(([id]) => metric(id)).find(m => m && !chartPrivate(m) && Number.isFinite(val(m.id)));
+    return usagePeriod(primary) + '怎么用的';
   }
   function headText(d) {
     // 和实况首页手机卡同一套说法（主持 11-26 定）：调试连接和 Tailscale 都找不到手机才叫离线，只有调试连接断叫“电脑连不上手机”
@@ -130,8 +140,8 @@
   }
   // 采到了、今天没用（亮屏和解锁都是 0、不是读不全、带统计到哪一刻）写成一句；还没采到是 null 加 gap，不走这句（统筹 11-17 04:55）
   function idleToday() {
-    const on = metric('screen_on'), un = metric('unlocks'), until = on?.coverage?.to || on?.at;
-    return readingDay('screen_on', false) === '今天' && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
+    const on = metric('screen_on'), un = metric('unlocks'), until = on?.coverage?.to || on?.source_at || on?.at;
+    return [on, un].every(m => m && !chartPrivate(m) && readingDay(m.id, false, m) === '今天') && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
       ? `今天还没用过（统计到 ${U.time(until)}）` : '';
   }
   // 本人版给完整版，不挂“仅你可见”；对外换了说法的照旧提一句。
@@ -450,7 +460,7 @@
   }
   // 旧榜没有覆盖标记。只对照同一版、同一截止时刻且名称和用时都能唯一对应的应用。
   function withCoverage(apps, table) {
-    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.at ?? apps.source_at)) return apps.items;
+    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.source_at ?? apps.at)) return apps.items;
     return apps.items.map(a => {
       if (!needsCoverage(a)) return a;
       const matches = table.items.filter(row => row.name === a.name && row.usage_seconds === a.seconds);
@@ -774,17 +784,22 @@
       }).observe(shareHost);
       const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
       let checkedApps, rankItems;
-      setters.push(() => { const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories'), quiet = shownRanges[key] === '7d' ? '' : idleToday();
-        const day = usageDay({ at: categories?.at ?? apps?.at ?? categories?.source_at ?? apps?.source_at });
-        const period = ({ today: day, last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : day);
-        const values = categories?.basis ? categories.items?.map(item => item.value).filter(Number.isFinite) : null;
-        shareOptions.center = `${period}${categories?.center_label || '已归类应用用时'}`;
+      setters.push(() => {
+        const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories');
+        const categoryData = chartPrivate(categories) ? null : categories, appData = chartPrivate(apps) ? null : apps;
+        const period = usagePeriod(categoryData), rankPeriod = usagePeriod(appData);
+        usageItems = categoryData?.items;
+        const appItems = appData?.items;
+        const previous = usageItems?.length && period !== '今天' || appItems?.length && rankPeriod !== '今天';
+        const quiet = shownRanges[key] === '7d' || previous ? '' : idleToday();
+        const values = categoryData?.basis ? usageItems?.map(item => item.value).filter(Number.isFinite) : null;
+        shareOptions.center = `${period}${categoryData?.center_label || '已归类应用用时'}`;
         shareOptions.centerValue = values?.length ? values.reduce((total, value) => total + value, 0) : undefined;
-        U.html(shareHost.previousElementSibling, `${period}用在哪类应用`); U.html(rankHost.previousElementSibling, `${period}哪个应用用得最久`);
-        row.hidden = !!quiet; idle.hidden = !quiet; U.html(idle, esc(quiet)); row.classList.toggle('is-compact', categories?.items?.filter(x => x.value > 0).length === 1 && (apps?.items?.length || 0) < 2);
-        shareSource = categories; usageItems = chartPrivate(categories) ? null : categories?.items; paintUsageShare();
+        U.html(shareHost.previousElementSibling, `${period}用在哪类应用`); U.html(rankHost.previousElementSibling, `${rankPeriod}哪个应用用得最久`);
+        row.hidden = !!quiet; idle.hidden = !quiet; U.html(idle, esc(quiet)); row.classList.toggle('is-compact', usageItems?.filter(x => x.value > 0).length === 1 && (appItems?.length || 0) < 2);
+        shareSource = categories; paintUsageShare();
         if (document.fonts?.status === 'loading') document.fonts.ready.then(() => { if (shareHost.isConnected) paintUsageShare(); });
-        const appItems = chartPrivate(apps) ? null : apps?.items, hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
+        const hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
         if (checkedApps !== apps || !appItems) {
           checkedApps = apps;
           rankItems = appItems;
@@ -925,7 +940,7 @@
     if (key === 'usage' && idleToday()) return '';
     const notes = groupMetrics(key).filter(m => m.note && !(key === 'usage' && m.lower_bound) && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
     const body = detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
-      `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '');
+      `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(datedReadingText(m, m.note)), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '');
     return key === 'usage' ? `<div class="phone-unlock">${body}</div>` : body;
   }
   const networkPrivate = m => viewer === 'public' && (marked(m) ? m : marked(m?.value) ? m.value : null);
@@ -1137,7 +1152,7 @@
     }
     if (typeof text !== 'string' || !/^(?:今天亮屏)?比近\s*7\s*天平均[多少]\s*\d+(?:\.\d+)?\s*分钟[。.]?$/.test(text.trim())) return text;
     const on = metric('screen_on');
-    const at = [phone?.usage?.comparison?.current_to, on?.coverage?.to, on?.at_precision === 'date' ? null : on?.at]
+    const at = [phone?.usage?.comparison?.current_to, on?.coverage?.to, on?.source_at, on?.at_precision === 'date' ? null : on?.at]
       .find(t => typeof t === 'string' && /[T ]\d{2}:\d{2}/.test(t) && Number.isFinite(seconds(t)));
     return at ? `当天亮屏时间统计到 ${stamp(at)}，此前 7 天的同期均值还不能计算` : '';
   }
@@ -1313,7 +1328,7 @@
     board.set(keys.map((key, i) => {
       const given = phone?.groups?.find(g => (g.key || g.id) === key);
       const name = key === 'usage'
-        ? shownRanges.usage === '7d' ? '近 7 天怎么用的' : usageDay(groupMetrics(key).find(m => Number.isFinite(val(m.id)))) + '怎么用的'
+        ? usageTitle()
         : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
       if (!Object.hasOwn(names, key)) {
         const color = Array.from(key).reduce((n, c) => (n + c.codePointAt(0)) % palettes.length, 0);
@@ -1363,6 +1378,7 @@
           if (id === 'screen_on' && weekly) return weekly;
           label = readingDay(id) + label;
         }
+        if (key === 'battery' && n != null) label = datedReadingText(m, label);
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
         const covered = m?.coverage?.observed_s ?? m?.covered_s;
         if (n != null && atLeast(m) && Number.isFinite(covered)) label += ` · 记录覆盖 ${V.dur(covered)}`;
@@ -1385,7 +1401,7 @@
         (pcOffline() && statusShowsReason && U.isCutoffNote(b?.text) || key === 'usage' && (U.isCutoffNote(b?.text) || /^上次记录\s+\d/.test(b?.text || '')));
       const networkHead = key === 'network' && (val('net_kind') != null || networkPrivate(metric('net_kind')));
       const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(headerNote(sourceBlock !== raw && b?.reason ? b.reason : b?.text));
-      const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(o.gap))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
+      const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(datedReadingText(o, o.gap)))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
       if (history && shownRanges[key] === '7d' && (b?.empty || phone?.state === 'unknown' ||
           key === 'network' && networkTotals.some(noNetworkCoverage) || key === 'usage' && metric('screen_on')?.coverage?.observed_s === 0)) {
         gaps.unshift('今天缺少记录，图表显示近 7 天已记录的部分');
@@ -1479,7 +1495,7 @@
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
       : !idleToday() && !usageHasCutoff ? U.staleText({ ...screen, stale: U.isStale(screen) || U.isStale(phone),
-        summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }, screen?.at) : '';
+        summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }, screen?.source_at ?? screen?.at) : '';
     if (old && [phone?.why, ...(phone?.groups || []).filter(g => ['red', 'yellow'].includes(g.level)).map(g => g.reason)].some(text => sp(text).includes(sp(old)))) old = '';
     const usageGap = val('screen_on') == null ? metric('screen_on')?.gap || phone?.blocks?.usage?.reason || phone?.reason : '';
     // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：大字照旧放真采到的读数，
@@ -1490,7 +1506,7 @@
     const dated = pcOffline() || !!lastOnline || [phone?.why, ...(phone?.groups || []).map(g => g.why)]
       .some(text => /(?:最近一次记录于|数据截[止至])\s*\d{1,2}-\d{2}\s+\d{1,2}:\d{2}/.test(sp(text)));
     const noteText = [...new Set([phoneStatusNote(phone, dated), unclear && '手机连接正在核对',
-      noteHtml(dated ? datedHeaderNote(old || usageGap, phone?.state === 'offline' && old ? phone?.received?.last_at : screen?.at) : old || usageGap),
+      noteHtml(dated ? datedHeaderNote(old || usageGap, phone?.state === 'offline' && old ? phone?.received?.last_at : screen?.source_at ?? screen?.at) : old || usageGap),
       headingGap && noteHtml(heading), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean))].join(' · ');
     const notes = [noteText, esc(lastOnline)].filter(Boolean).join('<br>').replace(/<[^>]+>|[^<]+/g, segment => segment.startsWith('<') ? segment : segment
       .replace(/(?:(?:\d{4}-)?\d{1,2}-\d{2}[ \t]+)?\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g, '<span class="phone-keep">$&</span>')
