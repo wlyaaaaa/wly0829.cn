@@ -27,6 +27,8 @@ LEGACY_REDIRECTS = {
     '/cockpit/stutter/': '/live/computer/#stutters', '/cockpit/ai/': '/live/ledger/',
     '/system/': '/', '/how/': '/principles/', '/principle/': '/principles/',
     '/learning/': '/learning/project.html',
+    '/projects/chinese-asr/desktop-dictation/': '/chinese-asr/开口输入.html',
+    '/projects/chinese-asr/long-batch/': '/chinese-asr/长录音接力.html',
     '/agents/原话为凭.html': '/agents/原话存档.html',
 }
 sys.path.insert(0, str(ROOT / 'scripts'))
