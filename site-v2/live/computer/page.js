@@ -1035,15 +1035,17 @@
     U.html(row, `<span>内存守护　<span class="memory-guard__status">${status}</span>${cutoff}</span>${limits}${last ? ` <span>· ${last}</span>` : ''}${segments.join('')}${recovered}`, false);
     memoryGuardDetail(card, details, guard, eventTime);
   }
+  const exitsBlocked = r => r?.publicPaused || r?.meta?.withdrawn || publicationRevoked(r?.meta) || r?.meta?.status === 403;
   function exitField(value, name) {
     const html = U.fieldHtml(value, { name });
     return typeof value === 'string' ? html.replace(/出口(?:是固定 IP ✓|不是固定 IP)|\d+ (?:秒|分钟)内有效/g, '<span class="exit-word">$&</span>') : html;
   }
-  // 独立探测还没返回时，先用同一版总览里的实测；每条仍由 exitRows 按自己的采时和有效期标旧。
+  // 总览和独立探测可能先后换批，逐条采用同一版较新的实测，访客按已到的最新成品时刻判旧。
   function overviewExits() {
     const meta = lastState?.meta;
-    if (!Array.isArray(computer?.exits) || meta?.viewer?.kind !== netViewer || mainRevoked ||
+    if (!computer || meta?.viewer?.kind !== netViewer || mainRevoked ||
         meta.withdrawn || lastState.publicPaused || netViewer !== window.Live.viewerKind()) return null;
+    if (!Array.isArray(computer.exits)) return [];
     return computer.exits.filter(x => Number.isFinite(Date.parse(x.at)) && exitLimit(x) &&
       (U.isStale(x) || (!x.q || x.q === 'ok') && !x.read_error && !x.refresh_error && typeof x.ok === 'boolean'));
   }
@@ -1052,14 +1054,21 @@
     const guard = el.querySelector('.exit-guard');
     drawExits = () => {
       const saved = window.Live.fallbackResource('computer/exits');
-      const blocked = !offline() && (exitsRead?.publicPaused || exitsRead?.meta?.withdrawn ||
-        publicationRevoked(exitsRead?.meta) || exitsRead?.meta?.status === 403);
-      const reading = saved !== undefined ? saved : offline() || !blocked && exitsViewer === netViewer ? exits : null;
+      const blocked = !offline() && (lastState?.publicPaused || exitsBlocked(exitsRead));
+      const reading = saved !== undefined ? saved : !blocked && exitsViewer === netViewer && netViewer === window.Live.viewerKind() ? exits : null;
+      const overview = saved === undefined && !offline() && !blocked && overviewExits();
+      const directAt = saved === undefined && !offline() && reading && exitsVisitorAt;
+      const visitorAt = overview && Date.parse(computerVisitorAt) > (Date.parse(directAt) || 0) ? computerVisitorAt : directAt;
       guard.hidden = saved === undefined ? !exitsSettled && (!reading || reading.state === 'probing' && !reading.guard) : !reading?.guard;
-      if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, saved === undefined ? exitsVisitorAt : null), false);
+      if (!guard.hidden) U.html(guard, exitGuard(reading?.guard, visitorAt), false);
       U.html(el.querySelector('[data-draw10-network]'), window.ComputerDraw10?.network(computer, netViewer, computerVisitorAt, lastState) || '');
-      const rows = exitRows(reading?.items || (offline() ? computer?.exits : blocked ? null : overviewExits()), reading?.state,
-        reading?.items ? saved === undefined ? exitsVisitorAt : null : computerVisitorAt).filter(r => !offline() || !['还没读到', '没有记录', U.offlineCardText()].includes(r.status));
+      const items = new Map((reading?.items || (offline() && computer?.exits) || []).map(x => [x.id, x]));
+      for (const x of overview || []) {
+        const prior = items.get(x.id), sampled = Date.parse(x.at);
+        if (!prior || !U.isStale(x) && (visitorAt || sampled <= Date.now()) && sampled > (Date.parse(prior.at) || 0)) items.set(x.id, x);
+      }
+      const rows = exitRows([...items.values()], reading?.state, visitorAt)
+        .filter(r => !offline() || !['还没读到', '没有记录', U.offlineCardText()].includes(r.status));
       // 块已经说没存下来，下面不再列一串“没有记录”（r83 返修第二轮）。
       el.querySelector('.vz-exits').hidden = offline() && !rows.length;
       U.html(el.querySelector('[data-host-readings]'), hostRows('network'));
@@ -1086,10 +1095,15 @@
     const until = Date.now() + 60000;
     let first = true, last = null, result;
     while (Date.now() < until && active()) {
+      if (document.hidden) {
+        await new Promise(resolve => document.addEventListener('visibilitychange', resolve, { once: true }));
+        continue;
+      }
       let timeout;
       const query = first && window.Live.viewerKind() === 'owner' ? { probe: 1 } : null; first = false;
       result = await Promise.race([get(query), new Promise((resolve) => { timeout = setTimeout(() => resolve(null), until - Date.now()); })]);
       clearTimeout(timeout);
+      if (exitsBlocked(result)) return result;
       if (result?.data && active()) { last = result; paint(last.data, last.meta); }
       if (last?.data.state !== 'probing') break;
       await new Promise((resolve) => setTimeout(resolve, Math.min(2000, Math.max(0, until - Date.now()))));
@@ -2381,29 +2395,39 @@
     });
   }
   watchCharts();
-  let exitsGeneration = 0;
+  let exitsGeneration = 0, exitsNear = false, exitsStarted = 0, exitsTimer;
+  function scheduleExits() {
+    clearTimeout(exitsTimer);
+    if (document.hidden || exitsStarted === null || !exitsNear && exitsGeneration) return;
+    const due = exitsGeneration ? exitsStarted + (window.Live.viewerKind() === 'owner' ? 15000 : 30000) - Date.now() : 0;
+    if (due > 0 || exitsGeneration && offline()) exitsTimer = setTimeout(scheduleExits, due > 0 ? due : 15000);
+    else probeExits();
+  }
   const probeExits = async () => {
+    const started = Date.now();
+    exitsStarted = null;
     const generation = ++exitsGeneration, active = () => generation === exitsGeneration;
-    const result = await readExits(async (query) => {
-      let r = await window.Live.get('computer/exits', query);
-      if (r?.meta?.source === 'copy') r = await window.Live.get('computer/exits', query);
-      return r;
-    }, (d, meta) => { exits = d; exitsViewer = meta?.viewer?.kind; exitsVisitorAt = meta?.visitorAt; if (!computer) refresh(); drawExits(); }, active);
-    if (!active()) return;
-    exitsSettled = true;
-    exitsRead = result;
-    exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
-    drawExits();
+    try {
+      const result = await readExits(async (query) => {
+        let r = await window.Live.get('computer/exits', query);
+        if (r?.meta?.source === 'copy' && !document.hidden) r = await window.Live.get('computer/exits', query);
+        return r;
+      }, (d, meta) => { exits = d; exitsViewer = meta?.viewer?.kind; exitsVisitorAt = meta?.visitorAt; if (!computer) refresh(); drawExits(); }, active);
+      if (!active()) return;
+      exitsSettled = true;
+      if (result?.data || !exitsBlocked(exitsRead)) exitsRead = result;
+      exitGuardOld = !result?.data || result.meta?.source === 'copy' || result.meta?.status >= 400;
+      drawExits();
+    } finally {
+      if (active()) { exitsStarted = started; scheduleExits(); }
+    }
   };
-  probeExits();
+  scheduleExits();
+  document.addEventListener('visibilitychange', scheduleExits);
   document.querySelector('.live-at')?.addEventListener('click', probeExits);
   U.near(board.cards().find(card => card.dataset.key === 'network'), () => {
-    // 每行只在几十秒到三分钟内有效，停着不动也隔一会儿再读。
-    let tick = 0;
-    setInterval(() => {
-      tick++;
-      if (!document.hidden && !offline() && (tick % 2 === 0 || window.Live.viewerKind() === 'owner')) probeExits();
-    }, 15000);
+    exitsNear = true;
+    scheduleExits();
   });
   function finishExitAnchor(target) {
     if (exitJump !== 'waiting' || !target) return;
