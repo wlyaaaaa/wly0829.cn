@@ -155,7 +155,13 @@
     return () => queueMicrotask(renderActivity);
   }
   function interval(key) {
-    const b = blockMeta(data, key), w = b?.window, to = w?.to || cutoff(b);
+    const b = blockMeta(data, key), w = b?.window, sampled = b?.source_at || b?.at;
+    // 旧回包给峰谷和场景套了整页的窗口，不能把刷新时刻当作采样时刻。
+    if (key === 'scenes' || key === 'periods') {
+      if (!dayOf(sampled)) return '近 24 小时';
+      if (instant(w?.to) !== instant(sampled)) return `近 24 小时，截至 ${stamp(sampled)}`;
+    }
+    const to = w?.to || cutoff(b);
     if (dayOf(w?.from) && dayOf(to)) return `${stamp(w.from, '')} 至 ${stamp(to, dayOf(w.from))}`;
     return dayOf(to) ? `截至 ${stamp(to)}` : '近 24 小时';
   }

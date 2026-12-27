@@ -83,7 +83,8 @@
     if (!c || typeof c !== 'object') return null;
     const runs = (Array.isArray(c.runs) ? c.runs : []).filter(r => at(r.started_at) || at(r.finished_at)).sort((a, b) => (at(b.finished_at) ?? at(b.started_at)) - (at(a.finished_at) ?? at(a.started_at)));
     const done = runs.filter(r => r.result !== 'running' && at(r.finished_at));
-    const last = done[0] || null, week = done.filter(r => now - at(r.finished_at) < 7 * DAY);
+    const last = done[0] || null, firstDay = K.dayId(now - 6 * DAY);
+    const week = done.filter(r => at(r.finished_at) <= now && K.dayId(at(r.finished_at)) >= firstDay);
     const days = Array.from({ length: 7 }, (_, i) => { const t = now - (6 - i) * DAY; return { key: K.dayKey(t), bytes: null, runs: 0, partial: false }; });
     let total = null, partial = false;
     for (const r of week) {
@@ -202,7 +203,7 @@
       moved.length && `近 7 天${moved.length === g.week.length ? '' : '已记录'}挪入待删区 ${K.size(moved.reduce((a, b) => a + b, 0))}`,
       num(held?.bytes) != null && `待删区占用 ${K.size(held.bytes)}（${when(held.at)}）`,
     ].filter(Boolean).map(esc).join('<br>');
-    const heading = measured ? `近 7 天${label} · ${g.week.length} 轮` : '近 7 天';
+    const heading = measured ? `近 7 天${label} · ${g.week.length} 轮（含今天）` : '近 7 天';
     const other = g.last.removal_note ? note.replace(g.last.removal_note, '') : note;
     return `<p class="cl-k">${heading}</p><p class="cl-big">${esc(measured ? K.size(g.total) : `${g.week.length} 轮`)}</p>${other ? `<p class="cl-sub">${esc(other)}</p>` : ''}<p class="cl-sub">${summary ? summary + '<br>' : ''}${esc(last)}</p>${measured ? `<ol class="cl-days" aria-label="近 7 天每天删除">${bars}</ol>` : ''}${receipts(g, viewer)}`;
   }

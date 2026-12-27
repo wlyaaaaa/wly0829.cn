@@ -69,6 +69,8 @@
     return ({ not_applicable: '不适用', read_failed: '等待读数更新', not_recorded: '没有记录' })[code] || (value?.text || value?.value ? value : value?.reason || (typeof value === 'string' ? value : ''));
   };
   const actionHtml = s => { const list = s.actions?.length ? s.actions : [{ kind: 'copy', label: '问情况', intent: 'ask' }]; return U.actions(s, list).replace(/<(button|a)\b([^>]*data-(?:act|open)="(\d+)"[^>]*)>/g, (tag, kind, attrs, i) => list[i].kind === 'open' || /^(我办完了|不办了|晚点提醒|在电脑上打开|打开对话|打开汇报|Grafana)/.test(list[i].label || '') ? `<${kind}${attrs} data-needs-pc>` : tag); };
+  const pointTargets = p => [...new Set(Array.isArray(p.targets) && p.targets.length ? p.targets : [p.target])];
+  const pointPlaces = p => pointTargets(p).map(target => PLACES.find(([key]) => key === target)?.[1] || CLOUDS[target]).filter(Boolean).join('、');
   function copyEvidence(copy, key, name, summary, gaps = {}) {
     const original = key === 'local', retired = key === 'g' && copy?.retired === true;
     if (!retired && (notApplicable(copy) || original && copy?.original_state === 'not_applicable')) return { skip: true };
@@ -107,10 +109,11 @@
     const archiveBytes = new Map((copy?.archives || []).map(({ at, bytes }) => [at, bytes]));
     const allArchiveSizes = archiveDates.length > 0 && archiveDates.length === archives
       && archiveDates.every(at => Number.isFinite(archiveBytes.get(at)));
-    const quantity = copy?.count == null ? '' : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
+    const chain = copy?.count_basis === 'verified_chain_files';
+    const quantity = copy?.count == null ? '' : chain ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个镜像链文件` : archives != null ? `${count(copy, 'count', n => n.toLocaleString('en-US'))} 个受管文件`
       : `${count(copy, 'count', n => n.toLocaleString('en-US'))} 份${copy.count_basis === 'verified_managed_logical_files' ? '受管逻辑文件' : ''}`;
     const missingFields = [gaps.count, gaps.bytes].filter(Boolean).join(' · ').replace(/。 · /g, '。');
-    const content = gaps.content_at || (copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '');
+    const content = gaps.content_at || (copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : id === 'system_images' ? '镜像文件写入' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '');
     const rowContent = gaps.content_at && !missingFields ? U.waitMissing(nextAt, content, true) : content;
     const completed = !copy?.content_at && usable?.basis === 'backup_completed' ? `备份完成 ${stamp(usable.at)}` : '';
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
@@ -361,6 +364,8 @@
   function renderSet() {
     for (const key of ['copies-section', 'points-section', 'files-section']) $(key).hidden = false;
     document.title = `${sp(set.name || '一类备份')} · 实况`;
+    const groups = bundle.restore?.filter(group => group.set === id);
+    const points = groups?.flatMap(group => (group.points || []).map(p => ({ ...p, kind: group.kind }))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const { copies, ...summary } = copySummary(set);
     U.html($('head'), lampTo(summary.lamp) + U.labeledHtml(set, ['$', 'name'], '这类备份资料的名称', viewer, U.head(set.name || '一类备份', { lamp: false })));
     const sizeGap = set.missing?.bytes, imageSize = D.imageBackupGaps(set).size;
@@ -392,6 +397,10 @@
       if (c.skip) return [name, localNote ? said(localNote, '本机原件说明') : '—', notApplicableLabel(set, key), '—', '—'];
       const source = key === 'local' && D.sourceSubsetParts(copy, stamp);
       const rest = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList];
+      if (id === 'system_images' && key !== 'local') {
+        const listed = points?.filter(p => pointTargets(p).includes(key));
+        if (listed?.length) rest.push(`清单列出 ${listed.length} 个恢复点${listed[0].at ? `，最近恢复点 ${esc(stamp(listed[0].at))}` : ''}`);
+      }
       if (key === 'g' && ['documents_and_local_saves', 'downloads_personal_data'].includes(id) && copy?.bytes_at)
         rest.splice(1, 0, `大小测于 ${esc(stamp(copy.bytes_at).trim())}`);
       const retired = c.retired && copy.reason && said(copy.reason, '停用说明');
@@ -422,8 +431,6 @@
       return [`${CLOUDS[key]}${cloud.scope ? `<small>${said(cloud.scope, '备份范围')}</small>` : ''}`, locationHtml(cloud, null, null, U.waitMissing(nextAt, cloud.location_gap)), `${offline() && cloud.sent == null && cloud.total == null ? '—' : esc(D.pair(cloud, key, nextAt))}${cloud.q === 'partial' ? '' : D.progress(cloud.sent, cloud.total)}${gap(cloud)}${blocked ? `<small>${blocked}</small>` : ''}`, `${esc(D.photoQueue(cloud, pending) || D.photoUploadWait(pending))}${cloud.eligible_at && pending.count > 0 ? `<small>${fullDate(cloud.eligible_at)} 后再传</small>` : ''}`, cloud.failed == null && !offline() ? U.waitMissingHtml(nextAt, cloud.missing?.failed?.text) : D.transferCount(cloud, 'failed', key)];
     }), '云端这一轮'));
     if (!targets.includes(filesTarget) && targets.length) resetFiles(clouds[0] || targets[0]);
-    const groups = bundle.restore?.filter(group => group.set === id);
-    const points = groups?.flatMap(group => (group.points || []).map(p => ({ ...p, kind: group.kind }))).sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
     const latest = points?.find(p => p.at), restore = set.restore_summary;
     const hasRestorePoint = Number(restore?.count) > 0 && restore?.q !== 'unknown' || !!latest;
     $('points-section').querySelector('.dossier-icon').dataset.icon = hasRestorePoint ? 'restore' : 'clock';
@@ -449,7 +456,7 @@
       // 恢复点自己的范围和这类资料名不同才写，写成“范围：…”，不和页头的资料名抢名字。
       const scope = p.scope && sp(U.fieldText(p.scope, viewer)) !== sp(U.fieldText(set.name, viewer)) ? ` · 范围：${said(p.scope, '备份范围')}` : '';
       // 点了“这份 ›”或从别处带着这一份进来：这一份多写一行它在哪、哪一天，前面同一句没写过的说明也补上。
-      const where = PLACES.find(([key]) => key === p.target)?.[1] || CLOUDS[p.target], gapText = p.gap ? sp(U.fieldText(p.gap, viewer)) : '';
+      const where = pointPlaces(p), gapText = p.gap ? sp(U.fieldText(p.gap, viewer)) : '';
       const pickedFacts = picked ? [p.at && `这一份：${fullDate(p.at)} 的${kind}点`, where && `存在 ${where}`, gapText && !note.includes(gapText) && gapText].filter(Boolean).join(' · ') : '';
       // 这一份多大（1024 进制）、核对到哪一步、要恢复怎么做：后台给的 bytes、bytes_note、verification、restore_how；大小每份都写，其余点开这一份再写
       const size = Number.isFinite(p.bytes) ? U.gb.scaled(p.bytes) : '';

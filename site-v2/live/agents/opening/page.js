@@ -287,7 +287,10 @@
     const old = byteTotals.get(key);
     const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${T.clock(old.asOf)} 的数）`
       : sized.length ? `${int(sized.length)} 份文件共 ${int(bytes)} 字节` : '';
-    const total = [`合计 ${int(r.count)} 份`, words(r.characters), size,
+    const missingList = !r.files.length && r.count > 0;
+    const amount = missingList ? `有 ${int(r.count)} 份${known(r.characters) ? `，共 ${words(r.characters)}` : ''}，本次未带回文件清单`
+      : `合计 ${int(r.count)} 份 · ${words(r.characters)}`;
+    const total = [amount, size,
       known(r.tokens) ? `<span class="op-token-unit">${int(r.tokens)} token</span>` : 'token 只算了一部分'];
     const onlyFile = r.files.length === 1 && r.count === 1 ? r.files[0] : null;
     const repeatsTotal = onlyFile?.read && known(r.bytes) && known(r.tokens) && r.bytes === onlyFile.bytes && r.tokens === onlyFile.tokens;
@@ -297,7 +300,7 @@
     const used = Object.keys(SAYS).filter(k => r.files.some(f => f.load === k));
     return `<section ${attrs}><div class="op-files__head"><h2>${esc(whenOpen(o))}读这 ${int(r.count)} 份</h2>${sum}</div>
       <p class="op-files__how">${agyEstimate(r) ? '<b>按 Antigravity 设置页的算法估</b> · ' : ''}${howCounted(r)}${r.nonblank ? '字数按非空白字符计。' : '旧字数含空格、换行和文件头。'}</p>
-      ${r.files.length ? rows : `<p class="tp-empty">${esc(whenOpen(o))}，${h.name} 没有要读的规矩文件。</p>`}
+      ${rows}${r.files.length && r.files.length < r.count ? `<p class="tp-empty">本次只带回 ${int(r.files.length)} 份文件的清单。</p>` : ''}
       ${repeatsTotal ? '' : `<p class="op-files__total">${total.filter(Boolean).join(' · ')}</p>`}
       ${used.length ? `<ul class="op-files__legend">${used.map(k => `<li>${used.length > 1 ? ev(k) : ''}<span>${SAYS[k]}</span></li>`).join('')}</ul>` : ''}</section>`;
   }
@@ -334,7 +337,10 @@
       return { ...doc, name: f.name, path: f.path, project: f.project, characters: f.characters ?? doc?.characters, tokens: f.tokens ?? doc?.tokens,
         readable: f.read && doc?.readable };
     }) : h.files;
-    if (!files.length) return `<p class="tp-empty">${h.name} 这种开法没有要读的规矩文件。</p>`;
+    if (!files.length) {
+      if (on && r.count > 0) return '';
+      return `<p class="tp-empty">${h.name} 这种开法没有要读的规矩文件。</p>`;
+    }
     const many = files.length > 1;
     const one = (f, i, key) => {
       // 每份写实际路径，有开法时与上面“读哪几份”的编号对齐。
