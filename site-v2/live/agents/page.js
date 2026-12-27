@@ -188,8 +188,10 @@
   }
   function accuracyColumn(d) {
     return `<div class="ag-acc">${accuracyAll(d)}${HOSTS.map(h => {
-      const e = est(d, h);
-      const body = missing(d, h) || !e.samples ? `<p class="tp-mid" data-tone="off">${esc(missing(d, h) ? '还没采上' : estPeriod === 'all' ? '没有完工记录' : '这段时间没有完工')}</p>`
+      const e = est(d, h), finishes = inPeriod(d, estPeriod, h)?.work?.finishes;
+      const reason = finishes > 0 && !e.samples ? `完工 ${int(finishes)} 件，暂不评估`
+        : missing(d, h) || finishes !== 0 ? '还没采上' : estPeriod === 'all' ? '没有完工记录' : '这段时间没有完工';
+      const body = missing(d, h) || !e.samples ? `<p class="tp-mid" data-tone="off">${esc(reason)}</p>`
         : `<p class="tp-big">${big(e.accuracy * 100, 'acc-' + h.id)}<small>%</small></p><p class="tp-small"><span>按时 <b>${pct(e.on_time)}</b></span><span>${int(e.samples)} 件</span></p>`;
       return `<div class="ag-acc__row${dim(h.id)}" data-host="${h.id}"><span class="tp-hostname">${h.name}</span><div>${body}</div></div>`;
     }).join('')}</div>`;
@@ -232,7 +234,7 @@
     const series = shown().filter(h => !missing(d, h)).map(h => ({ color: h.color, values: list(stats(d, h).weeks).map(w => w.estimate?.samples >= 3 ? w.estimate.accuracy : null) }));
     const thin = shown().filter(h => !missing(d, h)).map(h => ({ h, w: list(stats(d, h).weeks).at(-1) })).filter(({ w }) => w && w.estimate?.samples > 0 && w.estimate.samples < 3);
     return labels.length ? T.line({ series, labels, width: 470, height: 214, max: 1, draw: firstTime('trend') })
-      + `<p class="tp-small">一周完工不到 3 件的不画点${thin.length ? `：这周 ${thin.map(({ h, w }) => `${h.name} ${w.estimate.samples} 件`).join('、')}` : ''}。</p>` : '<p class="tp-empty">还没有按周的记录。</p>';
+      + `<p class="tp-small">一周可评估的完工单不到 3 件就不画点${thin.length ? `：这周 ${thin.map(({ h, w }) => `${h.name} ${w.estimate.samples} 件`).join('、')}` : ''}。</p>` : '<p class="tp-empty">还没有按周的记录。</p>';
   }
   function reasons(d) {
     const hosts = shown().filter(h => !missing(d, h));

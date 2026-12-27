@@ -791,11 +791,11 @@
   const hasRate = g => finite(g.avg_fps) || g.frame_points?.some(row => row.slice(1, 4).some(finite)) || measured({ points: g.fps_points });
   const recent = group => group?.rounds.findLast(g => hasRate(g) && g.frame_stats_version === 2 && (g.session_id || g.frame_points?.length)) ||
     group?.rounds.findLast(hasRate) || group?.rounds.at(-1);
-  // 单场曲线按 [viewerKind, session_id, end, covered_seconds] 缓存；换批时仅淘汰已不在列表或有新点的进行中场次，已完结历史场次不清空重拉（SMOOTHREUSE21 / REL1）。
+  // 按查看身份、场次和采集进度复用曲线。名单更新时，已结束且进度一致的场次不用重读。
   const curves = new Map();
   let curveViewer;
   const curveVersion = (g, viewer = window.Live.viewerKind()) =>
-    g?.session_id ? JSON.stringify([viewer, g.session_id, g.end ?? null, g.covered_seconds ?? null]) : '';
+    g?.session_id ? JSON.stringify([viewer, g.session_id, sessionKey(g), g.end ?? null, g.covered_seconds ?? null, g.frame_stats_version ?? null]) : '';
   const unopened = g => g.session_id && !curves.get(g.session_id)?.row && !g.frame_points?.length && !g.fps_points?.length;
   const curveOf = g => curves.get(g?.session_id)?.row || g;
   function normalizeCurve(g) {
@@ -817,7 +817,7 @@
     });
     return { ...g, frame_points, legacy: true };
   }
-  async function readCurve(g) {
+  async function readCurve(g, recheck = true) {
     const id = g.session_id;
     if (!unopened(g) || curves.has(id)) return;
     const pending = { version: curveVersion(g), note: '正在读取这场游戏的逐秒曲线…' };
@@ -825,14 +825,22 @@
     const result = await window.Live.get('computer/smooth', { session: id }, null, true).catch(() => null);
     if (curves.get(id) !== pending) return;
     const row = result?.data?.game_status?.history?.sessions?.[0];
-    if (row?.session_id === id && sessionKey(row) === sessionKey(g) && !result.readFailed &&
-        (!result.meta?.viewer || result.meta.viewer.kind === window.Live.viewerKind())) {
+    const same = row?.session_id === id && sessionKey(row) === sessionKey(g) && !result.readFailed &&
+      !result.publicPaused && !(result.meta?.status >= 400) && !result.meta?.withdrawn && !result.meta?.publicationRevoked &&
+      (!result.meta?.viewer || result.meta.viewer.kind === window.Live.viewerKind());
+    // 同一起点的场次还可能继续增长。只重取一次，名单若已更新，原请求由上面的 pending 检查作废。
+    if (same && curveVersion(row) !== pending.version && recheck && curveVersion(g) === pending.version) {
+      curves.delete(id);
+      return readCurve(g, false);
+    }
+    if (same && curveVersion(row) === pending.version) {
       // 回包只填这一场。选场、排序和月汇总始终用同一批名单，迟到的详情不能重选游戏。
       pending.row = normalizeCurve({ ...g, ...row });
       paintList?.();
     } else {
       pending.error = true;
-      pending.note = result?.meta?.status === 404 ? '这场游戏已不在当前记录里，请重新选择场次。' :
+      pending.note = same ? '曲线和这场游戏的统计时段还没对上，再点一次这场游戏即可重试。' :
+        result?.meta?.status === 404 ? '这场游戏已不在当前记录里，请重新选择场次。' :
         result?.offline ? '电脑离线，连上后再点这场游戏看曲线。' : '这场游戏的曲线暂时没读到，再点一次这场游戏即可重试。';
     }
     if (selected?.session_id === id) showSession?.();

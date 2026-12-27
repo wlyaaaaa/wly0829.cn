@@ -459,9 +459,10 @@
   const snapshot=(d,meta)=>d.window?.from&&d.window?.to
     ?JSON.stringify([d.window.from,d.window.to])
     :meta.seq>=0?meta.seq:meta.rev;
+  const cursorOf=d=>d.next??d.next_cursor;
   function appendRows(batch,rows){
     for(const row of rows){
-      const id=row.batch_id??row.id;
+      const id=row.receipt_id??row.batch_id??row.id;
       if(typeof id==='string'&&id!==''||typeof id==='number'){
         if(batch.ids.has(id))continue;
         batch.ids.add(id);
@@ -481,11 +482,11 @@
     try {
       while(reading?.audience===viewerKey&&reading.next&&reading.sources.length<depth&&!complete?.(reading)){
         const batch=reading,cursor=batch.next;
-        const response=fixture?{data:batch.first.pages?.[cursor]}:await window.Live.get(resource,{cursor}).catch(()=>null);
+        const response=fixture?{data:batch.first.pages?.[cursor]}:await window.Live.get(resource,{cursor},null,true).catch(()=>null);
         if(batch!==reading)continue;
         const data=response?.data;
         const saved=response?.meta?.source==='fallback';
-        if((response?.meta?.status>=400&&!saved)||!Array.isArray(data?.rows)||data.next===cursor){
+        if((response?.meta?.status>=400&&!saved)||!Array.isArray(data?.rows)||cursorOf(data)===cursor){
           batch.failed=true;batch.failedAt=response?.nextAt;
           if(batch===shown_)show(batch);
           return;
@@ -498,7 +499,7 @@
           }
           batch.failed=true;return;
         }
-        batch.sources.push(data);appendRows(batch,data.rows);batch.next=data.next;batch.failed=false;
+        batch.sources.push(data);appendRows(batch,data.rows);batch.next=cursorOf(data);batch.failed=false;
       }
       if(reading?.audience===viewerKey&&Array.isArray(reading.first.rows))show(reading);
     } finally {
@@ -634,12 +635,13 @@
       const version=available?snapshot(d,meta):null;
       viewer=meta.viewer.kind;redraw=true;
       $('items-link').textContent=`等${you()}的事 ›`;
-      if(available&&sameViewer&&version===reading.version){
+      if(available&&sameViewer&&version===reading.version&&cursorOf(d)===cursorOf(reading.first)&&
+          JSON.stringify(d.rows)===JSON.stringify(reading.first.rows)){
         reading.first=d;reading.sources[0]=d;
         return;
       }
       if(!available||!sameViewer){shown_=null;emailOpenScope=null;$('email-gaps').open=false;}
-      reading=available?{audience:kind,version,first:d,rows:[],ids:new Set(),next:d.next,sources:[d]}:null;
+      reading=available?{audience:kind,version,first:d,rows:[],ids:new Set(),next:cursorOf(d),sources:[d]}:null;
       if(Array.isArray(d?.rows))appendRows(reading,d.rows);
     },
     link(s){

@@ -151,13 +151,15 @@
     const list = auditLists.get(id);
     if (!list) return '';
     const page = list.paged && auditPages[list.paged], shown = auditShown.get(id) ?? list.first;
-    const total = page?.rows ? page.total : list.rows.length, left = total - shown;
+    const preview = page && !page.rows;
+    const total = preview ? null : page?.total ?? list.rows.length, left = total - shown;
     const waiting = page?.rows && page.rows.length < Math.min(total, shown) && !page.failed;
     const button = page?.failed === 'page' ? '再取下一批 <span class="more__chev">›</span>' : waiting ? U.busyHtml()
-      : left > AUDIT_STEP ? `再看 ${AUDIT_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : left > 0 ? `再看剩下 ${left} 个 <span class="more__chev">›</span>` : '';
+      : preview ? (shown < list.rows.length ? '再看一批已读到的记录 ›' : '') : left > AUDIT_STEP ? `再看 ${AUDIT_STEP} 个（还有 ${left} 个） <span class="more__chev">›</span>` : left > 0 ? `再看剩下 ${left} 个 <span class="more__chev">›</span>` : '';
     // 列表保留未展示的原记录，只有已经露出的行才格式化日期、原因和次数。
     const lines = list.rows.slice(0, shown).map(r => auditLine(list, r, list.mixed ? auditCategory(r) : '')).join('');
-    return `<ul class="vz-audit__rows">${lines}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled aria-busy="true"' : ''}>${button}</button>` : ''}`;
+    const retry = page?.failed === 'first' ? `<button class="more" type="button" data-audit-more="${U.esc(id)}" data-retry>只读到一部分，重新读取 ›</button>` : '';
+    return `<ul class="vz-audit__rows">${lines}</ul>${button ? `<button class="more" type="button" data-audit-more="${U.esc(id)}"${waiting ? ' disabled aria-busy="true"' : ''}>${button}</button>` : ''}${retry}`;
   }
   function auditGroup(id, { unit, period }, list) {
     auditLists.set(id, { ...list, unit, period });
@@ -176,7 +178,7 @@
       if (page !== auditPages[key]) return;
       if (gen !== page.gen) continue;
       const d = s?.data;
-      if (!Array.isArray(d?.rows) || s.meta?.readFailed || s.meta?.viewer?.kind !== viewer() ||
+      if (!Array.isArray(d?.rows) || s.readFailed || s.meta?.readFailed || s.meta?.status >= 400 || s.meta?.viewer?.kind !== viewer() ||
           d.source_at && Date.parse(d.source_at) !== Date.parse(page.at)) { page.failed = first ? 'first' : 'page'; break; }
       page.rows = first ? d.rows : [...page.rows, ...d.rows];
       page.next = d.rows.length && d.next !== page.next ? d.next : null;
@@ -218,7 +220,7 @@
     const id = btn.dataset.auditMore, list = auditLists.get(id);
     if (!list) return;
     const page = list.paged && auditPages[list.paged];
-    if (page?.failed === 'page') page.failed = null; else auditShown.set(id, (auditShown.get(id) ?? list.first) + AUDIT_STEP);
+    if (page?.failed === 'page' || page?.failed === 'first' && 'retry' in btn.dataset) page.failed = null; else auditShown.set(id, (auditShown.get(id) ?? list.first) + AUDIT_STEP);
     const host = btn.closest('[data-audit-list]');
     host.innerHTML = auditListHtml(id);
     if (page) auditFill(list.paged);
