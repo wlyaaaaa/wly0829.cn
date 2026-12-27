@@ -537,12 +537,22 @@
   const sizes = [['HTML 文件（含跳转和功能页）', 'html_files'], ['成品包图片', 'images'], ['网页引用的图片', 'used_images'],
     ['图片总体积', 'image_bytes'], ['引用图片体积', 'used_image_bytes'], ['整个资源包', 'resource_bytes'], ['首页 HTML', 'index_bytes']];
   function sizeCard(m, source = {}) {
-    const value = (id) => m[id]?.value, published = source.published?.at || m.published?.at, local = source.local_build?.at || m.pages?.at;
-    const row = (prefix, key) => { const n = value(`${prefix}_${key}`); return Number.isFinite(n) && key.endsWith('_bytes') ? U.trafficBytes(n) : fmt(n, '个'); };
+    const value = (id) => m[id]?.value, local = source.local_build?.at || m.pages?.at;
+    // 成功发布的回执可能先到，规模表只用各项统计自己的时间。
+    const measured = sizes.map(([, key]) => m[`published_${key}`]).filter(r => Number.isFinite(r?.value));
+    const at = measured[0]?.at, mixed = new Set(measured.map(r => Date.parse(r.at))).size > 1;
+    const stamp = when(at), current = source.published?.q === 'ok' && Date.parse(source.published.at) === Date.parse(at)
+      && (!m.published?.at || Date.parse(m.published.at) === Date.parse(at));
+    const published = mixed ? '各项时间见下方' : stamp ? (current ? '' : '上次统计 ') + stamp : missingReading();
+    const row = (prefix, key) => {
+      const metric = m[`${prefix}_${key}`], n = metric?.value;
+      const text = Number.isFinite(n) && key.endsWith('_bytes') ? U.trafficBytes(n) : fmt(n, '个');
+      return mixed && prefix === 'published' && Number.isFinite(n) ? `${text}（${esc(when(metric.at) || missingReading())}）` : text;
+    };
     const bucket = source.bucket || {};
     return `<div class="site-size-figs">${[[value('pages'), '页'], [value('projects'), '个项目'], [value('skills'), '个技能']].map(([v,u]) => `<strong>${fmt(v,u)}</strong>`).join('')}</div>
       <p class="site-cut">按本地组装 ${esc(when(local) || missingReading())} 数的（项目含已冻结的）</p>
-      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(when(published) || missingReading())}</small></th><th scope="col">本地组装 <small>${esc(when(local) || missingReading())}</small></th></tr></thead>
+      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(published)}</small></th><th scope="col">本地组装 <small>${esc(when(local) || missingReading())}</small></th></tr></thead>
       <tbody>${sizes.map(([label,k]) => `<tr><th scope="row">${label}</th><td>${row('published',k)}</td><td>${row('build',k)}</td></tr>`).join('')}</tbody></table>
       <p class="site-cut">本地组装另有：旧地址跳转 ${fmt(value('build_redirects'), '个')} · 完整组装实测 ${fmt(value('build_seconds'), '秒')}</p>
       <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : missingReading()}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>
