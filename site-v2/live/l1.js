@@ -613,7 +613,7 @@
     if (id === 'tasks') return !!d.card || d.readable_total != null;
     if (id === 'agents') return !!d.today || Array.isArray(d.providers);
     if (id === 'ledger') return Object.hasOwn(d, 'new_ledger') || d.open != null || d.items?.length > 0;
-    if (id === 'projects') return d.total != null || d.active != null || d.frozen != null || d.items?.length || d.changes?.length;
+    if (id === 'projects') return !!d.recent_artifacts?.href || d.total != null || d.active != null || d.frozen != null || d.items?.length || d.changes?.length;
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
     return !!d.why || typeof d.text === 'object' && !!d.text || /开机|主机开了|\d\s*(?:℃|°C)/.test(d.text) || (d.metrics || []).some(computerHasValue) || Number.isFinite(home?.screen?.uptime);
   }
@@ -769,7 +769,10 @@
     artifacts.parentElement.style.marginLeft = artifacts.hidden ? '0' : '';
     if (!artifacts.hidden) {
       artifacts.href = route(recent.href);
-      paintHTML(artifacts, recent.count_7d == null ? keepWord('成品 ›') : wrapPhrases(['成品', keepWord(`近 7 天 ${recent.count_7d} 件 ›`)]));
+      const count = recent.count_7d;
+      const partial = isLower(recent, 'count_7d') || ['warming', 'unknown', 'partial'].includes(recent.q ?? data.q);
+      const amount = !Number.isInteger(count) || partial && !count ? '件数还没读全' : `${partial ? '至少 ' : ''}${count} 件`;
+      paintHTML(artifacts, wrapPhrases(['成品', keepWord(`近 7 天 ${amount} ›`)]));
     }
   }
 
@@ -1695,6 +1698,10 @@
   // —— 手机：每样数自己的时刻；连不上时保留上一次，缺数不补零 ——
   let phoneGapSkip = [];   // renderPhone 定：这几块的统计说明已挪到别处或不该接在卡头下，卡头下那句读数说明（renderCards 末尾）不再写
   const phoneScopeNote = m => m.lower_bound && /^(screen_on|unlocks|traffic_today(?:_mobile)?)$/.test(m.id) && m.note;
+  U.onBeijingDayChange(() => {
+    if (home?.phone && !lastState?.publicPaused && !lastState?.meta?.withdrawn && hasCardData('phone', home.phone))
+      U.anchor(() => renderPhone(home.phone));
+  });
   function renderPhone(d) {
     const p = parts.phone, unknown = !d || d.state === 'unknown';
     const offline = d?.state === 'offline' || d?.offline === true, metrics = d?.metrics || [];
@@ -1705,7 +1712,7 @@
     const value = id => ['unavailable', 'computing'].includes(m[id]?.state) ? null : m[id]?.value;
     const dayLabel = (row, fallback) => {
       const at = row?.period_date || row?.coverage?.from || row?.at;
-      return !Number.isFinite(Date.parse(at)) ? fallback : U.date(at) === U.date(lastState?.now ?? Date.now()) ? '今天' : `${U.date(at)} `;
+      return !Number.isFinite(Date.parse(at)) ? fallback : day(at) === day(Date.now()) ? '今天' : `${U.date(at)} `;
     };
     const screenLabel = `${dayLabel(m.screen_on, '上次')}亮屏`;
     const duration = value('screen_on') == null ? U.collectionText("亮屏", m.screen_on)

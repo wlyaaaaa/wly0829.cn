@@ -1793,15 +1793,19 @@
     let previewTimer, previewLate = false;
     const show = (text, fade = true, result = '') => {
       const previousAt = window.Live?.previousAt?.();
-      const previewing = previousAt && !busy && !paused && !disconnected && !result;
+      const partial = window.Live?.previousParts?.();
+      const previewing = (previousAt || partial) && !busy && !paused && !disconnected && !result;
       at.classList.toggle('has-previous', !!previewing);
-      if (!previousAt) {
+      if (!previousAt && !partial) {
         clearTimeout(previewTimer); previewTimer = null; previewLate = false;
       } else if (previewing) {
         previewTimer ??= setTimeout(() => { previewLate = true; updatePending(); }, 30000);
-        const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
-        text = Date.now() - Date.parse(previousAt) > 15 * 60000
-          ? `上次缓存 ${stamp} · 正在读最新` : stamp + ' 读到' + (previewLate ? ' · 还没等到新数' : '');
+        if (previousAt) {
+          const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
+          text = Date.now() - Date.parse(previousAt) > 15 * 60000
+            ? `上次缓存 ${stamp}${previewLate ? '' : ' · 正在读最新'}` : stamp + ' 读到';
+        }
+        if (previewLate) text = [text, previousAt ? '还没等到新数' : '部分读数还没更新'].filter(Boolean).join(' · ');
       }
       at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
       at.classList.toggle('has-refresh-result', !!result);
@@ -3051,7 +3055,10 @@
           JSON.stringify(shown.data) === JSON.stringify(data)) return apply(held());
       const valid = () => latest === first && current(meta);
       return refillList(first, depth, read, valid, size, () => note('后续记录这次没读到，暂时显示上次的列表，下次刷新时自动补读。'))
-        .then(d => { if (d && valid()) apply(d); });
+        .then(d => {
+          if (d && valid()) apply(d);
+          else if (latest === first) note('');
+        });
     };
   }
   window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink,

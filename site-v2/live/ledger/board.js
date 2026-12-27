@@ -50,7 +50,7 @@
   // 只记阅读位置和已展开的范围。历史返回重建文档时，等本版首段确认后再补读，不把正文放进历史。
   const back = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
   let resume = back && history.state?.ledger, restoreY = resume ? resume.y ?? history.state.liveUI?.y : null;
-  let readingRow = resume?.row;
+  let readingRow = resume?.row, returnDepth = 0;
   const rows = () => page.root.querySelectorAll('.lg-settled > li[data-key], li.lg-item[data-pick]');
   const rowId = el => el.dataset.key || el.dataset.pick;
   function visibleRow() {
@@ -115,7 +115,7 @@
     settleLimit = setTimeout(stopRestore, 8000);
     align();
   }
-  function remember(leaving = false, detail = false) {
+  function remember(leaving = false, detail = false, clicked) {
     const q = params.toString();
     const audience = Live.navigationAudience?.();
     // 点链接后续页仍可能赶在换页前返回，不能覆盖刚记下的行和滚动位置。
@@ -124,7 +124,10 @@
       // 翻页失败或仍在路上时，不能让返回等一页从未显示过的记录。
       if (state.data.next) ledger.depth = Math.min(depth, list(state.data[field]).length);
       ledger.y = window.scrollY;
-      ledger.row = detail && pickedRow && pickedRow.id === up.id ? pickedRow : visibleRow();
+      ledger.row = clicked?.dataset?.key ? { id: rowId(clicked), top: clicked.getBoundingClientRect().top }
+        : detail && pickedRow && pickedRow.id === up.id ? pickedRow : visibleRow();
+      if (state.data.next && ledger.row && list(state.data[field]).some(it => it.id === ledger.row.id))
+        ledger.depth = list(state.data[field]).length;
     }
     history.replaceState({ ...history.state, ledger }, '', location.pathname + (q ? '?' + q : '') + location.hash);
     U.markLiveView?.();
@@ -897,7 +900,9 @@
         : `<span class="tp-tag" data-tone="${over ? 'bad' : 'soft'}">${paused(it) ? '已暂停' : group}</span>`;
       const meta = done || opened ? (it.at ? `${opened ? '记下' : out === 'handed_off' ? '转交' : '了结'} ${esc(when(it.at))}` : '') : stamp(nx) ? `${over ? '原定' : nextLabel(it)} ${esc(when(nx))}` : '';
       const sub = [!done && (active(it) || paused(it)) && group, over && !active(it) && '已过期', it.accepted && `${esc(when(it.accepted))} 记下`, !done && checkText(it), !done && (it.wait?.text || it.wait?.kind === 'wait_claim' || it.park?.text || claimed(it)) && pendingText(it)].filter(Boolean).join(' · ');
-      return `<li data-key="${esc(it.id)}">${tag}<span>${link(it.href || (it.id ? `/live/issue/?id=${encodeURIComponent(it.id)}` : ''), label(it))}${titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
+      const hidden = viewer === 'public' && !it.href && (it.restricted || it.content_locked || U.visitorWholeHidden(it));
+      const title = hidden ? U.visitorPrivateTag('仅本人可见', viewer, '事项标题') : label(it) || '仅本人可见';
+      return `<li data-key="${esc(it.id)}">${tag}<span>${it.href ? link(it.href, title) : title}${hidden ? '' : titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${hint ? `<small>${hint}</small>` : ''}</h2>
         <span class="tp-asof">${since ? `新账从 ${esc(yearPrefix(since) + day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
@@ -992,6 +997,14 @@
     }
   });
 
+  // 返回时前面可能多了新账，原来一页的末行会落到下一批。仅在原深度还找不到它时多接一批。
+  function needsPage(d) {
+    if (!d.next || !Array.isArray(d[field])) return false;
+    if (d[field].length < depth) return true;
+    return restoreY != null && !!readingRow?.id && d[field].length <= returnDepth &&
+      !d[field].some(it => it.id === readingRow.id) && (!!view || !owed(d).some(it => it.id === readingRow.id));
+  }
+
   function show(next) {
     const reconnected = state?.offline && !next.offline;
     state = next;
@@ -1009,7 +1022,7 @@
     else draw();
     // 最下面那张卡快滚到了才读它的经过；读过的照常跟着账本更新
     if (d && !view && low.id && low.near && stale(low, low.id)) pick(low.id, true, low);
-    if (d && restoreY != null && (!d.next || Array.isArray(d[field]) && d[field].length >= depth)) {
+    if (d && restoreY != null && !needsPage(d)) {
       restoreReading();
     }
   }
@@ -1062,7 +1075,7 @@
     if (clicked) depth = Math.max(depth, d[field].length + 1);
     if (clicked || failed || state?.data?.next) draw();
     const miss = () => { endReading(); failed = true; draw(); restoreReading(); };
-    while (d.next && d[field].length < depth) {
+    while (needsPage(d)) {
       const cursor = d.next;
       let s;
       if (prefetched && prefetched.cursor === cursor && sameBatch(base, prefetched.state)) {
@@ -1110,7 +1123,7 @@
     failed = false;
     // 近期与更早的分界每天移动。自动补到目标时多带回的几行不累加到下次目标里。
     if (!d.next) depth = Infinity;
-    else if (clicked || depth > state.data[field].length) depth = d[field].length;
+    else if (clicked || restoreY != null || depth > state.data[field].length) depth = d[field].length;
     remember();
     // 新行接在列表末尾。共用重绘可能跟随焦点把页底按钮拉回来，按重绘前正在看的行校正。
     const point = clicked && visibleRow(), y = window.scrollY;
@@ -1140,6 +1153,7 @@
       if (denied || !next.data) return show({ ...next, data: null });
       if (resume && resume.audience === Live.navigationAudience?.()) {
         depth = resume.depth;
+        returnDepth = depth || list(next.data[field]).length;
         showAll = resume.showAll;
       } else restoreY = null;
       resume = null;
@@ -1157,7 +1171,7 @@
     }
     first = next;
     const sync = pendingRealign; pendingRealign = null;
-    if (depth && Array.isArray(next.data[field]) && next.data[field].length < depth) {
+    if (needsPage(next.data)) {
       return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
     }
     endReading();
@@ -1170,7 +1184,7 @@
     onState });
   U.onBeijingDayChange(() => { if (state?.data && !view) draw(); });
   document.addEventListener('click', e => {
-    if (state?.data && e.target.closest('a[href]')) remember(true, !!e.target.closest('#detail a[href]'));
+    if (state?.data && e.target.closest('a[href]')) remember(true, !!e.target.closest('#detail a[href]'), e.target.closest('.lg-settled > li[data-key]'));
   }, true);
   if (project && !view) Live.watch(`projects/${encodeURIComponent(project)}`, null, { phase(next) {
     if (next.data === projectRead?.data && T.viewerOf(next) === T.viewerOf(projectRead)) return;

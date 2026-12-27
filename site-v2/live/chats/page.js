@@ -174,19 +174,22 @@
     return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
   // 名单齐全才能从逐人状态核对在做人数。部分名单、合并行仍沿用回包的说明。
-  function listedRunning(c) {
+  function listedRunning(c, kind = 'running') {
     const rows = Array.isArray(c.helpers) ? c.helpers : c.helpers?.items;
     const total = c.helper_counts?.total ?? c.helpers?.total;
-    if (!Array.isArray(rows) || total != null && rows.length !== total ||
+    if (!Array.isArray(rows) || c.helpers?.q === 'partial' || c.helpers?.next != null || total != null && rows.length !== total ||
         rows.some(h => h.private_count || !statusKind(h, true) && !h.state)) return null;
-    return rows.filter(U.chatFields.isRunning).length;
+    return rows.filter(h => (statusKind(h, true) || h.state) === kind).length;
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function reasonParts(c, keep = false) {
     let words = U.chatFields.statusReasonText(c, viewer);
-    if (/^帮手在做 \d+ 个$/.test(words)) {
-      const n = listedRunning(c);
-      if (n != null) words = n ? `帮手在做 ${n} 个` : '';
+    if (/^(?:帮手在做 \d+ 个|\d+ 个帮手在重连)$/.test(words)) {
+      const running = listedRunning(c);
+      if (running != null) {
+        const reconnecting = listedRunning(c, 'reconnecting');
+        words = [running && `帮手在做 ${running} 个`, reconnecting && `${reconnecting} 个帮手在重连`].filter(Boolean).join(' · ');
+      }
     }
     const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardVisitorAt() || boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? esc(`${dayClock(c.status_observed_at)} 的状态`) : '';
@@ -1095,7 +1098,6 @@
   });
   function nextArchived(col) {
     if (!col || col.q === 'warming') return null;
-    if (archive.rebuild) return archivedOf()?.next;
     const cursor = archive.cursors.size ? archive.next : col.next;
     return cursor == null || archive.cursors.has(cursor) ? null : cursor;
   }
@@ -1209,7 +1211,8 @@
     void readArchived();
   }
   async function readArchived(target) {
-    const kind = viewer, button = $('recent-next'), held = archive, first = archivedOf(), next = nextArchived(first);
+    const kind = viewer, button = $('recent-next'), held = archive, first = archivedOf();
+    const next = held.rebuild ? first?.next : nextArchived(first);
     if (next == null) return;
     const request = held.request = { depth: held.rebuild || held.cursors.size + 1 };
     const owns = () => held === archive && held.request === request;
@@ -1223,6 +1226,7 @@
       for (const cursor of queue) {
         const r = await window.Live.get('chats', { window: `${ARCHIVED_DAYS}d`, state: 'archived', cursor }, undefined, true);
         if (!current() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
+        if (r.warming) { held.rebuild = 0; return; }
         if (r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor') {
           const fresh = await window.Live.refreshPath('chats', true);
           if (!current()) return;
@@ -1239,7 +1243,7 @@
           updateBoard(activeAt ?? homeAt, true);
           return;
         }
-        U.waitBusy(button, false, r.warming ? '继续读 ›' : '这一批没读到，再试一次 ›');
+        U.waitBusy(button, false, '这一批没读到，再试一次 ›');
         return;
       }
     } catch {

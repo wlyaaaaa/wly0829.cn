@@ -426,10 +426,8 @@
     const details = artifactVersion ? changeItems : changes.length ? `<details><summary class="live-disclosure">查看改动${Number.isFinite(it.change_count) ? `（${num(changes.length)} 条）` : ''}</summary>${changeItems}</details>` : '';
     const webLink = artifact => artifact.web_open || (typeof artifact.open === 'string' ? { href: artifact.open, label: '打开成品' } : null);
     const publicLink = webLink(it);
-    // 新私事规则：登记时填了 open_note 的成品，访客版在打开链接的位置显示这句普通字（“这里是……，所以不予展示”）；本人版照给链接，旁边挂签。
-    // M684：访客那边正文看不到（整块写成“这里是……，所以不予展示”），挂“访客看不到”；后台给了 visitor_labels.open 时照它挂哪种。
+    // 两版都显示本版获准的打开说明。说明也可能交代预览范围，不随按钮的有无取舍。
     const openNote = U.fieldText(it.open_note, projectViewer).trim();
-    // 两版同一套：访客版正文那句（open_note）照写，打开按钮也照摆，不再让那句把按钮压掉
     const versionUrl = rulesVersion && route(`/live/project/?id=agents&artifact=${rulesVersion}#artifacts`);
     const webOpen = versionUrl && typeof publicLink?.href === 'string' && route(publicLink.href) === versionUrl ? null : publicLink;
     const target = (!artifactVersion || projectViewer === 'owner') && U.artifactAction({ ...it, web_open: webOpen }, projectViewer,
@@ -441,7 +439,7 @@
     const action = target ? projectViewer === 'public' && typeof target.href === 'string'
       ? (imageAction || `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>`) + openTag
       : (imageAction || pcActions(item, [target])) + (custom?.artifactTitles ? '' : openTag) : '';
-    const noteLine = !artifactVersion && openNote && projectViewer === 'public' ? `<p class="row__sub">${esc(openNote)}</p>` : '';
+    const noteLine = !artifactVersion && openNote ? `<p class="row__sub">${esc(openNote)}</p>` : '';
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
     const solution = canShorten && typeof it.solves === 'string' ? it.summary_zh || it.solves : it.solves;
@@ -450,7 +448,7 @@
     const knownSolution = solution && distinctSolution && !/^(?:没有|未)记录(?:解决)?(?:[。.]|$)/.test(sp(solution));
     const solves = knownSolution ? `<p class="row__sub">解决：${keepWords(U.fieldHtml(solution, { name: '解决', kind: projectViewer }), false, true)}</p>` : '';
     if (custom?.artifactCompactRow) return { key: item.id, cls: 'row row--flat pj-item b2-artifact-inline',
-      html: `<span class="row__title" title="${esc(explanation ? U.fieldText(explanation, projectViewer) : '')}">${keepWords(name, false, true)}${nameTag}</span><span class="pj-at">${esc(date)}</span>${action ? `<div class="acts">${action}</div>` : noteLine}` };
+      html: `<span class="row__title" title="${esc(explanation ? U.fieldText(explanation, projectViewer) : '')}">${keepWords(name, false, true)}${nameTag}</span><span class="pj-at">${esc(date)}</span>${noteLine}${action ? `<div class="acts">${action}</div>` : ''}` };
     if (custom?.artifactTitles) {
       const isAudio = id === 'chineseasr';
       const audio = isAudio && titleVisible && !nameHidden && typeof compactTitle === 'string' && /^(.*) · (本地|云端) · (.+)$/.exec(compactTitle);
@@ -458,15 +456,15 @@
         isAudio ? '' : custom.headingIcon('file'),
         `<span class="pj-at">${esc(dayStamp(it.at, it.at_precision))}</span>`,
         isAudio ? `<span class="eq-artifact-route">${audio?.[2] || ''}</span><span class="eq-artifact-length">${audio ? esc(audio[3]) : ''}</span>` : '',
-        `<span class="row__title">${keepWords(audio ? titleText(audio[1]) : name, false, true)}</span>`,
-        `<span class="eq-artifact-tag">${nameTag}</span><div class="acts">${action || noteLine || ''}</div>`,
+        `<div class="row__title">${keepWords(audio ? titleText(audio[1]) : name, false, true)}${noteLine}</div>`,
+        `<span class="eq-artifact-tag">${nameTag}</span><div class="acts">${action}</div>`,
       ];
       return { key: item.id, cls: 'row row--flat pj-item eq-artifact', html: cells.join('') };
     }
     return {
       key: item.id,
       cls: 'row row--flat pj-item',
-      html: `${custom?.artifactThumb?.(it) || `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span>`}<div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.labeledHtml(it, publicRule && it.public_detail != null ? 'public_detail' : 'recent_detail', '这份成品的说明', projectViewer, U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer })) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${action ? `<div class="acts">${action}</div>` : noteLine}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
+      html: `${custom?.artifactThumb?.(it) || `<span>${custom?.artifactFileIcon ? custom.headingIcon('file') : ''}</span>`}<div class="row__text"><p class="row__main"><span class="row__title">${keepWords(name, false, true)}</span>${nameTag}</p><p class="row__sub">${keepWords([explanation ? U.labeledHtml(it, publicRule && it.public_detail != null ? 'public_detail' : 'recent_detail', '这份成品的说明', projectViewer, U.fieldHtml(explanation, { name: '产物说明', kind: projectViewer })) : '', note].filter(Boolean).join(' · '), false, true)}</p>${solves}${details}${noteLine}${action ? `<div class="acts">${action}</div>` : ''}</div><span class="pj-at">${sharedAt ? '' : esc(date)}</span>`,
     };
   }
 
@@ -749,7 +747,9 @@
     if (artifactVersion || range === 'all') return -Infinity;
     return Date.now() - parseInt(range, 10) * 86400000;
   }
-  const artifactAt = it => Date.parse(it.at?.length === 10 ? it.at + 'T23:59:59+08:00' : it.at) || -Infinity;
+  // 和跨项目成品清单一样，只有日期的记录按北京当天零点比较。
+  const artifactTime = at => Date.parse(at?.length === 10 ? at + 'T00:00:00+08:00' : at);
+  const artifactAt = it => artifactTime(it.at) || -Infinity;
   function defaultArtifactRange(items) {
     const latest = items.reduce((newest, item) => Math.max(newest, artifactAt(item)), -Infinity);
     return historyRanges.find(([range]) => latest >= artifactStart(range))[0];
@@ -1016,10 +1016,10 @@
     const count = [previousRange, ...(loaded && !custom?.changes?.step ? [shown !== total && `最近 ${num(shown)} 条`, Number.isFinite(total) && `共 ${num(total)} 条`] : [])].filter(Boolean).join(' · ');
     const status = changeIssue === true ? !changeLog && U.waitWord : changeIssue || (!changeLog && U.waitWord);
     const cutoff = changeLog?.source_at || changeLog?.at;
-    const scope = changeLog && '只列归这个项目的改动；同一天说法相同的并成一条；快照、机器人和合并提交不列。';
+    const scope = changeLog && '只列归这个项目的改动，含配套库的相关提交；同一天说法相同的并成一条；快照、机器人和合并提交不列。';
     const impact = proj?.changes7;
     const different = changeRange === '7d' && shownChangeRange === changeRange && Number.isFinite(total) && Number.isFinite(impact) && total !== impact;
-    const difference = different && (custom?.changeDifference || '页头“近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。');
+    const difference = different && (custom?.changeDifference || '页头“主仓近 7 天影响改动”数的是写了“变化：”说明的提交，所以两个数不一样。');
     if (custom?.compactChangeNotes) {
       const summary = [esc(previousRange || ''), Number.isFinite(total) && `共 ${num(total)} 条`, cutoff && U.nowrap(`截至 ${historyStamp(cutoff)}`)].filter(Boolean);
       b.note.hidden = !summary.length && !status;
@@ -1478,7 +1478,7 @@
         const versionMore = !!artifactVersion && !items.length && !!arts?.next && !b.versionFailed;
         const sharedAt = items.length > 1 && items[0].at && items.every(it => it.at === items[0].at && it.at_precision === items[0].at_precision);
         const cutoff = artifactCutoff();
-        const cutoffTime = Date.parse(cutoff?.length === 10 ? `${cutoff}T23:59:59+08:00` : cutoff);
+        const cutoffTime = artifactTime(cutoff);
         const beyondCutoff = !loadedItems.length && cutoffTime < start;
         const artStatus = !artsState && proj.artifacts ? U.waitWord : missingText(artsState);
         const recentEmpty = beyondCutoff ? missing(U.fieldText(arts?.gap, projectViewer), artsState) : '这段时间没有新成品';
@@ -1494,8 +1494,9 @@
           if (Number.isFinite(total)) label += ` ${lower(arts, 'total') ? '至少 ' : ''}${num(total)} 份`;
           b.stepLabel = left => `再看 ${num(Math.min(left, b.step))} 份`;
         }
-        const lastPage = !pageSize || (b.artifactPage + 1) * pageSize >= loadedItems.length;
-        const scope = artifactRange === 'all' && !arts?.next && lastPage ? arts?.text : '';
+        const scope = artifactRange !== 'all' ? '' : custom?.artifactTitles
+          ? [...new Set(['只列近 30 天的成品，最多 500 份', U.fieldText(arts?.text, projectViewer).trim()])].filter(Boolean).join(' · ')
+          : !arts?.next ? arts?.text : '';
         const note = artifactVersion ? arts?.text : custom?.artifactTitles ? [
           Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
           typeof scope === 'string' && scope.trimEnd().replace(/。+$/, ''),
@@ -1546,7 +1547,7 @@
         const changed = !changeLog && proj.changed?.at ? projectChange(proj.changed) : null;
         const hasText = changed?.text && !/^这次改动没有说明记录[。]?$/.test(U.fieldText(changed.text, projectViewer));
         b.reading.hidden = !changed;
-        U.html(b.reading, changed ? `${U.nowrap(`最近一次提交 ${historyStamp(changed.at, changed.at_precision)}`)}${hasText ? ` · ${U.changeHtml(changed, projectViewer)}` : ''}` : '');
+        U.html(b.reading, changed ? `${U.nowrap(`项目最近改动 ${historyStamp(changed.at, changed.at_precision)}`)}${hasText ? ` · ${U.changeHtml(changed, projectViewer)}` : ''}` : '');
         syncPage(b);
         right.push(b);
       }
@@ -1745,7 +1746,7 @@
     }
     if (d.changes7 != null) {
       const cutoff = d.changes7_stale && d.changes7_at && esc(`上次记录截至 ${dayStamp(d.changes7_at)}`);
-      head.push(cell('近 7 天影响改动', `<b>${esc(num(d.changes7))}</b><small>次</small>`, { title: `近 7 天影响改动 ${num(d.changes7)} 次`, sub: cutoff || '' }));
+      head.push(cell('主仓近 7 天影响改动', `<b>${esc(num(d.changes7))}</b><small>次</small>`, { title: `主仓近 7 天影响改动 ${num(d.changes7)} 次`, sub: cutoff || '' }));
     }
     const trend = custom?.readingCards && Array.isArray(d.activity?.commits) ? { ...d.activity, old: isStale(d) || isStale(d.activity) } : activity;
     const spark = label => commitsCell(cell, trend, label);
@@ -1780,8 +1781,8 @@
       { kind: 'scale', sub: halves.map((t, i) => `<span class="pj-no-split">${esc(t)}${i < halves.length - 1 ? '，' : ''}</span>`).join(''), title: `文档、代码的数据截至 ${sizeDay}${old ? '，旧了' : ''}${plan ? `；${plan}` : ''}` }));
     return { head, tail, spark, trend };
   }
-  // 近 30 天提交：总数＋一条小折线（后端 projects 的 activity，按天，缺少计数的日子不画，总数写“至少”）
-  function commitsCell(cell, a, label = '近 30 天提交') {
+  // 主仓近 30 天提交：总数＋一条小折线（后端 projects 的 activity，按天，缺少计数的日子不画，总数写“至少”）
+  function commitsCell(cell, a, label = '主仓近 30 天提交') {
     const note = text => `<small class="pj-strip-note">${text}</small>`;
     if (a === undefined) return note(readingHtml());
     if (a === false) return custom?.quietCommitRetry && projectViewer === 'public' ? '' : note(readingHtml(retryStatus(activityRetryAt)));
@@ -1804,7 +1805,7 @@
       vals.map((v,i) => v == null ? '' : `<rect x="${x(i-.5)}" width="${x(1)}" height="${H}" fill="transparent"><title>${esc(a.days?.[i] || '')} ${esc(num(v))} 次</title></rect>`).join('');
     const from = a.days?.[0], to = a.days?.at?.(-1);
     const svg = `<svg class="pj-spark" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" aria-hidden="true" preserveAspectRatio="none">${line}</svg>`;
-    const title = `近 30 天提交 ${unknown ? '至少 ' : ''}${num(total)} 次${from && to ? `（${shortDate(from)}～${shortDate(to)}）` : ''}`;
+    const title = `主仓近 30 天提交 ${unknown ? '至少 ' : ''}${num(total)} 次${from && to ? `（${shortDate(from)}～${shortDate(to)}）` : ''}`;
     // 小折线放得下就在数字右边，格子太窄才折到数字下面（look.css 的 .pj-cell--spark）
     return cell(label, `${unknown ? '<small class="pj-atleast">至少</small>' : ''}<b>${esc(num(total))}</b><small>次</small>`, { title })
       .replace(/(<span class="pj-cell__v[^"]*">[\s\S]*<\/span>)<\/div>$/, `<span class="pj-cell__row">$1${svg}</span></div>`).replace('class="pj-cell"', 'class="pj-cell pj-cell--spark"') + cutoff;
@@ -1904,7 +1905,7 @@
     const sourceAt = d.source_at ?? d.at;
     const cutoff = !stale && !/数据截[至止]|最后读到/.test(note) &&
       Number.isFinite(Date.parse(sourceAt)) && `数据截至 ${dayStamp(sourceAt, d.at_precision)}`;
-    const line = [ch?.at && `<span class="pj-when">最近一次提交：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.labeledHtml(d, d.about ? 'about' : 'note', '项目说明', projectViewer, U.fieldHtml(say, { name: '项目说明', kind: projectViewer })))}</span>`, (stale || cutoff) && `<small class="pj-stale">${esc(stale || cutoff)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
+    const line = [ch?.at && `<span class="pj-when">项目最近改动：${esc(dayStamp(ch.at))}</span>`, say && `<span class="pj-about">${keepWords(U.labeledHtml(d, d.about ? 'about' : 'note', '项目说明', projectViewer, U.fieldHtml(say, { name: '项目说明', kind: projectViewer })))}</span>`, (stale || cutoff) && `<small class="pj-stale">${esc(stale || cutoff)}</small>`, note && `<small class="pj-stale">${note}</small>`].filter(Boolean).join('');
     part('about').hidden = !line; U.html(part('about'), line);
     // 详情补充提交内容、计数说明及缺口，已有读数留在读数条。
     // 提交时刻页头那行已写，这里只写这次改了什么
@@ -1921,7 +1922,7 @@
     // 次数已在页头下那一条的“近 7 天影响改动”格里，这里不再写一遍，只留口径和缺口
     const changes = [d.changes7 == null ? quiet ? '近 7 天 0 次' : window.ProjectAdditions.missing(U.fieldText(d.changes7_gap, projectViewer) || '近 7 天影响改动次数没读到') : null, d.changes7_missing_note > 0 && `另有 ${num(d.changes7_missing_note)} 次提交没有填写变化说明`, !d.changes7_stale && d.changes7_at && `数据截至 ${dayStamp(d.changes7_at)}`, d.changes7 != null && d.changes7_gap].filter(v => v !== false && v != null && v !== '').map(v => U.fieldHtml(v, { name: '近 7 天影响改动数', kind: projectViewer })).map((h, i) => /^数据截至 /.test(h) ? `${i ? ' ' : ''}<span class="pj-no-split">${i ? '· ' : ''}${h}</span>` : `${i ? ' · ' : ''}${h}`).join('');
     const impactNote = !window.ProjectAdditions?.personalDetail(id) && Number.isFinite(d.changes7) && Number.isFinite(d.changes7_missing_note)
-      ? '<small class="pj-impact-note">只算写明了改了什么的提交</small>' : '';
+      ? '<small class="pj-impact-note">只算主仓库中写明了改了什么的提交，项目最近改动还包括配套库的相关提交</small>' : '';
     // 读数条已画出文档、代码和“规模 截止”的，这里整行不再画；读数条没有的（冻结项目借“仓库”卡的数）照画
     const sizeInStrip = !!d.size && (d.size.text || d.size.docs_chars != null || d.size.code_lines != null || Number.isFinite(d.size.code_chars));
     // “还缺”一格照后台逐项列的写（“缺少：A、B”去掉打头的“缺少：”，不和格名重复）
