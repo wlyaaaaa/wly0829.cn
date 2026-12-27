@@ -177,15 +177,20 @@
     if (t.not_running_reason === 'never') return 'never';
     if (t.state === 'failed') return 'failed';
     if (t.state === 'warn') return 'warn';
-    return { running: 'running', success: 'ok', skipped: 'ok', never: 'never' }[t.state]
-      || (['ok', 'failed'].includes(t.last?.result) ? t.last.result : 'unknown');
+    if (t.state === 'success' && t.last?.result === 'skipped') return 'skipped';
+    return { running: 'running', success: 'ok', skipped: 'skipped', never: 'never' }[t.state]
+      || (['ok', 'failed', 'skipped'].includes(t.last?.result) ? t.last.result : 'unknown');
   }
   // 页头数字格点了只看对应的任务，再点同一格回到全部（M350）。判法照后台算这几个数的口径，格里的数和筛出的行数对得上：
   // 没写用途＝分在“用途未登记”；新增、状态变化按 changes7 的 kind；要处理跟行灯共用后台判断。
   const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
+  // 运行数取 Windows 盘查时的状态，行里的上次结果可能稍晚才写入。
+  const runningAtSample = t => t.missing_from_windows !== true && t.enabled !== false && t.not_running_reason !== 'disabled'
+    && t.source_readable !== false && !['disabled', 'failed'].includes(t.state)
+    && (t.windows_activity === 'running' || t.state === 'running');
   const STAT = {
     unregistered: { what: '没写用途', test: t => t.group === 'unregistered' }, readable: { what: '读到了 Windows 设置', test: t => (t.scheduler_readable ?? t.source_readable) === true },
-    running: { what: '已确认在跑', test: t => taskState(t) === 'running' }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'enabled'] },
+    running: { what: '已确认在跑', test: runningAtSample }, added: { what: '新增', kinds: ['added'] }, changed: { what: '状态变化', kinds: ['disabled', 'enabled'] },
     attention: { what: '要处理', test: attention },
   };
   const statKeep = () => { const s = page && STAT[statPick]; if (!s?.kinds) return s?.test || null; const ids = changeIds(s.kinds); return t => ids.has(t.id); };
@@ -221,7 +226,7 @@
     const next = taskNext(t), nextField = Object.hasOwn(t, 'next_at') ? t.next_at : t.next;
     const name = taskName(t), title = U.fieldHtml(name || '自动任务', { name: '自动任务', place: 'title', kind: viewer });
     if (!maintenance) {
-      const state = taskState(t), lastState = lastAt ? last?.result || 'unknown' : ['never', 'running'].includes(state) ? state
+      const state = taskState(t), lastState = state === 'skipped' ? state : lastAt ? last?.result || 'unknown' : ['never', 'running'].includes(state) ? state
         // 一直开着的 Windows 不给开始时刻，在跑就写在跑；停用又没有上次的，Windows 记的是从没跑过
         : t.source_readable === false ? '' : last?.result === 'running' ? 'running' : state === 'disabled' ? 'never' : '';
       const issue = scheduledAttention(t), failed = issue === 'failed', shownAt = failed ? last?.end || lastAt : lastAt;
@@ -233,7 +238,8 @@
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
       // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
-      const mode = MODE[t.mode] === '一直开着' && (failed || lastState === 'failed') && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode];
+      const timedOnly = t.mode === 'resident' && t.trigger_types?.length === 1 && t.trigger_types[0] === '按计划' && typeof t.schedule === 'string' && t.schedule.trim();
+      const mode = timedOnly || (MODE[t.mode] === '一直开着' && (failed || lastState === 'failed') && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode]);
       const scheduled = state === 'disabled' ? '已停用' : next ? nextAt(next) : oldNext
         || (state === 'running' ? '正在运行' : mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t, nextField) || nextFallback(t)));
       const triggerTitle = !next && Array.isArray(t.trigger_types) && t.trigger_types.length ? ` title="${esc(`触发方式：${t.trigger_types.join('、')}`)}"` : '';
@@ -273,8 +279,13 @@
       const actions = U.actions(t, t.actions || [{ kind: 'copy', label: '问情况', intent: 'ask' }]);
       const outcomeDot = stateDot(issueDot || (['failed', 'warn', 'unread'].includes(shown) ? 'unknown' : shown));
       const lamp = issueDot || (fixing ? 'fixing' : ['failed', 'warn'].includes(state) ? 'unknown' : state);
-      const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : lastWord;
-      const running = failed && state === 'running' ? `<span data-task-state>${stateDot('running')}${shortStatus.running}</span>` : '';
+      const sampled = runningAtSample(t);
+      const sampledSuccess = !issue && shown !== 'unread' && sampled && state === 'ok' && lastState === 'ok';
+      const successWord = Date.parse(last?.end) >= Date.parse(runningReading?.at)
+        ? '盘查时在跑，后来已成功' : '盘查时在跑，上次成功';
+      const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : sampledSuccess ? successWord : lastWord;
+      const running = sampled && !sampledSuccess && (failed || lastState !== 'running')
+        ? `<span data-task-state>${stateDot('running')}盘查时在跑</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${U.labeledHtml(t, ['$', 'display_name', 'name'], '这项计划任务的名称', viewer, taskTitle(title, detail))}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${U.labeledHtml(t, t.purpose != null ? 'purpose' : sentence ? 'text' : 'project_name', '这项计划任务的用途', viewer, keepTaskWords(purpose))}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
         <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${showWeek ? week(t) : ''}</div>
@@ -885,7 +896,7 @@
     const pageOnly = !packet.state_counts && (packet.next != null || packet.total != null && items.length < packet.total);
     const partial = pageOnly || packet.total == null || packet.unreadable_total > 0;
     const count = packet.state_counts ? packet.state_counts.running || 0
-      : items.filter(t => (!pageOnly || t.source_readable === true) && taskState(t) === 'running').length;
+      : items.filter(t => (!pageOnly || t.source_readable === true) && runningAtSample(t)).length;
     return count || !partial ? { count, at: dataAt, partial, pageOnly } : null;
   }
   function taskHead(moved, revoked = false, pending = false) {

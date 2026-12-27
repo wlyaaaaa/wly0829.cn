@@ -365,10 +365,14 @@
     if ($('state-pick').value === 'closed') $('state-pick').value = '';
     filterBoard();
   });
-  document.querySelectorAll('a[href="#reports"]').forEach(a => a.addEventListener('click', e => {
-    if (!$('reports').hidden) return;
-    e.preventDefault(); $('state-pick').value = ''; $('kind-pick').value = 'reports'; filterBoard();
-    $('reports').scrollIntoView({ block: 'start' });
+  document.querySelectorAll('a[href="#reports"], a[href="#closed"]').forEach(a => a.addEventListener('click', e => {
+    const target = a.hash.slice(1);
+    if (!$(target).hidden) return;
+    e.preventDefault();
+    $('state-pick').value = '';
+    $('kind-pick').value = target === 'reports' ? 'reports' : '';
+    filterBoard();
+    $(target).scrollIntoView({ block: 'start' });
   }));
   $('search').addEventListener('submit', e => e.preventDefault());
   $('q').addEventListener('input', () => { query = $('q').value.trim().toLowerCase(); redrawItems(); if (reportsData) renderReports(reportsData); });

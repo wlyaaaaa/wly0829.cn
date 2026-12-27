@@ -565,6 +565,7 @@
       !homePrivate(row, options.viewer) && (failed(row) || row.state === 'warn'));
     const problems = new Map(attention.map(row => [row.id, row]));
     const stateCounts = card?.state_counts || legacyCounts;
+    const never = stateCounts.never ?? rows.filter(row => row.state === 'never' || row.not_running_reason === 'never').length;
     const n = shared ? shared.failed : attention.filter(failed).length;
     const warnings = shared ? count(n) && count(shared.attention) ? shared.attention - n : 0 : attention.length - n;
     const total = shared ? shared.in_use : Array.isArray(card?.rows) ? rows.length : count(d.total) && count(stateCounts.disabled) ? d.total - stateCounts.disabled : null;
@@ -585,15 +586,17 @@
       count(total) && homeUnit(`在用 ${total} 项`) + (count(shared.registered)
         ? '（' + homeUnit(`登记 ${shared.registered} 项，`) + homeUnit(`停用的 ${shared.registered - total} 项不算`) + '）' : ''),
       count(running) && running > 0 && homeUnit(`${running} 项正在跑`),
+      never > 0 && homeUnit(`${never} 项从未跑过`),
       unknown > 0 && homeUnit(`还没核对 ${unknown} 项`),
     ]) : wrapPhrases([count(total) && attention.length > 0 && homeUnit(`在用 ${total} 项`) + roster,
       n > 0 && warnings > 0 && homeUnit(`警告 ${warnings} 项`) + affected,
       count(running) && (running > 0 || runningPrior) && homeUnit(`${runningCount}正在跑`) + runningPrior,
+      never > 0 && homeUnit(`${never} 项从未跑过`),
       unknown > 0 && homeUnit(`还没核对 ${unknown} 项`) + priorNumber(stateCounts.retained_fields?.unknown)]);
     const aside = shared ? other : [attention.length ? affected : roster || affected, other].filter(Boolean).join(' ');
     const retries = shared ? rows.filter(row => !problems.has(row.id) && R.timed(row.scheduled_retry_at)
       && Date.parse(row.scheduled_retry_at) > taskScheduleNow(options)) : [];
-    const allGood = (!card || Array.isArray(card.attention)) && count(unknown) && unknown === 0 && !retries.length;
+    const allGood = (!card || Array.isArray(card.attention)) && count(unknown) && unknown === 0 && !never && !retries.length;
     const title = n ? homeTotal(n, '项没跑成', options.href, ui, aside) :
       warnings ? homeTotal(warnings, '项有警告', options.href, ui, aside) :
       allGood ? homeTotal(total, '项都照常跑', options.href, ui, aside) :

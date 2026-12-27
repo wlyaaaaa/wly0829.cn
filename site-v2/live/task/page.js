@@ -676,7 +676,7 @@
       const states = { passed: '通过', failed: '没通过', skipped: '跳过', unconfigured: '没设自检' };
       const rows = U.mergePrivateRows(body.rows, { kind: viewer }) || [];
       return rows.length ? `<ul class="task-checks">${rows.map(r => `<li>${r.private_count ? U.privateSummary(r.private_count)
-        : [field(r.project_name ?? r.project ?? r.name, '检查项'), field(r.state_text ?? states[r.state], '结果'), field(r.reason_text, '原因')].filter(Boolean).join(' · ')}</li>`).join('')}</ul>` : field(body.note, '检查记录');
+        : [field(r.project_name ?? r.project ?? r.name, '检查项'), field(r.state_text ?? states[r.state], '结果'), text(r.reason_text).trim() !== text(r.state_text ?? states[r.state]).trim() && field(r.reason_text, '原因')].filter(Boolean).join(' · ')}</li>`).join('')}</ul>` : field(body.note, '检查记录');
     }
     if (Array.isArray(body.rows)) {
       const words = { 'healthy-noop': '屏幕正常，没有恢复动作', repaired: '已经恢复', 'not-eligible': '这次不需要恢复', 'restart-did-not-recover-three-screens': '重启后仍未恢复三屏' };
