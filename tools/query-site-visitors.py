@@ -180,6 +180,9 @@ def parse_uri(uri):
     query = parse_qs(parsed.query, keep_blank_values=True)
     params = {name: query.get("x-" + name, query.get(name, [""]))[0]
               for name in ("v", "p", "ref", "self", "monitor", "event", "id", "visible", "ttfb", "dom", "load", "first", "entry", "cv-session", "audience", "network-probe", "action")}
+    # 旧信标没有这个字段；新信标不能使用会话存储时仍发送空字段。
+    if "x-cv-session" in query and not params["cv-session"]:
+        params["cv-session-empty"] = True
     params["p"] = urlsplit(params["p"]).path or "未知页面"
     params["ref"] = urlsplit(params["ref"]).hostname or "直接访问/未知"
     via = query.get("x-via", ())
@@ -836,28 +839,28 @@ def visitor_metrics(events, history, start, end, networks=None, city=None, org=N
         group["unique_visitors"] += 1
     result["entry"] = entries
     if cv_only:
-        sessions, legacy = defaultdict(list), defaultdict(list)
-        for row in events:
-            if row["params"]["entry"] == "live-cv":
+        sessions, legacy = defaultdict(list), {}
+        for row in sorted(events, key=lambda item: item["time"]):
+            params = row["params"]
+            visitor, marker = params["v"], params["cv-session"]
+            if params["event"] == "entry" or params.get("via"):
+                legacy.pop(visitor, None)
+            if params["entry"] == "live-cv":
                 continue
-            visitor, marker = row["params"]["v"], row["params"]["cv-session"]
             if marker:
                 sessions[(visitor, marker)].append(row)
-            elif visitor:
-                legacy[visitor].append(row)
-        # 旧版只给首次 /cv 入口和首页标记；后续页面仅可按同一编号的 30 分钟活动窗口推测。
-        for visitor, rows in legacy.items():
-            current = None
-            for row in sorted(rows, key=lambda item: item["time"]):
-                if row["params"]["event"] == "entry" and row["params"]["p"].rstrip("/") == "/cv":
-                    current = (visitor, "legacy:" + row["time"].isoformat())
-                elif current and (row["time"] - sessions[current][-1]["time"]).total_seconds() > 1800:
-                    current = None
-                if current:
-                    sessions[current].append(row)
+            elif visitor and params["event"] == "entry" and params["p"].rstrip("/") == "/cv":
+                # 沿用巡检已登记的入口编号。只有旧版可以按 30 分钟活动窗口推测后续页面。
+                key = (visitor, "legacy:" + row["time"].isoformat())
+                sessions[key].append(row)
+                if not params.get("cv-session-empty"):
+                    legacy[visitor] = key
+            elif visitor in legacy and not params.get("cv-session-empty"):
+                rows = sessions[legacy[visitor]]
+                if (row["time"] - rows[-1]["time"]).total_seconds() <= 1800:
+                    rows.append(row)
         visits = []
         for (visitor, marker), rows in sessions.items():
-            rows.sort(key=lambda row: row["time"])
             opened = defaultdict(list)
             views = [row for row in rows if row["params"]["event"] in ("", "view")]
             for index, view in enumerate(views):
@@ -868,12 +871,13 @@ def visitor_metrics(events, history, start, end, networks=None, city=None, org=N
             first_row = next((row for row in rows if row["params"]["event"] == "entry"), rows[0])
             network = locations[first_row["ip"]]
             visits.append({"visitor": visitor, "session": marker, "first_at": first_row["time"].isoformat(),
-                "first_at_kind": "legacy_entry_inferred_30m" if marker.startswith("legacy:") else "entry" if first_row["params"]["event"] == "entry" else "first_observed",
+                "first_at_kind": "legacy_entry_inferred_30m" if marker.startswith("legacy:") and not first_row["params"].get("cv-session-empty")
+                                 else "entry" if first_row["params"]["event"] == "entry" else "first_observed",
                 "possible_region": network["province"] + "/" + network["city"],
                 "possible_network": network["organization"], "possible_operator": network["operator"],
                 "pages": {page: dwell_summary(items) for page, items in opened.items()}})
         result["cv"] = {"visits": sorted(visits, key=lambda row: row["first_at"]), "count": len(visits),
-            "note": "地区和机构只是可能的网络归属，不能确认访客身份；没有合法停留信标且没有下一页时停留未知。旧信标缺访问编号，只能从入口起按同一浏览器编号的 30 分钟活动窗口推测，旧版重复点击 /cv 可能漏记。"}
+            "note": "地区和机构只是可能的网络归属，不能确认访客身份；没有合法停留信标且没有下一页时停留未知。新信标的访问编号为空时只记入口，后续页面归属未知。旧信标缺访问编号，只能从入口起按同一浏览器编号的 30 分钟活动窗口推测，旧版重复点击 /cv 可能漏记。"}
     if city:
         matches = []
         for visitor, rows in people.items():
