@@ -629,6 +629,15 @@
     const note = [lastFull ? `这是 ${esc(lastFull)} 读全的那一批` : gap, hidden && `另有 ${esc(hidden)} 个${esc(data.hidden_what || '项目变化')}没列在这里`, count, own.pageGap].filter(Boolean).join(' · ');
     changesNote.hidden = !note; U.html(changesNote, note);
   }
+  // 名册可留给切回时用，页顶提示和离线状态只看仍在订阅的栏目。
+  const connections = new Map();
+  function renderConnection(conn) {
+    L.offline([...connections.values()].some(x => x.offline));
+    const notice = [...connections].find(([name, x]) => x.offline || (!(name === 'home' && headerUpdating(x)) && !x.data && !x.warming && x.text && (x.text !== '没有记录' || conn?.stage !== 'retrying')));
+    const connection = notice?.[1].offline ? notice[1].text.split(' · ')[0] : notice?.[1].text;
+    const text = connection === U.againWord ? `这次没读到${({ active: '在用项目', frozen: '冻结项目', changes: '项目变化' })[notice[0]] || (frozenOnly ? '冻结项目页汇总' : '项目汇总')}` : '';
+    U.list($('notices'), notice ? [{ key: notice[0], cls: 'notice glass', html: `<span>${restrictedRead(notice[1]) ? missingReading(notice[1]) : text ? missingReading(notice[1], text, true) : U.fieldHtml(connection, { name: '连接情况', kind: viewer })}</span>` }] : []);
+  }
   function link(key, s) {
     const rosterChanged = ['active', 'frozen'].includes(key) && states.get(key)?.data !== s.data;
     states.set(key, s);
@@ -640,11 +649,9 @@
     else updateCutoff(key, key === 'changes' ? visibleChanges : s.data);
     if (rosterChanged && (changeRows?.length || changes?.groups || shown.changes)) renderChanges();
     if (disconnected !== undefined && disconnected !== s.offline) for (const draw of repaints.values()) draw();
-    disconnected = s.offline; L.offline([...states.values()].some(x => x.offline));
-    const notice = [...states].find(([name, x]) => x.offline || (!(name === 'home' && headerUpdating(x)) && !x.data && !x.warming && x.text && (x.text !== '没有记录' || s.conn?.stage !== 'retrying')));
-    const connection = notice?.[1].offline ? notice[1].text.split(' · ')[0] : notice?.[1].text;
-    const text = connection === U.againWord ? `这次没读到${({ active: '在用项目', frozen: '冻结项目', changes: '项目变化' })[notice[0]] || (frozenOnly ? '冻结项目页汇总' : '项目汇总')}` : '';
-    U.list($('notices'), notice ? [{ key: notice[0], cls: 'notice glass', html: `<span>${restrictedRead(notice[1]) ? missingReading(notice[1]) : text ? missingReading(notice[1], text, true) : U.fieldHtml(connection, { name: '连接情况', kind: viewer })}</span>` }] : []);
+    disconnected = s.offline;
+    connections.set(key, s);
+    renderConnection(s.conn);
     if (!s.data && ['none', 'gone'].includes(s.phase)) { if (key === 'home' || key === 'active') renderOverview(states.get('active')?.data || home); if (key === 'changes') { changes = changeRows = next = null; renderChanges(); } if (key === 'active') renderActive(null); else if (!['home', 'changes'].includes(key)) fill(key, null); }
     const fallback = s.fallbackNote || s.meta?.fallbackNote || '';
     const fallbackNote = /^数据截止\s/.test(fallback) && (key === 'home' ? s.shownAt : s.data?.at) ? '' : fallback;
@@ -1010,6 +1017,8 @@
   function watchOverview() {
     for (const watch of overviewWatches) watch.stop();
     overviewWatches = [];
+    connections.delete('active');
+    connections.delete('changes');
     if (frozenOnly) return;
     if (!p.has('fixture')) overviewWatches.push(window.Live.watch('projects', { state: 'active' }, activeRoster));
     overviewWatches.push(window.Live.watch('projects/changes', null, rosterChanges));
@@ -1028,6 +1037,7 @@
     repaints.get('frozen')?.();
     renderHead();
     watchOverview();
+    renderConnection(states.get('home')?.conn);
     rosterMotion?.cancel();
     if (document.documentElement.classList.contains('mo-on')) {
       rosterMotion = $(frozenOnly ? 'frozen' : 'board').animate([{ opacity: .65, translate: '0 6px' }, { opacity: 1, translate: '0 0' }],
