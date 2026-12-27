@@ -15,7 +15,7 @@
   const combine=values=>values.find(v=>v&&typeof v==='object')||values.filter(Boolean).join(' · ');
   const lower=(o,key)=>[o,o?.[key]].some(v=>v?.lower_bound===true||v?.at_least===true||v?.isPartial===true)||o?.q==='partial'&&(!Array.isArray(o.partial)||o.partial.includes(key));
   const countText=(o,key,n)=>n==null?(U.offline?.()?'':U.collectionText('',o)):`${lower(o,key)?'至少 ':''}${n}`;
-  // 到没到：手机回了“已弹出”、或 Gmail 收下发出，算到了；没有回执时，按派送记录区分排队、未开始、失败和结果未确认。
+  // 到没到：手机、飞书机器人或 Gmail 确认接收，算到了；没有回执时，按派送记录区分排队、未开始、失败和结果未确认。
   function kindOf(r){
     if(r.status==='sent'||r.status==='failed')return r.status;
     if(r.status!=='not_started')return 'unsure';
@@ -40,7 +40,7 @@
   };
   // 卡在哪一步、为什么：前半句是哪一步，冒号后是原因。
   function stuck(r){
-    const k=kindOf(r),e=r.error_code,mail=isMail(r),feishu=isFeishu(r);
+    const k=kindOf(r),mail=isMail(r),feishu=isFeishu(r),e=feishu&&/^feishu_/.test(r.error_detail_code)?r.error_detail_code:r.error_code;
     if(k==='sent')return '';
     if(k==='queued')return '已入队，还没开始发送';
     if(k==='failed'&&e==='delivery_error')return detailWords[r.error_detail_code]||'发送程序报告投递出错';
@@ -98,6 +98,7 @@
   const channelName=c=>['mail','email'].includes(c)?'邮件':c==='phone'?'手机':c==='feishu'?'飞书':typeof c==='string'?c:'';
   const emailDecisions=new Map([
     ['phone_confirmed_no_mail','不用补（手机已送到）'],
+    ['feishu_confirmed_no_mail','不用补（飞书已确认）'],
     ['report_already_read','不用补（汇报页已经看过）'],
     ['report_replaced','不用补（汇报页后来又更新了）'],
     ['report_no_mail_scheduled','这次没安排补'],
@@ -106,40 +107,50 @@
   ]);
   const channelGaps=new Map([['no_mail_receipt','这一轮没记下补没补'],['no_phone_receipt','没记下到没到']]);
   function others(r){
-    const name=isMail(r)?'手机':'邮件',list=Array.isArray(r.reminders)&&r.reminders.length?r.reminders:[{}];
-    return list.map(x=>{
-      const o=x?.other_channel,hasStatus=typeof o?.status==='string',k=kindOf(o||{});
-      const reason=x?.email_decision?.reason,decision=name==='邮件'&&emailDecisions.get(reason);
+    const list=Array.isArray(r.reminders)&&r.reminders.length?r.reminders:[{}];
+    function route(name,o,reason,gap){
+      const hasStatus=typeof o?.status==='string',k=kindOf(o||{});
+      const decision=name==='邮件'&&emailDecisions.get(reason);
       const pending=decision&&(k==='not_started'||k==='queued'||!hasStatus);
       const retrying=decision&&k==='failed'&&['retry_queued','sending'].includes(reason);
       const attempted=name==='邮件'&&['unknown','unconfirmed'].includes(o?.status)&&(o.started_at||o.error_code==='effect_unknown');
       const state=pending?decision:retrying?(reason==='sending'?'补过一次没送到，正在再补':'补过一次没送到，等着再补'):attempted?'补了，没收到回执'
-        :hasStatus?stateWords[k]:channelGaps.get(x?.other_channel_gap)||'这一轮没记下补没补';
-      return {title:x?.title,tag:reminderTag(x),name:channelName(o?.channel)||name,state,at:hasStatus&&!pending&&Number.isFinite(parse(o.at))?o.at:null,code:hasStatus&&k!=='sent'?o.error_code:null};
+        :hasStatus?stateWords[k]:channelGaps.get(gap)||'这一轮没记下补没补';
+      return {name:channelName(o?.channel)||name,state,at:hasStatus&&!pending&&Number.isFinite(parse(o.at))?o.at:null,code:hasStatus&&k!=='sent'?o.error_code:null};
+    }
+    return list.map(x=>{
+      const reason=x?.email_decision?.reason;
+      const primary=route(isMail(r)||isFeishu(r)?'手机':'邮件',x?.other_channel,reason,x?.other_channel_gap);
+      const extra=isFeishu(r)?(x?.email||reason)&&route('邮件',x?.email,reason):x?.feishu&&route('飞书',x.feishu);
+      return {title:x?.title,tag:reminderTag(x),...primary,extra};
     });
   }
   function otherLine(r,html=false){
-    const list=others(r),name=list[0].name;
-    if(list.length===1){
-      const result=[list[0].at&&stamp(list[0].at),list[0].state].filter(Boolean).join(' ');
-      return html?`同一件事走${esc(name)}：${keepWords(result)}`:`同一件事走${name}：${result}`;
+    const list=others(r),extra=list.map(o=>o.extra).filter(Boolean);
+    function line(group){
+      const [first]=group,name=first.name;
+      if(list.length===1){
+        const result=[first.at&&stamp(first.at),first.state].filter(Boolean).join(' ');
+        return html?`同一件事走${esc(name)}：${keepWords(result)}`:`同一件事走${name}：${result}`;
+      }
+      const counts=new Map();for(const o of group)counts.set(o.state,(counts.get(o.state)??0)+1);
+      const text=`${group.length===list.length?'这':'其中'} ${group.length} 件事走${name}：${counts.size===1?(group.length>1?'都':'')+first.state:[...counts].map(([s,n])=>`${s} ${n} 件`).join('、')}`;
+      return html?esc(text):text;
     }
-    const counts=new Map();for(const o of list)counts.set(o.state,(counts.get(o.state)??0)+1);
-    const text=`这 ${list.length} 件事走${name}：${counts.size===1?`都${list[0].state}`:[...counts].map(([s,n])=>`${s} ${n} 件`).join('、')}`;
-    return html?esc(text):text;
+    return extra.length?[line(list),line(extra)].join('；'):line(list);
   }
   const keepWords=text=>`<span class="notify-nw">${esc(text)}</span>`;
   const keepTitleWords=text=>text.split(/(（[^（）]+）|\([^()]+\)|对话|前端 QA|叫不醒)/g).map((part,i)=>i%2?keepWords(part):esc(part)).join('');
-  function mailRecovery(r){
+  function retryReceipt(r){
     const {sent,total,at:confirmedAt}=r.recovery||{};
     const elapsed=(parse(confirmedAt)-parse(r.at))/1000;
-    if(!isMail(r)||!validCount(sent)||!validCount(total)||sent<=0||sent>total||!(elapsed>0))return '';
-    const message=sent===total?'补发成功':`补发成功 ${sent}/${total} 封`;
+    if(!(isMail(r)||isFeishu(r))||!validCount(sent)||!validCount(total)||sent<=0||sent>total||!(elapsed>0))return '';
+    const message=isFeishu(r)?(sent===total?'飞书确认补送成功':`飞书确认补送 ${sent}/${total} 件`):sent===total?'补发成功':`补发成功 ${sent}/${total} 封`;
     return `${keepWords(`${Math.round(elapsed)} 秒后`)}<wbr>${keepWords(message)} · ${keepWords(U.time(confirmedAt))}`;
   }
   function attentionResult(r){
     if(r.channel!=='phone'){
-      const statusHtml=mailRecovery(r);
+      const statusHtml=retryReceipt(r);
       return statusHtml?{statusHtml,recovered:r.recovery.sent===r.recovery.total,partialRecovery:r.recovery.sent<r.recovery.total}:{};
     }
     const reminders=Array.isArray(r.reminders)?r.reminders:[];
@@ -175,13 +186,15 @@
       return viewer!=='owner'&&!o.title?lock('提醒原标题'):`提醒原标题：${withheld||(o.title?esc(o.title):'没记下')}${!withheld&&o.title&&o.tag||''}`;
     };
     const road=o=>`走${esc(o.name)}：${esc([o.at&&clock(o.at),o.state].filter(Boolean).join(' '))}${o.code?`（原始原因 <code>${esc(o.code)}</code>）`:''}`;
-    const which=list.length>1?`<p>这次一起发了 ${list.length} 件事：</p><ul>${list.map(o=>`<li>${title(o)}<span class="notify-other"> · 同一件事${road(o)}</span></li>`).join('')}</ul>`
-      :`<p>${title(list[0])}</p>${list[0].code?`<p>同一件事${road(list[0])}</p>`:''}`;
+    const routes=o=>[o,o.extra].filter(Boolean).map(road).join('；');
+    const retry=isFeishu(r)&&retryReceipt(r);
+    const which=list.length>1?`<p>这次一起发了 ${list.length} 件事：</p><ul>${list.map(o=>`<li>${title(o)}<span class="notify-other"> · 同一件事${routes(o)}</span></li>`).join('')}</ul>`
+      :`<p>${title(list[0])}</p>${list[0].code||list[0].extra?`<p>同一件事${routes(list[0])}</p>`:''}`;
     const times=[[r.queued_at,'排上队'],[r.started_at,'开始发'],[r.at,'结束']].filter(([t])=>typeof t==='string'&&Number.isFinite(parse(t))).map(([t,w])=>`${clock(t)} ${w}`).join(' → ');
     const code=typeof r.error_detail_code==='string'&&r.error_detail_code?r.error_detail_code:typeof r.error_code==='string'?r.error_code:'',meaning=detailWords[code];
     return `<details class="notify-detail" data-fold-anchor data-detail-key="${esc(key)}"${detailOpen.has(key)?' open':''}><summary class="more live-disclosure delivery-more"><span class="delivery-more__closed">看明细</span><span class="delivery-more__open">收起明细</span><span class="more__chev" aria-hidden="true">›</span></summary>`
       +`<div class="delivery-detail">${which}`
-      +(times?`<p>时间：${esc(times)}</p>`:'')
+      +(times?`<p>时间：${esc(times)}${retry?` → ${retry}`:''}</p>`:'')
       +(code?`<p>原始原因：<code>${esc(code)}</code>${meaning?`，${esc(meaning)}`:''}${typeof r.result==='string'&&r.result?`；记录里写的结果是“${esc(r.result)}”`:''}</p>`:'')
       +'</div></details>';
   }
@@ -284,7 +297,7 @@
         if(r.private_count||hiddenBatch(r))return `<tr><td colspan="4">${privateLine(r)}</td></tr>`;
         const k=kindOf(r),links=notificationLinks(r);
         return `<tr data-status="${esc(k)}"><td>${shown(stamp(at(r)),'时刻')}</td><td>${what(r,keepTableWords)}${links?`<div>${links}</div>`:''}</td><td><span class="notify-route">${shown(way(r),'路线',keepTableWords)}</span></td>`
-          +`<td><span class="notify-state">${mailRecovery(r)||shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${otherLine(r,true)}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
+          +`<td><span class="notify-state">${retryReceipt(r)||shown(stateWord(r),'到没到')}</span>${k!=='sent'?`<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${otherLine(r,true)}</div>`:''}${took(r)?`<small class="notify-took">${shown(took(r),'耗时')}</small>`:''}</td></tr>`;
       }).join('')+'</tbody></table>';
       const groups=new Map();
       for(const r of history){const key=r.private_count||hiddenBatch(r)?'private':isMail(r)?'email':r.channel||'other';if(!groups.has(key))groups.set(key,[]);groups.get(key).push(r);}
@@ -364,7 +377,7 @@
     }
     const cards=rows.map(r=>r.private_count||hiddenBatch(r)
       ?`<li>${privateLine(r,'封')}</li>`
-      :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${mailRecovery(r)||esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
+      :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${retryReceipt(r)||esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
     const missing=(emailOpenScope??emailScope)?.count>rows.length, shortfall=`还有 ${(emailOpenScope??emailScope)?.count-rows.length} 封邮件缺发送明细。`;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
       +(missing?`<p class="delivery-note">${direct?esc(shortfall):collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
@@ -567,8 +580,8 @@
     const totalSource=supplement?counts:summary||d;
     const scope=supplement?'':summary?(incomplete(summary)?'只算有记录的部分':''):payload.complete?'':'只算已读到的记录';
     const allArrived=validCount(totals.total)&&validCount(totals.sent)&&totals.total>0&&totals.total===totals.sent&&!issues.length;
-    // 首句按渠道说：手机没有“已弹出”回执，只能说发到手机几条；邮件说交给 Gmail 几条。后台给了近 24 小时分渠道的数才这样写。
-    const perChannel=Array.isArray(summary?.channels)?[['phone','发到手机'],['email','邮件交给 Gmail']].map(([id,label])=>{
+    // 后台给了近 24 小时分渠道的数，才按手机、飞书机器人和 Gmail 的确认回执分别计数。
+    const perChannel=Array.isArray(summary?.channels)?[['phone','发到手机'],['feishu','飞书机器人确认'],['email','邮件交给 Gmail']].map(([id,label])=>{
       const c=summary.channels.find(c=>c.channel===id||id==='email'&&c.channel==='mail');
       return c&&validCount(c.sent)&&!(validCount(c.total)&&c.total===0)?`${label} ${countText(c,'sent',c.sent)} 次`:'';
     }).filter(Boolean).join('、'):'';
