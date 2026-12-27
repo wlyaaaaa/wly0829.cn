@@ -462,7 +462,8 @@
     const label = kept.range !== range ? `${rangeLabel(kept.range)}的${key === 'changes' ? '变化' : '成品'}` : '';
     return [rangeWord(key, range, ranged[key][range] || { state: 'loading' }), [label, at && `${at} 的数`].filter(Boolean).map(esc).join(' · ')].filter(Boolean).join(' · ');
   };
-  const incompleteGroup = d => d?.q === 'partial' || d?.q === 'unknown' || d?.partial?.includes?.('total') || isStale(d);
+  const partialGroup = d => d?.q === 'partial' || d?.q === 'unknown' || d?.partial?.includes?.('total');
+  const incompleteGroup = d => partialGroup(d) || isStale(d);
   const groupPack = d => Array.isArray(d?.groups) ? { ...d, groups: d.groups.map(g => ({ ...g, paged: g.paged || !!g.next, incomplete: incompleteGroup(d) })) } : d;
   async function refillRange(key, range, old, first, current) {
     const { data, meta } = first, query = range === '7d' ? {} : { range };
@@ -919,17 +920,21 @@
       return { key: g.key, cls: 'pj-art', html: `${header}<ul class="pj-art__rows">${g.rows.slice(0, SHOW + open).map(r => rowHtml(r, quiet)).join('')}</ul>${step}` };
     });
     const range = recent?.range || '7d', count = range === '7d' ? recent?.count_7d : recent?.count;
-    const read = entries.length, next = byProject ? byProject.some(g => g.next != null) : recent?.next != null, incomplete = (byProject || range === 'all') && incompleteGroup(recent);
+    const read = entries.length, next = byProject ? byProject.some(g => g.next != null) : recent?.next != null;
+    const incomplete = byProject || range === 'all' ? incompleteGroup(recent) : partialGroup(recent);
     // 还能往下翻的不算“未读到”；翻完了还比登记的少才写
     const missing = !next && !incomplete && Number.isInteger(count) && count > read
       ? `${rangeLabel(range)}登记 ${count} 件，还有至少 ${count - read} 件未读到`
       : '';
-    // 这一档一件都没有、但别的档有（或是近 30 天、全部）时照样留着这块，写一句没有，切换还点得到
-    const quiet = !read && next && !incomplete && range === 'all' ? '近 90 天没有登记成品，可加载更早的记录' : !read && !recent?.hidden && !missing && !incomplete && (range !== '7d' || recent?.total > 0)
+    // 已确认没有时仍保留成品入口和时间档，清单没读齐时不能据此报零。
+    const quiet = !read && next && !incomplete && range === 'all' ? '近 90 天没有登记成品，可加载更早的记录' : !read && !recent?.hidden && !missing && !incomplete && (range !== '7d' || count === 0 || recent?.total > 0)
       ? range === 'all' ? '还没有登记过成品' : `${rangeLabel(range)}没有新登记的成品` : '';
-    const exact = !next && !incomplete && read > 0 && count === read && recent.at && !['partial', 'unknown'].includes(recent.q);
+    const exact = !next && !incomplete && read > 0 && count === read && recent.at;
+    const gap = !read && !next && !recent?.hidden && partialGroup(recent)
+      ? U.waitMissingHtml(range === '7d' ? overviewRead?.nextAt : recent.nextAt, U.fieldText(recent.gap, audience) || '有项目的成品清单没读到')
+      : incomplete && ['只列已读到的成品', recent.gap && field(recent.gap)].filter(Boolean).join(' · ');
     const note = recent?.state === 'unread' ? '成品列表 · ' + U.waitMissingHtml(overviewRead?.nextAt, '', overviewRead?.readFailed) : ['loading', 'missing'].includes(recent?.state) ? rangeWord('artifacts', range, recent) : read || next || recent?.hidden || missing || quiet || incomplete ? [
-      recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || (incomplete || recent.q === 'partial') && '只列已读到的成品', incomplete && recent.gap && field(recent.gap), quiet,
+      recent.waiting, recent.at && `成品数据截至 ${stamp(recent.at)}`, missing || gap, quiet,
       // 近 30 天、全部一页没列完：写清列了几件、这一档一共几件，下面“更多成品 ›”接着翻
       next && !incomplete && Number.isInteger(count) && `${range === 'all' ? '已加载' : '已列出'} ${read} 件，${rangeLabel(range)}共 ${count} 件`,
       exact && `${rangeLabel(range)}共 ${count} 件`, recent.page_gap,

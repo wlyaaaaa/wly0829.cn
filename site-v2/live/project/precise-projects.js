@@ -277,7 +277,7 @@
   }
 
   const definitions = {
-    passwordcenter: { render: password, grid: ['usage', 'interface', 'installed', 'recovery', 'desktop-speed', 'changes', 'more-data'], full: ['usage', 'interface', 'desktop-speed'],
+    passwordcenter: { render: password, grid: ['usage', 'interface', 'installed', 'recovery', 'desktop-speed', 'changes', 'more-data', 'unpushed', 'artifacts'], full: ['usage', 'interface', 'desktop-speed'],
       interfaceCard: 'interface', interfacePageSize: 8 },
     key: { render: key, grid: ['archive', 'changes', 'more-data'], full: ['archive'],
       adapt: d => ({
@@ -305,7 +305,7 @@
   };
   for (const [id, definition] of Object.entries(definitions)) {
     registry[id] = {
-      ...definition, ownsSections: true, ownsChanges: true, noArtifacts: true, quietCommitRetry: true,
+      ...definition, ownsSections: true, ownsChanges: true, noArtifacts: id !== 'passwordcenter', quietCommitRetry: true,
       board(d, viewer, graph, el, ctx) {
         el.dataset.preciseProject = id;
         const blocks = [];
