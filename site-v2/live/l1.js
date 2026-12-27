@@ -1972,7 +1972,10 @@
   function renderRest(d) {
     if (hasCardData('backups', d.backups)) paintHomeStatusCard('backups', d.backups);
     else emptyCard('backups', d.backups, statusReadNotice(d.backups, true, '备份'));
-    if (!hasCardData('projects', d.projects)) { emptyCard('projects', d.projects); return; }
+    const withdrawn = d.projects?.withdrawn || viewer === 'public' && U.visitorWholeHidden(d.projects);
+    if (changesPage && (changesPage.kind !== viewer || changesPage.scope !== project || withdrawn)) resetProjectChanges();
+    if (withdrawn || !hasCardData('projects', d.projects)) { emptyCard('projects', d.projects); return; }
+    parts.projects.changes.hidden = parts.projects.main.hidden = parts.projects.frozen.hidden = false;
     if (d.projects.q !== 'warming') {
       const text = d.projects.text;
       const counts = isLower(d.projects, 'active') || !text ? projectCount(d.projects) : text;
@@ -1983,10 +1986,6 @@
       { fresh: fresh('project-changes', c.at) }));
     if (!changes.length && ['unknown', 'partial', 'stale'].includes(d.projects.changes_q)) changes.push({ key: 'unread', cls: 'row row--flat', html: '<p class="row__text row__sub">项目变化' + U.againWord + '</p>' });
     paintList(parts.projects.changes, changes);
-    const changesStatus = parts.projects['changes-status'], cutoff = d.projects.changes_at;
-    const lastRead = d.projects.changes_q === 'stale' && timed(cutoff) ? [U.date(cutoff), U.time(cutoff)].join(' ') : '';
-    changesStatus.hidden = !lastRead;
-    paintHTML(changesStatus, lastRead ? `项目变化上次读到 ${esc(lastRead)}` : '');
     checkProjectChanges();
     renderProjectGroups(d.projects);
   }
@@ -2363,6 +2362,11 @@
   const changeName = c => [projectName(c.project), typeof c.text === 'string' ? c.text.trimEnd().replace(/。$/, '') : c.text];
   const changeTime = at => [U.date(at), U.time(at)].filter(Boolean).join(' ');
   let changesPage;
+  const changesVersion = p => JSON.stringify([p.changes_rev, p.changes_at ?? p.changes, p.changes_q]);
+  function newChangesPage(previous) {
+    return { kind: viewer, scope: project, version: changesVersion(home.projects), depth: 0,
+      target: previous?.target || 1, items: previous?.items || new Map() };
+  }
   function projectChangesStatus(projects) {
     const p = parts.projects, cutoff = projects?.changes_at;
     const lastRead = projects?.changes_q === 'stale' && timed(cutoff) ? changeTime(cutoff) : '';
@@ -2375,15 +2379,23 @@
     delete box._loaded;
     paintList(box.querySelector('.rows'), [], { animate: false });
     const more = box.querySelector('button');
+    more.onclick = null;
     U.waitBusy(more, false, '再看一些 ›');
     more.hidden = true;
   }
   function checkProjectChanges() {
     const p = parts.projects, box = p['changes-box'];
-    p['more-changes'].hidden = false;
-    if (changesPage && changesPage.kind !== viewer) resetProjectChanges(box);
+    box.hidden = p['more-changes'].hidden = false;
+    const open = p['more-changes'].getAttribute('aria-expanded') === 'true';
+    const changed = changesPage && changesPage.version !== changesVersion(home.projects);
+    if (changed && !open) resetProjectChanges(box);
+    else if (changed) {
+      // 先保留已展开的行。新一轮从第一页读到原深度，齐了才整批替换。
+      changesPage = newChangesPage(changesPage);
+      delete box._loaded;
+    }
     projectChangesStatus(home?.projects);
-    if (!changesPage && p['more-changes'].getAttribute('aria-expanded') === 'true') box._liveOpen();
+    if (open && (!changesPage || changed)) box._liveOpen();
     else if (changesPage?.loaded && !changesPage.loading) paintProjectChanges(box.querySelector('.rows'), changesPage.items, changesPage.status);
   }
   function paintProjectChanges(ul, items, status) {
@@ -2401,22 +2413,49 @@
   U.fold(parts.projects['more-changes'], parts.projects['changes-box'], async box => {
     if (!home) return false;
     const ul = box.querySelector('.rows'), more = box.querySelector('button');
-    const page = changesPage ||= { kind: viewer, items: new Map() };
+    const page = changesPage ||= newChangesPage();
     async function load() {
       if (page !== changesPage || page.loading) return !!page.loaded;
       more.disabled = page.loading = true;
       projectChangesStatus(home.projects);
       if (!more.hidden) U.waitBusy(more, true);
       else paintProjectChanges(ul, page.items, { loading: true });
-      const cursor = page.cursor;
-      let r;
-      try { r = await window.Live.get('projects/changes', cursor ? { cursor } : null); }
-      catch { r = { readFailed: true }; }
-      if (page !== changesPage || !home) return !!changesPage?.loaded;
+      const items = page.depth ? new Map(page.items) : new Map();
+      let r, cursor = page.cursor, depth = page.depth, batch = page.batch, incomplete, failed;
+      page.target = Math.max(page.target, depth + 1);
+      do {
+        try { r = await window.Live.get('projects/changes', cursor ? { cursor } : null, undefined, true, batch); }
+        catch { r = { readFailed: true }; }
+        if (page !== changesPage || !home || page.kind !== viewer || page.scope !== project) return !!changesPage?.loaded;
+        const kind = r.viewer?.kind || r.meta?.viewer?.kind;
+        const at = r.data?.source_at || r.data?.at || r.meta?.at;
+        const withdrawn = r.publicPaused || r.meta?.publicationRevoked || r.meta?.withdrawn || [401, 403, 410].includes(r.meta?.status);
+        if (withdrawn || kind && kind !== page.kind) {
+          resetProjectChanges();
+          return false;
+        }
+        // 续页已经换批，旧游标不能再用。重试时从新首批补到本次要看的页。
+        if (batch && at && at !== batch) {
+          page.depth = 0;
+          page.cursor = page.batch = undefined;
+          failed = true;
+          break;
+        }
+        failed = !Array.isArray(r.data?.items) || r.readFailed || r.warming && r.again || r.meta?.status >= 400 ||
+          batch && !at || cursor && r.data.next === cursor;
+        if (failed) break;
+        batch = at;
+        for (const item of r.data.items) items.set(item.id, item);
+        incomplete = ['warming', 'unknown', 'partial', 'stale'].includes(r.data.q);
+        if (incomplete && !r.data.next) break;
+        cursor = r.data.next;
+        depth++;
+      } while (cursor && depth < page.target);
       more.disabled = page.loading = false;
       if (U.isBusy(more)) U.waitBusy(more, false, '');
-      if (!Array.isArray(r.data?.items) || r.readFailed || r.warming && r.again || r.viewer?.kind && r.viewer.kind !== page.kind) {
-        const status = page.status = { nextAt: r.nextAt, failed: !!r.readFailed || !r.warming };
+      if (failed || incomplete && !r.data.next) {
+        if (!page.items.size && !failed) page.items = items;
+        const status = page.status = { nextAt: r.nextAt, failed: !!failed && (!!r.readFailed || !r.warming) };
         paintProjectChanges(ul, page.items, status);
         paintHTML(more, '点此重试 ›', false);
         more.hidden = false;
@@ -2427,18 +2466,13 @@
         });
         return false;
       }
-      for (const item of r.data.items) page.items.set(item.id, item);
-      const incomplete = ['warming', 'unknown', 'partial', 'stale'].includes(r.data.q);
-      const retry = incomplete && !r.data.next;
-      page.cursor = retry ? cursor : r.data.next;
-      page.status = incomplete ? { nextAt: r.nextAt } : null;
-      page.loaded = true;
-      paintProjectChanges(ul, page.items, page.status);
-      paintHTML(more, retry ? '点此重试 ›' : '再看一些 ›', false);
-      more.hidden = !retry && !page.cursor;
-      return !retry;
+      Object.assign(page, { items, batch, depth, target: depth, cursor, loaded: true, status: incomplete ? { nextAt: r.nextAt } : null });
+      U.anchor(() => paintProjectChanges(ul, page.items, page.status));
+      paintHTML(more, '再看一些 ›', false);
+      more.hidden = !page.cursor;
+      return true;
     }
-    more.onclick = load;
+    more.onclick = async () => { if (await load() && page === changesPage) parts.projects['changes-box']._loaded = true; };
     return load();
   });
 

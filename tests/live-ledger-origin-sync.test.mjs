@@ -200,7 +200,8 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
     fieldText: field, fieldHtml: field,
     visitorLabel: empty, visitorFieldKind: empty, visitorHiddenTag: empty, itemAmountTag: empty,
     visitorWholeHidden: row => Boolean(row?.whole_hidden),
-    isStale: () => false, offline: () => false, shouldFold: () => false, near() {},
+    isStale: () => false, offline: () => false, shouldFold: () => false, near(_, fn) { events.set('near', fn); },
+    onBeijingDayChange(fn) { events.set('midnight', fn); },
     waitWord: '正在读', againWord: '正在重读', waitLine: waiting, waitCell: waiting,
     waitMissingHtml: (_at, text) => text || '没读到',
     busyHtml: () => '正在读…',
@@ -211,7 +212,8 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
     list: v => Array.isArray(v) ? v : [],
     known: Number.isFinite, int: n => String(Math.round(n)), dec: String, big: String,
     stamp: at => { const t = Date.parse(at); return Number.isFinite(t) ? t : null; },
-    day: () => '12-25', dayKey: () => '2026-12-25', clock: () => '18:00',
+    day: at => LiveTape.dayKey(at).slice(5), clock: () => '18:00',
+    dayKey: at => Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at) + 28800000).toISOString().slice(0, 10) : '',
     when: at => at ? String(at).slice(11, 16) : '',
     niceMax: v => Math.max(1, v),
     line: () => '<svg></svg>',
@@ -264,6 +266,7 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
     fetch: fetchHandler,
   };
   sandbox.window.window = sandbox.window;
+  if (back) sandbox.performance = { ...sandbox.window.performance, now: () => performance.now() };
   if (token) sandbox.localStorage.getItem = k => k === 'wly-cockpit-device' ? token : null;
   vm.runInNewContext(clientSource, sandbox);
   if (issue) {
@@ -870,7 +873,7 @@ test('本人续页断连后保留原稿，重连兑现一次点击，返回按�
   page.clickButton('data-filter', { filter: 'recovered' });
   page.clickButton();
   await waitFor(() => attempts === 1);
-  assert.match(page.html(), /同名事项[\s\S]*正在补读/);
+  assert.match(page.html(), /同名事项[\s\S]*data-older disabled>正在读…<\/button>/);
   await waitFor(() => page.html().includes('第 2 件'), '补读成功', 450);
   assert.equal(backup, 0);
   assert.equal(page.sandbox.window.Live.viewerKind(), 'owner');
@@ -907,6 +910,56 @@ test('本人续页断连后保留原稿，重连兑现一次点击，返回按�
   forbidden = true;
   await restored.sandbox.window.Live.get('ledger', {}, undefined, true);
   assert.doesNotMatch(restored.html(), /同名事项/);
+});
+
+test('后退重建后重选同一件等新经过，主表只改标题时两栏同步，旧详情不改回标题', async () => {
+  const now = Date.now(), at = new Date(now).toISOString(), viewer = { kind: 'owner', device: 'paired' };
+  let seq = 1, reads = 0, release;
+  const delay = new Promise(resolve => { release = resolve; });
+  const page = mountLedgerPage({ now, token: 't'.repeat(43), back: {}, fetchHandler: async url => {
+    if (String(url).includes('release-identity')) return Response.json({ release_id: 'test' });
+    const id = String(url).match(/\/ledger\/([ab])/)?.[1];
+    const item = makeHistoryRow('a', at, '原名', { broken_30d: 3 });
+    const row = { ...item, plain_title: seq === 1 ? '原名' : '新标题' };
+    if (id === 'a' && ++reads === 3) await delay;
+    return Response.json(makeLedgerPayload(at, { viewer, seq, rev: String(seq) + reads, history_total: 2,
+      history: id ? [] : [row, makeHistoryRow('b', at)],
+      extraData: id ? { item: { ...item, id, progress_summary: id + '经过' + reads } } : { repeat_fixes: { items: [item] } } }));
+  } });
+  const pick = id => page.clickButton('data-pick', { pick: id });
+  await waitFor(() => page.html().includes('事项 b'));
+  pick('a'); await waitFor(() => page.html().includes('a经过1'));
+  pick('b'); await waitFor(() => page.html().includes('b经过1'));
+  pick('a'); await waitFor(() => page.html().includes('a经过2'), '回到同一件时显示本次读数');
+  seq++;
+  await page.sandbox.window.Live.get('ledger', {}, undefined, true);
+  await waitFor(() => reads === 3, '只改标题也重读经过');
+  page.events.get('near')();
+  const titles = () => {
+    assert.match(page.html(), /lg-detail__t">新标题/);
+    assert.match(page.sandbox.repeatBox.querySelector('.lg-repcard__top').innerHTML, /lg-detail__t">新标题/);
+  };
+  titles();
+  release();
+  await waitFor(() => page.html().includes('a经过3') && page.sandbox.repeatBox.querySelector('.lg-repcard__top').innerHTML.includes('a经过3'));
+  titles();
+  assert.equal(reads, 3);
+});
+
+test('账本过北京零点重画旧柱标，旧筛选链接回到全部并保留原地址、历史位置', async () => {
+  const now = Date.parse('2026-12-25T15:59:59Z'), at = new Date(now).toISOString();
+  const page = mountLedgerPage({ now, search: '?outcome=obsolete&kind=repair#history', back: { liveUI: { y: 180 } },
+    fetchHandler: async () => Response.json(makeLedgerPayload(at, { history: [makeHistoryRow('ok', at)], history_total: 1,
+      extraData: { summary: { days_7: [{ date: '2026-12-25', opened: 2, closed: 1 }] } } })) });
+  await waitFor(() => page.html().includes('事项 ok'));
+  assert.match(page.html(), /data-filter="" aria-pressed="true"/);
+  assert.equal(page.sandbox.location.search + page.sandbox.location.hash, '?kind=repair#history');
+  assert.equal(page.sandbox.history.state.liveUI.y, 180);
+  assert.match(page.html(), />今天<\/text>/);
+  page.sandbox.Date.now = () => now + 1000;
+  page.events.get('midnight')();
+  assert.doesNotMatch(page.html(), />今天<\/text>/);
+  assert.match(page.html(), />12-25<\/text>/);
 });
 
 test('本人账本与单件轮询失权，移除反复出现和单件标题、状态、正文及原始记录', async () => {

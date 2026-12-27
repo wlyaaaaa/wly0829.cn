@@ -24,6 +24,12 @@
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '已办成', repo_cleanup: '整理仓库', repo_checked: '检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
+  const filters = Object.keys(HISTORY_OUTCOMES).filter(k => k !== 'repo_cleanup' && k !== 'repo_checked');
+  if (params.has('outcome') && !filters.includes(params.get('outcome'))) {
+    params.delete('outcome');
+    const search = params.toString();
+    history.replaceState(history.state, '', location.pathname + (search ? '?' + search : '') + location.hash);
+  }
   const TONE = { fixed: 'ok', repo_cleanup: 'blue', repo_checked: 'soft', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
   const EVENT = { Add: '登记', Reopen: '又出现', Review: '看了一次', attempt: '处理了一轮', Close: '了结', Claim: '接手', ReleaseClaim: '放手，等人接', Handoff: '交接', Defer: '改期', Snooze: '改期', Check: '看了一次' };
   const ROUND = { not_fixed: '这一轮没修好', not_done: '没办成', deferred: '先放一放', superseded: '并进了别的一件' };
@@ -137,6 +143,11 @@
   const titleKey = it => U.fieldText(it.plain_title, viewer).trim() ? 'plain_title' : it.text != null ? 'text' : 'title';
   const titleOf = it => it[titleKey(it)];
   const titleMark = it => U.itemAmountTag(it, titleKey(it), viewer) + vtag(it, ['$', titleKey(it)], '这件账本事项的标题');
+  function detailTitle(summary, item, name) {
+    // 标题和可见性签跟清单走，单件的经过可能还停在上一次。
+    const source = summary && titleOf(summary) != null ? summary : item;
+    return F(titleOf(source), name) + titleMark(source);
+  }
   // 还欠着的只算在做、在等、暂时不修这三种（后台 summary.open 也这样算）；本人定了不修的不算欠着，放进“最近了结的”
   const owed = d => list(d.items).filter(it => it.state);
   const decided = d => list(d.items).filter(it => !it.state && it.outcome === 'wont_fix');
@@ -196,6 +207,7 @@
         <p class="tp-big">${big(oldest.days ?? oldest.age_days, 'oldest')}<small>天</small></p><p class="tp-small lg-oldest__n">${dots}${readingNote(oldestAt)}</p>` : `<p class="tp-empty">${s.oldest_text != null && U.fieldText(s.oldest_text, viewer).trim() && !(open > 0) ? F(s.oldest_text, '跟得最久') : s.open === 0 ? '没有未了结的事' : gap()}</p>`}</section></div>`;
   }
   function pairBars(days) {
+    const today = T.dayKey(new Date(Date.now()).toISOString());
     const max = T.niceMax(Math.max(1, ...days.flatMap(x => [x.opened || 0, x.closed || 0])));
     const W = 330, H = 140, pad = { l: 22, r: 4, t: 16, b: 22 }, w = W - pad.l - pad.r, h = H - pad.t - pad.b, n = days.length, bw = Math.min(14, w / n / 2.6);
     let out = [0, 1].map(f => `<line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${pad.t + h - f * h}" y2="${pad.t + h - f * h}"/><text x="${pad.l - 5}" y="${pad.t + h - f * h + 4}" text-anchor="end">${int(max * f)}</text>`).join('');
@@ -206,7 +218,7 @@
         out += `<rect class="tp-grow" style="animation-delay:${i * 50}ms" x="${bx}" y="${pad.t + h - bh}" width="${bw}" height="${bh}" fill="${c}" rx="1.5"/>`;
         if (known(v)) out += `<text class="tp-val" x="${bx + bw / 2}" y="${pad.t + h - bh - 3}" text-anchor="middle">${int(v)}</text>`;
       });
-      out += `<text x="${cx}" y="${H - 5}" text-anchor="middle">${esc(i === n - 1 ? '今天' : day(x.date + 'T12:00:00+08:00'))}</text>`;
+      out += `<text x="${cx}" y="${H - 5}" text-anchor="middle">${esc(x.date === today ? '今天' : day(x.date + 'T12:00:00+08:00'))}</text>`;
     });
     return `<svg class="tp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="近 7 天每天新进和了结">${out}</svg>`;
   }
@@ -406,7 +418,6 @@
     const counts = d.history_counts || (!next && !(d.history_total > rows.length) &&
       Object.fromEntries(Object.keys(HISTORY_OUTCOMES).map(k => [k, rows.filter(r => r.settled === k).length])));
     const count = key => counts ? ' ' + int(key ? counts[key] ?? 0 : Object.values(counts).reduce((sum, n) => sum + n, 0)) : '';
-    const filters = Object.keys(HISTORY_OUTCOMES).filter(k => k !== 'repo_cleanup' && k !== 'repo_checked');
     const breakdown = counts && (known(week.repo_cleanup) || known(d.history_counts?.repo_cleanup) || counts.repo_cleanup > 0)
       ? `全部历史中，整理仓库${count('repo_cleanup')} 件，其他事项办成${count('fixed')} 件。其他事项包括故障修复、约定检查等。${counts.repo_checked ? `另有${count('repo_checked')} 件只检查了仓库。` : ''}` : '';
     return `<section class="tp-panel lg-done" id="history"><div class="tp-panel__head"><h2>最近了结的</h2></div>
@@ -442,7 +453,7 @@
   }
   function detailKey(d, id) {
     const it = summaryItem(d, id);
-    return [id, it?.changed, it?.last_at, it?.at, it?.check_count, it?.state, it?.outcome, it?.next_at, it?.running?.href, it?.running?.round_id, it?.wait?.kind, claimed(it || {})].join('|');
+    return [id, it?.changed, it?.last_at, it?.at, it?.check_count, it?.state, it?.outcome, it?.next_at, it?.running?.href, it?.running?.round_id, it?.wait?.kind, claimed(it || {}), it && U.fieldText(titleOf(it), viewer)].join('|');
   }
   // 经过里的一步（并成一组的几条事件）：什么时候、一句话、去哪一轮或哪场对话、是不是没修好
   function step(g) {
@@ -501,7 +512,7 @@
     const pending = !it.settled && showProgress(it) ? pendingText(it) : '';
     const next = nextOf(it), note = readNote(up, lines), related = relatedOf(it), chips = chipsOf(d, it);
     return `<section class="tp-panel lg-detail" id="detail"><div class="tp-panel__head"><h2>点开一件</h2>${link('/live/issue/?id=' + encodeURIComponent(it.id), '完整经过 ›')}</div>
-      <p class="lg-detail__t">${F(titleOf(it), '事项标题')}${titleMark(it)}</p><p class="lg-chips">${chips.map(c => `<span class="tp-pill">${c}</span>`).join('')}</p>
+      <p class="lg-detail__t">${detailTitle(summary, it, '事项标题')}</p><p class="lg-chips">${chips.map(c => `<span class="tp-pill">${c}</span>`).join('')}</p>
       ${progress ? `<p class="tp-small">${F(progress, '进展')}</p>` : ''}
       <ol class="lg-steps">${lines || (it.accepted || it.first_at ? `<li><b>${esc(when(it.accepted || it.first_at))}</b>${it.repeat ? '第一次出现' : 'AI 接手'}</li>${it.repeat && it.last_at ? `<li><b>${esc(when(it.last_at))}</b>最近一次又出现</li>` : ''}` : '')}${!lines && it.settled ? `<li><b>${it.at && stamp(it.at) !== stamp(it.accepted) ? esc(when(it.at)) : '哪天定的没记下'}</b>${settledLabel(it.settled)}</li>` : ''}${pending ? `<li class="is-next"><b>现在</b>${pending}</li>` : ''}
         ${it.settled || !stamp(next) ? '' : full(it) ? `<li class="is-next"><b>${esc(when(next))}</b>${it.overdue || stamp(next) <= Date.now() || kindOf(it) !== 'repair' ? '原定核对时间' : '下次核对'}</li>`
@@ -519,6 +530,12 @@
   const dayOf = n => new Date(n * DAY).toISOString();   // 这一天北京 08:00，拿去写“12-06”
   function repeatRows(d) {
     const r = d.repeat_fixes || {}, now = Date.now(), days = repeatDays(d), from = now - days * DAY, today = dayNo(now);
+    if (!list(r.items).length) return [];
+    // 反复出现的记录有时只带登记时的原话，色块也要跟着主表改名。
+    const titles = new Map();
+    for (const row of [...list(d.items), ...list(d.history)]) {
+      if (!titles.has(row.id) && titleKey(row) === 'plain_title') titles.set(row.id, row.plain_title);
+    }
     // 后台给了“近 30 天坏了几次”就只列坏了 2 次以上的（或已转给本人的）；没给这个数的（比如约好再查的那几件只记了重开）不算坏，不进这一块
     const counted = list(r.items).some(it => Number.isInteger(it.broken_30d));
     return list(r.items).filter(it => it.handed_to_owner || (counted ? (broke(it) ?? 0) >= 2 : reopened(it) != null))
@@ -528,7 +545,7 @@
         for (const t of times) { const i = days - (today - dayNo(t)); if (i >= 0) bars[i]++; }
         // 近 3 天（连今天）比再往前 3 天
         const sum = (a, b) => bars.slice(a, b).reduce((x, y) => x + y, 0), near = sum(days - 2), past = sum(days - 5, days - 2);
-        const named = U.fieldText(titleOf(it), viewer).trim() || '这一件', last = times.length ? day(new Date(Math.max(...times)).toISOString()) : '';
+        const named = U.fieldText(titles.get(it.id) ?? titleOf(it), viewer).trim() || '这一件', last = times.length ? day(new Date(Math.max(...times)).toISOString()) : '';
         return { it, id: it.id, n: broke(it) ?? reopened(it) ?? 0, bars, tone: near ? near < past ? 'less' : 'bad' : 'calm',
           name: viewer === 'owner' ? named : publicText(named), line: near ? `近 3 天 ${int(near)} 次，之前 3 天 ${int(past)} 次` : last && `${last} 以后没再坏` };
       });
@@ -796,13 +813,14 @@
   }
   // 右边那张卡：名字、坏了几次、每天几次的柱子、从最近一天往回一天一行（那天修过、恢复过的写在下面）
   function drawRepeatCard(d) {
-    const row = repeatList.find(r => r.id === low.id), fresh = low.state?.data?.item, it = { ...summaryItem(d, low.id), ...row?.it, ...fresh, ...(row ? { repeat: true, broken_30d: row.it.broken_30d } : null) };
+    const row = repeatList.find(r => r.id === low.id), summary = summaryItem(d, low.id), fresh = low.state?.data?.item;
+    const it = { ...summary, ...row?.it, ...fresh, ...(row ? { repeat: true, broken_30d: row.it.broken_30d } : null) };
     if (it.check_count === 0) it.check_count = null;   // 一次没看过就不写“看过 0 次”
     const days = repeatDays(d), today = dayNo(Date.now()), bars = row?.bars || Array(days + 1).fill(0), turned = boxOf.card.dataset.id !== low.id;
     boxOf.card.dataset.id = low.id; boxOf.card.dataset.tone = row?.tone || 'calm';
     put(boxOf.link, link('/live/issue/?id=' + encodeURIComponent(low.id), '完整经过 ›'));
     const events = it.id ? eventsOf(d, it, low) : [], progress = progressOf(it, merge(events, it)), handed = it.handed_to_owner ? it.owner_href ? link(it.owner_href, `已转给${you()} ›`) : `已转给${you()}` : '';
-    put(boxOf.top, `<p class="lg-detail__t">${it.id ? F(titleOf(it), '反复出现的问题') + titleMark(it) : ''}</p>
+    put(boxOf.top, `<p class="lg-detail__t">${it.id ? detailTitle(summary, it, '反复出现的问题') : ''}</p>
       <p class="lg-chips">${chipsOf(d, it).map(c => `<span class="tp-pill">${c}</span>`).join('')}${handed}</p>${progress ? `<p class="tp-small">${F(progress, '进展')}</p>` : ''}`);
     boxOf.chart.hidden = !row;
     setBars(boxOf.bars, bars);
@@ -916,10 +934,13 @@
       if (top >= innerHeight) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       else if (slot === low && (top > innerHeight - 320 || top < -120)) panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
     }
-    await pending;
+    await pending?.promise;
     if (slot.read !== read) return;
-    read.pending = Live.get(`ledger/${encodeURIComponent(id)}`, null).catch(() => null);
-    const s = await read.pending;
+    // 上下两栏同时选中同一件时共用这一轮请求，避免强制重读互相作废。
+    const other = (slot === up ? low : up).read;
+    read.pending = other?.audience === audience && other.pending?.key === read.key ? other.pending
+      : { key: read.key, promise: Live.get(`ledger/${encodeURIComponent(id)}`, null, undefined, true).catch(() => null) };
+    const s = await read.pending.promise;
     if (slot.read !== read) return;
     read.pending = null;
     const withdrawn = s?.publicPaused || s?.meta?.publicationRevoked || [401, 403, 404, 410].includes(s?.meta?.status);
@@ -935,7 +956,7 @@
     const label = reading?.retrying ? '这一页没读到，正在补读 · 点这里重试 ›'
       : reading?.slow ? '这一页还没读到，点这里重试 ›'
       : failed ? '这一页没读到，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
-    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${busy ? ' disabled' : ''}>${busy ? U.busyHtml() + ' 正在补读' : label}</button>` : '';
+    return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${busy ? ' disabled' : ''}>${busy ? U.busyHtml() : label}</button>` : '';
   }
 
   // 共用读口会在一次超时后继续补读。保留它的成功回包，但不让重试和换批反复锁住按钮。
@@ -1142,6 +1163,7 @@
   const page = T.boot({ resource: 'ledger', query, back: '/live/#ledger',
     ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
     onState });
+  U.onBeijingDayChange(() => { if (state?.data && !view) draw(); });
   document.addEventListener('click', e => {
     if (state?.data && e.target.closest('a[href]')) remember(true, !!e.target.closest('#detail a[href]'));
   }, true);

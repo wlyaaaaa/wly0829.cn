@@ -909,7 +909,9 @@
       else latest = [data, meta];
     };
     const subscription = window.Live.watch('projects', query, { data: show, link(state) {
-      if (state.offline || state.meta?.status >= 500) show(null, { ...state.meta, offline: state.offline, nextAt: state.nextAt });
+      if (state.warming || state.offline || state.meta?.status >= 500) show(null, { ...state.meta, warming: state.warming, offline: state.offline, nextAt: state.nextAt });
+      // 重新确认未变时客户端只发连接回调，也要撤下旧读数的提示。
+      else if (activity?.old && state.refreshParts && state.data) show(state.data, state.meta);
     } });
     // get 复用订阅的首笔读数，首屏仍等它返回或走原来的揭页时间。
     const read = window.Live.get('projects', query).then(({ data, meta, nextAt }) => show(data, { ...meta, nextAt }));
@@ -940,14 +942,21 @@
         const reading = row && { ...row, at: local.at };
         if (JSON.stringify(localChanges) !== JSON.stringify(reading)) { localChanges = reading; if (!first) renderBoard(false); }
       }
-      const a = data?.activity, row = a?.items?.find(x => x.id === id);
-      const next = Array.isArray(a?.days) && Array.isArray(row?.commits)
-        ? { days: a.days, commits: row.commits, q: row.q, partial: row.partial, at: a.at || data.at || meta?.at,
-          old: isStale(a) || isStale(row) || meta?.source === 'fallback' || meta?.status >= 500 }
-        // 提交表没回来（读失败、连不上）记 false，和“回来了、里面没有这个项目”（null）分开；还在准备（202）照旧算在读
-        : data == null && !meta?.warming && (meta?.offline || !(meta?.status > 0) || meta.status >= 400) ? false : data == null ? undefined : null;
-      if (!next && activity) {
-        if (next === false && !activity.old) { activity = { ...activity, old: true }; if (!first) renderStrip(proj); }
+      const a = data?.activity, table = Array.isArray(a?.days) && Array.isArray(a.items);
+      const row = table && a.items.find(x => x.id === id);
+      const warming = meta?.warming || meta?.status === 202 || a?.q === 'warming' || data?.q === 'warming';
+      const old = warming || meta?.offline || meta?.readFailed || meta?.status >= 400 || meta?.source === 'fallback' || isStale(data) || isStale(a);
+      // 只有完整名册才能确认项目已退出。缺表、缺列和准备中都不能抹掉原来的曲线。
+      const absent = table && !row && !old && ![a, data].some(x => x.partial === true || ['unknown', 'partial'].includes(x.q));
+      const withdrawn = meta?.withdrawn || meta?.publicationRevoked || [401, 403, 410].includes(meta?.status);
+      let next = warming ? undefined : false;
+      if (withdrawn || absent) next = null;
+      else if (Array.isArray(row?.commits)) next = {
+        days: a.days, commits: row.commits, q: row.q, partial: row.partial, at: a.at || data.at || meta?.at,
+        old: old || isStale(row),
+      };
+      if ((next === false || next === undefined) && activity) {
+        if (!activity.old) { activity = { ...activity, old: true }; if (!first) renderStrip(proj); }
         return;
       }
       const retryAt = next === false ? meta?.nextAt : undefined;
