@@ -8,11 +8,13 @@
   if (!/^(claude|codex|antigravity)$/.test(host) || p.get('only') === '1') return;
   const root = document.getElementById('tp-root');
   if (!root) return;
-  const target = location.hash === '#hours' ? `#hours [data-hours-host="${host}"]` : `#work .ag-work[data-host="${host}"]`;
+  const hours = location.hash === '#hours';
+  const target = hours ? `#hours [data-hours-host="${host}"]` : `#work .ag-work[data-host="${host}"]`;
   let first = true, marked;
   const mark = () => {
     // 「今日实干」在同一页切到单家，前进、后退时筛选相同的两条记录也可能不重画。
-    const el = location.search === entrySearch ? root.querySelector(target) : null;
+    const el = location.search === entrySearch
+      ? root.querySelector(target) ?? (hours ? root.querySelector(`#hours .ag-hpick[data-pick="${host}"]`) : null) : null;
     if (marked && marked !== el) marked.classList.remove('notice-target');
     marked = el;
     if (!el || el.classList.contains('notice-target')) return;

@@ -83,8 +83,11 @@
     if (!c || typeof c !== 'object') return null;
     const runs = (Array.isArray(c.runs) ? c.runs : []).filter(r => at(r.started_at) || at(r.finished_at)).sort((a, b) => (at(b.finished_at) ?? at(b.started_at)) - (at(a.finished_at) ?? at(a.started_at)));
     const done = runs.filter(r => r.result !== 'running' && at(r.finished_at));
-    const last = done[0] || null, firstDay = K.dayId(now - 6 * DAY);
-    const week = done.filter(r => at(r.finished_at) <= now && K.dayId(at(r.finished_at)) >= firstDay);
+    const last = done[0] || null, firstDay = K.dayId(now - 6 * DAY), today = K.dayId(now);
+    const week = done.filter(r => {
+      const day = K.dayId(at(r.finished_at));
+      return firstDay <= day && day <= today;
+    });
     const days = Array.from({ length: 7 }, (_, i) => { const t = now - (6 - i) * DAY; return { key: K.dayKey(t), bytes: null, runs: 0, partial: false }; });
     let total = null, partial = false;
     for (const r of week) {

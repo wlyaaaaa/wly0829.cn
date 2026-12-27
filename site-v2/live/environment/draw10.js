@@ -39,6 +39,11 @@
     const ok = list.filter(w => DAY_RE.test(w?.from) && DAY_RE.test(w?.to) && (w.count === null || Number.isInteger(w.count) && w.count >= 0));
     return ok.length && ok.length === list.length ? ok : null;
   }
+  function softwareName(r) {
+    const versions = [...new Set([r.previous_version, r.version].filter(Boolean))];
+    const suffix = typeof r.name === 'string' && versions.map(v => ' ' + v).find(v => r.name.endsWith(v));
+    return { name: suffix ? r.name.slice(0, -suffix.length) : r.name, versions };
+  }
   function weeklyChart(d, items) {
     const list = weeks(d);
     if (!list) return '';
@@ -60,7 +65,7 @@
       if (w.count !== 0 || !coverageKnown) {
         const rows = items.filter(r => w.from <= r.date && r.date <= w.to);
         const names = rows.length === w.count && rows.every(r => typeof r.name === 'string' && r.name.trim())
-          ? new Set(rows.map(r => r.name.trim())).size : 0;
+          ? new Set(rows.map(r => softwareName(r).name.trim())).size : 0;
         return `${w.count} 条变化${names ? `（涉及 ${names} 个软件）` : ''}`;
       }
       const fullyObserved = startDay <= w.from && w.to <= lastDay && !d.missing_dates.some(day => w.from <= day && day <= w.to);
@@ -106,10 +111,8 @@
     if (!d.items.length && !weeks(d)) return d.gap ? `${title}<p class="env-note">${U.fieldHtml(typeof d.gap === 'string' ? dateText(d.gap) : d.gap, { name: '软件变化记录', kind: viewer })}</p>` : `${title}<p class="env-note">这一段没有软件变化记录</p>`;
     const items = visible(d, viewer), chart = weeklyChart(d, items);
     const rows = items.map(r => {
-      const versions = [...new Set([r.previous_version, r.version].filter(Boolean))];
+      const { name, versions } = softwareName(r);
       const kind = r.kind === 'updated' && versions.length === 2 ? '' : ({ installed: '新装', updated: '升级／版本变化', uninstalled: '卸载' })[r.kind] || r.kind;
-      const suffix = typeof r.name === 'string' && versions.map(v => ` ${v}`).find(v => r.name.endsWith(v));
-      const name = suffix ? r.name.slice(0, -suffix.length) : r.name;
       const versionText = versions.map(v => U.fieldHtml(v, { name: '版本', kind: viewer })).join(' → ');
       const nameHtml = U.fieldHtml(name, { name: '软件', kind: viewer });
       // 有小柱图时照 B 图左边一列一句；没有每周件数时按列铺满整宽（日期｜软件｜怎么变｜在哪个盘），不让右边空一大片

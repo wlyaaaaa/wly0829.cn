@@ -152,7 +152,7 @@
       : !retired && (current === 'failed' || copy?.failed > 0) ? 'failed' : '';
     const evidence = rest.map(value => value === '上次确认有副本'
       ? `<span class="backup-evidence-label">${esc(value)}</span>`
-      : esc(value).replace(/^((?:已读|核对过) [\d,.]+ (?:份|个受管文件))|保留旧副本/g, '<span class="backup-phrase">$&</span>'));
+      : esc(value).replace(/^((?:已读|核对过) [\d,.]+ (?:份|个受管文件|个镜像链文件))|保留旧副本/g, '<span class="backup-phrase">$&</span>'));
     const archiveList = archiveDates.length ? `<span class="backup-evidence-label">归档日期：</span>${archiveDates.map(at => {
       const bytes = archiveBytes.get(at);
       return `<span class="live-unit">${esc(stamp(at))}${Number.isFinite(bytes) ? `（${esc(U.gb(bytes))}）` : ''}</span>`;
@@ -399,7 +399,8 @@
       const rest = [copy?.bytes != null && esc(count(copy, 'bytes', U.gb)), c.archiveList];
       if (id === 'system_images' && key !== 'local') {
         const listed = points?.filter(p => pointTargets(p).includes(key));
-        if (listed?.length) rest.push(`清单列出 ${listed.length} 个恢复点${listed[0].at ? `，最近恢复点 ${esc(stamp(listed[0].at))}` : ''}`);
+        const latest = listed?.find(p => p.at);
+        if (listed?.length) rest.push(`清单列出 ${listed.length} 个恢复点${latest ? `，最近恢复点 ${esc(stamp(latest.at))}` : ''}`);
       }
       if (key === 'g' && ['documents_and_local_saves', 'downloads_personal_data'].includes(id) && copy?.bytes_at)
         rest.splice(1, 0, `大小测于 ${esc(stamp(copy.bytes_at).trim())}`);

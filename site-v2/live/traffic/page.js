@@ -67,7 +67,7 @@
       const spans = [...new Set(gapsOf(day))], why = spans.length ? `${spans.join('、')} 没测到` : sp(day.gap || '') || (U.date(day.at || day.date) === U.date(today?.to || '') ? '今天还没过完、有一段还没测到' : '有一段没测到');
       return `${U.date(day.at || day.date)}（${why}）`; });
     const notes = dashed.length ? [`虚线框的柱子是那天没测全，实际只会比画出来的多：${dashed.join('；')}`] : [];
-    if (d.month?.gap_details?.length) notes.push('柱图按小时记录和采样是否中断来标缺口。月记还列出偶尔没记到是哪个程序在用的时段，即使柱子没有虚线，也可能有这类漏记。');
+    if (rows.length && d.month?.gap_details?.length) notes.push('柱图按小时记录和采样是否中断来标缺口。月记还列出偶尔没记到是哪个程序在用的时段，即使柱子没有虚线，也可能有这类漏记。');
     $('days-note').textContent = notes.join('。');
     $('days-note').hidden = !notes.length;
     $('days-quality').textContent = lower.length ? `${lower.map(i => `.page--traffic #traffic-days .vz-bars__body path:nth-child(${i})`).join(',')}{fill-opacity:.4;stroke:var(--ink-soft);stroke-width:1;stroke-dasharray:3 3}` : '';

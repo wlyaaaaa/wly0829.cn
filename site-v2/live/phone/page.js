@@ -445,13 +445,14 @@
   }
   // 旧榜没有覆盖标记。只对照同一版、同一截止时刻且名称和用时都能唯一对应的应用。
   function withCoverage(apps, table) {
-    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.at)) return apps.items;
+    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.at ?? apps.source_at)) return apps.items;
     return apps.items.map(a => {
-      if (Object.hasOwn(a, 'usage_coverage_complete') || typeof a.name !== 'string' || !Number.isFinite(a.seconds)) return a;
+      if (!needsCoverage(a)) return a;
       const matches = table.items.filter(row => row.name === a.name && row.usage_seconds === a.seconds);
       return matches.length === 1 && matches[0].usage_coverage_complete === false ? { ...a, usage_coverage_complete: false } : a;
     });
   }
+  const needsCoverage = a => typeof a?.name === 'string' && Number.isFinite(a.seconds) && !Object.hasOwn(a, 'usage_coverage_complete');
   function paintRank(host, graph, items, field, unit) {
     const rows = items == null ? null : [...items].sort((a, b) => (b[field] ?? -Infinity) - (a[field] ?? -Infinity));
     const nameField = a => viewer !== 'owner' && a.visibility === 'owner' ? a : a.name;
@@ -766,12 +767,12 @@
         if (checkedApps !== apps || !appItems) {
           checkedApps = apps;
           rankItems = appItems;
-          if (shownRanges[key] === '7d' && appItems?.some(a => !Object.hasOwn(a, 'usage_coverage_complete'))) {
+          if (shownRanges[key] === '7d' && appItems?.some(needsCoverage)) {
             window.Live.get('phone/apps', null).then(s => {
               if (apps !== series(key, 'usage-apps') || s.viewer?.kind !== viewer || s.publicPaused || denied(s.meta) || shownRanges[key] !== '7d') return;
               rankItems = withCoverage(apps, s.data);
               paintRank(rankHost, rank, rankItems, 'seconds', 's');
-            });
+            }).catch(() => {});
           }
         }
         paintRank(rankHost, rank, rankItems, 'seconds', 's'); chartWait(rankHost, key, '应用用时排行', apps, appItems);
@@ -1149,7 +1150,7 @@
     const usage = series('usage', 'usage-days'), days = usage?.daily_states?.days;
     if (chartPrivate(usage) || days?.length !== 7 || !days.every(d => Number.isFinite(d.phone?.on))) return null;
     const incomplete = days.some(d => d.phone.unrecorded > 0 || d.phone.pending > 0);
-    return { key: 'screen_on', label: incomplete ? '近 7 天已记录亮屏' : '近 7 天亮屏',
+    return { key: 'screen_on_7d', label: incomplete ? '近 7 天已记录亮屏' : '近 7 天亮屏',
       value: days.reduce((total, d) => total + d.phone.on, 0), unit: 's' };
   }
   function groupMetrics(key) {
@@ -1298,11 +1299,11 @@
       }
       const source = key === 'network' && ['ok', 'stale', 'partial'].includes(phone?.network?.traffic?.state)
         ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 Wi-Fi']] : figures[key];
-      const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
+      const weekly = key === 'usage' && shownRanges.usage === '7d' && weekScreen();
+      const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || id === 'screen_on' && weekly || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
         const m = metric(id), n = val(id);
         if (key === 'usage' && shownRanges.usage === '7d') {
-          const weekly = id === 'screen_on' && weekScreen();
-          if (weekly) return weekly;
+          if (id === 'screen_on' && weekly) return weekly;
           label = readingDay(id) + label;
         }
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
