@@ -976,7 +976,10 @@
     }).join('') + (defaultValue ? networkRow('默认数据卡', fh(defaultValue, '默认数据卡')) : '');
     const traffic = phone?.network?.traffic;
     const project = trafficProject?.viewer === viewer && trafficProject.data?.sections?.flatMap(s => s.metrics || []);
-    const data = id => metric(id) || (project || []).find(m => m.id === id);
+    // 两个读口独立刷新，项目合计只补同一份流量记录，缺合计时保留分卡读数。
+    const sampleAt = Date.parse(traffic?.at);
+    const data = id => metric(id) || (project || []).find(m => m.id === id
+      && Date.parse(m.source_at ?? m.at) === sampleAt && (m.value != null || networkPrivate(m)));
     const hiddenTraffic = networkPrivate(traffic), trafficAt = !hiddenTraffic && readingStamp(traffic?.at);
     const old = traffic?.state === 'stale' || trafficAt && traffic?.stale_after != null
       && (Date.parse(phoneVisitorAt) || Date.now()) - Date.parse(traffic.at) > traffic.stale_after * 1000;
