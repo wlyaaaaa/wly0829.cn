@@ -113,7 +113,7 @@
 .page--project:has(#pj-board[data-precise-project]) .pj-strip { display: flex; flex-wrap: wrap; }
 .page--project:has(#pj-board[data-precise-project]) .pj-strip > .pj-cell { flex: 1 0 auto; min-width: min-content; }
 .page--project:has(#pj-board[data-precise-project]) .pj-strip > .pj-strip-note { flex-basis: 100%; }
-.page--project:has(#pj-board[data-precise-project]) .pj-strip :is(.pj-cell__k, .pj-cell__sub) { white-space: nowrap; letter-spacing: normal; }
+.page--project:has(#pj-board[data-precise-project]) .pj-strip :is(.pj-cell__k, .pj-cell__sub:not(.is-scale + *)) { white-space: nowrap; letter-spacing: normal; }
 @media (min-width: 1200px) {
   .page--project:has(#pj-board[data-precise-project="vault-tool"]) #pj-hero.card[data-pic] { --win: 420px; }
 }
