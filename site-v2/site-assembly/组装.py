@@ -327,7 +327,10 @@ def project_visibility():
                        if r['项目ID'].lower() in keys or links.get(r['项目ID'], '').lower() in keys or r['中文名'] in names}
     skills = {r['技能ID'].lower() for r in read_table(text, '技能表')
               if r['归属项目ID'].lower() in projects or r['技能ID'].lower() in projects}
-    return {'public': sorted(public), 'hidden': (sorted(projects), sorted(skills))}
+    live_names = {e['repo'].rsplit('/', 1)[-1].lower().removeprefix('.'): e['website']['display_name']
+                  for e in entries if e.get('website', {}).get('visibility') in ('public', 'frozen_static')
+                  and e['website'].get('display_name')}
+    return {'public': sorted(public), 'hidden': (sorted(projects), sorted(skills)), 'live_names': live_names}
 
 
 def hidden_ids(visibility=None):
@@ -1695,7 +1698,7 @@ def build_page_heads(real_pages, skill_cards):
         description = access_description if path == SITE / 'computer-access/index.html' else re.split(r'(?<=[。！？])', description, maxsplit=1)[0]
         tags = '<meta name="color-scheme" content="only light">\n<style>:root{color-scheme:only light}</style>\n'
         tags += '<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n'
-        if path != SITE / '404.html':
+        if path not in (SITE / '404.html', SITE / 'live/project/index.html'):
             route = '/' + path.relative_to(SITE).as_posix()
             if route.endswith('index.html'):
                 route = route[:-10]

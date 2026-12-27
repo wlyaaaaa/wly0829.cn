@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import test from 'node:test';
+import { runInNewContext } from 'node:vm';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const siteUrl = 'https://wly0829.cn';
@@ -17,8 +18,7 @@ const meta = (html, name) => decode(html.match(new RegExp(`<meta\\b[^>]*\\b(?:na
 function assertCurrentDocument(html, route) {
   if (/http-equiv="refresh"/.test(html) || /<meta[^>]*(?:robots|googlebot)[^>]*noindex/.test(html.split('</head>')[0])) return false;
   const canonical = html.match(/<link[^>]*rel="canonical"[^>]*href="([^"]+)"/)?.[1];
-  assert.ok(canonical?.startsWith(siteUrl + '/'), `${route} lacks a site canonical`);
-  assert.equal(canonical, new URL(route, siteUrl).href, `${route} canonical drifted`);
+  assert.equal(canonical, route === '/live/project/' ? undefined : new URL(route, siteUrl).href, `${route} canonical drifted`);
   assert.match(html, /<main[\s>]/, `${route} lacks static content`);
   return true;
 }
@@ -31,8 +31,29 @@ test('SEO, sitemap, robots and custom 404 match the current route set', async ()
     assert.ok(title && meta(html, 'description')?.trim(), `${route} lacks title or description`);
     assert.equal(meta(html, 'og:title'), title, `${route} Open Graph title drifted`);
     assert.equal(meta(html, 'og:description'), meta(html, 'description'), `${route} Open Graph description drifted`);
-    assert.equal(meta(html, 'og:url'), new URL(route, siteUrl).href, `${route} Open Graph URL drifted`);
     assert.match(meta(html, 'og:image') || '', /^https:\/\//, `${route} lacks a share image`);
+    if (route === '/live/project/') {
+      assert.equal(meta(html, 'og:url'), undefined);
+      const script = html.match(/<script id="project-head">([\s\S]*?)<\/script>/)[1];
+      const covers = JSON.parse(await readFile(path.join(root, 'dist/live/project/cover-links.json'), 'utf8'));
+      for (const [slug, id] of Object.entries(covers)) {
+        if (!documents.has('/' + slug + '/project.html')) continue;
+        const content = await readFile(path.join(root, 'dist', slug, 'content.js'), 'utf8');
+        if (!content.includes('"/live/project/?id=' + id + '"')) continue;
+        const added = [], tags = {};
+        const document = { head: { append: (...nodes) => added.push(...nodes) },
+          createElement: () => ({ setAttribute(key, value) { this[key] = value; } }),
+          querySelector: key => tags[key] ??= {} };
+        const url = siteUrl + route + '?id=' + encodeURIComponent(id);
+        runInNewContext(script, { document, URLSearchParams, location: new URL(url + '&via=ref#detail') });
+        assert.deepEqual(added.map(node => [node.rel || node.property, node.href || node.content]), [['canonical', url], ['og:url', url]]);
+        assert.ok(document.title && document.title === tags['meta[property="og:title"]'].content);
+        assert.equal(tags['meta[name="description"]'].content, tags['meta[property="og:description"]'].content);
+        indexable.push(url);
+      }
+      continue;
+    }
+    assert.equal(meta(html, 'og:url'), new URL(route, siteUrl).href, `${route} Open Graph URL drifted`);
     indexable.push(new URL(route, siteUrl).href);
   }
   const sitemap = await readFile(path.join(root, 'dist/sitemap.xml'), 'utf8');
