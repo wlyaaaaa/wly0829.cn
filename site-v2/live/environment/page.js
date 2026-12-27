@@ -337,7 +337,8 @@
     if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return daily || links.daily?.readFailed ? esc(missing('daily', d?.gap)) : U.waitCell(U.waitWord);
     const field = (v, name) => U.fieldHtml(v, { name, kind });
     const tiles = items.slice(0, dailyShown).map((row, i) => {
-      const version = row.version ? field(row.version, '装的版本') : row.installed === false ? '未装' : esc(missing('daily', row.version_gap));
+      const version = row.version ? field(row.version, '装的版本') : row.installed === false ? '未装'
+        : row.version_gap ? field(row.version_gap, '版本说明') : esc(missing('daily'));
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
       const history = change ? esc(change.text) : row.date_gap ? field(row.date_gap, '日期说明') : row.installed === false ? '' : links.daily?.readFailed || row.read_error || row.q === 'unknown' ? esc(missing('daily', row.gap || '这次未能读取安装日期'))
