@@ -552,70 +552,115 @@
   const fileTag = item => { const tag = U.visitorLabel(item, ['$', 'name', 'file_name', 'filename', 'relative_path'], '这个文件名', viewer); return tag ? ` ${tag}` : ''; };
   const countWords = n => n >= 10000 ? `${(Math.round(n / 1000) / 10).toLocaleString('zh-CN')} 万个` : `${n.toLocaleString('zh-CN')} 个`;
   const nameSentence = (n, what) => Number.isSafeInteger(n) ? n > 0 ? `这里是${what} ${countWords(n)}文件名，本人版能看到全部，所以不予展示` : '' : `这里是${what}文件名，本人版能看到全部，所以不予展示`;
+  let filesPending;
   function stopFiles() {
     filesWatch?.stop();
-    filesWatch = null;
+    filesWatch = filesPending = filesRequest = null;
     filesStatus.textContent = '';
   }
-  function resetFiles(target = filesTarget, keepDisplayed = false) {
+  function clearFiles() {
+    filesHead = filesPending = filesRequest = filesState = null; fileLimit = 5;
+    filesStatus.textContent = '';
+    U.html(files, '');
+  }
+  function resetFiles(target = filesTarget) {
     stopFiles();
     filesTarget = target;
-    filesHead = filesRequest = filesState = null; fileLimit = 5;
+    clearFiles();
     if (filesFold) filesFold._loaded = false;
-    files.inert = keepDisplayed;
-    if (!keepDisplayed) U.html(files, '');
   }
   const filesResource = () => `backups/${encodeURIComponent(id)}/files${params.has('fixture') && filesTarget === 'photos' ? '-photos' : ''}`;
   const filesQuery = cursor => ({ target: filesTarget === 'photos' ? 'photos' : null, cursor });
   // 后台这次回 503（重启后首轮发布没齐这类）时手上有数就留着、由共用那句标几点的；只有真没数或 404 才写读不到（D6）
   const filesUnavailable = state => state.data == null || !offline() && state.meta?.status === 404
     || state.viewer?.kind === 'owner' && viewer !== 'owner';
+  const withdrawnFiles = s => s.publicPaused || s.meta?.publicationRevoked || s.meta?.withdrawn;
+  // 续页的游标只表示文件位置。先核对采集时间，再按已展开的范围一次换整份。
+  function readFiles(first, current, manual) {
+    const at = first.meta.at;
+    const depth = () => manual ? first.data.items.length + 1
+      : Math.min(fileLimit, filesState.data.items.length) + (filesRequest ? 5 : 0);
+    return U.refillList(first, depth, async cursor => {
+      if (!current()) return null;
+      const s = await window.Live.get(filesResource(), filesQuery(cursor), undefined, true, at);
+      if (!current()) return null;
+      if (withdrawnFiles(s)) {
+        clearFiles();
+        U.html(files, U.waitLine(U.againWord, '', s.nextAt));
+        return null;
+      }
+      if (s.again) return s;
+      if (filesUnavailable(s) || !Array.isArray(s.data?.items) || s.viewer?.kind !== first.viewer?.kind) return null;
+      if (s.meta.at !== at || (s.meta.visitorAt && first.meta.visitorAt && s.meta.visitorAt !== first.meta.visitorAt)) {
+        if (manual) {
+          await window.Live.get(filesResource(), filesQuery(null), undefined, true);
+          if (current()) await filesPending?.read;
+        }
+        return null;
+      }
+      return s;
+    }, current, undefined, manual ? undefined : () => {
+      filesStatus.textContent = U.olderNote(filesState.meta.at, { stale: true });
+    });
+  }
   function watchFiles() {
     if (!set || !filesOpen() || notApplicable(set.transfer_summary) || notApplicable(set[filesTarget])) return false;
     if (filesWatch) return true;
     if (!filesState) filesStatus.innerHTML = U.waitLine(U.waitWord, id === 'personal_media' ? `「${CLOUDS[filesTarget]}」的明细` : '逐项明细');
     const resource = filesResource(), query = filesQuery(null);
-    const refresh = U.refreshList(cursor => window.Live.get(resource, { ...query, cursor }), (data, meta) => {
-      filesHead = meta.filesHead; filesRequest = null;
-      if (data) { filesState = { ...meta.state, data }; renderFiles(filesState); }
-    }, () => filesState?.data, undefined, () => filesWatch === subscription);
-    let refilling;
-    const subscription = filesWatch = window.Live.watch(resource, query, {
-      link(state) {
-        if (state.data == null && ['idle', 'wait', 'slow'].includes(state.phase)) return;
-        filesStatus.textContent = '';
-        files.inert = false;
+    filesWatch = window.Live.watch(resource, query, {
+      async link(state) {
+        if (withdrawnFiles(state) || filesState && state.viewer?.kind !== filesState.viewer?.kind) clearFiles();
         if (state.meta?.publicationRevoked) {
-          refresh(null, state.meta); filesHead = filesRequest = filesState = null; fileLimit = 5;
           U.html(files, U.waitLine(U.againWord, '', state.nextAt));
           return;
         }
-        if (filesUnavailable(state) || !Array.isArray(state.data?.items)) {
+        if (state.data == null && ['idle', 'wait', 'slow'].includes(state.phase)) return;
+        if (!filesState) filesStatus.textContent = '';
+        if (filesState && !state.offline && (state.readFailed || state.meta.readFailed || state.meta.status >= 400)) {
+          filesStatus.textContent = U.olderNote(filesState.meta.at, { stale: true });
+          return;
+        }
+        if (withdrawnFiles(state) || filesUnavailable(state) || !Array.isArray(state.data?.items)) {
           if (!filesState) U.html(files, `<p class="fe-l3b-note">${state.offline ? esc(missing('在等、没传成的资料')) : state.meta?.status === 403 ? U.fieldHtml({ visibility: 'owner' }, { name: '逐项明细', kind: 'public' }) : state.meta?.withdrawn ? '没有这份逐项明细' : U.waitMissingHtml(state.nextAt, U.fieldText(state.data?.gap, viewer), state.readFailed)}</p>`);
           return;
         }
-        const head = JSON.stringify(state.data);
-        if (head === filesHead || head === refilling) return;
-        refilling = head;
-        void Promise.resolve(refresh(state.data, { ...state.meta, state, filesHead: head })).finally(() => { if (refilling === head) refilling = null; });
+        const { at, visitorAt } = state.meta;
+        const head = JSON.stringify([U.listAudience(state.meta), at, visitorAt, state.data]);
+        if (head === filesHead) { filesStatus.textContent = ''; return; }
+        if (head === filesPending?.head) return;
+        const pending = filesPending = { head };
+        const current = () => filesPending === pending;
+        let data = state.data;
+        if (filesState && data.next) {
+          pending.read = readFiles(state, current, false);
+          data = await pending.read;
+        }
+        if (!current()) return;
+        filesPending = null;
+        if (!data) return;
+        filesStatus.textContent = '';
+        const changed = filesRequest || !filesState || JSON.stringify(data) !== JSON.stringify(filesState.data);
+        if (filesRequest) fileLimit += 5;
+        if (!data.next) fileLimit = Math.min(fileLimit, Math.max(5, data.items.length));
+        filesHead = head; filesRequest = null;
+        filesState = { ...state, data };
+        if (changed) renderFiles(filesState);
       }
     });
     return true;
   }
   function loadFiles(cursor) {
-    if (!cursor || !filesState || offline()) return false;
-    if (filesRequest) return filesRequest;
-    const request = window.Live.get(filesResource(), filesQuery(cursor)).then(state => {
+    if (!cursor || cursor !== filesState?.data.next || offline()) return false;
+    if (filesRequest) return filesRequest.promise;
+    const request = filesRequest = {};
+    return request.promise = readFiles(filesState, () => filesRequest === request, true).then(data => {
       if (filesRequest !== request) return false;
       filesRequest = null;
-      if (state.meta?.publicationRevoked) filesStatus.innerHTML = U.waitCell(U.againWord, '逐项明细', true, state.nextAt);
-      if (filesUnavailable(state) || state.viewer?.kind !== filesState?.viewer?.kind || !Array.isArray(state.data?.items)) return false;
-      const prior = filesState.data.items || [], seen = new Set(prior.map(item => item.id));
-      state = { ...state, data: { ...state.data, items: [...prior, ...(state.data.items || []).filter(item => !seen.has(item.id))] } };
+      if (!data) return false;
       fileLimit += 5;
-      filesStatus.textContent = ''; filesState = state; renderFiles(state); return true;
+      filesStatus.textContent = ''; filesState = { ...filesState, data }; renderFiles(filesState); return true;
     });
-    return filesRequest = request;
   }
   function renderFiles(state) {
     const d = state.data, files = d.items || [], named = files.filter(item => item.name != null);
@@ -637,11 +682,11 @@
       + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${U.labeledHtml(item, 'reason', '文件没传成的原因', viewer, said(item.reason, '没传成的原因'))}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
     const nextPage = fileLimit >= named.length && Boolean(d.next);
     nextBatch($('files'), named.length, fileLimit, async event => {
-      if (!nextPage) { fileLimit += 5; renderFiles(state); return; }
+      if (!nextPage) { fileLimit += 5; renderFiles(filesState); return; }
       const button = event.currentTarget;
       button.disabled = true;
       button.innerHTML = U.busyHtml();
-      if (!await loadFiles(d.next) && button.isConnected && !$('files').inert) {
+      if (!await loadFiles(d.next) && button.isConnected) {
         button.disabled = false;
         button.textContent = '重试下一批 ›';
       }
