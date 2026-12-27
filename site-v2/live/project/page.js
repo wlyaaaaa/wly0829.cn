@@ -1838,7 +1838,11 @@
   }
   function heroActs(d) {
     const out = [];
-    if (coverSlug) out.push(`<a class="more more--link" href="/${esc(enc(coverSlug))}/project.html">项目介绍 <span class="more__chev">↗</span></a>`);
+    if (coverSlug) {
+      const secret = projectViewer === 'public' && (/^project-[0-9a-f]{32}$/.test(d.id) ||
+        U.visitorFieldKind(d, ['$', 'name']) || U.guideNameMasked(d, 'name'));
+      out.push(U.projectGuideLink(coverSlug, secret ? '' : titleText(d.name || d.id, ''), true));
+    }
     for (const l of d.links || []) if (l.href && !(coverSlug && /^项目介绍(?:\s*↗)?$/.test(sp(l.label)))) out.push(`<a class="more more--link" href="${esc(route(l.href))}">${esc(sp(l.label))} <span class="more__chev">↗</span></a>`);
     const item = askItem(d);
     const act = (d.actions || []).filter(a => a.kind === 'copy' || a.href).map(a => {

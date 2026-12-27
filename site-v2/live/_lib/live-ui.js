@@ -1480,6 +1480,25 @@
   }
   header();
 
+  // 只拿实况允许显示的原名对照讲解页，访客改写名不能反查。
+  function guideNameMasked(item, key) {
+    return item.content_locked || [item, item[key]].some(v => v?.secret || privateField(v) || pendingField(v) ||
+      v?.visibility === 'rewritten' || v?.public === 'rewrite');
+  }
+  function guideAlias(current, title) {
+    const name = typeof current === 'string' && current.trim();
+    const target = typeof title === 'string' && title.trim();
+    return name && target && name.toLowerCase() !== target.toLowerCase() ? target : '';
+  }
+  function projectGuideLink(slug, name, detail = false) {
+    const alias = guideAlias(name, window.ProjectGuideTitles?.[slug]);
+    const label = detail ? '项目介绍' : '讲解';
+    const cls = detail ? ' class="more more--link"' : '';
+    const pill = detail ? 'height:auto;min-height:30px;box-shadow:inset 0 0 0 1px #00A650;color:var(--ink-soft)' : '';
+    const wrap = alias ? ` style="white-space:normal;overflow-wrap:anywhere;max-width:100%;${pill}"` : '';
+    return `<a${cls}${wrap} href="/${esc(encodeURIComponent(slug))}/project.html">${label}${alias ? ' · ' + esc(alias) : ''} <span class="more__chev">↗</span></a>`;
+  }
+
   function systemProjectLinks() {
     // 系统页归属和搜索摘要无关；pages.json 在组装时不随站发布。
     const project = {
@@ -1502,7 +1521,7 @@
     // 与项目详情的“项目介绍”共用封面登记：按项目 ID 反查讲解页的目录名。
     fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).then(links => {
       const slug = Object.keys(links).find(slug => links[slug] === project);
-      if (slug) row.insertAdjacentHTML('beforeend', ` · <a href="/${esc(encodeURIComponent(slug))}/project.html">讲解 <span class="more__chev">↗</span></a>`);
+      if (slug) row.insertAdjacentHTML('beforeend', ` · ${projectGuideLink(slug, name)}`);
     }).catch(() => {});
   }
   systemProjectLinks();
@@ -3023,5 +3042,6 @@
       return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
     };
   }
-  window.LiveUI = { lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+  window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink,
+    lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

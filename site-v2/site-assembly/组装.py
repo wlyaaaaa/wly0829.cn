@@ -1632,7 +1632,7 @@ body{background:#f7f2ec}.not-found{position:relative;margin-top:79px}.not-found>
 def build_page_heads(real_pages, skill_cards):
     """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿。"""
     from urllib.parse import quote
-    metadata, titles = {}, {}
+    metadata, titles, project_titles = {}, {}, {}
     live_descriptions = json.loads((S / 'live/pages.json').read_text(encoding='utf-8'))
     for pid, pages in real_pages.items():
         if not pages:
@@ -1640,6 +1640,8 @@ def build_page_heads(real_pages, skill_cards):
         raw = (SITE / pid / 'content.js').read_text(encoding='utf-8')
         data = json.JSONDecoder().raw_decode(raw.split('window.PAGE_DATA = ', 1)[1])[0]
         project_name = next((page['名字'] for page in pages if page['种类'] == '主页'), '')
+        if project_name:
+            project_titles[pid] = project_name
         for page in pages:
             path = SITE / page['地址'].lstrip('/')
             if page['种类'] == '子页':
@@ -1655,10 +1657,12 @@ def build_page_heads(real_pages, skill_cards):
             if variants:
                 image = next((url for width, url in variants if width >= 960), variants[-1][1])
             metadata[path] = (description, image)
-    guides = {c['ID']: [c['地址'], re.split(r'(?<=[。！？])', metadata[SITE / c['地址'].lstrip('/')][0], maxsplit=1)[0]]
+    guides = {c['ID']: [c['地址'], re.split(r'(?<=[。！？])', metadata[SITE / c['地址'].lstrip('/')][0], maxsplit=1)[0], c['名字']]
               for c in skill_cards if c['真']}
-    moved = SITE / 'live/agents/moved.js'
-    moved.write_text('window.AgentSkillGuides = ' + json.dumps(guides, ensure_ascii=False) + ';\n' + moved.read_text(encoding='utf-8'), encoding='utf-8')
+    for script, key, values in [('agents/moved.js', 'AgentSkillGuides', guides), ('_lib/live-ui.js', 'ProjectGuideTitles', project_titles)]:
+        path = SITE / 'live' / script
+        prefix = f'window.{key} = {json.dumps(values, ensure_ascii=False)};\n'
+        path.write_text(prefix + path.read_text(encoding='utf-8'), encoding='utf-8')
     for path in SITE.rglob('*.html'):
         text = path.read_text(encoding='utf-8')
         original_title = html.unescape(re.search(r'<title>(.*?)</title>', text, re.S)[1])

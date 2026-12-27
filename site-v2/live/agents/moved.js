@@ -41,7 +41,8 @@
   const keepLabel = (labels, row) => {
     if (typeof row?.label !== 'string') return;
     const old = labels.get(row.label), kind = U.visitorFieldKind(row, ['$', 'label']);
-    labels.set(row.label, { id: old?.id || row.skill_id, kind: old?.kind === 'hidden' ? 'hidden' : kind || old?.kind });
+    const secret = old?.secret || U.guideNameMasked(row, 'label');
+    labels.set(row.label, { id: old?.id || row.skill_id, kind: old?.kind === 'hidden' ? 'hidden' : kind || old?.kind, secret });
   };
   function skillModel(s) {
     const providers = providersOf(s), win = {}, labels = new Map();
@@ -121,10 +122,12 @@
   };
   const readSkillCount = (n, lower) => n == null ? '没采到' : `${n > 0 && lower ? '至少 ' : ''}${int(n)}`;
   function skillName(name, s, w) {
-    const { id, kind } = s.labels.get(name) || {}, tag = kind ? U.visitorLabel({ visitor_labels: { label: kind } }, 'label', '这个技能名', viewer) : '';
-    const guide = viewer === 'public' && kind ? null : window.AgentSkillGuides?.[id];
+    const { id, kind, secret } = s.labels.get(name) || {}, tag = kind ? U.visitorLabel({ visitor_labels: { label: kind } }, 'label', '这个技能名', viewer) : '';
+    const guide = viewer === 'public' && (kind || secret) ? null : window.AgentSkillGuides?.[id];
     const label = esc(name), href = Array.isArray(guide) ? T.path(guide[0]) : '';
-    const title = href ? `<a class="tp-link ag-skill-guide" href="${esc(href)}" data-guide-tip="${esc(guide[1])}">${label}</a>` : label;
+    const alias = href && U.guideAlias(name, guide[2]);
+    const note = alias ? `<span class="ag-guide-name">讲解：${esc(alias)} ›</span>` : '';
+    const title = href ? `<a class="tp-link ag-skill-guide" href="${esc(href)}" data-guide-tip="${esc(guide[1])}">${label}${note}</a>` : label;
     return `<details id="skill-${esc(encodeURIComponent(name))}"><summary class="ag-hrow__name">${tag ? `<span class="ag-hrow__label">${title}</span>${tag}` : title}</summary>
       ${HOSTS.map(h => `<div>${h.name} ${readSkillCount(skillCount(name, h, w), s.lower[h.id])}</div>`).join('')}</details>`;
   }
