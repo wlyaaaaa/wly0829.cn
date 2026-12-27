@@ -294,7 +294,7 @@ def top_pages(counts, routes):
     for name, count in counts:
         pages[public_page(name, routes)] += count
     return [dict(page=p, opens=n, text=f'{p}：打开 {n} 次', state_text='已观察到；日志覆盖不完整')
-            for p, n in pages.most_common()]
+            for p, n in pages.most_common(20)]
 
 
 def visitor_daily(result):
