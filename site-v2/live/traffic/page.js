@@ -55,7 +55,7 @@
     }).filter(Boolean).join('；');
     gapNote.hidden = !gapNote.textContent;
     if (!d) { daily.set(null); $('days-quality').textContent = ''; $('days-note').hidden = true; return; }
-    U.html($('curve-window'), [shownDays === '7' ? '近 7 天 · 小时均值' : '曲线画近 24 小时 · 小时均值，上面的总数从今天 0 点算', U.olderNote?.(d.curve?.at || d.at || d.curve?.to || d.to, d.curve || d)].filter(Boolean).map(esc).join(' · '));
+    U.html($('curve-window'), [shownDays === '7' ? '近 7 天 · 小时均值' : `曲线画近 24 小时 · 小时均值，上面的总数从${totalDay(d)} 0 点算`, U.olderNote?.(d.curve?.at || d.at || d.curve?.to || d.to, d.curve || d)].filter(Boolean).map(esc).join(' · '));
     const keys = ['upload', 'download'], rows = d.days || [], quality = Object.fromEntries(keys.map(key => [key, rows.map(day => dayPartial(day, key, d) ? 'partial' : 'ok')]));
     daily.set(d.days == null ? null : { labels: rows.map(day => ({ text: U.date(day.at || day.date), title: U.date(day.at || day.date) })), values: Object.fromEntries(keys.map(key => [key, rows.map(day => day[key] ?? null)])), quality });
     let column = 0; const lower = rows.flatMap((day, i) => keys.flatMap(key => day[key] > 0 ? (++column, quality[key][i] === 'partial' ? [column] : []) : []));
@@ -64,7 +64,7 @@
       return [...(d.curve?.gaps || []), ...(d.gaps || [])].map(g => [Math.max(start, Date.parse(g.from)), Math.min(end, Date.parse(g.to))]).filter(([a, b]) => a < b)
         .map(([a, b]) => `${U.time(new Date(a).toISOString())}–${b === end ? '24:00' : U.time(new Date(b).toISOString())}`); };
     const dashed = rows.filter((day, i) => keys.some(key => day[key] > 0 && quality[key][i] === 'partial')).map(day => {
-      const spans = [...new Set(gapsOf(day))], why = spans.length ? `${spans.join('、')} 没测到` : sp(day.gap || '') || (U.date(day.at || day.date) === U.date(today?.to || '') ? '今天还没过完、有一段还没测到' : '有一段没测到');
+      const spans = [...new Set(gapsOf(day))], why = spans.length ? `${spans.join('、')} 没测到` : sp(day.gap || '') || (U.date(day.at || day.date) === U.date(Date.now()) ? '今天还没过完、有一段还没测到' : '有一段没测到');
       return `${U.date(day.at || day.date)}（${why}）`; });
     const notes = dashed.length ? [`虚线框的柱子是那天没测全，实际只会比画出来的多：${dashed.join('；')}`] : [];
     if (rows.length && d.month?.gap_details?.length) notes.push('柱图按小时记录和采样是否中断来标缺口。月记还列出偶尔没记到是哪个程序在用的时段，即使柱子没有虚线，也可能有这类漏记。');
@@ -77,6 +77,7 @@
   const when = at => at ? `${U.date(at)} ${U.time(at)}` : (U.offline?.() ? '' : U.collectionText());
   const tightText = text => String(text).replace(/(\d) ([KMGT]?B(?:\/s)?)/g, '$1\u00a0$2').replace(/ · /g, '\u00a0· ');
   const dayLabel = at => at && U.date(at) !== U.date(Date.now()) ? U.date(at) : '今天';
+  const totalDay = (d, cutoff) => dayLabel(d?.window?.from || d?.from || d?.window?.to || d?.to || d?.at || cutoff);
   function dayPartial(day, key, data) {
     if (partial(day, key) || day.partial?.includes(key)) return true;
     if (Array.isArray(day.partial) || day.lower_bound === false || day.at_least === false) return false;
@@ -108,7 +109,7 @@
     const week = /近\s*[7七]/.test(label) || !/今天|今日/.test(label) && shownDays === '7';
     const cutoff = [table?.cutoff_at, table?.at, d?.window?.to, d?.to, d?.measurement === 'attributed_proxy_counters' && d.at]
       .find(at => typeof at === 'string' && at.length > 10 && Number.isFinite(Date.parse(at)));
-    const period = week ? '近 7 个自然日' : dayLabel(d?.to || cutoff);
+    const period = week ? '近 7 个自然日' : totalDay(d, cutoff);
     const basis = table?.basis?.replace(/^今日|^今天/, period) || `${period}已记录的海外代理流量`;
     $('program-title').textContent = [basis, '按代理计数归到程序'].join(' · ');
     $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '这份统计未标采集时刻' : '';
@@ -186,7 +187,7 @@
     today = d;
     if (d) hero.hidden = false;
     const total = d?.upload != null && d?.download != null ? d.upload + d.download : null, status = U.status(d);
-    const day = dayLabel(d?.window?.to || d?.to || d?.at);
+    const day = totalDay(d);
     const cutoff = d?.program_table?.cutoff_at || d?.to || d?.at;
     const title = total == null ? '海外流量' : `${day}${day === '今天' ? '' : ' '}海外流量 ${bytes(total, partial(d, 'upload') || partial(d, 'download'))}`;
     const savedAt = total != null && day !== '今天' && cutoff ? ` · 数据截止 ${when(cutoff)}` : '';

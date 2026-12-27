@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { harness, src } from './live-client-harness.mjs';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 
-const src = path => readFileSync(new URL('../site-v2/live/' + path + '.js', import.meta.url), 'utf8');
 const client = src('_lib/live-client'), page = src('chats/page');
 const portion = (start, end) => page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
 const old = 'f'.repeat(64), current = 'a'.repeat(64), viewer = { kind: 'public', device: 'none' };
@@ -11,17 +10,6 @@ const now = new Date().toISOString(), earlier = new Date(Date.now() - 60000).toI
 const packet = (data, revision = old, at = now, who = viewer) => Response.json({
   at, now, viewer: who, seq: 7, rev: 'same', visibility_revision: revision, data
 });
-function harness(route, owner = false, script = client) {
-  const calls = [], window = {}, document = { addEventListener() {}, querySelector: () => null };
-  const env = { window, document, location: new URL('https://' + (owner ? 'wly0829.cn' : 'example.test') + '/live/' + route),
-    localStorage: { getItem: key => owner && key === 'wly-cockpit-device' ? 'x'.repeat(43) : null, setItem() {} },
-    performance, URL, URLSearchParams, Intl, Date, AbortSignal, AbortController, Headers, Response,
-    setInterval: () => 1, setTimeout: () => 1, clearTimeout() {},
-    fetch: url => String(url).startsWith('/release-identity') ? Promise.resolve(Response.json({}))
-      : new Promise(resolve => calls.push({ url: String(url), resolve })) };
-  runInNewContext(script, env);
-  return { live: window.Live, calls, env };
-}
 
 test('paired list survives 503 and a visitor snapshot, explicit revocation still clears it', async () => {
   const { live, calls } = harness('chats/', true);
@@ -76,8 +64,13 @@ test('new public revision beats sample time and retires loaded archive, pending 
   calls[1].resolve(packet({ items: [{ id: 'before' }] }));
   assert.equal((await late).data, null);
   const stale = live.refreshPath('chats', true);
-  calls[4].resolve(packet({ board: { as_of: now, pinned: [{ id: 'before' }] } }));
+  const cache = packet({ board: { as_of: now, pinned: [{ id: 'before' }] } });
+  cache.headers.set('X-Live-Source', 'visitor-content');
+  calls[4].resolve(cache.clone());
+  await new Promise(setImmediate);
+  calls[5].resolve(cache); // 回源仍是缓存，不能解除旧指纹，也不递归核验。
   await stale;
+  assert.equal(calls.length, 6);
   assert.deepEqual(shown, ['before', 'neutral']);
 });
 
@@ -118,6 +111,9 @@ function boardRenderer() {
     bySortAt: rows => rows, archive: { items: [], cursors: new Set() }, ARCHIVED_DAYS: 7, archiveRule: {}, listWithdrawal: '',
     activeListState: null, colName: k => k, BOARD: { archived: {} }, fullBoard: null, baseBoard: null, homeChats: null,
     wait: html => [{ html }], placeRows: (card, rows) => U.list(card.main, rows) };
+  env.document = {};
+  runInNewContext(src('_lib/live-wait'), env);
+  Object.assign(U, { waitBusy: env.window.LiveWait.waitBusy, isBusy: env.window.LiveWait.isBusy });
   runInNewContext(src('chats/draw10'), env);
   const { dayClock, quotaRecovery, quotaWindow, listedOf, totalOf, peopleIn } = U.chatFields;
   Object.assign(env, { dayClock, quotaRecovery, quotaWindow, listedOf, totalOf, peopleIn });
@@ -145,7 +141,7 @@ test('quota rendering groups only complete results and aligns mixed states with 
 });
 
 test('archive distinguishes missing, count, failure and confirmed zero, and can take older detail independently', () => {
-  const env = boardRenderer(), card = { title: {}, sub: {}, main: {}, rest: {}, more: {}, next: { dataset: {} }, el: { classList: { remove() {}, toggle() {} } } };
+  const env = boardRenderer(), card = { title: {}, sub: {}, main: {}, rest: {}, more: {}, next: { dataset: {}, removeAttribute() {} }, el: { classList: { remove() {}, toggle() {} } } };
   const draw = col => { env.fillColumn(card, 'archived', col, { columns: {} }); return card.main.html; };
   assert.match(draw(), /正在读近 7 天的归档名单/);
   assert.match(draw({ total: 6 }), /共 6 场，正在读名单/);
@@ -236,4 +232,149 @@ test('detail refresh ignores owner notifications and empty data', () => {
   const start = detail.indexOf('if (chat &&', detail.indexOf('data(data, meta)'));
   runInNewContext(detail.slice(start, detail.indexOf('const run = runOf(data)', start)), env);
   assert.ok(env.chat);
+});
+
+const flush = () => new Promise(setImmediate);
+
+test('parallel first reads on the same public version do not suppress one another', async () => {
+  const { live, calls } = harness('chats/');
+  const header = live.get('home', { view: 'header' }), list = live.get('chats');
+  calls[1].resolve(packet({ title: 'list' }));
+  await list;
+  calls[0].resolve(packet({ title: 'header' }));
+  assert.equal((await header).data.title, 'header');
+});
+
+test('retired public fingerprints need a new origin read, even when the same text returns', async () => {
+  for (const source of ['visitor-content', 'oss', null]) {
+    const { live, calls } = harness('chats/', false, client, 'preview.wly0829.cn');
+    const shown = [];
+    live.chatVisibilityChanged = () => shown.push('clear');
+    live.watch('chats', null, { data: d => shown.push(d?.title) });
+    const first = live.get('chats');
+    calls.shift().resolve(packet({ title: 'A' }));
+    await first;
+    const late = live.get('chats', { cursor: 50 }), delayed = calls.shift();
+    const changed = live.refreshPath('chats', true);
+    calls.shift().resolve(packet({ title: 'B' }, current));
+    await changed;
+    delayed.resolve(packet({ items: [{ id: 'old' }] }));
+    assert.equal((await late).data, null);
+    const restore = live.refreshPath('chats', true);
+    if (source) {
+      const stale = packet({ title: 'cache' });
+      stale.headers.set('X-Live-Source', source);
+      calls.shift().resolve(stale);
+      await flush();
+      assert.equal(calls[0].headers['X-Live-Origin-Sync'], '1');
+      assert.equal(calls[0].headers['If-None-Match'], undefined);
+      assert.equal(calls[0].headers['X-Live-Visitor-Content-Generation'], undefined);
+    }
+    assert.deepEqual(shown, ['A', 'clear', 'B']);
+    calls.shift().resolve(packet({ title: 'restored A' }));
+    await restore;
+    const check = live.refreshPath('chats', true);
+    const retiredB = packet({ title: 'cached B' }, current);
+    retiredB.headers.set('X-Live-Source', 'visitor-content');
+    calls.shift().resolve(retiredB);
+    await flush();
+    assert.equal(calls[0].headers['X-Live-Origin-Sync'], '1');
+    calls.shift().resolve(packet({ title: 'restored A' }));
+    await check;
+    assert.deepEqual(shown, ['A', 'clear', 'B', 'clear', 'restored A']);
+    assert.equal(calls.length, 0);
+  }
+});
+
+test('a fresh owner archive read never joins an older request using the same cursor', async () => {
+  const { live, calls } = harness('chats/', true);
+  const read = () => live.get('chats', { window: '7d', state: 'archived', cursor: 13 }, undefined, true);
+  const previous = read(), fresh = read();
+  const reply = id => packet({ items: [{ id }] }, null, now, { kind: 'owner', device: 'paired' });
+  assert.equal(calls.length, 2);
+  calls[1].resolve(reply('fresh'));
+  assert.equal((await fresh).data.items[0].id, 'fresh');
+  calls[0].resolve(reply('obsolete'));
+  assert.equal((await previous).data, null);
+});
+
+test('archive button advances through four batches and an owner refresh replaces the entire tail', async () => {
+  const env = boardRenderer(), jobs = [];
+  const button = { dataset: {}, setAttribute(k, v) { this[k] = v; }, removeAttribute(k) { delete this[k]; },
+    querySelector() { return this.innerHTML.includes('class="wait '); } };
+  const card = { title: {}, sub: {}, main: {}, rest: {}, more: {}, next: button, el: { classList: { remove() {}, toggle() {} } } };
+  const row = (id, title = id) => ({ id, title, sort_at: id === 'one' ? now : earlier });
+  const board = { columns: {}, archived7: { items: [row('one')], next: 1, total: 4 } };
+  const show = () => env.fillColumn(card, 'archived', board.archived7, board);
+  Object.assign(env, { viewer: 'owner', bySortAt: env.U.chatFields.bySortAt, doneCard: card, activeAt: now, boardOf: () => board, $: () => button,
+    isPinned: () => false, countsOnlyText: '', chat: r => r, updateBoard: show, placeRows: (_, rows) => { env.rows = rows.map(r => r.title).join(); } });
+  env.window.Live = { get: (_, { cursor }) => new Promise(resolve => jobs.push({ cursor, resolve })) };
+  runInNewContext(portion('function resetArchive()', 'function readBoard(') +
+    portion('function refreshArchive()', 'function clearBoards('), env);
+  const resolve = (job, items, next) => job.resolve({ data: { items, next }, meta: { status: 200, viewer: { kind: 'owner' } } });
+  show();
+  for (let i = 1; i < 4; i++) {
+    assert.equal(button.disabled, false);
+    assert.equal(button.hidden, false);
+    const page = env.readArchived();
+    assert.equal(button.disabled, true);
+    assert.equal(jobs[0].cursor, i);
+    resolve(jobs.shift(), [row(String(i))], i < 3 ? i + 1 : null);
+    await page;
+    assert.equal(button['aria-busy'], undefined);
+    assert.equal(button.disabled, false);
+  }
+  assert.equal(env.rows, 'one,1,2,3');
+  assert.equal(button.hidden, true);
+  board.archived7 = { items: [row('one')], next: 5, total: 3 };
+  env.refreshArchive();
+  const late = jobs.shift();
+  board.archived7 = { items: [row('one')], next: 6, total: 3 };
+  env.refreshArchive();
+  resolve(late, [row('stale')], null);
+  await flush();
+  assert.equal(button.disabled, true);
+  assert.equal(jobs[0].cursor, 6);
+  resolve(jobs.shift(), [row('1', 'renamed')], 7);
+  await flush();
+  assert.equal(env.rows, 'one,1,2,3');
+  resolve(jobs.shift(), [row('3')], null);
+  await flush();
+  assert.equal(env.rows, 'one,renamed,3');
+  assert.deepEqual([...env.archive.cursors], [6, 7]);
+  assert.equal(button.disabled, false);
+  env.U.waitBusy(button, true);
+  button.innerHTML = '新文字';
+  assert.equal(env.U.isBusy(button), false);
+  assert.equal(button.disabled, false);
+  assert.equal(button['aria-busy'], undefined);
+
+  env.resetArchive();
+  const past = id => ({ ...row(String(id)), sort_at: new Date(Date.parse(now) - (79 + Math.min(id, 15)) * 3600000).toISOString() });
+  board.as_of = now;
+  const head = total => ({ items: Array.from({ length: 13 }, (_, i) => past(i + 1)), next: 13, total });
+  board.archived7 = head(15);
+  show();
+  const all = env.readArchived();
+  resolve(jobs.shift(), [past(14), past(15)], null);
+  await all;
+  assert.equal(env.rows.split(',').length, 15);
+  assert.equal(button.hidden, true);
+  for (const [total, tail, next] of [[15, [14, 17], null], [14, [14], null], [16, [14, 17], 15]]) {
+    board.archived7 = head(total);
+    env.refreshArchive();
+    show();
+    assert.equal(jobs[0].cursor, 13);
+    resolve(jobs.shift(), tail.map(past), next);
+    await flush();
+    assert.deepEqual(env.rows.split(',').slice(13), tail.map(String));
+    assert.equal(button.hidden, !next);
+    assert.equal(button.disabled, false);
+  }
+  const more = env.readArchived();
+  assert.equal(jobs[0].cursor, 15);
+  resolve(jobs.shift(), [past(16)], null);
+  await more;
+  assert.match(env.rows, /,14,16,17$/);
+  assert.equal(button.hidden, true);
 });

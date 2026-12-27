@@ -255,7 +255,8 @@
     const software = additions.software, idle = v('codex_idle'), daily = Array.isArray(software?.items);
     const items = daily ? software.items.filter(item => !guarded(item)) : [];
     const deviceReading = device => !device || guarded(device) ? '' :
-      device.installed === false ? '未安装' : U.fieldText(device.version, viewer);
+      window.ProjectAdditions.deviceGap(device, dayStamp, viewer) ||
+      (device.installed === false ? '未安装' : U.fieldText(device.version, viewer));
     const devicesShown = [['secondary_laptop', '笔记本'], ['phone', '手机']].filter(([key]) =>
       items.some(({ devices }) => devices?.[key]?.installed !== false && deviceReading(devices?.[key])));
     const deviceCutoffs = new Map(devicesShown.map(([key]) => {

@@ -52,7 +52,6 @@
   const brief = (label, level = 'idle') => `<span class="eq-line" data-level="${level}"><i class="eq-dot" data-level="${level}" aria-hidden="true"></i>${esc(label)}</span>`;
   const subsection = (title, html) => `<div class="eq-sub"><h3>${title}</h3>${html}</div>`;
   const galleryHint = '<span class="eq-gallery-hint">点图看大图</span>';
-  const scaleCadence = '计划任务 · 代码变了才重量';
   const bar = (items, { overlap, labelsBelow = false } = {}) => {
     if (!items.every(([, value]) => Number.isFinite(value) && value >= 0)) return `<p class="pj-note">${pending()}</p>`;
     const total = items.reduce((n, [, value]) => n + value, 0);
@@ -88,6 +87,20 @@
       : `<p class="pj-note">${pending()}</p>`}</div>`;
   }
 
+  function serviceLine(metric, label, ready, fallback) {
+    const at = date(metric?.at);
+    if (metric?.read_error === 'source_timeout') {
+      const reason = U.fieldText(metric.gap || metric.unknown_text);
+      const detail = at && reason === `${at.slice(-5)} 的数` ? '' : reason;
+      if (!detail.includes('超时')) metric = { ...metric, gap: ['这次读取超时', detail].filter(Boolean).join(' · ') };
+    }
+    const gap = (U.isStale?.(metric) || metric?.read_error || metric?.readFailed)
+      && window.ProjectAdditions.readingGap(metric, metric.label || '服务状态');
+    if (!gap) return [label ? brief(label, ready ? 'ok' : 'idle') : fallback(), ''];
+    const previous = label ? esc(label) : metric.value ? fallback() : '';
+    return [brief(gap), previous ? `上次${at ? ' ' + at : ''} · ${previous}` : ''];
+  }
+
   function asr({ m, value, field, timed, detail, card, route, more }) {
     const file = value('file_service'), cloud = value('cloud_review'), dictation = value('dictation_status');
     const status = { auto: '开着', paused: '已暂停', expired: '已到期', error: '已暂停' }[cloud?.state] || pending();
@@ -97,9 +110,12 @@
       ? `${cloud.state === 'auto' ? '最早一路的' : ''}免费期 ${freeUntil} 已到` : `免费用到 ${freeUntil}`;
     const latest = date(cloud?.last_run_at);
     const lastResult = cloud?.last_result === 'success' ? '成功' : cloud?.last_result === 'failed' ? '未成功' : '';
-    const fileLine = file?.status === 'on_demand' ? brief('用到时会启动')
-      : file?.status === 'ok' ? brief('文件转写服务正常', 'ok') : field('file_service');
+    const fileLabel = file?.persistence_ready === false ? '转写任务存储未就绪'
+      : { on_demand: '用到时会启动', ok: '文件转写服务正常', error: '文件转写服务异常' }[file?.status];
+    const [fileLine, lastFile] = serviceLine(m.file_service, fileLabel, file?.status === 'ok' && file.persistence_ready !== false, () => field('file_service'));
+    const fileError = file?.status === 'error' && U.fieldText(m.file_service.text);
     const fileCounts = !file || file.status === 'on_demand' ? '' : [
+      fileError && !fileError.startsWith('服务状态：') && fileError !== fileLabel && fileError,
       Number.isFinite(file.queue_length) && `排队 ${number(file.queue_length)}`,
       typeof file.busy === 'boolean' && `正在处理 ${file.busy ? '是' : '否'}`,
       (file.status === 'ok' || Number.isFinite(file.gpu_conflict_count)) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
@@ -118,7 +134,7 @@
       : lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}`
       : noDictation || '听写日志未返回识别时间';
     card('ready', '现在能用吗', every(m, 'dictation_status', 'file_service'), [
-      subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
+      subsection('录音文件', `<p>${[fileLine, lastFile, esc(fileCounts)].filter(Boolean).join(' · ')}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
       subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending())}`),
       subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(dictationResult)}</p>`),
     ].join(''), m.file_service, [speedScope, intro('project-05', 'Win+H 听写怎么用')]);
@@ -149,19 +165,23 @@
   function ocr({ m, value, field, timed, detail, card, route, more }) {
     card('interface', '界面', '', '', null);
     const service = value('service_readiness');
-    const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
+    const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理',
+      job_state_persistence_failed: '任务状态保存失败' }[service?.readiness];
+    const [serviceNow, lastService] = serviceLine(m.service_readiness, readiness, service?.readiness === 'ready', () => field('service_readiness'));
     let status;
-    if (service?.readiness === 'on_demand' && m.service_readiness.q === 'ok') {
-      status = esc(m.service_readiness.note);
+    if (service?.readiness === 'on_demand') {
+      status = m.service_readiness.q === 'ok' ? esc(m.service_readiness.note) : '';
     } else {
       const gpu = { ready: '显卡就绪', not_probed: '显卡尚未探测' }[service?.gpu_status] || window.ProjectAdditions.missing('显卡待补读数');
       const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
       status = `${gpu} · 正在处理 ${jobs}`;
     }
+    const problem = service?.readiness === 'job_state_persistence_failed' && U.fieldText(m.service_readiness.text);
+    status = [lastService, problem && !problem.startsWith('服务正常：') && problem !== readiness && esc(problem), status].filter(Boolean).join(' · ');
     card('ready', '现在能交给它吗', every(m, 'service_readiness'),
-      `<div class="eq-ocr-ready">${readiness ? brief(readiness, service.readiness === 'ready' ? 'ok' : 'idle') : field('service_readiness')}</div>`
+      `<div class="eq-ocr-ready">${serviceNow}</div>`
       + (status ? `<p class="eq-ocr-detail">${status}</p>` : '')
-      + (m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
+      + (!lastService && m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
       + row('最近一次识别', timed('latest_completed'))
       + row('近 7 天', field('recent_7'), '份') + row('近 30 天', field('recent_30'), '份'),
     m.latest_completed || m.service_readiness);
@@ -195,7 +215,7 @@
   let actionPage = 0;
   const actionPageSize = 5;
 
-  function proxy({ m, value, field, detail, card, route, more, viewer }) {
+  function proxy({ m, value, field, detail, card, route, viewer }) {
     const running = value('running')?.count, takeover = value('takeover'), system = value('system_proxy');
     const none = takeover === '未发现活动 TUN';
     const off = none && running === 0 && system === '关';
@@ -217,10 +237,10 @@
     };
     const backupName = /^备用(.+?)保存的 TUN 开关$/.exec(U.fieldText(m.bird_tun?.label, viewer))?.[1];
     const backup = backupName ? `${esc(backupName)}（备用）${U.visitorRewrittenTag('备用客户端名称', '', viewer)}` : '备用客户端';
-    const now = card('now', '现在谁在管上网', '计划任务 · 每 30 秒核验', `<div class="eq-network">${flow}<div>`
+    const now = card('now', '现在谁在管上网', '后台取数时核验', `<div class="eq-network">${flow}<div>`
       + stats([['实际接管', esc(reported)], ['同时运行', Number.isFinite(running) ? `${number(running)} 个` : pending()], ['开关不合习惯', Number.isFinite(value('deviations')) ? `${number(value('deviations'))} ${esc(m.deviations.unit || '项')}` : field('deviations'), detail('deviations')], ['保存的设置合习惯', field('saved')]], 'eq-proxy-stats')
       + `<h3>两家各自保存的开关</h3><table class="eq-proxy-table"><thead><tr><th>客户端</th><th>TUN</th><th>系统代理</th><th>合习惯</th></tr></thead><tbody>${saved('Clash Verge', 'clash_tun', 'clash_proxy')}${saved(backup, 'bird_tun', 'bird_proxy')}</tbody></table></div></div>`,
-    m.takeover, [intro('project-04', '怎么认出接管的代理')]);
+    takeover && m.takeover, [intro('project-04', '怎么认出接管的代理')]);
     now.footerLinks = link(route('/live/traffic/#program-card'), '谁在占流量 · 流量页')
       + link(route('/live/project/?id=pcconfig#pc-wiring'), 'AI 出口和守护 · 电脑大本营');
 
@@ -252,7 +272,15 @@
       newer.onclick = () => { actionPage--; show(); };
       show();
     } else actionPage = 0;
-    more(['installed', 'tracked_files', 'doc_files', 'code_files', 'doc_words'], { installed: clash(field('installed')) }, scaleCadence);
+    const scale = ['tracked_files', 'doc_files', 'code_files', 'doc_words'];
+    const installedAt = Number.isFinite(value('installed')?.count) && date(m.installed.at);
+    const scaleAt = scale.every(key => Number.isFinite(value(key)) && m[key].at === m.tracked_files?.at)
+      && date(m.tracked_files.at);
+    const rows = ['installed', ...scale].map(key => m[key]?.label
+      ? row(esc(m[key].label), key === 'installed' ? clash(field(key)) : field(key), detail(key)) : '');
+    const info = card('more-data', '更多数据', '规模有变化才更新时间', rows.join(''));
+    info.cut.textContent = [installedAt && '客户端核验于 ' + installedAt, scaleAt && '规模截至 ' + scaleAt].filter(Boolean).join(' · ');
+    info.cut.hidden = !info.cut.textContent;
   }
 
   let failoverPage = 0;

@@ -26,14 +26,16 @@ test('visit charts retry only the missing section, pause when hidden and ignore 
     if (section === 'daily' && calls.length <= 3) throw new TypeError('disconnected');
     return { meta: { status: 200 }, data: { items: [{ page: '/', opens: 9 }], total: 1, at: 'now' } };
   };
-  let ranks;
-  const window = { addEventListener, Live: { get }, LiveViz: { rank: () => ({ set: rows => { ranks = rows; } }) },
-    LiveUI: { html: noop, esc: String, waitWord: 'wait', waitMissing: noop, isStale: () => false, dottedParts: noop, visitorRewrittenTag: noop },
-    ProjectAdditions: { missing: noop, readingLine: noop, readingStatus: noop, retryStatus: String } };
+  let ranks, emptyRank, visitHtml;
+  const window = { addEventListener, Live: { get }, LiveViz: { rank: (_, opts) => ({ set: rows => { ranks = rows; emptyRank = opts.empty; } }) },
+    LiveUI: { html(_, text) { if (text?.includes('site-visit-counts')) visitHtml = text; }, esc: String, fieldText: v => v || '',
+      waitWord: 'wait', waitLine: noop, waitMissing: (_, reason) => reason || '待补读数', offlineCardText: () => '离线',
+      isStale: () => false, dottedParts: noop, visitorRewrittenTag: noop } };
+  vm.runInNewContext(source('additions'), { window });
   vm.runInNewContext(source('site-readings'), { window, document, navigator, AbortController, URL, URLSearchParams, Date, setTimeout, clearTimeout,
     location: { search: '?id=' + id, href: 'https://example.org/' } });
   const page = window.ProjectPages[id], visits = { head: {}, viz: node() };
-  const draw = () => page.board({ siteMetrics: {} }, 'public', key => key === 'visits' ? visits : { head: {}, viz: node() }, { dataset: {} }, {});
+  const draw = (siteMetrics = {}) => page.board({ siteMetrics }, 'public', key => key === 'visits' ? visits : { head: {}, viz: node() }, { dataset: {} }, {});
   draw(); await settle(); draw();
   t.mock.timers.tick(1999);
   assert.deepEqual(calls, ['daily', 'top_pages']);
@@ -90,6 +92,23 @@ test('visit charts retry only the missing section, pause when hidden and ignore 
   visits.siteVisits.retryMissing('public', []);
   await settle();
   assert.equal(calls.length, 11);
+  page.clear();
+
+  window.Live.get = async () => ({ meta: { status: 200 }, data: { items: [], total: 0 } });
+  const groups = { cohorts: { value: { first_observed_in_window: 0, returning_observed_before_window: 0 } }, cv_visitors: { value: 0 } };
+  draw({ ...groups, visitors: { value: null, q: 'unknown', gap: '未能核对站外来访' }, pageviews: { value: null } });
+  await settle();
+  assert.match(visitHtml, /未能核对站外来访/);
+  assert.match(visitHtml, /首次来 待补读数 · 以前来过 待补读数/);
+  assert.match(visitHtml, /site-cv-reading[^<]*<span>待补读数<\/span>/);
+  assert.doesNotMatch(visitHtml, /0 个|0 次/);
+  assert.equal(emptyRank, '待补读数');
+  draw({ ...groups, visitors: { value: 0 }, pageviews: { value: 0 } });
+  await settle();
+  assert.match(visitHtml, /0 个浏览器来过，页面被打开 0 次/);
+  assert.match(visitHtml, /首次来 0 个 · 以前来过 0 个/);
+  assert.match(visitHtml, /site-cv-reading[^<]*<span>0 个<\/span>/);
+  assert.equal(emptyRank, '这段时间没有打开记录');
   page.clear();
 });
 

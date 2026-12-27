@@ -7,9 +7,9 @@
   U.date = window.LiveChart.date;
   const $ = id => document.getElementById(id), hero = $('hero'), part = k => hero.querySelector(`[data-part="${k}"]`);
   const params = new URLSearchParams(location.search), route = href => href + (params.has('fixture') ? `${href.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
-  const names = { usage: '今天怎么用的', network: '上网和流量', collect: '手机的数电脑收全了没有', battery: '电量和温度', storage: '存储和内存', apps: '装了什么、系统' };
+  const names = { usage: '手机和电脑的使用记录', network: '上网和流量', collect: '手机的数电脑收全了没有', battery: '电量和温度', storage: '存储和内存', apps: '装了什么、系统' };
   const chartNames = { usage: '用机时间图和应用排行', network: '上网记录和流量图', collect: '采集记录时间带', battery: '电量和温度曲线', storage: '存储占用图', apps: '应用和系统明细' };
-  const readingNames = { usage: '手机和电脑的使用记录', collect: '采集和收件记录', apps: '应用和系统信息' };
+  const readingNames = { usage: names.usage, collect: '采集和收件记录', apps: '应用和系统信息' };
   // 图址写全，构建才认得出、换成云端地址（页面里拼出来的地址构建认不出，图收不进产物）
   const groupPics = { usage: '/live/img/s1900-phone-corridor-v1.webp', network: '/live/img/s1900-phone-tower-v1.webp', collect: '/live/img/grp-phone-collect.webp', battery: '/live/img/grp-phone-battery.webp', storage: '/live/img/grp-phone-storage.webp', apps: '/live/img/grp-phone-apps.webp' };
   const palettes = [['violet', 'blue'], ['teal', 'blue'], ['blue', 'violet'], ['pink', 'apricot'], ['apricot', 'violet'], ['violet', 'teal']];
@@ -99,17 +99,34 @@
     return lowerText(m, 'value', sp(text));
   }
   function netText() { const kind = val('net_kind'); return kind == null ? unread() : kind === 'wifi' ? `Wi-Fi${val('ssid') != null ? ` ${sp(val('ssid'))}` : ''}` : kind === 'none' ? '没网' : `${sp(kind).toUpperCase()}${val('carrier') ? ` ${sp(val('carrier'))}` : ''}`; }
-  function readingDay(id, archived = pcOffline(), m = metric(id)) {
-    const at = m?.period_date || m?.coverage?.from || m?.at;
+  function readingDay(id, archived = pcOffline(), m = metric(id), unknown = '上次') {
+    const at = [m?.period_date, m?.coverage?.from, m?.source_at, m?.at].find(t => Number.isFinite(Date.parse(t)));
     if (archived) {
       const stamp = U.archiveStamp(at, 'date');
-      return stamp ? `${stamp} ` : '上次';
+      return stamp ? `${stamp} ` : unknown;
     }
-    if (!Number.isFinite(Date.parse(at))) return '上次';
+    if (!at) return unknown;
     return U.date(at) === U.date(Date.now()) ? '今天' : `${U.date(at)} `;
   }
   function networkDay(id) {
     return networkPrivate(metric(id)) ? '' : readingDay(id).trim();
+  }
+  function usagePeriod(row, peer) {
+    if (row?.basis === 'last_7_calendar_days' || row?.basis !== 'today' && shownRanges.usage === '7d') return '近 7 天';
+    if (!row) return '';
+    // 分类和排行取自同一用机图包，主卡独立刷新，不借主卡日期给旧图。
+    return readingDay(row.id, pcOffline(), row, '') || (peer && peer.basis !== 'last_7_calendar_days' ? readingDay(peer.id, pcOffline(), peer, '') : '');
+  }
+  function usageDay() {
+    const visible = figures.usage.map(([id]) => metric(id)).filter(m => m && !chartPrivate(m) && Number.isFinite(val(m.id)));
+    if (!visible.length) return '';
+    return visible.map(m => readingDay(m.id, pcOffline(), m, '')).find(Boolean) || readingDay('usage', pcOffline(), { at: phone?.usage_at }, '');
+  }
+  function datedReadingText(m, text) {
+    if (!m || chartPrivate(m) || typeof text !== 'string' || !text.startsWith('今天')) return text;
+    const usage = figures.usage.some(([id]) => id === m.id);
+    if (!usage && !['charges_today', 'max_temp', ...networkTotals].includes(m.id)) return text;
+    return (readingDay(m.id, pcOffline(), m, '') || (usage ? usageDay() : '')) + text.slice(2);
   }
   function headText(d) {
     // 和实况首页手机卡同一套说法（主持 11-26 定）：调试连接和 Tailscale 都找不到手机才叫离线，只有调试连接断叫“电脑连不上手机”
@@ -118,7 +135,7 @@
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
     const screenOn = val('screen_on');
     const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
-    if (screenOn != null) return `${readingDay('screen_on')}亮屏 ${topReading('screen_on')}`;
+    if (screenOn != null) return `${usageDay()}亮屏 ${topReading('screen_on')}`;
     if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${topReading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接正在核对”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况' + U.againWord;
@@ -126,8 +143,8 @@
   }
   // 采到了、今天没用（亮屏和解锁都是 0、不是读不全、带统计到哪一刻）写成一句；还没采到是 null 加 gap，不走这句（统筹 11-17 04:55）
   function idleToday() {
-    const on = metric('screen_on'), un = metric('unlocks'), until = on?.coverage?.to || on?.at;
-    return readingDay('screen_on', false) === '今天' && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
+    const on = metric('screen_on'), un = metric('unlocks'), until = on?.coverage?.to || on?.source_at || on?.at;
+    return [on, un].every(m => m && !chartPrivate(m) && readingDay(m.id, false, m) === '今天') && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
       ? `今天还没用过（统计到 ${U.time(until)}）` : '';
   }
   // 本人版给完整版，不挂“仅你可见”；对外换了说法的照旧提一句。
@@ -143,7 +160,8 @@
   };
   const paragraph = text => `<p class="use-note">${fh(text && typeof text === 'object' ? text : humanText(text))}</p>`;
   const detail = (label, text) => pcOffline() && !text ? '' : `<div><dt>${fh(label, '读数', 'label')}</dt><dd>${fh(text ?? unread(), sp(label))}</dd></div>`;
-  const chartPack = key => packs.get(key)?.viewer === viewer ? packs.get(key) : null;
+  const chartsBlocked = () => phoneRead?.publicPaused || denied(phoneRead?.meta || phoneRead);
+  const chartPack = key => packs.get(key)?.viewer === viewer && !chartsBlocked() ? packs.get(key) : null;
   const series = (key, id) => chartPack(key)?.series?.find(s => s.id === id);
   const chartPrivate = value => viewer !== 'owner' && value &&
     (value.hidden === true || value.hidden_block || value.visibility === 'owner' || value.public === 'owner');
@@ -445,7 +463,7 @@
   }
   // 旧榜没有覆盖标记。只对照同一版、同一截止时刻且名称和用时都能唯一对应的应用。
   function withCoverage(apps, table) {
-    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.at ?? apps.source_at)) return apps.items;
+    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.source_at ?? apps.at)) return apps.items;
     return apps.items.map(a => {
       if (!needsCoverage(a)) return a;
       const matches = table.items.filter(row => row.name === a.name && row.usage_seconds === a.seconds);
@@ -670,15 +688,29 @@
     };
   }
   function chartHost(el, title) { const h = document.createElement('div'); h.className = 'phone-chart'; h.innerHTML = `<h3 class="use-two__k">${fh(title, '图表', 'title')}</h3><div></div>`; el.append(h); return h.lastElementChild; }
-  const rangeStatus = key => $(`grp-${key}`)?.querySelector('.phone-range [role="status"]');
+  const rangeName = (span, inline = false) => span === '7d' ? '近 7 天' : inline ? ' 24 小时' : '24 小时';
+  const rangeFailed = state => state?.readFailed || ['none', 'gone'].includes(state?.phase);
+  function paintRange(key, nav = $(`grp-${key}`)?.querySelector('.phone-range')) {
+    if (!nav) return;
+    const shown = chartPack(key) && shownRanges[key], target = ranges[key] || '24h';
+    for (const b of nav.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === (shown || target)));
+    const state = chartStates[key], switching = shown && shown !== target;
+    const status = nav.querySelector('[role="status"]');
+    status.innerHTML = !switching ? '' : rangeFailed(state)
+      ? U.waitMissingHtml(state.offline || pcOffline() ? null : state.nextAt,
+        `${rangeName(target)}没读到，图里仍是${rangeName(shown, true)}`, true)
+      : U.waitLine(U.waitWord, rangeName(target));
+  }
   function rangeBar(el, key, label) {
     const nav = document.createElement('div'); nav.className = 'phone-range';
     nav.innerHTML = `<span>${label}</span><span class="fog__note" role="status"></span><span class="seg" role="group" aria-label="${label}"><button type="button" data-needs-pc data-range="24h" aria-pressed="true">24 小时</button><button type="button" data-needs-pc data-range="7d" aria-pressed="false">近 7 天</button></span>`;
-    for (const button of nav.querySelectorAll('[data-range]')) button.setAttribute('aria-pressed', String(button.dataset.range === (ranges[key] || '24h')));
-    el.append(nav); nav.addEventListener('click', e => { const b = e.target.closest('[data-range]'); if (!b || pcOffline() || (ranges[key] || '24h') === b.dataset.range) return;
-      ranges[key] = b.dataset.range; for (const x of nav.querySelectorAll('[data-range]')) x.setAttribute('aria-pressed', String(x === b));
-      nav.querySelector('[role="status"]').innerHTML = U.waitLine(U.waitWord, b.textContent.trim());
-      watchCharts([key]); });
+    el.append(nav); paintRange(key, nav);
+    nav.addEventListener('click', e => {
+      const b = e.target.closest('[data-range]'), state = chartStates[key];
+      if (!b || pcOffline() || (ranges[key] || '24h') === b.dataset.range && !rangeFailed(state)) return;
+      ranges[key] = b.dataset.range;
+      watchCharts([key]);
+    });
   }
   function buildChapter(el, group) {
     const key = group.key, setters = [], text = document.createElement('div');
@@ -733,7 +765,7 @@
       tl('usage-timeline', '近 24 小时 · 手机和电脑', [{ key: 'phone', label: '手机' }, { key: 'computer', label: '电脑' }]);
       const row = document.createElement('div'); row.className = 'use-two'; el.append(row);
       const idle = document.createElement('p'); idle.className = 'use-note'; idle.hidden = true; el.append(idle);
-      const shareOptions = { center: '今天已归类应用用时' }, shareHost = chartHost(row, '今天用在哪类应用'), share = V.share(shareHost, shareOptions), rankHost = chartHost(row, '今天哪个应用用得最久'), rank = V.rank(rankHost, { show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
+      const shareOptions = { center: '已归类应用用时' }, shareHost = chartHost(row, '用在哪类应用'), share = V.share(shareHost, shareOptions), rankHost = chartHost(row, '哪个应用用得最久'), rank = V.rank(rankHost, { show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
       let usageItems, shareSource, shareWidth;
       const paintUsageShare = () => {
         const folded = usageSlices(usageItems, viewer), legend = shareHost.querySelector('.vz-share__list');
@@ -755,16 +787,21 @@
       }).observe(shareHost);
       const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
       let checkedApps, rankItems;
-      setters.push(() => { const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories'), quiet = shownRanges[key] === '7d' ? '' : idleToday();
-        const period = ({ today: '今天', last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : '今天');
-        const values = categories?.basis ? categories.items?.map(item => item.value).filter(Number.isFinite) : null;
-        shareOptions.center = `${period}${categories?.center_label || '已归类应用用时'}`;
+      setters.push(() => {
+        const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories');
+        const categoryData = chartPrivate(categories) ? null : categories, appData = chartPrivate(apps) ? null : apps, appItems = appData?.items;
+        const period = usagePeriod(categoryData, appData), rankPeriod = usagePeriod(appData, categoryData);
+        shareSource = categories; usageItems = categoryData?.items;
+        const previous = (items, day) => items?.length && day && day !== '今天' && day.trim() !== U.date(Date.now());
+        const quiet = shownRanges[key] === '7d' || previous(usageItems, period) || previous(appItems, rankPeriod) ? '' : idleToday();
+        const values = categoryData?.basis ? usageItems?.map(item => item.value).filter(Number.isFinite) : null;
+        shareOptions.center = `${period}${categoryData?.center_label || '已归类应用用时'}`;
         shareOptions.centerValue = values?.length ? values.reduce((total, value) => total + value, 0) : undefined;
-        U.html(shareHost.previousElementSibling, `${period}用在哪类应用`); U.html(rankHost.previousElementSibling, `${period}哪个应用用得最久`);
-        row.hidden = !!quiet; idle.hidden = !quiet; U.html(idle, esc(quiet)); row.classList.toggle('is-compact', categories?.items?.filter(x => x.value > 0).length === 1 && (apps?.items?.length || 0) < 2);
-        shareSource = categories; usageItems = chartPrivate(categories) ? null : categories?.items; paintUsageShare();
+        U.html(shareHost.previousElementSibling, `${period}用在哪类应用`); U.html(rankHost.previousElementSibling, `${rankPeriod}哪个应用用得最久`);
+        row.hidden = !!quiet; idle.hidden = !quiet; U.html(idle, esc(quiet)); row.classList.toggle('is-compact', usageItems?.filter(x => x.value > 0).length === 1 && (appItems?.length || 0) < 2);
+        paintUsageShare();
         if (document.fonts?.status === 'loading') document.fonts.ready.then(() => { if (shareHost.isConnected) paintUsageShare(); });
-        const appItems = chartPrivate(apps) ? null : apps?.items, hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
+        const hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
         if (checkedApps !== apps || !appItems) {
           checkedApps = apps;
           rankItems = appItems;
@@ -905,7 +942,7 @@
     if (key === 'usage' && idleToday()) return '';
     const notes = groupMetrics(key).filter(m => m.note && !(key === 'usage' && m.lower_bound) && !noNetworkCoverage(m.id)), all = Object.keys(names).flatMap(groupMetrics);
     const body = detailBody(key) + (notes.length ? `<dl class="phone-details">${notes.map(m =>
-      `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(m.note), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '');
+      `<div><dt>${fh(metricLabel(m, key), names[key], 'label')}</dt><dd>${readHtml(m.id, metricLabel(m, key))}${all.find(x => x.note === m.note) === m ? `<small class="phone-reading-note">${fh(m.note && typeof m.note === 'object' ? m.note : humanText(datedReadingText(m, m.note)), `${metricLabel(m, key)}说明`)}</small>` : ''}</dd></div>`).join('')}</dl>` : '');
     return key === 'usage' ? `<div class="phone-unlock">${body}</div>` : body;
   }
   const networkPrivate = m => viewer === 'public' && (marked(m) ? m : marked(m?.value) ? m.value : null);
@@ -1117,7 +1154,7 @@
     }
     if (typeof text !== 'string' || !/^(?:今天亮屏)?比近\s*7\s*天平均[多少]\s*\d+(?:\.\d+)?\s*分钟[。.]?$/.test(text.trim())) return text;
     const on = metric('screen_on');
-    const at = [phone?.usage?.comparison?.current_to, on?.coverage?.to, on?.at_precision === 'date' ? null : on?.at]
+    const at = [phone?.usage?.comparison?.current_to, on?.coverage?.to, on?.source_at, on?.at_precision === 'date' ? null : on?.at]
       .find(t => typeof t === 'string' && /[T ]\d{2}:\d{2}/.test(t) && Number.isFinite(seconds(t)));
     return at ? `当天亮屏时间统计到 ${stamp(at)}，此前 7 天的同期均值还不能计算` : '';
   }
@@ -1176,10 +1213,12 @@
   const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '走 SIM 卡'], ['network_switches', '切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
   function weekScreen() {
     const usage = series('usage', 'usage-days'), days = usage?.daily_states?.days;
-    if (chartPrivate(usage) || days?.length !== 7 || !days.every(d => Number.isFinite(d.phone?.on))) return null;
-    const incomplete = days.some(d => d.phone.unrecorded > 0 || d.phone.pending > 0);
+    if (chartPrivate(usage) || days?.length !== 7) return null;
+    const measured = days.filter(d => Number.isFinite(d.phone?.on));
+    if (!measured.length) return null;
+    const incomplete = measured.length !== days.length || measured.some(d => d.phone.unrecorded > 0 || d.phone.pending > 0);
     return { key: 'screen_on_7d', label: incomplete ? '近 7 天已记录亮屏' : '近 7 天亮屏',
-      value: days.reduce((total, d) => total + d.phone.on, 0), unit: 's' };
+      value: measured.reduce((total, d) => total + d.phone.on, 0), unit: 's' };
   }
   function groupMetrics(key) {
     const ids = new Set((figures[key] || []).map(([id]) => id));
@@ -1290,7 +1329,8 @@
     const keys = [...new Set([...Object.keys(names), ...(phone?.groups || []).map(g => g.key || g.id).filter(Boolean)])];
     board.set(keys.map((key, i) => {
       const given = phone?.groups?.find(g => (g.key || g.id) === key);
-      const name = key === 'usage' && shownRanges.usage === '7d' ? '近 7 天怎么用的' : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
+      const day = key === 'usage' && (shownRanges.usage === '7d' ? '近 7 天' : usageDay());
+      const name = day ? day + '怎么用的' : names[key] || [given?.label, given?.name, given?.title, given?.text].find(value => value && (typeof value !== 'string' || value.trim())) || key;
       if (!Object.hasOwn(names, key)) {
         const color = Array.from(key).reduce((n, c) => (n + c.codePointAt(0)) % palettes.length, 0);
         return {
@@ -1300,8 +1340,13 @@
           })),
         };
       }
-      if (done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: pendingRead(phoneRead, given?.why), empty: true, figures: [] };
       const raw = phone?.blocks?.[key], group = given;
+      const ranged = ['usage', 'network', 'battery'].includes(key) && !chartPrivate(group) && !chartPrivate(raw);
+      const history = ranged && chartPack(key)?.series?.some(s => !chartPrivate(s) && (s.daily_states?.days?.length ||
+        s.items?.length || s.points?.some(([, v]) => Number.isFinite(v)) || Object.values(s.timeline?.rows || {}).some(r => !chartPrivate(r) && r?.spans?.length)));
+      // 当天概要与图表分别读取。当天缺记录也保留已有的历史，以及原来切到七天的入口。
+      const available = !chartsBlocked() && (history || ranged && !pcOffline() && chartDone.has(key) && !denied(chartStates[key]?.meta) && !chartStates[key]?.publicPaused);
+      if (!available && done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: pendingRead(phoneRead, given?.why), empty: true, figures: [] };
       const headerNote = text => ['collect', 'apps'].includes(key) && typeof text === 'string'
         ? text.split(' · ').filter(part => !/^(?:记录未覆盖完整统计时段，只统计已观察部分|近 24 小时有时段缺执行回执，只统计已经收到的次数)[。.]?$/.test(part.trim())).join(' · ') : text;
       const g = key === 'collect' ? collectionMeta(group) : group;
@@ -1311,7 +1356,8 @@
       const compact = key === 'battery' || key === 'storage', status = compact && g ? U.status(g, { missingNames }).note || '' : '';
       const inStatus = value => { const html = value && status && U.fieldHtml(value, { name: '状态说明' }); return html && status.includes(html); };
       const reason = inStatus(g?.reason) ? '' : headerNote(g?.reason);
-      const scope = key === 'usage' && shownRanges.usage !== '7d' && groupMetrics(key).find(m => m.lower_bound && m.note)?.note;
+      const limited = key === 'usage' && shownRanges.usage !== '7d' && groupMetrics(key).find(m => !chartPrivate(m) && m.lower_bound && m.note);
+      const scope = limited && datedReadingText(limited, limited.note);
       const summary = !reason && scope || line(key);
       // 卡头已单独标出充电状态的采时；同一笔电池读数的截至不再重复写。
       if (key === 'battery' && b?.text && val('charging') != null && seconds(chargingAt()) === seconds(block.source_at ?? block.at)) {
@@ -1332,8 +1378,9 @@
         const m = metric(id), n = val(id);
         if (key === 'usage' && shownRanges.usage === '7d') {
           if (id === 'screen_on' && weekly) return weekly;
-          label = readingDay(id) + label;
+          label = readingDay(id, pcOffline(), m, '') + label;
         }
+        if (key === 'battery' && n != null) label = datedReadingText(m, label);
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
         const covered = m?.coverage?.observed_s ?? m?.covered_s;
         if (n != null && atLeast(m) && Number.isFinite(covered)) label += ` · 记录覆盖 ${V.dur(covered)}`;
@@ -1356,12 +1403,16 @@
         (pcOffline() && statusShowsReason && U.isCutoffNote(b?.text) || key === 'usage' && (U.isCutoffNote(b?.text) || /^上次记录\s+\d/.test(b?.text || '')));
       const networkHead = key === 'network' && (val('net_kind') != null || networkPrivate(metric('net_kind')));
       const blockText = networkHead ? '' : sameReading ? key === 'usage' ? unique(b?.reason) : '' : unique(headerNote(sourceBlock !== raw && b?.reason ? b.reason : b?.text));
-      const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(o.gap))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
+      const gaps = networkHead ? [] : [scope, ...partial.map(o => headerNote(datedReadingText(o, o.gap)))].filter(text => text && !inStatus(text)).map(text => unique(humanText(text))).filter(Boolean);
+      if (history && shownRanges[key] === '7d' && (b?.empty || phone?.state === 'unknown' ||
+          key === 'network' && networkTotals.some(noNetworkCoverage) || key === 'usage' && metric('screen_on')?.coverage?.observed_s === 0)) {
+        gaps.unshift('今天缺少记录，图表显示近 7 天已记录的部分');
+      }
       return { ...g, key, name, pic: groupPics[key], palette: palettes[i], missingNames, reason: compact && typeof reason === 'string' && reason && !marked(reason) ? [...new Set([lineText, humanText(reason)].filter(Boolean))].join(' · ') : reason,
         // 还没滑近的图没有发起读取，不能让直达链接等着它回包。
         readName: done && !b?.wait ? chartNames[key] : readingNames[key],
-        readStartedAt: chartStarts[key] ?? null, line: lineText, wait: !done || b?.wait || !chartDone.has(key),
-        empty: partial.length ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };
+        readStartedAt: chartStarts[key] ?? null, line: lineText, wait: !done || b?.wait && !history || !chartDone.has(key),
+        empty: partial.length || available ? false : b?.empty, blocks: [...(blockText ? [{ key: names[key], ...b, text: blockText }] : []), ...gaps.map(text => ({ key: names[key], state: 'partial', text }))], figures: figs, build: buildChapter };
     }));
     for (const card of board.cards()) {
       card.id = `grp-${card.dataset.key}`;
@@ -1446,7 +1497,7 @@
       (U.isReadingCutoff(usage.stale_text || usage.reason) || Number.isFinite(Date.parse(usage.source_at ?? usage.at)));
     let old = pcOffline() ? phone?.state === 'unknown' ? missing : '' : phone?.state === 'offline' ? [U.staleText({ ...phone, stale: true }, phone.received?.last_at), phone.offline?.cause].filter(Boolean).join(' · ')
       : !idleToday() && !usageHasCutoff ? U.staleText({ ...screen, stale: U.isStale(screen) || U.isStale(phone),
-        summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }, screen?.at) : '';
+        summary: phone?.why || phone?.groups?.find(g => g.key === 'usage')?.reason }, screen?.source_at ?? screen?.at) : '';
     if (old && [phone?.why, ...(phone?.groups || []).filter(g => ['red', 'yellow'].includes(g.level)).map(g => g.reason)].some(text => sp(text).includes(sp(old)))) old = '';
     const usageGap = val('screen_on') == null ? metric('screen_on')?.gap || phone?.blocks?.usage?.reason || phone?.reason : '';
     // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：大字照旧放真采到的读数，
@@ -1457,7 +1508,7 @@
     const dated = pcOffline() || !!lastOnline || [phone?.why, ...(phone?.groups || []).map(g => g.why)]
       .some(text => /(?:最近一次记录于|数据截[止至])\s*\d{1,2}-\d{2}\s+\d{1,2}:\d{2}/.test(sp(text)));
     const noteText = [...new Set([phoneStatusNote(phone, dated), unclear && '手机连接正在核对',
-      noteHtml(dated ? datedHeaderNote(old || usageGap, phone?.state === 'offline' && old ? phone?.received?.last_at : screen?.at) : old || usageGap),
+      noteHtml(dated ? datedHeaderNote(old || usageGap, phone?.state === 'offline' && old ? phone?.received?.last_at : screen?.source_at ?? screen?.at) : old || usageGap),
       headingGap && noteHtml(heading), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean))].join(' · ');
     const notes = [noteText, esc(lastOnline)].filter(Boolean).join('<br>').replace(/<[^>]+>|[^<]+/g, segment => segment.startsWith('<') ? segment : segment
       .replace(/(?:(?:\d{4}-)?\d{1,2}-\d{2}[ \t]+)?\d{1,2}:\d{2}(?::\d{2})?(?!\d)/g, '<span class="phone-keep">$&</span>')
@@ -1542,6 +1593,7 @@
     },
     link(s) {
       phoneRead = s;
+      syncPhoneCharts();
       bar?.set(s); Light.offline(s.offline);
 
       const next = s.conn?.stage === 'off' ? '关机了' : s.offline ? '连不上' : '';
@@ -1552,11 +1604,35 @@
       U.blockNote(hero.querySelector('.card__body'), s);
     },
   });
+  function redrawCharts(pack) {
+    board.data({ ...pack, series: [...packs.values()].filter(p => p.viewer === viewer).flatMap(p => p.series) });
+    refresh();
+  }
+  function showReadyChart(key) {
+    const state = chartStates[key], ready = state?.ready;
+    if (!ready || chartsBlocked() || ready.pack.viewer !== viewer) return;
+    delete state.ready;
+    shownRanges[key] = ready.span;
+    chartDone.add(key); packs.set(key, ready.pack);
+    redrawCharts(ready.pack); paintRange(key);
+    if (phone) Light.tone(hero, phoneHeroStatus().tone);
+  }
+  function syncPhoneCharts() {
+    if (chartsBlocked()) {
+      packs.clear();
+      for (const key of Object.keys(shownRanges)) { delete shownRanges[key]; paintRange(key); }
+      board.data({ series: [] });
+    } else {
+      for (const key of Object.keys(chartStates)) showReadyChart(key);
+    }
+  }
   function watchCharts(keys = Object.keys(names)) {
     for (const key of keys) {
     const current = generations[key] = (generations[key] || 0) + 1, span = ranges[key] || '24h';
     watches[key]?.stop();
     chartStarts[key] = Date.now();
+    chartStates[key] = { phase: 'idle' };
+    paintRange(key);
     if (!packs.has(key)) board.groupPhase(key, { phase: 'idle', startedAt: chartStarts[key] });
     const width = () => {
       const card = $(`grp-${key}`), chapter = card?.querySelector('.grp__chapter'), plot = V.chartWidth(chapter);
@@ -1565,34 +1641,43 @@
       const css = getComputedStyle(chapter), battery = chapter.querySelector('.phone-battery-overlay');
       return chapter.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (battery ? parseFloat(getComputedStyle(battery).paddingRight) : 0);
     };
-    watches[key] = V.watchChart('phone/charts', key, span, width, {
+    // watchChart 只在 data 回调中还原实测点。等同次 link 确认权限，主读数晚到时保留这份已还原的图。
+    let received;
+    const callbacks = {
       data(d, meta) {
-        if (current !== generations[key] || !d) return;
-        chartStates[key] = { ...chartStates[key], nextAt: meta.nextAt, readFailed: meta.readFailed };
-        rangeStatus(key)?.replaceChildren();
+        if (current !== generations[key]) return;
+        received = null;
+        if (!d || denied(meta)) return;
         const p = meta.source === 'fixture' && d.ranges ? d.ranges[span] : d;
         if (!p || p.q === 'warming') return;
-        shownRanges[key] = span;
-        chartDone.add(key); packs.set(key, { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) });
-        board.data({ ...p, series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
-        if (phone) Light.tone(hero, phoneHeroStatus().tone);
+        received = { span, pack: { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) } };
       },
       phase(s) {
-        if (current !== generations[key] || s.data != null) return;
+        if (current !== generations[key]) return;
+        const revoked = s.publicPaused || denied(s.meta) || s.phase === 'paused';
+        if (revoked) received = null;
+        if (!revoked && s.data != null) return;
         chartStates[key] = s;
         if (!packs.has(key)) board.groupPhase(key, s);
-        if (['none', 'gone', 'paused'].includes(s.phase)) {
-          rangeStatus(key)?.replaceChildren();
+        if (revoked || rangeFailed(s)) {
           chartDone.add(key);
-          if (!packs.has(key) || s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked ||
-              s.meta?.status === 403 || window.Live.fallbackResource('phone/charts') !== undefined) {
-            shownRanges[key] = span; packs.delete(key);
+          if (revoked || !chartPack(key) || s.meta?.viewer?.kind && s.meta.viewer.kind !== viewer) {
+            delete shownRanges[key]; packs.delete(key);
           }
-          board.data({ series: [...packs.values()].flatMap(p => p.series || []) }); refresh();
+          redrawCharts(); paintRange(key);
         }
       },
-      link(s) { if (current === generations[key]) { chartStates[key] = s; U.blockNote($(`grp-${key}`), s); } },
-    }); }
+      link(s) {
+        if (current !== generations[key]) return;
+        const ready = s.data && !s.publicPaused && !denied(s.meta) && (received || chartStates[key]?.ready);
+        received = null;
+        chartStates[key] = ready ? { ...s, ready } : s;
+        showReadyChart(key);
+        paintRange(key); U.blockNote($(`grp-${key}`), s);
+      },
+    };
+    watches[key] = V.watchChart('phone/charts', key, span, width, callbacks);
+    }
   }
   function watchBlock(key) {
     if (!watches[key]) watchCharts([key]);

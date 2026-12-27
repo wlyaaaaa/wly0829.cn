@@ -153,33 +153,38 @@
   // 第一页换了就补齐新一轮；同版先保留已读的轮次，续页没读到时下次继续。
   const backPages = new Map();
   const lastAtOf = x => T.stamp(x?.last_activity_at || x?.finished_at || x?.started_at || x?.queued_at);
+  const cursorOf = page => page.next ?? page.next_cursor;
   function readBack(id, st, query) {
     const d = st?.data;
     if (!Array.isArray(d?.items)) { backPages.delete(id); return; }
     const edge = query.scope || query.date ? -Infinity : Date.now() - 72 * 3600000;
     const past = items => items.length > 0 && (lastAtOf(items.at(-1)) ?? Infinity) < edge;
-    const audience = U.listAudience(st.meta), sign = `${audience}|${d.items[0]?.run_id}|${d.items.length}|${d.next ?? ''}`;
+    const audience = U.listAudience(st.meta), next = cursorOf(d);
+    const sign = JSON.stringify([audience, st.meta.viewer?.device, d.items[0]?.run_id, d.items.length, next]);
     // 即时首批与上海续页可能相差几轮；按位置拼两批会把新插入位置之后的轮次挤掉。
     const old = backPages.get(id);
     const visitor = T.viewerOf(st) === 'public';
     const publicBoard = visitor && query.scope === 'board';
     const sameBatch = s => s.meta.at === st.meta.at && s.meta.seq === st.meta.seq &&
       s.meta.visitorAt === st.meta.visitorAt && s.data.at === d.at && s.data.total === d.total;
-    if (publicBoard && d.next && old?.done && old.audience === audience && sameBatch(old.confirmed) &&
+    if (publicBoard && next && old?.done && old.audience === audience && sameBatch(old.confirmed) &&
         old.confirmed.meta.rev === st.meta.rev && old.first.length + old.rows.length === d.total &&
         (old.first === d.items || JSON.stringify(d.items) === JSON.stringify(old.first.slice(0, d.items.length)))) {
       if (old.first.length > d.items.length) old.rows = old.first.slice(d.items.length).concat(old.rows);
       old.first = d.items; old.confirmed = st;
       return;
     }
-    const same = old?.sign === sign && (!visitor || old.first === d.items && (!publicBoard || sameBatch(old.confirmed)) &&
-      (!st.refreshParts || old.confirmed === st));
+    const same = old?.sign === sign && (!st.refreshParts || old.confirmed === st) && (visitor
+      ? old.first === d.items && (!publicBoard || sameBatch(old.confirmed))
+      : sameBatch(old.confirmed) && old.confirmed.meta.rev === st.meta.rev && old.confirmed.readingAt === st.readingAt &&
+        old.confirmed.data.source_at === d.source_at && (old.first === d.items || JSON.stringify(old.first) === JSON.stringify(d.items)));
     if (same) old.first = d.items;
     if (same && (old.done || old.busy || old.mismatch)) return;
-    const job = same ? old : { sign, audience, viewer: T.viewerOf(st), confirmed: st, first: d.items, rows: [], next: d.next, done: d.next == null || past(d.items),
-      reread: old?.checkingHead, visible: !publicBoard && old?.audience === audience && (old.visible || (old.rows.length ? old : null)) };
+    const job = same ? old : { sign, audience, viewer: T.viewerOf(st), confirmed: st, first: d.items, rows: [], next, done: next == null || past(d.items),
+      reread: old?.checkingHead, visible: !publicBoard && old?.audience === audience && old.confirmed.meta.viewer?.device === st.meta.viewer?.device &&
+        (old.visible || (old.rows.length || old.done ? old : null)) };
     backPages.set(id, job);
-    if (job.done) return;
+    if (job.done) { job.visible = null; return; }
     job.busy = true;
     const current = () => backPages.get(id) === job && (!query.date || query.date === dayOf(filter.date));
     (async () => {
@@ -187,7 +192,7 @@
       try {
         while (job.next != null && !seen.has(String(job.next))) {
           seen.add(String(job.next));
-          const s = await Live.get('automation/runs', { ...query, cursor: job.next }).catch(() => null);
+          const s = await Live.get('automation/runs', { ...query, cursor: job.next }, null, !visitor, visitor ? undefined : st.meta.at).catch(() => null);
           if (!current()) break;
           // 续页用完共用重读后，主读恢复时接着读原游标。换日、换批或先已补齐就让旧通知失效。
           job.retrying = s?.again ? s : null;
@@ -197,23 +202,26 @@
             });
             break;
           }
-          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience || !visitor && s.meta.at !== st.meta.at) break;
-          if (publicBoard) {
-            const all = s.data.next == null && [...d.items, ...job.rows, ...s.data.items];
-            if (!sameBatch(s) || all && (all.length !== d.total ||
+          if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience ||
+              !visitor && s.meta.viewer?.device !== st.meta.viewer?.device) break;
+          const changedAt = !visitor && s.meta.at !== st.meta.at;
+          if (publicBoard || !visitor && query.scope === 'board' || changedAt) {
+            const all = cursorOf(s.data) == null && [...d.items, ...job.rows, ...s.data.items];
+            const mismatch = publicBoard ? !sameBatch(s) : changedAt || s.data.total != null && s.data.total !== d.total;
+            if (mismatch || all && (publicBoard || Number.isFinite(d.total)) && (all.length !== d.total ||
                 new Set(all.map(row => row.category + ':' + row.run_id)).size !== d.total)) {
               // 首批走原订阅重新确认一次，有整组就整组换；仍错批则保留新首批和缺读提示，等正常刷新。
               job.mismatch = true;
               if (!job.reread && st.meta.source === 'net' && !st.offline) {
                 job.checkingHead = true;
-                try { await Live.get('automation/runs', query).catch(() => null); }
+                try { await Live.get('automation/runs', query, null, true).catch(() => null); }
                 finally { job.checkingHead = false; }
               }
               break;
             }
           }
           job.rows.push(...s.data.items);
-          job.next = s.data.next;
+          job.next = cursorOf(s.data);
           if (job.next == null || past(s.data.items)) { job.done = true; break; }
         }
       } finally { job.busy = false; if (job.done) job.visible = null; }
@@ -240,10 +248,10 @@
       const st = board ? board[id] : pages.get(id), data = st?.data;
       if (!Array.isArray(data?.items)) { (loaded(st) ? missing : waiting).add(id); continue; }
       supplied++;
-      totals[id] = data.total;
       const extra = backPages.get(id);
-      if (data.next && !extra?.done) (extra?.busy ? paging : pageFailed).add(id);
+      if (cursorOf(data) && !extra?.done) (extra?.busy ? paging : pageFailed).add(id);
       const visible = !extra?.done && extra?.visible?.viewer === viewer ? extra.visible : null;
+      totals[id] = (visible?.confirmed.data || data).total;
       for (const raw of [...(visible?.first || data.items), ...list((visible || extra)?.rows)]) {
         if (!board && !genuine(raw)) continue;
         const r = R.run(raw, viewer);
@@ -599,10 +607,12 @@
     const stamps = [...new Set(sources.filter(([, st]) => Array.isArray(st?.data?.items))
       .map(([key, st]) => {
         const page = backPages.get(key);
+        if (v.board && !page?.done && page?.visible?.viewer === viewer) {
+          const shown = page.visible.confirmed;
+          return shown.readingAt || shown.data.source_at || shown.meta.at;
+        }
         if (v.board && st.meta?.viewer?.kind === 'public' && st.meta.viewer.device === 'none') {
-          // 旧服务各自交付。续页未齐时，列表里可能还摆着上一批已展开的轮次。
-          const shown = page && !page.done && page.visible?.viewer === viewer ? page.visible.confirmed : st;
-          const at = shown?.readingAt || shown?.meta?.at;
+          const at = st.readingAt || st.meta.at;
           if (at && when(at) !== when(state?.readingAt || d.at)) return at;
         }
         return P.staleAt(st) || (page?.retrying ? st.meta?.at : '');
@@ -616,7 +626,8 @@
     const legacy = v.legacy && cards.length && hardMissing.length
       ? `<p class="tp-note" data-tone="off">轮次列表暂不可用：下面先用${kinds(d)}各自最近几次拼出来，点不开经过。</p>` : '';
     const loadedRows = v.board ? hardMissing.reduce((n, [key, st]) => n + (st?.data?.items?.length || 0) + (backPages.get(key)?.rows.length || 0), 0) : 0;
-    const gap = loadedRows && !filter.family && !filter.status ? `${listName}先读到 ${int(loadedRows)} 轮，后面的还没读到` : cards.length ? `${listName}还有一部分没读到` : `${listName}这次没读到`;
+    const gap = v.board && backPages.get(status)?.visible?.viewer === viewer ? `${listName}这次没读全，先显示上一次的记录`
+      : loadedRows && !filter.family && !filter.status ? `${listName}先读到 ${int(loadedRows)} 轮，后面的还没读到` : cards.length ? `${listName}还有一部分没读到` : `${listName}这次没读到`;
     const absent = !board && hardMissing.map(([id]) => U.fieldText(catTitle(d, id), viewer)).join('、');
     const again = hardMissing.map(([id, st]) => !backPages.get(id)?.retrying && st?.nextAt).filter(U.waitLeft).sort()[0];
     const incomplete = hardMissing.length && !legacy ? `<p class="tp-note" data-tone="off">${U.waitMissingHtml(again, absent ? `${absent}的轮次还没读全` : gap, true)}</p>` : '';

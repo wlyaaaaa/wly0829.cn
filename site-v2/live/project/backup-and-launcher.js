@@ -298,8 +298,9 @@
         [short(v('last_text_pass')), '回话通过'], [short(v('latest_test')), '最近测试'],
       ].filter(([at]) => at).map(([at, label]) => {
         const stamp = /^(\d+)月(\d+)日 (\d\d):(\d\d)(?::\d\d)?\s*(?:·\s*)?(.*)$/.exec(at);
-        const state = stamp?.[5].replace(/^（旧版）$/, '旧版')
-          .replace(/^(回话|工具|回话和工具|实战) · (未通过|通过)$/u, (_, level, result) => `${level}测试${result === '通过' ? '过了' : '没过'}`);
+        const state = stamp?.[5].replace(/^（旧版）(?= · |$)/, '旧版')
+          .replace(/(^| · )(?:(回话|工具|回话和工具|实战) · )?(未通过|通过)(?= · |$)/u,
+            (_, separator, level, result) => `${separator}${level || ''}测试${result === '通过' ? '过了' : '没过'}`);
         return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state, label,
           sort: stamp.slice(1, 5).reduce((value, part) => value * 100 + Number(part), 0) } : { date: at, label, sort: 0 };
       }).sort((a, b) => a.sort - b.sort);
@@ -331,7 +332,7 @@
           <div><b>历史上（含已删的配置）</b>${line('测过', read(history.tested, '套'))}
             ${line('最后一次回话通过', read(history.text_passed, '套'))}
             ${line('做过真干活', read(history.agent_tested, '套'), Number.isFinite(history.agent_passed) ? '过了 ' + read(history.agent_passed, '套') : '')}</div>
-          <div><b>最近四个测试时刻</b><ol class="b2-timeline">${timeline.map(t => `<li><b>${esc(t.date)}</b>${t.time ? `<time>${esc(t.time)}</time>` : ''}${t.state ? `<span>${esc(t.state)}</span>` : ''}<small>${esc(t.label)}</small></li>`).join('')}</ol></div></div>` +
+          <div><b>各项最近一次记录</b><ol class="b2-timeline">${timeline.map(t => `<li><b>${esc(t.date)}</b>${t.time ? `<time>${esc(t.time)}</time>` : ''}${t.state ? `<span>${esc(t.state)}</span>` : ''}<small>${esc(t.label)}</small></li>`).join('')}</ol></div></div>` +
           (!proj.artifacts ? `<div class="b2-foot">${verificationLinks(proj, h)}</div>` : ''), metric('results')),
         card('b2-go', '去实况里看', jump(['/ai-cli-profile-manager/桌面换模型.html', '讲解 · 桌面换模型'],
           ['/ai-cli-profile-manager/组队干活.html', '讲解 · 组队干活'], ['/ai-cli-profile-manager/长任务托管.html', '讲解 · 长任务托管'],

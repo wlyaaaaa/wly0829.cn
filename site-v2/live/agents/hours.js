@@ -170,9 +170,9 @@
     const text = out.slice(0, 3).map(([a, b]) => `${pad2(a)}:00–${pad2(b + 1)}:00`).join('、');
     return out.length > 3 ? `${text} 等 ${hours.length} 个小时` : text;
   }
-  function hourDetail(a, host) {
+  function hourDetail(a, host, future) {
     const slot = `${pad2(a.i)}:00–${pad2(a.i + 1)}:00`;
-    if (a.state === 'future') return `${slot} · 今天未到时段`;
+    if (a.state === 'future') return `${slot} · ${future}`;
     const qty = a.mins < 3 ? minsText(a.mins) : `${hrs(Math.round(a.mins / 6), a.mins)} 小时`;
     const head = a.state === 'zero' ? '确无活动（0 分钟）' : a.state === 'missing' ? '有缺数'
       : a.state === 'partial' ? '部分记录，已知为 0' : `${a.partial ? '至少' : '合计'} ${qty}`;
@@ -185,8 +185,8 @@
     return [[slot, head, ...notes].filter(Boolean).join(' · '), ...parts].join('\n');
   }
 
-  function day24h(p, H, host, isToday) {
-    const day = isToday ? '今天' : '昨天';
+  function day24h(p, H, host, isToday, day) {
+    const historical = isToday && day !== '今天', future = historical ? '统计时尚未到' : '今天未到时段';
     if (!H) return `<p class="tp-small">这一轮还没收到逐小时明细，先看${day}汇总。</p>`;
     const slots = H.agg;
     const peak = slots.reduce((a, b) => a.mins >= b.mins ? a : b), high = peak.mins / 60;
@@ -198,13 +198,13 @@
     const lines = [...new Set([...ticks, 1])].map(t => `<i class="ag-h24-hline${t === 1 ? ' is-ref' : ''}" style="bottom:${t / scale * 100}%"></i>`).join('');
     const clock = isToday && T.clock(p.as_of);
     const at = clock && clock.split(':').map(Number), now = at && (at[0] + at[1] / 60) / 24 * 100;
-    const overlay = clock ? `<div class="ag-h24-future" style="left:${now}%">${now < 78 ? '<span>今天未到时段</span>' : ''}</div>
+    const overlay = clock ? `<div class="ag-h24-future" style="left:${now}%">${now < 78 ? `<span>${future}</span>` : ''}</div>
       <div class="ag-h24-now" style="--now:${now}%"><span>截至 ${clock}</span></div>` : '';
     const kinds = [...KINDS];
     if (host && slots.some(a => a.cells[0].c.kinds.unclassified > 0)) kinds.push(['unclassified', '没分出类']);
     const key = (id, color, height) => `<i class="ag-hseg" data-kind="${id === 'unclassified' ? 'rest' : id}" style="--host:${color}${height ? `;height:${height}%` : ''}"></i>`;
     const colsHtml = slots.map(a => {
-      const tip = hourDetail(a, host);
+      const tip = hourDetail(a, host, future);
       let inner = '', height;
       if (a.state === 'active') {
         const parts = host ? kinds.map(([id]) => [id, host.color, a.cells[0].c.kinds[id]]) : a.cells.map(({h, c}) => [h.id, h.color, c.mins]);
@@ -221,7 +221,7 @@
       : HOSTS.map(h => `<button type="button" data-hours-host="${h.id}" data-pick="${h.id}">${key(h.id, h.color)}${h.name}</button>`);
     const statuses = [
       [H.zeroHours.length, 'zero', '确无活动'], [slots.some(a => a.partial && !a.hasGap), 'part', '部分记录'],
-      [slots.some(a => a.hasGap), 'gap', '有缺数'], [clock, 'run', '当前小时'], [clock, 'future', '未到'],
+      [slots.some(a => a.hasGap), 'gap', '有缺数'], [clock, 'run', historical ? '统计时所在小时' : '当前小时'], [clock, 'future', historical ? '统计时未到' : '未到'],
     ].filter(([show]) => show).map(([, id, label]) => `<span><i class="is-${id}"></i>${label}</span>`);
     const hint = host ? '再点表头的名字，回到三家' : '点表头的名字，只看这一家';
     const peakText = high > 0 ? `${slots.some(a => a.partial) ? '已记录的' : ''}峰值 ${peak.i} 点 · ${high < .05 ? minsText(peak.mins) : hrs(Math.round(peak.mins / 6), peak.mins) + ' 小时'}` : '';
@@ -266,20 +266,21 @@
     if (only !== lastOnly) { grow = true; lastOnly = only; }
     const m = model(d), p = m?.periods?.[period], isDay = period === 'today' || period === 'yesterday', isToday = period === 'today';
     const host = only ? HOSTS.find(h => h.id === only) : null, who = host ? ` ${host.name} ` : '三家';
-    const since = m?.earliest ? `${T.day(m.earliest)} 起` : '一共', lead = period === 'all' ? since : PERIODS.find(x => x[0] === period)[1];
+    const dates = last?.dates || {};
+    const since = m?.earliest ? `${T.day(m.earliest)} 起` : '一共', lead = period === 'all' ? since : dates[period] || PERIODS.find(x => x[0] === period)[1];
     const title = `${lead}${who}干了多少`.replace(/\s+干/, ' 干');
     const seg = `<div class="tp-seg ag-hseg-pick" role="group" aria-label="看哪一段">${PERIODS.map(([id, label]) =>
-      `<button type="button" data-hperiod="${id}" aria-pressed="${period === id}">${label}</button>`).join('')}</div>`;
+      `<button type="button" data-hperiod="${id}" aria-pressed="${period === id}">${dates[id] || label}</button>`).join('')}</div>`;
     const first = p?.earliest_record_at || m?.earliest, gap = period !== 'all' && Date.parse(p?.window_start) < Date.parse(first);
     const lag = isToday && m?.source && p?.as_of && Date.parse(p.as_of) - Date.parse(m.source) > 6e5 ? `对话和帮手只记到 ${T.when(m.source)}` : '';
-    const dayBadge = period === 'yesterday' && p?.date ? `昨日 ${p.date.slice(5)} · 00:00–24:00` : '';
+    const dayBadge = period === 'yesterday' && p?.date ? `${dates.yesterday || '昨日 ' + p.date.slice(5)} · 00:00–24:00` : '';
     const asof = [dayBadge || (p?.as_of && (last?.asof ? last.asof(p.as_of) : `截至 ${T.when(p.as_of)}`)), lag, gap && `${T.day(first)} 起才有记录`].filter(Boolean).join(' · ');
     const head = `<div class="tp-panel__head ag-hhead${isDay ? ' is-day' : ''}"><h2>${esc(title)}<small>${host ? '' : '三家'}实际在干的时间，同时在干的对话和帮手各算各的</small></h2>
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;
     grow = grow && !!p;
     let body;
     if (!m) body = `<p class="tp-empty">${esc(last?.missing || '工时没记录。')}</p>`;
-    else if (!p) body = `<p class="tp-empty">${esc(period === 'yesterday' ? '昨天的工时这一轮后台还没送来' : last?.gone?.(`${PERIODS.find(x => x[0] === period)[1]}的工时`) || U.waitMissing())}，先看“今天”或“全部”。</p>`;
+    else if (!p) body = `<p class="tp-empty">${esc(period === 'yesterday' ? `${lead}的工时这一轮后台还没送来` : last?.gone?.(`${PERIODS.find(x => x[0] === period)[1]}的工时`) || U.waitMissing())}，先看“${dates.today || '今天'}”或“全部”。</p>`;
     else {
       const lack = lackKinds(m, p);
       const selected = host ? [host] : HOSTS;
@@ -299,7 +300,7 @@
       const lackNote = lack.size ? `合计只算了${last?.offline ? '当时' : ''}读到的；${gone(`${host ? `${host.name} ` : '三家'}的${KINDS.filter(([k]) => lack.has(k)).map(([, label]) => label).join('、')}`)}` : '';
       const reason = isToday && m.todayGap, reasonNote = reason ? `没算全，因为 ${reason}${/[。.]\s*$/.test(reason) ? '' : '。'}` : '';
       const gapHrs = H ? H.agg.filter(a => a.missing > 0).map(a => a.i) : [];
-      const runAt = period === 'yesterday' ? '昨日 24:00 统计时' : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
+      const runAt = period === 'yesterday' ? `${dates.yesterday || '昨日'} 24:00 统计时` : p.as_of ? `${T.when(p.as_of)} 统计时` : '统计时';
       const concurrent = mine.total / 60 / span;
       const avg = !sources.length && !lack.size && !mine.missing && mine.total > 0 && span >= .25 ? `这 ${one(span)} 小时里，平均同时有 ${concurrent < .05 ? '＜0.1' : one(concurrent)} 个在干。` : '';
       const running = mine.running > 0 ? `${runAt}还有 ${T.int(mine.running)} 件在进行。` : '';
@@ -313,7 +314,7 @@
       const incomplete = sources.length || lack.size || mine.missing || explain || gaps;
       const foot = isDay ? (split ? `<span>${general}</span><span>${coverage}</span>` : general || coverage)
         : note(...new Set(sources.map(g => g.text)), explain, avg + how + running + gaps);
-      const right = isDay ? day24h(p, H, host, isToday) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
+      const right = isDay ? day24h(p, H, host, isToday, lead) : `${bars(rows, h => `${title} · ${h.name}`, lack)}${legend}`;
       body = `<div class="tp-grid ag-hgrid-wrap${host ? ' is-one' : ''}${isDay ? ' is-day' : ''}"><div>${table(cols, cols.some(({ s }) => s.split && (s.rest > 0 || s.restMissing > 0)), lack, H)}</div><div>${right}</div></div>
         ${foot ? `<details class="tp-small ag-basis"><summary class="live-disclosure">同时进行的工作分别计时${incomplete ? '，缺记录的时段未计入' : ''} · <span>查看口径 ›</span></summary><p class="tp-small ag-hnote${split ? ' has-sides' : ''}">${foot}</p></details>` : ''}`;
     }

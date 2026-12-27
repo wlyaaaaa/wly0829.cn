@@ -1127,7 +1127,7 @@ def live_source_results(args, rows, probes, now, deadline, *, archive=False, bea
     return result
 
 
-def analyze(paths, start, end, include_self=False, include_monitor=False, extra_records=(), file_range=None, networks=None, history=None, city=None, org=None, deep_since=None, cv_only=False, launch_at=None, page=None, entry=None, *, external_only=False, exit_probes=None, on_events=None, on_excluded_opens=None, home_ipv6_history=()):
+def analyze(paths, start, end, include_self=False, include_monitor=False, extra_records=(), file_range=None, networks=None, history=None, city=None, org=None, deep_since=None, cv_only=False, launch_at=None, page=None, entry=None, *, external_only=False, exit_probes=None, on_events=None, on_excluded_opens=None, home_ipv6_history=(), live_pages=None):
     records, malformed = load_records(paths, extra_records, file_range)
     observations = exit_observations(records, exit_probes or {}) if external_only else {}
     if external_only and home_ipv6_history:
@@ -1207,7 +1207,8 @@ def analyze(paths, start, end, include_self=False, include_monitor=False, extra_
         offset = bisect.bisect_left(values, stamp - 30)
         return offset < len(values) and values[offset] <= stamp + 30
     daily = {day.isoformat(): {"visitors": set(), "ips": set(), "pv": 0, "log_lines": 0, "covered": False} for day in dates(start, end)}
-    visitors, ips, pages, refs, devices = set(), set(), Counter(), Counter(), Counter()
+    visitors, ips, refs, devices = set(), set(), Counter(), Counter()
+    pages = live_pages if live_pages is not None else Counter()
     no_id = 0
     events, ai_requests, uncertain_days, view_ids = [], defaultdict(list), set(), set()
     excluded_opens, ipv6_opens = {}, {}
@@ -1565,9 +1566,11 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
                 sink = lambda events, locations, observations, archive: on_events(events, locations, observations, archive, args, sync, checked_at, start, end)
             if on_excluded_opens:
                 exclusions = lambda rows, archive, since: on_excluded_opens(rows, archive, since, args, sync, checked_at, start, end)
+        # 实况按已发布路由合并后再取前 20。完整计数只经内存交给实况，查询输出仍是原榜。
+        live_pages = Counter() if snapshot_paths or require_live or full_snapshot else None
         output = analyze(paths, start, end, args.include_self, args.include_monitor, records, file_range, networks, history, args.city, args.org, args.since, args.cv and recent is None, args.launch_at, args.page, args.entry,
                          external_only=external_only, exit_probes=exit_probes, on_events=sink, on_excluded_opens=exclusions,
-                         home_ipv6_history=home_ipv6_history)
+                         home_ipv6_history=home_ipv6_history, live_pages=live_pages)
         output["site_scope"] = {"mode": "frozen_legacy" if args.legacy_archive else "new_site" if args.launch_at else "all_observed", "launch_at": args.launch_at}
         output["offline_network_databases"] = networks.metadata if networks else database_state
         cv_output = output
@@ -1585,19 +1588,20 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
             temporary.replace(history_path)
         output["log_coverage"]["sources"] = sync["sources"]
         output["sync"] = sync
+        live_output = dict(output, top_pages=live_pages) if live_pages is not None else None
         if snapshot_paths:
             try:
-                live_producer().visitors(ROOT, output, checked_at.isoformat(), require_registered=True, registered_paths=snapshot_paths)
+                live_producer().visitors(ROOT, live_output, checked_at.isoformat(), require_registered=True, registered_paths=snapshot_paths)
             except (OSError, ValueError, TypeError, KeyError):
                 snapshot_error = "snapshot_write_failed"
         if require_live:
             try:
-                live_producer().visitors(ROOT, output, checked_at.isoformat(), require_registered=True)
+                live_producer().visitors(ROOT, live_output, checked_at.isoformat(), require_registered=True)
             except (OSError, ValueError, KeyError, IndexError) as error:
                 print(f"实况快照更新失败（{type(error).__name__}）。请用同一个 --launch-at 重试。", file=sys.stderr)
                 return 1
         elif full_snapshot:
-            live_producer().record('visitors', ROOT, output, checked_at.isoformat())
+            live_producer().record('visitors', ROOT, live_output, checked_at.isoformat())
         if args.deep_read:
             output["deep_read"].update(checked_at=checked_at.isoformat(), **{key: output[key] for key in ("site_scope", "count_scope", "external_since")})
         selected = output["deep_read"] if args.deep_read else {key: cv_output[key] for key in (

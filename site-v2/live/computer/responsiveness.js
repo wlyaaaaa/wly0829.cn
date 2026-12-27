@@ -55,21 +55,30 @@
 
   function mount(host) {
     const { Live, LiveUI } = window;
-    let embedded, fallback, latest, audience, pending, expiry, retry, previous;
-    let delay = POLL_MS, failed = false, started = false;
+    let embedded, fallback, latest, audience, pending, expiry, retry, nextAt, previous;
+    let delay = POLL_MS, failed = false, started = false, blocked = false, generation = 0;
+    let absent = false, mainBlocked = false, disconnected = false;
+    const denied = meta => meta?.withdrawn || meta?.publicationRevoked || [401, 403, 410].includes(meta?.status);
+    function clear() {
+      latest = fallback = embedded = null;
+      blocked = true;
+      generation++;
+    }
     host.hidden = false;
-    LiveUI.html(host, `<div class="card__glass glass">${LiveUI.waitCell(LiveUI.waitWord, '近 5 分钟电脑响应', true)}</div>`, false);
+    const loading = `<div class="card__glass glass">${LiveUI.waitCell(LiveUI.waitWord, '近 5 分钟电脑响应', true)}</div>`;
+    LiveUI.html(host, loading, false);
     function paint() {
       clearTimeout(expiry);
       const reading = latest || fallback;
       const data = reading?.data, freshFor = reading?.expires - performance.now();
-      if (!data && !started) return;
+      if (!data && !blocked && !absent && !failed && !previous) return;
       const view = data == null ? null : readings(data, freshFor >= 0, LiveUI);
       const values = host.querySelector('dl')?.querySelectorAll('dd');
-      host.hidden = data == null;
+      host.hidden = data == null && (blocked || absent);
       const changed = [];
       if (!previous || !view || !values?.length) {
-        LiveUI.html(host, view ? markup(view) : '', false);
+        LiveUI.html(host, view ? markup(view) : host.hidden ? '' : !failed ? loading :
+          `<div class="card__glass glass"><p class="l2-part">近 5 分钟电脑响应</p><p class="row__main">${LiveUI.waitMissingHtml(disconnected || LiveUI.offline?.() ? null : nextAt, '电脑响应没读到，' + LiveUI.againWord, true)}</p></div>`, false);
         const detail = host.querySelector('.computer-responsiveness__detail');
         if (detail && view) detail._html = view.details;
       } else {
@@ -106,49 +115,67 @@
       if (freshFor >= 0 && data.current_hung_count != null) expiry = setTimeout(paint, freshFor + 1);
     }
     async function poll() {
-      if (document.hidden || pending || !RESOURCE) return;
+      if (document.hidden || pending || absent || mainBlocked || !RESOURCE) return;
       clearTimeout(retry);
       pending = true;
-      const viewer = audience;
+      const viewer = audience, current = generation;
       let ok = false;
       try {
         const { data, meta, now, offline, publicPaused } = await Live.get(RESOURCE);
-        if (audience === viewer || audience === meta.viewer?.kind) {
-          if (publicPaused || meta.status === 403 || viewer && meta.viewer?.kind !== viewer) {
-            latest = fallback = embedded = null;
+        if (current === generation && (audience === viewer || audience === meta.viewer?.kind)) {
+          disconnected = !!offline;
+          if (meta.status === 404 && !publicPaused && !denied(meta)) {
+            latest = null;
+            absent = true;
+          } else if (publicPaused || denied(meta) || viewer && meta.viewer?.kind && meta.viewer.kind !== viewer) {
+            clear();
           } else if ([200, 304].includes(meta.status) && meta.source !== 'fallback' && data && 'window_end' in data) {
+            blocked = false;
             audience = meta.viewer?.kind;
             if (data.read_status !== 'pending' || (latest || fallback)?.data.current_hung_count == null) latest = track(data, offline ? null : now, latest);
             ok = true;
-          } else if (meta.status === 404) latest = null;
+          }
         }
       } catch { // 临时故障保留同一身份最后一次成功的数据。
       } finally {
         pending = false;
         delay = ok || !failed ? POLL_MS : Math.min(MAX_POLL_MS, delay * 2);
         failed = !ok;
-        retry = setTimeout(poll, delay);
+        nextAt = new Date(Date.now() + delay).toISOString();
+        if (!absent && !mainBlocked) retry = setTimeout(poll, current !== generation && !blocked ? 0 : delay);
         paint();
       }
     }
     document.addEventListener('visibilitychange', () => { if (started && !document.hidden) { paint(); poll(); } });
     // 和电脑页共用同一个请求，从 link 取得内嵌块所在回包的服务端时钟。
     Live?.watch?.('computer', null, { link(state) {
+      const wasBlocked = mainBlocked;
+      mainBlocked = !!(state.publicPaused || denied(state.meta));
+      if (mainBlocked) { clearTimeout(retry); clear(); paint(); return; }
       const data = state.data?.responsiveness;
+      disconnected = !!state.offline;
       const current = !state.offline && !state.publicPaused && [200, 304].includes(state.meta.status)
         && !['copy', 'fallback'].includes(state.meta.source);
       const old = embedded;
       embedded = track(data, current ? state.now : null, old);
-      if (old && fallback === old && data === old.data && embedded !== old) {
+      if (current && data?.window_end && (!audience || !state.meta.viewer?.kind || audience === state.meta.viewer.kind) && (blocked || absent)) {
+        blocked = false;
+        fallback = embedded;
+        paint();
+      } else if (old && fallback === old && data === old.data && embedded !== old) {
         fallback = embedded;
         paint();
       }
+      if (started && wasBlocked && !absent) poll();
     } });
     LiveUI.near(host, () => { started = true; poll(); });
     return (data, viewer) => {
-      if (audience !== viewer) latest = null;
+      if (audience !== viewer) {
+        latest = null;
+        if (audience != null) { blocked = mainBlocked; absent = false; if (started) poll(); }
+      }
       audience = viewer;
-      fallback = embedded?.data === data ? embedded : track(data, data?.window_end, fallback);
+      fallback = blocked ? null : embedded?.data === data ? embedded : track(data, data?.window_end, fallback);
       paint();
     };
   }

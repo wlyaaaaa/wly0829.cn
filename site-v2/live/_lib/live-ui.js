@@ -314,11 +314,16 @@
   function ago(at, now) {
     if (!at) return '';
     if (offline()) return time(at);
-    const m = Math.round((Date.parse(now || Date.now()) - Date.parse(at)) / 60000);
+    const end = now ? new Date(now).getTime() : Date.now();
+    const elapsed = (end - Date.parse(at)) / 60000;
+    const m = elapsed < 60 ? Math.round(elapsed) : Math.floor(elapsed);
     if (m < 1) return '刚刚';
     if (m < 60) return `${m} 分钟前`;
     if (m < 24 * 60) return `${Math.floor(m / 60)} 小时前`;
-    if (m < 48 * 60) return `昨天 ${time(at)}`;
+    if (m < 48 * 60) {
+      const stamp = date(at);
+      return `${stamp === date(end - 86400000) ? '昨天' : stamp} ${time(at)}`;
+    }
     return date(at);
   }
   function minutes(n) {
@@ -667,10 +672,15 @@
     const html = fieldHtml(value, { name: '这条项目变化', kind });
     return /<button\b[^>]*\bdata-trust-view\b/.test(html) ? html : html + changeMark(row, kind);
   }
-  function artifactOpenTag(item, kind) {
+  // open_note 也会写预览范围。旧记录可能只给“不予展示”这句，没有字段标记。
+  function artifactOpenNote(item, kind) {
     const note = fieldText(item.open_note, kind).trim();
-    if (note && kind === 'owner')
-      return explanationButton('rewritten', '正文仅本人可见', '这份成品的正文', `访客能看到成品记录。打开链接的位置写着“${note}”。`);
+    const hidden = !!note && (visitorFieldKind(item, 'open') === 'hidden' || /(?:不予展示|正文仅本人可见)[。.]?$/.test(note));
+    return { line: hidden && kind === 'owner' ? '' : note, hidden, note };
+  }
+  function artifactOpenTag(item, kind, info = artifactOpenNote(item, kind)) {
+    if (info.hidden) return kind === 'owner'
+      ? explanationButton('rewritten', '正文仅本人可见', '这份成品的正文', `访客能看到成品记录。打开链接的位置写着“${info.note}”。`) : '';
     return visitorLabel(item, 'open', '打开这份成品的链接', kind, '链接');
   }
   function visitorRewrittenField(item, keys, what, kind = viewer) {
@@ -1793,15 +1803,19 @@
     let previewTimer, previewLate = false;
     const show = (text, fade = true, result = '') => {
       const previousAt = window.Live?.previousAt?.();
-      const previewing = previousAt && !busy && !paused && !disconnected && !result;
+      const partial = window.Live?.previousParts?.();
+      const previewing = (previousAt || partial) && !busy && !paused && !disconnected && !result;
       at.classList.toggle('has-previous', !!previewing);
-      if (!previousAt) {
+      if (!previousAt && !partial) {
         clearTimeout(previewTimer); previewTimer = null; previewLate = false;
       } else if (previewing) {
         previewTimer ??= setTimeout(() => { previewLate = true; updatePending(); }, 30000);
-        const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
-        text = Date.now() - Date.parse(previousAt) > 15 * 60000
-          ? `上次缓存 ${stamp} · 正在读最新` : stamp + ' 读到' + (previewLate ? ' · 还没等到新数' : '');
+        if (previousAt) {
+          const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
+          text = Date.now() - Date.parse(previousAt) > 15 * 60000
+            ? `上次缓存 ${stamp}${previewLate ? '' : ' · 正在读最新'}` : stamp + ' 读到';
+        }
+        if (previewLate) text = [text, previousAt ? '还没等到新数' : '部分读数还没更新'].filter(Boolean).join(' · ');
       }
       at.classList.toggle('is-pending-read', !result && !paused && text === pendingLabel);
       at.classList.toggle('has-refresh-result', !!result);
@@ -3018,11 +3032,19 @@
   const listAudience = meta => [meta?.viewer?.kind, meta?.source, meta?.addressKind].join(':');
   const listSample = ({ data, meta }) => data?.source_at || data?.at || meta?.at;
   // 以现有游标补齐新版。访客首页和续页可经不同渠道返回，仍须属于同一可见版本。
-  async function refillList(first, depth, read, current, size = data => data.items.length) {
+  async function refillList(first, depth, read, current, size = data => data.items.length, retry) {
     let d = first.data;
     const viewer = first.meta?.viewer?.kind;
     while (d.next && size(d) < depth()) {
-      const cursor = d.next, s = await Promise.resolve().then(() => read(cursor)).catch(() => null);
+      const cursor = d.next, fetchPage = () => Promise.resolve().then(() => read(cursor)).catch(() => null);
+      let s = await fetchPage();
+      // 只补仍在显示的这版。换首批、切受众后不再拿旧游标请求。
+      while (retry && current() && s?.again) {
+        retry();
+        await s.again;
+        if (!current()) return null;
+        s = await fetchPage();
+      }
       if (!current() || s?.readFailed || s?.meta?.readFailed || !(s?.meta?.status >= 200 && s.meta.status < 400) || !Array.isArray(s.data?.items) || s.data.next === cursor ||
           s.meta.viewer?.kind !== viewer || (viewer !== 'public' &&
             (listAudience(s.meta) !== listAudience(first.meta) || listSample(s) !== listSample(first) || s.meta.visitorAt !== first.meta?.visitorAt))) return null;
@@ -3030,19 +3052,25 @@
     }
     return current() ? d : null;
   }
-  function refreshList(read, paint, held, size = d => d.items.length, current = () => true) {
-    let latest, shown;
+  function refreshList(read, paint, held, size = d => d.items.length, current = () => true, onGap) {
+    let latest, shown, gap = '';
+    const note = text => { if (gap !== text) { gap = text; onGap?.(text); } };
     return (data, meta) => {
       const first = latest = { data, meta };
       const same = shown && listAudience(shown.meta) === listAudience(meta);
       const depth = () => same && Array.isArray(held()?.items) ? size(held()) : 0;
-      const apply = d => { shown = first; paint(d, meta); };
+      const apply = d => { shown = first; paint(d, meta); note(''); };
       if (!Array.isArray(data?.items) || !data.next || size(data) >= depth()) return apply(data);
-      if (same && shown.meta?.visitorAt === meta?.visitorAt && listSample(shown) === listSample(first) &&
+      if (same && shown.meta?.rev === meta?.rev && shown.meta?.visitorAt === meta?.visitorAt && listSample(shown) === listSample(first) &&
           JSON.stringify(shown.data) === JSON.stringify(data)) return apply(held());
-      return refillList(first, depth, read, () => latest === first && current(), size).then(d => { if (d && latest === first && current()) apply(d); });
+      const valid = () => latest === first && current(meta);
+      return refillList(first, depth, read, valid, size, () => note('后续记录这次没读到，暂时显示上次的列表，下次刷新时自动补读。'))
+        .then(d => {
+          if (d && valid()) apply(d);
+          else if (latest === first) note('');
+        });
     };
   }
-  window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink,
+  window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink, artifactOpenNote,
     lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

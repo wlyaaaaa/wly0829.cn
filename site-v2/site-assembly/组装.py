@@ -1629,10 +1629,16 @@ body{background:#f7f2ec}.not-found{position:relative;margin-top:79px}.not-found>
     (SITE / '404.html').write_text(text, encoding='utf-8')
 
 
-def build_page_heads(real_pages, skill_cards, projects=()):
+def build_page_heads(real_pages, skill_cards, projects=(), public_guides=()):
     """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿。"""
     from urllib.parse import quote
     metadata, titles, project_titles = {}, {}, {}
+    guide_summaries = {
+        SITE / guide_pages.href(guide).lstrip('/') / 'index.html': summary
+        for guide in public_guides
+        if 'retired' not in guide and guide.get('maintenance') != 'frozen'
+        and (summary := (guide.get('summary') or '').strip())
+    }
     catalog_names = {row['项目ID']: row.get('中文名') for row in projects}
     live_descriptions = json.loads((S / 'live/pages.json').read_text(encoding='utf-8'))
     for pid, pages in real_pages.items():
@@ -1698,6 +1704,7 @@ def build_page_heads(real_pages, skill_cards, projects=()):
             first = re.search(r'alt="([^"]+)"', image_tag)[1]
         description, image = metadata.get(path, (html.unescape(first), image))
         description = access_description if path == SITE / 'computer-access/index.html' else re.split(r'(?<=[。！？])', description, maxsplit=1)[0]
+        description = guide_summaries.get(path, description)
         tags = '<meta name="color-scheme" content="only light">\n<style>:root{color-scheme:only light}</style>\n'
         tags += '<link rel="icon" href="/favicon.ico" sizes="any">\n<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">\n<link rel="apple-touch-icon" href="/apple-touch-icon.png">\n'
         if path != SITE / '404.html':
@@ -1907,7 +1914,7 @@ def assemble(rule_pages, previews, editor, fixed, hidden, public_guides, private
     step(build_principles)
     step(build_not_found)
     step(build_live, previews, editor)
-    step(build_page_heads, real_pages, scards, projects)
+    step(build_page_heads, real_pages, scards, projects, public_guides.values())
     step(subset_fonts)
     step(web_fonts)
     real_p = [c['名字'] for c in pcards if c['真']]

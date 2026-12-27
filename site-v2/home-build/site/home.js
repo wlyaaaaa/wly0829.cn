@@ -314,14 +314,14 @@ function maintenanceCellView(source, facts, meta, owner, pending, now) {
   }
   const view = cellView('maintenance', facts, owner, pending, down);
   if (!partial || !view.num) return view;
-  const stamp = cutoffText(source?.source_at ?? source?.at ?? meta?.at, now, '截至');
+  const stamp = cutoffText(aiCellAt(source), now, '截至');
   if (stamp) { view.sub = stamp; view.cutoff = true; view.label += `，${stamp}`; }
   return view;
 }
 function isOldReading(source, meta, age) {
   return down.offline || meta?.visitorAt || ['copy', 'fallback'].includes(meta?.source) || source?.stale || source?.q === 'stale' || age >= 120000;
 }
-const cpuSampleAt = cell => cell?.cpu_at ?? aiCellAt(cell);
+const cpuSampleAt = cell => cell?.cpu_at;
 function offlineCountTime(cell) {
   const at = cell.source_at ?? cell.at;
   return typeof at === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d/.test(at) ? Date.parse(at) : NaN;
@@ -370,17 +370,22 @@ function renderScreen(data, meta, pending = false, now) {
   };
   cellTargets.forEach(([id, fallback], index) => {
     let source = Array.isArray(data?.cells) ? data.cells.find(item => item?.id === id) : null;
-    let at = id === 'ai' ? aiCellAt(source) : source?.source_at ?? source?.at ?? meta?.at;
+    let at = id === 'computer' ? cpuSampleAt(source) : aiCellAt(source);
     const waiting = source?.q === 'warming';
-    // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
-    const maintenance = id === 'maintenance';
-    if (maintenance) for (const key of [id, 'maintenance-complete']) if (otherDay(lastReadings.get(key)?.at)) lastReadings.delete(key);
+    // 维护数和测温只用当天记录，跨日后即便还在准备新数据也不沿用昨天的值。
+    const maintenance = id === 'maintenance', daily = maintenance || id === 'computer';
+    if (daily && otherDay(lastReadings.get(id)?.at)) lastReadings.delete(id);
+    if (maintenance && otherDay(lastReadings.get('maintenance-complete')?.at)) lastReadings.delete('maintenance-complete');
     const facts = cellFacts(id, waiting || source?.q === 'unknown' || (maintenance && otherDay(at)) ? null : source);
+    if (id === 'computer' && otherDay(at)) {
+      facts.cpu = null;
+      if (pending) facts.uptime = null;
+    }
     const read = (entry, values, info) => id === 'ai' ? aiCellView(entry, info, owner, pending, now)
       : maintenance ? maintenanceCellView(entry, values, info, owner, pending || waiting, now)
       : cellView(id, values, owner, pending || waiting, down);
     let view = read(source, facts, meta);
-    const gap = online && (!view.num || id === 'computer' && otherDay(cpuSampleAt(source)));
+    const gap = online && (!view.num || id === 'computer' && (!(Date.parse(at) <= currentTime) || otherDay(at) || ['unknown', 'warming'].includes(source?.cpu_q)));
     if (gap) missing = true;
     // AI 与自动维护读数不完整（或离线）时，先选北京时间当天适用的完整读数与原时刻；
     // 离线前三格一律严格限当天；无完整读数时才用已知实数并标截至；
@@ -423,33 +428,34 @@ function renderScreen(data, meta, pending = false, now) {
         }
       }
     } else if (copy) {
-      at = cpuSampleAt(copy);
-      view = cellView(id, { ...facts, cpu: cellFacts(id, copy).cpu }, owner, false, down);
+      source = copy;
+      at = cpuSampleAt(source);
+      facts.cpu = cellFacts(id, source).cpu;
+      view = cellView(id, facts, owner, false, down);
     } else if (gap) {
-      view = { ...view, num: '', unit: '', note: '', sub: '', wait: false, label: 'CPU' };
+      view = cellView(id, {}, owner, false, down);
     }
     const previous = lastReadings.get(maintenance && view.incompleteZero ? 'maintenance-complete' : id);
-    const hasUptime = Number.isFinite(facts.uptime), time = Date.parse(at);
+    const time = Date.parse(at);
     const priorTime = Date.parse(previous?.at);
     const samePartial = id === 'ai' && time === priorTime && source?.q === 'stale' && previous.source.q === 'partial' && facts.n === previous.facts.n;
-    const retain = !cached && !gap && !view.off && previous && ((!view.num && (previous.hasNumber || !hasUptime)) ||
-      (id === 'ai' && !Number.isFinite(time)) || time < priorTime || samePartial);
+    const retain = !cached && !gap && !view.off && previous && (!view.num ||
+      !Number.isFinite(time) || time < priorTime || samePartial);
     if (retain) {
       ({ source, at } = previous);
-      const retained = online && id === 'computer' && !hasUptime ? { ...previous.facts, uptime: null } : previous.facts;
+      const retained = online && id === 'computer' ? { ...previous.facts, uptime: facts.uptime } : previous.facts;
       view = read(source, retained, { ...meta, at, source: 'copy' });
-    } else if (source && !view.off && (view.num || hasUptime) && Number.isFinite(time) &&
-        (!cached && !gap || id === 'ai' || maintenance || down.offline && id === 'need')) {
-      // 云端补上的 AI 读数已上屏，后到的电脑读数也要和它比时间。
-      const reading = { source, at, facts: cached ? cellFacts(id, source) : facts, hasNumber: !!view.num };
+    } else if (source && !view.off && view.num && Number.isFinite(time)) {
+      // 云端补齐的数也已经上屏。后来的整包仍按每一格自己的采时比较。
+      const reading = { source, at, facts: cached ? cellFacts(id, source) : facts };
       lastReadings.set(id, reading);
       // 不完整读数不能覆盖本页最后一次完整的 AI/自动维护读数。
       if ((id === 'ai' || maintenance) && !aiCellPartial(source)) lastReadings.set(`${id}-complete`, reading);
     }
-    const age = (Date.parse(now) || Date.now()) - Date.parse(at);
-    if (id !== 'ai' && !view.off && !view.cutoff && (view.num || view.sub) && (copy || retain || isOldReading(source, meta, age))) {
-      const readingAt = id === 'computer' && meta?.visitorAt && !copy && !retain ? cpuSampleAt(source) ?? at : at;
-      const stamp = cutoffText(readingAt, now, '截至');
+    const age = currentTime - Date.parse(at);
+    if (id !== 'ai' && !view.off && !view.cutoff && view.num && !view.placeholderZero &&
+        (copy || retain || isOldReading(source, meta, age))) {
+      const stamp = cutoffText(at, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }
     if (down.offline && cached && view.num && Number.isFinite(time)) shownAt = Math.max(shownAt, time);
@@ -1018,12 +1024,13 @@ function paintScreen(state) {
 const watchScreen = () => window.Live?.watch('screen', {}, {
   link(state) {
     const cleared = state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked;
-    if (latestScreen?.offline !== state.offline || cleared) {
+    const changed = latestScreen && ['kind', 'device'].some(k => latestScreen.meta.viewer?.[k] !== state.meta.viewer?.[k]);
+    if (latestScreen?.offline !== state.offline || cleared || changed) {
       historyChecked = -Infinity;
       down.readingToday = false;
       down.historyState = 'idle';
     }
-    if (cleared) cloudScreen = null;
+    if (cleared || changed) { cloudScreen = null; lastReadings.clear(); }
     latestScreen = state;
     down.hostOff = state.hostOff;
     down.offline = state.offline;

@@ -396,7 +396,10 @@
 
   function visitsCard(b, m, data, viewer, openingReadings) {
     const launch = data.website_status?.visitor_launch_at, value = id => m[id]?.value;
-    const v = value('visitors'), p = value('pageviews'), dev = value('devices'), cohort = value('cohorts') || {};
+    const v = value('visitors'), p = value('pageviews'), dev = value('devices');
+    const counted = Number.isFinite(v), cohort = counted ? value('cohorts') || {} : {};
+    const summary = counted ? `近 7 天 ${fmt(v, '个浏览器')}来过`
+      : esc(window.ProjectAdditions.readingGap(m.visitors, '近 7 天来访') || missingReading());
     const heading = viewer === 'owner' ? '近 7 天专用链接来的（/cv）' : '近 7 天专用链接来的';
     const signature = JSON.stringify([m.visitors, m.pageviews, m.devices, m.cohorts, m.cv_visitors, m.daily, m.top_pages, m.dwell, m.speed, m.crawlers, launch, viewer]);
     if (b.signature === signature) {
@@ -426,11 +429,11 @@
     });
     // 父层更新会清空图和翻页器的子节点，不能复用还记着上次内容的空壳。
     const content = document.createElement('div');
-    U.html(content, `<p class="site-lead">近 7 天 ${fmt(v, '个浏览器')}来过，页面被打开 ${fmt(p, '次')}</p>
+    U.html(content, `<p class="site-lead">${summary}${counted || Number.isFinite(p) ? `，页面被打开 ${fmt(p, '次')}` : ''}</p>
       <div class="site-visit-grid"><div class="site-visit-counts"><strong>${fmt(v, '个浏览器')}</strong><p>页面被打开 ${fmt(p, '次')}</p>
       <p class="site-cut">“来过”先去掉本人、配对过的设备、家里的网络和认得出的程序、爬虫，认不清是谁的先不算，填表单的也不算；其余按浏览器算，只留下停留记录的也算来过。“打开”只数页面被打开几次。</p>
       <p>${U.dottedParts(devices)}</p><p>首次来 ${fmt(cohort.first_observed_in_window, '个')} · 以前来过 ${fmt(cohort.returning_observed_before_window, '个')}</p>
-      <p class="site-cv-reading">${heading} <span>${fmt(value('cv_visitors'), '个')}</span> ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
+      <p class="site-cv-reading">${heading} <span>${fmt(counted ? value('cv_visitors') : null, '个')}</span> ${U.visitorRewrittenTag('专用链接的读数名称', '', viewer)}</p>
       <small class="site-cut">${launch ? `从 ${esc(when(launch))} 起统计` : ''}</small></div>
       <section><h3>近 7 天每天来访与打开</h3><div data-site-daily></div></section>
       <section><h3>${withIcon('file', '被打开最多的页')}</h3><div data-site-ranks></div><div class="site-pager" data-site-rank-nav></div></section></div>
@@ -454,8 +457,9 @@
     };
     const list = state.top_pages, drawRank = () => {
       const offset = list.page * first5;
-      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: list.total === 0 ? '这段时间没有打开记录' : '待补读数' }).set(list.rows.slice(offset, offset + first5).map(rankRow));
-      const empty = list.total !== 0 && rank.querySelector('.vz-rank__none');
+      const noOpens = list.total === 0 && p === 0;
+      window.LiveViz.rank(rank, { show: first5, unit: '次', empty: noOpens ? '这段时间没有打开记录' : '待补读数' }).set(list.rows.slice(offset, offset + first5).map(rankRow));
+      const empty = !noOpens && rank.querySelector('.vz-rank__none');
       if (empty && list.status) U.html(empty, window.ProjectAdditions.readingLine(list.status, '被打开最多的页', esc), false);
       reading(rank, list);
       pager(nav, list, list.total, list.rows.length, list.next, async next => {
@@ -533,12 +537,22 @@
   const sizes = [['HTML 文件（含跳转和功能页）', 'html_files'], ['成品包图片', 'images'], ['网页引用的图片', 'used_images'],
     ['图片总体积', 'image_bytes'], ['引用图片体积', 'used_image_bytes'], ['整个资源包', 'resource_bytes'], ['首页 HTML', 'index_bytes']];
   function sizeCard(m, source = {}) {
-    const value = (id) => m[id]?.value, published = source.published?.at || m.published?.at, local = source.local_build?.at || m.pages?.at;
-    const row = (prefix, key) => { const n = value(`${prefix}_${key}`); return Number.isFinite(n) && key.endsWith('_bytes') ? U.trafficBytes(n) : fmt(n, '个'); };
+    const value = (id) => m[id]?.value, local = source.local_build?.at || m.pages?.at;
+    // 成功发布的回执可能先到，规模表只用各项统计自己的时间。
+    const measured = sizes.map(([, key]) => m[`published_${key}`]).filter(r => Number.isFinite(r?.value));
+    const at = measured[0]?.at, mixed = new Set(measured.map(r => Date.parse(r.at))).size > 1;
+    const stamp = when(at), current = source.published?.q === 'ok' && Date.parse(source.published.at) === Date.parse(at)
+      && (!m.published?.at || Date.parse(m.published.at) === Date.parse(at));
+    const published = mixed ? '各项时间见下方' : stamp ? (current ? '' : '上次统计 ') + stamp : missingReading();
+    const row = (prefix, key) => {
+      const metric = m[`${prefix}_${key}`], n = metric?.value;
+      const text = Number.isFinite(n) && key.endsWith('_bytes') ? U.trafficBytes(n) : fmt(n, '个');
+      return mixed && prefix === 'published' && Number.isFinite(n) ? `${text}（${esc(when(metric.at) || missingReading())}）` : text;
+    };
     const bucket = source.bucket || {};
     return `<div class="site-size-figs">${[[value('pages'), '页'], [value('projects'), '个项目'], [value('skills'), '个技能']].map(([v,u]) => `<strong>${fmt(v,u)}</strong>`).join('')}</div>
       <p class="site-cut">按本地组装 ${esc(when(local) || missingReading())} 数的（项目含已冻结的）</p>
-      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(when(published) || missingReading())}</small></th><th scope="col">本地组装 <small>${esc(when(local) || missingReading())}</small></th></tr></thead>
+      <table class="site-scale"><thead><tr><th scope="col">内容</th><th scope="col">线上版 <small>${esc(published)}</small></th><th scope="col">本地组装 <small>${esc(when(local) || missingReading())}</small></th></tr></thead>
       <tbody>${sizes.map(([label,k]) => `<tr><th scope="row">${label}</th><td>${row('published',k)}</td><td>${row('build',k)}</td></tr>`).join('')}</tbody></table>
       <p class="site-cut">本地组装另有：旧地址跳转 ${fmt(value('build_redirects'), '个')} · 完整组装实测 ${fmt(value('build_seconds'), '秒')}</p>
       <p class="site-cut">线上图片桶 ${fmt(bucket.objects, '个对象')} · ${Number.isFinite(bucket.used_bytes) ? U.trafficBytes(bucket.used_bytes) : missingReading()}${bucket.at ? ` · ${esc(when(bucket.at))}` : ''}</p>

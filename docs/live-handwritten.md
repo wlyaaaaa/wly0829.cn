@@ -85,9 +85,9 @@
 | site-readings.js:234 | 个人网站详情外部巡检一行：“每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件” | Google 独立巡检的节奏和发邮件条件 | 核 PCConfig `docs/runtime/cockpit-monitor.md` 与 `tools/apps-script/computer-watch.gs`，和自动任务页 work.js 的双入口探测分开。 |
 | equipment.js:325 | 最近一次监测成功 | 监测时刻与实际换屏分开 | PCConfig `project_supplements.py` 的 `worker_health.last_successful_cycle_at`，实际事件核随身桌面的 `failover_events` 和 `switches7`。 |
 | backup-and-launcher.js:152 | 本轮采集跳过，按回执列沿用旧版和未收录 | 跳过总数及同包分项 | 配置搬家箱 `Live.Project.ps1` 的 `sources.value.explanation_text` 和 PCConfig `project_first_half.py` 的 `capture_boundary.skipped_file_count`。不按总数反推分项。 |
-| media.js:98 | 至少有一句能按时间回听，同一段录音只算一次 | 合格录音的计数范围 | 影音档案馆 `media_live_asr.py` 的 `has_sentence` 和 `count_recordings`。核已审稿、句级时间和去重条件。 |
+| media.js:98 | 一段录音里至少有一句能定位到秒，就算一段；同一段录音只算一次，只有分块时间或未经审稿的不算。 | 合格录音的计数范围 | 影音档案馆 `media_live_asr.py` 的 `has_sentence` 和 `count_recordings`。核已审稿、句级时间和去重条件。 |
 | pcconfig.js:170 | 这里分列手机和邮件，飞书到通知回执里看 | 总接线和回执页各给哪些渠道 | 核 `notices` 的手机和邮件计数、通知回执页 `channel=feishu` 的明细。 |
-| equipment.js:210 | 代理清道夫“现在谁在管上网”卡副标题“计划任务 · 每 30 秒核验” | 接管状态多久核一次 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
+| equipment.js:210 | 代理清道夫“现在谁在管上网”卡副标题“后台取数时核验”与更多数据卡“规模有变化才更新时间” | 接管状态与仓库规模何时核验更新 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
 | equipment.js:360 | 代理清道夫界面图注：“三张图右下原有的‘维护工具’入口 11月27日已撤下，图上已去掉。” | 已撤的入口 | 页内定稿 `decided/proxyclean.md`（三张界面图去掉已撤的“维护工具”按钮、图下注明）；入口恢复或换图时才改 |
 | pc-panel-hub.js:62、66 | 机箱两块屏的照片下“12月1日 05:36 实拍”“12月1日 02:33 实拍” | 照片是哪天拍的 | 只在换照片时按新照片的拍摄时间改（`decided/pc-panel-hub.md`）；这是拍摄时间，不是读数时间，不跟着更新网站改成当天 |
 | personal-projects.js:166、239–241 | GitHub 个人主页的贡献小蛇预览“11 月 29 日预览”（图的替代文字“截图截至 11 月 29 日”）；泡泡屏保雨林图标为“旧场景示例”，旁边写“11-28 04:54” | 静态图是哪天截的、哪天做的 | 只在换图时按新图的截图或制图时间改（泡泡屏保按 `interfaces/emerald-veil/bubbles.webp` 对照翠幕屏保 `docs/product-design.md` 的现行场景）；同上，不当成读数日期改成当天 |

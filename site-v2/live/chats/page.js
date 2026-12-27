@@ -174,19 +174,22 @@
     return `<span class="chat-status" data-tone="${k.tone}"${kind === 'running' ? ' data-breathe' : ''}${kind === 'unknown' ? ` title="${esc(unknownRule())}"` : ''}>${mark}${esc(label)}</span>`;
   }
   // 名单齐全才能从逐人状态核对在做人数。部分名单、合并行仍沿用回包的说明。
-  function listedRunning(c) {
+  function listedRunning(c, kind = 'running') {
     const rows = Array.isArray(c.helpers) ? c.helpers : c.helpers?.items;
     const total = c.helper_counts?.total ?? c.helpers?.total;
-    if (!Array.isArray(rows) || total != null && rows.length !== total ||
+    if (!Array.isArray(rows) || c.helpers?.q === 'partial' || c.helpers?.next != null || total != null && rows.length !== total ||
         rows.some(h => h.private_count || !statusKind(h, true) && !h.state)) return null;
-    return rows.filter(U.chatFields.isRunning).length;
+    return rows.filter(h => (statusKind(h, true) || h.state) === kind).length;
   }
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function reasonParts(c, keep = false) {
     let words = U.chatFields.statusReasonText(c, viewer);
-    if (/^帮手在做 \d+ 个$/.test(words)) {
-      const n = listedRunning(c);
-      if (n != null) words = n ? `帮手在做 ${n} 个` : '';
+    if (/^(?:帮手在做 \d+ 个(?: · \d+ 个帮手在重连)?|\d+ 个帮手在重连)$/.test(words)) {
+      const running = listedRunning(c);
+      if (running != null) {
+        const reconnecting = listedRunning(c, 'reconnecting');
+        words = [running && `帮手在做 ${running} 个`, reconnecting && `${reconnecting} 个帮手在重连`].filter(Boolean).join(' · ');
+      }
     }
     const seen = Date.parse(c.status_observed_at), asOf = Date.parse(boardVisitorAt() || boardOf()?.as_of);
     const old = Number.isFinite(seen) && Number.isFinite(asOf) && asOf - seen > 120000 ? esc(`${dayClock(c.status_observed_at)} 的状态`) : '';
@@ -1081,7 +1084,8 @@
       const cursor = String(next ?? '');
       if (card.next.dataset.cursor !== cursor) {
         card.next.dataset.cursor = cursor;
-        U.html(card.next, '继续读 ›');
+        U.waitBusy(card.next, false, '继续读 ›');
+        if (archive.request) U.waitBusy(card.next, true);
       }
     }
   }
@@ -1111,7 +1115,7 @@
     unknownCard.el.hidden = !(totalOf(cols.unknown) || listedOf(cols.unknown));
     if (!unknownCard.el.hidden) fillColumn(unknownCard, 'unknown', cols.unknown, b);
     else { unknownCard.main.replaceChildren(); unknownCard.rest.replaceChildren(); }
-    fillColumn(doneCard, 'archived', archivedOf(b), b);
+    fillColumn(doneCard, 'archived', archive.rebuild && archive.first || archivedOf(b), b);
     drawBackground(lastAutomation);
     layoutBoards();
   }
@@ -1193,34 +1197,63 @@
     }
     requestAnimationFrame(align);
   }
+  // 本人名单换版时，第二批以后的标题和成员也可能变了。新游标补到原深度再整份换。
+  function refreshArchive() {
+    if (viewer !== 'owner') return;
+    const first = archivedOf();
+    const depth = Math.max(archive.cursors.size, archive.rebuild || 0, archive.request?.depth || 0);
+    if (!depth || !hasChatColumn(first) || first.q === 'warming') return;
+    if (first.next == null) {
+      if (listedOf(first) === totalOf(first)) resetArchive();
+      return;
+    }
+    archive.rebuild = depth;
+    void readArchived();
+  }
   async function readArchived(target) {
-    const kind = viewer, button = $('recent-next'), held = archive, first = archivedOf(), next = nextArchived(first);
+    const kind = viewer, button = $('recent-next'), held = archive, first = archivedOf();
+    const next = held.rebuild ? first?.next : nextArchived(first);
     if (next == null) return;
-    const current = () => (!target || target === returning) && held === archive && viewer === kind && archivedOf();
+    const request = held.request = { depth: held.rebuild || held.cursors.size + 1 };
+    const owns = () => held === archive && held.request === request;
+    const current = () => owns() && (!target || target === returning) && viewer === kind && archivedOf();
+    const batch = held.rebuild ? { cursors: new Set(), items: [] } : held;
     U.waitBusy(button, true);
     try {
       // 归档重新开工会使后面每页前移。用已拿到的上一页游标补齐缺口，再接原来要读的那一批。
-      const cursors = [...held.cursors, next];
-      for (const cursor of cursors.slice(cursors.findLastIndex(n => Number(n) <= held.items.length))) {
+      const cursors = [...batch.cursors, next];
+      const queue = cursors.slice(cursors.findLastIndex(n => Number(n) <= batch.items.length));
+      for (const cursor of queue) {
         const r = await window.Live.get('chats', { window: `${ARCHIVED_DAYS}d`, state: 'archived', cursor }, undefined, true);
         if (!current() || r.meta?.viewer?.kind && r.meta.viewer.kind !== kind) return;
+        if (r.warming) { held.rebuild = 0; return; }
         if (r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor') {
           const fresh = await window.Live.refreshPath('chats', true);
           if (!current()) return;
           if (fresh.ok) { resetArchive(); updateBoard(activeAt ?? homeAt, true); return; }
         } else if ([200, 304].includes(r.meta?.status) && Array.isArray(r.data?.items) && !r.readFailed && !r.meta?.withdrawn && !r.meta?.publicationRevoked) {
-          archive.items = columnRows(r.data, [...archive.items, ...(first.items || [])]);
-          if (cursor !== next && r.data.next != null) continue;
-          archive.cursors.add(cursor); archive.next = r.data.next;
+          batch.items = columnRows(r.data, [...batch.items, ...(first.items || [])]);
+          if (batch === held && cursor !== next && r.data.next != null) continue;
+          batch.cursors.add(cursor); batch.next = r.data.next;
+          if (batch.cursors.size < request.depth && batch.next != null && !batch.cursors.has(batch.next)) {
+            queue.push(batch.next);
+            continue;
+          }
+          Object.assign(held, { items: batch.items, cursors: batch.cursors, next: batch.next, first, rebuild: 0 });
           updateBoard(activeAt ?? homeAt, true);
           return;
         }
-        U.waitBusy(button, false, r.warming ? '继续读 ›' : '这一批没读到，再试一次 ›');
+        U.waitBusy(button, false, '这一批没读到，再试一次 ›');
         return;
       }
     } catch {
       if (current()) U.waitBusy(button, false, '这一批没读到，再试一次 ›');
-    } finally { if (held === archive && U.isBusy(button)) U.waitBusy(button, false, '继续读 ›'); }
+    } finally {
+      if (owns()) {
+        held.request = null;
+        if (U.isBusy(button)) U.waitBusy(button, false, '继续读 ›');
+      }
+    }
   }
   function clearBoards() {
     markList(false);
@@ -1426,6 +1459,7 @@
     if (U.chatFields.hasChatList(current) && olderBoard(d?.board, current)) {
       if (!d.read_error && d.q !== 'warming' && d.board.columns && !olderBoard(d.board, supplement)) {
         supplement = readBoard(d); pinData = d;
+        refreshArchive();
         updateBoard(meta.at, true);
       }
       return;
@@ -1438,6 +1472,7 @@
     activeChats = Array.isArray(d?.active) ? d : null; activeAt = d?.at ?? meta.at;
     supplement = null;
     baseBoard = readBoard(d);
+    if (baseBoard) refreshArchive();
     baseVisitorAt = meta.visitorAt;
     pinData = d && d.q !== 'warming' ? d : null;
     setBar();

@@ -127,7 +127,7 @@
     const unloaded = d.next ? Number.isFinite(d.total) ? Math.max(0, d.total - d.items.length) : null : 0;
     const left = rows.length - head.length + (unloaded || 0), fetch = head.length >= rows.length && unloaded !== 0;
     const label = paging ? U.busyHtml() : pageFailed ? '重试下一页 ›' : left > 0 ? `再看 ${Math.min(STEP, left)} 条（还有 ${left} 条） ›` : '继续看 ›';
-    const more = left > 0 || fetch ? `<button type="button" class="more" data-change-more${fetch ? ' data-needs-pc' : ''}${paging ? ' disabled' : ''}>${label}</button>` : '';
+    const more = left > 0 || fetch || pageFailed ? `<button type="button" class="more" data-change-more${fetch || pageFailed ? ' data-needs-pc' : ''}${paging ? ' disabled' : ''}>${label}</button>` : '';
     const cover = coverage(d);
     // 起点之前没记录造成的“快照缺口”已由上一句说清；起点之后真缺了日子才照后台原话说
     const gap = d.gap && !(d.q === 'partial' && cover.late && !cover.inner)
@@ -141,13 +141,26 @@
   }
   const host = document.createElement('section'); host.id = 'software-changes'; host.className = 'card grp grp--quiet'; host.hidden = true; document.getElementById('daily-software').after(host);
   const shell = html => `<div class="card__glass glass"><div class="card__body"><div class="grp__chapter">${html}</div></div></div>`;
-  let read, linked;
+  let read, linked, attempt = 0, aligning = null;
+  const withdrawn = (s, viewer = s?.meta?.viewer?.kind) => s?.publicPaused || s?.data?.withdrawn || s?.meta?.withdrawn || s?.meta?.publicationRevoked ||
+    [204, 401, 403, 410].includes(s?.meta?.status) || s?.meta?.viewer?.device === 'invalid' && viewer === 'owner' ||
+    s?.data?.visibility === 'owner' && s.meta?.viewer?.kind !== 'owner';
+  const changedViewer = (s, viewer) => s?.meta?.viewer?.kind && s.meta.viewer.kind !== viewer &&
+    (s.data || [200, 304].includes(s.meta.status));
+  function clear() {
+    ++attempt;
+    last = aligning = null; paging = pageFailed = false;
+    read?.done(false); read = null;
+    draw();
+  }
   function unavailable(state) {
-    if (Array.isArray(state.data?.items)) return;
-    if (state.meta?.status === 204) {
-      read?.done(false); read = null; host.hidden = true;
+    if (withdrawn(state, last?.viewer) || last && changedViewer(state, last.viewer)) return clear();
+    if (Array.isArray(state.data?.items)) {
+      // 续页被撤下或没读完后，同一版本的首段也要等读口重新确认才能接手。
+      if ((!last || pageFailed) && !paging && state.refreshParts && usable(state)) refresh(state.data, state.meta);
       return;
     }
+    if (last) return;
     if (!(['wait', 'slow', 'none', 'gone'].includes(state.phase) || state.meta?.status >= 400)) return;
     if (!read) {
       U.html(host, shell(''));
@@ -164,32 +177,76 @@
       requestAnimationFrame(() => host.scrollIntoView());
     }
   }
-  const readPage = cursor => window.Live.get(RESOURCE, { ...QUERY, cursor });
-  const refresh = U.refreshList(readPage, (d, meta) => {
-    read?.done(false); read = null;
-    last = { d, viewer: meta.viewer?.kind }; pageFailed = false; draw(); fill();
-  }, () => last?.d, d => visible(d, last?.viewer).length);
-  // 手里的不够摆时沿游标接着取；刷新在补齐后才换正文。
-  async function fill() {
-    while (last && !paging) {
-      const d = last.d;
-      if (!Array.isArray(d?.items) || !d.next || shown <= visible(d, last.viewer).length || U.offline?.()) return;
-      paging = true; pageFailed = false; draw();
-      let s = null;
-      try { s = await readPage(d.next); } catch { s = null; }
-      paging = false;
-      if (last?.d !== d) continue;
-      if (!Array.isArray(s?.data?.items)) { pageFailed = true; draw(); return; }
-      // 每周件数只在第一页，续页接上来时留着第一页那份
-      last.d = { ...d, ...s.data, [WEEKLY]: d[WEEKLY], items: [...d.items, ...s.data.items], next: s.data.items.length && s.data.next !== d.next ? s.data.next : null };
-      draw();
+  // 访客首段和续页能走不同渠道。核对软件快照和统计窗口，不拿传输时刻或单页版本作批号。
+  const sample = s => s.data.source_at || s.data.at || (s.meta.viewer?.kind === 'public' && s.data.observed_at) || s.meta.at;
+  const sameBatch = (a, b) => a.meta.viewer?.kind === b.meta.viewer?.kind &&
+    (a.meta.viewer?.kind === 'public' || U.listAudience(a.meta) === U.listAudience(b.meta) && a.meta.visitorAt === b.meta.visitorAt) &&
+    (sample(a) || a.data.observed_at) && sample(a) === sample(b) && a.data.observed_at === b.data.observed_at &&
+    a.data.window?.from === b.data.window?.from && a.data.window?.to === b.data.window?.to && a.data.total === b.data.total;
+  const usable = s => Array.isArray(s?.data?.items) && !s.readFailed && !s.meta?.readFailed &&
+    [200, 304].includes(s.meta?.status) && !s.meta.generationRetryFailed && !withdrawn(s);
+  function refresh(data, meta) {
+    const first = { data, meta }, old = last?.first;
+    if (withdrawn(first, meta.viewer?.kind)) return clear();
+    if (!Array.isArray(data?.items) || !data.next && data.total > data.items.length) {
+      if (last && (withdrawn(first, last.viewer) || changedViewer(first, last.viewer))) clear();
+      return;
     }
+    const sync = aligning;
+    aligning = null;
+    const held = old?.data?.next && last.d !== old.data && data?.next && U.listAudience(meta) === U.listAudience(old.meta) &&
+      old.meta.rev === meta.rev && old.meta.visitorAt === meta.visitorAt && sameBatch(old, first) &&
+      JSON.stringify(old.data) === JSON.stringify(data);
+    return fill(first, held ? last.d : data, sync);
+  }
+  // 手点和后台补读都先在原列表之外接齐，周图只随首段一起换。
+  async function fill(first, d, sync) {
+    const id = ++attempt, current = () => id === attempt, viewer = first.meta.viewer?.kind;
+    const size = data => visible(data, viewer).length;
+    const show = data => {
+      read?.done(false); read = null;
+      last = { d: data, first, viewer }; paging = pageFailed = false; draw();
+    };
+    if (!d.next || shown <= size(d)) return show(d);
+    if (!last || last.viewer !== viewer) show(d);
+    if (U.offline?.()) {
+      paging = false; pageFailed = { first, d }; draw();
+      return;
+    }
+    paging = true; pageFailed = false; draw();
+    let shifted;
+    const readPage = async cursor => {
+      if (!current()) return null;
+      const s = sync?.cursor === cursor && usable(sync.state) && sameBatch(first, sync.state)
+        ? sync.state : await window.Live.get(RESOURCE, { ...QUERY, cursor }, undefined, true, first.meta.at, { originSync: !!sync });
+      if (!current()) return null;
+      if (withdrawn(s, viewer) || changedViewer(s, viewer)) return clear();
+      if (usable(s) && sameBatch(first, s)) return s;
+      if (s?.again) s.again.then(() => { if (current() && pageFailed) fill(first, d); });
+      if (s?.meta?.generationRetryFailed || s?.meta?.error === 'live_invalid_cursor' || usable(s)) shifted = { cursor, state: s };
+      return null;
+    };
+    const full = await U.refillList({ data: d, meta: first.meta }, () => shown, readPage, current, size);
+    if (!current()) return;
+    if (full && (full.next || !Number.isInteger(full.total) || full.items.length === full.total))
+      return show({ ...first.data, items: full.items, next: full.next });
+    if (shifted && !sync) {
+      // 新首段一般由订阅先接手；相同版本没触发回调时在这里续读。只重新对齐一次。
+      aligning = shifted;
+      const head = await window.Live.get(RESOURCE, QUERY, undefined, true, undefined, { originSync: true }).catch(() => null);
+      if (aligning === shifted) aligning = null;
+      if (!current()) return;
+      if (withdrawn(head, viewer) || changedViewer(head, viewer)) return clear();
+      if (usable(head)) return fill(head, head.data, shifted);
+    }
+    paging = false; pageFailed = { first, d }; draw();
   }
   host.addEventListener('click', e => {
     const btn = e.target.closest('[data-change-more]');
     if (!btn || btn.disabled || paging) return;
     if (!pageFailed) shown += STEP;
-    pageFailed = false; draw(); fill();
+    const { first, d } = pageFailed || last;
+    fill(first, d);
     host.querySelector('[data-change-more]')?.focus({ preventScroll: true });
   });
   function mount() {

@@ -297,6 +297,7 @@
     return render(focus, 'focus') + render(auto, 'auto') + render(rest.slice(0, latestShown), 'rest') + more;
   }
   const DAILY_STEP = 10, DAY = 86400000;
+  const refillNotes = {};
   let daily = null, dailyShown = DAILY_STEP;
   const dayKey = at => new Date(at + 8 * 3600000).toISOString().slice(0, 10);
   function dailyChange(change, d) {
@@ -331,6 +332,7 @@
     return `<span aria-hidden="true">${esc(Array.from(name.trim())[0] || '·')}</span>`;
   }
   function dailyBlock() {
+    if (daily?.withdrawn) return '<p class="env-note">日用软件清单已不可用</p>';
     const d = daily?.data, items = d?.items, kind = daily?.viewer;
     if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return daily || links.daily?.readFailed ? esc(missing('daily', d?.gap)) : U.waitCell(U.waitWord);
     const field = (v, name) => U.fieldHtml(v, { name, kind });
@@ -546,6 +548,7 @@
       heroRead.done();
     } else {
       $('monitor').hidden = true;
+      if (daily?.withdrawn) U.html($('monitor'), '');
       $('note').textContent = ''; $('note').hidden = true;
       if (settled) { U.html($('head'), status.lamp + U.head('软件与环境', { lamp: false })); heroRead.done(); }
     }
@@ -554,7 +557,7 @@
   // 两版同一套：访客也照本人版看各卡自己的截止说明，不再另写一行“公开数据读于 …”把它们换掉（同一接口原时刻照给）
   function updateNotes() {
     for (const [key, s] of Object.entries(links)) {
-      const state = { fallbackNote: s.fallbackNote, meta: { fallbackNote: s.meta?.fallbackNote } };
+      const state = { fallbackNote: refillNotes[key] || s.fallbackNote, meta: { fallbackNote: s.meta?.fallbackNote } };
       if (key === 'software') U.blockNote(hero.querySelector('.card__body'), state);
       if (key === 'daily') U.blockNote($('daily-software'), state);
       boards[key]?.cards().forEach(el => U.blockNote(el, state));
@@ -574,11 +577,11 @@
   const watchSection = (key, resource) => {
     if (started[key]) return;
     started[key] = Date.now();
-    const refresh = U.refreshList(cursor => window.Live.get(recordResource(key, cursor), { section: resource, cursor }), (d, meta) => {
+    const refresh = U.refreshList(cursor => window.Live.get(recordResource(key, cursor), { section: resource, cursor }, undefined, true), (d, meta) => {
       if (key === 'software') softwareViewer = meta?.viewer?.kind || 'public';
       links[key] = { ...links[key], nextAt: meta?.nextAt, readFailed: meta?.readFailed };
       data[key] = d; clocks[key] = d && validAt(meta?.at); if (d) boards[key].data({ series: [] }); repaint();
-    }, () => data[key]);
+    }, () => data[key], undefined, undefined, text => { refillNotes[key] = text; updateNotes(); });
     window.Live.watch(recordResource(key), { section: resource }, {
     phase(s) {
       const wasSettled = softwareSettled();
@@ -600,14 +603,26 @@
     link(s) { const changed = links[key]?.nextAt !== s.nextAt || links[key]?.readFailed !== s.readFailed; links[key] = s; if (key === 'software') { bar?.set(s); L.offline(s.offline); repaint(); } else if (s.offline || changed) repaint(); else updateNotes(); },
   }); };
   watchSection('software', resources.software);
+  function clearDaily() {
+    if (daily?.withdrawn) return;
+    daily = { withdrawn: true };
+    dailyShown = DAILY_STEP;
+    repaint();
+  }
   function watchDaily() { window.Live.watch(params.has('fixture') ? 'projects/pcconfig/records-software_versions' : 'projects/pcconfig/records', { section: 'software_versions' }, {
     data(d, meta) {
       links.daily = { ...links.daily, nextAt: meta?.nextAt, readFailed: meta?.readFailed };
+      if (meta?.withdrawn || meta?.publicationRevoked) return clearDaily();
       if (!Array.isArray(d?.items) && daily?.data?.items && daily.viewer === meta?.viewer?.kind) return;
       daily = { data: d, viewer: meta?.viewer?.kind };
       repaint();
     },
-    link(s) { if (links.daily?.nextAt !== s.nextAt || links.daily?.readFailed !== s.readFailed) { links.daily = s; repaint(); } },
+    link(s) {
+      const prior = links.daily;
+      links.daily = s;
+      if (s.meta?.withdrawn || s.meta?.publicationRevoked || s.publicPaused) return clearDaily();
+      if (prior?.nextAt !== s.nextAt || prior?.readFailed !== s.readFailed) repaint();
+    },
   }); }
   window.Live.watch('projects/pcconfig', null, { data(d) {
     // 后端 03:45：正式接入时这三组还在 registry 分组下、没有单独的 environment 分组，两种形状都给 data.environment，先读它

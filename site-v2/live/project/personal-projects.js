@@ -192,7 +192,7 @@
       `${row('上次核对使用的主题', field(m.theme, viewer))}
       ${row('上次核对主题文件与本仓一致吗', field(m.theme_files, viewer))}
       <p class="pp-muted">上次只核对了配置和目标文件，没试导出。</p>`,
-      m.theme, '安装、菜单或样张改动时核对。三种导出菜单的明细从页首 3/3 那格打开。', '核对于');
+      m.theme, '安装、菜单或样张改动时核对。' + (m.menus?.section ? '点页首「上次核对接好的导出菜单」看明细。' : ''), '核对于');
     add('more-data', '更多数据', '', scaleStats(m, ['pdfs', 'previews']), m.pdfs, '按项目里公开的样张与预览文件核对。');
   }
 

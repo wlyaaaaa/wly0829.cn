@@ -749,10 +749,19 @@
       if (!cell) { tip.hide(); return; }
       const d = days[cell.dataset.d], h = Number(cell.dataset.h), v = d.minutes[h];
       const g = cell.getBoundingClientRect(), b = host.getBoundingClientRect();
-      if (v == null && !covered(d, h)) { tip.hide(); return; }
-      // 使用时间页只给末尾的读数 span 加“至少”，空档不算读数。
-      const value = v == null ? esc(opts.missingText ?? '没记录') : v === 0 ? '<span>没用</span>' : `<span>${esc(what)}${v < 1 ? '不到 1' : ' ' + Math.round(v)} 分钟</span>`;
-      tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${pad2(h)}:00–${pad2(h + 1)}:00</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
+      const gap = d.gaps?.[h];
+      if (v == null && !gap && !covered(d, h)) { tip.hide(); return; }
+      const start = d.t + h * 3600, from = sec(current.from), to = sec(current.to);
+      const stamp = t => bj(t).toISOString().slice(11, 23).replace(/\.?0+$/, '').replace(/:00$/, '');
+      const left = d.gaps && start < from ? stamp(from) : `${pad2(h)}:00`;
+      const right = d.gaps && start + 3600 > to ? stamp(to) : `${pad2(h + 1)}:00`;
+      const seconds = Math.round(v * 600) / 10;
+      const length = v >= 1 ? ` ${Math.round(v)} 分钟` : !d.gaps || seconds === 60 ? '不到 1 分钟'
+        : v * 60 < 1 ? '不到 1 秒' : ` ${seconds} 秒`;
+      const text = gap ? (v > 0 ? `记录到的用时${length}，${gap}` : gap)
+        : v == null ? opts.missingText ?? '没记录' : v === 0 ? '没用' : what + length;
+      const value = v == null ? esc(text) : `<span>${esc(text)}</span>`;
+      tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${left}–${right}</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
     });
     grid.addEventListener('pointerleave', () => tip.hide());
     const chart = {
@@ -762,11 +771,12 @@
         const list = payload?.days || [];
         if (!list.length || !Array.isArray(payload.minutes)) { grid.innerHTML = ''; waitBox(grid, payload ? '没有记录' : window.LiveUI.collectionText()); return; }
         const today = dayStart(Date.now() / 1000);
-        days = list.map((s, i) => { const { t, md, wd } = dayLabel(s); return { t, wd, label: opts.today && t === today ? '今天' : md, minutes: payload.minutes?.[i] || [] }; });
+        days = list.map((s, i) => { const { t, md, wd } = dayLabel(s); return { t, wd, label: opts.today && t === today ? '今天' : md, minutes: payload.minutes?.[i] || [], gaps: payload.gaps?.[i] }; });
         const head = `<span></span>${Array.from({ length: 24 }, (_, h) => `<span class="vz-heat__h">${h % 3 ? '' : h}</span>`).join('')}`;
         const body = days.map((d, i) => `<span class="vz-heat__day${/周[六日]/.test(d.wd) ? ' is-weekend' : ''}">${esc(d.label)} <small>${esc(d.wd)}</small></span>${Array.from({ length: 24 }, (_, h) => {
           const v = d.minutes[h];
-          if (v == null) return `<i class="vz-heat__cell is-none" data-d="${i}" data-h="${h}"${covered(d, h) ? ' style="background:repeating-linear-gradient(135deg,#dfded8 0 1px,#eeede9 1px 5px)"' : ''}></i>`;
+          const gap = d.gaps?.[h];
+          if (v == null || gap && v === 0) return `<i class="vz-heat__cell is-none" data-d="${i}" data-h="${h}"${gap || covered(d, h) ? ' style="background:repeating-linear-gradient(135deg,#dfded8 0 1px,#eeede9 1px 5px)"' : ''}></i>`;
           if (v <= 0) return `<i class="vz-heat__cell is-zero" data-d="${i}" data-h="${h}"></i>`;
           const a = (isWarm ? .38 : .2) + (isWarm ? .62 : .8) * Math.min(v / max, 1) ** .85;
           return `<i class="vz-heat__cell" data-d="${i}" data-h="${h}" style="--a:${a.toFixed(3)};background:${fill(a)}"></i>`;
