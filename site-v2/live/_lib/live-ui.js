@@ -314,11 +314,16 @@
   function ago(at, now) {
     if (!at) return '';
     if (offline()) return time(at);
-    const m = Math.round((Date.parse(now || Date.now()) - Date.parse(at)) / 60000);
+    const end = now ? new Date(now).getTime() : Date.now();
+    const elapsed = (end - Date.parse(at)) / 60000;
+    const m = elapsed < 60 ? Math.round(elapsed) : Math.floor(elapsed);
     if (m < 1) return '刚刚';
     if (m < 60) return `${m} 分钟前`;
     if (m < 24 * 60) return `${Math.floor(m / 60)} 小时前`;
-    if (m < 48 * 60) return `昨天 ${time(at)}`;
+    if (m < 48 * 60) {
+      const stamp = date(at);
+      return `${stamp === date(end - 86400000) ? '昨天' : stamp} ${time(at)}`;
+    }
     return date(at);
   }
   function minutes(n) {
