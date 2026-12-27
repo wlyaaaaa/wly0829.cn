@@ -388,7 +388,7 @@
           for (const id of unnoted.keys()) {
             if (drawn.has(id)) continue;
             const vals = el.querySelector(`.vz-legend__item[data-state="${CSS.escape(id)}"] .vz-legend__vals`);
-            if (vals) vals.innerHTML = '<span>没有这类记录</span>';
+            if (vals) vals.innerHTML = id === 'sleep' && d.summary.sleep_unpaired ? '<span>时长无法确定</span>' : '<span>没有这类记录</span>';
           }
           note.textContent = [sourceReading(d?.day?.recorded_to, d?.blocks?.day),
             missed.total >= 60 && `没测到的时长是电脑没关机、却没采到使用状态的时段（开机后还没采到的那一小会儿也算），不算在用也不算离开（共 ${dur(missed.total)}，${missed.longest <= 120 ? '都是一两分钟以内的零碎空档' : `最长一段 ${dur(missed.longest)}`}）`,

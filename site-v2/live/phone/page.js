@@ -371,14 +371,17 @@
     const sleep = state === 'sleep', spans = sleep ? row.sleep_log?.sleep_spans : row.off_spans;
     const coverage = sleep ? row.sleep_log : row.off_coverage;
     const ranges = (coverage?.spans || []).filter(([a, b]) => a < to && b > from).sort(([a], [b]) => a - b);
-    if (!ranges.length) return `${sleep ? '睡眠' : '关机'}记录没传回来`;
+    const unpaired = sleep && !(value > 0) && [coverage?.sleep_points, coverage?.wake_points]
+      .some(points => points?.some(t => t >= from && t <= to));
+    const unknown = '有进入睡眠或唤醒的记录，时长无法确定';
+    if (!ranges.length) return unpaired ? unknown : `${sleep ? '睡眠' : '关机'}记录没传回来`;
     let end = Math.max(ranges[0][0], from), gaps = 0, missing = 0;
     for (const [a, b] of ranges) {
       if (a - end >= 0.001) { gaps++; missing += a - end; }
       end = Math.max(end, Math.min(b, to));
     }
     const at = U.time(iso(end)), gap = gaps ? `有 ${gaps} 段没记录（合计 ${V.dur(missing)}）` : '';
-    if (value > 0) return [`记录只到 ${at}`, gap].filter(Boolean).join(' · ');
+    if (value > 0 || unpaired) return [unpaired && unknown, `记录只到 ${at}`, gap].filter(Boolean).join(' · ');
     if (gap) return gap;
     return ranges[0][0] < from + 0.001 && Array.isArray(spans)
       ? `记录到 ${at}，这之前${sleep ? '没睡眠过' : '没关过机'}` : `记录只到 ${at}`;
