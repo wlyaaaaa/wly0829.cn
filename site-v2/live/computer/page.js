@@ -379,6 +379,7 @@
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
   const bucket = s => s?.id === 'disk-free' && s.chart_window?.bucket_seconds === DAY ? '日值'
+    : s?.chart_window?.bucket_seconds === 180 ? '3\u00a0分钟均值'
     : ({ hour_mean: '小时均值', minute_mean: '分钟均值', five_minute_sample: matchMedia('(max-width: 960px)').matches ? '5\u00a0分钟一次' : '每\u00a05\u00a0分钟一次', daily_sustained_load_mean: '高负载日均', daily_load_mean: '上次高负载日均', daily: '日值' })[s?.aggregation] || (s?.group === '长期' ? '高负载日均' : span === '7d' ? '小时均值' : '分钟均值');
   const weaveBucket = () => span === '7d' ? '小时均值' : '分钟均值';
   const historyName = s => typeof s?.basis === 'string' && s.basis.includes(' · ') ? s.basis.split(' · ')[0] : OLD_HISTORY[s?.id];
@@ -441,15 +442,15 @@
         if (reason) return { value: null, text: reason };
         const when = iso(pointerTime);
         const label = period >= 86400 ? U.date(when) : U.time(when);
-        const window = period >= 86400 ? '这一天' : period >= 3600 ? '这一小时' : period === 300 ? '这 5 分钟' : '这一分钟';
+        const window = period >= 86400 ? '这一天' : period >= 3600 ? '这一小时' : period === 180 || period === 300 ? `这 ${period / 60} 分钟` : '这一分钟';
         return { value: null, text: `${label} ${window}没采到`.trim() };
       }
       return { value: null, text: s?.gap || metric(NOW[id] || id)?.gap || (!s && offline() ? missing() : s?.reason || (s || chartDone.size ? '没有记录' : U.waitWord)) };
     }
     const stamp = iso(source?.at ?? (long ? s?.last_measured_at : null)) || iso(last?.lastAt);
     const basis = s?.latest_instant_at && iso(source?.at) === s.latest_instant_at ? '即时实测' : source && source === temperature ? '分钟均值' : bucket(s);
-    const repeatMemorySample = surface === 'weave' && id === 'memory-capacity' && s?.aggregation === 'five_minute_sample' && basis === bucket(s);
-    const showBasis = !repeatMemorySample && (surface !== 'weave' || basis !== weaveBucket() || id === 'net-loss');
+    const inRowLabel = surface === 'weave' && (period === 180 || id === 'memory-capacity' && s?.aggregation === 'five_minute_sample') && basis === bucket(s);
+    const showBasis = !inRowLabel && (surface !== 'weave' || basis !== weaveBucket() || id === 'net-loss');
     const label = long && pointerTime == null ? (surface === 'hero' ? '最后实测' : '') : [surface !== 'weave' && !same && OLD_HISTORY[id] && historyName(s), showBasis && basis].filter(Boolean).join(' · ');
     const day = long && shownChartGroups.get('长期')?.day_coverage?.find(d => d.day_start === beijingDay(Date.parse(stamp) / 1000));
     const device = id.startsWith('cpu-') ? 'cpu' : 'gpu';
@@ -2144,7 +2145,7 @@
     },
   });
 
-  // —— 24 小时／近 7 天：换一档就换一份曲线（近 7 天是小时均值），组的样子不变 ——
+  // —— 24 小时／近 7 天：换一档就换一份曲线，各线用自己的统计间隔 ——
   function updateChartTargets() {
     // 等首帧卡框排好再观察，已定位的默认分组可以先于摘要读取。
     if (!chartsWatch || !chartsLayoutReady) return;
@@ -2313,7 +2314,7 @@
       }
     }
     for (const title of rangeTitles) title.setAttribute('aria-hidden', String(title.dataset.weaveTitle !== span));
-    $('weave-bucket').textContent = weaveBucket();
+    $('weave-bucket').textContent = span === '7d' ? '默认小时均值' : weaveBucket();
     for (const button of rangeButtons) button.setAttribute('aria-pressed', String(button.dataset.range === span));
     paintCharts(rangeChange);
     refresh();
