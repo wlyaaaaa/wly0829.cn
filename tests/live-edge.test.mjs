@@ -395,6 +395,161 @@ test('origin fetch forwards allowed Origin and safe Sec-Fetch-Mode for REL2 view
   assert.equal(seen[1]['Sec-Fetch-Mode'], undefined);
 });
 
+function visitorFixture(t, route, age = 0) {
+  const start = Date.parse(at) + age, rules = 'd'.repeat(64);
+  const generation = {id: '1'.repeat(32), at, routes: {[route]: 'f'.repeat(64)}};
+  const state = {start, marker: {}, reads: [], origin: () => Response.json({via: 'origin'})};
+  t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: start});
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    const step = url === oss ? 'metadata' : isProbe(url) ? 'probe' :
+      url === index ? init.headers['If-None-Match'] ? 'confirm' : 'index' :
+      url.includes('/generations/') ? 'body' : 'origin';
+    state.reads.push(step);
+    await state.wait?.(step, init.signal);
+    if (init.signal.aborted) throw Error('aborted');
+    if (step === 'origin') return state.origin(init);
+    if (step === 'probe') return Response.json({state: 'online', checked_at: new Date().toISOString()});
+    if (step === 'metadata') {
+      if (state.unavailable) throw Error('no snapshot');
+      return Response.json({v: 1, seq: 1, metadata_only: true, at, ...state.marker,
+        publication: {policy, audience, rules}});
+    }
+    if (step === 'body') return Response.json({via: 'visitor'});
+    const headers = {ETag: '"directory"'};
+    if (step === 'confirm' && !state.renew) return new Response(null, {status: 304, headers});
+    if (step === 'confirm') headers.ETag = '"renewed"';
+    const listed = step === 'confirm' ? {...generation, published_at: new Date().toISOString()} : generation;
+    return Response.json({v: 1, policy, rules, generations: [listed]}, {headers});
+  });
+  return state;
+}
+
+// Advance the actual abort timers and allow each resulting fetch/read to settle.
+async function timedResponse(t, pending) {
+  let done = false;
+  const settled = () => { done = true; };
+  pending.then(settled, settled);
+  for (let ms = 0; ms <= 42_000; ms += 100) {
+    await new Promise(setImmediate);
+    if (done) return pending;
+    t.mock.timers.tick(100);
+  }
+  assert.fail('request still pending');
+}
+
+test('visitor retries finish before the browser deadline even after slow directory and origin timeout', async t => {
+  const f = visitorFixture(t, 'chats', 16 * 60_000);
+  const aborted = [];
+  f.wait = (step, signal) => {
+    if (step === 'origin') return new Promise(resolve => signal.addEventListener('abort', () => {
+      aborted.push(Date.now());
+      resolve();
+    }));
+    const ms = f.reads.includes('origin') ? {metadata: 4900, probe: 2400, index: 3000, body: 3000, confirm: 900}
+      : {index: 6500};
+    if (ms[step]) return new Promise(resolve => setTimeout(resolve, ms[step]));
+  };
+  for (const sync of [false, true]) {
+    f.reads.length = 0;
+    const began = Date.now();
+    const response = await timedResponse(t, call('chats', 'GET', sync ? {'X-Live-Origin-Sync': '1'} : {}));
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), {via: 'visitor'});
+    assert.deepEqual(f.reads, [...(sync ? [] : ['metadata', 'index']), 'origin', 'probe', 'metadata', 'index', 'body', 'confirm']);
+    assert.ok(Date.now() - began < 28_000, 'elapsed ' + (Date.now() - began));
+    const originMs = aborted.pop() - began - (sync ? 0 : 6500);
+    assert.ok(originMs > 0);
+    t.diagnostic(`${sync ? 'sync' : 'aged directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
+  }
+  for (const [path, headers, limit] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
+    ['computer/hardware', {}, 22_000], ['../../state', {}, 6000]]) {
+    f.reads.length = 0;
+    const began = Date.now();
+    await timedResponse(t, call(path, 'GET', headers));
+    assert.equal(aborted.pop() - began, limit, path);
+    assert.ok(!f.reads.includes('index'));
+  }
+});
+
+test('curve first byte must arrive before committing origin headers or bypassing the visitor retry', async t => {
+  const route = 'computer/charts', f = visitorFixture(t, route);
+  const headers = {'X-Live-Origin-Sync': '1'};
+  const upstream = {ETag: '"success"', Date: 'Tue, 17 Nov 2026 11:00:00 GMT', 'Content-Type': 'application/x-origin'};
+  for (const mode of ['error', 'empty', 'no-body', 'timeout']) {
+    f.origin = () => new Response(mode === 'no-body' ? null : new ReadableStream({start(c) {
+      if (mode === 'error') c.error(Error('lost'));
+      if (mode === 'empty') { c.enqueue(new Uint8Array()); c.close(); }
+    }}), {headers: {...upstream, ...(mode === 'error' ? {'Content-Encoding': 'gzip'} : {})}});
+    for (f.unavailable of [false, true]) {
+      const response = await timedResponse(t, call(route, 'GET', headers));
+      assert.equal(response.status, f.unavailable ? 503 : 200, mode);
+      assert.notEqual(response.headers.get('Date'), upstream.Date);
+      assert.match(response.headers.get('Content-Type'), /^application\/json/);
+      if (f.unavailable) {
+        assert.equal(response.headers.get('ETag'), null);
+        assert.equal((await response.json()).error, 'snapshot_unavailable');
+      } else {
+        assert.equal(response.headers.get('X-Live-Source'), 'visitor-content');
+        assert.deepEqual(await response.json(), {via: 'visitor'});
+      }
+    }
+  }
+  let writer;
+  f.origin = () => new Response(new ReadableStream({start(c) {
+    writer = c;
+    c.enqueue(new TextEncoder().encode('['));
+  }}), {headers: upstream});
+  const stream = await timedResponse(t, call(route, 'GET', headers));
+  assert.equal(stream.headers.get('ETag'), upstream.ETag);
+  writer.enqueue(new TextEncoder().encode('1]'));
+  writer.close();
+  assert.deepEqual(await stream.json(), [1]);
+  const packed = gzipSync('[2]');
+  f.origin = () => new Response(packed, {headers: {'Content-Encoding': 'gzip'}});
+  const gzip = await call(route, 'GET', {...headers, 'Accept-Encoding': 'gzip'});
+  assert.equal(gzip.headers.get('Content-Encoding'), 'gzip');
+  assert.deepEqual(Buffer.from(await gzip.arrayBuffer()), packed);
+  assert.deepEqual(await (await call(route, 'GET', headers)).json(), [2]);
+});
+
+test('an unverifiable Windows marker permits neither a direct visitor read nor an online retry', async t => {
+  const f = visitorFixture(t, 'chats');
+  const marker = {host_off_basis: 'windows_poweroff', host_off_at: at};
+  const future = new Date(f.start + 1000).toISOString();
+  f.origin = () => new Response(null, {status: 502});
+  for (f.marker of [{...marker, at: future, host_off_at: future}, {...marker, seq: '1'}, {...marker, v: 2},
+    {host_off_at: at}, {host_off_basis: 'windows_poweroff'}, {...marker, host_off_at: null}]) {
+    f.reads.length = 0;
+    const response = await call('chats');
+    assert.equal(response.status, 503);
+    assert.equal(response.headers.get('X-Live-Connection'), 'unreachable');
+    assert.equal(response.headers.get('X-Live-Offline-Since'), null);
+    assert.equal((await response.json()).host_off_basis, undefined);
+    assert.ok(f.reads.includes('origin'));
+    assert.equal(f.reads.filter(step => step === 'index').length, 1);
+  }
+});
+
+test('directory confirmation rechecks the final publication time for GET, HEAD and conditional reads', async t => {
+  const f = visitorFixture(t, 'chats', 899_000);
+  f.wait = step => { if (step === 'confirm') t.mock.timers.tick(2000); };
+  for (const [method, headers] of [['GET', {'If-None-Match': '*'}], ['GET', {}], ['HEAD', {}]]) {
+    t.mock.timers.setTime(f.start);
+    const response = await call('chats', method, headers);
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get('X-Live-Source'), null);
+    assert.equal(f.reads.at(-1), 'origin');
+  }
+  t.mock.timers.setTime(f.start);
+  f.renew = true;
+  assert.equal((await call('chats', 'GET', {'If-None-Match': '*'})).status, 304);
+  t.mock.timers.setTime(Date.parse(at) + 1_799_000);
+  f.renew = false;
+  f.origin = () => new Response(null, {status: 502});
+  assert.equal((await call('chats', 'GET', {'X-Live-Origin-Sync': '1'})).status, 503);
+  assert.equal(f.reads.at(-1), 'confirm');
+});
+
 test('X-Live-Origin-Sync bypasses initial OSS visitor content without leaking upstream and preserves offline fallback', async t => {
   const now = Date.parse(at) + 1_000;
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'b'.repeat(64);

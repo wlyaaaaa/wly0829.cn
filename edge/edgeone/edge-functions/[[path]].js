@@ -7,6 +7,8 @@ const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';
 const ORIGIN_SYNC = 'X-Live-Origin-Sync';
 const VISITOR_ERROR = 'X-Live-Edge-Error';
 const MAX_VISITOR_AGE = 15 * 60_000;
+const VISITOR_WAIT = 7000, SNAPSHOT_WAIT = 5000;
+const remaining = (limit, deadline = Infinity) => Math.max(1, Math.min(limit, deadline - Date.now()));
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
 const HOST_WATCH_URL = 'https://wly-host-watch.password-factor-service.workers.dev/';
 async function transformBytes(stream, bytes) {
@@ -47,18 +49,30 @@ const curveRoute = url => url.pathname === prefix + 'computer/smooth' || url.pat
 
 // EdgeOne limits arrayBuffer() to 1 MB. A fetch can also decode gzip while
 // retaining its header, so inspect only the first byte of these JSON streams.
-async function curveStream(response, request, headers) {
-  let body = response.body;
-  if (/gzip/i.test(response.headers.get('Content-Encoding') || '')) {
-    const [probe, stream] = body.tee();
-    const reader = probe.getReader();
-    const {value} = await reader.read();
-    reader.cancel().catch(() => {}); // The other branch must finish before cancellation settles.
-    body = stream;
-    if (value && new Uint8Array(value)[0] === 0x1f) {
+async function curveStream(response, request, headers, signal) {
+  const [probe, stream] = response.body.tee();
+  const reader = probe.getReader();
+  // Cancellation of one tee branch need not settle until the other finishes.
+  const cancel = () => reader.cancel().catch(() => {});
+  signal.addEventListener('abort', cancel);
+  let body = stream;
+  try {
+    let first;
+    do {
+      if (signal.aborted) throw Error('aborted');
+      first = await reader.read();
+      if (first.done || signal.aborted) throw Error('missing curve data');
+    } while (!first.value.byteLength);
+    if (/gzip/i.test(response.headers.get('Content-Encoding') || '') && new Uint8Array(first.value)[0] === 0x1f) {
       if (acceptsGzip(request.headers.get('Accept-Encoding'))) headers.set('Content-Encoding', 'gzip');
-      else body = body.pipeThrough(new DecompressionStream('gzip'));
+      else body = stream.pipeThrough(new DecompressionStream('gzip'));
     }
+  } catch (error) {
+    stream.cancel().catch(() => {});
+    throw error;
+  } finally {
+    signal.removeEventListener('abort', cancel);
+    cancel();
   }
   headers.set('X-Live-Compression', headers.has('Content-Encoding') ? 'gzip-stream' : 'identity-stream');
   return body;
@@ -71,10 +85,10 @@ async function readOssJson(response) {
   return JSON.parse(new TextDecoder().decode(plain));
 }
 
-async function cloudSnapshot(resource) {
+async function cloudSnapshot(resource, deadline) {
   // The fixed OSS address cannot prove that its audience is still current.
   // 限时用 AbortController：EdgeOne 运行时文档只列了它和 AbortSignal.abort()，没列 AbortSignal.timeout()。
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 5000);
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), remaining(SNAPSHOT_WAIT, deadline));
   let value, modified;
   try {
     const response = await fetch(OSS_FALLBACK_URL, {cache: 'no-store', signal: controller.signal});
@@ -92,10 +106,12 @@ async function cloudSnapshot(resource) {
   const shutdown = value.v === 1 && Number.isInteger(value.seq) && value.host_off_basis === 'windows_poweroff' &&
     value.host_off_at === value.at && Date.parse(value.at) <= instant;
   return {at, audience: proof.audience, rules: proof.rules, hostOffAt: shutdown ? new Date(value.at).toISOString() : null,
+    unmarked: !('host_off_basis' in value || 'host_off_at' in value),
     lastSeen: Number.isFinite(received) && received <= instant ? new Date(received).toISOString() : null};
 }
 
 function visitorRoute(url, pinned) {
+  if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
   const resource = url.pathname.slice(prefix.length);
   if (['screen', 'access', 'connect', 'status', 'authorization', 'ai-messages'].includes(resource.split('/')[0]) ||
       /^(?:items|tasks|chats|reports|ledger)\//.test(resource) && resource !== 'items/closed' ||
@@ -185,13 +201,9 @@ function homeReadingTime(packet) {
   return Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
 }
 
-async function visitorReadout(request, url, headers, instant, debug, {allowStale, maxStaleAge, snapshot} = {}) {
+async function visitorReadout(request, url, headers, instant, debug, {route, allowStale, maxStaleAge, snapshot, deadline = Infinity}) {
   const maxAge = allowStale ? maxStaleAge : MAX_VISITOR_AGE;
-  debug.step = 'route';
   const pinned = request.headers.get(VISITOR_GENERATION);
-  const route = visitorRoute(url, pinned);
-  if (!route) return null;
-  if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
   const expired = () => {
     if (!pinned || allowStale) return null;
     headers.set('Content-Type', 'application/json; charset=utf-8');
@@ -201,7 +213,7 @@ async function visitorReadout(request, url, headers, instant, debug, {allowStale
       {status: 409, headers});
   };
   debug.step = 'start';
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 7000);
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), remaining(VISITOR_WAIT, deadline));
   const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
   // OSS's automatic gzip representation drops the stored object's ETag.
   const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
@@ -209,7 +221,7 @@ async function visitorReadout(request, url, headers, instant, debug, {allowStale
   try {
     debug.step = 'read-directory';
     const online = (allowStale ? Promise.resolve(snapshot) : visitorTimed(debug, 'live_metadata', cloudSnapshot))
-      .then(status => status && !status.hostOffAt ? status : null)
+      .then(status => status?.unmarked ? status : null)
       .catch(error => visitorException(debug, 'read-metadata', error));
     const index = await visitorTimed(debug, 'live_directory', () =>
       fetch(directoryUrl, directoryOptions));
@@ -252,7 +264,7 @@ async function visitorReadout(request, url, headers, instant, debug, {allowStale
       const [code, wire] = packet;
       if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
       if (stream) {
-        body = await curveStream(wire, request, headers);
+        body = await curveStream(wire, request, headers, controller.signal);
       } else {
         let bytes = new Uint8Array(wire);
         const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
@@ -291,6 +303,7 @@ async function visitorReadout(request, url, headers, instant, debug, {allowStale
     // Confirm last. A conditional GET returns either the same ETag without a body
     // or the renewed directory itself, without another OSS round trip.
     debug.step = 'confirm-directory';
+    let confirmed = selected;
     const stillListed = await visitorTimed(debug, 'live_confirm', async () => {
       const refresh = await fetch(directoryUrl, {...directoryOptions,
         headers: {...directoryOptions.headers, 'If-None-Match': indexVersion}});
@@ -300,12 +313,12 @@ async function visitorReadout(request, url, headers, instant, debug, {allowStale
       if (refreshedVersion === indexVersion) return true;
       const latest = await readOssJson(refresh);
       if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
-      const confirmed = visitorGeneration(latest, pinned);
-      return !controller.signal.aborted && confirmed?.id === selected.id && Date.parse(confirmed.at) === at &&
-        visitorPublicationTime(confirmed, Date.now(), maxAge) >= published && visitorFile(confirmed, route) === file;
+      confirmed = visitorGeneration(latest, pinned);
+      return confirmed?.id === selected.id && Date.parse(confirmed.at) === at && visitorFile(confirmed, route) === file;
     });
-    if (!stillListed || Date.now() >= homeDeadline || controller.signal.aborted ||
-        allowStale && Date.now() >= published + maxAge) {
+    const checkedAt = Date.now();
+    if (!stillListed || controller.signal.aborted || checkedAt >= deadline || checkedAt >= homeDeadline ||
+        !(visitorPublicationTime(confirmed, checkedAt, maxAge) >= published)) {
       controller.abort();
       return null;
     }
@@ -322,8 +335,8 @@ async function visitorReadout(request, url, headers, instant, debug, {allowStale
   finally { clearTimeout(timer); }
 }
 
-async function externalShutdown() {
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 2500);
+async function externalShutdown(deadline) {
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), remaining(2500, deadline));
   try {
     const response = await fetch(HOST_WATCH_URL, {cache: 'no-store', signal: controller.signal});
     if (!response.ok) return null;
@@ -359,12 +372,15 @@ export default async function onRequest({request, env = {}}) {
   const missingHomePack = () => fail('live_missing', '没有这份访客首页成品', 404);
   if (homePack && (String(url.searchParams) || request.headers.has('X-Cockpit-Device') ||
       request.headers.has(VISITOR_GENERATION) || request.headers.has(ORIGIN_SYNC))) return missingHomePack();
-  const originSync = !old && !request.headers.has('X-Cockpit-Device') && request.headers.get(ORIGIN_SYNC) === '1';
-  if (!old && !request.headers.has('X-Cockpit-Device') && !originSync) {
-    const debug = {step: 'copy-headers', timing: []};
+  let route;
+  if (!old && !request.headers.has('X-Cockpit-Device')) {
+    const debug = {step: 'route', timing: []};
     try {
-      const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant, debug);
-      if (visitor) return visitor;
+      route = visitorRoute(url, request.headers.get(VISITOR_GENERATION));
+      if (route && request.headers.get(ORIGIN_SYNC) !== '1') {
+        const visitor = await visitorReadout(request, url, new Headers(Array.from(headers.entries())), instant, debug, {route});
+        if (visitor) return visitor;
+      }
     } catch (error) {
       visitorException(debug, debug.step, error);
     }
@@ -372,7 +388,11 @@ export default async function onRequest({request, env = {}}) {
     visitorTiming(headers, debug, instant);
   }
   if (homePack) return missingHomePack(); // The reader falls back to the original routes; the computer has no bundle route.
-  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), old ? 6000 : 22000);
+  // 网页等 28 秒。可兜底的请求留 2 秒传输，回源前扣掉初读耗时和后续探测、重读的预算。
+  const canRetry = route && request.method === 'GET';
+  const deadline = canRetry ? instant + 26_000 : Infinity;
+  const originWait = old ? 6000 : remaining(22000, deadline - SNAPSHOT_WAIT - VISITOR_WAIT);
+  const controller = new AbortController(), timer = setTimeout(() => controller.abort(), originWait);
   let connection = 'unreachable', transportFailure = false;
   try {
     let query = url.searchParams;
@@ -392,7 +412,7 @@ export default async function onRequest({request, env = {}}) {
     try {
       upstream = await fetch((env.LIVE_ORIGIN || 'https://mcp.wly0829.cn') + target + (String(query) ? '?' + query : ''), {
         method: old ? 'GET' : request.method, headers: {Accept: 'application/json', 'Accept-Encoding': old ? 'identity' : 'gzip', ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(safeOrigin ? {Origin: safeOrigin} : {}), ...(safeFetchMode ? {'Sec-Fetch-Mode': safeFetchMode} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})}, signal: controller.signal, redirect: 'manual', cache: 'no-store',
-        // 服务方 fetch 默认读超时 15 秒，新接口调到 22000 毫秒，跟上面的 22 秒一致；旧入口 6 秒先断，不加。
+        // 平台单次读超时上限 22 秒，整笔回源由上面的计时器提前截止。
         ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
       stream ||= !empty && upstream.status === 200 && curveRoute(url);
@@ -424,8 +444,12 @@ export default async function onRequest({request, env = {}}) {
       }
     }
     let body = empty ? null : old ? upstream.body : bytes;
+    if (stream && !old) {
+      try { body = await curveStream(upstream, request, headers, controller.signal); }
+      catch (error) { transportFailure = true; throw error; }
+    }
     for (const key of ['Content-Type', 'ETag', 'Date']) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
-    if (stream && !old) return new Response(await curveStream(upstream, request, headers), {headers});
+    if (stream && !old) return new Response(body, {headers});
     const encoding = request.headers.get('Accept-Encoding'), gzip = acceptsGzip(encoding);
     let codec = gzip ? 'not-encoded' : encoding === null ? 'no-accept-encoding' : 'identity-requested';
     if (packed && encoding !== null && !gzip) body = await gunzip(bytes);
@@ -453,19 +477,19 @@ export default async function onRequest({request, env = {}}) {
   const variant = String(query);
   const resource = url.pathname.slice(prefix.length) + (variant ? '?' + variant : '');
   // 回源失败后并行读取两路关机依据（最长 5 秒），确认在线才重读访客目录。
-  const probe = externalShutdown();
-  const snapshot = await cloudSnapshot(screen ? undefined : resource).catch(() => null);
+  const probe = externalShutdown(deadline);
+  const snapshot = await cloudSnapshot(screen ? undefined : resource, deadline).catch(() => null);
   const windowsOff = screen || connection === 'unreachable' ? snapshot?.hostOffAt : null;
   const offAt = windowsOff || await probe;
-  if (offAt === false && transportFailure && !screen && request.method === 'GET' &&
-      !request.headers.has('X-Cockpit-Device') && typeof snapshot?.rules === 'string' && snapshot.rules) {
+  if (canRetry && transportFailure && offAt === false && snapshot?.unmarked && Date.now() < deadline &&
+      typeof snapshot.rules === 'string' && snapshot.rules) {
     const debug = {timing: [headers.get('Server-Timing')]};
     try {
       const retryHeaders = new Headers(Array.from(headers.entries())), retryAt = Date.now();
       retryHeaders.delete(VISITOR_ERROR);
       retryHeaders.set('Date', new Date(retryAt).toUTCString());
       const visitor = await visitorReadout(request, url, retryHeaders, retryAt, debug,
-        {allowStale: true, maxStaleAge: 30 * 60_000, snapshot});
+        {route, deadline, allowStale: true, maxStaleAge: 30 * 60_000, snapshot});
       if (visitor?.status === 200) return visitor;
     } catch { /* Keep the original disconnection response. */ }
   }
