@@ -139,6 +139,7 @@ window.PROJECT_CONFIG = {
     "回听核对": "/chinese-asr/回听核对.html",
     "图文动画": "/video-scaffold/图文动画.html",
     "备份与恢复": "/pcconfig/backup.html",
+    "实况值守": "/wly0829-cn/cockpit.html",
     "实时接话": "/wechat-direct/实时接话.html",
     "密码中心": "/password-center/project.html",
     "密码取用": "/password-center/local-secret-broker.html",

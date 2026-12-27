@@ -10,7 +10,9 @@ document.documentElement.style.setProperty('--project-background',`url("${new UR
 const escapeHtml = s => s.replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function reference(name) {
   const target = data.find(item => item.title === name);
-  const href = target ? `#${target.id}` : config.references[name];
+  // 图题与子页同名时，当前图的细节应打开子页，别再打开自己。
+  const page = config.references[name];
+  const href = target && (target !== active || !page) ? `#${target.id}` : page;
   return href ? `<a class="reference" href="${href}">〔${escapeHtml(name)}〕 →</a>` : `<span class="reference unavailable">〔${escapeHtml(name)}〕</span>`;
 }
 function dress(text, quotes = false) {
