@@ -43,7 +43,7 @@
   // 只记阅读位置和已展开的范围。历史返回重建文档时，等本版首段确认后再补读，不把正文放进历史。
   const back = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
   let resume = back && history.state?.ledger, restoreY = resume ? resume.y ?? history.state.liveUI?.y : null;
-  const readingRow = resume?.row;
+  let readingRow = resume?.row;
   const rows = () => page.root.querySelectorAll('.lg-settled > li[data-key], li.lg-item[data-pick]');
   const rowId = el => el.dataset.key || el.dataset.pick;
   function visibleRow() {
@@ -70,48 +70,54 @@
   for (const type of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
     window.addEventListener(type, e => {
       if (!e.target?.closest?.('#detail')) pickedRow = null;
+      stopRestore();
     }, { capture: true, passive: true });
   }
-  let settling;
+  for (const type of ['touchstart', 'pagehide'])
+    window.addEventListener(type, stopRestore, { capture: true, passive: true });
+  let settling, settleTimer, settleLimit;
   function stopRestore() {
     restoreY = null;
+    clearTimeout(settleTimer);
+    clearTimeout(settleLimit);
     settling?.disconnect();
     settling = null;
   }
   if (resume) {
     landed = true;
     history.scrollRestoration = 'manual';
-    for (const type of ['wheel', 'touchstart', 'touchmove', 'pointerdown', 'keydown', 'pagehide'])
-      window.addEventListener(type, stopRestore, { capture: true, once: true, passive: true });
   }
   // 详情、字体和下方反复出现的卡片会分批撑开页面。每次重排按原行回位，行已移除才用绝对高度。
   function restoreReading() {
     if (settling || restoreY == null) return;
-    let frame, settled;
+    let frame;
     const align = () => {
       if (frame || restoreY == null) return;
       frame = requestAnimationFrame(() => {
         frame = null;
         if (restoreY == null) return;
-        clearTimeout(settled);
+        clearTimeout(settleTimer);
         if (alignRow(readingRow, restoreY) && !up.state?.pending && !low.state?.pending)
-          settled = setTimeout(stopRestore, 1500);
+          settleTimer = setTimeout(stopRestore, 1500);
       });
     };
     settling = new ResizeObserver(align);
     settling.observe(document.body);
     settling.observe(page.root);
     if (repeatBox) settling.observe(repeatBox);
-    setTimeout(stopRestore, 8000);
+    settleLimit = setTimeout(stopRestore, 8000);
     align();
   }
   function remember(leaving = false, detail = false) {
     const q = params.toString();
-    const ledger = { depth, showAll, audience: Live.navigationAudience?.() };
+    const audience = Live.navigationAudience?.();
+    // 点链接后续页仍可能赶在换页前返回，不能覆盖刚记下的行和滚动位置。
+    const ledger = { ...(history.state?.ledger?.audience === audience && history.state?.ledger), depth, showAll, audience };
     if (leaving) {
+      // 翻页失败或仍在路上时，不能让返回等一页从未显示过的记录。
+      if (state.data.next) ledger.depth = Math.min(depth, list(state.data[field]).length);
       ledger.y = window.scrollY;
-      const row = visibleRow();
-      ledger.row = detail && pickedRow && pickedRow.id === row?.id ? pickedRow : row;
+      ledger.row = detail && pickedRow && pickedRow.id === up.id ? pickedRow : visibleRow();
     }
     history.replaceState({ ...history.state, ledger }, '', location.pathname + (q ? '?' + q : '') + location.hash);
     U.markLiveView?.();
@@ -150,10 +156,12 @@
   // check_count 是已经看过的次数；复看次数不代表修理轮数或处理结局
   const positive = n => Number.isInteger(n) && n > 0;
   const full = it => known(it.check_count) && positive(it.check_limit) && it.check_count >= it.check_limit;
-  const maxChecks = it => positive(it.check_limit) ? `最多 ${int(it.check_limit)} 次` : '';
+  const maxChecks = it => positive(it.check_limit) ? `复看上限 ${int(it.check_limit)} 次` : '';
   const active = it => !it.settled && (it.running?.href || it.running?.round_id);
   const claimed = it => !active(it) && it.state === 'working' && /^AI\s*已接手。?$/.test(U.fieldText(it.fixer?.text ?? '', viewer).trim());
-  const seenChecks = it => known(it.check_count) ? [`看过 ${int(it.check_count)} 次`, maxChecks(it)].filter(Boolean).join('，') : '';
+  const seenChecks = it => !known(it.check_count) ? '' : positive(it.check_limit) && it.check_count === it.check_limit
+    ? `复看已满 ${int(it.check_limit)} 次${kindOf(it) === 'repair' ? '，修理另计' : ''}`
+    : [`已复看 ${int(it.check_count)} 次`, !it.settled && maxChecks(it)].filter(Boolean).join('，');
   const checkText = it => !known(it.check_count) ? '' : full(it) || !stamp(nextOf(it)) ? seenChecks(it)
     : [`下次是第 ${int(it.check_count + 1)} 次看`, maxChecks(it)].filter(Boolean).join('，');
   const span = (a, b) => a === b || !b ? when(a) : T.dayKey(a) === T.dayKey(b) ? `${when(a)}–${T.clock(b)}` : `${when(a)} – ${when(b)}`;
@@ -177,7 +185,7 @@
     const [oldest, oldestAt] = previous('oldest', s.oldest || (s.open === 0 ? false : null), d.at || state?.shownAt);
     const oldestItem = oldest && (items.find(it => it.id === oldest.id) || oldest);
     const dots = oldest && known(oldest.check_count) && known(oldest.check_limit)
-      ? `<span class="lg-dots">${Array.from({ length: oldest.check_limit }, (_, i) => `<i${i < oldest.check_count ? ' class="is-on"' : ''}></i>`).join('')}</span>看过 ${int(oldest.check_count)} 次 · 最多 ${int(oldest.check_limit)} 次` : '';
+      ? `<span class="lg-dots">${Array.from({ length: oldest.check_limit }, (_, i) => `<i${i < oldest.check_count ? ' class="is-on"' : ''}></i>`).join('')}</span>${seenChecks(oldest)}` : '';
     return `<div class="tp-grid lg-top">
       <section class="tp-panel lg-cell"><h2>还没了结的</h2><p class="tp-big lg-hand">${big(open, 'open')}<small>件</small></p><p class="tp-small">${known(s.oldest_days) ? `最早一件记下 ${int(s.oldest_days)} 天了` : ''}</p></section>
       <section class="tp-panel lg-cell lg-stat-chart"><h2>近 7 天 · <span class="live-unit">新进 ${known(s.opened_7d ?? s.new7) ? int(s.opened_7d ?? s.new7) : gap()}</span> · <span class="live-unit">了结 ${known(s.closed_7d) ? int(s.closed_7d) : gap()}</span></h2>${pair}
@@ -229,8 +237,10 @@
   function pendingText(it) {
     const wait = it.park?.text || it.wait?.text || it.when;
     const claim = claimed(it) ? F(it.fixer.text, '接手情况') + vtag(it.fixer, 'text', '接手情况') : '';
-    if (wait && U.fieldText(wait, viewer).trim() !== '等约好的时间再看。')
-      return [claim, waitText(it, it.park?.text ? it.park : it.wait, '在等什么')].filter(Boolean).join('，');
+    if (wait && U.fieldText(wait, viewer).trim() !== '等约好的时间再看。') {
+      const note = waitText(it, it.park?.text ? it.park : it.wait, '在等什么');
+      return [claim, full(it) && kindOf(it) === 'repair' ? '自动修理：' + note : note].filter(Boolean).join('，');
+    }
     if (claim) return claim;
     if (it.wait?.kind === 'wait_claim') return '等 AI 接手';
     if (!full(it) || active(it) || !it.state || stamp(nextOf(it)) && kindOf(it) === 'repair') return '';
@@ -259,14 +269,14 @@
   // 第二行：谁记的 · 为什么放着／在等什么（后台原句）· 下次几点看（到点没看的写后台那句“约好几点再看，到点还没了结”）· 第几次、最多几次
   function itemMeta(it, group, now) {
     const nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
-    const nth = known(it.check_count) ? `第 ${int(it.check_count + 1)} 次，${maxChecks(it)}` : '';
+    const nth = known(it.check_count) ? [`第 ${int(it.check_count + 1)} 次复看`, maxChecks(it)].filter(Boolean).join('，') : '';
     const late = group === 'owed' && it.overdue && it.fixer?.text, wait = it.wait?.text || it.when;
     const why = late && it.wait?.kind === 'wait_date' ? '' : showProgress(it) ? pendingText(it) : group === 'parked' && it.park?.text ? `为什么放着：${waitText(it, it.park, '为什么放着')}`
       : wait ? waitText(it, it.wait, '在等什么') : group === 'owed' && active(it) && !late && it.fixer?.text ? F(it.fixer.text, '在等什么') + vtag(it.fixer, 'text', '在等什么这句') : '';
     const time = full(it) ? (nx ? `${over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}` : '') : late ? F(it.fixer.text, '到点还没了结')
       : nx ? (over ? `<b class="lg-over">该看了</b> 原定 ${esc(when(nextOf(it)))}` : `下次 ${esc(when(nextOf(it)))} 看`) : '';
     const count = !full(it) && (nx || late) ? nth : seenChecks(it);
-    // 这一行放不下时只在“ · ”处折，段内不拆（“最多 3 次”“下次 12:35 看”“12-02 10:00”整段走）：谁记的、几点看、第几次这几段短的不断行，
+    // 这一行放不下时只在“ · ”处折，段内不拆（“复看上限 3 次”“下次 12:35 看”“12-02 10:00”整段走）：谁记的、几点看、第几次这几段短的不断行，
     // 后台原句（为什么放着、在等什么、到点还没了结）太长照常折，接下去那行开头的字不被裁。“·”画在每段左边让开的那一截里（board.css 的 .lg-seg），
     // 折到下一行开头的那个“·”被裁掉，行尾不悬一个“·”、行首也不冒一个（主控 11-26 10:27、11:17）。
     // 段与段之间用零宽空格（能在这里折、不占宽），“·”左右一样宽（主控 11-26 11:02：原来左边多一个空格）
@@ -470,7 +480,7 @@
     return endText(s) || (oldAt && (st?.pending || st?.failed) ? readingNote(st.shownAt)
       : st?.pending ? U.waitLine(st?.readFailed ? U.againWord : U.waitWord, '', st.nextAt, s.startedAt) : st?.offlineMissing ? offlineText(s) : st?.failed ? again(s) : lines ? '' : gapText(s));
   }
-  const chipsOf = (d, it) => [active(it) && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), known(it.check_count) && `看过 ${int(it.check_count)} 次`, !it.settled && known(it.check_count) && maxChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
+  const chipsOf = (d, it) => [active(it) && '正在办', it.repeat && (known(it.broken_30d) ? `近 ${int(repeatDays(d))} 天坏了 ${int(it.broken_30d)} 次` : it.reopen_count > 0 && `又出现过 ${int(it.reopen_count)} 次`), seenChecks(it), it.done_when && `算完：${F(it.done_when, '怎么算完')}`].filter(Boolean);
   const relatedOf = it => [it.task_name && `自动任务「${F(it.task_name)}」`, it.conversation_title && `对话「${F(it.conversation_title)}」`, it.project_name && `项目「${F(it.project_name)}」`].filter(Boolean).join(' · ');
   const eventsOf = (d, it, s) => [...(list(s.state?.data?.history).length ? list(s.state.data.history) : list(d.history).filter(r => (r.issue || r.id) === (it.issue || it.id)))].sort((a, b) => (stamp(a.at) || 0) - (stamp(b.at) || 0));
   const noDelivery = '旧记录留了这轮的结论，没有写下做法或交付。';
@@ -922,17 +932,24 @@
   }
   function moreButton(next) {
     const busy = reading && !reading.slow;
-    const label = reading?.slow ? '这一页还没读到，点这里重试 ›'
-      : failed ? U.waitMissingHtml(null, '这一页没读到，等下一次更新补读', true) + '，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
+    const label = reading?.retrying ? '这一页没读到，正在补读 · 点这里重试 ›'
+      : reading?.slow ? '这一页还没读到，点这里重试 ›'
+      : failed ? '这一页没读到，点这里重试 ›' : view ? '再读 50 件 ›' : '看更早的 ›';
     return next || failed ? `<button type="button" class="lg-more" ${view ? 'data-viewmore' : 'data-older'}${busy ? ' disabled' : ''}>${busy ? U.busyHtml() + ' 正在补读' : label}</button>` : '';
   }
 
   // 共用读口会在一次超时后继续补读。保留它的成功回包，但不让重试和换批反复锁住按钮。
   let unlockTimer;
-  function allowRetry() {
+  function allowRetry(retrying = false) {
     if (!reading || reading.slow) return;
     reading.slow = true;
+    reading.retrying = retrying;
     draw();
+    restoreReading();
+  }
+  function beginReading() {
+    if (!reading) unlockTimer = setTimeout(allowRetry, Math.min(Live.readWait, 8000));
+    return reading = { slow: !!reading?.slow };
   }
   function endReading() {
     clearTimeout(unlockTimer);
@@ -942,8 +959,11 @@
     if (!event.persisted) return;
     allowRetry();
     const saved = history.state?.ledger;
-    if (saved?.row && saved.audience === Live.navigationAudience?.())
-      requestAnimationFrame(() => alignRow(saved.row, saved.y));
+    if (saved?.y != null && saved.audience === Live.navigationAudience?.()) {
+      readingRow = saved.row;
+      restoreY = saved.y;
+      restoreReading();
+    }
   });
 
   function show(next) {
@@ -969,7 +989,7 @@
   }
 
   const cutoff = s => s?.data?.at || s?.meta?.at;
-  const withdrawn = s => s?.publicPaused || s?.data?.withdrawn || s?.meta?.withdrawn || s?.meta?.publicationRevoked || [401, 403, 404, 410].includes(s?.meta?.status);
+  const withdrawn = s => s?.publicPaused || s?.data?.withdrawn || s?.meta?.withdrawn || s?.meta?.publicationRevoked || [401, 403, 410].includes(s?.meta?.status);
   const audience = s => s?.meta?.viewer?.kind || s?.viewer?.kind;
   const invalid = (s, kind) => kind === 'owner' && s?.meta?.viewer?.device === 'invalid';
   const totalKey = view ? 'total' : 'history_total';
@@ -1007,16 +1027,15 @@
       // 公开备用随包带着原请求的失败状态，按这次实际用的备用版本核对。
       return audience(s) === 'public' && s.meta?.source === base.meta?.source && s.meta.rev && s.meta.rev === base.meta.rev;
     }
-    return !s.readFailed && !s.meta?.readFailed && s.meta?.status >= 200 && s.meta.status < 400;
+    return !s.readFailed && !s.meta?.readFailed && [200, 304].includes(s.meta?.status);
   }
   // 两种清单的游标都是本批里的位置。件数不变也会换行，换批后从新首段接到原深度，再一起换上。
   async function extend(base, clicked = false, realignsLeft = clicked ? 2 : 1, prefetched = null) {
     let d = base.data;
-    if (!reading) unlockTimer = setTimeout(allowRetry, Live.readWait);
-    const read = reading = { slow: !!reading?.slow };
+    const read = beginReading();
     if (clicked) depth = Math.max(depth, d[field].length + 1);
     if (clicked || failed || state?.data?.next) draw();
-    const miss = () => { endReading(); failed = true; draw(); };
+    const miss = () => { endReading(); failed = true; draw(); restoreReading(); };
     while (d.next && d[field].length < depth) {
       const cursor = d.next;
       let s;
@@ -1026,7 +1045,9 @@
       } else {
         if (prefetched && !sameBatch(base, prefetched.state)) prefetched = null;
         // 手动重试的首段已回源，续页也要重取，不能接回上一笔挂起的请求。
-        const options = clicked && failed ? { originSync: true } : undefined;
+        const options = { originSync: clicked && failed, onPageRetry() {
+          if (reading === read) allowRetry(true);
+        } };
         s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base), options).catch(() => null);
       }
       if (reading !== read) return;
@@ -1037,7 +1058,7 @@
           !Array.isArray(s.data?.[field]) || s.data.next === cursor) {
         if (tighter) return onState({ ...s, data: null });
         const validNext = s?.data && !s.readFailed && !s.meta?.readFailed &&
-          s.meta?.status >= 200 && s.meta.status < 400;
+          [200, 304].includes(s.meta?.status);
         const shifted = validNext && (cutoff(s) && cutoff(s) !== cutoff(base) ||
           known(base.data[totalKey]) && known(s.data[totalKey]) && base.data[totalKey] !== s.data[totalKey]);
         if (realignsLeft > 0 && (s?.meta?.generationRetryFailed || shifted)) {
@@ -1077,6 +1098,11 @@
     if (!denied && blockedHead && cutoff(next) === blockedHead && !next.refreshParts) return;
     const reset = denied || !state?.data || audience(next) !== audience(state) ||
       next.meta?.viewer?.device !== state.meta?.viewer?.device || next.data && narrowed(next);
+    // 回源重读首段也会失败。仍是同一身份且没有撤回时，不拿空回执替换整份清单。
+    if (!reset && !next.data && next.meta?.source !== 'fallback' && (next.readFailed || next.meta?.readFailed)) {
+      allowRetry();
+      return;
+    }
     if (reset || !next.data) {
       blockedHead = denied || !next.data ? cutoff(first) || blockedHead : null;
       endReading();
@@ -1096,7 +1122,7 @@
     if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&
         (next.meta?.rev ? next.meta.rev === first.meta?.rev : next.data === first.data)) {
       // 失败时 state 仍是屏上整批，first 是待补首段。只在主读口真正确认后重试（含 304）。
-      if (failed && !reading && next.refreshParts) {
+      if (failed && (!reading || pendingRealign?.clicked) && next.refreshParts) {
         const sync = pendingRealign; pendingRealign = null;
         return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
       }
@@ -1161,9 +1187,15 @@
         endReading();
         failed = true;
         const sync = pendingRealign = { clicked: true, realignsLeft: 1, prefetched: null };
+        const read = beginReading();
+        draw();
         Live.get('ledger', query, undefined, true, undefined, { originSync: true })
           .catch(() => null)
-          .finally(() => { if (pendingRealign === sync) pendingRealign = null; });
+          .finally(() => {
+            if (pendingRealign === sync) pendingRealign = null;
+            // 首段失败时没有确认通知，必须由这次请求自己恢复重试入口。
+            if (reading === read) { endReading(); draw(); }
+          });
       } else if (state?.data?.next) extend(state, true);
     }
   });

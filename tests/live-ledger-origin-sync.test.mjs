@@ -793,6 +793,26 @@ for (const owner of [true, false]) test(`${owner ? '本人' : '访客'}续页在
   }
 });
 
+test('账本续页断网、重读首段失败后仍能再点，返回时只恢复已经显示的深度', async () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  let failure = 'cursor';
+  const page = mountLedgerPage({ now, token: 'x'.repeat(43), fetchHandler: async url => {
+    if (String(url).includes('release-identity')) return Response.json({ release_id: 'test' });
+    const more = String(url).includes('cursor=50');
+    if (more && failure === 'cursor') throw new TypeError('offline');
+    if (!more && failure === 'head') return Response.json({}, { status: 500 });
+    return Response.json(makeLedgerPayload(at, { history: [makeHistoryRow(more ? 'b' : 'a', at)],
+      history_total: 2, next: more ? null : '50', viewer: { kind: 'owner', device: 'paired' } }));
+  } });
+  await waitFor(() => page.html().includes('事项 a'));
+  page.sandbox.window.Live.readWait = 50;
+  const retry = () => waitFor(() => /事项 a[\s\S]*data-older>[^<]*点这里重试/.test(page.html()));
+  page.clickButton(); await retry();
+  page.events.get('doc:click')({ target: { closest: () => true } });
+  assert.equal(page.sandbox.history.state.ledger.depth, 1);
+  failure = 'head'; page.clickButton(); await retry();
+  failure = ''; page.clickButton(); await waitFor(() => page.html().includes('事项 b'));
+});
 test('选中行在右栏链接居中、缓存返回和加载更早时留在原处，主动滚动后以新位置为准', async () => {
   const now = Date.now(), at = new Date(now).toISOString();
   const page = mountLedgerPage({ now, token: 'x'.repeat(43), fetchHandler: async url => {
@@ -872,7 +892,7 @@ test('本人续页断连后保留原稿，重连兑现一次点击，返回按�
   await waitFor(() => restored.sandbox.window.y === 4448);
   top += 100;
   restored.events.get('resizeRows')();
-  restored.events.get('wheel')();
+  restored.events.get('wheel')({});
   await flush();
   assert.equal(restored.sandbox.window.y, 4448);
   assert.match(restored.html(), /data-filter="recovered" aria-pressed="true"[\s\S]*data-key="b" class="is-picked"/);

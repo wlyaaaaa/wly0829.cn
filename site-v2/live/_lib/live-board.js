@@ -71,7 +71,15 @@
       const span = Math.max(1, Math.ceil((h + gap) / unit));
       if (el.style.gridRowEnd !== `span ${span}`) el.style.gridRowEnd = `span ${span}`;
     };
-    const watch = cols > 1 && typeof ResizeObserver === 'function' ? new ResizeObserver(entries => entries.forEach(e => fit(e.target))) : null;
+    // 一帧里多张卡可能反复变高。观察时只记卡片，下一帧按实际高度一次排好，避免同步改网格触发新一轮测高。
+    const resized = new Set();
+    const watch = cols > 1 && typeof ResizeObserver === 'function' ? new ResizeObserver(entries => {
+      if (!resized.size) requestAnimationFrame(() => {
+        resized.forEach(fit);
+        resized.clear();
+      });
+      for (const { target } of entries) resized.add(target);
+    }) : null;
 
     function card(id, look = {}) {
       if (cards.has(id)) return cards.get(id);
