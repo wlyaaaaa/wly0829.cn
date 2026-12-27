@@ -4,6 +4,37 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
 <title>规则</title>
+<style>.rules-owner-pending .rules-page { visibility: hidden; }</style>
+<script>
+// 在解析正文前决定首屏。读原文和恢复历史页也用同一个判断，不保存设备值或原文。
+window.ruleAccess = () => {
+  if (!navigator.onLine || new URLSearchParams(location.search).has('fixture')) return null;
+  const official = /(^|\.)wly0829\.cn$$/i.test(location.hostname);
+  const port = Number(document.querySelector('meta[name="wly-lan-live-port"]')?.content);
+  const lan = !official && location.protocol === 'http:' && location.port === '8829' && port >= 1024 && port <= 65535;
+  let token = '';
+  try {
+    if (!official && /(?:^|;\s*)wly-preview-view=public(?:;|$$)/.test(document.cookie)) return null;
+    // 从历史缓存返回时，另一页刚选的版本优先于这页离开前的页眉状态。
+    const selected = sessionStorage.getItem('wly-live-view');
+    if (selected ? selected === 'public' : window.LiveView?.isPublic?.()) return null;
+    token = localStorage.getItem('wly-cockpit-device') || '';
+  } catch { return null; }
+  if (!/^[A-Za-z0-9_-]{43}$$/.test(token)) token = '';
+  return token || lan ? { official, token, lanPort: lan ? port : 0 } : null;
+};
+if (window.ruleAccess()) {
+  document.documentElement.classList.add('rules-owner-pending');
+  // rules.js 缺失、报错或一直没下载完时，放回随页的公开稿。
+  const fallback = () => {
+    if (window.ruleReaderStarted) return;
+    document.documentElement.classList.remove('rules-owner-pending');
+    window.LiveView?.shown?.('public');
+  };
+  document.addEventListener('DOMContentLoaded', fallback, { once: true });
+  setTimeout(fallback, 15000);
+}
+</script>
 <link rel="stylesheet" href="../../header/demo/topbar.css">
 <link rel="stylesheet" href="rules.css">
 <link rel="stylesheet" href="/trust-modal/trust-modal.css">

@@ -113,43 +113,37 @@
   const page = document.querySelector('[data-rule-release][data-rule-page]');
   const body = document.getElementById('rules-body'), count = page?.querySelector('[data-rule-count]');
   const title = page?.querySelector('[data-source-title]'), list = toc.querySelector('ol');
-  if (!count || !title || !list || !body) return;
+  if (!count || !title || !list || !body || !window.ruleAccess) return;
   const { ruleRelease: releaseId, rulePage } = page.dataset;
   const publicParts = [title.innerHTML, list.innerHTML, body.innerHTML, count.innerHTML];
-  const official = /(^|\.)wly0829\.cn$/i.test(location.hostname);
   const path = 'rules/' + rulePage + '?release=' + encodeURIComponent(releaseId);
-  const lanPort = Number(document.querySelector('meta[name="wly-lan-live-port"]')?.content);
-  const lan = !official && location.protocol === 'http:' && location.port === '8829' && lanPort >= 1024 && lanPort <= 65535;
   // 公开版和本人版（本人 11-24 定稿）：访客只拿到页面里的公开版；本人设备默认读本人原文，
   // 用实况同一个“看公开版／回本人版”切换（live-view-switch.js，同一窗口记住）看公开版再切回。家网预览的公开入口也按公开版看。
   const publicMark = page.querySelector("[data-rule-public-mark]");
-  // 历史页里的 LiveView 仍记着离开前的选择，回到这页时也要认专题里刚切的版。
-  const isPublic = () => {
-    if (!official && /(?:^|;\s*)wly-preview-view=public(?:;|$)/.test(document.cookie)) return true;
-    try {
-      const selected = sessionStorage.getItem('wly-live-view');
-      if (selected) return selected === 'public';
-    } catch { /* 不允许存储时沿用页眉状态 */ }
-    return window.LiveView?.isPublic?.() === true;
-  };
-  const device = () => {
-    try {
-      const token = localStorage.getItem('wly-cockpit-device');
-      return /^[A-Za-z0-9_-]{43}$/.test(token || '') ? token : '';
-    } catch { return ''; }
-  };
+  const classes = document.documentElement.classList, pending = 'rules-owner-pending';
   let owner = false, ownerDevice, timer, active;
+  function reveal() {
+    classes.remove(pending);
+    if (entryHash && entryHash === location.hash) {
+      let id = entryHash.slice(1);
+      try { id = decodeURIComponent(id); } catch { /* 含单独的百分号，按原样找 */ }
+      document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'instant' });
+    }
+    entryHash = '';
+  }
   function render(parts, original) {
     // 右上角写现在这页是哪一版，跟着正文走（本人 12-03 02:25，M1619）
     window.LiveView?.shown?.(original ? 'owner' : 'public');
-    if (owner === original) return;
+    if (owner === original) {
+      if (classes.contains(pending)) reveal();
+      return;
+    }
     owner = original;
     if (!owner) ownerDevice = undefined;
     [title, list, body, count].forEach((node, i) => { node.innerHTML = parts[i]; });
     if (publicMark) publicMark.hidden = original;
     items = readItems();
-    if (original && entryHash && entryHash === location.hash) items.find(({ a }) => a.hash === entryHash)?.el.scrollIntoView({ block: 'start', behavior: 'instant' });
-    entryHash = '';
+    reveal();
     pinned = null;
     current = null;
     update();
@@ -159,21 +153,21 @@
     active?.abort();
     active = null;
   }
-  async function readOwner() {
+  async function readOwner(event) {
+    if (event?.type === 'visibilitychange' && active && classes.contains(pending)) return;
     cancel();
-    const token = device();
+    const access = window.ruleAccess();
+    if (!access) return void render(publicParts, false);
+    const { official, token, lanPort } = access;
     if (owner && token !== ownerDevice) render(publicParts, false);
-    // 不读原文的（看公开版、示意数、没配对）就停在公开正文上
-    if (isPublic() || new URLSearchParams(location.search).has('fixture') || !token && !lan) return void render(publicParts, false);
-    if (document.hidden || !navigator.onLine) {
-      if (!navigator.onLine && !owner) render(publicParts, false);
-      return;
-    }
-    const request = active = new AbortController();
-    const directLan = !token && lan;
-    const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/'
-      : directLan ? 'http://' + location.hostname + ':' + lanPort + '/__live/' : '/__live/';
+    if (event?.persisted && !owner) classes.add(pending);
+    if (document.hidden && !classes.contains(pending)) return;
+    let request = null;
     try {
+      request = active = new AbortController();
+      const directLan = !token && lanPort;
+      const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/'
+        : directLan ? 'http://' + location.hostname + ':' + lanPort + '/__live/' : '/__live/';
       const response = await fetch(base + path, {
         cache: 'no-store', credentials: official || directLan ? 'omit' : 'same-origin',
         headers: token ? { 'X-Cockpit-Device': token } : {},
@@ -183,33 +177,35 @@
       if (active !== request) return;
       const revoked = response.status === 401 || response.status === 403 || value?.viewer?.device === 'invalid';
       if (revoked) window.LiveView?.owner?.({ device: 'invalid' });
-      const heading = response.ok && value?.source_title
+      const heading = value?.source_title
         ? new DOMParser().parseFromString(value.source_title, 'text/html').querySelector('[data-source-title]') : null;
-      if (revoked || [404, 410].includes(response.status) || isPublic() || token !== device()
-          || response.ok && (value?.release !== releaseId || value?.error || value?.viewer?.kind === 'public' || !heading)) {
+      if (revoked || !heading || token !== window.ruleAccess()?.token || value.release !== releaseId || value.error
+          || value.viewer?.kind === 'public' || typeof value.body !== 'string' || !value.body || typeof value.toc !== 'string') {
         render(publicParts, false);
-      } else if (response.ok) {
+      } else {
         window.LiveView?.owner?.({ kind: 'owner' });
         ownerDevice = token;
         render([heading.innerHTML, value.toc, value.body, '约法 ' + value.charter_words + ' 字<br>' + value.topic_words + ' 字'], true);
-      } else if (!owner) {
-        render(publicParts, false);
       }
     } catch {
-      // 超时和短时断线不等于撤销。只保留同一台设备已读到的原文，下一轮再核。
-      if (active === request && (!owner || isPublic() || token !== device())) render(publicParts, false);
+      if (active === request) render(publicParts, false);
     } finally {
-      if (active === request) timer = setTimeout(readOwner, 15000);
+      if (active === request) {
+        classes.remove(pending);
+        active = null;
+        if (!document.hidden) timer = setTimeout(readOwner, 15000);
+      }
     }
   }
   document.addEventListener('visibilitychange', readOwner);
   document.addEventListener('click', event => {
-    if (event.target.closest?.('#wly-preview-view') && isPublic()) readOwner();
+    if (event.target.closest?.('#wly-preview-view') && !window.ruleAccess()) readOwner();
   });
   addEventListener('storage', event => { if (event.key === 'wly-cockpit-device' || event.key === null) readOwner(); });
   addEventListener('offline', readOwner);
   addEventListener('online', readOwner);
   addEventListener('pagehide', cancel);
-  addEventListener('pageshow', event => { if (event.persisted) readOwner(); });
+  addEventListener('pageshow', event => { if (event.persisted) readOwner(event); });
   readOwner();
+  window.ruleReaderStarted = true;
 })();
