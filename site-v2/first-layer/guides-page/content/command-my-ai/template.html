@@ -18,7 +18,7 @@
       </div>
       <div class="groups categories" role="group" aria-label="按任务分类">{{FILTERS}}</div>
       <nav class="reference-links" aria-label="按内容定位">
-        <a href="#task-reasons">选型对照 {{TASK_COUNT}}</a><a href="#job-list">后台任务 {{JOB_COUNT}}</a>
+        <a href="#task-reasons">选型对照 {{TASK_COUNT}}</a><a href="#job-list">{{JOB_COUNT}} 项后台任务</a>
         <a href="#all-scenes">正式场景 27</a><a href="#evidence-details">选档说明 13</a>
       </nav>
       <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>实心一起派</span><span><i class="assist"></i>按需协同</span><span><i class="alt"></i>备1 → 备2</span><span><i class="branch"></i>任选 / 分项</span><span><b class="ban">✕</b> 禁区</span></div>
@@ -43,6 +43,63 @@
     </div>
     <aside hidden data-no-copy data-proof-library>{{PROOFS}}</aside>
   </div>
+
+  <div class="basis-section" id="job-list">
+    <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备</h3>
+    <p>主选不可用时找该项后备。普通条件复核还可按平台补选。登录时每轮只派一位可用的助手。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
+    {{AUTOMATION}}
+    <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/ledger/">AI 自动任务账本</a>。</p>
+  </div><!-- end job-list -->
+  <div class="basis-section" id="all-scenes">
+    <h3>27 个正式场景 · 主接、档位与后备</h3>
+    <p class="note">这里按正式清单的职责分类。上面的任务表按日常用法拆分或合并，行号不一一对应。主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
+    {{SCENARIOS}}
+    <p class="note">标明指定入口或设备的验收须在原处完成。看<a href="#dual-ai">两台电脑怎样分工</a>，再查<a href="#failover-board">故障与接替条件</a>。</p>
+  </div><!-- end all-scenes -->
+  <div class="basis-section" id="evidence-details">
+    <h3>13 条选档说明 · 评测怎么读，哪些情形才升档</h3>
+    <p class="note">以下为清单收录的外部评测和本机经验。AA 指 Artificial Analysis 评测机构，Elo 是比较评分。不同题集的分数、比率和费用各自比较。</p>
+    <div class="evidence">
+      <div class="panel"><h4>从零搭建与照图修复</h4>
+        <span id="ev-new" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" data-compare="OPUS_56,OPUS_55" data-compare-for="claude-opus-5-6,claude-opus-5-5">Arena 2026-12-24 榜，12-26 复核。依次为 WebDev（网页开发）、前端、3D 真人投票评分。@A max <b>1938 / 1982 / 2061</b>，三榜第 1。@W high 1853 / 1900 / 1960，@O max 1820 / 1865 / 1892。后两者中位成本依次为 $3.67 和 $8.95，前者低约 59%。Vals Vibe Code 1.1.1 从零建应用，@A high 74.08% → xhigh 82.09%，多 8.01 个百分点。成本增加 44%、时间增加 42% 是 Vals 综合口径。</span>
+        <span class="metric" id="ev-fix" data-compare="OPUS_56,ASTRA" data-compare-for="claude-opus-5-6,gpt-6.3-astra" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">Vals SWE-bench Multimodal v1，480 道带截图的前端仓库题，统一工具跑隐藏测试。max 同档改对率，@O <b>70.21%</b>、@W 61.67%、@A 43.13%。日常用 xhigh，缺这个档的同题比较。</span>
+      </div>
+      <div class="panel"><h4>大库问答、排障与版式</h4>
+        <span id="ev-read" class="metric" data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon">@N high → xhigh，读库问答 <b>59.68% → 67.74%</b>，后者第 1。Horizon-SRE 模拟排障评分 <b>61.0 → 58.5</b>。常规跨系统查因先只读，独立重读大库才升档。</span>
+        <span id="ev-draft" class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium">@H xhigh 在 AA-Briefcase 呈现项 <b>1882</b>，总分 1751、分析 1833。GDP.pdf 信息提取 high 全达标率 36.4%。闭卷 xhigh 的 18.1% 指未全答对时的错答占比，不能当作 PDF 错误率。</span>
+      </div>
+      <div class="panel"><h4>日常执行、正式成品与批处理</h4>
+        <span id="ev-auto" class="metric" data-model="OPUS_56" data-evidence-for="claude-opus-5-6" data-compare="OPUS_55" data-compare-for="claude-opus-5-5">@O → @W，同为 medium。AutomationBench-AA 目标达成率 <b>52.92% → 82.10%</b>，AA v5.1 综合每题 $2.91 → $1.62。52.96% 单指 @W medium 在 AA 自家编程工具上的改仓子项。</span>
+        <span id="ev-report" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6">AA-Briefcase v1.1，同为 xhigh，@O / @W 成品 Elo <b>1750 / 1700</b>，分析 2052 / 1929。</span>
+        <span id="ev-batch" class="metric" data-model="SONNET" data-evidence-for="claude-sonnet-5-6">AutomationBench-AA，历史基线 Sonnet 5.5 low 39.55% → @S low <b>73.59%</b>。旁证固定步骤执行，本机安装验收缺同题比较。</span>
+      </div>
+      <div class="panel"><h4>核代码与试读</h4>
+        <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。独立代码查错另看 Macroscope 的 195 次提交。@A high 报告属实率 92.4%，已知问题检出率 73.1%。</span>
+        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">试读时只给 @O medium 看成稿，让它先复述主张。对照事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
+        <p>跨家评方案时，非 Claude 的技术实现交 @W high，产品体验和文案交 @O*。Claude 的方案交 @A*，重大方案升 xhigh。</p>
+      </div>
+      <div class="panel"><h4>极难题与深层排障</h4>
+        <span class="metric" id="ev-hard" data-model="FABLE" data-compare="OPUS_56,OPUS_55" data-compare-for="claude-opus-5-6,claude-opus-5-5" data-evidence-for="claude-fable-5-2">@F max 在 HLE-D 高难题得 <b>80.2</b>，闭卷净分 66.8，被 @W 反超。本机订阅用量估计约为 @O 同档的 5 倍。</span>
+        <span id="ev-sol" class="metric" data-model="SOL" data-evidence-for="gpt-6.2-sol">@R xhigh → max，Horizon-SRE 十项模拟排障 <b>50.3 → 62.4</b>，读库问答 51.34% → 46.24%。深查可升档，材料长本身不足以决定。</span>
+        <p>@F 获准后默认 high，指定 max、极难题或 high 答错才升。只说「最强的模型」按清单选 @W max。</p>
+      </div>
+      <div class="panel"><h4>核原件与转交画面</h4>
+        <span id="ev-fact" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A max 在 AA-Omniscience 闭卷知识净分 <b>43.2</b>。闭卷知识和核原件是两种任务。查证时要能指出页码、数字和原句，不能单看这项分数。</span>
+        <span id="ev-image" class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna">@L 各档 AA 综合分均低于 <b>28</b>。原样转交与短摘要用 low，这项成绩不能评价图像质量。</span>
+        <p>转图时 @L* 交提示和参考图给 {{IMAGE_PRIMARY}}。在「全部依据」点「<a href="#job-list">{{JOB_COUNT}} 项后台任务</a>」，查后台摘要用哪一档。入口将 xhigh、ultra 映射到 max，均非常规转图档。</p>
+      </div>
+    </div>
+    <div class="max-policy">
+      <h4>@A max · 本人当场点名或明确批准之外的四项通用情形与换代专项</h4>
+      <ol>
+        <li>同一技术难题，@A high 或 xhigh 两次实跑失败。先排除需求、传参、路径、缺料、网络、环境和工具干扰。只派一次定根因与方案，交回施工者。</li>
+        <li>高风险正式书面材料，错过法定期限就无法补救。动笔前每件只出一次核心思路。</li>
+        <li>可能引入安全漏洞、把本人锁在外面、丢原件或唯一数据，由全新对话独立完整复核。GPT 不可用或本人明确排除 @A，且改动可回退，才可交 @W max。</li>
+        <li>明说要惊艳的视觉构思。@A max 与 @O、@N、@H 的 xhigh 各出一路。缺额仍有至少三路才免问。只管构思，样板另按前端分工。</li>
+      </ol>
+      <p>换代专项 · 新型号达到重新评估条件，首次用 max 核限制，每代一次。特定项目按各自授权办。子代理需要 max 时交回根主持。</p>
+    </div>
+  </div><!-- end evidence-details -->
 
   <figure class="demo rain">
     <figcaption class="subhead">
@@ -154,12 +211,6 @@
         </div>
       </div>
     </details>
-    <div class="basis-section" id="all-scenes">
-      <h3>27 个正式场景 · 主接、档位与后备</h3>
-      <p class="note">这里按正式清单的职责分类。上面的任务表按日常用法拆分或合并，行号不一一对应。主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
-      {{SCENARIOS}}
-      <p class="note">标明指定入口或设备的验收须在原处完成。看<a href="#dual-ai">两台电脑怎样分工</a>，再查<a href="#failover-board">故障与接替条件</a>。</p>
-    </div><!-- end all-scenes -->
   </div>
   <nav class="quick-links" aria-label="按目标查找"><a href="#all-scenes">查证取料</a><a href="#login-route">登录与取件</a><a href="#outbound">代拟与外发</a><a href="#media-lines">音画与网页</a><a href="#cleanup">维护与清理</a><a href="#privacy">资料锁与漏洞</a></nav>
 </section>
@@ -375,7 +426,7 @@
       </svg>
     </div>
   </figure>
-  <p class="note">关普通题不算否决，关停工题仍停。误关到「关掉的」点「恢复」，原选项和说明还在，已做的操作仍有效。「AI 替你选的」可逐项同意、不同意或全部同意。</p>
+  <p class="note">关掉普通问题不算否决。关掉待批准的问题，相关工作仍等你答复。误关到「关掉的」点「恢复」，原选项和说明还在，已做的操作仍有效。「AI 替你选的」可逐项同意、不同意或全部同意。</p>
   <div class="surfaces">
     <span><b>对话窗</b>交代目标、插问、纠偏</span>
     <span><b>水冷屏与推送</b>扫一眼谁在等</span>
@@ -384,7 +435,7 @@
   </div>
   <div class="around">
     <div><h4>人在桌前</h4><p>Windows 程序在独立后台桌面运行。Chrome 另开后台标签，用完按页号关闭。本人照常打字、用鼠标，展示成品或交接时才转到前台。</p></div>
-    <div><h4>离桌或睡觉</h4><p>手机 Claude 或 ChatGPT 经<a href="/computer-access/">电脑接口</a>连双机，需要时走手机临时验证。适合代点的手机操作交给 Skydive（Sky），回原对话核实。能做的继续，需本人定的留题并推送。</p></div>
+    <div><h4>离桌或睡觉</h4><p>手机 Claude 或 ChatGPT 通过「<a href="/mcp/">连接电脑</a>」接入两台电脑，需要时走手机临时验证。适合代点的手机操作交给 Skydive（Sky），回原对话核实。能做的继续，需本人定的留题并推送。</p></div>
     <div><h4>谁来跟进</h4><p>等本人，点「晚点提醒」默认次日 10:00 再叫。等 AI，登记「AI 约好的事」。预约分析到点送回原对话或新对话。<a href="/live/ledger/?kind=promised">自动任务账本</a>列条件、时间和结果，本人版可只停或恢复这一件。</p></div>
   </div>
 
@@ -451,60 +502,10 @@
     <dt>难题一律用 max 吗？</dt>
     <dd>日常后端和终端操作交 @A*，独立修改非前端代码交 @W*。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，自动任务禁用。</dd>
   </dl>
-  <nav class="links" data-no-copy aria-label="通读正式分工" >
+  <nav class="links" aria-label="通读正式分工">
     <a href="#task-reasons">全部选型依据</a><a href="#all-scenes">27 个正式场景</a>
-    <a href="#job-list">13 项后台任务</a><a href="#evidence-details">13 条选档说明</a>
+    <a href="#job-list">{{JOB_COUNT}} 项后台任务</a><a href="#evidence-details">13 条选档说明</a>
   </nav>
-  <div class="basis-section" id="evidence-details">
-    <h3>13 条选档说明 · 评测怎么读，哪些情形才升档</h3>
-    <p class="note">以下为清单收录的外部评测和本机经验。AA 指 Artificial Analysis 评测机构，Elo 是比较评分。不同题集的分数、比率和费用各自比较。</p>
-    <div class="evidence">
-      <div class="panel"><h4>从零搭建与照图修复</h4>
-        <span id="ev-new" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra" data-compare="OPUS_56,OPUS_55" data-compare-for="claude-opus-5-6,claude-opus-5-5">Arena 2026-12-24 榜，12-26 复核。依次为 WebDev（网页开发）、前端、3D 真人投票评分。@A max <b>1938 / 1982 / 2061</b>，三榜第 1。@W high 1853 / 1900 / 1960，@O max 1820 / 1865 / 1892。后两者中位成本依次为 $3.67 和 $8.95，前者低约 59%。Vals Vibe Code 1.1.1 从零建应用，@A high 74.08% → xhigh 82.09%，多 8.01 个百分点。成本增加 44%、时间增加 42% 是 Vals 综合口径。</span>
-        <span class="metric" id="ev-fix" data-compare="OPUS_56,ASTRA" data-compare-for="claude-opus-5-6,gpt-6.3-astra" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">Vals SWE-bench Multimodal v1，480 道带截图的前端仓库题，统一工具跑隐藏测试。max 同档改对率，@O <b>70.21%</b>、@W 61.67%、@A 43.13%。日常用 xhigh，缺这个档的同题比较。</span>
-      </div>
-      <div class="panel"><h4>大库问答、排障与版式</h4>
-        <span id="ev-read" class="metric" data-model="GEMINI_NEON" data-evidence-for="gemini-4-neon">@N high → xhigh，读库问答 <b>59.68% → 67.74%</b>，后者第 1。Horizon-SRE 模拟排障评分 <b>61.0 → 58.5</b>。常规跨系统查因先只读，独立重读大库才升档。</span>
-        <span id="ev-draft" class="metric" data-model="GEMINI_HELIUM" data-evidence-for="gemini-helium">@H xhigh 在 AA-Briefcase 呈现项 <b>1882</b>，总分 1751、分析 1833。GDP.pdf 信息提取 high 全达标率 36.4%。闭卷 xhigh 的 18.1% 指未全答对时的错答占比，不能当作 PDF 错误率。</span>
-      </div>
-      <div class="panel"><h4>日常执行、正式成品与批处理</h4>
-        <span id="ev-auto" class="metric" data-model="OPUS_56" data-evidence-for="claude-opus-5-6" data-compare="OPUS_55" data-compare-for="claude-opus-5-5">@O → @W，同为 medium。AutomationBench-AA 目标达成率 <b>52.92% → 82.10%</b>，AA v5.1 综合每题 $2.91 → $1.62。52.96% 单指 @W medium 在 AA 自家编程工具上的改仓子项。</span>
-        <span id="ev-report" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5" data-compare="OPUS_56" data-compare-for="claude-opus-5-6">AA-Briefcase v1.1，同为 xhigh，@O / @W 成品 Elo <b>1750 / 1700</b>，分析 2052 / 1929。</span>
-        <span id="ev-batch" class="metric" data-model="SONNET" data-evidence-for="claude-sonnet-5-6">AutomationBench-AA，历史基线 Sonnet 5.5 low 39.55% → @S low <b>73.59%</b>。旁证固定步骤执行，本机安装验收缺同题比较。</span>
-      </div>
-      <div class="panel"><h4>核代码与试读</h4>
-        <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。独立代码查错另看 Macroscope 的 195 次提交。@A high 报告属实率 92.4%，已知问题检出率 73.1%。</span>
-        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">试读时只给 @O medium 看成稿，让它先复述主张。对照事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
-        <p>跨家评方案时，非 Claude 的技术实现交 @W high，产品体验和文案交 @O*。Claude 的方案交 @A*，重大方案升 xhigh。</p>
-      </div>
-      <div class="panel"><h4>极难题与深层排障</h4>
-        <span class="metric" id="ev-hard" data-model="FABLE" data-compare="OPUS_56,OPUS_55" data-compare-for="claude-opus-5-6,claude-opus-5-5" data-evidence-for="claude-fable-5-2">@F max 在 HLE-D 高难题得 <b>80.2</b>，闭卷净分 66.8，被 @W 反超。本机订阅用量估计约为 @O 同档的 5 倍。</span>
-        <span id="ev-sol" class="metric" data-model="SOL" data-evidence-for="gpt-6.2-sol">@R xhigh → max，Horizon-SRE 十项模拟排障 <b>50.3 → 62.4</b>，读库问答 51.34% → 46.24%。深查可升档，材料长本身不足以决定。</span>
-        <p>@F 获准后默认 high，指定 max、极难题或 high 答错才升。只说「最强的模型」按清单选 @W max。</p>
-      </div>
-      <div class="panel"><h4>核原件与转交画面</h4>
-        <span id="ev-fact" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A max 在 AA-Omniscience 闭卷知识净分 <b>43.2</b>。闭卷知识和核原件是两种任务。查证时要能指出页码、数字和原句，不能单看这项分数。</span>
-        <span id="ev-image" class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna">@L 各档 AA 综合分均低于 <b>28</b>。原样转交与短摘要用 low，这项成绩不能评价图像质量。</span>
-        <p>转图时 @L* 交提示和参考图给 {{IMAGE_PRIMARY}}。后台摘要用第 04 节任务表所列档位。入口将 xhigh、ultra 映射到 max，均非常规转图档。</p>
-      </div>
-    </div>
-    <div class="max-policy">
-      <h4>@A max · 本人当场点名或明确批准之外的四项通用情形与换代专项</h4>
-      <ol>
-        <li>同一技术难题，@A high 或 xhigh 两次实跑失败。先排除需求、传参、路径、缺料、网络、环境和工具干扰。只派一次定根因与方案，交回施工者。</li>
-        <li>高风险正式书面材料，错过法定期限就无法补救。动笔前每件只出一次核心思路。</li>
-        <li>可能引入安全漏洞、把本人锁在外面、丢原件或唯一数据，由全新对话独立完整复核。GPT 不可用或本人明确排除 @A，且改动可回退，才可交 @W max。</li>
-        <li>明说要惊艳的视觉构思。@A max 与 @O、@N、@H 的 xhigh 各出一路。缺额仍有至少三路才免问。只管构思，样板另按前端分工。</li>
-      </ol>
-      <p>换代专项 · 新一代达到重看门槛，首次用 max 核限制，每代一次。特定项目按各自授权办。子代理需要 max 时交回根主持。</p>
-    </div>
-  </div><!-- end evidence-details -->
-  <div class="basis-section" id="job-list">
-    <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备</h3>
-    <p>主选不可用时找该项后备。普通条件复核还可按平台补选，登录每轮只试首个可用者。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
-    {{AUTOMATION}}
-    <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/ledger/">AI 自动任务账本</a>。</p>
-  </div><!-- end job-list -->
   <figure class="demo relay" id="dual-ai">
     <figcaption class="subhead">
       <h3>在笔记本前，哪台电脑接到了任务？</h3>
@@ -622,7 +623,7 @@
         <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>单独转交且生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，能安全重派才自动换。仅超时或 429 先核实。</td><td>@N* 原样转给 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调不自动换，两家已并行时也不重复派。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
         <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>
-        <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本离线、报错、缺额度或型号，回执允许才转台式机 @H 同档做只读快筛。其他端缺型号先问换 Antigravity 账号，等答。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>均缺只停听审签收。指定验收等原机。额度恢复，快筛先用笔记本。</td></tr>
+        <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本离线、报错、缺额度或型号，回执允许才转台式机 @H 同档做只读快筛。其他端缺型号先问换 Antigravity 账号，等答。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>没人能复听时，先不确认音频通过，其他部分继续。指定验收等原机。额度恢复，快筛先用笔记本。</td></tr>
         <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>按该项安排接替。普通条件复核还可按平台补选。无人接手时，说明原因，提醒并暂停该项。</td><td>等原入口恢复，不随对话换号。</td></tr>
       </tbody>
     </table>
@@ -638,7 +639,7 @@
       <tr><th>Claude 桌面</th><td>@O* 主持。1M 的 50% 压缩，约 500K，预留输出后约 490K。</td><td>浏览器交 Codex。@L* 转 {{IMAGE_PRIMARY}}，@N* 转 {{IMAGE_FALLBACK}}，@A* 调 {{SOUND_SHORT}}。</td><td>同家原生子代理，跨家走共用入口。内置探索、规划会沿用主持型号和档位。</td></tr>
       <tr><th>Codex 桌面</th><td>@A* 常规施工。配置窗口 872K，累计上下文到 260K 触发压缩。</td><td>本人 Chrome 开独立后台标签。主对话直调 {{IMAGE_PRIMARY}} 和 {{SOUND_SHORT}}，@N* 转 {{IMAGE_FALLBACK}}。</td><td>同家原生，写明型号与档位。跨家走共用入口。换号后回原对话按已有进度接续。</td></tr>
       <tr><th>Antigravity</th><td>@N、@H 默认 high。512K 是单窗上限，压缩点另计。两套额度池分开。</td><td>内置浏览器自查。@A* 接本人 Chrome 与生音。直出 {{IMAGE_FALLBACK}} 或由 @L* 转 {{IMAGE_PRIMARY}}。</td><td>同家原生。台式机派 @H 只读快筛先借笔记本，指定验收留原机。自动扣点关闭。</td></tr>
-      <tr><th>手机</th><td>Claude 或 ChatGPT 接办。窗口与压缩随实际会话，从实况续办时带原编号。</td><td>经<a href="/computer-access/">电脑接口</a>连主副双机，网页、图片和声音随电脑端接单入口。</td><td>需要代点时交 Sky，回原对话核实。跨端续办沿用原范围。</td></tr>
+      <tr><th>手机</th><td>Claude 或 ChatGPT 接办。窗口与压缩随实际会话，从实况续办时带原编号。</td><td>通过「<a href="/mcp/">连接电脑</a>」接入两台电脑，网页、图片和声音随电脑端接单入口。</td><td>需要代点时交 Sky，回原对话核实。跨端续办沿用原范围。</td></tr>
     </tbody>
   </table>
   <p class="note">笔记本从「ChatGPT」打开<a href="#dual-ai">本地 Codex</a>。窗口按 token 计，K 为千，M 为百万。压缩后核原任务。音频由未参与制作的 @N* 盲听。</p>

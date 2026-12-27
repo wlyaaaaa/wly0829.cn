@@ -345,6 +345,9 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(console.select('.around > div')), 3)
         self.assertEqual(len(console.select('.delivery > div')), 3)
         self.assertTrue(console.select_one('.around a[href="/live/ledger/?kind=promised"]'))
+        for section, selector in [(console, '.around'), (appendix, '.hosts')]:
+            self.assertIsNotNone(section.select_one(selector + ' a[href="/mcp/"]'))
+            self.assertIn('/mcp/', section['data-copy-text'])
         self.assertIn('AI 约好的事', live.select_one('#lane-cross').text)
         for selector in ('.delivery > div:nth-child(2)', '.gates tbody tr:first-child'):
             answer = console.select_one(selector).text
@@ -365,13 +368,18 @@ class GuideBuild(unittest.TestCase):
 
     def test_continuous_evidence(self):
         page = self.collaboration_doc()
-        section = page.select_one('#evidence-failover')
-        self.assertEqual(len(section.select('.forks dt')), 6)
+        section = page.select_one('#roster-matrix')
+        failover = page.select_one('#evidence-failover')
+        self.assertEqual(len(failover.select('.forks dt')), 6)
         evidence = section.select_one('#evidence-details')
         jobs = section.select_one('#job-list')
-        for part in [evidence, jobs, page.select_one('#all-scenes')]:
+        self.assertIsNotNone(evidence.select_one('a[href="#job-list"]'))
+        for part in [evidence, jobs, section.select_one('#all-scenes')]:
             self.assertNotEqual(part.name, 'details')
             self.assertIsNone(part.select_one('details'))
+            self.assertIn(part.h3.text, section['data-copy-text'])
+            self.assertNotIn(part.h3.text, failover['data-copy-text'])
+            self.assertIn('#' + part['id'], failover['data-copy-text'])
         self.assertEqual(evidence['id'], 'evidence-details')
         self.assertEqual(len(evidence.select('.panel')), 6)
         self.assertEqual(len(jobs.select('.automation tbody tr')), 13)
@@ -434,7 +442,7 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual([td.text for td in doc.select('.automation tbody td')][-2:],
                          ['Astra 6.3 medium', 'Opus 5.6 xhigh'])
         self.assertIn('medium', doc.select_one('.matrix tbody tr:last-child .branch').text)
-        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#evidence-failover')['data-copy-text'])
+        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#roster-matrix')['data-copy-text'])
 
     def test_generation_change_drops_old_evidence(self):
         sync, template, data = self.ai_fixture()
@@ -448,7 +456,7 @@ class GuideBuild(unittest.TestCase):
             self.assertNotIn(number, body)
         doc = BeautifulSoup(body, 'html.parser')
         self.assertEqual(doc.select_one('.matrix tbody .main').text, 'high')
-        self.assertIn('型号已换代，待补新一代实测', doc.select_one('#evidence-failover')['data-copy-text'])
+        self.assertIn('型号已换代，待补新一代实测', doc.select_one('#roster-matrix')['data-copy-text'])
         self.assertIn('62.4', doc.select_one('[data-model=SOL]').text)
         families['opus_56']['current_model'] = 'claude-opus-5-7'
         body = sync['render'](template, data)
@@ -475,7 +483,7 @@ class GuideBuild(unittest.TestCase):
                     actual = result.find(id=item['id']).text
                     if key in [item['data-model'], *item.get('data-compare', '').split(',')]:
                         self.assertIn('型号已换代', actual)
-                        self.assertNotIn(item.text, result.select_one('#evidence-failover')['data-copy-text'])
+                        self.assertNotIn(item.text, result.select_one('#roster-matrix')['data-copy-text'])
                     else:
                         self.assertEqual(actual, item.text)
                 if key == 'GEMINI_NEON':
