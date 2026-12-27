@@ -117,11 +117,11 @@
       ${row('记着的插件', plugins ? `${n(plugins.count)} 个（启用 ${n(plugins.enabled)}）` : unavailable(), detail(m.plugins))}
       ${row('记着的皮肤', themes ? `${n(themes.count)} 套（正在穿：${esc(active == null ? unavailable() : active || '默认皮肤')}）` : unavailable(), detail(m.themes))}
       <p class="pp-muted">旧衣橱最后一份异盘副本<br>${replicaText || unavailable()}</p>
-      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每一份都能看比上一份多了、少了哪个插件，换了哪套皮肤。每周备份停用后不再新增，历史照留。${m.history?.at && m.history.at !== m.plugins?.at ? ` ${notes('换装记录截至', m.history)}` : ''}</p>`,
+      ${row('每份衣橱的换装记录', `${field(m.history, viewer)} 条`, detail(m.history))}<p class="pp-muted">每一份都能看比上一份多了、少了哪个插件，换了哪套皮肤。每周自动备份已停，文件变化按实际记录列出。${m.history?.at && m.history.at !== m.plugins?.at ? ` ${notes('换装记录截至', m.history)}` : ''}</p>`,
       m.plugins, '可直接带回的文件和清单分开。插件和皮肤取最近一次比对。', '插件、皮肤 截至');
     add('more-data', '更多数据', '', `${table(m, viewer, ['plugin_files', 'theme_files'])}<p class="pp-muted">${notes('截至', m.plugin_files)}</p>
       ${table(m, viewer, ['docs_files', 'code_files', 'config_files', 'tracked_files', ...(Number.isFinite(d.size?.code_chars) ? [] : ['code_chars'])])}`,
-      { at: d.size?.at }, '插件和皮肤文件来自 Steam 比对。项目规模取最近一次清点。');
+      { at: m.tracked_files?.at || d.size?.at }, '插件和皮肤文件来自 Steam 比对。卡底日期是项目文件的统计时间。');
   }
 
   function table(metrics, viewer, keys) {
@@ -152,7 +152,7 @@
     add('background', '壁纸和锁屏', '', `<div class="pp-big"><strong>${v('background')}</strong><span>${yes === '是' ? '还是选好的那张' : ''} ${old(m.background)}</span></div>
       ${row('核验时壁纸匹配的屏幕', monitor?.total != null ? `${n(monitor.matched)}/${n(monitor.total)} 块` : unavailable())}
       <p class="pp-muted">含 Windows 记住的离线屏，和上一项是同一次核验。</p>`, m.background, '这是 Windows 壁纸与锁屏设置核验。');
-    add('more-data', '更多数据', '', scaleStats(m, ['tracked_files', 'docs_files', 'code_files', 'config_files'], true), { at: d.size?.at }, '从 Git 跟踪的文件统计自有文档、代码和配置。');
+    add('more-data', '更多数据', '', scaleStats(m, ['tracked_files', 'docs_files', 'code_files', 'config_files'], true), { at: m.tracked_files?.at || d.size?.at }, '从 Git 跟踪的文件统计自有文档、代码和配置。');
   }
 
   function github(d, viewer, add) {

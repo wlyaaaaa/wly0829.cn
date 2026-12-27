@@ -158,8 +158,8 @@ def legacy_routes(dist, runtime):
                     preferred.setdefault(alias, target)
         for address in addresses:
             match = re.fullmatch(r'/projects/([^/]+)/', address)
-            if match and match[1] in projects:
-                preferred.update({alias: f'/{match[1]}/project.html' for alias in addresses
+            if match and (project_id := page.get('project_id', match[1])) in projects:
+                preferred.update({alias: f'/{project_id}/project.html' for alias in addresses
                                   if re.fullmatch(r'/projects/[^/]+/', alias)})
                 break
     redirects, route_targets = {}, {}

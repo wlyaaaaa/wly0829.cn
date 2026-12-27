@@ -161,6 +161,7 @@
     } catch { return null; }
   }
   const byDay = rows => { const seen = new Map(); for (const r of rows) if (r && /^\d{4}-\d\d-\d\d$/.test(r.date || '')) seen.set(r.date, r); return [...seen.values()].sort((a, b) => b.date.localeCompare(a.date)); };
+  const lastPageStart = () => Math.max(0, Math.ceil(state.rows.length / PAGE) - 1) * PAGE;
   async function loadDays(daily) {
     const key = JSON.stringify([state.viewer, daily.section, daily.at, daily.count]);
     if (state.key === key) return;
@@ -172,7 +173,7 @@
     if (!first) { state.failed = true; draw(); return; }
     state.failed = false;
     state.rows = byDay(first.items); state.next = first.next || null; state.total = finite(first.total) ? first.total : null; state.at = first.at || daily.at; state.section = daily.section;
-    state.offset = Math.min(state.offset, Math.max(0, state.rows.length - 1));
+    state.offset = Math.min(state.offset, lastPageStart());
     draw();
   }
   // 往前翻：已取到的不够一屏就接着取下一页；取完了（没有 next）就停在有记录的第一天
@@ -187,7 +188,7 @@
       if (page) { state.failed = false; state.rows = byDay([...state.rows, ...page.items]); state.next = page.next || null; if (finite(page.total)) state.total = page.total; }
       else { state.failed = true; draw(); return; }
     }
-    state.offset = Math.min(state.offset + PAGE, Math.max(0, state.rows.length - PAGE));
+    state.offset = Math.min(state.offset + PAGE, lastPageStart());
     draw();
   }
   function later() { state.offset = Math.max(0, state.offset - PAGE); draw(); }

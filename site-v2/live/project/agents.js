@@ -92,6 +92,7 @@
       ${footer(link(GUIDE + '#project-11', '讲解 · 一本规矩'), cutoff(atOf(length), length))}`);
 
     const supply = metric('supply_health'), recorded = metric('skills_recorded'), used = metric('skills_30'), gaps = skills?.gaps || value('skill_data_gaps');
+    const skillsHref = route(d.skills_href || SKILLS), skillRows = metric('skill_rows');
     const pluginScope = /（([^）]*插件[^）]*)）/.exec(recorded?.label || '')?.[1];
     const providers = HOSTS.map(host => ({ ...label(skills?.providers, host), host }));
     const partialHosts = providers.filter(s => s.lower_bound).map(s => s.host);
@@ -103,12 +104,12 @@
     }).join('');
     const skillsBlock = make('skills', '技能 · 接上没有、用没用');
     U.html(skillsBlock.viz, `
-      <div class="ab-flow">${tile('在供技能', `${link(SKILLS, num(value('supplied')), false)} 个<small>不含插件</small>`)}
+      <div class="ab-flow">${tile('在供技能', `${link(skillsHref, num(value('supplied')), false)} 个<small>不含插件</small>`)}
         ${tile('供应检查', text(supply?.value ?? supply?.text ?? missing(), '供应检查', viewer) + cutoff(atOf(supply), supply))}
         ${tile('近30天有记录', `${num(recorded?.value)} 个${pluginScope ? `<small>${esc(pluginScope)}</small>` : ''}`)}</div>
       <p>${number(value('skills_30'), '次', window.LiveProjectViz.lower(used, 'value'))} <small>近 30 天在供技能合计${viewer === 'public' ? '（这一版只算能公开的技能）' : ''}</small></p>
       <table class="ab-skills"><thead><tr><th scope="col">AI</th><th scope="col">近 7 天</th><th scope="col">近 30 天</th><th scope="col">累计</th><th scope="col">记到哪天</th></tr></thead><tbody>${rows}</tbody></table>
-      ${note(lowerNote)}${footer(recordLink(metric('skill_rows'), `每项明细${Number.isFinite(recorded?.value) ? ` ${num(recorded.value)} 项` : ''}`), link(route(AGENTS + '#skills-used'), '按家详情去智能体'))}`);
+      ${note(lowerNote)}${footer(recordLink(skillRows, `每项明细${Number.isFinite(skillRows?.count) ? ` 共 ${num(skillRows.count)} 项` : ''}`), link(route(AGENTS + '#skills-used'), '按家详情去智能体'))}`);
 
     const skillCoverage = (gaps?.providers || []).map(row => {
       const hostCount = count => `<span class="ab-keep">${esc(row.host)} ${num(count)} 份</span>`;
@@ -165,7 +166,7 @@
       [route(AGENTS + '#skills-used'), '三家用技能', '哪家用过哪些技能、用了几次', 'skills'],
       [route(AGENTS + '#talk'), '说了几句', '今天和近 7 天跟 AI 说的话', 'talk'],
       [RULES, '规则正文', '网站上能读的那版全文', 'rules'],
-      [SKILLS, '技能目录', '每个技能能做什么', 'catalog'],
+      [skillsHref, '技能目录', '每个技能能做什么', 'catalog'],
     ];
     card('agents-links', '去实况里看', `<ul class="ab-links">${destinations.map(([href, title, copy, icon]) => `<li><a href="${esc(href)}"><i class="ab-link-icon is-${icon}" aria-hidden="true"></i><b>${title}</b><small>${copy}</small><span aria-hidden="true">›</span></a></li>`).join('')}</ul>`);
     return blocks;

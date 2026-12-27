@@ -21,6 +21,7 @@
   ]},
   "agents.protected-actions.md": {"toc": [
     {"label": "重大的事", "heading": "重大的事", "level": 1},
+    {"label": "批量导出和成批外发怎么算", "heading": "批量导出和成批外发怎么算", "level": 1},
     {"label": "重大动作前的把关", "heading": "重大动作前的把关", "level": 1},
     {"label": "GitHub 重大动作", "heading": "GitHub 重大动作", "level": 1},
     {"label": "本人验证方式", "heading": "本人验证方式", "level": 1},
@@ -74,6 +75,7 @@
     {"label": "常用入口", "heading": "常用入口", "level": 1},
     {"label": "云端素材通道", "heading": "云端素材通道", "level": 1},
     {"label": "浏览器", "heading": "浏览器", "level": 1},
+    {"label": "画面", "heading": "画面", "level": 1},
     {"label": "汇报、网站和自动运行", "heading": "汇报、网站和自动运行的东西", "level": 1},
     {"label": "软件更新和兼容", "heading": "软件更新和兼容", "level": 1},
     {"label": "安装位置、配置和约定", "heading": "安装位置、配置和本机约定", "level": 1}
@@ -100,6 +102,7 @@
     {"label": "主持设计时请本人定", "heading": "Codex 主持设计时怎样请本人定", "level": 1},
     {"label": "读取聊天结果", "heading": "读取聊天结果", "level": 1},
     {"label": "自动任务和收尾", "heading": "自动任务和收尾", "level": 1},
+    {"label": "临时目录", "heading": "临时目录", "level": 1},
     {"label": "无限制授权", "heading": "无限制授权", "level": 1},
     {"label": "派子代理的不同处", "heading": "派子代理：Codex 的不同处", "level": 1},
     {"label": "用共用包装器派发", "heading": "经共用包装器派发", "level": 2},

@@ -20,14 +20,16 @@
   // —— 数怎么写 ——
   const finite = n => typeof n === 'number' && Number.isFinite(n);
   const int = n => Math.round(n).toLocaleString('zh-CN');
-  // 一位小数：和后台那几句（Python 的 .1f）同一种取法，按实际存的数取舍，204.45 写 204.4，不和悬停那句对不上
-  const one = n => { const [i, f] = Math.abs(n).toFixed(1).split('.'); return `${n < 0 && +`${i}.${f}` ? '−' : ''}${Number(i).toLocaleString('zh-CN')}.${f}`; };
+  // 一位小数：和后台那几句（Python 的 .1f）同一种取法，保留浮点尾数再按半偶舍入，204.45 写 204.4，5.25 写 5.2
+  const tenths = new Intl.NumberFormat('zh-CN', { minimumFractionDigits: 1, maximumFractionDigits: 1, roundingMode: 'halfEven' });
+  const one = n => tenths.format(n.toPrecision(21)).replace(/^-0\.0$/, '0.0').replace(/^-/, '−');
   const gb = b => { const g = b / 2 ** 30; return g >= 10 ? one(g) : (Math.round(g * 100) / 100).toFixed(2); };   // 全站写 GB（按 Windows 的算法，1 GB = 2³⁰ 字节）
   const size = b => b >= 2 ** 30 ? `${gb(b)} GB` : b >= 2 ** 20 ? `${one(b / 2 ** 20)} MB` : b >= 1024 ? `${one(b / 1024)} KB` : `${int(b)} 字节`;
+  const ms = at => Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}+08:00`);
   const zoned = at => {
     if (typeof at !== 'string' || !/^\d{4}-\d\d-\d\d/.test(at)) return null;
     if (/^\d{4}-\d\d-\d\d$/.test(at)) return { y: +at.slice(0, 4), m: +at.slice(5, 7), d: +at.slice(8, 10), time: '' };
-    const t = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}+08:00`);
+    const t = ms(at);
     if (!Number.isFinite(t)) return null;
     const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value]));
     return { y: +f.year, m: +f.month, d: +f.day, time: `${f.hour}:${f.minute}` };
@@ -42,7 +44,7 @@
   // 同一天只写时刻，不同天写日子和时刻
   const when = (at, base) => isToday(at) || (base && dayNo(at) === dayNo(base)) ? hm(at) : mdTime(at);
   const cut = at => mdTime(at) ? `截止 ${mdTime(at)}` : '';
-  const newestAt = (...times) => times.filter(zoned).reduce((latest, at) => !latest || ms(at) > ms(latest) ? at : latest, '');
+  const newestAt = (...times) => times.filter(at => zoned(at) && Number.isFinite(ms(at))).reduce((latest, at) => !latest || ms(at) > ms(latest) ? at : latest, '');
 
   // —— 读数：sections 里按 id 取 ——
   function pick(raw) {
@@ -114,7 +116,7 @@
       return row.state === 'error' || id === '24' && row.pending_count === 0 ? row.at : row.recovered_at || row.at;
     });
     return card('missed', 'days', '记全了吗', head + line + barsHtml(days, viewer) + (days.length ? `<a class="more ta-go" href="${esc(records(dm?.section || 'days'))}">最近 ${days.length} 天的记录 <span class="more__chev">›</span></a>` : '') + readings, {
-      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: newestAt(...taskTimes) || m?.at || dm?.at,
+      note: notes(p.sec('quality')?.about, metricNotes(m), metricNotes(dm, '最近 7 天')), at: newestAt(m?.at, dm?.at, ...days.map(day => day?.until)) || newestAt(...taskTimes),
     });
   }
   function barsHtml(days) {
@@ -199,7 +201,6 @@
   // 一组数来自不同批次时分开写截止（前三项截止 X · 后两项截止 Y）：读数时刻相差半小时以内的算同一批，写这批里最早的那个；只有一批写一次
   const CN = ['', '一', '两', '三', '四', '五', '六', '七', '八', '九'];
   const BATCH_MS = 30 * 60e3;
-  const ms = at => Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}+08:00`);
   function groupCut(list, unit) {
     const keyed = list.filter(x => mdTime(x.at) && Number.isFinite(ms(x.at)));
     if (!keyed.length) return '';

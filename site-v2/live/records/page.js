@@ -136,6 +136,7 @@
   };
   extraBusinessFields['phone-collector/daily_exact'] = extraBusinessFields['phone-collector/daily'];
   const skills = ['skill_rows', 'skill_rows_owner'].includes(section);
+  const launcherResults = id === 'ai-cli-profile-manager' && section === 'results';
   const book = window.LiveBook.create($('record-body'), bookSetup());
   if (siteSpeed || pageDwell || wechatArchive) {
     const sheet = document.createElement('div');
@@ -430,6 +431,15 @@
       columns: book.columns.filter((_, i) => keep[i]),
       rows: ordered.map((r, i) => bookRow(r, d, i)).map(r => r.wide ? r : { ...r, cells: r.cells.filter((_, i) => keep[i]) }),
     };
+    if (launcherResults && items.some(r => r && r.level != null && r.level !== '')) {
+      const levels = new Map([['text', '只测回话'], ['tool', '只测工具'], ['tools', '只测工具'], ['all', '回话和工具'], ['agent', '实战']]);
+      columns.splice(1, 0, { id: 'level', label: '测试级别' });
+      rows.forEach((row, i) => {
+        if (row.wide) return;
+        const r = ordered[i], level = levels.get(r.level) || '未记录级别';
+        row.cells.splice(1, 0, row.locked ? '' : U.labeledHtml(r, 'level', '测试级别', recordViewer, text(level)));
+      });
+    }
     let caption = '';
     // 每一行同一个时刻：时刻只在账簿底下写一次，不占一列
     const last = columns.length - 1;
@@ -453,6 +463,13 @@
       columns, caption: caption || (dash ? '— 表示这一项还没有记录' : ''), hasNext: next != null,
       empty: uncertain ? text(emptyNote) : extra?.empty || (hiddenOnly ? hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录') || marker({ visibility: 'owner' }, recordViewer, '这些记录') : text(emptyNote)),
     });
+    const canSortTime = new Set(timedRows.map(row => row.sort?.at).filter(Number.isFinite)).size > 1;
+    const sort = book.el.sort;
+    for (const option of sort?.options || []) {
+      if (!option.value.startsWith('at-')) continue;
+      option.hidden = option.disabled = !canSortTime;
+      if (!canSortTime && option.selected) book.sortBy('given');
+    }
     const archiveTime = wechatArchive && columns.some(c => c.id === 'at') && '完成时间从11月16日起才有记录';
     drawRecordNote(d, [archiveTime, extra?.note, !hiddenOnly && d.hidden && (hidden || U.hiddenMore?.(d.hidden, '项', d.hidden_what || '记录'))]);
     drawToc(ordered);
@@ -601,7 +618,7 @@
   function measurementTable(d, ordered) {
     if (!d.columns?.length || id !== 'wechatdirect' || section !== 'measurements') return null;
     const A = window.ProjectAdditions, columns = A?.measurementColumns(d);
-    return columns?.length ? { columns: columns.map(c => ({ id: c.key, label: c.label })), rows: ordered.map((r, i) => ({ key: r.id || `measurement-${i}`, cells: columns.map(c => text(A.measurementCell(r, c.key, stamp))), sort: {}, title: U.fieldText(r.text || ''), text: U.fieldText(r.text || '') })) } : null;
+    return columns?.length ? { columns: columns.map(c => ({ id: c.key, label: c.label })), rows: ordered.map((r, i) => ({ key: r.id || `measurement-${i}`, cells: columns.map(c => text(A.measurementCell(r, c.key, stamp))), sort: { at: recordTime(r), name: U.fieldText(r.text || '').toLowerCase() }, title: U.fieldText(r.text || ''), text: U.fieldText(r.text || '') })) } : null;
   }
 
   function businessTable(d, ordered) {
@@ -638,7 +655,14 @@
     return { columns, rows };
   }
 
-  const STATE_KEYS = ['state', 'state_text', 'current_version', 'target_version', 'version', 'bytes'], TIME_KEYS = ['file_at', 'at', 'observed_utc'];
+  const STATE_KEYS = ['state', 'state_text', 'current_version', 'target_version', 'version', 'bytes'], TIME_KEYS = ['file_at', 'at', 'observed_utc', 'date', 'last_report_at'];
+  function recordTime(r) {
+    for (const key of TIME_KEYS) {
+      const at = typeof r[key] === 'string' ? Date.parse(r[key]) : NaN;
+      if (Number.isFinite(at)) return at;
+    }
+    return null;
+  }
   // 一条记录 → 账簿里的一行：各格的字照旧（访客那份、隐私占位都走 fieldHtml），另给排序、搜索、画条用的值和展开后的说明
   function bookRow(r, d, i, businessName) {
     const key = String(recordKey(r) || `record-${i}`);
@@ -670,7 +694,7 @@
     ] : [
       `${label}${small}${U.actions(r, r.actions)}`,
       (owns(STATE_KEYS) ? `<span>${text(states[r.state_text] || r.state_text || states[r.state] || r.state || r.version || (r.bytes == null ? '未记录状态' : ''))}</span>${r.current_version != null || r.target_version != null ? `<small>${[r.current_version, r.target_version].filter(v => v != null).map(text).join(' → ')}</small>` : ''}${r.version != null && (r.state_text || r.state) ? `<small>版本 ${text(r.version)}</small>` : ''}${r.bytes != null ? `<small>${esc(bytes(r.bytes))}</small>` : ''}` : '') + (hidden ? '' : summary),
-      wechatArchive ? r.at || r.at_gap ? gap('at', () => stamp(r.at)) : '' : owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc)) : '',
+      wechatArchive ? r.at || r.at_gap ? gap('at', () => stamp(r.at)) : '' : owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc || r.date || r.last_report_at)) : '',
     ];
     // 私事行只藏字：名称换成锁，状态、时刻这些后台给了的照常显示。
     if (hidden) return { key, locked: true, cells: knowledge ? cells : [U.fieldHtml({ hidden: 1 }, { name: '记录内容' }), ...cells.slice(1)], sort: {}, text: '', attention: attention(r) };
@@ -690,7 +714,7 @@
     return {
       key, cells, nameCell, skillMore, never, title: esc(labelText), text: labelText, attention: attention(r), detail, lamp: lamp ? status.lamp : '',
       expand: knowledge && long,
-      sort: { name: labelText.toLowerCase(), count: num(r.count), last: when(r.last), idle: never ? 0 : when(r.last), at: when(r.file_at || r.at || r.observed_utc) },
+      sort: { name: labelText.toLowerCase(), count: num(r.count), last: when(r.last), idle: never ? 0 : when(r.last), at: recordTime(r) },
       bar: skills ? num(r.count) : null,
     };
   }
@@ -777,7 +801,7 @@
     };
     // 按字段摆的明细表（手机采集每天、夜检进度这类，每列一个字段）和技能用量表一样摆一整页：左右两页时一列只剩百来像素，日期、项目名被拆在词中间；一次摆出的行数和原来两页一样（40 行）
     const fieldTable = !!(businessFields[`${id}/${section}`] || extraBusinessFields[`${id}/${section}`]) ||
-      id === 'ai-cli-profile-manager' && section === 'results';
+      launcherResults;
     return {
       name: '名称', more: loadNext, spread: !skillUsageSection && !fieldTable, singleUntil: 8, ...(fieldTable ? { page: 40 } : {}),
       columns: [{ id: 'name', label: '这一项' }, { id: 'state', label: '情况' }, { id: 'at', label: wechatArchive ? '时间' : '时刻' }],

@@ -31,11 +31,17 @@
     if (event.target.closest?.('[data-frozen-repository]')) window.TrustModal?.show();
   });
 
+  // 只沿用网站已有讲解。其余档案不从项目名推断用途或停用原因。
+  const archivedIntro = {
+    'claude-memory': 'Claude 对话的单独备份已停用，现在由 AI 存档室每天保存。',
+    'codex-agent-model-benchmark': 'AI 考场曾用同一套编程题比较模型。旧评分不够可靠，现在选模型参考 AI 百工谱的分工清单。',
+    'openclaw-backup': 'OpenClaw 的独立备份已停用，保留原有档案。',
+  };
   function archiveCard(d, viewer, graphBlock) {
     const archive = d.frozen_archive || {};
     const last = archiveDate(archive.last_commit_at), first = archiveDate(archive.first_commit_at);
     const hero = document.querySelector('#pj-hero [data-part="about"]');
-    const intro = archive.description && U.fieldHtml(archive.description, { name: '项目介绍', kind: viewer });
+    const intro = U.fieldHtml(archive.description || archivedIntro[d.id] || '已冻结存档', { name: '项目介绍', kind: viewer });
     const note = U.fieldHtml(d.note || '项目已冻结，保留已有资料，不再更新运行数据。', { name: '项目状态', kind: viewer })
       .replace(/项目已冻结，保留已有资料，|不再更新运行数据。/g, clause => `<span class="live-unit">${clause}</span><wbr>`);
     hero.hidden = false;
