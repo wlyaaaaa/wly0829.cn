@@ -137,13 +137,13 @@
   // 表下“再看 10 个”每点一次多摆 10 个；下一批提前取，新采样补到已展开的条数再一起换。
   // 后台没有这个读口（现役）或第一批就取不到时，照旧只列 5 个，不出按钮。
   const PROC_FIRST = 5, PROC_STEP = 10;
-  const proc = { at: null, rows: null, prev: null, next: null, total: null, shown: PROC_FIRST, busy: false, failed: null, gen: 0, x: null, sampled: false };
+  const proc = { at: null, rows: null, prev: null, prevAt: null, next: null, total: null, shown: PROC_FIRST, busy: false, failed: null, gen: 0, x: null };
   const procSort = $('laptop-apps-title').querySelector('small'), procTitle = procSort.previousSibling;
   const procButton = document.createElement('button');
   procButton.type = 'button'; procButton.className = 'more'; procButton.hidden = true; procButton.style.marginTop = '10px';
   $('laptop-apps').closest('table').after(procButton);
   function procSample(x, sampled, oldAt, now) {
-    proc.x = x; proc.sampled = sampled; proc.oldAt = oldAt; proc.now = now;
+    proc.x = x; proc.oldAt = oldAt; proc.now = now;
     const at = sampled ? x?.cpu_sample_at : null, scope = `${audience}:${readState.meta?.source}`;
     if (at === proc.at && scope === proc.scope) return;
     // 展开的旧榜在新榜补齐前仍可见，保留它自己的采样时刻。
@@ -178,7 +178,7 @@
     const title = stamp ? '当时在跑的程序 ' : '正在跑的程序 ';
     if (procTitle.nodeValue !== title) procTitle.nodeValue = title;
     U.html(procSort, stamp ? `（${keepSpan(stamp)} · 按 CPU 占用）` : '（按 CPU 占用）');
-    if (open && proc.x) U.html($('laptop-apps'), processes(rows, proc.sampled, proc.shown));
+    if (open && proc.x) U.html($('laptop-apps'), processes(rows, !!(proc.prev ? proc.prevAt : proc.at), proc.shown));
     const total = proc.rows ? proc.total : null, left = total == null ? 0 : total - proc.shown;
     const waiting = proc.rows && proc.rows.length < Math.min(total, proc.shown);
     procButton.hidden = !(proc.failed === 'page' || left > 0 || waiting);
@@ -267,7 +267,7 @@
     const cpuOldAt = sampled && (!checked || state.offline || state.meta?.source === 'fallback' ||
       readingsOld || x.q === 'stale' || x.stale === true || !fresh(x.cpu_sample_at, x.stale_after))
       ? time(x.cpu_sample_at, now) : '';
-    read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct), cpuOldAt && `${cpuOldAt} 的数`);
+    read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct), cpuOldAt && finite(x.cpu_pct) ? `${cpuOldAt} 的数` : '');
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');
     // 联网方式和 Tailscale 都是笔记本自报的，主机探测的 observed_at 不能给它们续时。
