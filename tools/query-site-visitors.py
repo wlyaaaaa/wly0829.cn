@@ -638,7 +638,8 @@ def _read_sls_pages(args, start, end, legacy_fallback=False, *, deadline=None, l
                 left, offset, second_only = left + 1, 0, False
                 continue
             if cv_query and any(row["params"]["event"] == "entry" and row["params"]["p"].rstrip("/") == "/cv"
-                                and not row["params"]["cv-session"] for row in records):
+                                and not row["params"]["cv-session"] and not row["params"].get("cv-session-empty")
+                                for row in records):
                 return sls_logs(args, start, end, legacy_fallback=True)
             return records
         offset += len(data)
