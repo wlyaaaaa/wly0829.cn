@@ -89,14 +89,17 @@
   }
 
   function serviceLine(metric, label, ready, fallback) {
+    const at = date(metric?.at);
     if (metric?.read_error === 'source_timeout') {
       const reason = U.fieldText(metric.gap || metric.unknown_text);
-      if (!reason.includes('超时')) metric = { ...metric, gap: ['这次读取超时', reason].filter(Boolean).join(' · ') };
+      const detail = at && reason === `${at.slice(-5)} 的数` ? '' : reason;
+      if (!detail.includes('超时')) metric = { ...metric, gap: ['这次读取超时', detail].filter(Boolean).join(' · ') };
     }
     const gap = (U.isStale?.(metric) || metric?.read_error || metric?.readFailed)
       && window.ProjectAdditions.readingGap(metric, metric.label || '服务状态');
-    if (!gap) return label ? brief(label, ready ? 'ok' : 'idle') : fallback();
-    return brief(gap) + (label ? ` · 上次显示“${esc(label)}”` : metric.value ? ` · ${fallback()}` : '');
+    if (!gap) return [label ? brief(label, ready ? 'ok' : 'idle') : fallback(), ''];
+    const previous = label ? esc(label) : metric.value ? fallback() : '';
+    return [brief(gap), previous ? `上次${at ? ' ' + at : ''} · ${previous}` : ''];
   }
 
   function asr({ m, value, field, timed, detail, card, route, more }) {
@@ -108,9 +111,12 @@
       ? `${cloud.state === 'auto' ? '最早一路的' : ''}免费期 ${freeUntil} 已到` : `免费用到 ${freeUntil}`;
     const latest = date(cloud?.last_run_at);
     const lastResult = cloud?.last_result === 'success' ? '成功' : cloud?.last_result === 'failed' ? '未成功' : '';
-    const fileLabel = { on_demand: '用到时会启动', ok: '文件转写服务正常' }[file?.status];
-    const fileLine = serviceLine(m.file_service, fileLabel, file?.status === 'ok', () => field('file_service'));
+    const fileLabel = file?.persistence_ready === false ? '转写任务存储未就绪'
+      : { on_demand: '用到时会启动', ok: '文件转写服务正常', error: '文件转写服务异常' }[file?.status];
+    const [fileLine, lastFile] = serviceLine(m.file_service, fileLabel, file?.status === 'ok' && file.persistence_ready !== false, () => field('file_service'));
+    const fileError = file?.status === 'error' && U.fieldText(m.file_service.text);
     const fileCounts = !file || file.status === 'on_demand' ? '' : [
+      fileError && !fileError.startsWith('服务状态：') && fileError !== fileLabel && fileError,
       Number.isFinite(file.queue_length) && `排队 ${number(file.queue_length)}`,
       typeof file.busy === 'boolean' && `正在处理 ${file.busy ? '是' : '否'}`,
       (file.status === 'ok' || Number.isFinite(file.gpu_conflict_count)) && `显卡冲突 ${number(file.gpu_conflict_count)}`,
@@ -129,7 +135,7 @@
       : lastText ? `最近一次听写出字 ${lastText}${speed}` : lastModel ? `最近一次听写识别 ${lastModel}${speed}`
       : noDictation || '听写日志未返回识别时间';
     card('ready', '现在能用吗', every(m, 'dictation_status', 'file_service'), [
-      subsection('录音文件', `<p>${fileLine}${fileCounts ? ` · ${esc(fileCounts)}` : ''}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
+      subsection('录音文件', `<p>${[fileLine, lastFile, esc(fileCounts)].filter(Boolean).join(' · ')}</p>${row('最近一次本地转写', timed('local_latest'), cut(m.local_latest))}`),
       subsection('自动交云端转', `<p>${brief(status, cloud?.state === 'auto' ? 'ok' : 'idle')}${freeLabel ? ` · ${freeLabel}` : ''}</p>${row('最近一次自动云转', latest ? esc([latest, lastResult].filter(Boolean).join(' · ')) : cloud?.last_result === 'none' ? '还没有自动转写记录' : pending())}`),
       subsection(link(route('/live/task/?id=task-15271e7647f872143321e8ee'), 'Win+H 听写'), `<p>${brief([dictationRun, started && `${started} 启动`, ready && `${ready} 模型就绪`].filter(Boolean).join(' · '), dictation?.task_state === 'running' ? 'ok' : 'idle')}</p><p>${brief(dictationResult)}</p>`),
     ].join(''), m.file_service, [speedScope, intro('project-05', 'Win+H 听写怎么用')]);
@@ -160,7 +166,9 @@
   function ocr({ m, value, field, timed, detail, card, route, more }) {
     card('interface', '界面', '', '', null);
     const service = value('service_readiness');
-    const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理' }[service?.readiness];
+    const readiness = { ready: '识字服务就绪', on_demand: '用到时会启动', loading: '正在准备', busy: '正在处理',
+      job_state_persistence_failed: '任务状态保存失败' }[service?.readiness];
+    const [serviceNow, lastService] = serviceLine(m.service_readiness, readiness, service?.readiness === 'ready', () => field('service_readiness'));
     let status;
     if (service?.readiness === 'on_demand') {
       status = m.service_readiness.q === 'ok' ? esc(m.service_readiness.note) : '';
@@ -169,10 +177,12 @@
       const jobs = Number.isFinite(service?.active_jobs_count) ? `${number(service.active_jobs_count)} 个` : pending();
       status = `${gpu} · 正在处理 ${jobs}`;
     }
+    const problem = service?.readiness === 'job_state_persistence_failed' && U.fieldText(m.service_readiness.text);
+    status = [lastService, problem && !problem.startsWith('服务正常：') && problem !== readiness && esc(problem), status].filter(Boolean).join(' · ');
     card('ready', '现在能交给它吗', every(m, 'service_readiness'),
-      `<div class="eq-ocr-ready">${serviceLine(m.service_readiness, readiness, service?.readiness === 'ready', () => field('service_readiness'))}</div>`
+      `<div class="eq-ocr-ready">${serviceNow}</div>`
       + (status ? `<p class="eq-ocr-detail">${status}</p>` : '')
-      + (m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
+      + (!lastService && m.latest_completed?.at !== m.service_readiness?.at ? `<p class="pj-note eq-ocr-live-date">${cut(m.service_readiness)}</p>` : '')
       + row('最近一次识别', timed('latest_completed'))
       + row('近 7 天', field('recent_7'), '份') + row('近 30 天', field('recent_30'), '份'),
     m.latest_completed || m.service_readiness);
