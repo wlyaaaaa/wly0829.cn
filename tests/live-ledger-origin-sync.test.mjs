@@ -198,7 +198,8 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
   const LiveUI = {
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
     fieldText: field, fieldHtml: field,
-    visitorLabel: empty, visitorFieldKind: empty, visitorHiddenTag: empty, itemAmountTag: empty,
+    visitorLabel: empty, visitorFieldKind: (row, keys) => [].concat(keys).map(k => row.visitor_labels?.[k]).find(Boolean), visitorHiddenTag: empty, itemAmountTag: empty,
+    markLiveView() { events.set('marked', sandbox.location.search); },
     visitorWholeHidden: row => Boolean(row?.whole_hidden),
     isStale: () => false, offline: () => false, shouldFold: () => false, near(_, fn) { events.set('near', fn); },
     onBeijingDayChange(fn) { events.set('midnight', fn); },
@@ -946,6 +947,19 @@ test('后退重建后重选同一件等新经过，主表只改标题时两栏�
   assert.equal(reads, 3);
 });
 
+test('仅在反复出现里登记的原话让位给单件新标题，公开改写仍用主表', async () => {
+  const now = Date.now(), at = new Date(now).toISOString();
+  for (const rewritten of [false, true]) {
+    const row = { id: 'r', broken_30d: 2, text: '登记原话', visitor_labels: rewritten ? { text: 'rewritten' } : {} };
+    const page = mountLedgerPage({ now, fetchHandler: async url => Response.json(makeLedgerPayload(at, { history: [],
+      extraData: String(url).includes('/ledger/r') ? { item: { id: 'r', plain_title: '新标题', progress_summary: '已读取' } } : { repeat_fixes: { items: [row] } } })) });
+    await waitFor(() => page.sandbox.repeatBox);
+    page.events.get('near')();
+    const title = () => page.sandbox.repeatBox.querySelector('.lg-repcard__top').innerHTML;
+    await waitFor(() => title().includes('已读取'));
+    assert.match(title(), rewritten ? /lg-detail__t">登记原话/ : /lg-detail__t">新标题/);
+  }
+});
 test('账本过北京零点重画旧柱标，旧筛选链接回到全部并保留原地址、历史位置', async () => {
   const now = Date.parse('2026-12-25T15:59:59Z'), at = new Date(now).toISOString();
   const page = mountLedgerPage({ now, search: '?outcome=obsolete&kind=repair#history', back: { liveUI: { y: 180 } },
@@ -954,6 +968,7 @@ test('账本过北京零点重画旧柱标，旧筛选链接回到全部并保�
   await waitFor(() => page.html().includes('事项 ok'));
   assert.match(page.html(), /data-filter="" aria-pressed="true"/);
   assert.equal(page.sandbox.location.search + page.sandbox.location.hash, '?kind=repair#history');
+  assert.equal(page.events.get('marked'), '?kind=repair');
   assert.equal(page.sandbox.history.state.liveUI.y, 180);
   assert.match(page.html(), />今天<\/text>/);
   page.sandbox.Date.now = () => now + 1000;

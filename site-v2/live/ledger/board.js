@@ -29,6 +29,7 @@
     params.delete('outcome');
     const search = params.toString();
     history.replaceState(history.state, '', location.pathname + (search ? '?' + search : '') + location.hash);
+    U.markLiveView?.();
   }
   const TONE = { fixed: 'ok', repo_cleanup: 'blue', repo_checked: 'soft', recovered: 'blue', wont_fix: 'soft', to_owner: 'owner', handed_off: 'handoff', not_worth: 'not-worth', not_done: 'bad' };
   const EVENT = { Add: '登记', Reopen: '又出现', Review: '看了一次', attempt: '处理了一轮', Close: '了结', Claim: '接手', ReleaseClaim: '放手，等人接', Handoff: '交接', Defer: '改期', Snooze: '改期', Check: '看了一次' };
@@ -145,7 +146,11 @@
   const titleMark = it => U.itemAmountTag(it, titleKey(it), viewer) + vtag(it, ['$', titleKey(it)], '这件账本事项的标题');
   function detailTitle(summary, item, name) {
     // 标题和可见性签跟清单走，单件的经过可能还停在上一次。
-    const source = summary && titleOf(summary) != null ? summary : item;
+    // 只在复发清单出现时，登记原话不盖过单件的新标题。受限或改写过的标题仍以清单为准。
+    const originalOnly = summary?.repeat && titleKey(summary) !== 'plain_title' && titleKey(item) === 'plain_title'
+      && !U.visitorWholeHidden(summary) && !U.visitorFieldKind(summary, ['$', 'plain_title', 'title', 'text'])
+      && !U.privateField?.(titleOf(summary));
+    const source = summary && titleOf(summary) != null && !originalOnly ? summary : item;
     return F(titleOf(source), name) + titleMark(source);
   }
   // 还欠着的只算在做、在等、暂时不修这三种（后台 summary.open 也这样算）；本人定了不修的不算欠着，放进“最近了结的”

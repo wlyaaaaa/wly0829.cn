@@ -30,14 +30,15 @@ test('首页展开两批变化后按原深度整批更新，失败可重试，�
   const check = vm.runInNewContext(section(source('l1.js'), 'function projectName(id)', 'function renderNotices(') + 'checkProjectChanges',
     { parts, U, home, viewer: 'public', project: null, window: { Live }, defaultCounts: { projectChanges: 3 },
       paintHTML: (el, value) => el.html = value, shortRow: c => c, paintList: (_, list) => rows.items = list });
-  const batch = (at, id, next) => ({ data: { source_at: at, items: [{ id, text: id }], next } });
+  const batch = (at, id, next, q) => ({ data: { source_at: at, items: [{ id, text: id }], next, q } });
   const ids = () => rows.items.map(x => x.id).filter(Boolean).join(',');
   const update = at => { home.projects.changes_at = at; check(); };
-  replies.push(batch('one', 'preview', 'p2'), batch('one', 'before'));
+  replies.push(batch('one', 'preview', 'p2', 'partial'), batch('one', 'before', null, 'partial'));
   await toggle.click();
   await more.onclick();
   check();
   assert.equal(ids(), 'before');
+  assert.match(more.html, /重试/);
   assert.equal(calls.length, 2);
   replies.push(batch('two', 'new', 'p2'), { readFailed: true });
   update('two'); await flush();
@@ -67,6 +68,21 @@ test('首页展开两批变化后按原深度整批更新，失败可重试，�
   await more.onclick();
   assert.equal(ids(), 'first,last');
   assert.deepEqual(calls.slice(-3).map(x => x[1]), ['p2', undefined, 'next']);
+  replies.push(batch('partial', 'head', 'tail', 'partial'), batch('partial', 'last', null, 'partial'));
+  update('partial'); await flush();
+  assert.equal(ids(), 'head,last');
+  replies.push(batch('partial', 'corrected'));
+  await more.onclick();
+  assert.equal(calls.at(-1)[1], 'tail');
+  assert.equal(ids(), 'head,corrected');
+  replies.push(batch('single', 'new-only', null, 'partial'));
+  update('single'); await flush();
+  assert.equal(ids(), 'new-only');
+  replies.push(batch('single', 'changed', null, 'stale'));
+  home.projects.changes[0].text = '同一采时的公开改写';
+  check(); await flush();
+  assert.equal(ids(), 'changed');
+  assert.match(more.html, /重试/);
   replies.push({ ...batch('revoked', 'not-visible'), meta: { publicationRevoked: true } });
   update('revoked'); await flush();
   assert.equal(ids(), '');
@@ -85,14 +101,16 @@ test('项目提交图在准备、失败和不完整名册时保留原采时，�
     + section(script, 'function observeActivity(', 'function changeRow(') + section(script, 'function commitsCell(', 'function fitStrip(');
   const scope = { id: row.id, proj: {}, first: false, projectViewer: 'public', window: { Live, LiveChart },
     readChanges: noop, dayStamp: String, esc: String, num: String, shortDate: String, custom: null, paints };
-  vm.runInNewContext(scriptParts + `
+  const observe = vm.runInNewContext(scriptParts + `
     let activity, activityWatch, activityScope, activityRetryAt, openingActivity;
     function renderStrip() { paints.push(commitsCell((name, n) => name + n, activity)); }
-    readSide(proj, [], null);`, scope);
+    readSide(proj, [], null); observeActivity;`, scope);
   await flush();
   assert.match(paints.at(-1), /近 30 天提交<b>8/);
   for (const send of [
     () => callbacks.link({ warming: true, meta: { ...meta, status: 202 } }),
+    () => callbacks.link({ readFailed: true, offline: false, meta: { ...meta, status: 0 } }),
+    () => callbacks.link({ meta: { ...meta, status: 429 } }),
     () => callbacks.link({ meta: { ...meta, status: 503 } }),
     () => callbacks.data({ ...table([]), q: 'partial' }, meta),
     () => callbacks.data({ activity: { days } }, meta),
@@ -106,6 +124,15 @@ test('项目提交图在准备、失败和不完整名册时保留原采时，�
   assert.match(paints.at(-1), /<b>8/);
   callbacks.data(table([]), meta);
   assert.equal(paints.at(-1), '');
+  callbacks.data(table([row]), meta);
+  callbacks.link({ meta: { ...meta, status: 403 } });
+  assert.equal(paints.at(-1), '');
+  for (const flag of ['warming', 'readFailed', 'offline']) {
+    Live.get = async () => ({ [flag]: true, meta: { ...meta, status: 0 } });
+    const start = observe('active');
+    await start.read;
+    start.listen((_, info) => assert.equal(info[flag], true, flag));
+  }
 });
 
 test('海外流量开着跨过北京时间零点，旧总数、程序榜和曲线说明同时换成所属月日', () => {

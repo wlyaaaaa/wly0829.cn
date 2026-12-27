@@ -2362,7 +2362,7 @@
   const changeName = c => [projectName(c.project), typeof c.text === 'string' ? c.text.trimEnd().replace(/。$/, '') : c.text];
   const changeTime = at => [U.date(at), U.time(at)].filter(Boolean).join(' ');
   let changesPage;
-  const changesVersion = p => JSON.stringify([p.changes_rev, p.changes_at ?? p.changes, p.changes_q]);
+  const changesVersion = p => JSON.stringify([p.changes_rev, p.changes_at, p.changes_q, p.changes]);
   function newChangesPage(previous) {
     return { kind: viewer, scope: project, version: changesVersion(home.projects), depth: 0,
       target: previous?.target || 1, items: previous?.items || new Map() };
@@ -2420,8 +2420,8 @@
       projectChangesStatus(home.projects);
       if (!more.hidden) U.waitBusy(more, true);
       else paintProjectChanges(ul, page.items, { loading: true });
-      const items = page.depth ? new Map(page.items) : new Map();
-      let r, cursor = page.cursor, depth = page.depth, batch = page.batch, incomplete, failed;
+      const items = page.depth ? new Map(page.beforeTail || page.items) : new Map();
+      let r, cursor = page.cursor, depth = page.depth, batch = depth ? page.batch : undefined, incomplete, failed, beforeTail;
       page.target = Math.max(page.target, depth + 1);
       do {
         try { r = await window.Live.get('projects/changes', cursor ? { cursor } : null, undefined, true, batch); }
@@ -2445,16 +2445,20 @@
           batch && !at || cursor && r.data.next === cursor;
         if (failed) break;
         batch = at;
-        for (const item of r.data.items) items.set(item.id, item);
         incomplete = ['warming', 'unknown', 'partial', 'stale'].includes(r.data.q);
-        if (incomplete && !r.data.next) break;
+        // 个别仓库缺读时仍有有效末页。重试用同一游标，从末页之前的内容重新接，避免留着已撤掉的行。
+        if (incomplete && !r.data.next) beforeTail = new Map(items);
+        for (const item of r.data.items) items.set(item.id, item);
+        if (beforeTail) break;
         cursor = r.data.next;
         depth++;
       } while (cursor && depth < page.target);
       more.disabled = page.loading = false;
       if (U.isBusy(more)) U.waitBusy(more, false, '');
-      if (failed || incomplete && !r.data.next) {
-        if (!page.items.size && !failed) page.items = items;
+      if (failed || beforeTail) {
+        if (!failed && (items.size || ['partial', 'stale'].includes(r.data.q))) {
+          Object.assign(page, { items, beforeTail, batch, cursor, depth, target: depth + 1, loaded: true });
+        }
         const status = page.status = { nextAt: r.nextAt, failed: !!failed && (!!r.readFailed || !r.warming) };
         paintProjectChanges(ul, page.items, status);
         paintHTML(more, '点此重试 ›', false);
@@ -2466,7 +2470,7 @@
         });
         return false;
       }
-      Object.assign(page, { items, batch, depth, target: depth, cursor, loaded: true, status: incomplete ? { nextAt: r.nextAt } : null });
+      Object.assign(page, { items, beforeTail, batch, depth, target: depth, cursor, loaded: true, status: incomplete ? { nextAt: r.nextAt } : null });
       U.anchor(() => paintProjectChanges(ul, page.items, page.status));
       paintHTML(more, '再看一些 ›', false);
       more.hidden = !page.cursor;

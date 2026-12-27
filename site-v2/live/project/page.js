@@ -908,13 +908,16 @@
       if (listener) listener(data, meta);
       else latest = [data, meta];
     };
+    const readingMeta = ({ meta, nextAt, warming, offline, readFailed }) => ({ ...meta, nextAt, warming, offline, readFailed });
     const subscription = window.Live.watch('projects', query, { data: show, link(state) {
-      if (state.warming || state.offline || state.meta?.status >= 500) show(null, { ...state.meta, warming: state.warming, offline: state.offline, nextAt: state.nextAt });
+      if (state.warming || state.offline || state.readFailed || state.meta?.status >= 400) {
+        show(null, readingMeta(state));
+      }
       // 重新确认未变时客户端只发连接回调，也要撤下旧读数的提示。
       else if (activity?.old && state.refreshParts && state.data) show(state.data, state.meta);
     } });
     // get 复用订阅的首笔读数，首屏仍等它返回或走原来的揭页时间。
-    const read = window.Live.get('projects', query).then(({ data, meta, nextAt }) => show(data, { ...meta, nextAt }));
+    const read = window.Live.get('projects', query).then(state => show(state.data, readingMeta(state)));
     return { scope, subscription, read, listen(callback) {
       listener = callback;
       if (latest) listener(...latest);
