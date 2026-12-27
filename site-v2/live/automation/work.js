@@ -203,7 +203,7 @@
   }
   function websiteReadings(results) {
     return [['04', '各页读数（整包）'], ['05', '首页读数'], ['08', '访客版整理'],
-      ['13', '传到云端的关机依据（每 10 分钟查一次；不带读数，只用来分清关机还是连不上）'],
+      ['13', '传到云端的关机依据（不带实况读数。外面也会定期查两个入口，分清电脑失联还是单个入口故障）'],
       ['14', '访客版说法检查']].map(([id, name]) => {
       const row = results?.[id], when = Live.automaticTime;
       const r = Live.automaticResult?.(row);

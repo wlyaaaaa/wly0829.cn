@@ -10,7 +10,7 @@
     stamp(at).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, m, d) => `${y ? y + '年' : ''}${+m}月${+d}日`) : '';
   const line = (label, value, note = '') => `<div class="b2-line"><span>${esc(label)}</span><b>${esc(value || missing())}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
   const read = (value, unit) => Number.isFinite(value) ? `${n(value)} ${unit}` : '';
-  const stat = (label, value, note = '') => `<div class="b2-stat"><span>${esc(label)}</span><b>${esc(value || missing())}</b>${note ? `<small>${esc(note)}</small>` : ''}</div>`;
+  const stat = (label, value, ...notes) => `<div class="b2-stat"><span>${esc(label)}</span><b>${esc(value || missing())}</b>${notes.filter(Boolean).map(note => `<small>${esc(note)}</small>`).join('')}</div>`;
   const stats = (...values) => `<div class="b2-stats">${values.join('')}</div>`;
   const paragraph = text => text ? `<p class="b2-lead">${esc(text)}</p>` : '';
   const note = text => text ? `<p class="b2-note">${esc(text)}</p>` : '';
@@ -125,6 +125,12 @@
       const filesDiffer = filesAt && Date.parse(filesAt) !== completedMs;
       const captureDelay = Date.parse(captured) - completedMs;
       const samePackage = !filesDiffer && captureDelay >= 0 && captureDelay <= 5 * 60_000;
+      // 采集回执只给跳过总数。沿用和未收录分项在对应配置包的来源说明里。
+      const skippedDetail = [];
+      if (samePackage && Date.parse(metric('sources').at) === completedMs) {
+        for (const [, count, kind] of (sources.explanation_text || '').matchAll(/(\d+) 个文件(沿用上一包|未收录)/g))
+          skippedDetail.push(`${kind === '沿用上一包' ? '沿用旧版' : kind} ${count} 个`);
+      }
       const captureTitle = samePackage ? '这包采集与恢复的边界' : join('采集与恢复的边界',
         date(captured) || (Object.keys(boundary).length && '未提供采集时刻'),
         boundary.skipped_file_count > 0 && '有文件跳过', boundary.warning_count > 0 && read(boundary.warning_count, '条文件警告'));
@@ -143,7 +149,7 @@
             stat('包大小', bytes(size.bytes), join(size.original_bytes && '原 ' + bytes(size.original_bytes), Number.isFinite(compression.percent) && '压小 ' + n(Math.round(compression.percent)) + '%'))) +
           line('通过完整性检查的数据库副本', read(v('sqlite'), '个')) +
           '<h3>' + esc(captureTitle) + '</h3>' +
-          stats(stat('跳过文件', read(boundary.skipped_file_count, '个'), samePackage ? '这包没收进去的文件' : '本次没收进去的文件'), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
+          stats(stat('本轮采集跳过', read(boundary.skipped_file_count, '个'), ...skippedDetail), stat('采完又变化', read(boundary.changed_after_capture_count, '个'), '采集期间又改过'),
             stat('文件核对方式', boundary.capture_consistency && '逐文件核验', '各文件采集时间不同'),
             stat('恢复入口', '配置包副本', '按所需日期选一包')) +
           copiesBody('devconfig', '副本详情 · 备份页', '下一包'),

@@ -5,7 +5,7 @@
   "order": 5,
   "layout": "wide",
   "summary": "在笔记本上接着用家里的台式机，查怎样连桌面、切回本地、跨机传件、断线接手和用手机远控。",
-  "updated_at": "2026-12-27",
+  "updated_at": "2026-12-28",
   "devices": [
     "desktop",
     "laptop",

@@ -425,13 +425,13 @@ window.PAGE_DATA = {
       "detail": [
         "清单里现在登记的四个：都是 Qwen 系列，两个大小不同的版本（27B、35B，B 是十亿个参数，数越大越占显卡，但不一定越强），和它们各自去掉内容限制的版本（不按厂家设的话题限制拒答）；一次对话都能装 262144 个 token，35B 去限制版只认文字、不看图。以项目里的 `data/local-model-set.json` 为准。",
         "打开前先查：选了本地 AI，打开前先看本机跑模型的程序开着没有、列出来的模型里有没有恰好这一个，不让它生成任何内容；不在就说明原因、不打开。",
-        "只停一台：在那台电脑的发射台设置里关掉一个开关，本地模型就从它的选单里藏起来、也打不开；清单和别的电脑都不受影响。跑模型的程序和显卡能用了，再打开开关，列一遍能用的就回来了。",
+        "只停一台：在那台电脑的发射台设置里停用 Ollama 后，相关的本地模型配置既不会列在选单里，也不能直接点名启动；清单和别的电脑都不受影响。跑模型的程序和显卡能用了，再打开开关，列一遍能用的就回来了。",
         "等显卡时说一声：显卡是电脑里专门做大量计算的部件，本地 AI 靠它算。显卡正被听写、识字这些本地 AI 占着时，打开的窗口里会提示开始等了、等完了。几个本地 AI 怎么排队用显卡，在〔电脑大本营〕。",
         "几个一起改时：不点名就把整份清单一个个改；后一个出错，不撤销前面已经改好的，修好再跑一遍就接着改。图上说的“退回原样”，只管单改一个模型的那一次。",
         "不打断正在干的活：改完清单，Codex 桌面版下次正常打开时才刷新，正在跑的任务不受影响。",
         "用完多留一会儿：可以统一设定模型用完后在内存里多留多久（比如 3 分钟），连着调用工具、切换窗口时不用反复重新加载；已经开着的 Ollama，要等没活在跑时重启一下才用上新时长。",
         "模型文件不归这里：模型文件放在哪、怎么备份，归〔电脑大本营〕；这里只管各个工具里选得到哪几个。",
-        "出处：`docs/user/本地模型统一配置.md`、`scripts/Sync-LocalModelConfiguration.ps1`、`scripts/Sync-LocalModelProfiles.ps1`、`src/AiCliProfileManager/Private/ProviderReadiness.ps1`、`data/local-model-set.json`"
+        "出处：`docs/user/本地模型统一配置.md`、`docs/user/MACHINE-RUN.md`、`scripts/Sync-LocalModelConfiguration.ps1`、`scripts/Sync-LocalModelProfiles.ps1`、`src/AiCliProfileManager/Private/ProviderReadiness.ps1`、`data/local-model-set.json`"
       ],
       "buttons": [
         {
@@ -550,8 +550,9 @@ window.PAGE_DATA = {
         "不往记录里写：搬过去的只是显示；对话记录仍由官方引擎自己管，中间层一个字不往里写，也不另找模型去生成文字。",
         "重开时也不猜：旧任务的记录是一批批读进来的；有一句正好落在一批末尾，看不到它后面动没动手，就不算进度。",
         "哪几个有这块摘要：档案里带着这套说进度指令的别家模型才有；本地 AI 和官方模型不经这一道。",
+        "等子任务也能收提醒：等待后台子任务回报期间，当前这一轮依然能收到发来的收件提醒，不用另开窗口，直接由原对话继续取回答复。",
         "> 摘要区里的每一句都是模型自己说过的原话；没有原话的地方空着，不替它补。",
-        "出处：`src/AiCliProfileManager/Support/DesktopBridge/PublicSummaryProjection.cs`、`src/AiCliProfileManager/Support/DesktopBridge/Router.cs`、`data/model-catalogs/` 里带进度说明的别家模型档案、`scripts/CodexUserCommunicationPolicy.ps1`。"
+        "出处：`docs/user/Codex 桌面本地模型.md`、`src/AiCliProfileManager/Support/DesktopBridge/PublicSummaryProjection.cs`、`src/AiCliProfileManager/Support/DesktopBridge/Router.cs`、`data/model-catalogs/` 里带进度说明的别家模型档案、`scripts/CodexUserCommunicationPolicy.ps1`。"
       ],
       "buttons": [],
       "imageText": "别家模型在忙什么，原版桌面里照样看得见\n官方模型干活时，Codex 桌面版里有一块能展开的思考摘要，告诉人它这会儿在查什么、发现了什么。别家模型的进度和思考，送来的样子跟官方不一样，原版不会自己把它们摆进这一块。\n发射台两头一起接。一头是教：在这些别家模型随身带的做事指令里写明，开始调查前、有了新发现、改了判断、卡住了，都主动用中文说一句具体的进度，不为每个小动作机械播报。另一头是搬：中间层把它说过的进度话原字照搬进摘要区，原消息照常显示，一个字不改、不编。\n摘要区里只放它真说过的进度，不放猜出来的，也不把最后的答复混进来。\n关掉再重开旧任务，摘要照原版存下的消息、按同一个规矩重新排出来，不另存一份对话。"

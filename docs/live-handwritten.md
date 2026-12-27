@@ -30,7 +30,7 @@
 
 | 文件 | 页面上写的 | 对照哪里 |
 |---|---|---|
-| backup-and-launcher.js:164、204–220 | AI 存档室目前备未归档和近 30 天归档的主对话。找回区单列，转入找回区不再算进主数。 | codex-memory 的 `docs/live.contract.json` 和 `tools/Update-LiveSnapshot.ps1`。每份实际范围按该份 `conversations.scope`，不往旧备份套新口径。 |
+| backup-and-launcher.js:191、231–247 | AI 存档室目前备未归档和近 30 天归档的主对话。找回区单列，转入找回区不再算进主数。 | codex-memory 的 `docs/live.contract.json` 和 `tools/Update-LiveSnapshot.ps1`。每份实际范围按该份 `conversations.scope`，不往旧备份套新口径。 |
 | precise-projects.js:116–122 | 密码中心只统计账本记录的成功取用，天数含本人复制，累计和柱图只算交给程序的。 | 密码中心 `tools/password_center_live.py` 的 `successful30`、`days30`、`delivery_series`。 |
 
 ## 项目列表
@@ -56,7 +56,13 @@
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
 | work.js:286 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改。别的已撤类的这张卡直接取回包 `how_to.description`，只有主动改进这一句是写死的（后台那几句还是现在时，直接取会读成仍在接活） |
-| work.js:207 | “传到云端的关机依据（每 10 分钟查一次……）” | 关机依据多久查一次 | 断连时核对[云端准许显示的末份公开数据](publish-and-scan.md#访客直读)。关机依据的节奏和用法见[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)。 |
+| work.js:206 | 传到云端的关机依据不带实况读数，外部定期检查两个入口 | 区分电脑失联和单个入口故障 | 对照[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)和 PCConfig `docs/runtime/dashboard-api-contract.md`。Windows 正常关机凭据和 Cloudflare 双入口探测分开核。后者每分钟一次，10 分钟是记录最长有效期。 |
+
+## 通知发送回执（`site-v2/live/notifications/`）
+
+| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
+|---|---|---|---|
+| index.html:11 | 通常先推手机，按缓急补飞书，两边都没确认才补备用邮件 | 手机重试、飞书补发、备用邮件和主动双发 | PCConfig `registries/cockpit_notify.json`、`tools/remote-computer-mcp/cockpit_notify.py` 和 `docs/runtime/cockpit-notify.md`。核首轮即可补飞书的类别、普通件 30 秒、首次尝试后 120 秒、无声提醒的例外与指定渠道。 |
 
 ## 电脑（`site-v2/live/computer/`）
 
@@ -76,17 +82,15 @@
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
 | agents.js:159–161、interface-data.json:47–53 | AI 百工谱两家 token 小计、累计下限、最晚截图日期和图注 | 截图能证实的用量，含缓存 | 按换图时采用的原图核各项，分家相加，合计取整亿下限；整理日与每张图的统计日、截图日分开核。现有 7 图，页面标注「各图统计日期见图注，最晚一张于 12 月 21 日截图」，不把整理日当所有图的统计截止日。见 `decided/agents.md` |
-| site-readings.js:234 | 个人网站详情外部巡检一行：“每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件” | 外部巡检的节奏和什么时候发邮件 | [发布与扫描](publish-and-scan.md) 讲关机依据和外部巡检的两段；跟自动任务页 work.js:207 那一行一起核 |
+| site-readings.js:234 | 个人网站详情外部巡检一行：“每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件” | Google 独立巡检的节奏和发邮件条件 | 核 PCConfig `docs/runtime/cockpit-monitor.md` 与 `tools/apps-script/computer-watch.gs`，和自动任务页 work.js 的双入口探测分开。 |
+| equipment.js:325 | 最近一次监测成功 | 监测时刻与实际换屏分开 | PCConfig `project_supplements.py` 的 `worker_health.last_successful_cycle_at`，实际事件核随身桌面的 `failover_events` 和 `switches7`。 |
+| backup-and-launcher.js:152 | 本轮采集跳过，按回执列沿用旧版和未收录 | 跳过总数及同包分项 | 配置搬家箱 `Live.Project.ps1` 的 `sources.value.explanation_text` 和 PCConfig `project_first_half.py` 的 `capture_boundary.skipped_file_count`。不按总数反推分项。 |
+| media.js:98 | 至少有一句能按时间回听，同一段录音只算一次 | 合格录音的计数范围 | 影音档案馆 `media_live_asr.py` 的 `has_sentence` 和 `count_recordings`。核已审稿、句级时间和去重条件。 |
+| pcconfig.js:170 | 这里分列手机和邮件，飞书到通知回执里看 | 总接线和回执页各给哪些渠道 | 核 `notices` 的手机和邮件计数、通知回执页 `channel=feishu` 的明细。 |
 | equipment.js:210 | 代理清道夫“现在谁在管上网”卡副标题“计划任务 · 每 30 秒核验” | 接管状态多久核一次 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
 | equipment.js:360 | 代理清道夫界面图注：“三张图右下原有的‘维护工具’入口 11月27日已撤下，图上已去掉。” | 已撤的入口 | 页内定稿 `decided/proxyclean.md`（三张界面图去掉已撤的“维护工具”按钮、图下注明）；入口恢复或换图时才改 |
 | pc-panel-hub.js:62、66 | 机箱两块屏的照片下“12月1日 05:36 实拍”“12月1日 02:33 实拍” | 照片是哪天拍的 | 只在换照片时按新照片的拍摄时间改（`decided/pc-panel-hub.md`）；这是拍摄时间，不是读数时间，不跟着更新网站改成当天 |
-| personal-projects.js:166、241 | GitHub 个人主页的贡献小蛇预览“11 月 29 日预览”（图的替代文字“截图截至 11 月 29 日”）；泡泡屏保画面旁“11-28 04:54” | 静态图是哪天截的、哪天做的 | 只在换图时按新图的截图或制图时间改（泡泡屏保见 `decided/emerald-veil.md`）；同上，不当成读数日期改成当天 |
-
-## 安全（`site-v2/live/security/`）
-
-| 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
-|---|---|---|---|
-| page.js:553 | 页顶程序身份筛查灰字里“多是开发工具、桌面小工具和网络工具这类” | 没签名或路径不常见的程序大多是哪几类（数从回包 `security_screening.programs` 取，类别是手写的） | 安全页「程序身份筛查」卡里实际列出的程序；后台 PCConfig 程序身份筛查的结果（`/computer/security` 的 `audits.impersonation` 明细）。后台只按签名、路径、父程序这些判据筛，没有按用途分的类，“多是哪几类”是页内说明定了要写、只能人核的：核时把这一轮的名单过一遍，看占多数的是不是还是这几类，不是就改成实际占多数的几类。12-24 15:03 的 250 项里按主要用途至少确认 140 项（开发 78、桌面工具 46、网络工具 16）。 |
+| personal-projects.js:166、239–241 | GitHub 个人主页的贡献小蛇预览“11 月 29 日预览”（图的替代文字“截图截至 11 月 29 日”）；泡泡屏保雨林图标为“旧场景示例”，旁边写“11-28 04:54” | 静态图是哪天截的、哪天做的 | 只在换图时按新图的截图或制图时间改（泡泡屏保按 `interfaces/emerald-veil/bubbles.webp` 对照翠幕屏保 `docs/product-design.md` 的现行场景）；同上，不当成读数日期改成当天 |
 
 ## 游戏帧率与能效（`site-v2/live/smooth/`、`site-v2/live/power/`）
 
@@ -115,5 +119,5 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| page.js:477 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，明确的 Antigravity 停止走即时通知，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-20 核三家均有送达回执） |
+| page.js:477 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（正在看同一对话时只静音普通“已回复”，离桌直接发，切到别处最多等 1 分钟。提问、待批准和“AI 停了”不走这条静音规则。确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，明确的 Antigravity 停止走即时通知，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-20 核三家均有送达回执） |
 | page.js:71–74、488–489 | Antigravity 压缩前用量是估算中位数，不是固定触发线 | 含提前压缩，按压缩前最后一次模型调用估算，计入缓存 | PCConfig agent_hook_status.py:2063–2101、2432；样本数与中位数从回包取 |

@@ -95,7 +95,7 @@
       const label = esc(item.label);
       if (item.value == null) return `<p>${label} · ${esc(window.ProjectAdditions.missing(U.fieldText(item.unknown_text || item.scope)))}</p>`;
       if (key === 'audio_locatable' && Number.isFinite(recordings)) {
-        return `<p>${label} · <strong class="media-compact">${num(recordings)} 段里 ${num(item.value)} 段</strong><small class="media-reading-note">${scopeHtml('只算转写里带每句话时间的录音。')}</small>${cutoff(item, true)}</p>`;
+        return `<p>${label} · <strong class="media-compact">${num(recordings)} 段里 ${num(item.value)} 段</strong><small class="media-reading-note">${scopeHtml('至少有一句能按时间回听。同一段录音只算一次，只有分块时间或未经审稿的不算。')}</small>${cutoff(item, true)}</p>`;
       }
       const unit = key === 'audio_locatable' ? '段' : item.unit;
       const scope = item.scope || (key === 'phone_actual' ? item.note : '');

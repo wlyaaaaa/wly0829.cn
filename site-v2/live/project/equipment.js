@@ -322,7 +322,7 @@
         : `<p class="pj-note">${Array.isArray(saved) ? '现存日志没有换屏或恢复记录' : pending()}</p>`)
       + `<div class="stream-checks">${row('传画面卡住（编码超时）', Number.isFinite(encoding.count) ?
         `${windowStart ? esc(windowStart) + '起 ' : ''}${number(encoding.count)} 条${encoding.latest ? ' · 最近 ' + timedDate(encoding.latest) : ''}` : pending())}
-        ${row('自动换屏最近成功一轮', [checkTime && esc(checkTime), failedActions].filter(Boolean).join(' · ') || pending())}</div>`
+        ${row('最近一次监测成功', [checkTime && esc(checkTime), failedActions].filter(Boolean).join(' · ') || pending())}</div>`
       + (events.length ? `<nav class="eq-action-pages" aria-label="换屏记录翻页">
         <button class="more" type="button">‹ 更早</button><span>共 ${number(events.length)} 条 · 每页 ${pageSize} 条</span>
         <button class="more" type="button">较新 ›</button></nav>` : ''),

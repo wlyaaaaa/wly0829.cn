@@ -172,6 +172,18 @@
     "去〔手机直取〕技能页": [
       "按钮-补718d52e2-02.compressed.webp",
       "14.1rem"
+    ],
+    "去〔音效配乐〕技能页": [
+      "按钮-音效配乐-01.compressed.webp",
+      "13.2rem"
+    ],
+    "去〔视频制片〕技能页": [
+      "按钮-音效配乐-02.compressed.webp",
+      "13.2rem"
+    ],
+    "去〔录音转文字〕技能页": [
+      "按钮-音效配乐-03.compressed.webp",
+      "13.2rem"
     ]
   },
   "sections": {
@@ -326,6 +338,14 @@
       "meta": "快下文件",
       "nav": "技能",
       "imagePrefix": "快下文件"
+    },
+    "音效配乐": {
+      "slug": "sound-generation",
+      "file": "sound-generation.html",
+      "title": "音效配乐",
+      "meta": "音效配乐",
+      "nav": "技能",
+      "imagePrefix": "音效配乐"
     }
   },
   "detailArt": [

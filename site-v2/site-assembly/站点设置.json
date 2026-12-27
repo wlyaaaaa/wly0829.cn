@@ -61,7 +61,8 @@
     "chinese-asr",
     "cockpit",
     "web-compat-check",
-    "video-production"
+    "video-production",
+    "sound-generation"
   ],
   "核心项目": [
     "pcconfig",

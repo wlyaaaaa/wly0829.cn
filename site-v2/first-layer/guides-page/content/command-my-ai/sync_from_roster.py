@@ -732,7 +732,8 @@ def main():
     _, values = substitutions(roster)
     body = render((HERE / 'template.html').read_text('utf-8'), roster)
     guide = json.loads((HERE / 'guide.json').read_text('utf-8-sig'))
-    guide['updated_at'] = values['ROSTER_DATE']
+    # 手册的其他章节可能比清单晚核对，保留较新的日期。
+    guide['updated_at'] = max(guide['updated_at'], values['ROSTER_DATE'])
     current = routing_sha(roster)
     previous = guide.get('roster_routing_sha', '未登记')
     if args.accept_routing:

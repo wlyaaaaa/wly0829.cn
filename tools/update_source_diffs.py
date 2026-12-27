@@ -4,6 +4,8 @@ import hashlib
 import json
 import re
 import sqlite3
+import zlib
+from base64 import b64decode
 from contextlib import closing
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -43,6 +45,22 @@ def ids(rows, key="id"):
     return sorted({row[key] for row in rows if row.get(key)}) if isinstance(rows, list) else None
 
 
+def unpack_page(raw, route, errors):
+    # PCConfig 的完成包可以逐页压缩，坏掉的一页不影响同一轮的其他读口。
+    try:
+        page = json.loads(raw)
+        if isinstance(page, dict) and "_deflate_v1" in page:
+            if len(page) != 1 or not isinstance(page["_deflate_v1"], str):
+                raise ValueError("压缩封装不完整")
+            page = json.loads(zlib.decompress(b64decode(page["_deflate_v1"], validate=True)))
+        if not isinstance(page, dict) or "_deflate_v1" in page or not isinstance(page.get("data"), dict):
+            raise ValueError("正文格式不对")
+        return page
+    except (TypeError, ValueError, zlib.error) as error:
+        errors.append(f"{route} 完成包解析失败，请核读口（{error}）")
+        return {}
+
+
 def live_packets(path):
     raw = path.read_bytes()
     with closing(sqlite3.connect(":memory:")) as db:
@@ -51,7 +69,10 @@ def live_packets(path):
         rows = db.execute("""SELECT key,value FROM json_each(?, '$.views.owner')
             WHERE key IN ('computer','phone','phone/apps','automation','tasks?scope=scheduled','backups')
             OR key GLOB 'projects/*' AND instr(substr(key,10),'/')=0 AND instr(key,'?')=0""", (raw,))
-        return seq, json.loads(roster or "{}"), {key: json.loads(value) for key, value in rows}
+        errors = []
+        public = unpack_page(roster, "views.public/projects?state=active", errors)
+        owner = {key: unpack_page(value, f"views.owner/{key}", errors) for key, value in rows}
+        return seq, public, owner, errors
 
 
 def publishable(batch):
@@ -98,7 +119,8 @@ def inventory(common, settings, batch=None, frozen=None):
             or published.get("commit") != readback_commit(batch) or not verified_publication(published, frozen, batch)):
         raise ValueError("现役成品或逐页回读与本批不符。请用本批 publish-receipt.json 和对应的 site_dist.root 人工核对，保留原差项")
     files = manifest.get("files") if published.get("readback") and published.get("deployment") else None
-    seq, public, owner = optional(RUNTIME / settings["live_snapshot"]["relative_path"], live_packets) or (None, {}, {})
+    snapshot = RUNTIME / settings["live_snapshot"]["relative_path"]
+    seq, public, owner, errors = optional(snapshot, live_packets) or (None, {}, {}, ["实况完成包读不到，请核快照"])
     raw = optional(Path(published.get("site_dist", {}).get("root", "")) / "rules/index.html", Path.read_bytes)
     rule_sha = (files or {}).get("rules/index.html", {}).get("sha256")
     rule = re.search(rb'data-rule-release="(E[0-9]+)"', raw) if raw and digest(raw) == rule_sha else None
@@ -111,7 +133,7 @@ def inventory(common, settings, batch=None, frozen=None):
             seen[route] = sorted(f"{s['id']}/{m['id']}" for s in data["sections"] for m in s.get("metrics", [])
                                  if s.get("id") and m.get("id"))
     seen["project details"] = [route[9:] for route in seen if route.startswith("projects/")] if owner else None
-    return {"release_id": manifest.get("release_id"), "commit": published.get("commit"), "live_seq": seq}, seen, owner
+    return {"release_id": manifest.get("release_id"), "commit": published.get("commit"), "live_seq": seq}, seen, owner, errors
 
 
 def capture(paths, policies, projects, catalog, settings):
@@ -180,13 +202,21 @@ def capture(paths, policies, projects, catalog, settings):
     watch(1, supply_path, supply.get("retired_skills"))
 
     auto = PC / "tools/remote-computer-mcp/automation"
-    core = optional(auto / "core.py", lambda p: ast.parse(p.read_text("utf-8-sig")))
+    def constants(filename, names):
+        source = optional(auto / filename, lambda p: ast.parse(p.read_text("utf-8-sig")))
+        return {n.targets[0].id: ast.literal_eval(n.value) for n in source.body
+                if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)
+                and n.targets[0].id in names and isinstance(n.value, (ast.Dict, ast.Set))} if source else {}
+
+    core = constants("core.py", {"CATEGORIES", "TYPES"})
+    retired = constants("projection.py", {"RETIRED_TYPE_CARDS"}).get("RETIRED_TYPE_CARDS")
+    if not isinstance(retired, set):
+        groups[GROUPS[2]]["review"].append("自动任务已撤的卡片名单读不到，请核 RETIRED_TYPE_CARDS")
+        retired = set()
     for bucket, constant in (("categories", "CATEGORIES"), ("types", "TYPES")):
-        node = next((n.value for n in core.body if isinstance(n, ast.Assign)
-                     and isinstance(n.targets[0], ast.Name) and n.targets[0].id == constant), None) if core else None
-        if isinstance(node, ast.Dict):
-            for identity, title in ast.literal_eval(node).items():
-                expect(2, bucket, identity)
+        if isinstance(core.get(constant), dict):
+            for identity, title in core[constant].items():
+                expect(2, bucket, identity, retired=bucket == "types" and identity in retired)
                 watch(2, f"{constant}#{identity}", title)
         else:
             groups[GROUPS[2]]["review"].append(f"登记 {constant} 读不到，请 AI 看")
@@ -254,11 +284,22 @@ def no_data_receipt(path):
     with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)) as db:
         receipt = db.execute("""SELECT cursor, sources.at FROM sources JOIN settings ON settings.type_id=sources.id
             WHERE sources.id='no-data-scan' AND (mode='on' OR mode='paused' AND until_at<=unixepoch())""").fetchone()
-    if not receipt or not receipt[0]:
-        return {}
-    check = json.loads(receipt[0])
-    if check and receipt[1]:
+        if not receipt or not receipt[0]:
+            return {}
+        check = json.loads(receipt[0])
+        if not check or not receipt[1]:
+            return check
         check["checked_at"] = datetime.fromtimestamp(receipt[1], timezone(timedelta(hours=8))).isoformat()
+        # 游标保留未结历史。只用同轮修理单的 observed 区分本次实见和沿用的缺口。
+        periods = check["periods"] = {}
+        for (raw,) in db.execute("""SELECT evidence FROM work WHERE source='no-data-scan'
+                AND object_key IN ('readings','phone-readings') AND fingerprint=? AND occurred_at=?""",
+                (check.get("day"), receipt[1])):
+            evidence = json.loads(raw)
+            observed = evidence.get("observed")
+            if isinstance(observed, dict):
+                for key in evidence.get("resources", {}):
+                    periods[key] = "本次读到缺口" if key in observed else "历史缺口待复核"
     return check
 
 
@@ -291,9 +332,10 @@ def freshness(owner, settings):
         # 原回执保留具体字段与查询参数。按原因合并线索，不能把历史缺口算成现存故障数。
         reasons = {}
         for key, reason in (gaps.items() if isinstance(gaps, dict) else ()):
-            reasons.setdefault(reason or "原因未记", set()).add(key.partition("?")[0])
-        for reason, routes in reasons.items():
-            findings.append(f"没数据扫描 {at} 待核｜{reason}｜{'、'.join(sorted(routes))}")
+            period = check.get("periods", {}).get(key, "缺口待核，未分轮次")
+            reasons.setdefault((period, reason or "原因未记"), set()).add(key.partition("?")[0])
+        for (period, reason), routes in reasons.items():
+            findings.append(f"没数据扫描 {at} {period}｜{reason}｜{'、'.join(sorted(routes))}")
         if isinstance(unchecked, list) and unchecked:
             routes = sorted({key.partition("?")[0] for key in unchecked})
             findings.append(f"没数据扫描 {at} 未查到｜{'、'.join(routes)}")
@@ -332,7 +374,7 @@ def run(path, root, common, start, inputs=None, *, batch=None):
                 or not readback_commit(batch)):
             raise ValueError("请用本轮工作副本和已完成全部选页公网回读的原批次补核")
         frozen = optional(path.with_name("publisher-batch.json"))
-    proof, seen, owner = inventory(common, settings, batch, frozen)
+    proof, seen, owner, errors = inventory(common, settings, batch, frozen)
     if path.exists():
         state = read_json(path)
         if state.get("repository") != str(root):
@@ -353,7 +395,7 @@ def run(path, root, common, start, inputs=None, *, batch=None):
         if opening_only:
             state["previous_opening_only"] = True
     result = {"proof": proof, "rows": compare(state["scope"], seen, state["previous_scope"]),
-              "freshness": freshness(owner, settings)}
+              "freshness": errors + freshness(owner, settings)}
     if count := (owner.get("tasks?scope=scheduled", {}).get("data") or {}).get("purpose_unregistered_count"):
         result["rows"]["计划任务"]["review"].append(f"计划任务页有 {count} 条用途未登记，请回原登记核对")
     step = "opening" if start else "recheck"

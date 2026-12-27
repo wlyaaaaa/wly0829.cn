@@ -139,5 +139,6 @@
   "随身桌面": "/sunshine-remote-streaming/project.html",
   "隔空剪贴板": "/meshclip-kit/project.html",
   "项目把门": "/agents/project-entry-gate.html",
-  "驾驶舱入口": "/cockpit/"
+  "驾驶舱入口": "/cockpit/",
+  "音效配乐": "/agents/sound-generation.html"
 }

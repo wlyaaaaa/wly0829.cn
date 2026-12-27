@@ -1,6 +1,6 @@
 # 通知发送回执 `/live/notifications/`
 
-看提醒到没到、哪条卡在哪一步，分别核对手机和邮件的真实投递结果。
+看提醒到没到、哪条卡在哪一步，分别核对手机、飞书和邮件的真实投递结果。
 
 [仓库规则](../../../AGENTS.md) · [面板合同：页面首屏](../../../docs/design/panel-content-contract.md#页面首屏看板式次序) · [布局与交互：实况入口和本人操作](../../../docs/design/layout-and-interaction.md#实况入口和本人操作) · [公开边界](../../../docs/design/panel-content-contract.md#public-content-gate) · [本机私有内容规则](../../../docs/design/private-content-rules.md#网站项目私有内容规则)
 

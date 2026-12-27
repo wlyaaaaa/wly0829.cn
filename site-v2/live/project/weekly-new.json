@@ -1,26 +1,38 @@
 {
   "week": {
     "from": "2026-12-21",
-    "to": "2026-12-24"
+    "to": "2026-12-27"
   },
   "items": [
     {
-      "skill": "news-quickcheck",
-      "change": "分站列出读到什么、漏了什么",
-      "say": "查下这台显示器的口碑，分站告诉我哪些读到了原帖，哪些没能查完。",
-      "href": "/agents/news-quickcheck.html#news-quickcheck-06"
+      "skill": "report-page",
+      "change": "改一页，别的答复照样保留",
+      "say": "把这几页已经交过的答案都保留，晚到的旧答复不要盖掉我的新选择。",
+      "href": "/agents/report-page.html#report-page-07"
     },
     {
-      "skill": "report-page",
-      "change": "关掉汇报页，已交的答复接着送",
-      "say": "我答完就关了汇报页，把已经交的选择送回原对话。",
-      "href": "/agents/report-page.html#report-page-02"
+      "skill": "news-quickcheck",
+      "change": "看原帖，也听评论怎么说",
+      "say": "帮我看看这工具好不好用，读完原帖和评论，再对照最近改了什么。",
+      "href": "/agents/news-quickcheck.html#news-quickcheck-03"
     },
     {
       "skill": "cockpit",
-      "change": "汇报页首次交回答复，实况跟着收题",
-      "say": "这道题我在汇报页答过了，把实况里那条提醒收起来。",
-      "href": "/wly0829-cn/cockpit.html#cockpit-06"
+      "change": "隔天才有结果，先记下复查",
+      "say": "明早再看一次有没有恢复，记到“AI 约好的事”里，别等我提醒。",
+      "href": "/wly0829-cn/cockpit.html#cockpit-08"
+    },
+    {
+      "skill": "image-generation",
+      "change": "同一张图能让两种模型试画",
+      "say": "让两种模型同时画这张图，挑一张更能把事情讲清的。",
+      "href": "/agents/image-generation.html#image-generation-06"
+    },
+    {
+      "skill": "sound-generation",
+      "change": "声音分轨做，合起来再听",
+      "say": "给雨中街景配声，摩托从左边开来，刹停再开走，别盖住旁白。",
+      "href": "/agents/sound-generation.html#sound-generation-03"
     }
   ],
   "history": [

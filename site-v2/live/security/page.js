@@ -560,7 +560,7 @@
           if (!info || row) return '';
           const last = info.last && [U.fieldText(info.last.conclusion ?? info.last.text).trim().replace(/[。.]$/, ''), day(info.last.at)];
           const fields = [info.strong != null && `${info.q === 'stale' ? '上次' : ''}${info.strong} 组疑似冒充系统文件`,
-            info.programs != null && `${info.programs} 个程序没签名或路径不常见${info.programs ? '，多是开发工具、桌面小工具和网络工具这类' : ''}`,
+            info.programs != null && `${info.programs} 个程序没签名或路径不常见${info.programs ? '，单凭这一点不能判定入侵' : ''}`,
             day(info.at) && `${day(info.at)} 读到`, '这里只查程序身份，不查账号登录，也不涵盖全部远控记录',
             last?.[0] && `上次 AI 核过：${last[0]}${last[1] ? `（${last[1]}）` : ''}`].filter(Boolean);
           const note = fields.length ? `<small class="security-review-detail">${clueSegs(fields.join('；'), /([，；])/g)}</small>` : '';

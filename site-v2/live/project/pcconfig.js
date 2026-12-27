@@ -167,7 +167,7 @@
           numbers(notices, { mail: '邮件', mail_unknown: '没收到结果' }), numbers(notify, { pending: '排队', mail_waiting: '邮件等待' }),
       ], jump(addresses.notify, '去通知回执') + signalSmall(at('notices', '近 24 小时'))) + '</div>';
     const wireReady = machineReady || received?.phone_upto || has('remote', 'latency', 'rule_requests', 'protection', 'egress_config', 'proxy_guard', 'proxy_failures', 'ingress', 'ingress_repair', 'phone', 'phone_verified', 'notices', 'notification_queue');
-    const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列、不并进上面的次数，范围照它自己的日志写：满 24 小时才写近 24 小时，不满写实际覆盖多久。手机只写最近一次收到的批次。通知两路各算，送出后有没有看到另看回执。</p></details>' +
+    const wireFoot = '<footer class="pc-wire-foot"><details><summary>说明</summary><p>电脑工具按请求计，规则和资料状态读取单列、不并进上面的次数，范围照它自己的日志写：满 24 小时才写近 24 小时，不满写实际覆盖多久。手机只写最近一次收到的批次。通知在这里分列手机和邮件，飞书的送达情况到「通知回执」里看。送达不代表已读。</p></details>' +
       links(jump('/pcconfig/remote.html', '讲解：远程操作'), jump('/pcconfig/phone-link.html', '手机互通')) + '</footer>';
 
     const registry = v('registry'), check = v('config_checks'), reasons = check.skipped_by_reason || v('skip_reasons');
