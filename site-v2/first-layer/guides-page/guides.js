@@ -20,7 +20,7 @@
     return true;
   }
   if (oldShortcut()) return;
-  let pinned, frame, rendered, controller, requestedSlug, timer;
+  let pinned, frame, rendered, controller, requestedSlug, timer, bookmark;
   const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
   const selectedGuide = () => selection()?.[1];
   const targetSlug = () => selectedGuide() || publicSlug;
@@ -99,7 +99,10 @@
   addEventListener('scroll', schedule, { passive: true });
   addEventListener('resize', release);
   for (const event of ['wheel', 'touchstart', 'keydown', 'pointerdown']) {
-    addEventListener(event, release, { passive: true });
+    addEventListener(event, () => {
+      if (bookmark) bookmark.moved = true;
+      release();
+    }, { passive: true });
   }
   chapters.addEventListener('click', event => {
     const a = event.target.closest('a');
@@ -638,9 +641,12 @@
   function showPublic(keepSelection = false) {
     lockNote.textContent = '';
     mark.removeAttribute('data-diff');
-    if (!keepSelection) dropSelection();
+    if (!keepSelection) { bookmark = null; dropSelection(); }
     if (rendered) {
-      unmount();
+      // 切走时只记阅读位置。D 档两版共用公开正文，保留已展开的内容，其他档照常撤下。
+      const keepBody = keepSelection && main.dataset.level === 'D' && main.dataset.slug === publicSlug;
+      if (keepSelection) bookmark = { id: rendered, hash: location.hash, y: scrollY, keepBody };
+      if (!keepBody) unmount();
       const filter = main.dataset.slug === publicSlug ? filters.querySelector('[aria-pressed="true"]').dataset.filter : 'all';
       Object.assign(main.dataset, initial.dataset);
       article.dataset.slug = publicSlug;
@@ -648,15 +654,18 @@
       menu.open = false;
       for (const name of ['h1', '.mark', '.summary', '.chapters', '.guide-body', '.workspace > aside',
                           '.switcher .guides', '.level', '.eyebrow > .temporary', '.eyebrow time', '.applies', '.guide > .temporary-note']) {
+        if (keepBody && (name === '.guide-body' || name === '.chapters')) continue;
         const source = initial.querySelector(name);
         find(name).replaceChildren(...source.cloneNode(true).childNodes);
         find(name).hidden = source.hidden;
       }
       filters.hidden = initial.querySelector('.filters').hidden;
       rendered = null;
-      enhanceArticle();
-      filterBy(filter);
-      if (interactive() && location.hash) locate();
+      if (!keepBody) {
+        enhanceArticle();
+        filterBy(filter);
+        if (!keepSelection && interactive() && location.hash) locate();
+      }
     }
     window.LiveView?.shown('public');
   }
@@ -665,7 +674,10 @@
   const deviceNames = { desktop: '台式机', laptop: '笔记本', both: '双机' };
   function showOwner({ slug, title, visibility, updated_at, toc_html, body_html, public_diff_note, devices: keys,
                        layout = 'standard', temporary, temporary_note, done_when }, id) {
-    unmount();
+    const resume = bookmark?.id === id && bookmark.hash === location.hash ? bookmark : null;
+    bookmark = null;
+    const keepBody = resume?.keepBody && visibility === 'D';
+    if (!keepBody) unmount();
     const switched = main.dataset.slug !== slug;
     const filter = switched ? 'all' : filters.querySelector('[aria-pressed="true"]').dataset.filter;
     rendered = id;
@@ -695,6 +707,7 @@
     find('.applies').textContent = names.textContent;
     find('.applies').hidden = !keys.length;
     names.parentElement.hidden = !keys.length;
+    if (keepBody) return window.LiveView?.shown('owner');
     // 公开图的最终地址由全站构建写入 HTML，D 档原样复用，不能用组装前的地址覆盖。
     chapters.innerHTML = visibility === 'D' ? initial.querySelector('.chapters').innerHTML : toc_html;
     article.innerHTML = visibility === 'D' ? initial.querySelector('.guide-body').innerHTML : body_html;
@@ -706,8 +719,10 @@
     enhanceArticle(true);
     filters.hidden = !article.querySelector('.shortcut');
     filterBy(filter);
-    if (switched) scrollTo(0, 0);
-    locate();
+    if (!resume) {
+      if (switched) scrollTo(0, 0);
+      locate();
+    } else if (!resume.moved) scrollTo({ top: resume.y, behavior: 'instant' });
     window.LiveView?.shown('owner');
   }
 
