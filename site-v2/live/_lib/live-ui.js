@@ -604,12 +604,13 @@
     if (item.id !== 'vault-tool' || !h || kind === 'public' && (privateField(h) || privateField(h.value))) return h;
     const file = h.value;
     if (h.id !== 'local_file' && file?.exists == null) return h;
+    const image = file?.kind === 'image';
     const text = h.read_error || h.readFailed || h.q === 'unknown' || file?.error ? fieldText(h.gap, kind) || '本机文件检查未完成'
       : isStale(h) ? '本机文件检查结果已过期'
-      : file?.exists === false || file === '不在' ? '未找到本机文件'
-      : file?.exists && Number.isFinite(file.bytes) ? '在 · ' + trafficBytes(file.bytes) : '';
+      : file?.exists === false || file === '不在' ? (image ? '未找到加密图片' : '未找到本机文件')
+      : file?.exists && Number.isFinite(file.bytes) ? (image ? '加密图片在 · ' : '在 · ') + trafficBytes(file.bytes) : '';
     if (!text) return h;
-    return { ...h, label: '本机默认路径', value: text, text, short_text: text };
+    return { ...h, label: image ? '本机保险箱' : '本机独立文件', value: text, text, short_text: text };
   }
   function projectAmount(item, kind) {
     const h = item.headline;
