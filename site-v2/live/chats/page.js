@@ -792,6 +792,11 @@
     const s = b && runningSampleFor(b, (b === fullBoard ? fullBoardStatus : b === baseBoard ? pinData : homeChats));
     return s ? `${s.n}|${s.partial ? 1 : 0}|${s.at || ''}` : '';
   };
+  function refreshSample() {
+    renderHeading(currentList(homeChats));
+    const b = boardOf(), col = b?.columns.working;
+    if (col && col.q !== 'warming') fillColumn(runningCard, 'working', col, b, true);
+  }
   function boardColumns(b) {
     const cols = b?.columns || {}, stopped = cols.stopped;
     const unknown = stopped?.items?.filter(c => c.status_kind === 'unknown') || [];
@@ -799,6 +804,12 @@
     const items = stopped.items.filter(c => c.status_kind !== 'unknown');
     const total = totalOf(stopped) == null ? null : Math.max(peopleIn(items), stopped.total - peopleIn(unknown));
     return { ...cols, stopped: { ...stopped, items, total }, unknown: cols.unknown ?? { items: unknown, total: peopleIn(unknown) } };
+  }
+  function workingScope(rows, count, login) {
+    if (quotaPick) return '';
+    const listed = peopleIn(rows);
+    return listed > peopleIn(rows.filter(U.chatFields.isRunning)) + login || Number.isInteger(count) && listed > count + login
+      ? `本栏共 ${listed} 场` : '';
   }
   function countTiles(b, old, reading = null) {
     const cols = boardColumns(b), work = matchingRows(columnRows(cols.working), 'working');
@@ -809,11 +820,9 @@
     const num = (value, col, name) => value != null ? esc(String(value))
       : U.waitCell((!state?.publicPaused && !listWithdrawal && columnStatus(col, state)) || `${name}没读到`, name);
     const workingVal = workingCount(b, cols.working, work, reading) ?? old?.running;
-    const workColN = peopleIn(work);
-    const otherStates = workColN > peopleIn(work.filter(U.chatFields.isRunning)) + loginFailures(work);
     const login = loginFailures(work);
     const unconfirmed = totalOf(cols.unknown) ?? listedOf(cols.unknown);
-    const scope = otherStates || Number.isInteger(workingVal) && workColN > workingVal + login ? `本栏共 ${workColN} 场` : '';
+    const scope = workingScope(work, workingVal, login);
     const workExtra = [scope, login && `登录失效 ${login} 场`, blocked && `额度用完 ${blocked}`].filter(Boolean).join(' · ');
     return tile('working', 'play', '在干', num(workingVal, cols.working, '在干场数'), workExtra)
       + tile('waiting', 'chat', colName('waiting'), num(totalOf(cols.waiting) ?? old?.waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
@@ -963,7 +972,7 @@
     if (archive.cursors.size) archive.items = rows;
     return rows;
   }
-  function fillColumn(card, key, col, b) {
+  function fillColumn(card, key, col, b, headingOnly = false) {
     const archived = key === 'archived';
     if (!col || col.q === 'warming') {
       if (archived) archiveRule.hidden = true;
@@ -998,9 +1007,8 @@
     const login = key === 'working' && loginFailures(picked);
     const reading = b === fullBoard ? fullBoardStatus : b === baseBoard ? pinData : homeChats;
     const headingCount = key === 'working' ? workingCount(b, col, picked, reading) : total;
-    const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];
-    if (key === 'working' && listed > peopleIn(picked.filter(U.chatFields.isRunning)) + login && !quotaPick) extra.push(`本栏共 ${listed} 场`);
+    if (key === 'working') extra.push(workingScope(picked, headingCount, login));
     if (login) extra.push(`另有 ${login} 场登录失效`);
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
     if (total != null && total > listed) extra.push(`共 ${total} 场，已读到 ${listed} 场${next != null ? '，展开后点“继续读”' : `，还有 ${total - listed} 场没读到`}`);
@@ -1014,6 +1022,8 @@
     const emptyWaiting = key === 'waiting' && total === 0 && !listed && !quotaPick;
     if (emptyWaiting) extra.push(idleWords());
     U.html(card.sub, countsOnly ? esc([countsOnlyText, gap].filter(Boolean).join(' · ')) : esc([about, ...extra].filter(Boolean).join(' · ')).replace(keepTogether, '<span class="live-unit">$&</span>'));
+    if (headingOnly) return;
+    const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     card.el.classList.toggle('lb-card--quiet', emptyWaiting || countsOnly);
     const pickNote = quotaPick && (key === 'working' || key === 'waiting') ? [{ key: 'quota-pick', cls: 'row row--flat row--empty chat-pick', html: `<span></span><p class="row__sub">只看被 ${esc(SOFT.find(([id]) => id === quotaPick)?.[1] || '')} 额度卡住的 · <button type="button" class="more" data-quota-all>看全部 ›</button></p>` }] : [];
     const noRows = !all.length && total > 0;
@@ -1286,10 +1296,10 @@
     homeChats = d?.chats || null; headerBoard = readBoard(homeChats);
     headerVisitorAt = meta.visitorAt; homeSources = { data: homeChats, viewer }; drawSources(); homeAt = meta.at;
     if (!homeChats && !activeChats && !boardOf() && d?.q !== 'warming' && d != null) missing(listGap(activeListState || meta, activeListState?.data || d));
-    // 完整名单已经由专口接管。页眉只在自身接管时重绘名单；若同版 running_sample 变化则仅刷新页头数字格，不重排已展开名单。
+    // 完整名单已经由专口接管。页眉只在自身接管时重绘名单；同版 running_sample 变化只更新页头和在干栏头，不重排已展开名单。
     const clear = !d || meta.withdrawn || meta.publicationRevoked;
     if (clear || !U.chatFields.hasChatList(baseBoard)) updateBoard(meta.at, clear);
-    else if (sampleKeyOf(boardOf()) !== beforeSample) renderHeading(currentList(homeChats));
+    else if (sampleKeyOf(boardOf()) !== beforeSample) refreshSample();
     L.lightUp([$('hero'), $('active'), $('recent'), $('notices')]);
   }, link(s) {
     reportList(s, headerBoard);
@@ -1318,7 +1328,7 @@
       setBar();
       updateBoard(meta.at, !d || meta.withdrawn || meta.publicationRevoked);
     } else if (sampleKeyOf(boardOf()) !== beforeSample) {
-      renderHeading(currentList(homeChats));
+      refreshSample();
     }
   }, link(s) {
     reportList(s, fullBoard);
