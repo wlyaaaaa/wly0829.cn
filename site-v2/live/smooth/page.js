@@ -896,7 +896,7 @@
     frame_history_read_failed: '这段的逐帧记录读取失败', frame_coverage_gap: '没记全，算不出总次数',
   };
   // 一次游戏的三张图只压缩离开前台的空隙。刻度、曲线和指读共用这一份分段坐标。
-  function sessionAxis(g) {
+  function sessionAxis(g, gaps) {
     const breaks = [['关机', data?.confirmed_off_spans], ['睡眠', data?.sleep_spans], ['蓝屏停机', data?.crash_spans]]
       .flatMap(([label, list]) => (list || []).map(([a, b]) => ({ a, b, label }))).sort((x, y) => x.a - y.a);
     const parts = [], raw = g.frame_points;
@@ -921,8 +921,15 @@
       if (raw[index]?.[0] !== a) rows.push([a]);
       while (raw[index]?.[0] < b) {
         const row = raw[index++];
-        rows.push(row);
-        if (Math.min(raw[index]?.[0] ?? b, b) - row[0] > 2.5) rows.push([row[0] + step]);
+        const next = Math.min(raw[index]?.[0] ?? b, b);
+        // 全空分隔行和本地补的空档共用边界。有原因的缺拍只说明这一拍。
+        if (!row.some((v, j) => j && finite(v))) {
+          rows.push([row[0]]);
+          if (gaps.has(row[0]) && row[0] + step < next) rows.push([row[0] + step]);
+        } else {
+          rows.push(row);
+          if (next - row[0] > 2.5) rows.push([row[0] + step]);
+        }
       }
       parts.push({ a, b, rows });
       total += b - a;
@@ -1269,6 +1276,7 @@
       const prev = rows[i-1], row = rows[i];
       return prev?.length > 1 && row.length > 1 ? (prev[0] + row[0]) / 2 : row[0];
     }
+    const timedSample = row => row?.length > 1 || gaps.has(row?.[0]);
     function point(box, e) {
       const target = e.pointerType === 'mouse' ? e.target : document.elementFromPoint(e.clientX, e.clientY);
       const mark = (!target?.matches('rect') || target.closest('.game-peak')) && target?.closest('[data-mark]')?.dataset.mark;
@@ -1296,10 +1304,10 @@
       }
       // 最慢一组的起点只记到整秒。指组名读该秒的实测拍，不拿上一秒末尾的样本代替。
       let row = s.rows?.[left - 1];
-      if (mark === '2') row = s.rows.find(p => p.length > 1 && p[0] >= at && p[0] < Math.min(at + 1, slow[1]));
-      const measured = row?.length > 1;
+      if (mark === '2') row = s.rows.find(p => p[0] >= at && p[0] < Math.min(at + 1, slow[1]) && timedSample(p));
+      const timed = timedSample(row);
       const start = row?.[0] ?? at ?? s.a, end = mark === '2' ? Math.min(at + 1, slow[1]) : s.rows?.[left]?.[0] ?? s.b;
-      const label = measured ? join(clockAt(start), !finite(row[1]) && !gaps.has(start) && '帧率没记录') :
+      const label = timed ? join(clockAt(start), !finite(row[1]) && !gaps.has(start) && '帧率没记录') :
         join(s.label || '没记录', `${clockAt(start)}–${clockAt(end)}`,
           s.cut ? '约 ' + awayTime(end - start) : end - start < 1 ? '不到 1 秒' : `约 ${Math.round(end - start)} 秒`);
       const group = s.rows && game.game_event_spans?.find(([a,b,ms]) => a <= start && start < b && finite(ms));
@@ -1314,7 +1322,7 @@
         const range = finite(row?.[j]) && C.rangeAt(box.scale.bins[j], start);
         if (range && range[0] !== range[1]) ranges.push(`${names[j]} ${range.map(j === 1 ? Math.round : num).join('–')} ${j > 3 ? 'ms' : 'FPS'}`);
       }
-      read({ row, start, group, whole: mark === '2', x: s.cut ? (s.left + s.right) / 2 : measured || at != null ? s.position(start) : x, label: join(label, ...ranges) });
+      read({ row, start, group, whole: mark === '2', x: s.cut ? (s.left + s.right) / 2 : timed || at != null ? s.position(start) : x, label: join(label, ...ranges) });
     }
     // 初次绘制、换场都会改变图高，只有宽度变了才需要重新排五条曲线。
     new ResizeObserver(() => { if (root.clientWidth !== paintedWidth) paint(); }).observe(root);
@@ -1329,8 +1337,8 @@
         boxes.forEach(box => box.replaceChildren());
         return;
       }
-      parts = sessionAxis(g); slow = worst; peak = null;
       gaps = new Map(g.fps_gaps || []);
+      parts = sessionAxis(g, gaps); slow = worst; peak = null;
       const values = names.map(() => []);
       // 帧率两图共用每一拍里有数的最高值。某场只测到最低 1% 时，也按实际时长计入。
       const fps = [];
