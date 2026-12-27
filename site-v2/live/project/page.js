@@ -126,7 +126,7 @@
   }
 
   const hero = $('pj-hero');
-  let coverSlug, applyLook;
+  let coverLinks, applyLook;
   // 画和链接各自补到当前项目，不能拖住已到的读数，也不为找不到的项目套上专用外观。
   looks.then(lookMap => {
     applyLook = () => {
@@ -136,9 +136,9 @@
     };
     if (proj) applyLook();
   });
-  covers.then(coverLinks => {
-    coverSlug = Object.keys(coverLinks).find(slug => coverLinks[slug] === id);
-    if (coverSlug && proj && !first) renderHeroActs(proj);
+  covers.then(links => {
+    coverLinks = links;
+    if (proj && !first) renderHeroActs(proj);
   });
   // 页头的几块在卡里；关键数字那一条在卡下面
   const part = (name) => hero.querySelector(`[data-part="${name}"]`) || document.querySelector(`[data-part="${name}"]`);
@@ -1836,14 +1836,20 @@
     const ids = (action?.item_ids || []).filter(id => typeof id === 'string' && id.length);
     return ids.length ? `相关事项编号：${ids.join('、')}。` : '';
   }
+  function namedProject(raw) {
+    if (raw.name) return raw;
+    const key = raw.label ? 'label' : raw.title ? 'title' : 'id';
+    const kind = U.visitorFieldKind(raw, ['name', key]);
+    const result = { ...raw, name: raw[key] || id };
+    if (kind) result.visitor_labels = { ...raw.visitor_labels, name: kind };
+    return result;
+  }
   function heroActs(d) {
     const out = [];
-    if (coverSlug) {
-      const secret = projectViewer === 'public' && (/^project-[0-9a-f]{32}$/.test(d.id) ||
-        U.visitorFieldKind(d, ['$', 'name']) || U.guideNameMasked(d, 'name'));
-      out.push(U.projectGuideLink(coverSlug, secret ? '' : titleText(d.name || d.id, ''), true));
-    }
-    for (const l of d.links || []) if (l.href && !(coverSlug && /^项目介绍(?:\s*↗)?$/.test(sp(l.label)))) out.push(`<a class="more more--link" href="${esc(route(l.href))}">${esc(sp(l.label))} <span class="more__chev">↗</span></a>`);
+    const secret = projectViewer === 'public' && (/^project-[0-9a-f]{32}$/.test(d.id) || U.guideNameMasked(d, 'name'));
+    const coverSlug = !secret && coverLinks && Object.keys(coverLinks).find(slug => coverLinks[slug] === id);
+    if (coverSlug) out.push(U.projectGuideLink(coverSlug, titleText(d.name, ''), true));
+    for (const l of d.links || []) if (l.href && !((secret || coverSlug) && /^项目介绍(?:\s*↗)?$/.test(sp(l.label)))) out.push(`<a class="more more--link" href="${esc(route(l.href))}">${esc(sp(l.label))} <span class="more__chev">↗</span></a>`);
     const item = askItem(d);
     const act = (d.actions || []).filter(a => a.kind === 'copy' || a.href).map(a => {
       const refs = a.kind === 'copy' && a.intent === 'project' && projectItemReferences(a);
@@ -2065,7 +2071,7 @@
       visitorAt = meta.visitorAt;
       if (raw && custom?.readingCards && !raw.at) raw = { ...raw, at: meta.at };
       if (raw && custom?.adapt) raw = custom.adapt(raw, meta);
-      if (raw && !raw.name) raw = { ...raw, name: raw.label || raw.title || raw.id || id };
+      if (raw) raw = namedProject(raw);
       // M1002：“AI 记着的认识 95 项”读着像 AI 只记得这么多；这个数是说明书里整理成主题卡的认识张数（各类明细加起来），照实说。数照回包。
       if (raw && id === 'daily-preferences' && Array.isArray(raw.sections)) raw = { ...raw, sections: raw.sections.map(s => !Array.isArray(s?.metrics) ? s : { ...s, metrics: s.metrics.map(m => m?.id !== 'cognitions' || m.label !== 'AI 记着的认识' ? m
         : { ...m, label: '整理成主题卡的认识', unit: '张', scope: '一张主题卡是 AI 对本人某一方面的整理，下面按类列出；整理时用到的原始资料和本人原话另算，见“根据什么”“材料攒了多少”。' }) }) };

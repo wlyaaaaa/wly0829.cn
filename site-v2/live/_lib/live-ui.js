@@ -1482,21 +1482,22 @@
 
   // 只拿实况允许显示的原名对照讲解页，访客改写名不能反查。
   function guideNameMasked(item, key) {
-    return item.content_locked || [item, item[key]].some(v => v?.secret || privateField(v) || pendingField(v) ||
-      v?.visibility === 'rewritten' || v?.public === 'rewrite');
+    if (!item || typeof item !== 'object' || visitorFieldKind(item, ['$', key])) return true;
+    if ([item, item[key]].some(v => v?.secret || v?.content_locked || v?.private === true ||
+      privateField(v) || pendingField(v) || v?.visibility === 'rewritten' || v?.public === 'rewrite')) return true;
+    const text = fieldText(item[key], 'public').trim();
+    return /(?:仅本人可见|可信设备可见|正在换说法)$/.test(text) || /^(?:私密项目|私密技能|已隐去|已隐藏)$/.test(text);
   }
   function guideAlias(current, title) {
-    const name = typeof current === 'string' && current.trim();
-    const target = typeof title === 'string' && title.trim();
-    return name && target && name.toLowerCase() !== target.toLowerCase() ? target : '';
+    const name = typeof current === 'string' && sp(current).trim().toLowerCase();
+    const target = typeof title === 'string' && sp(title).trim().toLowerCase();
+    return name && target && name !== target ? title.trim() : '';
   }
   function projectGuideLink(slug, name, detail = false) {
     const alias = guideAlias(name, window.ProjectGuideTitles?.[slug]);
     const label = detail ? '项目介绍' : '讲解';
-    const cls = detail ? ' class="more more--link"' : '';
-    const pill = detail ? 'height:auto;min-height:30px;box-shadow:inset 0 0 0 1px #00A650;color:var(--ink-soft)' : '';
-    const wrap = alias ? ` style="white-space:normal;overflow-wrap:anywhere;max-width:100%;${pill}"` : '';
-    return `<a${cls}${wrap} href="/${esc(encodeURIComponent(slug))}/project.html">${label}${alias ? ' · ' + esc(alias) : ''} <span class="more__chev">↗</span></a>`;
+    const cls = [detail && 'more more--link', alias && 'live-guide-alias'].filter(Boolean).join(' ');
+    return `<a${cls ? ` class="${cls}"` : ''} href="/${esc(encodeURIComponent(slug))}/project.html">${label}${alias ? ' · ' + esc(alias) : ''} <span class="more__chev">↗</span></a>`;
   }
 
   function systemProjectLinks() {

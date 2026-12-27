@@ -1,4 +1,5 @@
 import importlib.util
+import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -14,6 +15,46 @@ spec.loader.exec_module(assembly)
 
 
 class AssemblyInputs(unittest.TestCase):
+    def test_public_guide_names_in_page_heads(self):
+        with tempfile.TemporaryDirectory() as temp:
+            site = Path(temp) / 'site'
+            table = Path(temp) / 'catalog.md'
+            table.write_text('## 项目表\n|项目ID|中文名|状态|\n|---|---|---|\n'
+                             '|p|名册项目|做完|\n|hidden|隐藏项目|做完|\n'
+                             '## 技能表\n|技能ID|归属项目ID|中文名|状态|\n|---|---|---|---|\n'
+                             '|s|p|技能|做完|\n|secret|p|隐藏技能|做完|\n', encoding='utf-8')
+            scripts = [site / 'live/_lib/live-ui.js', site / 'live/agents/moved.js']
+            for script in scripts:
+                script.parent.mkdir(parents=True)
+                script.write_text('start();', encoding='utf-8')
+            with patch.multiple(assembly, SITE=site, TABLE=table, SITE_ICONS=(), list_thumbnails=lambda _: [],
+                                make_art=lambda *_: ('', '', 0), write_projects_page=lambda *_: 0,
+                                write_skills_page=lambda *_: 0):
+                projects, skills = assembly.load_catalog(({'hidden'}, {'secret'}))
+                pages = {}
+                for row in projects:
+                    pid = row['项目ID']
+                    folder = site / pid
+                    folder.mkdir()
+                    (folder / 'project.json').write_text('{}', encoding='utf-8')
+                    (folder / 'content.js').write_text('window.PAGE_DATA = {"page":[{"imageText":"","image":"a"}]};', encoding='utf-8')
+                    pages[pid] = []
+                    for key in ['project', *(s['技能ID'] for s in skills if s['归属项目ID'] == pid)]:
+                        (folder / (key + '.html')).write_text('<title>Test</title><main data-page="page"></main>', encoding='utf-8')
+                        pages[pid].append(dict(种类='主页' if key == 'project' else '技能页', 技能ID=key,
+                            名字='' if key == 'project' else '讲解' + key, 地址=f'/{pid}/{key}.html',
+                            它是什么='首句。次句。', 封面文件='a'))
+                _, cards, _, _ = assembly.build_lists(projects, skills, pages)
+                assembly.build_page_heads(pages, cards, projects)
+            self.assertFalse((site / 'hidden').exists() or (site / 'p/secret.html').exists())
+            for script, key, expected in zip(scripts, ['ProjectGuideTitles', 'AgentSkillGuides'],
+                    [{'p': '名册项目'}, {'s': ['/p/s.html', '首句。', '讲解s']}]):
+                prefix, body = script.read_text(encoding='utf-8').split(';\n', 1)
+                self.assertEqual(body, 'start();')
+                assignment, data = prefix.split(' = ', 1)
+                self.assertEqual(assignment, 'window.' + key)
+                self.assertEqual(json.loads(data), expected)
+
     def test_worktrees_share_keys_but_input_changes_miss(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

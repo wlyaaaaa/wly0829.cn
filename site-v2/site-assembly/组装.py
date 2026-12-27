@@ -1629,17 +1629,18 @@ body{background:#f7f2ec}.not-found{position:relative;margin-top:79px}.not-found>
     (SITE / '404.html').write_text(text, encoding='utf-8')
 
 
-def build_page_heads(real_pages, skill_cards):
+def build_page_heads(real_pages, skill_cards, projects=()):
     """只在组装副本的 head 里加正式地址、摘要、分享图和浅色声明，文字来自现有稿。"""
     from urllib.parse import quote
     metadata, titles, project_titles = {}, {}, {}
+    catalog_names = {row['项目ID']: row.get('中文名') for row in projects}
     live_descriptions = json.loads((S / 'live/pages.json').read_text(encoding='utf-8'))
     for pid, pages in real_pages.items():
         if not pages:
             continue
         raw = (SITE / pid / 'content.js').read_text(encoding='utf-8')
         data = json.JSONDecoder().raw_decode(raw.split('window.PAGE_DATA = ', 1)[1])[0]
-        project_name = next((page['名字'] for page in pages if page['种类'] == '主页'), '')
+        project_name = next((page.get('名字') or catalog_names.get(pid) for page in pages if page['种类'] == '主页'), '')
         if project_name:
             project_titles[pid] = project_name
         for page in pages:
@@ -1906,7 +1907,7 @@ def assemble(rule_pages, previews, editor, fixed, hidden, public_guides, private
     step(build_principles)
     step(build_not_found)
     step(build_live, previews, editor)
-    step(build_page_heads, real_pages, scards)
+    step(build_page_heads, real_pages, scards, projects)
     step(subset_fonts)
     step(web_fonts)
     real_p = [c['名字'] for c in pcards if c['真']]

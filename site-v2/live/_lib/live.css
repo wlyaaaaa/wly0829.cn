@@ -214,6 +214,13 @@ a.head__tail:hover { color: var(--ink); }
   translate: -10px 0;
   transition: background .2s ease, color .2s ease;
 }
+.more.live-guide-alias, .live-system-project a.live-guide-alias {
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere;
+}
+.more.live-guide-alias {
+  height: auto; min-height: 30px; padding-block: 4px; line-height: 1.4;
+  border-radius: 16px; box-shadow: inset 0 0 0 1px #00A650;
+}
 .more:hover { background: rgb(255 255 255 / .6); color: var(--ink); }
 .more:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .more[aria-expanded="true"] .more__chev { rotate: 90deg; }

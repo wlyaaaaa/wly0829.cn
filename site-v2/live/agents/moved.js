@@ -123,7 +123,7 @@
   const readSkillCount = (n, lower) => n == null ? '没采到' : `${n > 0 && lower ? '至少 ' : ''}${int(n)}`;
   function skillName(name, s, w) {
     const { id, kind, secret } = s.labels.get(name) || {}, tag = kind ? U.visitorLabel({ visitor_labels: { label: kind } }, 'label', '这个技能名', viewer) : '';
-    const guide = viewer === 'public' && (kind || secret) ? null : window.AgentSkillGuides?.[id];
+    const guide = !id || viewer === 'public' && secret ? null : window.AgentSkillGuides?.[id];
     const label = esc(name), href = Array.isArray(guide) ? T.path(guide[0]) : '';
     const alias = href && U.guideAlias(name, guide[2]);
     const note = alias ? `<span class="ag-guide-name">讲解：${esc(alias)} ›</span>` : '';
