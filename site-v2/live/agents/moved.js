@@ -48,18 +48,19 @@
   function skillModel(s) {
     const providers = providersOf(s), win = {}, labels = new Map();
     const legacyLast = providers.some(p => 'last_recorded_at' in p) ? null : s.as_of;
+    const time = value => Date.parse(/^\d{4}-\d{2}-\d{2}$/.test(value) ? value + 'T00:00:00+08:00' : value);
     for (const [id] of PERIODS) {
       const rows = new Map(), v = {}, own = {}, complete = {}, lower = {}, last = {}, onlyTop = [];
       for (const p of providers) {
         const w = p.windows?.[id], host = p.fam.id, covered = p.coverage_by_window?.[id];
         // 老回包只标整段历史是否有缺口，新回包逐段判断，首次使用日期不代表采集起点。
         lower[host] = covered == null ? p.lower_bound === true : !covered;
-        v[host] = lower[host] && w?.count === 0 ? null : num(w?.count);
+        v[host] = num(w?.count);
         const full = Array.isArray(w?.skills), items = list(full ? w.skills : w?.top).filter(t => t?.label);
-        complete[host] = full && known(v[host]) && (covered ?? (p.lower_bound === false && !s.invalid_ledger_rows
-          && (id === 'all' || Date.parse(p.since) <= Date.parse(w.start))));
+        complete[host] = full && known(v[host]) && !s.invalid_ledger_rows && (covered ?? (p.lower_bound === false
+          && (id === 'all' || time(p.since) <= time(w.start))));
         const stamp = p.last_recorded_at || legacyLast, at = Date.parse(stamp);
-        if ((v[host] > 0 || items.length) && Number.isFinite(at) && (id === 'all' || at >= Date.parse(w.start))) {
+        if ((v[host] > 0 || items.length) && Number.isFinite(at) && (id === 'all' || at >= time(w.start))) {
           last[legacyLast ? 'all' : host] = stamp;
         }
         if (!full && items.length) onlyTop.push(p.fam.name);
@@ -191,7 +192,9 @@
     const every = f ? (w.own[f] || []) : [...w.rows.values()].sort((a, b) => sum(b.v, HOSTS) - sum(a.v, HOSTS)).map(r => r.name);
     const hs = f ? HOSTS.filter(h => h.id === f) : HOSTS;
     const nativeCount = hs.some(h => h.id === 'antigravity') && known(w.v.antigravity) ? w.v.antigravity : null;
-    const lower = hs.filter(h => w.lower[h.id] && (h.id !== 'antigravity' || nativeCount == null)).map(h => h.name);
+    const lower = hs.filter(h => w.lower[h.id] && w.v[h.id] > 0 && h.id !== 'antigravity').map(h => h.name);
+    const partialZero = id => w.v[id] === 0 && (w.lower[id] || s.invalid > 0);
+    const zeros = hs.filter(h => partialZero(h.id) && h.id !== 'antigravity').map(h => h.name);
     const missing = hs.filter(h => !known(w.v[h.id]) && !w.own[h.id]?.length).map(h => h.name);
     const names = missing.length === hs.length ? every : [...new Set([...every, ...(s.catalog || [])])];
     const unused = names.filter(n => hs.every(h => skillCount(n, h, w) === 0));
@@ -199,7 +202,7 @@
     const hidden = Math.max(0, visible.length - TOP) + unused.length, fold = U.shouldFold(hidden);
     const rows = (skillsOpen || !fold ? visible : visible.slice(0, TOP)).map(n => w.rows.get(n) || { name: n, v: {} });
     const total = f ? w.v[f] : null;
-    const line = !f ? '' : known(total) ? `${fam(f).name} ${lead(p, w.starts[f] || w.start)}一共用了${w.lower[f] ? '至少' : ''} ${int(total)} 次技能${total === 0 ? '' : `，用到 ${every.length} 个`}` : rows.length ? `${fam(f).name} 这段时间的技能没采到` : '';
+    const line = !f || partialZero(f) ? '' : known(total) ? `${fam(f).name} ${lead(p, w.starts[f] || w.start)}一共用了${w.lower[f] ? '至少' : ''} ${int(total)} 次技能${total === 0 ? '' : `，用到 ${every.length} 个`}` : rows.length ? `${fam(f).name} 这段时间的技能没采到` : '';
     const more = fold ? `<button type="button" class="ag-more ag-skillmore" data-skills-more aria-expanded="${skillsOpen}">${skillsOpen ? '收起' : `另 ${hidden} 个技能`}<span class="tp-chev" aria-hidden="true"></span></button>` : '';
     const never = (skillsOpen || !fold) && unused.length ? `<div class="ag-unused"><p class="ag-unused__head">没用过的 ${unused.length} 个</p><div class="ag-hrows">${unused.map(n =>
       `<div class="ag-hrow is-unused">${skillName(n, s, w)}<span class="ag-hrow__track"></span><span class="ag-hrow__num"><b>没用过</b></span></div>`).join('')}</div></div>` : '';
@@ -210,6 +213,7 @@
     // 各家记录都缺时上面空着那句已经说了，这里不再写一遍
     const scopeNote = viewer === 'public' && s.catalog ? '这一版的总数和用量只算能公开的技能' : '';
     const notes = [scopeNote, line, lag, ...later, native, w.onlyTop.length ? `${w.onlyTop.join('、')} 只给了用得最多的 5 个，别的技能这一家那一段没画` : '',
+      zeros.length ? `${zeros.join('、')} 已确认 0 次，记录不全` : '',
       missing.length && missing.length < hs.length ? `${missing.join('、')} 的技能这段时间还没采到` : '', lower.length ? `${lower.join('、')} 只记得到能确认的，写的是至少` : '',
       known(s.invalid) && s.invalid > 0 ? `技能记录里有 ${int(s.invalid)} 行坏了，没算进来` : ''].filter(Boolean);
     if (s.refresh > 0) lastRefresh = { seconds: s.refresh, at: s.readAt };
