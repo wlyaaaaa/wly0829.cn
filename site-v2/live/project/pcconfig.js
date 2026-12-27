@@ -273,9 +273,10 @@
         return value ? small(join(say(label, value), !deviceCutoffs.get(key) && cutoff(device.at))) : '';
       }).join('');
       const logo = iconUrl ? `<img class="pc-app-icon" src="${iconUrl}" alt="" loading="lazy" decoding="async">` : '';
-      const reading = version || (item.installed === false ? '未安装' : U.fieldText(item.version_gap, viewer));
+      const reading = item.installed_versions?.length || item.version_gap ? window.ProjectAdditions.desktopVersion(item, viewer, true)
+        : esc(version || (item.installed === false ? '未安装' : '版本没取到'));
       return '<div class="pc-row pc-tool"><p class="pc-tool__head">' + logo + title(name) +
-        '<span class="pc-nowrap">' + esc(reading || '版本没取到') + '</span></p>' + small(date) +
+        '<span class="pc-nowrap">' + reading + '</span></p>' + small(date) +
         (devices ? '<div class="pc-tool__devices">' + devices + '</div>' : '') + '</div>';
     }).join('');
     const deviceNotes = small(join(...devicesShown.map(([key, label]) => {
