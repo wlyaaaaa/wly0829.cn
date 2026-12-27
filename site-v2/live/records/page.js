@@ -570,9 +570,8 @@
     const rows = ordered.map((r, i) => {
       const row = bookRow(r, data, i);
       if (row.wide || row.locked) return row;
-      const version = value => value == null || value === '' ? '版本待核对' : value;
       const deviceCells = A.deviceColumns.map(({ id }) => A.deviceCell(r, id, humanTime, recordViewer) || text('版本待核对'));
-      const cells = [row.cells[0], text(version(r.version)), ...deviceCells];
+      const cells = [row.cells[0], text(A.desktopVersion(r)), ...deviceCells];
       if (timed) cells.push(row.cells[2]);
       return { ...row, cells };
     });
@@ -688,13 +687,14 @@
     const long = false;   // 两版同一套（本人禁令 11-24 14:16）：两版都给全文，不截成“…”
     const summary = prose.length ? long ? `<p>${esc(plain(prose[0]).slice(0, 90))}…</p>` : prose.map(value => `<p>${U.labeledHtml(r, value === r.text ? 'text' : 'detail', value === r.text ? '这条记录的正文' : '这条记录的详细说明', recordViewer, text(value))}</p>`).join('') : '';
     const detail = long ? (knowledge ? knowledgeParts[3] : prose.map(value => `<p>${U.labeledHtml(r, value === r.text ? 'text' : 'detail', value === r.text ? '这条记录的正文' : '这条记录的详细说明', recordViewer, text(value))}</p>`).join('')) : '';
+    const version = !hidden && id === 'pcconfig' && section === 'software_versions' && r.version_gap ? window.ProjectAdditions.desktopVersion(r) : r.version;
     const cells = knowledge ? [knowledgeParts[0], [knowledgeParts[1], !long && knowledgeParts[3], knowledgeParts[4]].filter(Boolean).join(''), knowledgeParts[2]] : skills ? [
       `${label}${small}${U.actions(r, r.actions)}`,
       'count' in r ? gap('count', () => text(count(r.count, r.q ? r : d, 'count', ' 次'))) : '',
       'last' in r ? gap('last', () => text(stamp(r.last))) : '',
     ] : [
       `${label}${small}${U.actions(r, r.actions)}`,
-      (owns(STATE_KEYS) ? `<span>${text(states[r.state_text] || r.state_text || states[r.state] || r.state || r.version || (r.bytes == null ? '未记录状态' : ''))}</span>${r.current_version != null || r.target_version != null ? `<small>${[r.current_version, r.target_version].filter(v => v != null).map(text).join(' → ')}</small>` : ''}${r.version != null && (r.state_text || r.state) ? `<small>版本 ${text(r.version)}</small>` : ''}${r.bytes != null ? `<small>${esc(bytes(r.bytes))}</small>` : ''}` : '') + (hidden ? '' : summary),
+      (owns(STATE_KEYS) ? `<span>${text(states[r.state_text] || r.state_text || states[r.state] || r.state || version || (r.bytes == null ? '未记录状态' : ''))}</span>${r.current_version != null || r.target_version != null ? `<small>${[r.current_version, r.target_version].filter(v => v != null).map(text).join(' → ')}</small>` : ''}${version != null && (r.state_text || r.state) ? `<small>版本 ${text(version)}</small>` : ''}${r.bytes != null ? `<small>${esc(bytes(r.bytes))}</small>` : ''}` : '') + (hidden ? '' : summary),
       wechatArchive ? r.at || r.at_gap ? gap('at', () => stamp(r.at)) : '' : owns(TIME_KEYS) ? gap(TIME_KEYS.find(k => k in r), () => stamp(r.file_at || r.at || r.observed_utc || r.date || r.last_report_at)) : '',
     ];
     // 私事行只藏字：名称换成锁，状态、时刻这些后台给了的照常显示。

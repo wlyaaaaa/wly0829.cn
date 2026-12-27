@@ -266,14 +266,14 @@
     const toolRows = items.map(item => {
       const name = U.fieldText(item.name, viewer), iconUrl = toolIcons[name];
       const version = U.fieldText(item.version, viewer), installed = format(item.installed_or_updated_on, 'date'), change = item.last_change;
-      const interval = parse(change?.after) && parse(change?.by) ? format(change.after) + ' 到 ' + format(change.by) + ' 之间换成这版' : '';
+      const interval = version && parse(change?.after) && parse(change?.by) ? format(change.after) + ' 到 ' + format(change.by) + ' 之间换成这版' : '';
       const date = say('安装或更新', installed) || interval;
       const devices = devicesShown.map(([key, label]) => {
         const device = item.devices?.[key], value = deviceReading(device);
         return value ? small(join(say(label, value), !deviceCutoffs.get(key) && cutoff(device.at))) : '';
       }).join('');
       const logo = iconUrl ? `<img class="pc-app-icon" src="${iconUrl}" alt="" loading="lazy" decoding="async">` : '';
-      const reading = version || (item.installed === false ? '未安装' : '');
+      const reading = version || (item.installed === false ? '未安装' : U.fieldText(item.version_gap, viewer));
       return '<div class="pc-row pc-tool"><p class="pc-tool__head">' + logo + title(name) +
         '<span class="pc-nowrap">' + esc(reading || '版本没取到') + '</span></p>' + small(date) +
         (devices ? '<div class="pc-tool__devices">' + devices + '</div>' : '') + '</div>';
