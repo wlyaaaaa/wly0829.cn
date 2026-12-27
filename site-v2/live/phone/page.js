@@ -143,7 +143,8 @@
   };
   const paragraph = text => `<p class="use-note">${fh(text && typeof text === 'object' ? text : humanText(text))}</p>`;
   const detail = (label, text) => pcOffline() && !text ? '' : `<div><dt>${fh(label, '读数', 'label')}</dt><dd>${fh(text ?? unread(), sp(label))}</dd></div>`;
-  const chartPack = key => packs.get(key)?.viewer === viewer && !phoneRead?.publicPaused && !denied(phoneRead?.meta || phoneRead) ? packs.get(key) : null;
+  const chartsBlocked = () => phoneRead?.publicPaused || denied(phoneRead?.meta || phoneRead);
+  const chartPack = key => packs.get(key)?.viewer === viewer && !chartsBlocked() ? packs.get(key) : null;
   const series = (key, id) => chartPack(key)?.series?.find(s => s.id === id);
   const chartPrivate = value => viewer !== 'owner' && value &&
     (value.hidden === true || value.hidden_block || value.visibility === 'owner' || value.public === 'owner');
@@ -677,8 +678,11 @@
     const shown = chartPack(key) && shownRanges[key], target = ranges[key] || '24h';
     for (const b of nav.querySelectorAll('[data-range]')) b.setAttribute('aria-pressed', String(b.dataset.range === (shown || target)));
     const state = chartStates[key], switching = shown && shown !== target;
-    nav.querySelector('[role="status"]').textContent = !switching ? '' : rangeFailed(state)
-      ? `${rangeName(target)}没读到，图里仍是${rangeName(shown, true)}` : `正在读取${rangeName(target, true)}…`;
+    const status = nav.querySelector('[role="status"]');
+    status.innerHTML = !switching ? '' : rangeFailed(state)
+      ? U.waitMissingHtml(state.offline || pcOffline() ? null : state.nextAt,
+        `${rangeName(target)}没读到，图里仍是${rangeName(shown, true)}`, true)
+      : U.waitLine(U.waitWord, rangeName(target));
   }
   function rangeBar(el, key, label) {
     const nav = document.createElement('div'); nav.className = 'phone-range';
@@ -1318,7 +1322,7 @@
       const history = ranged && chartPack(key)?.series?.some(s => !chartPrivate(s) && (s.daily_states?.days?.length ||
         s.items?.length || s.points?.some(([, v]) => Number.isFinite(v)) || Object.values(s.timeline?.rows || {}).some(r => !chartPrivate(r) && r?.spans?.length)));
       // 当天概要与图表分别读取。当天缺记录也保留已有的历史，以及原来切到七天的入口。
-      const available = history || ranged && !pcOffline() && chartDone.has(key) && !denied(chartStates[key]?.meta) && !chartStates[key]?.publicPaused;
+      const available = !chartsBlocked() && (history || ranged && !pcOffline() && chartDone.has(key) && !denied(chartStates[key]?.meta) && !chartStates[key]?.publicPaused);
       if (!available && done && phone?.state === 'unknown' && !pcOffline()) return { key, name, pic: groupPics[key], palette: palettes[i], ...given, line: pendingRead(phoneRead, given?.why), empty: true, figures: [] };
       const headerNote = text => ['collect', 'apps'].includes(key) && typeof text === 'string'
         ? text.split(' · ').filter(part => !/^(?:记录未覆盖完整统计时段，只统计已观察部分|近 24 小时有时段缺执行回执，只统计已经收到的次数)[。.]?$/.test(part.trim())).join(' · ') : text;
@@ -1564,7 +1568,7 @@
     },
     link(s) {
       phoneRead = s;
-      if (s.publicPaused || denied(s.meta)) { packs.clear(); board.data({ series: [] }); }
+      syncPhoneCharts();
       bar?.set(s); Light.offline(s.offline);
 
       const next = s.conn?.stage === 'off' ? '关机了' : s.offline ? '连不上' : '';
@@ -1575,6 +1579,28 @@
       U.blockNote(hero.querySelector('.card__body'), s);
     },
   });
+  function redrawCharts(pack) {
+    board.data({ ...pack, series: [...packs.values()].filter(p => p.viewer === viewer).flatMap(p => p.series) });
+    refresh();
+  }
+  function showReadyChart(key) {
+    const state = chartStates[key], ready = state?.ready;
+    if (!ready || chartsBlocked() || ready.pack.viewer !== viewer) return;
+    delete state.ready;
+    shownRanges[key] = ready.span;
+    chartDone.add(key); packs.set(key, ready.pack);
+    redrawCharts(ready.pack); paintRange(key);
+    if (phone) Light.tone(hero, phoneHeroStatus().tone);
+  }
+  function syncPhoneCharts() {
+    if (chartsBlocked()) {
+      packs.clear();
+      for (const key of Object.keys(shownRanges)) { delete shownRanges[key]; paintRange(key); }
+      board.data({ series: [] });
+    } else {
+      for (const key of Object.keys(chartStates)) showReadyChart(key);
+    }
+  }
   function watchCharts(keys = Object.keys(names)) {
     for (const key of keys) {
     const current = generations[key] = (generations[key] || 0) + 1, span = ranges[key] || '24h';
@@ -1590,25 +1616,21 @@
       const css = getComputedStyle(chapter), battery = chapter.querySelector('.phone-battery-overlay');
       return chapter.clientWidth - parseFloat(css.paddingLeft) - parseFloat(css.paddingRight) - (battery ? parseFloat(getComputedStyle(battery).paddingRight) : 0);
     };
-    const redraw = pack => {
-      board.data({ ...pack, series: [...packs.values()].filter(p => p.viewer === viewer).flatMap(p => p.series) });
-      refresh(); paintRange(key);
-    };
-    let revoked = false;
+    // watchChart 只在 data 回调中还原实测点。等同次 link 确认权限，主读数晚到时保留这份已还原的图。
+    let received;
     const callbacks = {
       data(d, meta) {
-        if (current !== generations[key] || revoked || !d || denied(meta) || phoneRead?.publicPaused || denied(phoneRead?.meta || phoneRead)) return;
-        chartStates[key] = { phase: 'ready', meta, nextAt: meta.nextAt, readFailed: meta.readFailed };
+        if (current !== generations[key]) return;
+        received = null;
+        if (!d || denied(meta)) return;
         const p = meta.source === 'fixture' && d.ranges ? d.ranges[span] : d;
         if (!p || p.q === 'warming') return;
-        shownRanges[key] = span;
-        chartDone.add(key); packs.set(key, { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) });
-        redraw(p);
-        if (phone) Light.tone(hero, phoneHeroStatus().tone);
+        received = { span, pack: { ...p, viewer: meta.viewer?.kind || 'public', series: (p.series || []).filter(s => s.group === key) } };
       },
       phase(s) {
         if (current !== generations[key]) return;
-        revoked = !!(s.publicPaused || denied(s.meta) || s.phase === 'paused');
+        const revoked = s.publicPaused || denied(s.meta) || s.phase === 'paused';
+        if (revoked) received = null;
         if (!revoked && s.data != null) return;
         chartStates[key] = s;
         if (!packs.has(key)) board.groupPhase(key, s);
@@ -1617,13 +1639,16 @@
           if (revoked || !chartPack(key) || s.meta?.viewer?.kind && s.meta.viewer.kind !== viewer) {
             delete shownRanges[key]; packs.delete(key);
           }
-          redraw();
+          redrawCharts(); paintRange(key);
         }
       },
       link(s) {
         if (current !== generations[key]) return;
-        if (revoked && s.data && !s.publicPaused && !denied(s.meta)) { revoked = false; callbacks.data(s.data, s.meta); }
-        chartStates[key] = s; U.blockNote($(`grp-${key}`), s);
+        const ready = s.data && !s.publicPaused && !denied(s.meta) && (received || chartStates[key]?.ready);
+        received = null;
+        chartStates[key] = ready ? { ...s, ready } : s;
+        showReadyChart(key);
+        paintRange(key); U.blockNote($(`grp-${key}`), s);
       },
     };
     watches[key] = V.watchChart('phone/charts', key, span, width, callbacks);

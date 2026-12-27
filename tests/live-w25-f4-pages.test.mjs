@@ -16,10 +16,11 @@ function source(path) {
   };
 }
 
+const wait = run(readFileSync(new URL('../site-v2/live/_lib/live-wait.js', import.meta.url), 'utf8') + '\nwindow.LiveWait', { window: {}, document: {}, setTimeout: noop });
 test('副屏在线补数后按格核采时，开机与测温分开，真零可替换，撤回不复用', () => {
   const part = source('home-build/site/home'), views = {};
   const render = run(part('function uptimeText', 'function paintCell') + part('const down =', 'renderScreen(null, null, true)') +
-    '(cells, meta, cloud, now) => { cloudScreen = cloud; renderScreen({cells}, meta, false, now); }', {
+    '(cells, meta, cloud, now) => { cloudScreen = cloud; renderScreen({cells}, meta, meta.warming, now); }', {
     root: { classList: { contains: () => false } }, cellTargets: ['ai', 'need', 'maintenance', 'computer'].map(id => [id]),
     document: {}, panels: [{ cells: ['ai', 'need', 'maintenance', 'computer'] }], panelState: {},
     paintCell(id, view) { views[id] = view; return -1; },
@@ -38,9 +39,11 @@ test('副屏在线补数后按格核采时，开机与测温分开，真零可�
   assert.match(views.maintenance.sub, /10:09/); assert.match(views.computer.sub, /开机 3 小时\n截至 10:08/);
   show(cells(time(11), 0, 40, 14400, time('07')), time(12));
   assert.equal(views.computer.num, '45'); assert.match(views.computer.sub, /开机 4 小时\n截至 10:08/);
+  show(cells(time(15), 1, 43, 600), time(15));
+  assert.ok([views.need, views.maintenance, views.computer].every(v => !v.cutoff && !v.sub.includes('截至')));
   show(cells(time('03'), 1, 49, 600), time(13), null, { viewer: { kind: 'public' } });
   assert.equal(views.need.num, '1'); assert.equal(views.computer.num, '49');
-  render(cells(time('03'), 2, 48, 3600), { viewer: { kind: 'public' } }, null, '2026-12-28T00:01:00+08:00');
+  render(cells(time('03'), 2, 48, 3600), { viewer: { kind: 'public' }, warming: true }, null, '2026-12-28T00:01:00+08:00');
   assert.ok([views.maintenance, views.computer].every(v => !v.num && !v.sub));
   show([], time(13), null, { withdrawn: true });
   assert.ok(Object.values(views).every(v => !v.num && !v.sub));
@@ -77,38 +80,51 @@ test('本人自动任务整批替换 52→51，首批同样、总数同样也能
   board.finished = { data: { total: 50, items: rows.slice(0, 50) }, meta: { at: '10:02', rev: 4, viewer: owner } };
   api.readBack('finished', board.finished, { scope: 'board', status: 'finished' });
   await change(51, '10:03', 5, '再次增加', 50);
+  const query = { scope: 'board', status: 'finished' }, meta = { viewer: owner, source: 'net', at: '10:04' };
+  api.readBack('finished', { ...board.finished, meta }, query);
+  calls.shift().resolve({ meta: { ...meta, at: '10:05' }, data: { items: rows.slice(50, 51) } }); await turn();
+  assert.equal(calls.length, 1); assert.equal(calls.shift().query.cursor, undefined); assert.ok(api.backPages.get('finished').checkingHead);
 });
 
 test('手机切档跟随实际图表，双向失败可重试，旧订阅和撤回后的迟到包不回填', () => {
   const part = source('live/phone/page'), calls = [], status = {}, meta = { viewer: owner };
   const buttons = ['24h', '7d'].map(range => ({ dataset: { range }, setAttribute(_, v) { this.on = v === 'true'; } }));
   const nav = { querySelector: () => status, querySelectorAll: () => buttons, addEventListener(_, fn) { this.click = fn; } };
+  let drawn;
   const chart = run(part('const denied =', 'function canReadDays') + part('const ranges =', 'const isPartial') +
-    part('const chartPack =', 'function chartMessage') + part('const rangeName =', 'function buildChapter') +
-    part('function watchCharts(', 'function watchBlock') +
-    "rangeBar({append(){}}, 'usage', '用机'); watchCharts(['usage']); () => chartPack('usage')?.id", {
+    part('const chartsBlocked =', 'function chartMessage') + part('const rangeName =', 'function buildChapter') +
+    part('function redrawCharts(', 'function watchBlock') +
+    "rangeBar({append(){}}, 'usage', '用机'); watchCharts(['usage']); (s) => { if(s){phoneRead=s; syncPhoneCharts()} return chartPack('usage')?.id }", {
+    U: { ...wait, blockNote: noop },
     viewer: 'owner', phone: null, phoneRead: null, pcOffline: () => false, C: { sync: noop }, document: { createElement: () => nav },
-    $: () => ({ querySelector: () => nav }), board: { groupPhase: noop, data: noop }, refresh: noop,
+    $: () => ({ querySelector: () => nav }), board: { groupPhase: noop, data: d => { drawn = d; } }, refresh: noop,
     V: { watchChart(_, key, span, size, cb) { calls.push(cb); return { stop: noop }; } },
   });
   const click = index => nav.click({ target: { closest: () => buttons[index] } });
   const fail = () => calls.at(-1).phase({ phase: 'none', readFailed: true, meta: { ...meta, status: 503 } });
-  const show = (id, cb = calls.at(-1)) => cb.data({ id, series: [{ group: 'usage' }] }, meta);
-  show('day'); click(1); assert.match(status.textContent, /正在读取近 7 天/); fail();
-  assert.ok(buttons[0].on); assert.equal(chart(), 'day'); assert.match(status.textContent, /近 7 天没读到，图里仍是 24 小时/);
+  const show = (id, cb = calls.at(-1), data = { id, series: [{ group: 'usage' }] }) => { cb.data(data, meta); cb.link({ data, meta }); };
+  show('day'); click(1); assert.match(status.innerHTML, /wait--line.*近 7 天/); fail();
+  const failure = { phase: 'none', nextAt: new Date(Date.now()+6000).toISOString(), meta };
+  calls.at(-1).link(failure); assert.match(status.innerHTML, /wait__again/);
+  calls.at(-1).link({ ...failure, offline: true }); assert.doesNotMatch(status.innerHTML, /wait__again/);
+  assert.ok(buttons[0].on); assert.equal(chart(), 'day'); assert.match(status.innerHTML, /近 7 天没读到，图里仍是 24 小时/);
   click(1); assert.equal(calls.length, 3); show('week'); show('late', calls[1]);
-  assert.equal(chart(), 'week'); assert.ok(buttons[1].on); assert.equal(status.textContent, '');
-  click(0); fail(); assert.match(status.textContent, /24 小时没读到，图里仍是近 7 天/); assert.ok(buttons[1].on);
+  assert.equal(chart(), 'week'); assert.ok(buttons[1].on); assert.equal(status.innerHTML, '');
+  click(0); fail(); assert.match(status.innerHTML, /24 小时没读到，图里仍是近 7 天/); assert.ok(buttons[1].on);
   show('day'); assert.ok(buttons[0].on); click(1); click(0); show('late', calls.at(-2)); assert.equal(chart(), 'day');
-  calls.at(-1).phase({ phase: 'gone', meta: { withdrawn: true } }); show('late');
-  assert.equal(chart(), undefined); assert.equal(status.textContent, '');
+  const cb = calls.at(-1), raw = { id: '恢复', series: [{ group: 'usage', read_points: { values: [6], start: 1, step: 1 }, points: [] }] };
+  const expand = run(source('live/_lib/live-viz')('function sourcePoints(', 'function watchChart(') + 'sourcePoints');
+  cb.phase({ phase: 'gone', meta: { withdrawn: true } }); cb.data(raw, meta);
+  assert.equal(chart({ publicPaused: true }), undefined); assert.equal(status.innerHTML, '');
+  cb.data(expand(raw), meta); cb.link({ data: raw, meta }); assert.equal(chart(), undefined);
+  assert.equal(chart({ meta }), '恢复'); assert.equal(drawn.series[0].points[0][1], 6);
 });
 
 test('手机当日无覆盖仍能展开近 7 天用机、上网和电量', () => {
   const part = source('live/phone/page'), keys = ['usage', 'network', 'battery'], map = v => Object.fromEntries(keys.map(k => [k, v]));
   let groups;
   run(part('function refresh()', 'const board = V.board') + 'refresh()', {
-    phone: { blocks: map({ state: 'unavailable' }) }, done: true, chartDone: new Set(keys), chartStates: {}, names: map('图表'),
+    chartsBlocked: () => false, phone: { blocks: map({ state: 'unavailable' }) }, done: true, chartDone: new Set(keys), chartStates: {}, names: map('图表'),
     shownRanges: map('7d'), figures: map([]), groupPics: {}, palettes: [], chartPrivate: () => false, pcOffline: () => false,
     chartPack: key => ({ series: [key === 'usage' ? { daily_states: { days: [{ phone: { on: 45 } }] } }
       : key === 'network' ? { timeline: { rows: { day: { spans: [[100, 1]] } } } } : { points: [[100, 45]] }] }),
@@ -159,26 +175,32 @@ test('安全页短命进程 100 条预览不冒充总量，首读和续读都可
   const press = retry => click({ target: { closest: () => ({ dataset: { auditMore: id, ...retry }, closest: () => host }) } });
   replies.push(fail, ok, fail, { meta: ok.meta, data: { rows: rows.slice(0, 1), total: 101 } });
   await api.auditFill(key); assert.match(host.innerHTML, /只读到一部分，重新读取/); assert.doesNotMatch(host.innerHTML, /还有 95/);
-  press({ retry: '' }); await turn(); assert.equal(page.total, 101); assert.equal(api.auditShown.has(id), false);
+  assert.equal(host.innerHTML.match(/more__chev/g).length, 2); press({ retry: '' }); assert.match(host.innerHTML, /aria-busy="true">等/);
+  await turn(); assert.equal(page.total, 101); assert.equal(api.auditShown.has(id), false);
   api.auditShown.set(id, 100); await api.auditFill(key); assert.match(host.innerHTML, /再取下一批/);
   press(); await turn(); assert.equal(page.rows.length, 101); assert.equal(api.auditShown.get(id), 100);
 });
 
 test('电脑响应首读 503 留卡重试，撤回与 403 清除', async () => {
   const host = { querySelector: noop }, window = {}, timers = [];
-  let meta = { status: 503, viewer: owner };
-  window.Live = { get: async () => ({ meta }) };
-  run(readFileSync(new URL('../site-v2/live/_lib/live-wait.js', import.meta.url), 'utf8'), { window, document: {} });
-  window.LiveUI = { ...window.LiveWait, near: (_, fn) => fn(), html: (el, html) => { el.innerHTML = html; } };
+  let link, meta = { status: 503, viewer: owner };
+  window.Live = { get: async () => ({ meta }), watch: (_, q, cb) => { link = cb.link; } };
+  window.LiveUI = { ...wait, esc: String, time: String, near: (_, fn) => fn(), html: (el, html) => { el.innerHTML = html; } };
   run(readFileSync(new URL('../site-v2/live/computer/responsiveness.js', import.meta.url), 'utf8'), {
     window, document: { addEventListener: noop }, performance, clearTimeout, setTimeout: f => timers.push(f),
   });
   const push = window.ComputerResponsiveness.mount(host); await turn();
   assert.equal(host.hidden, false); assert.match(host.innerHTML, /近 5 分钟电脑响应.*电脑响应没读到，正在重试/);
+  assert.match(host.innerHTML, /wait__again/);
   for (const denial of [{ status: 503, withdrawn: true }, { status: 403 }]) {
     meta = { ...denial, viewer: owner }; await timers.shift()(); push(null, 'owner');
     assert.equal(host.hidden, true); assert.equal(host.innerHTML, '');
   }
+  meta = { status: 404, viewer: owner }; await timers.shift()();
+  assert.ok(host.hidden); assert.equal(timers.length, 0);
+  link({ publicPaused: true, meta }); push(null, 'owner'); assert.ok(host.hidden);
+  const data = { responsiveness: { window_end: new Date().toISOString(), frametime_spike_samples: 27 } };
+  link({ data, meta: { viewer: owner, status: 200 } }); assert.ok(!host.hidden); assert.match(host.innerHTML, /27 次/);
 });
 
 test('已完工但没有评估样本时给出真实件数', () => {

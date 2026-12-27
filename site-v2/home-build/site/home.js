@@ -372,10 +372,15 @@ function renderScreen(data, meta, pending = false, now) {
     let source = Array.isArray(data?.cells) ? data.cells.find(item => item?.id === id) : null;
     let at = id === 'computer' ? cpuSampleAt(source) : aiCellAt(source);
     const waiting = source?.q === 'warming';
-    // “今天”的维护数不能沿用跨日的回包或页面内副本。其余读数继续沿用各自的上一次。
-    const maintenance = id === 'maintenance';
-    if (maintenance) for (const key of [id, 'maintenance-complete']) if (otherDay(lastReadings.get(key)?.at)) lastReadings.delete(key);
+    // 维护数和测温只用当天记录，跨日后即便还在准备新数据也不沿用昨天的值。
+    const maintenance = id === 'maintenance', daily = maintenance || id === 'computer';
+    if (daily && otherDay(lastReadings.get(id)?.at)) lastReadings.delete(id);
+    if (maintenance && otherDay(lastReadings.get('maintenance-complete')?.at)) lastReadings.delete('maintenance-complete');
     const facts = cellFacts(id, waiting || source?.q === 'unknown' || (maintenance && otherDay(at)) ? null : source);
+    if (id === 'computer' && otherDay(at)) {
+      facts.cpu = null;
+      if (pending) facts.uptime = null;
+    }
     const read = (entry, values, info) => id === 'ai' ? aiCellView(entry, info, owner, pending, now)
       : maintenance ? maintenanceCellView(entry, values, info, owner, pending || waiting, now)
       : cellView(id, values, owner, pending || waiting, down);
@@ -447,7 +452,9 @@ function renderScreen(data, meta, pending = false, now) {
       // 不完整读数不能覆盖本页最后一次完整的 AI/自动维护读数。
       if ((id === 'ai' || maintenance) && !aiCellPartial(source)) lastReadings.set(`${id}-complete`, reading);
     }
-    if (id !== 'ai' && !view.off && !view.cutoff && view.num && !view.placeholderZero) {
+    const age = currentTime - Date.parse(at);
+    if (id !== 'ai' && !view.off && !view.cutoff && view.num && !view.placeholderZero &&
+        (copy || retain || isOldReading(source, meta, age))) {
       const stamp = cutoffText(at, now, '截至');
       if (stamp) { view.cutoff = true; view.sub = [view.sub, stamp].filter(Boolean).join('\n'); view.label += `，${stamp}`; }
     }

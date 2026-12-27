@@ -203,17 +203,18 @@
             break;
           }
           if (s?.readFailed || !Array.isArray(s?.data?.items) || U.listAudience(s.meta) !== audience ||
-              !visitor && (s.meta.at !== st.meta.at || s.meta.viewer?.device !== st.meta.viewer?.device)) break;
-          if (publicBoard || !visitor && query.scope === 'board') {
+              !visitor && s.meta.viewer?.device !== st.meta.viewer?.device) break;
+          const changedAt = !visitor && s.meta.at !== st.meta.at;
+          if (publicBoard || !visitor && query.scope === 'board' || changedAt) {
             const all = cursorOf(s.data) == null && [...d.items, ...job.rows, ...s.data.items];
-            const mismatch = publicBoard ? !sameBatch(s) : s.data.total != null && s.data.total !== d.total;
+            const mismatch = publicBoard ? !sameBatch(s) : changedAt || s.data.total != null && s.data.total !== d.total;
             if (mismatch || all && (publicBoard || Number.isFinite(d.total)) && (all.length !== d.total ||
                 new Set(all.map(row => row.category + ':' + row.run_id)).size !== d.total)) {
               // 首批走原订阅重新确认一次，有整组就整组换；仍错批则保留新首批和缺读提示，等正常刷新。
               job.mismatch = true;
               if (!job.reread && st.meta.source === 'net' && !st.offline) {
                 job.checkingHead = true;
-                try { await Live.get('automation/runs', query).catch(() => null); }
+                try { await Live.get('automation/runs', query, null, true).catch(() => null); }
                 finally { job.checkingHead = false; }
               }
               break;
