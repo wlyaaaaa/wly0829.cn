@@ -166,7 +166,9 @@
   }
   bar.addEventListener('live:anchor-landed', landed);
   bar.addEventListener('focusin', landed);
-  bar.addEventListener('keydown', landed);
+  bar.addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ' || bar.querySelector(':focus-visible')) landed();
+  });
   window.addEventListener('hashchange', landed);
   window.addEventListener('scroll', () => {
     if (ticking) return;

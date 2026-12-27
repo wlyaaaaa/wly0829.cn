@@ -12,7 +12,10 @@
   const key = 'wly-live-view', site = /(^|\.)wly0829\.cn$/i.test(location.hostname);
   const bar = document.getElementById('topbar'), live = location.pathname.startsWith('/live/');
   // owner／invalid：这台设备核过是不是本人（只管点下去怎么办）；shown：正文现在是哪一版（只管字）
-  const selectedPublic = () => sessionStorage.getItem(key) === 'public';
+  function selectedPublic(fallback = false) {
+    try { return sessionStorage.getItem(key) === 'public'; }
+    catch { return fallback; }
+  }
   const publicView = selectedPublic();
   let owner = false, invalid = false, shown = null, button, label;
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
@@ -65,8 +68,10 @@
         if (now !== 'owner' && !mine()) return void window.TrustModal?.show();
         // 确认中可直接看公开版。重载前再点就反转已选的目标，仍由同一次重载接过去。
         const reloadPending = Boolean(nextView);
-        nextView = (nextView || now) === 'public' ? 'owner' : 'public';
-        sessionStorage.setItem(key, nextView);
+        const target = (nextView || now) === 'public' ? 'owner' : 'public';
+        // 写不进标签页时保留原选择，不能让未保存的目标阻断后续读取。
+        try { sessionStorage.setItem(key, target); } catch { return; }
+        nextView = target;
         if (nextView === 'public') window.Live?.clearPrevious?.();
         if (reloadPending) return;
         clearTimeout(stopping);
@@ -112,7 +117,7 @@
   }
   window.LiveView = {
     switched,
-    selectionChanged: () => selectedPublic() !== publicView,
+    selectionChanged: () => selectedPublic(publicView) !== publicView,
     isPublic: () => publicView || nextView === 'public',
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),

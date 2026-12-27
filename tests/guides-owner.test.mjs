@@ -31,7 +31,7 @@ const script = path => readFileSync(new URL('../site-v2/' + path, import.meta.ur
 const flush = () => new Promise(setImmediate);
 const noop = () => {};
 
-async function openGuide(view = 'owner') {
+async function openGuide(view = 'owner', getItem) {
   const events = {}, paths = [], scrolls = [], slow = [];
   const session = new Map([['wly-live-view', view]]);
   const location = { hostname: 'wly0829.cn', pathname: '/guides/', hash: '', reloads: 0, reload() { this.reloads++; } };
@@ -55,7 +55,7 @@ async function openGuide(view = 'owner') {
   const context = vm.createContext({
     document, location, window: {}, URLSearchParams, AbortController, AbortSignal, scrollY: 0, innerHeight: 800,
     navigator: { onLine: true }, addEventListener: listen, requestAnimationFrame: noop, scrollTo: () => scrolls.push('top'),
-    sessionStorage: { getItem: key => session.get(key) ?? null, removeItem: key => session.delete(key) },
+    sessionStorage: { getItem: getItem ?? (key => session.get(key) ?? null), removeItem: key => session.delete(key) },
     localStorage: { getItem: () => 'x'.repeat(43) }, setTimeout: noop, clearTimeout: noop,
     history: { pushState: (_, __, hash) => { location.hash = hash; } },
     fetch: async (url, { signal }) => {
@@ -71,8 +71,27 @@ async function openGuide(view = 'owner') {
   vm.runInContext(script('first-layer/guides-page/guides.js'), context);
   await flush();
   const navigate = async hash => { location.hash = hash; events.hashchange(); await flush(); };
-  return { events, paths, slow, scrolls, location, document, session, main, article, navigate };
+  return { events, paths, slow, scrolls, location, document, session, main, article, navigate, liveView: context.window.LiveView };
 }
+
+test('初载或往返恢复时存储被禁，保留文档选版并继续读取手册', async () => {
+  for (const initiallyBlocked of [true, false]) {
+    let blocked = initiallyBlocked;
+    const p = await openGuide('public', key => {
+      if (blocked) throw new DOMException('存储不可用', 'SecurityError');
+      return key === 'wly-live-view' ? 'public' : null;
+    });
+    assert.equal(p.liveView.isPublic(), !initiallyBlocked);
+    p.events.pagehide();
+    blocked = true;
+    assert.equal(p.liveView.selectionChanged(), false);
+    p.events.pageshow({ persisted: true });
+    await flush();
+    assert.equal(p.location.reloads, 0);
+    assert.equal(p.paths.length, initiallyBlocked ? 4 : 0);
+    assert.equal(p.document.title, initiallyBlocked ? '原册 · 手册' : '公开稿');
+  }
+});
 
 test('往返缓存恢复手册时双向核对标签页选版，换版才重载，旧文档不再发请求', async () => {
   for (const before of ['public', 'owner']) {
@@ -149,4 +168,16 @@ test('键盘移入立即展开顶栏，焦点仍在时下滚不收，移出后�
   focus = null;
   scroll(1150, true);
   scroll(1000, false);
+  // 鼠标点完顶栏按钮仍保留焦点，但不匹配 :focus-visible。
+  events.focusin({ target: { id: 'wly-preview-view' } });
+  scroll(1200, true);
+  for (const key of ['ArrowDown', 'PageDown', 'Shift', 'Tab']) {
+    events.keydown({ key });
+    assert.equal(bar.dataset.hidden, 'true', key);
+  }
+  for (const key of ['Enter', ' ']) {
+    events.keydown({ key });
+    assert.equal(bar.dataset.hidden, 'false', key);
+    scroll(window.scrollY + 100, true);
+  }
 });
