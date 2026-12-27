@@ -153,7 +153,8 @@
     if (Math.abs(dy) < JITTER) return;
     // 第一屏里怎么滑都不收；滑过一整屏、到了第二屏，往下滑才收起
     const pastFirstScreen = y > window.innerHeight;
-    bar.dataset.hidden = dy > 0 && pastFirstScreen ? 'true' : 'false';
+    // 鼠标点击也会留下焦点，只有键盘操作需要让按钮一直留在屏幕上。
+    bar.dataset.hidden = dy > 0 && pastFirstScreen && !bar.querySelector(':focus-visible') ? 'true' : 'false';
     lastY = y;
   }
 
@@ -164,6 +165,8 @@
     bar.dataset.hidden = 'false';
   }
   bar.addEventListener('live:anchor-landed', landed);
+  bar.addEventListener('focusin', landed);
+  bar.addEventListener('keydown', landed);
   window.addEventListener('hashchange', landed);
   window.addEventListener('scroll', () => {
     if (ticking) return;

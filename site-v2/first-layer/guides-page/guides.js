@@ -20,9 +20,17 @@
     return true;
   }
   if (oldShortcut()) return;
-  let pinned, frame, rendered, controller, timer;
+  let pinned, frame, rendered, controller, requestedSlug, timer;
   const selection = () => /^#guide=([a-z0-9-]+)(?:&part=([a-z0-9][a-z0-9-]{0,63}))?$/.exec(location.hash);
   const selectedGuide = () => selection()?.[1];
+  const targetSlug = () => selectedGuide() || publicSlug;
+  // pushState / replaceState 不发 hashchange，读者也可能在等下一册时点回当前章节。
+  function setChapter(hash, replace = false) {
+    if (location.hash === hash) return;
+    if (replace) history.replaceState(null, '', hash || location.pathname + location.search);
+    else history.pushState(null, '', hash);
+    if (controller && requestedSlug !== targetSlug()) read();
+  }
   const escapeAttr = id => typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(id) : id.replace(/["\\]/g, '\\$&');
   const target = hash => {
     const id = hash.split('&part=').at(-1).replace(/^#/, '');
@@ -66,7 +74,7 @@
     revealPart(hash);
     const item = target(hash);
     if (!item) return;
-    if (location.hash !== hash) history.pushState(null, '', hash);
+    setChapter(hash);
     pinned = [...chapters.querySelectorAll('a')].find(a => a.hash === '#' + item.closest('section[id]')?.id);
     highlight();
     item.scrollIntoView({behavior: 'smooth'});
@@ -99,7 +107,7 @@
     event.preventDefault();
     pinned = a;
     highlight();
-    history.pushState(null, '', a.hash);
+    setChapter(a.hash);
     target(a.hash)?.scrollIntoView({ behavior: 'smooth' });
   });
 
@@ -120,8 +128,7 @@
   filters.addEventListener('click', event => {
     const button = event.target.closest('button');
     if (!button) return;
-    if (location.hash) history.replaceState(null, '', location.pathname + location.search +
-      (selectedGuide() ? '#guide=' + selectedGuide() : ''));
+    if (location.hash) setChapter(selectedGuide() ? '#guide=' + selectedGuide() : '', true);
     filterBy(button.dataset.filter);
   });
   function selectLane(swim, selected) {
@@ -139,7 +146,7 @@
       if (item?.closest('#reasons-list')) {
         event.preventDefault();
         revealPart(link.hash);
-        if (location.hash !== link.hash) history.pushState(null, '', link.hash);
+        setChapter(link.hash);
         item.scrollIntoView({behavior: 'instant'});
       } else revealPart(link.hash);
       return;
@@ -172,7 +179,7 @@
       } else if (opening === list.hidden) {
         showReasons(roster, opening);
         if (!opening) {
-          if (target(location.hash)?.closest('#reasons-list')) history.replaceState(null, '', '#task-grid');
+          if (target(location.hash)?.closest('#reasons-list')) setChapter('#task-grid', true);
           roster.querySelector('[data-view="matrix"]').focus({preventScroll:true});
           const saved = viewPosition.get(roster);
           if (saved) {
@@ -763,14 +770,18 @@
   function clear() { cancel(); showPublic(); }
   async function read() {
     cancel();
+    // 恢复文档时，visibilitychange 可能先于 pageshow。旧文档不抢先按旧选择取数。
+    if (window.LiveView?.selectionChanged?.()) return;
     const token = deviceToken();
     if (publicView() || !navigator.onLine || (!token && !lan && !local)) return showPublic();
     if (document.hidden) return showPublic(true);
     const request = controller = new AbortController();
+    requestedSlug = targetSlug();
+    const current = () => controller === request && requestedSlug === targetSlug();
     const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/' :
       !token && lan ? 'http://' + location.hostname + ':' + lanPort + '/__live/' : '/__live/';
     function checkDevice() {
-      if (controller !== request || publicView() || !navigator.onLine || token !== deviceToken()) throw new Error('设备已变更');
+      if (!current() || publicView() || !navigator.onLine || token !== deviceToken()) throw new Error('手册或设备已变更');
     }
     async function get(path, retried = false) {
       checkDevice();
@@ -800,10 +811,14 @@
     }
     try {
       const index = await get('catalog');
+      if (!current()) return;
       const selected = selectedGuide();
       const privateRow = index.catalog.find(row => row.slug === selected && row.visibility === 'A');
       // 本册的带册名锚点仍是同一正文，定时核对目录时保留读者已选的操作。
-      if (selected && !privateRow && !(window.GuideInteraction && publicPart())) showPublic();
+      if (selected && !privateRow && !publicPart()) {
+        showPublic();
+        requestedSlug = publicSlug;
+      }
       const slug = privateRow?.slug || publicSlug;
       const row = index.catalog.find(row => row.slug === slug);
       if (!row) return showPublic();
@@ -811,6 +826,7 @@
       const id = index.version + ':' + slug;
       if (rendered === id) return showCatalog(index.catalog);
       const result = await get('item/' + encodeURIComponent(slug) + '?version=' + index.version);
+      if (!current() || slug !== targetSlug()) return;
       if (!result) return showLocked(index, slug);
       if (result.version !== index.version || result.item.slug !== slug || result.item.visibility !== row.visibility) {
         throw new Error('正文与目录不匹配');
@@ -818,9 +834,12 @@
       showOwner(result.item, id);
       showCatalog(index.catalog);
     } catch {
-      if (controller === request) showPublic();
+      if (current()) showPublic();
     } finally {
-      if (controller === request) timer = setTimeout(read, 15000);
+      if (controller === request) {
+        controller = null;
+        timer = setTimeout(read, 15000);
+      }
     }
   }
 
@@ -829,11 +848,13 @@
   });
   document.addEventListener('visibilitychange', read);
   addEventListener('hashchange', () => {
-    if (oldShortcut()) return;
+    if (oldShortcut()) return cancel();
     release();
+    const slug = targetSlug();
+    if (controller ? requestedSlug !== slug : main.dataset.slug !== slug) read();
+    if (slug !== main.dataset.slug) return;
     if (selectedGuide() === main.dataset.slug || (interactive() && !selectedGuide() && target(location.hash)) ||
         (article.dataset.slug === 'command-my-ai' && target(location.hash)?.closest('#reasons-list, #task-grid, details, .slash tr'))) locate();
-    else if (selectedGuide() || main.dataset.slug !== publicSlug) read();
   });
   addEventListener('storage', event => {
     if (event.key === 'wly-cockpit-device' || event.key === null) { clear(); read(); }
@@ -841,6 +862,10 @@
   addEventListener('offline', clear);
   addEventListener('online', read);
   addEventListener('pagehide', () => { cancel(); showPublic(true); });
-  addEventListener('pageshow', event => { if (event.persisted) read(); });
+  addEventListener('pageshow', event => {
+    if (!event.persisted) return;
+    if (window.LiveView?.selectionChanged?.()) return location.reload();
+    read();
+  });
   read();
 })();

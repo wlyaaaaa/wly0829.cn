@@ -40,6 +40,11 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
   transition: transform .95s cubic-bezier(.4, 0, .2, 1), opacity .7s ease .12s;
 }
 
+/* 键盘移入时从按钮已在屏内的那一帧开始，保留后半段回落动效。 */
+.topbar[data-hidden="false"]:has(:focus-visible) {
+  transition-delay: -.28s, -.18s;
+}
+
 /* 悬浮的样式：整条玻璃离开窗口边缘，四角变圆。本人选的是这个，页面上写 data-style="float" */
 .topbar[data-style="float"] {
   /* --side：玻璃离窗口左右两边各留多少。本人 14:40 在试看页上调的是 16 */

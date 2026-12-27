@@ -1,8 +1,7 @@
 // 当前窗口独立选公开版；设备配对与操作权限保持原样。
 // 本人 11-24 禁令：公开版和本人版是同一套页面、同一套按钮，按权限给各自内容。访客也看到这颗切换按钮，
 // 点了弹全站现成的“这台设备还不是可信设备”（trust-modal.js），不切换；本人照旧能切。
-// 本人 11-24 15:30（M735）：按钮放进页眉，右边第一颗（“几点读到”左边）。只有实况各页和规则页分公开版、本人版，
-// 也只有这两处加载本文件，所以别的页面没有这颗按钮。
+// 本人 11-24 15:30（M735）：按钮放进页眉，右边第一颗（“几点读到”左边）。实况、规则和手册页共用。
 // 本人 12-03 02:25（M1619）：「右上角显示公开版=公开版，本人版=本人版」。字写现在正文是哪一版，不再写点了去哪一版
 // （替换 11-28 01:17 M1151 的“写要去的那一版”）；左边一个切换图标，点一下像刷新那样转起来，切过去，切完停下。
 // 图标是两道首尾相追的箭头（一黑一绿），不跟页眉“几点读到”那颗单箭头刷新图标同一个。
@@ -13,7 +12,9 @@
   const key = 'wly-live-view', site = /(^|\.)wly0829\.cn$/i.test(location.hostname);
   const bar = document.getElementById('topbar'), live = location.pathname.startsWith('/live/');
   // owner／invalid：这台设备核过是不是本人（只管点下去怎么办）；shown：正文现在是哪一版（只管字）
-  let publicView = sessionStorage.getItem(key) === 'public', owner = false, invalid = false, shown = null, button, label;
+  const selectedPublic = () => sessionStorage.getItem(key) === 'public';
+  const publicView = selectedPublic();
+  let owner = false, invalid = false, shown = null, button, label;
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
   const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - (v.clicked ?? v.at) < 20000 ? v : null; } catch { return null; } })();
@@ -111,6 +112,7 @@
   }
   window.LiveView = {
     switched,
+    selectionChanged: () => selectedPublic() !== publicView,
     isPublic: () => publicView || nextView === 'public',
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),
