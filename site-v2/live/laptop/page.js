@@ -259,12 +259,16 @@
     read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct));
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');
-    const tsOld = unconfirmed && typeof x?.tailscale_online === 'boolean';
-    const tsAt = x?.connection_source === 'tailscale' && seen;
-    const pastNetwork = tsOld && tsAt ? `最后确认${x.tailscale_online ? '在线' : '离线'} ${U.esc(time(tsAt, now))}` : '当前未确认';
+    // 联网方式和 Tailscale 都是笔记本自报的，主机探测的 observed_at 不能给它们续时。
+    const networkAt = last && Date.parse(x.at) <= now ? last : '';
+    const networkOld = !checked || state.offline || state.meta?.source === 'fallback' ||
+      !networkAt || readingsOld || x.q === 'stale' || x.stale === true;
+    const tailscale = networkOld && typeof x?.tailscale_online === 'boolean'
+      ? networkAt ? `上次${x.tailscale_online ? '在线' : '离线'} ${U.esc(networkAt)}` : '当前未确认'
+      : truth(x?.tailscale_online, '在线', '离线', '状态', true);
     read('network', x?.network_type == null ? missingMetric('联网方式')
-      : display({ wifi: 'Wi-Fi', ethernet: '有线' }[x.network_type] ?? x.network_type, '联网方式'),
-      pending ? '' : `Tailscale ${tsOld ? pastNetwork : truth(x?.tailscale_online, '在线', '离线', '状态', true)}`);
+      : (networkOld ? '上次 ' : '') + display({ wifi: 'Wi-Fi', ethernet: '有线' }[x.network_type] ?? x.network_type, '联网方式'),
+      pending ? '' : `Tailscale ${tailscale}`);
     // 远程连接看 data.remote 里副机 MCP 自己那一行（state、at、authenticated_at），写法和电脑页一样
     const remote = state.data?.remote || [];
     const mcp = remote.find(row => row.role === 'primary' && row.id === 'secondary-mcp') ||
