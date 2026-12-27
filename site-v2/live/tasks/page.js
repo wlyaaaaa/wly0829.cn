@@ -177,6 +177,7 @@
     if (t.not_running_reason === 'never') return 'never';
     if (t.state === 'failed') return 'failed';
     if (t.state === 'warn') return 'warn';
+    if (t.state === 'success' && t.last?.result === 'skipped') return 'skipped';
     return { running: 'running', success: 'ok', skipped: 'skipped', never: 'never' }[t.state]
       || (['ok', 'failed', 'skipped'].includes(t.last?.result) ? t.last.result : 'unknown');
   }
@@ -184,7 +185,7 @@
   // 没写用途＝分在“用途未登记”；新增、状态变化按 changes7 的 kind；要处理跟行灯共用后台判断。
   const changeIds = kinds => new Set((page?.changes7 || []).filter(c => kinds.includes(c?.kind)).map(c => c.id));
   // 运行数取 Windows 盘查时的状态，行里的上次结果可能稍晚才写入。
-  const runningAtSample = t => !t.missing_from_windows && t.enabled !== false && t.not_running_reason !== 'disabled'
+  const runningAtSample = t => t.missing_from_windows !== true && t.enabled !== false && t.not_running_reason !== 'disabled'
     && t.source_readable !== false && !['disabled', 'failed'].includes(t.state)
     && (t.windows_activity === 'running' || t.state === 'running');
   const STAT = {
@@ -237,7 +238,7 @@
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
       // 常驻的任务出错停下时，右栏写“原定一直开着”，跟左边这次的状态分开（M1633）
-      const timedOnly = t.mode === 'resident' && t.trigger_types?.length === 1 && t.trigger_types[0] === '按计划' && typeof t.schedule === 'string' && t.schedule;
+      const timedOnly = t.mode === 'resident' && t.trigger_types?.length === 1 && t.trigger_types[0] === '按计划' && typeof t.schedule === 'string' && t.schedule.trim();
       const mode = timedOnly || (MODE[t.mode] === '一直开着' && (failed || lastState === 'failed') && state !== 'running' ? `原定${MODE[t.mode]}` : MODE[t.mode]);
       const scheduled = state === 'disabled' ? '已停用' : next ? nextAt(next) : oldNext
         || (state === 'running' ? '正在运行' : mode || (t.not_running_reason === 'on_demand' ? '按需' : triggerWhen(t, nextField) || nextFallback(t)));
@@ -279,7 +280,7 @@
       const outcomeDot = stateDot(issueDot || (['failed', 'warn', 'unread'].includes(shown) ? 'unknown' : shown));
       const lamp = issueDot || (fixing ? 'fixing' : ['failed', 'warn'].includes(state) ? 'unknown' : state);
       const sampled = runningAtSample(t);
-      const sampledSuccess = sampled && state === 'ok' && lastState === 'ok';
+      const sampledSuccess = !issue && shown !== 'unread' && sampled && state === 'ok' && lastState === 'ok';
       const successWord = Date.parse(last?.end) >= Date.parse(runningReading?.at)
         ? '盘查时在跑，后来已成功' : '盘查时在跑，上次成功';
       const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : sampledSuccess ? successWord : lastWord;

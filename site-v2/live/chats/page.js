@@ -745,7 +745,16 @@
   }
   const matchingRows = (rows, key) => quotaPick && (key === 'working' || key === 'waiting') ? rows.filter(c => stuckBy(c, quotaPick)) : rows;
   const loginFailures = rows => peopleIn(rows.filter(c => statusKind(c) === 'login_failed'));
-  const listedWorking = (col, rows) => quotaPick && Array.isArray(col?.items) ? peopleIn(rows) : Math.max(peopleIn(rows), totalOf(col) ?? 0) || totalOf(col);
+  function workingCount(b, col, rows, reading) {
+    if (quotaPick && Array.isArray(col?.items)) return peopleIn(rows);
+    const sample = runningSampleFor(b, reading);
+    if (sample) return sample.partial ? `已确认 ${sample.n}` : sample.n;
+    if (Array.isArray(col?.items) && (rows.length || !totalOf(col))) {
+      const n = peopleIn(rows.filter(U.chatFields.isRunning));
+      return workingNumber(col, n);
+    }
+    return totalOf(col);
+  }
   const workingNumber = (col, n) => col?.q === 'partial' && n > 0 ? `已确认 ${n}` : n;
   function columnStatus(col, state) {
     if (state?.publicPaused) return state.say;
@@ -799,13 +808,13 @@
     const state = activeListState || headerState, archived = b && archivedOf(b);
     const num = (value, col, name) => value != null ? esc(String(value))
       : U.waitCell((!state?.publicPaused && !listWithdrawal && columnStatus(col, state)) || `${name}没读到`, name);
-    const sample = !quotaPick ? runningSampleFor(b, reading) : null;
-    const sampleN = sample ? sample.n : null;
-    const workColN = listedWorking(cols.working, work);
+    const workingVal = workingCount(b, cols.working, work, reading) ?? old?.running;
+    const workColN = peopleIn(work);
+    const otherStates = workColN > peopleIn(work.filter(U.chatFields.isRunning)) + loginFailures(work);
     const login = loginFailures(work);
     const unconfirmed = totalOf(cols.unknown) ?? listedOf(cols.unknown);
-    const workingVal = sampleN != null ? (sample.partial ? `已确认 ${sampleN}` : sampleN) : workingNumber(cols.working, login ? workColN - login : workColN) ?? old?.running;
-    const workExtra = [login ? `登录失效 ${login} 场` : sampleN != null && Number.isInteger(workColN) && workColN > sampleN ? `本栏共 ${workColN} 场` : '', blocked ? `额度用完 ${blocked}` : ''].filter(Boolean).join(' · ');
+    const scope = otherStates || Number.isInteger(workingVal) && workColN > workingVal + login ? `本栏共 ${workColN} 场` : '';
+    const workExtra = [scope, login && `登录失效 ${login} 场`, blocked && `额度用完 ${blocked}`].filter(Boolean).join(' · ');
     return tile('working', 'play', '在干', num(workingVal, cols.working, '在干场数'), workExtra)
       + tile('waiting', 'chat', colName('waiting'), num(totalOf(cols.waiting) ?? old?.waiting, cols.waiting, `${colName('waiting')}的场数`), listed('waiting'))
       + tile('stopped', 'moon', '停下没归档', num(totalOf(cols.stopped), cols.stopped, '停下没归档的场数'), unconfirmed ? `另有 ${unconfirmed} 场状态还没确认` : listed('stopped'))
@@ -987,17 +996,18 @@
       U.html(card.rule.lastElementChild, esc(unknownRule()), false);
     }
     const login = key === 'working' && loginFailures(picked);
-    const working = key === 'working' && listedWorking(col, picked);
-    const headingCount = key === 'working' ? workingNumber(col, login ? working - login : working) : total;
+    const reading = b === fullBoard ? fullBoardStatus : b === baseBoard ? pinData : homeChats;
+    const headingCount = key === 'working' ? workingCount(b, col, picked, reading) : total;
     const rows = picked.map(c => chat(c, archived ? col.as_of ?? b.as_of : b.as_of, completed, key));
     const name = colName(key), extra = [];
+    if (key === 'working' && listed > peopleIn(picked.filter(U.chatFields.isRunning)) + login && !quotaPick) extra.push(`本栏共 ${listed} 场`);
     if (login) extra.push(`另有 ${login} 场登录失效`);
     if (key === 'working' && Number.isInteger(b.helpers_working) && b.helpers_working > 0) extra.push(`另有帮手 ${b.helpers_working} 个在做`);
     if (total != null && total > listed) extra.push(`共 ${total} 场，已读到 ${listed} 场${next != null ? '，展开后点“继续读”' : `，还有 ${total - listed} 场没读到`}`);
     const gap = archived && (U.fieldText(col.gap, viewer) || U.staleText(col, col.as_of));
     if (gap && total != null) extra.push(gap);
     if (moved) extra.push(`其中 ${moved} 场见置顶`);
-    if (listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(activeListState?.nextAt, col?.gap, activeListState?.readFailed)}` : `，汇总是 ${total} 场`}`);
+    if (key !== 'working' && listed > (total ?? 0)) extra.push(`清单列出 ${listed} 场${total == null ? `，总数：${U.offline?.() ? U.offlineCardText() : U.waitMissing(activeListState?.nextAt, col?.gap, activeListState?.readFailed)}` : `，汇总是 ${total} 场`}`);
     const about = key === 'waiting' && viewer === 'public' ? '要本人回答或选一下才能接着做' : BOARD[key].about;
     U.html(card.title, `<b>${esc(name)}</b><span class="lb-card__count chat-col-count${headingCount == null ? ' is-none' : ''}">${archived ? archiveCount(col) : headingCount == null ? U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(activeListState?.nextAt, col?.gap, activeListState?.readFailed) : esc(String(headingCount))}</span>`, false);
     const keepTogether = key === 'stopped' ? /其中 \d+ 场见置顶|\d+ 场|没归档|记录/g : /其中 \d+ 场见置顶|\d+ 场|没归档/g;

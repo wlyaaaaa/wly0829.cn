@@ -669,7 +669,7 @@
     const scope = category === 'message-review' && typeof d.receipt?.waiting_phone_backup === 'boolean'
       ? F(r.reason, '这一轮读到的范围') : '';
     const scopeNote = scope ? `<p class="tp-note" data-tone="off">${withTag(keepWords(scope), P.resultTag(r, 'reason', viewer, scope, '这一轮读到的范围'))}</p>` : '';
-    const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.repairStep.intro)}${!r.neighbours.after && r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
+    const repairIntro = r.repairStep ? `<p class="tp-note">${esc(r.neighbours.after ? r.repairStep.intro.replace(/约好 [^。]+ 再看。$/, '') : r.repairStep.intro)}${!r.neighbours.after && r.repairStep.next ? ` · 下次 ${esc(r.repairStep.next)}` : ''}</p>` : '';
     // 压缩次数和顶层页同一个画法（draw10.detail 挂在卡头信息后面）；整块重画时留住展开没有
     const compactOpen = page.root.querySelector('[data-compaction] details')?.open;
     // 大标题：日期、时刻不从中间断开；访客那边换了说法的挂签，签和标题最后几个字连着换行（标题和签包在一个 span 里，不让 h1 的 flex 把它们拆成几块）
@@ -696,22 +696,42 @@
   fromReferrer = !source && !!window.LiveRuns?.backToReferrer(document.querySelector('[data-back]'));
   // 等 T.boot 先订上这一轮本身再订同类列表、全部几类和总览：页顶那条“下面是……最后一份（几点）”说的是本页主数据（第一个订的那份）。
   // 原来同类列表先订、成了主数据，关机重开时页顶写列表的时刻、页眉写这一轮的时刻，一页两个“最后一份”（和自动任务页 M960 同一回事）
+  let siblingRead;
   async function readSiblings(st) {
-    const group = siblings = R.page(st.data, T.viewerOf(st));
-    if (group) group.subjects = new Map(st.data.items.map(row => [row.run_id, row.subject?.id]));
-    if (state) draw();
-    // 同类列表按最新活动倒序分页。打开旧轮时读到它所在的那一页，才知道紧接着的是哪一轮。
-    let cursor = st.data?.next;
-    while (group && cursor && !other(id) && category === 'auto-repair') {
-      const more = await Live.get('automation/runs', { category, cursor }, undefined, false, st.data.at).catch(() => null);
-      if (siblings !== group || !more?.data || T.viewerOf(more) !== T.viewerOf(st) || more.data.at !== st.data.at) return;
-      const page = R.page(more.data, T.viewerOf(st));
-      if (!page?.rows.length || more.data.next === cursor) return;
-      for (const row of more.data.items) group.subjects.set(row.run_id, row.subject?.id);
-      group.rows.push(...page.rows);
-      cursor = more.data.next;
+    const audience = T.viewerOf(st), data = st.data;
+    if (siblingRead?.data === data && siblingRead?.audience === audience) return;
+    const read = siblingRead = { data, audience };
+    if (siblings && siblings.audience !== audience) {
+      siblings = null;
       if (state) draw();
     }
+    const group = R.page(data, audience);
+    if (group) {
+      group.audience = audience;
+      group.subjects = new Map();
+      const rows = new Map();
+      const append = (page, packet) => {
+        for (const row of packet.items) if (!group.subjects.has(row.run_id)) group.subjects.set(row.run_id, row.subject?.id);
+        for (const row of page.rows) if (!rows.has(row.id)) rows.set(row.id, row);
+      };
+      append(group, data);
+      // 同一受众保留上一批已排好的轮次。当前轮压在页尾时再读一页，补齐更早的邻轮。
+      let cursor = data.next;
+      while (category === 'auto-repair' && cursor && (!rows.has(id) || [...rows.keys()].at(-1) === id)) {
+        const more = await Live.get('automation/runs', { category, cursor }, undefined, false, data.at).catch(() => null);
+        if (siblingRead !== read) return;
+        const page = R.page(more?.data, audience);
+        if (!page?.rows.length || T.viewerOf(more) !== audience || more.data.at !== data.at || more.data.next === cursor) {
+          siblingRead = null; // 续页没读齐，等下一次确认再补。
+          return;
+        }
+        append(page, more.data);
+        cursor = more.data.next;
+      }
+      group.rows = [...rows.values()];
+    }
+    siblings = group;
+    if (state) draw();
   }
   let allRuns = null;
   queueMicrotask(() => {

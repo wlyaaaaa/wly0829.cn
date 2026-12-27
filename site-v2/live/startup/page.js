@@ -71,7 +71,8 @@
       return { tone: 'red', cls: 'bad', clock: clock(r.launch_at || bad?.launch_at), word, title: said.join('；') || r.launch_text };
     }
     if (r.launch_state === 'observed') {
-      const proof = list.find(s => valid(s.launch_at) && s.launch_at === r.launch_at) || list.find(s => s.launch_text && !/未取得/.test(s.launch_text));
+      const proof = list.find(s => valid(s.launch_at) && s.launch_at === r.launch_at)
+        || list.find(s => s.launch_evidence) || list.find(s => s.launch_text && !/未取得/.test(s.launch_text));
       const evidence = r.launch_evidence || proof?.launch_evidence;
       const word = EVIDENCE[evidence] || '开机后跑过';
       const past = evidence === 'service_stopped' || word === '开机后跑过';

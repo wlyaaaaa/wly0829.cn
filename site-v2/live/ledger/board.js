@@ -286,6 +286,7 @@
     for (const g of groups) { const [a, b] = ends(g), s = a < 0 ? -a : b > 100 ? 100 - b : 0; g.ps.forEach((p, i) => { p.x = a + s + i * gap; }); }
     return pts;
   }
+  const visibleGroup = (items, key) => showAll[key] || !U.shouldFold(items.length - 10) ? items : items.slice(0, 10);
   function track(d) {
     const limit = key => previous(key, positive(d.policy?.[key]) ? d.policy[key] : null, d.at || state?.shownAt);
     const [repairLimit, repairAt] = limit('repair_limit'), [checkLimit, checkAt] = limit('check_limit');
@@ -316,7 +317,7 @@
     const legend = '<p class="tp-legend lg-key"><span><i class="lg-key__bar"></i>记下到现在</span><span><i class="lg-key__check"></i>看过</span><span><i class="lg-key__next"></i>下次看</span><span><i class="lg-key__over"></i>到了复看的日子，AI 还没看</span></p>';
     const keyIn = blocks.parked.length ? 'parked' : 'owed';
     const board = (group, empty) => {
-      const items = blocks[group], fold = U.shouldFold(items.length - 10), shown = showAll[group] || !fold ? items : items.slice(0, 10);
+      const items = blocks[group], fold = U.shouldFold(items.length - 10), shown = visibleGroup(items, group);
       const more = fold ? `<button type="button" class="lg-more" data-more="${group}" aria-expanded="${showAll[group]}"><span class="tp-chev">${showAll[group] ? '收起' : `再看 ${items.length - 10} 件`}</span></button>` : '';
       return items.length ? `<div class="lg-board"><div class="lg-head"><span></span>${axis}</div><div class="lg-tracks"><ul class="lg-list">${shown.map(it => row(it, group)).join('')}</ul><div class="lg-now" style="--x:${x(now)}" data-from="${from}" data-span="${span}"><span>现在</span></div></div></div>${more}${keyIn === group ? legend : ''}`
         : `<p class="tp-empty">${kind ? `“${KINDS.find(([k]) => k === kind)[1]}”里` : 'AI 手上'}${empty}</p>`;
@@ -953,7 +954,8 @@
     let want = d && !view && up.id;
     if (d && !view && autoPick) {
       const items = owed(d), blocks = filteredGroups(items);
-      const oldest = !kind && items.find(it => it.id === d.summary?.oldest?.id);
+      const oldest = !kind && Object.entries(blocks).flatMap(([key, rows]) => visibleGroup(rows, key))
+        .find(it => it.id === d.summary?.oldest?.id);
       want = (oldest || blocks.owed[0] || blocks.parked[0])?.id;
       if (!want) up.id = up.state = up.read = null;
     }
@@ -1150,7 +1152,7 @@
     if (more) {
       const key = more.dataset.more, selector = `[data-more="${key}"]`, close = showAll[key];
       showAll[key] = !close; remember();
-      if (close) U.anchorFold(more, draw, () => page.root.querySelector(selector));
+      if (close) U.anchorFold(more, () => show(state), () => page.root.querySelector(selector));
       else T.keep(page.root, selector, draw);
       return;
     }

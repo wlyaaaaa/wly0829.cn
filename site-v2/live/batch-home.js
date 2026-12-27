@@ -565,7 +565,7 @@
       !homePrivate(row, options.viewer) && (failed(row) || row.state === 'warn'));
     const problems = new Map(attention.map(row => [row.id, row]));
     const stateCounts = card?.state_counts || legacyCounts;
-    const never = stateCounts.never ?? rows.filter(row => row.state === 'never').length;
+    const never = stateCounts.never ?? rows.filter(row => row.state === 'never' || row.not_running_reason === 'never').length;
     const n = shared ? shared.failed : attention.filter(failed).length;
     const warnings = shared ? count(n) && count(shared.attention) ? shared.attention - n : 0 : attention.length - n;
     const total = shared ? shared.in_use : Array.isArray(card?.rows) ? rows.length : count(d.total) && count(stateCounts.disabled) ? d.total - stateCounts.disabled : null;
