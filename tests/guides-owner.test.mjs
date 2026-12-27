@@ -9,7 +9,7 @@ test('本人手册的目录、篇目和重试各有完整时限，撤权后立�
   const shown = [], budgets = [], paths = [], statuses = [200, 503, 200, 404];
   const noop = () => {}, node = { children: [], childNodes: [], parentElement: {}, style: {}, dataset: { slug: item.slug }, addEventListener: noop,
     querySelector: s => s.includes('.swim') ? null : node, querySelectorAll: () => [], cloneNode: () => node,
-    append: noop, removeAttribute: noop, setAttribute: noop, replaceChildren: noop, toggleAttribute: noop };
+    append: noop, insertBefore: noop, removeAttribute: noop, setAttribute: noop, replaceChildren: noop, toggleAttribute: noop };
   let poll;
   vm.runInNewContext(source, {
     document: { ...node, createElement: () => node }, location: { hostname: 'wly0829.cn', hash: '' }, URLSearchParams,
