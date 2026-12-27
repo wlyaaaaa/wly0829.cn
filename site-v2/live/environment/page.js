@@ -337,7 +337,12 @@
     if (!Array.isArray(items) || (!items.length && d.q !== 'ok')) return daily || links.daily?.readFailed ? esc(missing('daily', d?.gap)) : U.waitCell(U.waitWord);
     const field = (v, name) => U.fieldHtml(v, { name, kind });
     const tiles = items.slice(0, dailyShown).map((row, i) => {
-      const version = row.version ? field(row.version, '装的版本') : row.installed === false ? '未装' : esc(missing('daily', row.version_gap));
+      const versions = row.installed_versions;
+      const version = kind === 'public' && U.privateField(row) ? field(row, '装的版本') : row.installed === false ? '未装'
+        : Array.isArray(versions) && versions.length > 1 ? '同名安装：' + versions.map(item =>
+          field(kind === 'public' && U.privateField(item) ? item : item.version || '版本未知', '装的版本')).join('、')
+        : row.version ? field(row.version, '装的版本')
+        : row.version_gap ? field(row.version_gap, '版本说明') : esc(missing('daily'));
       const change = row.installed_or_updated_on ? dailyChange({ at: row.installed_or_updated_on }, d)
         : Object.hasOwn(row, 'last_change') ? dailyChange(row.last_change, d) : null;
       const history = change ? esc(change.text) : row.date_gap ? field(row.date_gap, '日期说明') : row.installed === false ? '' : links.daily?.readFailed || row.read_error || row.q === 'unknown' ? esc(missing('daily', row.gap || '这次未能读取安装日期'))

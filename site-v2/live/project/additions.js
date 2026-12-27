@@ -206,19 +206,30 @@
     const last = Number.isFinite(Date.parse(device.last_success_at)) ? `<small>上次读到 ${e(stamp(device.last_success_at))}</small>` : '';
     return (device.installed === false ? '<span class="pj-nb">未安装</span>' : e(U.fieldText(device.version, viewer))) + last + app;
   }
+  function desktopVersion(row, viewer, stacked = false) {
+    const field = value => U.fieldHtml(value, { name: '装的版本', kind: viewer });
+    if (viewer === 'public' && U.privateField(row)) return field(row);
+    if (row.installed === false) return '未安装';
+    const versions = row.installed_versions;
+    if (Array.isArray(versions) && versions.length > 1) {
+      const values = versions.map(item => field(viewer === 'public' && U.privateField(item) ? item : item.version || '版本未知'));
+      return stacked ? values.join('<br>') : '同名安装：' + values.join('、');
+    }
+    return field(row.version || row.version_gap || '版本待核对');
+  }
   function softwareTable(rows, stamp, viewer) {
     const devices = deviceColumns.filter(({ id }) => rows.some(r => r.devices?.[id]?.version || r.devices?.[id]?.installed === true));
     const headers = ['软件', '台式机', ...devices.map(c => c.label)];
     return `<table class="pj-device-table"><thead><tr>${headers.map(h => `<th scope="col">${h}</th>`).join('')}</tr></thead><tbody>${rows.map(r => {
       const installed = r.installed_or_updated_on ? stamp(r.installed_or_updated_on, 'date') : noRecord;
-      const cells = [e(r.version) + `<small>安装或更新：${e(installed)}</small>`, ...devices.map(c => deviceCell(r, c.id, stamp, viewer))];
+      const cells = [desktopVersion(r, viewer) + `<small>安装或更新：${e(installed)}</small>`, ...devices.map(c => deviceCell(r, c.id, stamp, viewer))];
       return `<tr><th scope="row">${e(r.name)}</th>${cells.map(c => `<td>${c}</td>`).join('')}</tr>`;
     }).join('')}</tbody></table>`;
   }
   function software(data, stamp, viewer) {
     if (!data?.items?.length) return null;
     if (hasDevices(data.items)) return { key: 'software-versions', title: '日用工具现在在用哪一版', html: softwareTable(data.items, stamp, viewer) + paragraph(data.at && `数据截至 ${stamp(data.at)}`) + paragraph(data.gap) };
-    return { key: 'software-versions', title: '日用工具现在在用哪一版 · 台式机', html: data.items.map(r => `<p class="knowledge-prose">${e(r.name)} · ${e(r.version)}<small>安装或更新：${e(r.installed_or_updated_on ? stamp(r.installed_or_updated_on, 'date') : '没有记录')}</small></p>`).join('') + paragraph(data.at && `数据截至 ${stamp(data.at)}`) + paragraph(data.gap) };
+    return { key: 'software-versions', title: '日用工具现在在用哪一版 · 台式机', html: data.items.map(r => `<p class="knowledge-prose">${e(r.name)} · ${desktopVersion(r, viewer)}<small>安装或更新：${e(r.installed_or_updated_on ? stamp(r.installed_or_updated_on, 'date') : '没有记录')}</small></p>`).join('') + paragraph(data.at && `数据截至 ${stamp(data.at)}`) + paragraph(data.gap) };
   }
   const hasSkillUsage = data => !!data && (['top7', 'top30', 'unrecorded30'].some(key => Object.hasOwn(data, key)) || data.items?.some(row => 'antigravity_d30' in row));
   function batchProgress(data, id, stamp) {
@@ -242,7 +253,7 @@
     html(block.viz, card.html + (card.chart ? '<div style="overflow-x:auto"><div data-addition-chart style="min-width:0px"></div></div>' : '') + (card.after || ''));
     if (card.chart) bars(block.viz.querySelector('[data-addition-chart]'), options).set(card.chart);
   }
-  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, failedRead, readingGap, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, deviceColumns, hasDevices, deviceCell, deviceGap, recorded, hasSkillUsage,
+  window.ProjectAdditions = { artifactName, refreshText, recordCountUnit, metricCountUnit, missing, failedRead, readingGap, setMainRead, readingStatus, readingHtml, readingLine, changeReadingHtml, retryStatus, timestampObject, lowerBoundValue, structuredMetric, desktopNote, personalDetail, metricCadence, measurementColumns, measurementCell, measurementRows, rulesLengthReading, render, desktopVersion, deviceColumns, hasDevices, deviceCell, deviceGap, recorded, hasSkillUsage,
     cards: (id, proj, viewer, source, stamp) => [batchProgress(source.batches, id, stamp), id === 'agents' && weekly(source.weekly), id === 'career-development' && showcase(proj.showcase), id === 'agents' && agentsMoved(source.corrections, (proj.sections || []).flatMap(s => s.metrics || []), viewer, stamp, source.correctionsRead), id === 'wly0829.cn' && external(source.external, stamp), id === 'pcconfig' && software(source.software, stamp, viewer)].filter(Boolean),
   };
 })();

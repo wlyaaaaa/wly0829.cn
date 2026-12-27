@@ -68,7 +68,7 @@
   const nameMark = (label, values) => { const v = values?.find(marked); return v ? U.fieldHtml(v, { name: label, place: 'body', kind: viewer }) : ''; };
   const markNote = (label, values) => { const mark = nameMark(label, values); return mark ? `<p class="use-note">${mark}</p>` : ''; };
   function markBelow(host, mark) { if (!host._privateNote) { host._privateNote = document.createElement('p'); host._privateNote.className = 'use-note'; host.after(host._privateNote); } U.html(host._privateNote, mark); host._privateNote.hidden = !mark; }
-  const metricLabel = (m, key) => marked(m?.label) ? figures[key]?.find(([id]) => id === m.id)?.[1] || names[key] : sp(m?.label);
+  const metricLabel = (m, key) => nightText(m?.id, marked(m?.label) ? figures[key]?.find(([id]) => id === m.id)?.[1] || names[key] : sp(m?.label));
   const bytes = n => n != null && typeof n === 'object' ? sp(n) : C.value(n, 'B') ?? unread();
   function trafficLimit(l) {
     const sim = formattedHtml(l.sim, sp(l.sim).toUpperCase(), 'SIM 卡');
@@ -85,6 +85,15 @@
   const temperature = n => n == null ? unread() : typeof n === 'number' ? `${Number(n.toFixed(1))}℃` : sp(n);
   const stamp = t => t && typeof t === 'object' ? sp(t) : t ? `${U.date(t)} ${U.time(t)}` : unread();
   const humanText = text => window.LiveWait.hasAgainMark(text) ? text : sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : U.date(t)));
+  function nightText(id, text) {
+    if (id !== 'night_gap' || typeof text !== 'string') return text;
+    // 旧包的 at 是手机执行时刻，不能据此推算哪一夜。
+    const end = Date.parse(metric(id)?.period_date), dated = Number.isFinite(end);
+    if (dated && !pcOffline() && U.date(end) === U.date(Date.now())) return text;
+    const start = dated ? U.date(end - 86400000) : '';
+    return text.replaceAll('昨夜', dated ? `${start} 夜间` : '夜间')
+      .replace('昨晚', dated ? ` ${start}` : '晚上').replace(/今早|今天早上/, dated ? ` ${U.date(end)} 早上` : '次日早上');
+  }
   function reading(id) {
     const m = metric(id), n = val(id);
     if (n == null) {
@@ -92,7 +101,7 @@
       if (/^(?:不适用|未登记)$/.test(reason)) return reason;
       if (phone?.presence?.state === 'offline') return '手机离线，没有留存读数';
       if (noNetworkCoverage(id)) return networkCoverageNote(id);
-      return !done || m?.q === 'warming' ? unread(true) : pendingRead(phoneRead, m?.gap || (U.isWait(reason) ? '' : reason), phoneRead?.readFailed || U.isAgain(reason));
+      return !done || m?.q === 'warming' ? unread(true) : pendingRead(phoneRead, nightText(id, m?.gap || (U.isWait(reason) ? '' : reason)), phoneRead?.readFailed || U.isAgain(reason));
     }
     if (typeof n === 'object') return sp(n);
     const text = m.unit === 'B' ? bytes(n) : m.unit === '℃' ? temperature(n) : m.unit === 's' ? V.dur(n) : typeof n === 'number' ? C.value(n, m.unit) : sp(n);
@@ -136,7 +145,7 @@
     const screenOn = val('screen_on');
     const primary = screenOn == null && (d?.metrics || []).find(m => typeof val(m.id) === 'number');
     if (screenOn != null) return `${usageDay()}亮屏 ${topReading('screen_on')}`;
-    if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : sp(primary.label || '')} ${topReading(primary.id)}`.trim();
+    if (primary) return `${marked(primary.label) ? ({unlocks:'解锁',battery:'电量',battery_temp:'电池温度',screen_on:'亮屏',storage_free:'存储剩',storage_used:'存储已用',memory_used:'内存已用'})[primary.id] || '手机' : nightText(primary.id, sp(primary.label || ''))} ${topReading(primary.id)}`.trim();
     // 一样读数都没有、连接证据也不够时，整句写“手机连接正在核对”（主持 11-26 定）
     if (!d || d.state === 'unknown') return pcOffline() ? '手机' : d?.presence?.state === 'unknown' ? '手机连接正在核对' : '手机实况' + U.againWord;
     return `${readingDay('screen_on')}亮屏 ${reading('screen_on')}`;
@@ -1083,7 +1092,7 @@
       return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime(), visitorAt: phoneVisitorAt, read: phoneRead }) || ''}${d?.since ? '' : paragraph(d?.text)}
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
-        <p class="use-note">“昨夜 22–8 点缺口”算的是昨晚 22 点到今早 8 点：超过 35 分钟没有新定位的部分，加上使用记录事后也没补上的时段；手机系统推迟、后来补齐了的不算缺。还没核完，或较长时段的使用、执行、定位记录读不到时，那一格留空并写原因，不当成 0。</p>
+        <p class="use-note">${nightText('night_gap', '“昨夜 22–8 点缺口”算的是昨晚 22 点到今早 8 点')}：超过 35 分钟没有新定位的部分，加上使用记录事后也没补上的时段；手机系统推迟、后来补齐了的不算缺。还没核完，或较长时段的使用、执行、定位记录读不到时，那一格留空并写原因，不当成 0。</p>
         ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
         <p class="phone-links">${d?.task_id ? `<a href="${esc(route(`/live/task/?id=${encodeURIComponent(d.task_id)}#run-results`))}">${U.withChevron('计划任务里每一轮的记录')}</a>` : ''}
           <a href="${route('/live/notifications/')}">通知发送回执 ›</a>
@@ -1386,6 +1395,7 @@
           if (id === 'screen_on' && weekly) return weekly;
           label = readingDay(id, pcOffline(), m, '') + label;
         }
+        if (id === 'night_gap') label = nightText(id, label);
         if (key === 'battery' && n != null) label = datedReadingText(m, label);
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
         const covered = m?.coverage?.observed_s ?? m?.covered_s;

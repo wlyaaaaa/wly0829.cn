@@ -230,6 +230,9 @@
         // 一直开着的 Windows 不给开始时刻，在跑就写在跑；停用又没有上次的，Windows 记的是从没跑过
         : t.source_readable === false ? '' : last?.result === 'running' ? 'running' : state === 'disabled' ? 'never' : '';
       const issue = scheduledAttention(t), failed = issue === 'failed', shownAt = failed ? last?.end || lastAt : lastAt;
+      // 漏跑没有运行时刻。这里的时间属于上次实跑，漏跑日期仍看七日格。
+      const missed = failed && t.state === 'late';
+      const lastLabel = missed ? ({ ok: '上次成功', failed: '上次出错', skipped: '上次跳过' }[lastState] || '上次运行') + ' ' : '';
       const retry = !issue && (Object.hasOwn(t, 'scheduled_retry_at') ? t.scheduled_retry_at
         : t.handling?.state === 'retry' && t.handling.next_at);
       const retryNote = retry && !U.offline?.() && Date.parse(retry) > Date.parse(now)
@@ -283,12 +286,12 @@
       const sampledSuccess = !issue && shown !== 'unread' && sampled && state === 'ok' && lastState === 'ok';
       const successWord = Date.parse(last?.end) >= Date.parse(runningReading?.at)
         ? '盘查时在跑，后来已成功' : '盘查时在跑，上次成功';
-      const outcomeWord = failed ? t.state === 'late' ? '到点没跑' : shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : sampledSuccess ? successWord : lastWord;
+      const outcomeWord = missed ? '到点没跑' : failed ? shortStatus.failed : shown === 'warn' && !issue ? phoneWait ? '上次没连上手机，等下次收取' : '上次部分完成' : sampledSuccess ? successWord : lastWord;
       const running = sampled && !sampledSuccess && (failed || lastState !== 'running')
         ? `<span data-task-state>${stateDot('running')}盘查时在跑</span>` : '';
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${U.labeledHtml(t, ['$', 'display_name', 'name'], '这项计划任务的名称', viewer, taskTitle(title, detail))}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${U.labeledHtml(t, t.purpose != null ? 'purpose' : sentence ? 'text' : 'project_name', '这项计划任务的用途', viewer, keepTaskWords(purpose))}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
-        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${showWeek ? week(t) : ''}</div>
+        <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${lastLabel}${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${showWeek ? week(t) : ''}</div>
         <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${taskTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
