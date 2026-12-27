@@ -413,6 +413,7 @@
   }
   function clearRendered() {
     turnPager.update(null);
+    pageWords.clear(); nowReply = ''; nowReplyMark = null;
     document.title = 'AI 对话详情 · 实况';
     U.blockNote(heroBody, null);
     const fields = ['head', 'meta', 'say', 'acts', 'privacy', 'source'].map(part);
@@ -426,6 +427,12 @@
     $('think-box').querySelector('[data-thinking-original]')?.remove();
     rec.hidden = true;
   }
+  let rereadTurns = false;
+  window.Live.chatVisibilityChanged = () => {
+    rereadTurns = true;
+    chat = chatRead = null;
+    missing('AI 对话 · 正在更新访客版');
+  };
   function missing(message, denied = false) {
     clearRendered();
     U.html(part('head'), denied ? marker({ visibility: 'owner' }, 'public', '对话标题、' + lockedFields) : U.head(message));
@@ -535,6 +542,9 @@
         if (!leaving && !chat && !state.offline && ['idle', 'wait', 'slow'].includes(state.phase)) showLoading(state);
       },
       data(data, meta) {
+        if (chat && viewer === 'public' && meta.viewer?.kind === 'public' &&
+            (data?.visibility_revision !== chat.visibility_revision || window.Live.takesPriority(data, chat)))
+          window.Live.chatVisibilityChanged();
         // 已知轮次的旧链接直接替换地址。访客点“看对话页头”仍打开公开页头。
         const run = runOf(data);
         if (run && !contentLocked(data, meta.viewer?.kind)) { leaving = true; location.replace(runPage(run)); return; }
@@ -545,6 +555,10 @@
         if (data && !data.turns?.length) turnPager.update(null);
         turnPager.update(data, meta.viewer?.kind);
         chat = data; at = meta.at; changed = true;
+        if (rereadTurns && turnPager.state()) {
+          rereadTurns = false;
+          void turnPager.restore(() => R.batchCounts().log);
+        }
       },
       link(state) {
         if (leaving) return;

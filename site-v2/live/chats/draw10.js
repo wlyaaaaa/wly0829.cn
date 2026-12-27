@@ -186,7 +186,9 @@
   const totalOf = col => Number.isInteger(col?.total) ? col.total : null;
   const listedOf = col => Array.isArray(col?.items) ? peopleIn(col.items) : null;
   const earlierCount = (rows, state, total) => Number.isInteger(total) ? Math.max(0, peopleIn(rows?.filter(c => c.state === state)) - total) : 0;
-  // 首页有时只给归档数。当前名单齐不齐，只看在干、等本人两栏已确认的场数和名单。
+  // 在干和等待只决定谁提供主名单。停下、归档和置顶另看各自有没有明细。
+  const hasChatColumn = col => listedOf(col) > 0 || totalOf(col) === 0 &&
+    !['warming', 'unknown', 'partial', 'read_failed'].includes(col.q) && !col.read_error;
   const hasChatList = b => ['working', 'waiting'].every(key => {
     const col = b?.columns?.[key], n = listedOf(col);
     // 部分读数的空名单可能是尚未确认（null）；只有计数的页眉没有名单。
@@ -264,7 +266,7 @@
     return helper && Number.isFinite(row.elapsed_seconds) && row.elapsed_seconds >= 0 ? '帮手历时 ' + duration(row.elapsed_seconds) : '';
   }
   U.chatFields = { duration, turnTime, peopleIn, totalOf, listedOf, earlierCount, bySortAt, isRunning, field, cell, appTag, contentLocked, contentLock, detailReply, stageLabel, originLabel, plain, states, rowState, quota, repeatsState, stepState, stepWord, planInfo, helperTotal, workingHelpers, helperActivity,
-    makeChatUpdates, latestBoard, hasChatList, KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, helperLive, pastHelperQuota, helperUnits, helperSoftware };
+    makeChatUpdates, latestBoard, hasChatList, hasChatColumn, KINDS, statusKind, statusLabel, statusReasonText, quotaWindow, quotaRecovery, dayClock, ownerWords, withdrawal, sortVerb, helperList, helperLive, pastHelperQuota, helperUnits, helperSoftware };
   const badge = c => c?.compaction?.count >= 1 ? `<span class="chat-pill">压缩过 ${esc(c.compaction.count)} 次</span>` : '';
   function compactionFacts(event) {
     const { trigger, pre_tokens: tokens, pre_context_ratio: ratio } = event || {};

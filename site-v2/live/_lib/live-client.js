@@ -612,6 +612,9 @@
         first.reading && confirmed.at !== first.reading.at) throw Error('group-changed');
     if (screenGroup && (routes.screen.viewer.device !== 'none' ||
         !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
+    const revision = value.visibility_revision ?? value.data?.visibility_revision;
+    if (directGroup === 'chats' && revision)
+      for (const route of Object.values(routes)) route.visibility_revision ??= revision;
     return { last, version: { id, etag, at: value.prepared_at }, routes, value };
   }
   async function restartReading() {
@@ -879,6 +882,10 @@
               !stampOf(response.headers.get('X-Live-Visitor-Content-At'))) return null;
           const packet = await response.json();
           if (!publicReading(packet) || packet.data.page !== 'home' || !packet.data.resources) return null;
+          for (const key of ['home', 'home?view=header']) {
+            const part = packet.data.resources[key];
+            if (part) part.visibility_revision ??= packet.visibility_revision ?? packet.data.visibility_revision;
+          }
           const headers = new Headers(response.headers);
           headers.delete('ETag'); // The combined object's tag does not identify any individual route.
           return { response: new Response(null, { headers }), resources: packet.data.resources };
@@ -1052,9 +1059,42 @@
     Date.parse(readingAt({ ...held, data: next.data, at: next.at, warming: false })) < Date.parse(savedTime(held) || readingAt(held));
   const restricted = row => row?.withdrawn || row?.restricted || row?.visibility === 'owner' || row?.public === 'owner' ||
     row?.content_locked || window.LiveUI?.visitorWholeHidden?.(row);
+  // 修订号是不可排序的公开范围指纹。首页、名单和续页共用，业务采时和请求完成顺序都不能决定公开范围。
+  const chatPage = liveHome || liveRoute === '/live/chats' || liveRoute === '/live/chat';
+  const chatResource = e => chatPage && (e.resource === 'home' || /^chats(?:\/|$)/.test(e.resource));
+  const retired = new Set();
+  let visibility, visibilityRead = 0;
+  function acceptVisibility(packet, id, source) {
+    const next = packet.visibility_revision ?? packet.data?.visibility_revision;
+    if (next == null) return visibility == null;
+    if (next !== visibility && (retired.has(next) || id < visibilityRead)) return false;
+    packet.data.visibility_revision = next;
+    if (packet.data.chats && typeof packet.data.chats === 'object') packet.data.chats.visibility_revision = next;
+    visibilityRead = Math.max(id, visibilityRead);
+    if (next === visibility) return true;
+    const previous = visibility;
+    visibility = next;
+    const affected = currentEntries().filter(row => chatResource(row) && row.viewer.kind === 'public');
+    if (!previous && !affected.some(row => row.data || row.publicFallback)) return true;
+    if (previous) retired.add(previous);
+    resetFallback();
+    for (const row of affected) {
+      forgetData(row);
+      if (row === source) continue;
+      // 清掉同一游标的条件请求和正在等的旧回包。新首批回来后由页面按原深度重取。
+      row.readId = 0; row.pending = null;
+      clearFailure(row); end(row);
+      if (row.listeners.size) later(() => {
+        if (!row.stopped && !row.pending && !row.data && row.listeners.size && !publicPaused) read(row);
+      }, 0);
+    }
+    window.Live.chatVisibilityChanged?.();
+    return true;
+  }
   function takesPriority(row, prior) {
     if (!row || typeof row !== 'object') return false;
-    if (row.withdrawn || restricted(row) && !restricted(prior) || row.hidden && !prior?.hidden ||
+    if (row.visibility_revision && row.visibility_revision !== prior?.visibility_revision ||
+        row.withdrawn || restricted(row) && !restricted(prior) || row.hidden && !prior?.hidden ||
         Object.entries(row.visitor_labels || {}).some(([key, label]) => label && label !== prior?.visitor_labels?.[key])) return true;
     if (Array.isArray(row)) {
       const byId = new Map(Array.isArray(prior) ? prior.map(item => [item?.id, item]) : []);
@@ -1780,9 +1820,10 @@
       e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
         ? { data: state.data, at: state.meta.at, rev: state.meta.rev, rules: fallbackRules(e) } : null;
     }
-    if (previousAt && (state.offline || state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked)) dropPrevious();
+    const keepPrevious = previousAt && pairedChats(e) && previousViewer?.kind === 'owner';
+    if (previousAt && (state.offline && !keepPrevious || state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked)) dropPrevious();
     // 只替换交给画面的副本，订阅仍然在等首份网络数据。
-    if (previousAt && e.previous && !state.data && !state.offline && !state.publicPaused) {
+    if (previousAt && e.previous && !state.data && (!state.offline || keepPrevious) && !state.publicPaused) {
       const { data, at } = e.previous;
       Object.assign(state, { data, viewer: previousViewer, shownAt: at, now: at });
       Object.assign(state.meta, { source: 'previous', at, viewer: previousViewer, rev: 'previous', status: 0 });
@@ -1816,7 +1857,7 @@
     }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
-      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}`;
+      const version = state.data === null ? null : `${state.meta.viewer.kind}:${state.meta.rev}:${state.meta.source}:${state.meta.addressKind || ''}:${state.meta.visitorAt || ''}:${state.data.visibility_revision || ''}`;
       if (listener.version !== version && (state.data !== null || listener.version !== undefined)) {
         listener.version = version;
         listener.callbacks.data?.(state.data, state.meta);
@@ -2170,8 +2211,11 @@
   }
   // 配对账本的首段、续页和单件共用身份。临时失败只重读，不能让公开备用接管已核过的本人清单。
   const pairedLedger = e => ['/live/ledger', '/live/issue'].includes(liveRoute) && !publicView && e.token && e.token !== rejectedToken;
+  const pairedChats = e => liveRoute === '/live/chats' && !publicView &&
+    (e.token ? e.token !== rejectedToken : viewerKind === 'owner' && viewerToken === e.token);
   function readLast(e) {
-    if (lastReading || publicPaused || document.hidden || pairedLedger(e)) return;
+    if (lastReading || publicPaused || document.hidden || pairedLedger(e) || pairedChats(e)) return;
+    const issued = chatPage ? ++readSequence : 0;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
       const old = fallbackFile;
@@ -2192,6 +2236,10 @@
         // 云端也没连上，保留已核准的内容。没有缓存时结束等待。
         if (!fallbackFile && offline()) for (const item of connectionEntries()) if (item.listeners.size) emit(item);
         return;
+      }
+      if (chatPage) {
+        const chats = file.resources.chats ?? file.resources.home ?? file.resources[e.path];
+        if (chats?.data && !acceptVisibility(chats, issued)) return;
       }
       const keep = !offline() && e.data != null;
       const keepList = !offline() && keepListReads(file);
@@ -2230,7 +2278,7 @@
   }
   const fallbackRules = e => fallbackFile?.groups?.get(readingGroup(e))?.last.value.rules || fallbackFile?.proof?.rules;
   function visibleEntry(e) {
-    if (e.withdrawn || !backupAllowed()) return e;
+    if (e.withdrawn || pairedChats(e) || !backupAllowed()) return e;
     if (directGroup === 'items' && itemDetail(e)) {
       const row = listedDetail(e, fallbackFile), group = fallbackFile.groups?.get(mainGroup);
       // 独立读口刚确认的公开说明，或末份清单逐条核准的同一串文字。选项、历史和本人稿均不随之带入。
@@ -2340,7 +2388,7 @@
     const id = e.readId = ++readSequence;
     if (manual) e.manualRead = id;
     const obsolete = () => id !== e.readId || version !== publicationVersion || e.token !== device();
-    const discarded = () => ({ ...snapshot(e), data: null });
+    const discarded = () => ({ ...snapshot(e), data: null, discarded: true });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
     const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
@@ -2547,6 +2595,7 @@
             const lagging = () => !originSync && response.status === 200 && publicReading(body) && !e.data &&
               (tryBoard && !board || !manual && e.manualRead !== id) &&
               Date.parse(readingAt({ ...e, data: body.data, at: body.at })) < sampleClock(e.path) &&
+              !(chatResource(e) && body.visibility_revision && body.visibility_revision !== visibility) &&
               !restricted(body.data) && !body.data.hidden && !offline() && directVisitor(e);
             // 重开总览只记了采时，没有上次正文。常见的改写标记本身不能证明刚收紧了范围。
             if (lagging() && (boardRoute(e) || !takesPriority(body.data))) {
@@ -2618,13 +2667,20 @@
       const reportedVia = !visitor && response.headers.get('X-Live-Connection');
       const via = offlinePage && reportedVia === 'host-off' ? 'unreachable' : reportedVia;
       const offSince = via === 'host-off' ? response.headers.get('X-Live-Offline-Since') : null;
-      if (oss || visitor && pairedLedger(e) && body?.viewer?.device !== 'invalid') {
+      if (oss || (visitor && pairedLedger(e) || pairedChats(e) && (visitor || body?.viewer?.kind === 'public')) &&
+          body?.viewer?.device !== 'invalid' && response.ok) {
         const marker = offlinePage && body ? { host_off_basis: body.host_off_basis, host_off_at: body.host_off_at } : null;
         failed(e, 503, marker, via || 'unreachable', offSince);
         await retryOrSettle();
         if (obsolete()) return discarded();
         if (e.data !== null || offline()) settle(e);
         return retryDone(emit(e));
+      }
+      if (response.ok && body?.viewer?.kind === 'public' && body.viewer.device !== 'invalid' && body.data &&
+          chatResource(e) && !acceptVisibility(body, id, e)) {
+        settle(e);
+        if (e.listeners.size) retryFailure(e);
+        return discarded();
       }
       e.status = response.status; e.error = ''; e.publicationRevoked = false; e.sectionUnavailable = false;
       let waitingOnData = false, homeChats;
@@ -2974,9 +3030,12 @@
       let state = await read(e, true, card, originSync, options);
       for (const wait of [2000, 5000]) {
         if (state.data != null && state.meta?.status >= 200 && state.meta.status < 400 || state.meta?.publicationRevoked ||
-            state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
+            state.discarded || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
+        const attempt = e.readId;
+        options?.onPageRetry?.(state);
         await new Promise(resolve => later(resolve, wait));
         if (document.hidden) await whenVisible();
+        if ((options?.onPageRetry || chatResource(e)) && e.readId !== attempt) break;
         if (publicPaused || e.stopped || e.token !== device()) break;
         state = await read(e, true, card, originSync, options);
       }
@@ -3164,7 +3223,7 @@
   }
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮；重连按钮和授权写完走内部的 true。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
-  window.Live = { olderBlock, rememberTicker, previousAt: () => previousAt, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
+  window.Live = { olderBlock, takesPriority, rememberTicker, previousAt: () => previousAt, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
     get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     navigationAudience() {
       const main = connectionEntries().find(e => isMain(e) && e.listeners.size);

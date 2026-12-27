@@ -2829,6 +2829,17 @@
     pendingChats = null;
     if (chatPress) chatPress.cancelled = true;
   }
+  const tightened = (next, prior) => viewer === 'public' && prior && window.Live.takesPriority(next, prior);
+  window.Live.chatVisibilityChanged = () => {
+    resetChats();
+    if (!home || viewer !== 'public') return;
+    home.chats = { withdrawn: true, items: [] };
+    chatSeq = -1;
+    for (const list of cards.chats.querySelectorAll('.rows')) list.replaceChildren();
+    emptyCard('chats', home.chats);
+    labelCard(cards.chats);
+    readingTitles(cards.chats);
+  };
   function stageChats(packet, meta, next = packet.chats) {
     if (next !== home?.chats) chatSeq = meta.seq;
     if (meta.withdrawn || meta.publicationRevoked || next.withdrawn || viewerKind(meta) === 'public' && U.visitorWholeHidden(next)) {
@@ -2864,8 +2875,14 @@
   }
   function newerChatCard({ homeChats: part, meta }) {
     if (!home || homeProject !== project || source !== 'net' || viewerKind(meta) !== viewer ||
-        meta.withdrawn || meta.publicationRevoked || !(part.seq > chatSeq)) return;
+        meta.withdrawn || meta.publicationRevoked) return;
     const next = U.withoutSnapshotCutoff(part.data, part.at), prior = pendingChats || home.chats;
+    if (tightened(next, prior)) {
+      window.Live.chatVisibilityChanged();
+      stageChats(home, { ...meta, seq: part.seq, visitorAt: part.visitorAt }, next);
+      return;
+    }
+    if (!(part.seq > chatSeq)) return;
     const hidden = next.withdrawn || viewer === 'public' && U.visitorWholeHidden(next);
     if (!hidden) {
       const board = next.board, stamp = Date.parse(board?.as_of);
@@ -2951,6 +2968,7 @@
       for (const id of HOME_IDS) d[id] = { ...U.withoutSnapshotCutoff(d[id], meta.at),
         ...(meta.source !== 'fallback' && missing.includes(id) && { read_error: true }),
         items: Array.isArray(d[id]?.items) ? d[id].items : [] };
+      if (kind === 'public' && tightened(d.chats, pendingChats || home?.chats)) window.Live.chatVisibilityChanged();
       if (meta.source !== 'fallback' && source !== 'previous' && kind === viewer && home && homeProject === project) {
         // 访客成品和电脑现给的轮着来：整份新了、里面某一块反而更旧时，留着页面上那块；电脑卡下面逐个读数比（M1968）。
         const prior = pendingChats ? { ...home, chats: pendingChats } : home;

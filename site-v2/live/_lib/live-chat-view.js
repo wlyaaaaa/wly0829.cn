@@ -31,7 +31,9 @@
       const status = turnStatus(d);
       // 首批已给齐时，丢掉旧的续页缺口和还在路上的旧回包。
       const complete = !status.gap && d.turns_before == null && (status.unavailable || d.turn_count === d.turns?.length);
-      if (page?.kind !== kind || page.id !== d.id || complete) page = { id: d.id, kind, turns: new Map() };
+      const revision = kind === 'public' ? d.visibility_revision : undefined;
+      if (page?.kind !== kind || page.id !== d.id || page.revision !== revision || complete)
+        page = { id: d.id, kind, revision, turns: new Map() };
       merge(page, d);
       if (!page.older) {
         Object.assign(page, status);
@@ -43,7 +45,8 @@
       if (!p || p.busy || p.before == null && !p.gap) return;
       p.busy = true; p.error = '';
       const accepted = r => p === page && r.meta?.viewer?.kind === p.kind && [200, 304].includes(r.meta.status) &&
-        r.data?.id === p.id && Object.hasOwn(r.data, 'turns_before');
+        r.data?.id === p.id && Object.hasOwn(r.data, 'turns_before') && !U.chatFields.contentLocked(r.data, p.kind) &&
+        (p.kind !== 'public' || p.revision === r.data.visibility_revision);
       const expired = r => r.meta?.status === 400 && r.meta?.error === 'live_invalid_cursor';
       const read = () => Live.get(resource, { before: p.before });
       try {
@@ -71,7 +74,15 @@
         if (p === page) redraw();
       }
     }
-    return { update, more, state: () => page };
+    async function restore(depth) {
+      const p = page;
+      while (p && p === page && !p.busy && p.before != null && p.turns.size < depth()) {
+        const size = p.turns.size;
+        await more();
+        if (p.error || p.turns.size === size) break;
+      }
+    }
+    return { update, more, restore, state: () => page };
   }
   function create({ viewer: viewerNow, chat: chatNow, at: atNow, route = path => path, currentHeading = false }) {
     const U = window.LiveUI, { esc } = U;

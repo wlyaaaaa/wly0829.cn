@@ -145,7 +145,10 @@
 .chat-pins h2 { display: flex; align-items: baseline; gap: 10px; margin: 0; font-size: 20px; line-height: 26px; font-weight: 800; letter-spacing: .03em; white-space: nowrap; }
 .chat-pins h2 small { font-size: 22px; font-weight: 800; color: #00A650; }
 #chat-pins-title > p { margin: 0; font-size: 13px; color: #6b7069; letter-spacing: .03em; }
-.chat-pins__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; margin: 12px 22px 0; }
+.chat-pins__grid, .chat-quota:not([hidden]):has(.chat-quota__cell) {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px;
+}
+.chat-pins__grid { margin: 12px 22px 0; }
 .chat-pins__grid:empty { display: none; }
 .chat-pins__grid > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; gap: 8px 12px; }
 .chat-pins__grid ul { grid-area: 2 / 1 / auto / -1; display: grid; gap: 7px; list-style: none; margin: 0; padding: 0; }
@@ -165,26 +168,28 @@
 @media (max-width: 1000px) {
   .chat-pins li .chat-reason { margin-inline-end: -8px; letter-spacing: .01em; }
 }
-/* 没事的几家一行小字；额度用完、读不到的那家单独一格（M1720） */
+/* 三家都没报错且没有缺口才合写。其余按下方置顶名单的三列排。 */
 .chat-quota { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px 16px; min-width: 0; font-size: 13px; line-height: 20px; color: #6b7069; }
 .chat-quota p { margin: 0; }
-.chat-quota__cell { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 0 7px; max-width: 100%; min-height: 34px; padding: 6px 16px; border: 1px solid rgb(20 20 19 / .06); border-radius: 17px; background: rgb(255 255 255 / .8); font: inherit; color: #5f5d57; text-align: left; }
+.chat-quota__cell { display: inline-flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 0 7px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; min-height: 34px; padding: 6px clamp(5px, 1vw, 16px); border: 1px solid rgb(20 20 19 / .06); border-radius: 17px; background: rgb(255 255 255 / .8); font: inherit; color: #5f5d57; text-align: left; }
 .chat-quota__cell b { font-weight: 600; color: var(--ink); }
 .chat-quota__cell > b::after { content: "·"; margin-inline-start: 7px; font-weight: 400; color: #5f5d57; }   /* 软件名和第一段之间的点（M1578） */
 .chat-quota__dot { align-self: center; flex: none; width: 8px; height: 8px; border-radius: 50%; background: #9fd3b6; }
-.chat-quota__cell[data-state="unknown"] .chat-quota__dot { background: #c9c8c2; }
 .chat-quota__cell[data-state="denied"] { border-color: rgb(227 151 115 / .6); background: #fff2e9; }
 .chat-quota__cell[data-state="denied"] .chat-quota__dot { background: #ef8a4f; }
 .chat-quota__cell[data-state="denied"] :is(b, em) { font-style: normal; font-weight: 600; color: #c0531a; }
 button.chat-quota__cell { cursor: pointer; }
 button.chat-quota__cell:is(:hover, :focus-visible, [aria-pressed="true"]) { border-color: rgb(227 151 115 / .95); background: #ffe9db; }
 .chat-quota__calm-names { display: inline-flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; }
-.chat-quota__calm-name { display: inline-flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+.chat-quota__calm-name { display: inline-flex; align-items: baseline; gap: 7px; min-width: 0; overflow-wrap: anywhere; }
 .chat-quota__calm-name b { font-weight: 600; color: var(--ink); }
-@media (max-width: 1300px) {
-  .chat-pins__head:has(.chat-quota__cell) { grid-template-columns: 44px minmax(0, 1fr); }
-  .chat-pins__head > .chat-quota:has(.chat-quota__cell) { grid-column: 1 / -1; justify-content: flex-start; padding-bottom: 5px; }
+.chat-pins__head:has(.chat-quota:not([hidden]) .chat-quota__cell) {
+  grid-template-columns: 44px minmax(0, 1fr); padding-inline: 22px;
 }
+.chat-quota:has(.chat-quota__cell) { grid-column: 1 / -1; align-items: stretch; padding-block: 2px 5px; }
+.chat-quota__cell[data-state="unknown"] { background: #fffbef; border-color: #eddaaa; }
+.chat-quota__cell[data-state="unknown"] .chat-quota__dot { background: #d9a942; }
+.chat-quota__cell > b, .chat-quota__text, .chat-quota__calm { min-width: 0; }
 
 /* ============ 一场对话 ============ */
 .chat-status { display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 9px; border-radius: 999px; background: var(--tone-bg); color: var(--tone-ink); font-size: 12.5px; font-weight: 500; letter-spacing: .02em; white-space: nowrap; }
