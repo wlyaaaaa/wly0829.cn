@@ -568,10 +568,7 @@
       const row = bookRow(r, data, i);
       if (row.wide || row.locked) return row;
       const version = value => value == null || value === '' ? '版本待核对' : value;
-      const deviceCells = A.deviceColumns.map(({ id }) => {
-        const device = r.devices?.[id];
-        return A.deviceCell({ ...r, devices: { [id]: { ...device, version: version(device?.version) } } }, id, humanTime);
-      });
+      const deviceCells = A.deviceColumns.map(({ id }) => A.deviceCell(r, id, humanTime, recordViewer) || text('版本待核对'));
       const cells = [row.cells[0], text(version(r.version)), ...deviceCells];
       if (timed) cells.push(row.cells[2]);
       return { ...row, cells };
