@@ -264,29 +264,37 @@
     const { hours, summary, window } = d;
     if (!hours?.days?.length || !Array.isArray(hours.minutes)) return hours;
     const from = sec(window?.from), to = sec(window?.to), missing = new Map();
+    const minutes = hours.minutes.map(row => Array.isArray(row) ? row.map(v => Number.isFinite(v) ? v : null) : []);
+    // 和后台一致，按整窗漏记的秒数判缺测。原始区间可能留着合计不足 10 微秒的浮点误差。
+    const epsilon = 1e-5, coverage = summary?.coverage;
+    const intervals = coverage?.missing_s != null && coverage.missing_s <= epsilon ? [] : coverage?.gaps || [];
     // 同一小时可能断过几次，跨整点的缺段分别算进两格。
-    for (const [a, b] of summary?.coverage?.gaps || []) {
+    for (const interval of intervals) {
+      if (!Number.isFinite(interval?.[0]) || !Number.isFinite(interval?.[1])) continue;
+      const a = Math.max(interval[0], Number.isFinite(from) ? from : interval[0]);
+      const b = Math.min(interval[1], Number.isFinite(to) ? to : interval[1]);
       for (let t = Math.floor(a / 3600) * 3600; t < b; t += 3600) {
         missing.set(t, (missing.get(t) || 0) + (Math.min(t + 3600, b) - Math.max(t, a)));
       }
     }
-    const incompleteDays = new Set(d.days?.filter(r => r.missing_s > 0).map(r => r.day));
+    const incompleteDays = new Set(d.days?.filter(r => r.missing_s > epsilon).map(r => r.day));
     const gaps = hours.days.map((day, i) => {
       const midnight = sec(`${day}T00:00:00+08:00`);
       // 旧数据若只知道哪天没记全，不能把当天每个 0 都断定成没用。
-      const uncertain = !missing.size && (incompleteDays.size ? incompleteDays.has(day) : S.partial(hours, 'minutes') || summary?.coverage?.missing_s > 0 || summary?.active_note);
-      const row = hours.minutes[i] || [];
+      const partial = S.partial(hours, 'minutes') || (coverage?.missing_s == null ? summary?.active_note : coverage.missing_s > epsilon);
+      const uncertain = !missing.size && (incompleteDays.size ? incompleteDays.has(day) : partial);
+      const row = minutes[i] || [];
       const roundedAway = d.days?.find(r => r.day === day)?.active > 0 && !row.some(v => v > 0);
       return Array.from({ length: 24 }, (_, h) => {
         const t = midnight + h * 3600;
         if (t >= to || t + 3600 <= from) return '';
         const lost = missing.get(t);
-        if (lost > 0) return `缺 ${dur(lost)}`;
+        if (lost > 0) return lost < 1 ? '缺不到 1 秒' : lost < 60 ? `缺 ${Math.floor(lost)} 秒` : `缺 ${dur(lost)}`;
         if (roundedAway && row[h] === 0) return '当天用过，具体时段不详';
         return uncertain ? '记录不全' : row[h] == null ? '没记录' : '';
       });
     });
-    return { ...hours, from: window?.from, to: window?.to, gaps };
+    return { ...hours, minutes, from: window?.from, to: window?.to, gaps };
   }
   function usageForView(d) {
     if (!d) return d;

@@ -752,12 +752,13 @@
       const gap = d.gaps?.[h];
       if (v == null && !gap && !covered(d, h)) { tip.hide(); return; }
       const start = d.t + h * 3600, from = sec(current.from), to = sec(current.to);
-      const stamp = t => hm(t) + (t % 60 ? ':' + pad2(Math.floor(t % 60)) : '');
+      const stamp = t => bj(t).toISOString().slice(11, 23).replace(/\.?0+$/, '').replace(/:00$/, '');
       const left = d.gaps && start < from ? stamp(from) : `${pad2(h)}:00`;
       const right = d.gaps && start + 3600 > to ? stamp(to) : `${pad2(h + 1)}:00`;
-      const length = v >= 1 ? ` ${Math.round(v)} 分钟` : !d.gaps ? '不到 1 分钟'
-        : v * 60 < 1 ? '不到 1 秒' : ` ${Math.round(v * 60)} 秒`;
-      const text = gap ? (v > 0 ? `记录到${length}，${gap}` : gap)
+      const seconds = Math.round(v * 600) / 10;
+      const length = v >= 1 ? ` ${Math.round(v)} 分钟` : !d.gaps || seconds === 60 ? '不到 1 分钟'
+        : v * 60 < 1 ? '不到 1 秒' : ` ${seconds} 秒`;
+      const text = gap ? (v > 0 ? `记录到的用时${length}，${gap}` : gap)
         : v == null ? opts.missingText ?? '没记录' : v === 0 ? '没用' : what + length;
       const value = v == null ? esc(text) : `<span>${esc(text)}</span>`;
       tip.show(`<b>${esc(d.label)} ${esc(d.wd)}</b><time>${left}–${right}</time>${value}`, g.left - b.left + g.width / 2, g.top - b.top - 34);
