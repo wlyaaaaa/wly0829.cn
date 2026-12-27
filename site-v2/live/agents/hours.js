@@ -88,7 +88,7 @@
       const [none, noneWord] = partial(r.s) ? [unread, '没读到'] : [fog, '没记录'];
       const prefix = partial(r.s) ? '至少' : '';
       const value = empty ? none : prefix ? `<small>${prefix}</small> <b>${esc(hours)}</b>` : `<b>${esc(hours)}</b>`;
-      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${empty ? noneWord : `${prefix && prefix + ' '}${hours}${tiny ? '' : ' 小时'}`}`)}">
+      return `<button type="button" class="ag-hbar${r.h.id === 'all' ? ' is-all' : ''}" data-hours-host="${r.h.id}" ${pick} style="--host:${r.h.color}" aria-label="${esc(`${title(r.h)} ${empty ? noneWord : `${prefix && prefix + ' '}${hours}${tiny ? '' : ' 小时'}`}`)}">
         <span class="ag-hbar__name">${esc(r.h.name)}</span>
         <span class="ag-hbar__track"><span class="ag-hbar__fill${grow ? ' is-grow' : ''}" style="width:${width}">${parts.map(x =>
           `<i class="ag-hseg" data-kind="${x.k}" style="flex:${x.v}" title="${esc(`${r.h.name} · ${detail(r.s, x)}`)}"></i>`).join('')}</span>
@@ -218,7 +218,7 @@
     }).join('');
     const xTicks = [0, 3, 6, 9, 12, 15, 18, 21, 24].map(t => `<span style="left:${t / 24 * 100}%">${t === 0 || t === 24 ? `${t} 点` : t}</span>`).join('');
     const colors = host ? kinds.map(([id, label]) => `<span>${key(id, host.color)}${label}</span>`)
-      : HOSTS.map(h => `<button type="button" data-pick="${h.id}">${key(h.id, h.color)}${h.name}</button>`);
+      : HOSTS.map(h => `<button type="button" data-hours-host="${h.id}" data-pick="${h.id}">${key(h.id, h.color)}${h.name}</button>`);
     const statuses = [
       [H.zeroHours.length, 'zero', '确无活动'], [slots.some(a => a.partial && !a.hasGap), 'part', '部分记录'],
       [slots.some(a => a.hasGap), 'gap', '有缺数'], [clock, 'run', '当前小时'], [clock, 'future', '未到'],

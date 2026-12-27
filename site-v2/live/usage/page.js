@@ -698,8 +698,8 @@
     set('total', s?.focus_count == null || s.focus == null ? '' :
       `${esc(read(s, 'focus_count', String))} 段 · 共 <strong>${esc(read(s, 'focus', focusDuration))}</strong>`);
     const longest = s?.focus_longest == null ? '' : `最长一段 ${read(s, 'focus_longest', focusDuration)}`;
-    const share = s?.active > 0 && s.focus != null ? `在用的 ${read(s, 'active')} 里，${Math.round(s.focus / s.active * 100)}% 是成段的` : '';
-    set('share', esc([share, longest].filter(Boolean).join(' · ')));
+    const active = s?.active != null && s.focus != null ? `键鼠活跃 ${read(s, 'active')}，专注按整段计时，含段内短暂停顿` : '';
+    set('share', esc([active, longest].filter(Boolean).join(' · ')));
     set('min', esc(!rule ? `同一应用连续在前台至少 ${FOCUS_MIN_SECONDS / 60} 分钟，算作一段。` :
       `${rule.switching_breaks ? '同一个程序一直在前台' : '一直在操作电脑'}、中间离开不超过 ${rule.break_idle_seconds / 60} 分钟算没断，连续满 ${focusMinutes(d)} 分钟记一段；${rule.switching_breaks ? '切到别的程序就断。' : '在 Claude 和 Chrome 之间来回切不算断。'}`));
     const dates = rangeText(window), range = shownRange === '30d' ? '近 30 天' : '近 72 小时';

@@ -39,7 +39,12 @@
     const ok = list.filter(w => DAY_RE.test(w?.from) && DAY_RE.test(w?.to) && (w.count === null || Number.isInteger(w.count) && w.count >= 0));
     return ok.length && ok.length === list.length ? ok : null;
   }
-  function weeklyChart(d) {
+  function softwareName(r) {
+    const versions = [...new Set([r.previous_version, r.version].filter(Boolean))];
+    const suffix = typeof r.name === 'string' && versions.map(v => ' ' + v).find(v => r.name.endsWith(v));
+    return { name: suffix ? r.name.slice(0, -suffix.length) : r.name, versions };
+  }
+  function weeklyChart(d, items) {
     const list = weeks(d);
     if (!list) return '';
     const n = list.length, end = n - 1, md = day => day.slice(5), month = day => `${+day.slice(5, 7)} 月`;
@@ -57,7 +62,12 @@
     const coverageKnown = startDay && lastDay && Array.isArray(d.missing_dates);
     const changeText = w => {
       if (w.count === null) return '没采到软件变动';
-      if (w.count !== 0 || !coverageKnown) return `${w.count} 样`;
+      if (w.count !== 0 || !coverageKnown) {
+        const rows = items.filter(r => w.from <= r.date && r.date <= w.to);
+        const names = rows.length === w.count && rows.every(r => typeof r.name === 'string' && r.name.trim())
+          ? new Set(rows.map(r => softwareName(r).name.trim())).size : 0;
+        return `${w.count} 条变化${names ? `（涉及 ${names} 个软件）` : ''}`;
+      }
       const fullyObserved = startDay <= w.from && w.to <= lastDay && !d.missing_dates.some(day => w.from <= day && day <= w.to);
       return fullyObserved ? '没装卸软件' : '没采到软件变动';
     };
@@ -90,7 +100,7 @@
     });
     const said = list.filter(w => w.count !== null).map(w => `${range(w)} ${changeText(w)}`).join('，');
     const hidden = holes.length ? `；${list.filter(w => w.count === null).length} 周没记录` : '';
-    return `<figure class="env-weekly" style="--weekly-tracks:${tracks}"><figcaption>近 ${span(d)} 天每周换了几样</figcaption>` +
+    return `<figure class="env-weekly" style="--weekly-tracks:${tracks}"><figcaption>近 ${span(d)} 天每周软件变化条数${thisWeek && list[end].count > 0 ? ` · 本周 ${changeText(list[end])}` : ''}</figcaption>` +
       `<div class="env-weekly__plot" role="img" aria-label="${U.esc(said + hidden)}">${holes.join('')}${cols.join('')}</div>` +
       `<div class="env-weekly__x" aria-hidden="true">${ticks.map(([i, t]) => `<span style="grid-column:${i + 1}"${i === end && thisWeek ? ' class="is-now"' : ''}>${t}</span>`).join('')}</div></figure>`;
   }
@@ -99,12 +109,10 @@
     const total = Number.isInteger(d.total) ? d.total : d.next ? null : visible(d, viewer).length;
     const title = `<h2 class="env-heading">近 ${span(d)} 天变化${total == null ? '' : ` · ${total} 条`}</h2>`;
     if (!d.items.length && !weeks(d)) return d.gap ? `${title}<p class="env-note">${U.fieldHtml(typeof d.gap === 'string' ? dateText(d.gap) : d.gap, { name: '软件变化记录', kind: viewer })}</p>` : `${title}<p class="env-note">这一段没有软件变化记录</p>`;
-    const chart = weeklyChart(d);
-    const rows = visible(d, viewer).map(r => {
-      const versions = [...new Set([r.previous_version, r.version].filter(Boolean))];
+    const items = visible(d, viewer), chart = weeklyChart(d, items);
+    const rows = items.map(r => {
+      const { name, versions } = softwareName(r);
       const kind = r.kind === 'updated' && versions.length === 2 ? '' : ({ installed: '新装', updated: '升级／版本变化', uninstalled: '卸载' })[r.kind] || r.kind;
-      const suffix = typeof r.name === 'string' && versions.map(v => ` ${v}`).find(v => r.name.endsWith(v));
-      const name = suffix ? r.name.slice(0, -suffix.length) : r.name;
       const versionText = versions.map(v => U.fieldHtml(v, { name: '版本', kind: viewer })).join(' → ');
       const nameHtml = U.fieldHtml(name, { name: '软件', kind: viewer });
       // 有小柱图时照 B 图左边一列一句；没有每周件数时按列铺满整宽（日期｜软件｜怎么变｜在哪个盘），不让右边空一大片

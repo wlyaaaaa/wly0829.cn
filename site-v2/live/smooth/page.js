@@ -140,20 +140,20 @@
   function classifyCounts(summary) {
     const values = eventCounts(summary), readings = {}, gaps = [];
     const span = classifiedWindow(), sampledAt = seconds(summary?.program_sampled_at);
-    const notes = summary?.count_notes;
+    const notes = Array.isArray(summary?.count_notes) ? summary.count_notes.join('').trim() : '';
     let full = true;
     for (const { id, label } of eventKinds) {
-      const missing = summary?.[`${id}_event_gaps`], value = values[id];
+      const missing = summary?.[`${id}_event_gaps`] ?? summary?.[`${id}_gaps`], value = values[id];
       const complete = summary?.[`${id}_complete`] === true && (missing === undefined || Array.isArray(missing) && !missing.length);
       const sampled = id === 'hang' && Array.isArray(missing) && seconds(span?.from) <= sampledAt && sampledAt <= seconds(span?.to);
       full &&= complete && finite(value);
       if (finite(value) && (value > 0 || complete || sampled)) readings[id] = `${complete ? ' ' : '已记录 '}${value} 次`;
-      if (Array.isArray(notes)) continue;
+      if (notes) continue;
       if (Array.isArray(missing) && missing.length) gaps.push(gapReading(label, missing));
       else if (summary?.[`${id}_complete`] === false) gaps.push(label + '计数不全');
     }
     const total = full && finite(summary.classified_total) ? summary.classified_total : null;
-    if (Array.isArray(notes)) gaps.push(gapWords(notes.join('')));
+    if (notes) gaps.push(gapWords(notes));
     return { values, readings, gaps, total };
   }
   function renderHero() {

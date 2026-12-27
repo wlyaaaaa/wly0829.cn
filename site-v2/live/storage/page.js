@@ -383,6 +383,11 @@
     const all = listed.map(c => window.StorageGrowth.supplementUsage(c, visible.volumes, viewer, nextAt))
       .sort((a, b) => usageBytes(b) - usageBytes(a));
     window.StorageGrowth.render(all, viewer, d?.growth7, d?.category_growth_note, visible);
+    const table = $('growth-table'), growthDrives = K.splitRows(d?.growth7?.items, viewer).visible.map(K.letter);
+    const omitV = visible?.volumes.some(v => K.letter(v) === 'V') && growthDrives.includes('E') && !growthDrives.includes('V');
+    const note = table.querySelector('[data-growth-v]');
+    if (omitV && !note) table.insertAdjacentHTML('beforeend', '<p class="row__sub" data-growth-v>V 盘占用的空间已计入 E 盘，表里不重复计算。</p>');
+    if (!omitV) note?.remove();
     const categories = U.offline?.() ? all.filter(c => c.bytes != null || c.growth != null) : all;
     const directories = categories.filter(c => c.bytes_scope !== 'whole_volume');
     const volumes = categories.filter(c => c.bytes_scope === 'whole_volume');

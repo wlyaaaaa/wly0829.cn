@@ -443,6 +443,16 @@
       }
     }
   }
+  // 旧榜没有覆盖标记。只对照同一版、同一截止时刻且名称和用时都能唯一对应的应用。
+  function withCoverage(apps, table) {
+    if (!Array.isArray(table?.items) || Date.parse(table.usage_to) !== Date.parse(apps.at ?? apps.source_at)) return apps.items;
+    return apps.items.map(a => {
+      if (!needsCoverage(a)) return a;
+      const matches = table.items.filter(row => row.name === a.name && row.usage_seconds === a.seconds);
+      return matches.length === 1 && matches[0].usage_coverage_complete === false ? { ...a, usage_coverage_complete: false } : a;
+    });
+  }
+  const needsCoverage = a => typeof a?.name === 'string' && Number.isFinite(a.seconds) && !Object.hasOwn(a, 'usage_coverage_complete');
   function paintRank(host, graph, items, field, unit) {
     const rows = items == null ? null : [...items].sort((a, b) => (b[field] ?? -Infinity) - (a[field] ?? -Infinity));
     const nameField = a => viewer !== 'owner' && a.visibility === 'owner' ? a : a.name;
@@ -452,7 +462,8 @@
     for (const li of host.querySelectorAll('li[data-key]')) {
       const a = rows?.[Number(li.dataset.key)]; if (!a) continue;
       const name = nameField(a), label = name === a || marked(name) ? U.fieldHtml(name, { name: '应用名', kind: viewer, marker: true }) : listName(a, unit === 'B');
-      U.html(li.querySelector('.vz-rank__name'), label + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
+      const coverage = field === 'seconds' && shownRanges.usage === '7d' && a.usage_coverage_complete === false ? '<small>只记部分</small>' : '';
+      U.html(li.querySelector('.vz-rank__name'), label + coverage + (a.opens == null ? '' : `<small>打开 ${formattedHtml(a.opens, lowerText(a, 'opens', `${sp(a.opens)} 次`), '打开次数')}</small>`), false);
       const bar = li.querySelector('.vz-rank__bar > i'); if (bar) { bar.style.setProperty('--v', max > 0 ? a[field] / max : 0); bar.hidden = a[field] == null; }
     }
   }
@@ -742,6 +753,7 @@
         paintUsageShare();
       }).observe(shareHost);
       const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
+      let checkedApps, rankItems;
       setters.push(() => { const apps = series(key, 'usage-apps'), categories = series(key, 'usage-categories'), quiet = shownRanges[key] === '7d' ? '' : idleToday();
         const period = ({ today: '今天', last_7_calendar_days: '近 7 天' })[categories?.basis] ?? (shownRanges[key] === '7d' ? '近 7 天' : '今天');
         const values = categories?.basis ? categories.items?.map(item => item.value).filter(Number.isFinite) : null;
@@ -752,7 +764,18 @@
         shareSource = categories; usageItems = chartPrivate(categories) ? null : categories?.items; paintUsageShare();
         if (document.fonts?.status === 'loading') document.fonts.ready.then(() => { if (shareHost.isConnected) paintUsageShare(); });
         const appItems = chartPrivate(apps) ? null : apps?.items, hours = series(key, 'usage-hours'), heatmap = chartPrivate(hours) ? null : hours?.heatmap;
-        paintRank(rankHost, rank, appItems, 'seconds', 's'); chartWait(rankHost, key, '应用用时排行', apps, appItems);
+        if (checkedApps !== apps || !appItems) {
+          checkedApps = apps;
+          rankItems = appItems;
+          if (shownRanges[key] === '7d' && appItems?.some(needsCoverage)) {
+            window.Live.get('phone/apps', null).then(s => {
+              if (apps !== series(key, 'usage-apps') || s.viewer?.kind !== viewer || s.publicPaused || denied(s.meta) || shownRanges[key] !== '7d') return;
+              rankItems = withCoverage(apps, s.data);
+              paintRank(rankHost, rank, rankItems, 'seconds', 's');
+            }).catch(() => {});
+          }
+        }
+        paintRank(rankHost, rank, rankItems, 'seconds', 's'); chartWait(rankHost, key, '应用用时排行', apps, appItems);
         heat.set(heatmap ? { ...heatmap, to: hours.source_at ?? chartPack(key).to } : null); chartWait(heatHost, key, '分小时的使用', hours, heatmap?.days);
       });
     } else if (key === 'network') {
@@ -1123,6 +1146,13 @@
     return `${text}（${total ? total + '，' : ''}只算有记录的时段）`;
   }
   const figures = { usage: [['screen_on', '亮屏'], ['longest_screen_on', '最长连续亮屏'], ['opens', '打开应用'], ['unlocks', '解锁']], network: [['sim_seconds', '走 SIM 卡'], ['network_switches', '切网'], ['sim1', 'SIM1'], ['sim2', 'SIM2']], collect: [['last_received', '最近收到'], ['night_gap', '昨夜 22–8 点缺口'], ['longest_not_run', '最长多久没采集'], ['runs24h', '近 24 小时采集了几次']], battery: [['battery', '现在'], ['battery_temp', '电池温度'], ['charges_today', '今天充电'], ['full_duration', '充满能用'], ['max_temp', '今天最高']], storage: [['storage_used', '存储已用'], ['storage_week_growth', '这周涨'], ['storage_days_to_full', '照这样约几天满'], ['memory_used', '内存已用']], apps: [['apps_count', '已装'], ['changes7_count', '近 7 天变化'], ['uptime', '开机'], ['security_patch', '安全补丁']] };
+  function weekScreen() {
+    const usage = series('usage', 'usage-days'), days = usage?.daily_states?.days;
+    if (chartPrivate(usage) || days?.length !== 7 || !days.every(d => Number.isFinite(d.phone?.on))) return null;
+    const incomplete = days.some(d => d.phone.unrecorded > 0 || d.phone.pending > 0);
+    return { key: 'screen_on_7d', label: incomplete ? '近 7 天已记录亮屏' : '近 7 天亮屏',
+      value: days.reduce((total, d) => total + d.phone.on, 0), unit: 's' };
+  }
   function groupMetrics(key) {
     const ids = new Set((figures[key] || []).map(([id]) => id));
     const extras = { battery: ['battery_temp', 'charging'], storage: ['storage_free', 'storage_total', 'memory_total'], network: ['net_kind', 'carrier', 'default_data_sim'] };
@@ -1269,8 +1299,13 @@
       }
       const source = key === 'network' && ['ok', 'stale', 'partial'].includes(phone?.network?.traffic?.state)
         ? [['traffic_today_mobile', `${readingDay('traffic_today_mobile')}手机流量`], ...(metric('traffic_month_mobile') ? [['traffic_month_mobile', '本月手机流量']] : [['traffic_month_sim1', '本月 SIM1'], ['traffic_month_sim2', '本月 SIM2']]), ['traffic_month_wifi', '本月 Wi-Fi']] : figures[key];
-      const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
+      const weekly = key === 'usage' && shownRanges.usage === '7d' && weekScreen();
+      const figs = source.filter(([id]) => (id !== 'last_received' || !received) && (!pcOffline() || id === 'screen_on' && weekly || val(id) != null || metric(id)?.accumulating || id === 'last_received' && phone?.received?.last_at) && (!['charges_today', 'full_duration', 'max_temp', 'storage_week_growth', 'storage_days_to_full'].includes(id) || val(id) != null || metric(id)?.accumulating)).map(([id, label]) => {
         const m = metric(id), n = val(id);
+        if (key === 'usage' && shownRanges.usage === '7d') {
+          if (id === 'screen_on' && weekly) return weekly;
+          label = readingDay(id) + label;
+        }
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
         if (id === 'apps_count' && n != null) value.text = lowerText(m, 'value', `${sp(n)} 个应用`);
