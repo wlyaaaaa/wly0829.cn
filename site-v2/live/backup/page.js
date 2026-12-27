@@ -553,13 +553,14 @@
   const countWords = n => n >= 10000 ? `${(Math.round(n / 1000) / 10).toLocaleString('zh-CN')} 万个` : `${n.toLocaleString('zh-CN')} 个`;
   const nameSentence = (n, what) => Number.isSafeInteger(n) ? n > 0 ? `这里是${what} ${countWords(n)}文件名，本人版能看到全部，所以不予展示` : '' : `这里是${what}文件名，本人版能看到全部，所以不予展示`;
   let filesPending, removedRevision, filesOffline = false;
+  const fileRevision = s => s?.meta?.rev && JSON.stringify([U.listAudience(s.meta), s.meta.rev]);
   function stopFiles() {
     filesWatch?.stop();
     filesWatch = filesPending = filesRequest = null;
     filesStatus.textContent = '';
   }
   function clearFiles(removed = false) {
-    removedRevision = removed ? filesState?.meta.rev ?? removedRevision : null;
+    removedRevision = removed ? fileRevision(filesState) ?? removedRevision : null;
     filesHead = filesPending = filesRequest = filesState = null; fileLimit = 5;
     filesStatus.textContent = '';
     U.html(files, '');
@@ -574,33 +575,40 @@
   const filesQuery = cursor => ({ target: filesTarget === 'photos' ? 'photos' : null, cursor });
   // 后台这次回 503（重启后首轮发布没齐这类）时手上有数就留着、由共用那句标几点的；只有真没数或 404 才写读不到（D6）
   const fileViewer = s => s.meta?.viewer?.kind || s.viewer?.kind;
-  const filesUnavailable = s => !Array.isArray(s.data?.items) || !offline() && s.meta?.status === 404
-    || fileViewer(s) === 'owner' && viewer !== 'owner';
-  const withdrawnFiles = s => s.publicPaused || s.meta?.publicationRevoked || s.meta?.withdrawn || s.data?.withdrawn ||
-    [204, 401, 403, 410].includes(s.meta?.status) || s.data?.visibility === 'owner' && fileViewer(s) !== 'owner' ||
-    s.viewer?.kind && s.viewer.kind !== fileViewer(s) ||
-    (s.meta?.viewer?.device === 'invalid' || s.viewer?.device === 'invalid') && (fileViewer(s) === 'owner' || viewer === 'owner');
-  const changedViewer = (s, prior) => prior && fileViewer(s) !== fileViewer(prior) &&
-    (s.data || [200, 304].includes(s.meta?.status) || s.meta?.viewer?.device === 'invalid' || s.viewer?.device === 'invalid');
+  const filesUnavailable = s => !Array.isArray(s.data?.items) || !offline() && s.meta?.status === 404;
+  // 首段和续页沿用同一套提示。换受众只接手新的首段，不把续页当首段。
+  function removeFilesFor(s, prior, continuation = false) {
+    const kind = fileViewer(s), meta = s.meta || {};
+    const denied = [401, 403].includes(meta.status) || meta.viewer?.device === 'invalid' || s.viewer?.device === 'invalid' ||
+      s.data?.visibility === 'owner' && kind !== 'owner' || kind === 'owner' && viewer !== 'owner' ||
+      s.viewer?.kind && s.viewer.kind !== kind;
+    const gone = meta.withdrawn || s.data?.withdrawn || [204, 410].includes(meta.status);
+    const switched = prior && kind !== fileViewer(prior) && (s.data || [200, 304].includes(meta.status));
+    if (!s.publicPaused && !meta.publicationRevoked && !denied && !gone && !switched) return false;
+    clearFiles(true);
+    if (s.publicPaused) return true;
+    if (meta.publicationRevoked) U.html(files, U.waitLine(U.againWord, '', s.nextAt));
+    else if (denied || gone) U.html(files, `<p class="fe-l3b-note">${denied
+      ? U.fieldHtml({ visibility: 'owner' }, { name: '逐项明细', kind: 'public' }) : '没有这份逐项明细'}</p>`);
+    else return continuation;
+    return true;
+  }
   const fileSample = s => s.data?.source_at || s.data?.at || s.meta?.at;
   const namedFiles = d => d.items.filter(item => item.name != null);
   const fileSize = d => namedFiles(d).length;
   const fileTotal = d => d.listable_count ?? d.total;
   const truncated = d => !d.next && fileTotal(d) > d.items.length + (d.hidden_count || 0);
-  const sameFiles = (a, b) => U.listAudience(a.meta) === U.listAudience(b.meta) &&
-    a.meta.visitorAt === b.meta.visitorAt && fileSample(a) && fileSample(a) === fileSample(b) &&
-    (fileTotal(a.data) == null || fileTotal(b.data) == null || fileTotal(a.data) === fileTotal(b.data));
+  // 访客首段可从云端读，续页从源站读，只有云端带发布时刻。
+  const sameFiles = (a, b) => fileViewer(a) === fileViewer(b) &&
+    (fileViewer(a) === 'public' ? !a.meta.visitorAt || !b.meta.visitorAt || a.meta.visitorAt === b.meta.visitorAt
+      : U.listAudience(a.meta) === U.listAudience(b.meta) && a.meta.visitorAt === b.meta.visitorAt) &&
+    fileSample(a) && fileSample(a) === fileSample(b) &&
+    a.data.total === b.data.total && fileTotal(a.data) === fileTotal(b.data);
   // 续页的游标只表示文件位置。先核对采集时间，再按已展开的范围一次换整份。
   function readFiles(first, current, manual) {
     const depth = () => manual ? fileSize(first.data) + 1
       : Math.min(fileLimit, fileSize(filesState.data)) + (filesRequest ? 5 : 0);
-    const obsolete = s => {
-      if (!current()) return true;
-      if (!withdrawnFiles(s) && !changedViewer(s, first)) return false;
-      clearFiles(true);
-      U.html(files, U.waitLine(U.againWord, '', s.nextAt));
-      return true;
-    };
+    const obsolete = s => !current() || removeFilesFor(s, first, true);
     return U.refillList(first, depth, async cursor => {
       if (!current() || filesOffline || offline()) return null;
       const s = await window.Live.get(filesResource(), filesQuery(cursor), undefined, true, first.meta.at);
@@ -626,22 +634,17 @@
     const resource = filesResource(), query = filesQuery(null);
     filesWatch = window.Live.watch(resource, query, {
       async link(state) {
-        const withdrawn = withdrawnFiles(state);
-        if (withdrawn || changedViewer(state, filesState)) clearFiles(true);
+        if (removeFilesFor(state, filesState)) return;
         filesOffline = state.offline || offline();
         if (filesOffline) filesPending = filesRequest = null;
-        if (state.meta?.publicationRevoked) {
-          U.html(files, U.waitLine(U.againWord, '', state.nextAt));
-          return;
-        }
         if (state.data == null && ['idle', 'wait', 'slow'].includes(state.phase)) return;
         if (!filesState) filesStatus.textContent = '';
         if (filesState && (state.readFailed || state.meta.readFailed || state.meta.status >= 400)) {
           filesStatus.textContent = U.olderNote(filesState.meta.at, { stale: true });
           return;
         }
-        if (withdrawn || filesUnavailable(state)) {
-          if (!filesState) U.html(files, `<p class="fe-l3b-note">${state.offline ? esc(missing('在等、没传成的资料')) : state.meta?.status === 403 ? U.fieldHtml({ visibility: 'owner' }, { name: '逐项明细', kind: 'public' }) : state.meta?.withdrawn ? '没有这份逐项明细' : U.waitMissingHtml(state.nextAt, U.fieldText(state.data?.gap, viewer), state.readFailed)}</p>`);
+        if (filesUnavailable(state)) {
+          if (!filesState) U.html(files, `<p class="fe-l3b-note">${state.offline ? esc(missing('在等、没传成的资料')) : U.waitMissingHtml(state.nextAt, U.fieldText(state.data?.gap, viewer), state.readFailed)}</p>`);
           return;
         }
         // 备用包只带首段时，保留同一受众已经展开的清单；离线不请求续页。
@@ -651,7 +654,7 @@
           return;
         }
         // 连接状态变化也会重送缓存；撤回后要等原版本重新确认，或读到新版本。
-        if (removedRevision && removedRevision === state.meta.rev && !state.refreshParts) return;
+        if (removedRevision && removedRevision === fileRevision(state) && !state.refreshParts) return;
         const head = JSON.stringify([U.listAudience(state.meta), fileSample(state), state.meta.visitorAt, state.data]);
         if (head === filesHead) { filesStatus.textContent = ''; return; }
         if (head === filesPending?.head) return;
