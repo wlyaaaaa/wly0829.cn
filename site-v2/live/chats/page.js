@@ -184,7 +184,7 @@
   // 状态原因由后台提供。拿到的是两分钟前的状态时，标它自己的观测时刻。
   function reasonParts(c, keep = false) {
     let words = U.chatFields.statusReasonText(c, viewer);
-    if (/^(?:帮手在做 \d+ 个|\d+ 个帮手在重连)$/.test(words)) {
+    if (/^(?:帮手在做 \d+ 个(?: · \d+ 个帮手在重连)?|\d+ 个帮手在重连)$/.test(words)) {
       const running = listedRunning(c);
       if (running != null) {
         const reconnecting = listedRunning(c, 'reconnecting');

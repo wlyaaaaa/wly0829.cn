@@ -32,19 +32,54 @@ test('有动作的成品照样说清预览范围，访客只得对外说明和�
     const owner = render('owner', custom, { ...data, open: { target: 'preview', item_id: 'x', label: '读预览' } });
     assert.match(owner, /<p[^>]*>本地预览，线上尚未切换<\/p>/);
     assert.match(owner, /<button>读预览/);
+    assert.doesNotMatch(owner, /正文仅本人可见/);
     const guest = render('public', custom, { ...data, open: { guard: 'owner', label: '在电脑上打开' } });
     assert.match(guest, /<button>在电脑上打开/);
     assert.match(guest, /本地预览，线上尚未切换/);
     assert.doesNotMatch(guest, /读预览|href=/);
     assert.doesNotMatch(render('public', custom, { ...data, open_note: { text: '不公开的说明', visibility: 'owner' } }), /不公开的说明/);
+    for (const hidden of [{ open_note: '这里是这份材料的正文（8 页），所以不予展示。' },
+      { open_note: '访客只能查看成品记录', visitor_labels: { open: 'hidden' } }]) {
+      const row = { ...data, ...hidden, open: { target: 'document', item_id: 'x', label: '打开正文' } };
+      const mine = render('owner', custom, row);
+      assert.match(mine, /<button>打开正文<\/button>.*正文仅本人可见/);
+      assert.ok(!mine.replace(/<[^>]*>/g, '').includes(hidden.open_note));
+      const visitor = render('public', custom, { ...row, web_open: { href: '/preview/' } });
+      assert.ok(visitor.includes(hidden.open_note));
+      assert.doesNotMatch(visitor, /href=|<button|打开正文/);
+      assert.doesNotMatch(render('public', custom, { ...row, open: { guard: 'owner' } }), /<button|href=/);
+    }
+  }
+});
+
+test('跨项目清单同名成品合并时，每次预览和正文限制跟随各自的按钮', () => {
+  const draw = run(take(src('projects/page'), 'function drawRecentArtifacts(', 'const range = recent?.range') +
+    'return cards[0].html; } drawRecentArtifacts', {
+    U: { ...U, actions: (_, [a]) => `<button>${a.label}</button>` }, route: same, esc: U.esc, keepRosterUnits: same,
+    projectTag: noop, miniPic: noop, reveals: { artifacts: new Map() }, stamp: same, states: new Map() });
+  const preview = { recent_title: '示例手册', project: { id: 'demo' }, open_note: '本地预览，线上尚未切换',
+    open: { target: 'preview', item_id: 'a', label: '读预览' } };
+  const body = { ...preview, open_note: '这里是正文，所以不予展示', open: { ...preview.open, item_id: 'b', label: '打开正文' } };
+  for (const items of [[preview], [preview, body]]) {
+    const mine = draw({ items }, null, same, 'owner');
+    assert.match(mine, /本地预览，线上尚未切换/);
+    const visible = mine.replace(/<[^>]*>/g, '');
+    assert.ok(visible.includes('正文仅本人可见') === items.includes(body));
+    assert.doesNotMatch(visible, /所以不予展示/);
+    const guest = draw({ items }, null, same, 'public');
+    assert.match(guest, /读预览/);
+    assert.match(guest, /本地预览，线上尚未切换/);
+    assert.doesNotMatch(guest, /打开正文/);
+    if (items.length > 1) assert.match(guest, /所以不予展示/);
   }
 });
 
 test('全部的第一页即说明留存范围，只有日期的记录和检查时间按北京零点比较', () => {
   const notes = take(project, "const scope = artifactRange !== 'all'", 'if (pageSize) b.preview');
   const note = run(notes + 'note', { U, projectViewer: 'public', artifactRange: 'all', custom: { artifactTitles: true, artifactNote: '设备说明' },
-    arts: { next: 5, text: '只列近 30 天的成品，最多 500 份' }, artifactVersion: null, cutoff: null, total: null });
+    arts: { next: 5, text: '只列近 30 天的成品，最多 500 份。' }, artifactVersion: null, cutoff: null, total: null });
   assert.match(note, /近 30 天.*500 份.*设备说明/);
+  assert.equal(note.match(/500 份/g).length, 1);
   const { artifactAt, artifactTime } = run(take(project, 'const artifactTime =', 'function defaultArtifactRange') + '({artifactAt,artifactTime})');
   const start = Date.parse('2026-12-20T12:00:00+08:00');
   assert.ok(artifactAt({ at: '2026-12-20' }) < start && artifactTime('2026-12-20') < start);
@@ -65,6 +100,15 @@ test('首页旧手机统计跨北京零点，亮屏和流量各看自己的日�
   assert.equal(label({ at }).trim(), '12-27');
   assert.equal(label({ period_date: '2026-12-27', at: new Date(now).toISOString() }).trim(), '12-27');
   assert.equal(label({ at: new Date(now).toISOString() }), '今天');
+});
+test('跨日回调不会重画已撤回的手机卡或访客不可见的整卡', () => {
+  const day = take(home, 'U.onBeijingDayChange(() =>', 'function renderPhone(');
+  const drawn = [];
+  for (const viewer of ['owner', 'public']) for (const phone of [{ withdrawn: true }, { visibility: 'owner' }, {}]) {
+    run(day, { U: { ...U, onBeijingDayChange: f => f(), anchor: f => f() }, viewer, home: { phone }, lastState: {},
+      hasCardData: () => true, renderPhone: p => drawn.push([viewer, p]) });
+  }
+  assert.deepEqual(drawn, [['owner', { visibility: 'owner' }], ['owner', {}], ['public', {}]]);
 });
 test('近七天成品未读全仍能点，区分真零和已知下限', () => {
   const artifacts = { parentElement: { style: {} } };
@@ -105,9 +149,12 @@ test('帮手从在做变重连，再恢复。名单不完整时不从部分行�
   c.status_reason = '2 个帮手在重连';
   c.helpers.items[0].status_kind = 'running';
   assert.equal(reason(c).join(), '帮手在做 1 个');
+  c.status_reason = '帮手在做 1 个 · 1 个帮手在重连';
+  c.helpers.items.push({ status_kind: 'running' });
+  assert.equal(reason(c).join(), '帮手在做 2 个');
   c.helpers.q = 'partial';
   assert.equal(reason(c).join(), c.status_reason);
-  c.helpers.q = 'ok'; c.helpers.total = 2;
+  c.helpers.q = 'ok'; c.helpers.total = 3;
   assert.equal(reason(c).join(), c.status_reason);
 });
 

@@ -426,20 +426,19 @@
     const details = artifactVersion ? changeItems : changes.length ? `<details><summary class="live-disclosure">查看改动${Number.isFinite(it.change_count) ? `（${num(changes.length)} 条）` : ''}</summary>${changeItems}</details>` : '';
     const webLink = artifact => artifact.web_open || (typeof artifact.open === 'string' ? { href: artifact.open, label: '打开成品' } : null);
     const publicLink = webLink(it);
-    // 两版都显示本版获准的打开说明。说明也可能交代预览范围，不随按钮的有无取舍。
-    const openNote = U.fieldText(it.open_note, projectViewer).trim();
+    const opening = U.artifactOpenNote(it, projectViewer);
     const versionUrl = rulesVersion && route(`/live/project/?id=agents&artifact=${rulesVersion}#artifacts`);
     const webOpen = versionUrl && typeof publicLink?.href === 'string' && route(publicLink.href) === versionUrl ? null : publicLink;
-    const target = (!artifactVersion || projectViewer === 'owner') && U.artifactAction({ ...it, web_open: webOpen }, projectViewer,
+    const target = (projectViewer === 'owner' || !artifactVersion && !opening.hidden) && U.artifactAction({ ...it, web_open: webOpen }, projectViewer,
       href => route(window.ProjectPreviewHref?.(href) || href));
-    const openTag = quiet || whole ? '' : U.artifactOpenTag(it, projectViewer);
+    const openTag = quiet || whole ? '' : U.artifactOpenTag(it, projectViewer, opening);
     const image = typeof target?.href === 'string' && /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(target.href.split(/[?#]/, 1)[0]);
     const imageLabel = image && titleVisible && !nameHidden ? U.fieldText(caption, projectViewer) : '';
     const imageAction = image ? `<button type="button" class="btn btn--sm" aria-haspopup="dialog" data-artifact-image="${esc(target.href)}" data-image-label="${esc(imageLabel)}" data-mo-press>${esc(target.label)}</button>` : '';
     const action = target ? projectViewer === 'public' && typeof target.href === 'string'
       ? (imageAction || `<a class="btn btn--sm" href="${esc(target.href)}"${/^https?:/i.test(target.href) ? ' target="_blank" rel="noopener"' : ''} data-mo-press>${esc(target.label)}</a>`) + openTag
-      : (imageAction || pcActions(item, [target])) + (custom?.artifactTitles ? '' : openTag) : '';
-    const noteLine = !artifactVersion && openNote ? `<p class="row__sub">${esc(openNote)}</p>` : '';
+      : (imageAction || pcActions(item, [target])) + (custom?.artifactTitles && !opening.hidden ? '' : openTag) : '';
+    const noteLine = !artifactVersion && opening.line ? `<p class="row__sub">${esc(opening.line)}</p>` : '';
     const canOpen = projectViewer === 'owner' && target && (typeof target.href === 'string' || !!target.href?.target && !!target.href?.item_id);
     const note = canOpen ? '' : marker(it, projectViewer, it.hidden_what || '产物文件');
     const solution = canShorten && typeof it.solves === 'string' ? it.summary_zh || it.solves : it.solves;
@@ -1495,11 +1494,12 @@
           b.stepLabel = left => `再看 ${num(Math.min(left, b.step))} 份`;
         }
         const scope = artifactRange !== 'all' ? '' : custom?.artifactTitles
-          ? [...new Set(['只列近 30 天的成品，最多 500 份', U.fieldText(arts?.text, projectViewer).trim()])].filter(Boolean).join(' · ')
+          ? [...new Set(['只列近 30 天的成品，最多 500 份', U.fieldText(arts?.text, projectViewer)]
+            .map(text => text.trim().replace(/。+$/, '')))].filter(Boolean).join(' · ')
           : !arts?.next ? arts?.text : '';
         const note = artifactVersion ? arts?.text : custom?.artifactTitles ? [
           Number.isFinite(total) && `${rangeLabel}共 ${num(total)} 份`,
-          typeof scope === 'string' && scope.trimEnd().replace(/。+$/, ''),
+          scope,
           cutoff && `数据截至 ${dayStamp(cutoff)}`, custom.artifactNote || (!scope && arts?.text),
         ].filter(Boolean).join(' · ') : custom?.artifactCompactRow ? scope : '';
         if (pageSize) b.preview = pageSize;

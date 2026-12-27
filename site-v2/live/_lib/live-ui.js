@@ -667,10 +667,15 @@
     const html = fieldHtml(value, { name: '这条项目变化', kind });
     return /<button\b[^>]*\bdata-trust-view\b/.test(html) ? html : html + changeMark(row, kind);
   }
-  function artifactOpenTag(item, kind) {
+  // open_note 也会写预览范围。旧记录可能只给“不予展示”这句，没有字段标记。
+  function artifactOpenNote(item, kind) {
     const note = fieldText(item.open_note, kind).trim();
-    if (note && kind === 'owner')
-      return explanationButton('rewritten', '正文仅本人可见', '这份成品的正文', `访客能看到成品记录。打开链接的位置写着“${note}”。`);
+    const hidden = !!note && (visitorFieldKind(item, 'open') === 'hidden' || /(?:不予展示|正文仅本人可见)[。.]?$/.test(note));
+    return { line: hidden && kind === 'owner' ? '' : note, hidden, note };
+  }
+  function artifactOpenTag(item, kind, info = artifactOpenNote(item, kind)) {
+    if (info.hidden) return kind === 'owner'
+      ? explanationButton('rewritten', '正文仅本人可见', '这份成品的正文', `访客能看到成品记录。打开链接的位置写着“${info.note}”。`) : '';
     return visitorLabel(item, 'open', '打开这份成品的链接', kind, '链接');
   }
   function visitorRewrittenField(item, keys, what, kind = viewer) {
@@ -3061,6 +3066,6 @@
         });
     };
   }
-  window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink,
+  window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink, artifactOpenNote,
     lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

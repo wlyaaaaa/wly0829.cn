@@ -1699,7 +1699,8 @@
   let phoneGapSkip = [];   // renderPhone 定：这几块的统计说明已挪到别处或不该接在卡头下，卡头下那句读数说明（renderCards 末尾）不再写
   const phoneScopeNote = m => m.lower_bound && /^(screen_on|unlocks|traffic_today(?:_mobile)?)$/.test(m.id) && m.note;
   U.onBeijingDayChange(() => {
-    if (home?.phone && !lastState?.publicPaused && !lastState?.meta?.withdrawn && hasCardData('phone', home.phone))
+    if (home?.phone && !lastState?.publicPaused && !lastState?.meta?.withdrawn && !home.phone.withdrawn &&
+        !(viewer === 'public' && U.visitorWholeHidden(home.phone)) && hasCardData('phone', home.phone))
       U.anchor(() => renderPhone(home.phone));
   });
   function renderPhone(d) {

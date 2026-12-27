@@ -849,8 +849,8 @@
         const film = !privateTitle && typeof label === 'string' && /^成片摘要 · (.+?) · (\d+(?:\.\d+)?) 秒 · (.+)$/.exec(label);
         title = privateTitle ? '成品名称仅本人可见' : film ? field(`${film[1]} · 成片摘要`) : duration(field(label));
         const publicLink = audience === 'public' && typeof it.open === 'string' && !it.web_open ? { href: it.open, label: '打开成品' } : it.web_open;
-        open = U.artifactAction({ ...it, web_open: publicLink }, audience, route);
-        const openNote = U.fieldText(it.open_note, audience).trim();
+        const opening = U.artifactOpenNote(it, audience), openNote = opening.line;
+        if (audience === 'owner' || !opening.hidden) open = U.artifactAction({ ...it, web_open: publicLink }, audience, route);
         const pairedOnly = audience === 'public' && it.open?.guard === 'owner' && typeof open?.href !== 'string' && !openNote;
         const detail = pairedOnly && typeof it.recent_detail === 'string'
           ? it.recent_detail.replace(/^点开可查看/, '仅本人可在已配对设备上查看') : it.recent_detail;
@@ -860,14 +860,11 @@
           const length = seconds ? `${minutes ? minutes + ' 分 ' : ''}${seconds % 60} 秒` : '不到 1 秒';
           sub = [keepRosterUnits(field(`${length} · ${film[3]}`)), sub].filter(Boolean).join(' · ');
         }
-        // 新私事规则：登记时填了 open_note（“这里是这份材料的正文（8 页），所以不予展示”）的成品，访客版在打开链接的位置显示这句普通字；本人版照给链接，旁边挂签。
-        // M684：访客那边正文看不到，挂“访客看不到”；后台给了 visitor_labels.open 时照它挂哪种。成品名称按 visitor_labels.title 挂在名称后面，改了名字的挂“对外换了说法”。
-        // 两版同一套：访客版正文那句照写，打开按钮也照摆，不再让那句把按钮压掉
-        if (openNote && audience === 'public') item = { ...item, openNote };
-        else if (audience === 'owner') {
+        if (openNote) item.openNote = openNote;
+        if (audience === 'owner') {
           // 整条访客看不到的成品只在名称旁挂一个“访客看不到”，“在电脑上打开”旁不再重复挂（LOOKS1126 ②，全站同一个口径）
           const whole = U.visitorWholeHidden(it, ['$']);
-          const ownerNote = whole ? '' : U.artifactOpenTag(it, audience);
+          const ownerNote = whole ? '' : U.artifactOpenTag(it, audience, opening);
           if (ownerNote) item = { ...item, ownerNote };
           const renamed = typeof it.public_title === 'string' && it.public_title.trim() && it.public_title.trim() !== U.fieldText(raw, audience).trim();
           // 整条只给本人的成品（visibility: 'owner'，或后台标了整块 hidden）：名称后挂“访客看不到”，点开写访客版看不到这份成品的标题和内容
@@ -877,7 +874,7 @@
         }
         if (audience !== 'owner') {
           // M930：访客版只挂“对外换了说法”（后台在访客回包里标了 rewritten 才有）
-          const openTag = U.artifactOpenTag(it, audience), nameTag = U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', audience, '名称');
+          const openTag = U.artifactOpenTag(it, audience, opening), nameTag = U.visitorLabel(it, ['$', 'title', 'recent_title'], '这份成品的名称', audience, '名称');
           if (openTag) item = { ...item, ownerNote: openTag };
           if (nameTag) item = { ...item, nameTag };
         }
