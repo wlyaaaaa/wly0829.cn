@@ -531,6 +531,9 @@
 
   // 老读口的 broken_30d 本来就是近 30 天；停手规则只展示读到的现行值。
   const repeatDays = d => positive(d.policy?.repeat_window_days) ? d.policy.repeat_window_days : 30;
+  // 次数、色块和逐日明细共用这份账本的截止时刻，等下一批读数到了再移动窗口。
+  const repeatAt = d => stamp(d.window?.to) ?? stamp(d.new_ledger?.as_of) ?? stamp(d.source_at)
+    ?? stamp(d.at) ?? stamp(d.as_of) ?? stamp(state?.meta?.at) ?? Date.now();
   // —— 反复出现：一件一块，坏得越多块越大（本人 12-09 08:03 选的红绿大块，M1996）——
   // 每件按“近 30 天坏了几次”排（后台 broken_30d，每次坏的时刻是 broken_at）；后台没给这个数的旧包照旧按重开几次（reopen_count）。
   const broke = it => Number.isInteger(it.broken_30d) && it.broken_30d > 0 ? it.broken_30d : null;
@@ -538,7 +541,7 @@
   const dayNo = t => Math.floor((t + 8 * 3600000) / DAY);   // 北京时间的第几天
   const dayOf = n => new Date(n * DAY).toISOString();   // 这一天北京 08:00，拿去写“12-06”
   function repeatRows(d) {
-    const r = d.repeat_fixes || {}, now = Date.now(), days = repeatDays(d), from = now - days * DAY, today = dayNo(now);
+    const r = d.repeat_fixes || {}, now = repeatAt(d), days = repeatDays(d), from = now - days * DAY, today = dayNo(now);
     if (!list(r.items).length) return [];
     // 反复出现的记录有时只带登记时的原话，色块也要跟着主表改名。
     const titles = new Map();
@@ -825,7 +828,7 @@
     const row = repeatList.find(r => r.id === low.id), summary = summaryItem(d, low.id), fresh = low.state?.data?.item;
     const it = { ...summary, ...row?.it, ...fresh, ...(row ? { repeat: true, broken_30d: row.it.broken_30d } : null) };
     if (it.check_count === 0) it.check_count = null;   // 一次没看过就不写“看过 0 次”
-    const days = repeatDays(d), today = dayNo(Date.now()), bars = row?.bars || Array(days + 1).fill(0), turned = boxOf.card.dataset.id !== low.id;
+    const days = repeatDays(d), today = dayNo(repeatAt(d)), bars = row?.bars || Array(days + 1).fill(0), turned = boxOf.card.dataset.id !== low.id;
     boxOf.card.dataset.id = low.id; boxOf.card.dataset.tone = row?.tone || 'calm';
     put(boxOf.link, link('/live/issue/?id=' + encodeURIComponent(low.id), '完整经过 ›'));
     const events = it.id ? eventsOf(d, it, low) : [], progress = progressOf(it, merge(events, it)), handed = it.handed_to_owner ? it.owner_href ? link(it.owner_href, `已转给${you()} ›`) : `已转给${you()}` : '';
