@@ -100,14 +100,19 @@
   }
   function pickArtifactRange(range) {
     rangeChoice = range; artPage = 0;
-    if (failed && first?.data.next) return acceptArtifacts(first.data, first.meta);
+    if (failed && first?.data.next && !U.offline?.()) return first.changed ? refreshArtifacts(first) : acceptArtifacts(first.data, first.meta);
     showArtifacts();
   }
   function showArtifacts() {
     if (!artifactCard) return;
     const { range, items } = scopedArtifacts();
-    const gap = art && window.ProjectAdditions.readingGap(art, '成品清单');
-    const total = art && !gap && !failed && !loading ? items.length : null;
+    const { readingHtml, readingStatus, failedRead } = window.ProjectAdditions;
+    const gap = art && (!Array.isArray(art.items) || art.read_error || art.readFailed || U.isStale(art) || ['unknown', 'partial', 'missing'].includes(art.q));
+    const issue = artState && (failedRead(artState) || artState.warming || artState.meta?.status === 202);
+    const notice = loading ? readingHtml() : failed ? U.waitMissingHtml(null, '成品清单没读齐', true)
+      : gap ? readingHtml(U.fieldText(art.gap || art.unknown_text, viewer) || (U.isStale(art) ? '成品清单的读数已过期' : '成品清单的读数不完整'))
+      : issue && readingHtml(readingStatus(artState));
+    const total = art && !notice ? items.length : null;
     const pages = Math.ceil(items.length / PAGE);
     artPage = Math.min(artPage, Math.max(0, pages - 1));
     const rows = items.slice(artPage * PAGE, artPage * PAGE + PAGE).map((it, i) => {
@@ -117,14 +122,13 @@
       const description = it.recent_detail && U.labeledHtml(it, 'recent_detail', '这份成品的说明', viewer, U.fieldHtml(it.recent_detail, { name: '产物说明', kind: viewer }));
       return `<li><div>${window.ProjectAdditions.artifactName(title, viewer, artifactTitle)} ${tag}${description ? `<p class="row__sub">${description}</p>` : ''}</div><time>${esc(date(it.at, hasTime))}</time>${target ? U.actions({ id: `${ID}-${artPage}-${i}`, title }, [target]) : ''}</li>`;
     });
-    const { readingHtml, readingStatus } = window.ProjectAdditions;
-    const notice = loading ? readingHtml() : failed ? U.waitMissingHtml(null, '成品清单没读齐', true) : gap && readingHtml(gap);
+    const pageLabel = [total != null && `共 ${esc(total)} 份`, pages && `${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}`].filter(Boolean).join(' · ');
     const at = art?.checked_at || art?.source_at || art?.at || current?.artifacts?.at;
     const old = rows.length && (notice || artState?.warming || U.isStale(art) || U.offline?.());
     const dated = old ? cutoff(at, '数据截至') : cutoff(at, '截至');
     const empty = notice || (total === 0 ? range === 'all' ? '还没有产物' : '这段时间没有新成品' : readingHtml(artState ? readingStatus(artState) : undefined));
     U.html(artifactCard.viz, `<ul class="career-artifacts">${rows.join('')}</ul>${rows.length ? '' : empty}
-      <div class="career-foot"><span>${total != null ? `共 ${esc(total)} 份` : ''}${pages ? ` · ${artPage + 1}/${pages} 页 ${pager('art', artPage, pages, loading)}` : ''}</span><span>${[rows.length && notice, dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
+      <div class="career-foot"><span>${pageLabel}</span><span>${[rows.length && notice, dated && U.nowrap(dated)].filter(Boolean).join(' · ')}</span></div>`, false);
     timeline.historyRange(artifactCard, range, pickArtifactRange);
   }
   function turnArtifacts(step) {
@@ -134,31 +138,51 @@
     showArtifacts();
   }
   function clearArtifacts() {
-    first = art = null; loading = failed = false;
+    first = art = artState = null; loading = failed = false;
     draw(); showArtifacts();
   }
-  async function acceptArtifacts(data, meta) {
+  const artifactResource = `projects/${ID}/artifacts`;
+  async function refreshArtifacts(sample) {
+    loading = true; failed = false; showArtifacts();
+    const result = await window.Live.get(artifactResource, { refresh: '1' }, undefined, true).catch(() => null);
+    if (first !== sample) return;
+    const meta = result?.meta;
+    if (meta?.withdrawn || meta?.publicationRevoked) return clearArtifacts();
+    if (result?.data && meta?.viewer?.kind === viewer && meta.at && meta.at !== sample.meta.at &&
+        !result.readFailed && !meta.readFailed && meta.status >= 200 && meta.status < 400 && meta.status !== 202)
+      return acceptArtifacts(result.data, meta, false);
+    loading = false; failed = true; showArtifacts();
+  }
+  async function acceptArtifacts(data, meta, recover = true) {
     if ((meta?.viewer?.kind || 'public') !== viewer) return;
     if (!data || meta.withdrawn || meta.publicationRevoked) return clearArtifacts();
     if (!failed && first && first.meta.at === meta.at && first.meta.rev === meta.rev && first.meta.visitorAt === meta.visitorAt &&
         JSON.stringify(first.data) === JSON.stringify(data)) return;
     const sample = first = { data, meta }, active = () => first === sample;
+    artState = { data, meta, readFailed: meta.readFailed };
     loading = !!data.next; failed = false;
+    if (!Array.isArray(data.items)) { art = { ...data, items: null }; loading = false; draw(); return showArtifacts(); }
     if (loading) showArtifacts();
     // 首批可能夹有旧记录。只沿同一批清单的游标顺序补读，取齐后再分时段、分页。
-    let offset = data.items?.length;
-    const list = !Array.isArray(data.items) ? null : !data.next ? data : await U.refillList(sample, () => data.total, async cursor => {
-      if (!active() || Number(cursor) !== offset || !meta.at) return null;
-      const page = await window.Live.get(`projects/${ID}/artifacts${fixture === null ? '' : `-${encodeURIComponent(cursor)}`}`, { cursor }, undefined, false, meta.at);
+    let offset = data.items.length, total = data.total;
+    // 两处都没给件数，只跟已给的游标读一页；续页给了总数再按总数补。
+    const depth = Math.max(offset + 1, current?.artifacts?.count || 0);
+    const list = !data.next ? data : await U.refillList(sample, () => total ?? depth, async cursor => {
+      if (!active() || U.offline?.() || Number(cursor) !== offset || !meta.at) return null;
+      const page = await window.Live.get(artifactResource + (fixture === null ? '' : `-${encodeURIComponent(cursor)}`), { cursor }, undefined, false, meta.at);
       if (!active()) return null;
       if (page.meta?.withdrawn || page.meta?.publicationRevoked) return clearArtifacts();
-      if (page.meta?.at !== meta.at || page.meta.status === 202 || !page.data?.items?.length || page.data.total !== data.total) return null;
+      if (page.meta?.viewer?.kind !== viewer || page.readFailed || page.meta.readFailed || page.meta.status === 202 || page.meta.status >= 400) return null;
+      if (page.meta.at !== meta.at) { sample.changed = !!page.meta.at; return null; }
+      if (!page.data?.items?.length || total != null && page.data.total != null && page.data.total !== total) return null;
+      total ??= page.data.total;
       offset += page.data.items.length;
       return page;
     }, active);
     if (!active()) return;
+    if (sample.changed && recover && !U.offline?.()) return refreshArtifacts(sample);
     loading = false;
-    failed = !list || !!list.next || Number.isInteger(data.total) && list.items.length !== data.total;
+    failed = !list || !!list.next || Number.isInteger(total) && list.items.length !== total;
     if (!failed) {
       const items = [...list.items].sort((a, b) => timeline.artifactAt(b) - timeline.artifactAt(a));
       const changed = JSON.stringify(art?.items) !== JSON.stringify(items);
@@ -178,8 +202,9 @@
       return [card(make, 'career-line', '学习线', 'layers', lineBody), progress(make, line, viewer, history?.visitorAt), prepared(make, line), ...(viewer === 'owner' ? [goal(make, line, viewer)] : [])];
     };
     if (!subscription) {
-      subscription = window.Live.watch(`projects/${ID}/artifacts`, null, { phase(state) {
+      subscription = window.Live.watch(artifactResource, null, { phase(state) {
         if ((state.meta?.viewer?.kind || 'public') !== viewer) return;
+        if (first && (state.meta?.withdrawn || state.meta?.publicationRevoked)) return clearArtifacts();
         artState = state;
         showArtifacts();
       }, data: acceptArtifacts });
