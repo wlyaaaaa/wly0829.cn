@@ -20,7 +20,8 @@
   const readingNote = at => stamp(at) != null ? `（${esc(T.clock(at))} 的数）` : '';
   const link = (href, ...args) => T.link(R.runPage(href), ...args);
   // 截至几点：回包里这一块自己的时刻，没有就用整包读到的时刻；都没有就不写“截至”两个字（M1095：右上角只剩“截至”）
-  const asOf = d => esc([d?.at, d?.as_of, state?.meta?.at].map(when).find(Boolean) || '');
+  const readingAt = d => [d?.new_ledger?.as_of, d?.source_at, d?.at, d?.as_of, state?.meta?.at].find(at => stamp(at) != null);
+  const asOf = d => esc(when(readingAt(d)));
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '已办成', repo_cleanup: '整理仓库', repo_checked: '检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
@@ -888,12 +889,21 @@
     const rows = list(d.items), next = d.next;
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
     const opened = view.startsWith('opened'), label = distinguish(rows);
+    // 新账起算时间不随清单刷新。跨日或断线时，标题和各行都以这份清单的截至时刻为准。
+    const at = readingAt(d), historical = state.offline || U.isStale(d) || T.dayKey(at) !== T.dayKey(new Date().toISOString());
+    const now = historical ? stamp(at) : Date.now();
+    const date = t => esc(yearPrefix(t) + day(t));
+    let heading = VIEW[view];
+    if (historical && view === 'due') heading = at ? `截至 ${date(at)} 到日子的` : '到日子的';
+    if (historical && at && view.endsWith('_7d'))
+      heading = `${date(new Date(now - 6 * DAY).toISOString())} 至 ${date(at)} ${opened ? '进的' : '了结的'}`;
+    const empty = historical ? (at ? '这一类当时一件都没有。' : '这一类一件都没有。') : '这一类现在一件都没有。';
     const positions = view === 'open' ? rows.flatMap((it, i) => groupOf(it) === 'owed' ? [i + 1] : []) : [];
     const hint = view === 'open' && rows.length ? `${total === rows.length ? '其中' : '已列出的事项中'}欠着 ${int(positions.length)} 件${positions.length && positions.length <= 5 ? `（第 ${positions.join('、')} 件）` : ''}，放着 ${int(rows.length - positions.length)} 件`
       : view === 'due' ? '过期的排最前' : view.startsWith('closed') ? '转交只算原单了结，是否解决看接手记录' : '';
     const row = it => {
       const out = finalOf(it), done = !it.state && Boolean(settledLabel(out)), nx = nextOf(it);
-      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) <= Date.now()));
+      const over = !done && (it.overdue || (stamp(nx) && stamp(nx) <= now));
       const group = opened ? '新进' : groupOf(it) === 'owed' ? '欠着' : '放着';
       const tag = done ? `<span class="tp-tag" data-tone="${TONE[out]}">${settledLabel(out)}</span>`
         : active(it) ? '<span class="tp-tag lg-running">正在办</span>'
@@ -904,9 +914,9 @@
       const title = hidden ? U.visitorPrivateTag('仅本人可见', viewer, '事项标题') : label(it) || '仅本人可见';
       return `<li data-key="${esc(it.id)}">${tag}<span>${it.href ? link(it.href, title) : title}${hidden ? '' : titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
-    return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${VIEW[view]} ${int(total)} 件${hint ? `<small>${hint}</small>` : ''}</h2>
+    return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${heading} ${int(total)} 件${hint ? `<small>${hint}</small>` : ''}</h2>
         <span class="tp-asof">${since ? `新账从 ${esc(yearPrefix(since) + day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
-      <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? '这一类现在一件都没有。' : U.waitMissingHtml(state?.nextAt, '清单待补读数', state?.readFailed)}</li>`}</ul>
+      <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? empty : U.waitMissingHtml(state?.nextAt, '清单待补读数', state?.readFailed)}</li>`}</ul>
       <div class="lg-done__foot">${moreButton(next)}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
   }
 
@@ -1182,7 +1192,7 @@
   const page = T.boot({ resource: 'ledger', query, back: '/live/#ledger',
     ask: () => 'AI 自动任务账本里还欠着哪些事、哪件该看了、最近了结了什么？先用大白话说，别动手。',
     onState });
-  U.onBeijingDayChange(() => { if (state?.data && !view) draw(); });
+  U.onBeijingDayChange(() => { if (state?.data) draw(); });
   document.addEventListener('click', e => {
     if (state?.data && e.target.closest('a[href]')) remember(true, !!e.target.closest('#detail a[href]'), e.target.closest('.lg-settled > li[data-key]'));
   }, true);
