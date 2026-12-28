@@ -181,6 +181,43 @@
     if (row.reason === 'time_limit') return '达到 Windows 的执行时限，计划任务已被停止';
     return status;
   }
+  let backupNotes = new Map();
+  function sourcePurpose(row) {
+    const text = row.purpose;
+    if (!text) return '';
+    if (row.type_id !== 'backup') return `<small>${P.keepWords(asOwner(field(text)))}</small>`;
+    // 旧回执只给一整段。用生产端的说明开头找续读位置，文件名也能含同样的字，不据此计件。
+    if (row.id && row.id !== 'cold-backup' && typeof text === 'string' && text.includes('跳过了 ')) {
+      const names = row.id === 'personal-replica' ? '个人资料|照片和视频' : U.fieldText(row.label, audience).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const lead = new RegExp(`(?:${names})(?:因\\S{1,16})?跳过了 `, 'gu');
+      const ends = [];
+      let seen = 0;
+      if (names) for (const match of text.matchAll(lead)) if (++seen > 5 && seen % 5 === 1) ends.push(match.index);
+      if (ends.length) {
+        const tag = U.visitorLabel(row, 'purpose', '备份说明', audience);
+        backupNotes.set(row.id, { text, ends: [...ends, text.length], audience, tag, at: row.at });
+        return `<small id="aw-skips-${esc(row.id)}"><span></span><span>${tag}</span></small>`;
+      }
+    }
+    return `<small>${P.keepWords(asOwner(U.labeledHtml(row, 'purpose', '备份说明', audience, field(text))))}</small>`;
+  }
+  function fillBackupNotes(previous) {
+    for (const [id, note] of backupNotes) {
+      const box = $(`aw-skips-${id}`), old = previous.get(id);
+      const same = old?.audience === audience && old.at === note.at && old.tag === note.tag && old.text === note.text;
+      if (same && box.firstElementChild.hasChildNodes()) { backupNotes.set(id, old); continue; }
+      box.firstElementChild.replaceChildren();
+      const advance = index => {
+        if (backupNotes.get(id) !== note || !box.isConnected) return;
+        const end = note.ends[index];
+        box.firstElementChild.insertAdjacentHTML('beforeend', P.keepWords(esc(note.text.slice(note.end || 0, end))));
+        note.index = index; note.end = end;
+        window.LiveDataViz.nextBatch(box, note.text.length, end, () => advance(index + 1), end < note.text.length);
+        box.querySelector('[data-batch-more]')?.removeAttribute('data-needs-pc'); // 后文已在这份回包里
+      };
+      advance(same ? old.index : 0);
+    }
+  }
   function sourceRow(row, handoffs = []) {
     const anchor = row.id ? `routine-${row.id}` : '';
     const state_text = sourceResult(row);
@@ -191,7 +228,7 @@
     const target = { 'website-release': 'website-status', 'website-monitor': 'external' }[row.id];
     const source = target ? link(route(`/live/project/?id=wly0829.cn#${target}`), `${name}&nbsp;›`) : name;
     const landed = anchor && location.hash === `#${anchor}`;
-    return `<li${anchor ? ` id="${esc(anchor)}"` : ''}${landed ? ' class="aw-source--landed"' : ''}><b>${lamp(row)}<span>${source}</span></b><span>${P.keepWords(asOwner(info))}</span>${row.purpose ? `<small>${P.keepWords(asOwner(field(row.purpose)))}</small>` : ''}</li>`;
+    return `<li${anchor ? ` id="${esc(anchor)}"` : ''}${landed ? ' class="aw-source--landed"' : ''}><b>${lamp(row)}<span>${source}</span></b><span>${P.keepWords(asOwner(info))}</span>${sourcePurpose(row)}</li>`;
   }
   function websiteHandoffs(results) {
     return [['06', '自动任务读数'], ['07', 'AI 对话读数']].flatMap(([id, name]) => {
@@ -464,6 +501,7 @@
       + (row.type_id === 'acceptance' ? '' : repairRoute(data, finished));
   }
   function paint() {
+    const previous = backupNotes; backupNotes = new Map();
     const data = state?.data;
     if (queueWaitExpiry) clearTimeout(queueWaitExpiry);
     queueRead?.done(false);
@@ -505,6 +543,7 @@
     const old = when(P.staleAt(state));
     const page = work ? asOwner(workPage(data)) : kind ? asOwner(categoryPage(data, kind)) : typePage(data);
     U.html(root, `${old ? `<p class="row__sub">截至 ${esc(old)}</p>` : ''}${page}`, false);
+    fillBackupNotes(previous);
     for (const [id, open] of folds) {
       const item = $(id), fold = item?.matches('details') ? item : item?.querySelector('details');
       if (fold) fold.open = open;
