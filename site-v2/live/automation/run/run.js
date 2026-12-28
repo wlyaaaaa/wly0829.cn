@@ -128,11 +128,11 @@
     const whole = R.minutesBetween(r.queuedAt || r.startedAt, r.finishedAt);
     // 派活先启动、随后 AI 对话才开始时，不能把含派活启动的时长写成对话处理时间。
     const runSpan = R.minutesBetween(r.startedAt, r.finishedAt);
-    const workLabel = !longerThanChat(r, d) ? 'AI 实际 ' : T.dec(runSpan) === T.dec(r.workedMinutes)
+    const workLabel = r.recordedOnly ? '后台记录用时 ' : !longerThanChat(r, d) ? 'AI 实际 ' : T.dec(runSpan) === T.dec(r.workedMinutes)
       ? `任务运行 ${T.when(r.startedAt)} 起，` : '后台记录用时 ';
-    const time = [clockRange(r), whole != null && `${translatorProgram(r) ? '用时' : '整轮'} ${T.dec(whole)} 分钟`,
+    const time = [clockRange(r), whole != null && `${translatorProgram(r) ? '用时' : '整轮'} ${R.elapsedTime(whole * 60, true)}`,
       elapsed && `已跑 ${elapsed}`,
-      r.status !== 'running' && !r.who?.program && r.workedMinutes != null && `${workLabel}${T.dec(r.workedMinutes)} 分钟`].filter(Boolean).join(' · ');
+      r.missingTime ? 'AI 用时没记到' : r.status !== 'running' && !r.who?.program && r.workedTime && `${workLabel}${r.workedTime}`].filter(Boolean).join(' · ');
     // 型号点了到智能体页看这一家干了多少（和自动任务页“用谁”那一列同一个去处）；程序自己办的、认不出哪一家的照原样写字
     const worker = { model: U.fieldText(d?.model, viewer), host: d?.software, effort: d?.effort };
     const model = !r.who?.program && !r.who?.short && worker.model ? R.whoOf(worker).short : r.who?.text;

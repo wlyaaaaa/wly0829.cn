@@ -164,10 +164,17 @@
     el._runWidth = new ResizeObserver(([entry]) => { if (entry.contentRect.width) draw(entry.contentRect.width); });
     el._runWidth.observe(el.querySelector('.b6-tb__line'));
   }
-  const spent = s => { const m = Math.round(s / 60); return m < 60 ? `${m} 分钟` : `${Math.floor(m / 60)} 小时${m % 60 ? ` ${m % 60} 分` : ''}`; };
+  function spent(d, today) {
+    const s = today.ai_seconds;
+    // 旧版漏记用时也会给 0，只有分时段核过的读数能确认真零。
+    const complete = today.ai_coverage_complete === true && (d.results_7d?.ai_coverage_complete != null || today.retained_fields?.ai_coverage_complete);
+    if (!Object.hasOwn(today, 'ai_seconds') && count(d.today?.ai_minutes) && d.today.ai_minutes > 0) return `约用了 ${U.minutes(d.today.ai_minutes)}`;
+    if (!count(s) || !s && !complete) return s === 0 ? '用时未确认' : '用时没记到';
+    return (complete ? '已用 ' : '至少用了 ') + (s < 60 ? `${s} 秒` : U.minutes(complete ? s / 60 : Math.floor(s / 60)));
+  }
   const automationHref = row => R.runHref(/^\/live\/chat(?:\/|\?|$)/.test(row.href || '') ? { ...row, href: '' } : row);
 
-  function automationView(d, now) {
+  function automationView(d) {
     const today = d.results_today && typeof d.results_today === 'object' ? d.results_today : {};
     // 今天跑完了几轮：后台 results_today.finished_runs，和自动任务页“今天跑完的”同一口径
     const finished = count(today.finished_runs) ? today.finished_runs : null;
@@ -175,11 +182,7 @@
     const runs = Array.isArray(today.runs_today)
       ? today.runs_today.filter(r => r && typeof r === 'object' && R.timed(r.finished_at)).map(r => ({ ...r, at: r.finished_at })) : null;
     const week = d.results_7d && typeof d.results_7d === 'object' ? d.results_7d : null;
-    const aiSeconds = count(today.ai_seconds) ? today.ai_seconds : count(d.today?.ai_minutes) ? d.today.ai_minutes * 60 : null;
-    const zeroAt = today.retained_fields?.ai_seconds || today.at || d.at;
-    const knownZero = today.ai_seconds === 0 && (today.ai_coverage_complete === true || today.retained_fields?.ai_seconds)
-      && R.timed(zeroAt) && dayStart(zeroAt) === dayStart(now);
-    return { finished, failed, runs, week, aiSeconds: aiSeconds > 0 || knownZero ? aiSeconds : null };
+    return { finished, failed, runs, week, aiTime: spent(d, today) };
   }
 
   // 首页智能体卡：今天三家干了多久、本人说了几句；每家一行（家色、小签、今天的数）。被拦几次本人 11-24 03:00 定了不写（别处也不放）。
@@ -680,7 +683,7 @@
     };
   }
   function homeAutomation(d, options, ui) {
-    const { now, viewer, route, offline } = options, v = automationView(d, now);
+    const { now, viewer, route, offline } = options, v = automationView(d);
     const card = d.card, fallback = [
       ...items(d.running).map(row => ({ ...row, id: row.category, state: 'running', activity: row.title || row.summary })),
       ...items(d.problems).map(row => ({ ...row, id: row.category, state: 'problem', question_ref: { href: automationHref(row) } })),
@@ -781,7 +784,7 @@
     const week = v.week || {}, split = count(week.repo_cleanup);
     const done = [count(week.repaired) && `${split ? '修好故障' : '未分类'} ${week.repaired} 件` + priorNumber(week.retained_fields?.repaired),
       split && `整理仓库 ${week.repo_cleanup} 件` + priorNumber(week.retained_fields?.repo_cleanup)].filter(Boolean);
-    const footer = wrapPhrases([v.aiSeconds != null && `${stamp || ''} AI 干了 ${esc(spent(v.aiSeconds))}${priorNumber(old.ai_seconds)}`,
+    const footer = wrapPhrases([`${stamp || ''} AI ${esc(v.aiTime)}${priorNumber(old.ai_seconds)}`,
       done.length && ui.link('/live/automation/?type=auto-repair', `近 7 天${done.join('，')}&nbsp;›`, 'b6-go b6-go--wrap')]);
     return { tone: orange ? 'owner' : healthy ? 'ok' : 'off', lead: title + fail + bar, timeline, lines, flexible: waiting, waitingNames, footer };
   }

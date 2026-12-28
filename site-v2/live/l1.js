@@ -2859,7 +2859,11 @@
     const oldDay = old?.from || blockAt(old), week = previous.results_7d;
     if (timed(oldDay) && timed(activeDay) && day(oldDay) === day(activeDay)) {
       const fields = ['finished_runs', 'failed_runs'];
-      if (old.ai_seconds > 0 || old.ai_coverage_complete) fields.push('ai_seconds');
+      if (today?.ai_seconds == null && today?.ai_coverage_complete == null && old?.ai_seconds != null) {
+        const checked = week?.ai_coverage_complete != null || old.retained_fields?.ai_coverage_complete;
+        if (old.ai_seconds > 0 || checked && old.ai_coverage_complete) fields.push('ai_seconds');
+        if (checked) fields.push('ai_coverage_complete');
+      }
       current.results_today = retainCardFields(today, old, fields, blockAt(old) || blockAt(previous));
     }
     // 换版前的合计没有拆出仓库整理，不能和分开后的数互补。

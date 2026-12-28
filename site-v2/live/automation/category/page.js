@@ -30,7 +30,6 @@
   const you = () => T.you(viewer);
   const mode = c => c?.setting?.mode;
   const catOf = d => R.activeCategories(d).find(c => c.id === id);
-  const minutes = s => known(s) ? (s < 3600 ? `${Math.max(1, Math.round(s / 60))} 分钟` : `${Math.floor(s / 3600)} 小时 ${Math.round(s % 3600 / 60)} 分`) : '';
   const today = () => T.dayKey(new Date().toISOString());
   const untilIso = v => { const t = typeof v === 'number' ? v * 1000 : T.stamp(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
   const pausedText = (v, brk = ' ') => {
@@ -125,8 +124,9 @@
       return at === 0 || at > 0 && /[。！？；：:·]\s*$/u.test(earlier.slice(0, at));
     });
     const nth = r.subject && known(r.subject.round) && r.subject.round > 0 ? `第 ${int(r.subject.round)} 轮` : '';
-    const elapsed = r.status === 'running' ? R.runningTime(r, runs) : known(r.minutes) ? minutes(r.minutes * 60) : '';
-    const ran = elapsed ? `<span class="au-nw">${r.status === 'running' ? '跑了' : '用了'} ${elapsed}</span>` : '';
+    const elapsed = r.status === 'running' ? R.runningTime(r, runs) : r.workedTime;
+    const label = r.status === 'running' ? '跑了' : r.recordedOnly ? '后台记录用时' : '用时';
+    const ran = elapsed ? `<span class="au-nw">${label} ${elapsed}</span>` : r.missingTime ? 'AI 用时没记到' : '';
     // 摘要可能拆成标题和下一行说明。工程名在开头，原回复信息在回执旁。
     const project = r.visitor_hidden_fields?.summary === '工程名';
     const summaryShown = summary && !r.emptyCheck && !r.excerptFallback && !emptyTranslation && !lockedTranslation &&
@@ -204,11 +204,10 @@
   function excerptDelivery(d, c) {
     const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
     const day = date && date !== today() ? date.slice(5) + ' ' : '今天';
-    const calls = c.ai_usage?.today_calls, failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
-    const count = known(calls) && d.ai_usage?.q !== 'unknown' ? `叫了 AI ${int(calls)} 次，` : '';
+    const failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
     const result = known(failed) && d.ai_usage?.q !== 'unknown' ? `有 ${int(failed)} 次没写成摘要` : '没写成的次数没查全';
     const phone = known(delay) ? `手机通知平均晚 ${T.dec(delay)} 秒` : '还没记到手机通知的送达时间';
-    return `<p class="ak-hero__what">${wordsIn(`${day}${count}${result}，${phone}。`)}</p>`;
+    return `<p class="ak-hero__what">${wordsIn(`${day}${R.callUsage(d, 'today', c)}，${result}，${phone}。${R.callBasis}。`)}</p>`;
   }
   function hero(d, c, rows) {
     const last = rows.find(r => r.status !== 'running'), lt = last && tag(last);
@@ -257,7 +256,10 @@
     const month = known(s.success) && known(s.failed) ? (id === 'translator'
       ? (s.success + s.failed > 0 ? `近 30 天有结果的 ${int(s.success + s.failed)} 轮：成 ${int(s.success)}、坏 ${int(s.failed)}` : '')
       : `近 30 天成 ${int(s.success)} · 坏 ${int(s.failed)}`) : '';
-    const average = known(w.average_seconds) ? `平均每轮 ${minutes(w.average_seconds)}` : '';
+    const samples = w.duration_samples, mean = R.elapsedTime(w.average_seconds);
+    const average = !w.runs ? '' : samples === 0 ? '没有一轮计时完整' : !mean ? ''
+      : !known(samples) ? `有记录的轮次平均 ${mean}` : samples === w.runs ? `平均每轮 ${mean}`
+      : samples === 1 ? `只记全了 1 轮，用了 ${mean}` : `计时完整的 ${int(samples)} 轮平均 ${mean}`;
     return `<section class="ak-stats">${cell(late ? `${esc(T.day(w.from))} 起` : '近 7 天', w.runs, '轮', average + P.readingNote(weekAt), 'plain')}
       ${cell('做成', w.completed, '', repair ? '修好、整理仓库或核实已恢复' : '跑完、交出了结果', 'ok')}
       ${cell('没做成', w.incomplete, '', '报错、超时或没交回结论', 'bad')}
@@ -380,7 +382,7 @@
     ].filter(Boolean).join(' · ')}</li>`).join('')}</ul>`]);
     if (list(c.weekly_runs).length) rows.push(['每周一行', `<ul class="ak-list">${list(c.weekly_runs).map(w => {
       const sep = /[。！？；]$/u.test(U.fieldText(w.summary, viewer).trim()) ? ' ' : ' · ';
-      return `<li>${esc(T.day(w.scheduled_at))} · ${F(w.summary, '这周结论')}${known(w.elapsed_seconds) ? sep + esc(minutes(w.elapsed_seconds)) : ''}</li>`;
+      return `<li>${esc(T.day(w.scheduled_at))} · ${F(w.summary, '这周结论')}${known(w.elapsed_seconds) ? sep + esc(R.elapsedTime(w.elapsed_seconds)) : ''}</li>`;
     }).join('')}</ul>`]);
     if (list(c.setting_log).length) rows.push(['开关改动', `<ul class="ak-list">${list(c.setting_log).map(r => `<li>${esc(when(r.at))} · ${F(r.text, '改了什么')}</li>`).join('')}</ul>`]);
     return `<section class="tp-panel ak-panel"><div class="ak-panel__head"><span class="ak-ico" aria-hidden="true">◈</span><h2>这一类</h2></div>

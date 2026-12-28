@@ -54,7 +54,6 @@
   // 写在字里的类数照总表实际几行；一行也没有时不写数
   const kinds = d => { const n = shownCats(d).length; return n ? `${n <= 10 ? '一二三四五六七八九十'[n - 1] : n}类` : '各类'; };
   const pauseOf = (d, id) => list(d.provider_pauses).find(p => list(p.categories).includes(id));
-  const minutes = s => known(s) ? (s < 3600 ? `${Math.max(1, Math.round(s / 60))} 分钟` : `${Math.floor(s / 3600)} 小时 ${Math.round(s % 3600 / 60)} 分`) : '';
 
   // —— 筛选：网址里带的，和点分类按钮改的 ——
   const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -422,7 +421,7 @@
     if (r.status === 'running') {
       const doing = Fm(r.activity, '正在干什么');
       const elapsed = elapsedRun(r);
-      meta = [who(r), since ? `${esc(T.clock(r.startedAt))} 起${elapsed ? `，跑了 ${elapsed}` : ''}` : '', doing && `正在${doing.replace(/^正在/, '')}`].filter(Boolean).join(' · ');
+      meta = [who(r), since ? `${esc(T.clock(r.startedAt))} ${r.queuedOnly ? '排上' : '起'}${elapsed ? `，跑了 ${elapsed}` : ''}` : '', doing && `正在${doing.replace(/^正在/, '')}`].filter(Boolean).join(' · ');
     } else {
       body += r.status === 'incomplete' && !r.deferred ? '' : outputs(r);
       // 暂缓的为什么放着、在等什么单独一行；下面那行照别的卡只写几点、谁、为什么开这一轮
@@ -673,7 +672,7 @@
     return `<div class="au-older"><button type="button" class="au-older__toggle" data-older aria-expanded="${olderOpen}">更早的 · 近 30 天按天看 <span aria-hidden="true">${olderOpen ? '‹' : '›'}</span></button>${olderOpen ? grid : ''}</div>`;
   }
 
-  // —— 下半部：近 7 天替你做成了（和右边“近 7 天后台 AI 共用了”同一个说法）——
+  // —— 下半部：近 7 天替你做成了 ——
   function results(d) {
     const r = d.results_7d || {};
     // 没有数时后台说了为什么空（如翻译官没登记项目），就照写那句。
@@ -707,27 +706,34 @@
   }
   // 几秒、几分钟、几小时几分
   const WEEK_HOURS = '/live/agents/?hours=d7#hours';
-  const spent = s => s < 60 ? [Math.round(s), '秒'] : s < 3600 ? [Math.round(s / 60), '分钟'] : null;
+  const usageWeek = day => day === '今天' ? '近 7 天' : `截至 ${day}的 7 天`;
   function usage(d) {
-    const seconds = d.results_7d?.ai_seconds ?? d.ai_usage?.total?.seven_day_seconds;
+    const { seconds, minutes, complete, reason } = R.usageTime(d, 'seven_day');
     const days = list(d.ai_usage?.total?.days_7), currentDay = today();
     const u = d.ai_usage || {}, since = T.stamp(u.covered_since), weekStart = T.stamp(d.results_7d?.from) || Date.now() - 7 * 86400000;
-    const short = known(seconds) && spent(seconds);
-    const number = !known(seconds) ? ''
-      : short ? `<span class="tp-mid">${big(short[0], 'use-m')}<small>${short[1]}</small></span>`
-      : `<span class="tp-mid">${big(Math.floor(seconds / 3600), 'use-h')}<small>小时</small> ${big(Math.round(seconds % 3600 / 60), 'use-m')}<small>分</small></span>`;
+    const amount = !known(seconds) ? '' : seconds < 60 ? `${big(seconds, 'use-m')}<small>秒</small>`
+      : minutes < 60 ? `${big(minutes, 'use-m')}<small>分钟</small>`
+      : `${big(Math.floor(minutes / 60), 'use-h')}<small>小时</small> ${big(minutes % 60, 'use-m')}<small>分</small>`;
+    const number = known(seconds) ? `<span class="tp-mid">${complete ? '' : '<small>至少</small>'}${amount}</span>` : reason;
     // 合计和“三家各干了多少”点了都到智能体页“三家干了多少”那块，先选好“近 7 天”（这个数本来就是从 6 天前 0 点算到现在，和那边“近 7 天”同一段时间；
     // 两边算法不同：这里只算自动任务各类登记的每次调用，那边按三家日志里实际干活的时间算，所以数会不一样，数旁边写明这里的口径）
     const label = known(seconds) ? `<a class="au-use__go" href="${esc(T.path(WEEK_HOURS))}">${number}<span class="au-use__chev" aria-hidden="true">›</span></a>` : number;
     const covered = `<small class="au-use__since">${known(seconds) && since && since > weekStart ? `<span>从 ${esc(when(u.covered_since))} 起记，更早的还没开始记</span>` : ''}${link(WEEK_HOURS, '三家各干了多少 ›', 'tp-link au-use__more')}</small>`;
     // 星期照上面日期格子的取法，按北京日期本身算，不用浏览器本机时区
     const names = ['日', '一', '二', '三', '四', '五', '六'];
-    const chart = days.some(x => known(x.seconds)) ? T.columns({ rows: days.map(x => ({ label: x.date === currentDay ? '今天' : names[new Date(x.date + 'T12:00:00Z').getUTCDay()],
-      // seconds 是 null：那天没记录到用时，写“没记”；0：记录覆盖内确实没调用，画 0；带 missing_reason：只补回了一部分，写“至少”，原因写在图下
-      parts: [{ value: (x.seconds || 0) / 3600, color: x.date === currentDay ? '#00a650' : '#9fdcb9' }], text: !known(x.seconds) ? '没记' : `${x.missing_reason ? '至少' : ''}${dec(x.seconds / 3600)}h` })),
-      width: 380, height: 150, fmt: v => `${dec(v)}h`, grow: !drawn }) : `<p class="tp-small">每天各用多久后台还没分开给${known(seconds) ? '，先只有合计' : ''}。</p>`;
-    const gaps = days.filter(x => x.missing_reason).map(x => `${esc(x.date.slice(5))}：${F(x.missing_reason, '为什么不全')}${known(x.seconds) ? `，至少 ${esc(T.duration(x.seconds).replace(/ 分$/, ' 分钟'))}` : ''}`);
-    return `<section class="tp-panel au-use" id="usage"><div class="tp-panel__head"><h2>近 7 天后台 AI 共用了</h2></div><p class="au-use__num">${label}${known(seconds) ? '<small class="au-use__basis">只算自动任务各类登记的每次调用</small>' : ''}${covered}</p>${chart}${gaps.length ? `<p class="tp-small au-use__gaps">${gaps.join('；')}</p>` : ''}</section>`;
+    const compact = (s, partial) => s < 60 ? `${dec(s)}秒` : s < 3600 ? `${partial ? Math.floor(s / 60) : int(s / 60)}分`
+      : `${dec(partial ? Math.floor(s / 360) / 10 : s / 3600)}h`;
+    const peak = Math.max(0, ...days.map(x => x.seconds || 0));
+    const scale = peak < 60 ? 1 : peak < 3600 ? 60 : 3600;
+    const chart = days.length ? T.columns({ rows: days.map(x => {
+      const partial = x.missing_reason || (u.seven_day_coverage_complete ?? d.results_7d?.ai_coverage_complete) == null;
+      const label = x.date === currentDay ? '今天' : names[new Date(x.date + 'T12:00:00Z').getUTCDay()];
+      if (!known(x.seconds) || !x.seconds && partial) return { label, parts: [], text: x.seconds === 0 ? '未确认' : '没记' };
+      return { label, parts: [{ value: x.seconds / scale, color: x.date === currentDay ? '#00a650' : '#9fdcb9' }],
+        text: (partial ? '≥' : '') + compact(x.seconds, partial) };
+    }), width: 380, height: 150, fmt: v => peak ? compact(v * scale, false) : '', grow: !drawn }) : `<p class="tp-small">每天各用多久后台还没分开给${known(seconds) ? '，先只有合计' : ''}。</p>`;
+    const gaps = days.filter(x => x.missing_reason).map(x => `${esc(x.date.slice(5))}：${F(x.missing_reason, '为什么不全')}${x.seconds > 0 ? `，至少 ${x.seconds < 60 ? x.seconds + ' 秒' : U.minutes(Math.floor(x.seconds / 60))}` : ''}`);
+    return `<section class="tp-panel au-use" id="usage"><div class="tp-panel__head"><h2>${usageWeek(usageDay(d))}后台 AI 用时</h2></div><p class="au-use__num">${label}${known(seconds) ? '<small class="au-use__basis">只算自动任务各类登记的每次调用</small>' : ''}${covered}</p>${chart}${gaps.length ? `<p class="tp-small au-use__gaps">${gaps.join('；')}</p>` : ''}</section>`;
   }
 
   // 两处用同一份运行列表的时刻，刷新后一起更新。
@@ -832,7 +838,7 @@
         (pr.handler || pr.repairing) && known(pr.round) && pr.round > 0 ? `第 ${int(pr.round)} 轮` : ''].filter(Boolean).join('，');
     } else if (c.running || st.kind === 'running' || live) {
       tone = 'run';
-      const elapsed = elapsedRun(live) || (known(st.elapsed_seconds) ? minutes(st.elapsed_seconds) : '');
+      const elapsed = elapsedRun(live) || R.elapsedTime(st.elapsed_seconds);
       const ran = elapsed ? `<span class="au-nobr">已 ${elapsed}</span>` : '';
       const doing = live && (F(live.activity, '正在干什么') || (live.subject ? F(live.subject.title, '这件活') : ''));
       main = `正在跑${ran ? ` · ${ran}` : ''}`; sub = doing ? `${doing.replace(/^正在/, '')}` : sub;
@@ -863,11 +869,10 @@
     const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
     return date && date !== today() ? date.slice(5) + ' ' : '今天';
   }
-  const spentMinutes = s => s > 0 && s < 60 ? '不到 1 分钟' : `${int(s / 60)} 分钟`;
   function todayText(c) {
-    const d = state.data, label = usageDay(d), s = c.ai_usage?.today_seconds;
+    const d = state.data, label = usageDay(d);
     const n = c.id === 'ai-commitments' ? c.result_today?.count : null;
-    const time = known(s) && d.ai_usage?.q !== 'unknown' ? `已用 ${spentMinutes(s)}` : '用时没查全';
+    const time = R.usageTime(d, 'today', c).text;
     return [known(n) ? `${label}做完 ${int(n)} 件` : '', (known(n) ? '' : label) + time]
       .filter(Boolean).map(x => `<span class="au-nobr">${x}</span>`).join('，');
   }
@@ -1112,9 +1117,7 @@
     return text ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(text)}</span>` : '';
   }
   function callSummary(d) {
-    const u = d.ai_usage || {}, total = u.total || {}, day = usageDay(d);
-    const count = (calls, seconds) => u.q === 'unknown' || !known(calls) ? '调用没查全'
-      : `叫了 AI ${int(calls)} 次，${known(seconds) ? '已用 ' + spentMinutes(seconds) : '用时没查全'}`;
+    const u = d.ai_usage || {}, day = usageDay(d);
     const missing = u.unregistered_today;
     const checked = T.stamp(u.unregistered_at) != null ? `${day}截至 ${clock(u.unregistered_at)} ` : day;
     const gap = u.unregistered_q !== 'ok' && u.unregistered_gap && F(u.unregistered_gap, '漏登核对');
@@ -1122,8 +1125,7 @@
       : u.unregistered_q === 'ok' && missing === 0 ? `${checked}没发现漏登的 AI 调用` : gap || `${day}有没有漏登的 AI 调用还没查全`;
     const doubled = list(u.doubled).map(id => F(cn(list(d.categories).find(c => c.id === id)?.title || R.catName(id, viewer), id)));
     const alert = doubled.length ? `<p><strong class="au-warn">${wordsIn(`${day}${doubled.join('、')}的 AI 用时已超过前 7 天日均的两倍`)}</strong></p>` : '';
-    const week = day === '今天' ? '近 7 天' : `截至 ${day}的 7 天`;
-    return `<p>${wordsIn(`${day}${count(total.today_calls, total.today_seconds)} · ${week}${count(total.seven_day_calls, total.seven_day_seconds)} · ${check}`)}</p>${alert}`;
+    return `<p>${wordsIn(`${day}${R.callUsage(d, 'today')} · ${usageWeek(day)}${R.callUsage(d, 'seven_day')} · ${R.callBasis} · ${check}`)}</p>${alert}`;
   }
   function heading(d) {
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;

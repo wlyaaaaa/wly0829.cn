@@ -86,7 +86,41 @@
   const agentsPath = (family, today = false) => !FAMILIES[family] ? '' : today
     ? `/live/agents/?hours=today&family=${family}#hours` : `/live/agents/?family=${family}#work`;
   const minutesBetween = (a, b) => { const x = T.stamp(a), y = T.stamp(b); return x != null && y != null && y >= x ? (y - x) / 60000 : null; };
-  const runningTime = (row, reading) => U.minutes(minutesBetween(row?.startedAt, reading?.meta?.at));
+  function elapsedTime(seconds, precise = false) {
+    if (num(seconds) == null || seconds < 0) return '';
+    if (seconds < 60) return seconds > 0 && seconds < 1 ? '不到 1 秒' : `${T.dec(seconds)} 秒`;
+    return precise ? `${T.dec(seconds / 60)} 分钟` : U.minutes(seconds / 60);
+  }
+  function runningTime(row, reading) {
+    const elapsed = row?.queuedOnly ? null : minutesBetween(row?.startedAt, reading?.meta?.at);
+    return elapsed == null ? '' : elapsedTime(elapsed * 60);
+  }
+  // 旧包把缺用时也算成 0。合计和每一类只认各自时段的覆盖情况，不用七天的 q 推断今天。
+  function usageTime(d, period, category) {
+    const u = d.ai_usage || {}, row = category ? category.ai_usage : u.total;
+    const result = period === 'today' ? d.results_today : d.results_7d;
+    const raw = row?.[period + '_seconds'];
+    const s = raw === undefined && !category ? result?.ai_seconds : raw;
+    const complete = category ? row?.today_coverage_complete === true :
+      (u.seven_day_coverage_complete ?? d.results_7d?.ai_coverage_complete) != null &&
+      (u[period + '_coverage_complete'] ?? result?.ai_coverage_complete) === true;
+    if (!T.known(s) || !s && !complete) {
+      const reason = s === 0 ? '未确认' : '没记到';
+      return { text: '用时' + reason, reason };
+    }
+    const minutes = complete ? Math.round(s / 60) : Math.floor(s / 60);
+    const amount = s < 60 ? `${s} 秒` : `${T.int(minutes)} 分钟`;
+    return { seconds: s, minutes, complete, amount, text: (complete ? '已用 ' : '至少用了 ') + amount };
+  }
+  function callUsage(d, period, category) {
+    const u = d.ai_usage || {}, calls = (category ? category.ai_usage : u.total)?.[period + '_calls'];
+    const t = usageTime(d, period, category);
+    const checked = t.complete && !(u.unregistered_today > 0) && (!u.unregistered_q || u.unregistered_q === 'ok');
+    const count = !T.known(calls) || !calls && u.q === 'unknown' ? '调用次数没查全'
+      : calls > 0 ? `记到 ${T.int(calls)} 次新调用` : checked ? '没有新调用' : '没记到新调用';
+    return count + '，' + (t.reason ? t.text : (t.complete ? '计入用时 ' : '至少计入用时 ') + t.amount);
+  }
+  const callBasis = 'AI 调用次数按启动当天算，用时按天分';
   const OUTPUT = {
     owner_item: { where: '等你的事那张卡', go: '去那张卡' },
     ledger_item: { where: '账本那件', go: '去账本那件' },
@@ -169,8 +203,13 @@
   function run(raw, viewer) {
     const r = raw || {}, category = str(r.category), status = ['running', 'completed', 'incomplete'].includes(r.status) ? r.status : 'unknown';
     const who = whoOf(r.worker), started = r.started_at || r.queued_at;
-    // 用了多久只认后台的用时或结束时刻；没有收尾回执的轮次后台如实留空，不拿最后一条记录凑出“用了 1 秒”（一轮页写“没记到结束”）
-    const minutes = num(r.duration_minutes) ?? (status !== 'running' ? minutesBetween(started, r.finished_at) : null);
+    // 业务结束可能是后来发现缺回执的时刻。AI 用时只取实测，旧包只有分钟时保留它的精度。
+    const seconds = num(r.duration_seconds);
+    const minutes = r.duration_partial && !(seconds > 0) ? null : seconds != null ? seconds / 60
+      : Object.hasOwn(r, 'duration_seconds') ? null : num(r.duration_minutes);
+    const workedTime = minutes == null ? '' : r.duration_partial ? `至少 ${seconds < 60 ? elapsedTime(seconds) : U.minutes(Math.floor(minutes))}`
+      : seconds != null ? elapsedTime(seconds, true)
+      : minutes === 0 ? '不到 1 分钟' : `${T.dec(minutes)} 分钟`;
     // 暂缓：后台把“暂时不修”（自动修理修了还没好、由做事的 AI 判断先等下一次检查点）记成 outcome deferred，status 有时是 incomplete、有时是 completed。
     // 这不是失败：页面上灰点、写“暂时不修”，不写“没做成”、不标红（M674）。不管记的是跑完还是没做成，标了 deferred 的都照暂缓显示（主控 11-25 定）。
     // status 照后台原样；自动任务页“只看跑完的”“只看没做成的”两个筛选都不含暂缓的轮次（board.js）。
@@ -191,7 +230,10 @@
       finishedResult: !deferred && !away && !r.check_only && r.counts_as_round === true &&
         !U.visitorWholeHidden(r) && !U.visitorWholeHidden(r, ['$', 'summary']) && (status === 'completed' && r.run_state?.kind === 'completed' ||
           status === 'incomplete' && r.run_state?.kind === 'problem'),
-      minutes, summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
+      minutes, workedTime, queuedOnly: !r.started_at && !!r.queued_at,
+      recordedOnly: seconds == null || category === 'message-review' && r.outcome === 'failed',
+      missingTime: status !== 'running' && r.worker?.kind === 'ai' && minutes == null,
+      summary: r.summary, reason: r.reason, previousVersion: num(r.previous_version), activity: r.activity, subject,
       three: r.three && typeof r.three === 'object' ? r.three : null,
       repairStep: repairStep(r, viewer), repairResult: repairResult(r),
       outputs: list(r.outputs).map(o => output(o, viewer)), outputCount: num(r.output_count),
@@ -270,7 +312,7 @@
     const d = raw || {}, base = run(d, viewer), receipt = d.receipt || {};
     const site = h => typeof h === 'string' && h.startsWith('/live/') ? T.path(h) : '';
     return { ...base,
-      workedMinutes: num(d.duration_minutes),
+      workedMinutes: base.minutes,
       why: d.why_text,
       // 暂缓那一轮的“暂时不修”一步是灰点：后台对记成没做成的给 warn（这里落成灰），记成跑完的却给 ok（绿），这里一律落成灰（主控 11-25）
       timeline: list(d.timeline).map(t => ({ at: t.at, text: t.text, tone: base.deferred && typeof t.text === 'string' && t.text.includes('暂时不修') ? 'info' : ['ok', 'bad', 'info'].includes(t.tone) ? t.tone : 'info', href: t.run_id ? runPath(base.category, t.run_id) : T.path(t.href) })),
@@ -396,5 +438,5 @@
     : html.split(/(<!--automation-original-->[\s\S]*?<!--\/automation-original-->)/g)
       .map((part, i) => i % 2 ? part : part.replace(YOU, (_, verb) => verb ? `${verb}本人` : '本人')).join('');
 
-  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, watchDates, activeCategories, catName, familyOf, whoOf, latestResult, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, runningTime, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
+  window.AutomationRuns = { CATS, NAMES, RETIRED, FAMILIES, isCategoryId, hasRoster, watchDates, activeCategories, catName, familyOf, whoOf, latestResult, run, detail, page, fallback, runPath, shortTitle, agentsPath, minutesBetween, elapsedTime, runningTime, usageTime, callUsage, callBasis, ticker, deferredNote, deferredWhy, withoutSubject, oneVersion, asOwner, original, roundTag, versionTail };
 })();
