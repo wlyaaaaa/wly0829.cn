@@ -107,9 +107,35 @@ def environment(runtime):
 
 
 
-def controls(dist):
+def project_head(names):
+    # 所有项目共用一个 HTML，等到知道 id 再写唯一的正式网址，不等实况读数。
+    projects = json.dumps(names, ensure_ascii=False, sort_keys=True).replace('<', '\\u003c')
+    return '''<script id="project-head">
+(() => {
+  const names = ''' + projects + ''';
+  const id = new URLSearchParams(location.search).get('id');
+  if (!Object.hasOwn(names, id)) return;
+  const url = 'https://wly0829.cn/live/project/?id=' + encodeURIComponent(id);
+  const canonical = document.createElement('link');
+  canonical.rel = 'canonical';
+  canonical.href = url;
+  const share = document.createElement('meta');
+  share.setAttribute('property', 'og:url');
+  share.content = url;
+  document.head.append(canonical, share);
+  document.title = names[id] + ' · 实况';
+  document.querySelector('meta[property="og:title"]').content = document.title;
+  const description = '查看「' + names[id] + '」的当前状态、相关事项和最近进展。';
+  document.querySelector('meta[name="description"]').content = description;
+  document.querySelector('meta[property="og:description"]').content = description;
+})();
+</script>
+'''
+
+
+def controls(dist, live_projects=None):
     verification_files = ('baidu_verify_codeva-DRgaQnAmTK.html', 'sogousiteverification.txt')
-    for name in verification_files:
+    for name in (*verification_files, 'wly0829-cn-indexnow.txt', 'llms.txt'):
         shutil.copy2(ROOT / 'public' / name, dist / name)
     (dist / 'CNAME').write_text('wly0829.cn\n', encoding='utf-8')
     (dist / '.nojekyll').write_text('', encoding='utf-8')
@@ -133,9 +159,15 @@ def controls(dist):
     for path in sorted(dist.rglob('*.html')):
         if path.relative_to(dist).as_posix() in verification_files:
             continue
-        if re.search(r'<meta\b[^>]*name=["\']robots["\'][^>]*content=["\'][^"\']*noindex', path.read_text(encoding='utf-8'), re.I):
+        text = path.read_text(encoding='utf-8')
+        if re.search(r'<meta\b[^>]*name=["\']robots["\'][^>]*content=["\'][^"\']*noindex', text, re.I):
             continue
         rel = path.relative_to(dist).as_posix()
+        if rel == 'live/project/index.html':
+            names = live_projects or {}
+            path.write_text(text.replace('</head>', project_head(names) + '</head>', 1), encoding='utf-8', newline='')
+            urls.extend('https://wly0829.cn/live/project/?id=' + quote(key, safe='') for key in sorted(names))
+            continue
         urls.append('https://wly0829.cn/' + (rel[:-10] if rel.endswith('index.html') else rel))
     sitemap = '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">' + ''.join('<url><loc>' + escape(url) + '</loc></url>' for url in urls) + '</urlset>\n'
     (dist / 'sitemap.xml').write_text(sitemap, encoding='utf-8')
@@ -220,7 +252,7 @@ def legacy_routes(dist, runtime):
     return redirects
 
 
-def connect_cockpit(dist):
+def connect_cockpit(dist, live_ids=None):
     private = private_repos()
     project_ids = {'chinese-asr': 'chineseasr'}
     cover_links = read(ROOT / 'site-v2/live/project/cover-links.json')
@@ -251,6 +283,8 @@ def connect_cockpit(dist):
                 button = {'label': cover_label, 'href': '/live/project/?id=' + cover_id}
                 cover_buttons.append(button)
                 buttons.append(button)
+            if live_ids is not None and any(b.get('href') == '/live/project/?id=' + cover_id for b in cover_buttons):
+                live_ids.add(cover_id)
             if config.get('repository') and not any(b['label'] == '看源码' for b in cover_buttons):
                 button = {'label': '看源码', 'href': 'https://github.com/' + config['repository']}
                 cover_buttons.append(button)
@@ -468,8 +502,10 @@ def build_pinned(dist, full, cache_dir, *, record_local):
     owner_rules = assembly_proof.get('owner_rules')
     assembly_receipt.unlink(missing_ok=True)
     redirects = step('redirects', lambda: legacy_routes(dist, runtime))
-    connected = step('buttons', lambda: connect_cockpit(dist))
-    step('controls', lambda: controls(dist))
+    live_ids = set()
+    connected = step('buttons', lambda: connect_cockpit(dist, live_ids))
+    names = assembly.project_visibility()['live_names']
+    step('controls', lambda: controls(dist, {key: names[key] for key in live_ids if key in names}))
     step('visitors', lambda: visitors(dist, runtime, redirects))
     page_link_warnings = step('links', lambda: check_site_links(dist))
     hits = word_policy.scan_baseline(dist)

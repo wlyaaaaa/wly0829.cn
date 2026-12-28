@@ -41,7 +41,7 @@ REWRITER_VERSION = 10
 # the sitemap to OSS would change crawler behavior; CNAME/.nojekyll are Pages
 # controls. Search ownership TXT must also remain at the site's root.
 # The release manifest remains the existing online recovery entry.
-HOST_CONTROLS = {MANIFEST, 'CNAME', '.nojekyll', 'robots.txt', 'sitemap.xml', 'sogousiteverification.txt', 'favicon.ico', 'icon-192.png', 'apple-touch-icon.png'}
+HOST_CONTROLS = {MANIFEST, 'CNAME', '.nojekyll', 'robots.txt', 'sitemap.xml', 'sogousiteverification.txt', 'wly0829-cn-indexnow.txt', 'llms.txt', 'favicon.ico', 'icon-192.png', 'apple-touch-icon.png'}
 TEXT_ASSETS = {'.js', '.mjs', '.css', '.svg', '.json', '.webmanifest'}
 STRINGS = re.compile(r'(?P<quote>["\'`])(?P<value>(?:\\.|(?!(?P=quote)).)*)(?P=quote)', re.S)
 TEMPLATE = re.compile(r'(?P<quote>`)(?P<value>.*)`', re.S)

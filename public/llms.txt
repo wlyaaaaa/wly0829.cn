@@ -1,0 +1,21 @@
+# 吴乐阳 · Inside a Personal Agent
+
+> 吴乐阳（GitHub 用户名 wlyaaaaa）的个人网站。我把个人智能体接到自己的电脑上，让它在授权范围内收发微信、识别扫描件、管理设备。这里记录我是怎样搭这套系统的，也展示它实际在做什么。
+
+This is the personal website of 吴乐阳 (wlyaaaaa). Inside a Personal Agent documents how I use AI on my own computers, from reading scanned documents to handling WeChat messages with my permission. The linked articles are in Chinese.
+
+## 先读这几页 · Start here
+
+- [吴乐阳的个人网站](https://wly0829.cn/): Personal Agent 个人 AI 工作台
+- [我们怎样搭一套 Personal Agent 系统](https://wly0829.cn/principles/): How the system works, with examples of tasks, tools and collaboration
+- [协作规则](https://wly0829.cn/rules/): How I decide what AI can do and what needs my approval
+- [技能](https://wly0829.cn/skills/): Tools and workflows
+- [项目](https://wly0829.cn/projects/): Project directory
+- [GitHub · wlyaaaaa](https://github.com/wlyaaaaa): Public code and repositories
+
+## 代表项目 · Selected projects
+
+- [微信收发室](https://wly0829.cn/wechat-direct/project.html): Reading and sending WeChat messages with permission
+- [识字放大镜](https://wly0829.cn/localocr/project.html): Local OCR for images and scanned documents
+- [电脑大本营](https://wly0829.cn/pcconfig/project.html): Managing computers, automated tasks and backups
+- [AI 百工谱](https://wly0829.cn/agents/project.html): Shared rules and skills for multiple AI assistants
