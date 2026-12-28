@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=1440">
 <title>验证弹窗、资料锁与加密边界速查 · 手册</title>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/98b27e457f2c07c45579c853c51092d06388ae31dbb922272009160ff8eb7d08/header/topbar.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9275a177916c23fbb52a2e2b0310d1dcfee78a92126b065f9f1289aea9bda552/header/topbar.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/414af69fb6a8d8b6a2d9fc970d925d5b6a0f7685787236220f10e5607c1781bd/guides/guides.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
@@ -16,13 +16,13 @@
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="canonical" href="https://wly0829.cn/guides/auth-lock-encryption/">
 <meta property="og:url" content="https://wly0829.cn/guides/auth-lock-encryption/">
-<meta name="description" content="公开版部分内容已对外改写">
+<meta name="description" content="用台式机、笔记本远控或单独用笔记本时，在哪确认、选哪种授权、什么时候失效。另查手机审批、资料锁和四种加密工具。">
 <meta property="og:title" content="验证弹窗、资料锁与加密边界速查 · 手册">
-<meta property="og:description" content="公开版部分内容已对外改写">
+<meta property="og:description" content="用台式机、笔记本远控或单独用笔记本时，在哪确认、选哪种授权、什么时候失效。另查手机审批、资料锁和四种加密工具。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/57608d0605628c32b850fadc234812de58f066959936f8841ab8f12a4b278a74/%E5%85%AC%E7%94%A8/fonts/ui-029eb550343b74e1.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/57608d0605628c32b850fadc234812de58f066959936f8841ab8f12a4b278a74/%E5%85%AC%E7%94%A8/fonts/ui-029eb550343b74e1.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f02857271769ca336efc75d3a555460f9f0a936ce0594e50ed810e261ad2986e/%E5%85%AC%E7%94%A8/fonts/article-948c23ff2190c10c.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/f02857271769ca336efc75d3a555460f9f0a936ce0594e50ed810e261ad2986e/%E5%85%AC%E7%94%A8/fonts/article-948c23ff2190c10c.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3c3458534ff5f4855ec9b867f0960210625c574cc0f312d8a0b729341f7acb56/%E5%85%AC%E7%94%A8/fonts/ui-d3fd5abc14ed455a.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3c3458534ff5f4855ec9b867f0960210625c574cc0f312d8a0b729341f7acb56/%E5%85%AC%E7%94%A8/fonts/ui-d3fd5abc14ed455a.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a210bb9c41c16bd4d164f9c0b68412885f897d62bd90cb6a9ef5887f720b7018/%E5%85%AC%E7%94%A8/fonts/article-389cbdadf5fa9cdf.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a210bb9c41c16bd4d164f9c0b68412885f897d62bd90cb6a9ef5887f720b7018/%E5%85%AC%E7%94%A8/fonts/article-389cbdadf5fa9cdf.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -58,7 +58,7 @@
       </details>
       <span class="level">C 档 · 部分改写</span>
       <span class="badge temporary" hidden>临时 · 改完自动撤</span>
-      <span>核对 <time>2026-12-27</time></span>
+      <span>核对 <time>2026-12-28</time></span>
       <span class="applies" >台式机 · 笔记本 · 手机</span>
     </div>
     <p class="mark"><span>公开版</span><span>部分内容已对外改写</span></p>
@@ -251,7 +251,7 @@
   </details>
 </section>
 
-<section id="privacy-lock-scope" data-copy-text="版本：C 档公开改写版&#10;以下是手册说明和示例，不代表本人已下达指令或同意任何授权。&#10;想让 AI 停止查个人资料　打开「授权与状态」（https://wly0829.cn/computer-access/#cell-pd），在「个人资料」卡点「锁定」，按提示输入 6 位动态码。要一并结束全局授权，在已配对的设备上点「无限制授权」卡的「结束」→「确认结束」。分别看两张卡是否显示「锁着」和「关着」。&#10;只锁 Windows 屏幕　锁的是桌面，个人资料和无限制授权仍按原时间到期。锁屏后，独立密码库要重新打开。睡眠或休眠期间继续计时，唤醒后不能再用已到期的权限。&#10;重启或关机再开　包括 Windows 快速启动，这台电脑的资料会重新上锁，无限制授权失效，AI 也不能自行恢复。只断开远控画面，台式机上的计时照旧。&#10;&#10;【锁上后，哪些访问会停？】&#10;私人文件夹　外人进不去、读不到，2026 年 12 月 9 日实际锁上试过。对话里的 AI 和它派出的助手也取不到，不能改从云盘、索引、记忆或旧聊天拼答案。&#10;剪贴板历史　列表、预览和输入框清空，不能再查或复制旧记录。正在关闭、到期或状态不明时也一样。&#10;本页和其他手册　这本退回公开版。只给本人的手册会从目录收起，只公开简介的看不到正文。少数只需要设备配对的手册照常看。&#10;让 AI 取用普通密码　若没有仍然适用的无限制授权，查看、复制或代填单个普通账号密码也要重新验证。&#10;已经打开的文件　立即停止新的访问。已经打开的文件要等应用用完才关，不会强制退出应用。&#10;&#10;【锁上后，哪些事照常做？】&#10;按时自动运行的任务　定时备份、归档、同步、夜间检查和自动故障处理照常运行，可继续读取所需的资料。临时在对话里交办的任务不在此列。&#10;工程和消息　写代码、维护规则、查性能、回答通用问题、检查网站锁定后的显示都能做。发出的消息仍照常保存和送达，AI 不会另取私人资料作答。&#10;本人查密码　密码中心按自己的要求开库、查改条目。只想查密码，不用先开个人资料。&#10;局域网服务　可信设备按各服务原有的访问规则使用。连上网络不能代替本人验证，也不能替 AI 解锁资料。&#10;别处已有的副本　其他可信设备上已保存的副本还在。已经交给应用、模型或他人的内容，锁资料收不回来。&#10;本人锁定　点「锁定」，或明确说「锁定个人资料」「冻结个人资料」，下次要本人重新验证。「冻结项目」「冻结设计」只改维护状态。&#10;AI 临时锁定　锁着时同样不能查。没重启、没到原截止，中间也没有新的锁定或验证，已接入的 AI 可以恢复到原来的截止时间。&#10;&#10;【一直显示「个人资料正在关闭，请等待」，怎样知道锁好了？】&#10;先保存并关闭正在用的文件和资源管理器预览窗。还在等待时，打开 Windows 资源监视器（perfmon /res）→「CPU」→「关联的句柄」，搜刚才打开的文件或目录名。按结果保存并关闭占用它的应用。看到「个人资料」卡显示「锁着」，才算关完。&#10;&#10;【同样叫「备份」，为什么对话里交办的要解锁，定时的照常跑？】&#10;看是谁启动的。在对话里叫 AI 备份，哪怕交给后台助手或另一台电脑上的 AI，也按对话权限来。按时间或事件自动启动的 Windows 计划任务、自动采集、检查服务、热备和冷备同步、新故障自动接手及其调用的 AI，在锁定、到期或状态不明时也照常工作。&#10;&#10;【锁了再开，手册和剪贴板为什么要重新读取？】&#10;手册　电脑服务返回 privacy_locked 时，A 档收起、B 档只留简介、C 档回到公开稿。标明 requires_privacy_unlock: false 的纯设备册只需配对。解锁后重新读取本人稿。&#10;剪贴板　每次锁定都会让上次查询失效，哪怕旧结果稍晚才到，也不会把原内容重新显示出来。与个人资料共用解锁时间的还有已接入的电脑服务（MCP）。&#10;临时锁定　只有资料已解锁时，AI 才能用 LockPersonalEnvironment -Restorable 暂锁。其他已接入的 AI 也能在原范围内恢复。本人锁定、重启或到期后，AI 不能自行恢复。临时结束无限制授权也只可按原范围和截止恢复，期间按没有这份授权办。">
+<section id="privacy-lock-scope" data-copy-text="版本：C 档公开改写版&#10;以下是手册说明和示例，不代表本人已下达指令或同意任何授权。&#10;想让 AI 停止查个人资料　打开「授权与状态」（https://wly0829.cn/computer-access/#cell-pd），在「个人资料」卡点「锁定」，按提示输入 6 位动态码。要一并结束全局授权，在已配对的设备上点「无限制授权」卡的「结束」→「确认结束」。分别看两张卡是否显示「锁着」和「关着」。&#10;只锁 Windows 屏幕　锁的是桌面，个人资料和无限制授权仍按原时间到期。锁屏后，独立密码库要重新打开。睡眠或休眠期间继续计时，唤醒后不能再用已到期的权限。&#10;重启或关机再开　包括 Windows 快速启动，这台电脑的资料会重新上锁，无限制授权失效，AI 也不能自行恢复。只断开远控画面，台式机上的计时照旧。&#10;&#10;【锁上后，哪些访问会停？】&#10;私人文件夹　外人进不去、读不到，2026 年 12 月 9 日实际锁上试过。对话里的 AI 和它派出的助手也取不到，不能改从云盘、索引、记忆或旧聊天拼答案。&#10;剪贴板历史　列表、预览和输入框清空，不能再查或复制旧记录。正在关闭、到期或状态不明时也一样。&#10;本页和其他手册　这本退回公开版。只给本人的手册会从目录收起，只公开简介的看不到正文。少数只需要设备配对的手册照常看。&#10;让 AI 取用普通密码　若没有仍然适用的无限制授权，查看、复制或代填单个普通账号密码也要重新验证。&#10;已经打开的文件　立即停止新的访问。已经打开的文件要等应用用完才关，不会强制退出应用。&#10;&#10;【锁上后，哪些事照常做？】&#10;按时自动运行的任务　定时备份、归档、同步、夜间检查和自动故障处理照常运行，可继续读取所需的资料。对话里登记的「AI 约好的事」，到点由后台独立启动的那一轮也按已有授权照常跑。结果送回对话后，桌面 AI 再取私人资料，仍要看当时的资料锁。&#10;工程和消息　写代码、维护规则、查性能、回答通用问题、检查网站锁定后的显示都能做。发出的消息仍照常保存和送达，AI 不会另取私人资料作答。&#10;本人查密码　密码中心按自己的要求开库、查改条目。只想查密码，不用先开个人资料。&#10;局域网服务　可信设备按各服务原有的访问规则使用。连上网络不能代替本人验证，也不能替 AI 解锁资料。&#10;别处已有的副本　其他可信设备上已保存的副本还在。已经交给应用、模型或他人的内容，锁资料收不回来。&#10;本人锁定　点「锁定」，或明确说「锁定个人资料」「冻结个人资料」，下次要本人重新验证。「冻结项目」「冻结设计」只改维护状态。&#10;AI 临时锁定　锁着时同样不能查。没重启、没到原截止，中间也没有新的锁定或验证，已接入的 AI 可以恢复到原来的截止时间。&#10;&#10;【一直显示「个人资料正在关闭，请等待」，怎样知道锁好了？】&#10;先保存并关闭正在用的文件和资源管理器预览窗。还在等待时，打开 Windows 资源监视器（perfmon /res）→「CPU」→「关联的句柄」，搜刚才打开的文件或目录名。按结果保存并关闭占用它的应用。看到「个人资料」卡显示「锁着」，才算关完。&#10;&#10;【同样叫「备份」，为什么对话里交办的要解锁，定时的照常跑？】&#10;看这一轮是谁启动的。在对话里叫 AI 现在备份，哪怕交给后台助手或另一台电脑上的 AI，也受资料锁约束。约好明早再查备份，登记进「AI 约好的事」后，明早由后台独立发起的检查按已有授权执行。结果送回原对话或新对话后，桌面 AI 要再读私人资料，就得看那时是否已解锁。按时间或事件自动启动的 Windows 计划任务、自动采集、检查服务、热备和冷备同步、新故障自动接手及其调用的 AI，在锁定、到期或状态不明时也照常工作。&#10;&#10;【锁了再开，手册和剪贴板为什么要重新读取？】&#10;手册　电脑服务返回 privacy_locked 时，A 档收起、B 档只留简介、C 档回到公开稿。标明 requires_privacy_unlock: false 的纯设备册只需配对。解锁后重新读取本人稿。&#10;剪贴板　每次锁定都会让上次查询失效，哪怕旧结果稍晚才到，也不会把原内容重新显示出来。与个人资料共用解锁时间的还有已接入的电脑服务（MCP）。&#10;临时锁定　只有资料已解锁时，AI 才能用 LockPersonalEnvironment -Restorable 暂锁。其他已接入的 AI 也能在原范围内恢复。本人锁定、重启或到期后，AI 不能自行恢复。临时结束无限制授权也只可按原范围和截止恢复，期间按没有这份授权办。">
   <h2><span class="number">03</span>锁上资料挡住谁</h2>
   <div class="g4-windows">
     <p><b>想让 AI 停止查个人资料</b>打开<a href="/computer-access/#cell-pd">「授权与状态」</a>，在「个人资料」卡点「锁定」，按提示输入 6 位动态码。要一并结束全局授权，在已配对的设备上点「无限制授权」卡的「结束」→「确认结束」。分别看两张卡是否显示「锁着」和「关着」。</p>
@@ -269,7 +269,7 @@
     </div>
     <div>
       <h3>锁上后，哪些事照常做？</h3>
-      <p><b>按时自动运行的任务</b>定时备份、归档、同步、夜间检查和自动故障处理照常运行，可继续读取所需的资料。临时在对话里交办的任务不在此列。</p>
+      <p><b>按时自动运行的任务</b>定时备份、归档、同步、夜间检查和自动故障处理照常运行，可继续读取所需的资料。对话里登记的「AI 约好的事」，到点由后台独立启动的那一轮也按已有授权照常跑。结果送回对话后，桌面 AI 再取私人资料，仍要看当时的资料锁。</p>
       <p><b>工程和消息</b>写代码、维护规则、查性能、回答通用问题、检查网站锁定后的显示都能做。发出的消息仍照常保存和送达，AI 不会另取私人资料作答。</p>
       <p><b>本人查密码</b>密码中心按自己的要求开库、查改条目。只想查密码，不用先开个人资料。</p>
       <p><b>局域网服务</b>可信设备按各服务原有的访问规则使用。连上网络不能代替本人验证，也不能替 AI 解锁资料。<span class="rewrite">对外换了说法</span></p>
@@ -289,7 +289,7 @@
   <details>
     <summary>同样叫「备份」，为什么对话里交办的要解锁，定时的照常跑？</summary>
     <div class="answer">
-      <p>看是谁启动的。在对话里叫 AI 备份，哪怕交给后台助手或另一台电脑上的 AI，也按对话权限来。按时间或事件自动启动的 Windows 计划任务、自动采集、检查服务、热备和冷备同步、新故障自动接手及其调用的 AI，在锁定、到期或状态不明时也照常工作。</p>
+      <p>看这一轮是谁启动的。在对话里叫 AI 现在备份，哪怕交给后台助手或另一台电脑上的 AI，也受资料锁约束。约好明早再查备份，登记进「AI 约好的事」后，明早由后台独立发起的检查按已有授权执行。结果送回原对话或新对话后，桌面 AI 要再读私人资料，就得看那时是否已解锁。按时间或事件自动启动的 Windows 计划任务、自动采集、检查服务、热备和冷备同步、新故障自动接手及其调用的 AI，在锁定、到期或状态不明时也照常工作。</p>
     </div>
   </details>
   <details>
@@ -354,7 +354,7 @@
     <aside aria-label="手册信息" data-mo-rise>
       <dl>
         <div><dt>可见</dt><dd><span class="visibility">部分内容已对外改写</span> <span class="badge temporary" hidden>临时</span></dd></div>
-        <div><dt>核对</dt><dd><time>2026-12-27</time> <span>北京时间</span></dd></div>
+        <div><dt>核对</dt><dd><time>2026-12-28</time> <span>北京时间</span></dd></div>
         <div ><dt>设备</dt><dd class="devices">台式机 · 笔记本 · 手机</dd></div>
         <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册"></nav></dd></div>
       </dl>
@@ -364,10 +364,10 @@
 </main>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/45795fbed534de96c279daa85f577dfa5a60326862a23c3ab34c3802fc934417/guides/auth-lock-encryption/interaction.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d976f875fc721fd42247757bb3871a171fc956b6a8fb1b6d17fd5de657964ad7/guides/auth-lock-encryption/interaction.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/2d0f21cf2d76e508a3cf1dc354e2b9990e807a2429779b60b122c1da68b37940/header/topbar.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0ebde09e5bb6dd883f0f0c22fb85d02bbb07203c5a2aab716e09c6b4a840e990/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/dc7340bf0bdfb364e0086644664707770a5444561dc961f669562180e10443e7/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/236060c45552f9954fe98f6382389d5a758d85171e9cc59b8beab74726f6cd63/guides/guides.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/48dce8328a491e808df32ff3a8c32a6d51299af4702a9ba440e32b64aee9b8e2/live/_lib/live-view-switch.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c3fc834340d37672adf769ae8e03b48586975786ea7d05a69aa496bd2d26d334/guides/guides.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>

@@ -1,0 +1,102 @@
+<!doctype html><html lang="zh-CN"><head><meta name="referrer" content="strict-origin-when-cross-origin"><meta charset="utf-8"><meta name="viewport" content="width=1440"><title>音效配乐</title><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9275a177916c23fbb52a2e2b0310d1dcfee78a92126b065f9f1289aea9bda552/header/topbar.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3bbfd0658b6a598af04a8189f54e7b73fe6348aa4eba63404d46782e0cc9ba5a/%E5%85%AC%E7%94%A8/page.css"><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/4c3fd8f5ca0a4d4f5a85183c363aea5610241f077cb74ae2c2d1dcb54fd3b978/%E5%85%AC%E7%94%A8/button-art.css"><script type="application/x-project-script" data-src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ca8ad6cab6a08fd7028faa88be353c27a60543ff0815d66f3d09018e045c0dbc/agents/content.js"></script><script type="application/x-project-script" data-src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7382a2c7eabf46e54e1b8fb5b9c2ed37677b77769fee802d360d163d8e6bedad/%E5%85%AC%E7%94%A8/page.js"></script><script type="application/x-project-script" data-src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/273684053e4da63c6434099258b42071275e68486dac09fbecefa77b92105139/%E5%85%AC%E7%94%A8/button-art.js"></script>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/eedd3b58cdd02cc9b55b18c796407ab3bf87d721219d7e0014b9a0a2e29e8988/%E5%85%AC%E7%94%A8/%E9%85%8D%E9%A1%B5%E7%9C%89.css"><script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0ebde09e5bb6dd883f0f0c22fb85d02bbb07203c5a2aab716e09c6b4a840e990/header/topbar.js" defer></script><link rel="expect" href="#pictures" blocking="render">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7caf8269ff1492b9b5eae494e4536dd02cd276924968434ed5ad1e33555a9b7c/motion/motion.css">
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0086bd5a349d78a34df942f3724cdb3a83f6dd0c97b132d3231bdc159f806544/motion/motion.js"></script>
+<meta name="color-scheme" content="only light">
+<style>:root{color-scheme:only light}</style>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="canonical" href="https://wly0829.cn/agents/sound-generation.html">
+<meta property="og:url" content="https://wly0829.cn/agents/sound-generation.html">
+<meta name="description" content="要写实音效、拟音、环境氛围、转场声或纯器乐铺底，AI 直接请音频模型分干轨生成、本地混音并自主盲听验收，绝不用代码硬合假音。">
+<meta property="og:title" content="音效配乐">
+<meta property="og:description" content="要写实音效、拟音、环境氛围、转场声或纯器乐铺底，AI 直接请音频模型分干轨生成、本地混音并自主盲听验收，绝不用代码硬合假音。">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c149fff50785808cd4e2c638e8f95de0731d3674a66fdcb5ee752c11751ed167/wall/img/thumb-75fdb4c4f364e74d3b930e2070535d4edf287b3e5a37abf5871580a5e235203b.webp">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3c3458534ff5f4855ec9b867f0960210625c574cc0f312d8a0b729341f7acb56/%E5%85%AC%E7%94%A8/fonts/ui-d3fd5abc14ed455a.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3c3458534ff5f4855ec9b867f0960210625c574cc0f312d8a0b729341f7acb56/%E5%85%AC%E7%94%A8/fonts/ui-d3fd5abc14ed455a.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
+</head>
+<body data-page="sound-generation"><header class="topbar" id="topbar" data-state="full" data-hidden="false" data-style="float">
+  <div class="topbar__glass"></div>
+
+  <nav class="topbar__group" aria-label="主导航">
+    <a class="pill" href="/live/">实况</a>
+    <a class="pill" href="/principles/">原理</a>
+    <a class="pill" href="/rules/">规则</a>
+    <a class="pill" href="/skills/" aria-current="page">技能</a>
+    <a class="pill" href="/projects/">项目</a>
+    <a class="pill" href="/guides/">手册</a>
+  </nav>
+
+  <a class="brand" href="/" aria-label="Inside a Personal Agent，回首页">
+    <span class="brand__lamp"></span>
+    <span class="brand__word">Inside a Personal Agent</span>
+  </a>
+
+  <div class="topbar__group topbar__group--right">
+    <a class="pill" href="/mcp/">连接电脑</a>
+    <a class="pill" href="/computer-access/">授权与状态</a>
+  </div>
+</header><div class="site-header" aria-hidden="true"></div><main id="pictures" aria-label="音效配乐介绍"><section class="picture" id="sound-generation-01" data-initial-cover><img crossorigin="anonymous" src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c8a881eccc0cc427d62c984b863bd1c07bd864309ffe819331ddf4de5b07c337/agents/assets/%E9%9F%B3%E6%95%88%E9%85%8D%E4%B9%90-01-v1.webp" data-cover-pending width="2172" height="724" alt="封面" fetchpriority="high" style="max-width:100%;height:auto"><h2 class="picture-title-fallback">音效配乐</h2><p class="picture-cover-error" role="status">封面图暂时没加载出来。<br>要写实音效、拟音、环境氛围、转场声或纯器乐铺底，AI 直接请音频模型分干轨生成、本地混音并自主盲听验收，绝不用代码硬合假音。</p></section></main>
+<dialog id="details" aria-labelledby="detail-title"><div class="detail-stage"><div class="detail-shot" title="点击图片收起"></div><aside class="drawer"><header style="--order:0"><div class="detail-meta"></div><h2 id="detail-title"></h2><div class="detail-count"></div><button id="close" type="button">收起 ×</button><i class="progress"></i></header><div class="detail-body" tabindex="0"></div></aside></div></dialog><script>(() => {
+  const cover = document.querySelector('[data-initial-cover] > img');
+  if (cover) {
+    const root = document.documentElement;
+    const pictures = document.getElementById('pictures');
+    pictures.style.setProperty('--picture-scale', Math.min(1, document.body.clientWidth / pictures.offsetWidth));
+    if (root.classList.contains('mo-cover-refresh')) {
+      cover.addEventListener('animationend', () => {
+        root.classList.remove('mo-cover-refresh');
+        root.style.removeProperty('--mo-refresh-cover');
+        cover.setAttribute('data-cover-carried', '');
+      }, { once: true });
+    }
+    const failed = () => cover.setAttribute('data-cover-error', '');
+    const show = () => cover.decode().then(() => {
+      cover.removeAttribute('data-cover-pending');
+      cover.removeAttribute('data-cover-error');
+    }, failed);
+    cover.addEventListener('load', show);
+    cover.addEventListener('error', failed);
+    if (cover.complete) cover.naturalWidth ? show() : failed();
+  }
+
+  const pending = [...document.querySelectorAll('script[type="application/x-project-script"]')];
+  const status = document.createElement('p');
+  const retry = document.createElement('button');
+  status.className = 'project-load-status';
+  status.setAttribute('role', 'status');
+  retry.type = 'button';
+  retry.textContent = '重试正文';
+  status.append('正文暂时没有加载出来。', retry);
+
+  async function load() {
+    retry.disabled = true;
+    while (pending.length) {
+      const script = document.createElement('script');
+      script.src = pending[0].dataset.src;
+      const loaded = await new Promise(resolve => {
+        script.onload = () => resolve(true);
+        script.onerror = () => resolve(false);
+        document.head.append(script);
+      });
+      if (!loaded) {
+        script.remove();
+        document.querySelector('#pictures').prepend(status);
+        retry.disabled = false;
+        return;
+      }
+      pending.shift();
+    }
+    status.remove();
+  }
+
+  retry.addEventListener('click', load);
+  load();
+})();
+</script>
+<script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
+<script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
+</body></html>
+
