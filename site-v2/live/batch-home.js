@@ -547,9 +547,20 @@
       return homeLine(row, ui, { tone, target: backupTarget(row), fact, reason, next, question: ui.ask(row), problem: true });
     });
     const tileTone = row => row.state === 'gap' ? 'bad' : homeTone(row, options.now, false);
+    const balance = (name, g) => {
+      if (options.viewer !== 'owner' && g && (homePrivate(g, options.viewer) || g.content_locked)) return homeUnit(name + '仅本人可见');
+      const n = g?.free_bytes, at = g?.observed_at || g?.at;
+      if (!Number.isFinite(n)) return `${name} ` + (options.offline ? U.offlineCardText() : U.waitMissingHtml(options.nextAt, '余量待补读数', g?.read_error));
+      const size = n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : U.gb.scaled(n);
+      const old = g.q === 'stale' || Number.isFinite(g.stale_after) && Date.parse(options.liveNow || options.now) - Date.parse(at) > g.stale_after * 1000;
+      return homeUnit(`${name} ${size}`) + (old || options.offline ? `（${when(at) || '上次'}的数）` : '');
+    };
+    const quota = wrapPhrases(['云盘剩余　' + balance('夸克', d.quark), U.withChevron(balance('Google', d.google_drive), true)]);
+    const footer = [writes.length && ui.link('/live/backups/#backup-summary', wrapPhrases(writes), 'head__tail--link'),
+      ui.link('/live/storage/#cloud-card', quota, 'head__tail--link')].filter(Boolean).join('');
     return { tone: gaps.some(row => homeTone(row, options.now) === 'bad') ? 'owner' : counts.transferring ? 'repair' : ready === total ? 'ok' : 'off',
       lead: title + homeGrid(visible, tileTone, backupTarget, '备份资料', ui, true),
-      flexible: lines, total: n, footer: writes.length ? ui.link('/live/backups/#backup-summary', wrapPhrases(writes), 'head__tail--link') : '' };
+      flexible: lines, total: n, footer };
   }
   function homeTasks(d, options, ui) {
     const card = d.card, legacyCounts = d.state_counts || {};

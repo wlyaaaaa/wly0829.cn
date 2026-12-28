@@ -314,6 +314,8 @@
 .st-cloud { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 0; font-size: 13px; }
 .st-cloud + .st-cloud { border-top: 1px solid var(--hair); }
 .st-cloud > p { margin: 0; overflow-wrap: anywhere; }
+.st-cloud small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 500; }
+.st-cloud[aria-label="夸克网盘"] b small { color: #00A650; font-weight: 700; }
 /* 一条说明放得下时整条换行，比说明列宽的才在条内折行。 */
 .st-cloud > p > span { display: inline-block; max-width: 100%; }
 .st-cloud .st-cloud__unit { white-space: nowrap; }

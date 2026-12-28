@@ -53,6 +53,11 @@ body:has(#backup-cold.is-open) .cold-closed, body:not(:has(#backup-cold.is-open)
 #backup-summary > div > div > span { color: var(--ink-soft); font-size: clamp(14px,.87vw,17px); }
 #backup-summary b { font-size: clamp(19px,1.35vw,26px); line-height: 1.25; font-weight: 700; font-variant-numeric: tabular-nums; margin: 4px 0; }
 #backup-summary .backup-photos b { font-size: clamp(18px,1.25vw,24px); }
+#backup-summary .backup-google a:hover { text-decoration: underline; }
+#backup-summary .backup-google summary { display: block; }
+#backup-summary .backup-google summary::after { display: none; }
+#backup-summary .cloud-balance { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; column-gap: .6em; color: var(--ink); font-size: clamp(15px,1vw,19px); }
+#backup-summary .cloud-balance b { font-size: inherit; margin: 0; }
 #backup-summary :is(.backup-unit,.live-unit) { display: inline; font: inherit; color: inherit; }
 #backup-summary :is(small,details) { color: var(--muted); font-size: clamp(13px,.8vw,15px); line-height: 1.5; }
 #backup-summary .backup-warning { font-weight: 600; color: #a45127; }
