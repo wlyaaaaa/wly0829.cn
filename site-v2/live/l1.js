@@ -1922,6 +1922,11 @@
   let scheduledState, taskRead, taskAgainKey = '', againTimer = 0;
   const againKey = s => !s?.offline && (s?.readFailed || s?.meta?.readFailed) ? String(s.nextAt || s.meta?.nextAt || 'failed') : '';
   function paintTaskCard(state = scheduledState) {
+    const independent = partialHome(lastState);
+    if (independent) {
+      const task = backupCard('tasks');
+      state = task ? { ...task, shownAt: task.readingAt || task.shownAt } : lastState;
+    }
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
     const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
     const primary = !revoked && !(source === 'previous' && state?.data && state.meta.source === 'net') && home?.tasks?.q !== 'warming' && home?.tasks?.card && home.tasks;
@@ -1944,7 +1949,7 @@
     const again = failedNow ? `<span class="hc-again"${failingFor >= 60000 ? ' data-long' : ''}>${U.waitMissingHtml(config.nextAt || config.meta?.nextAt, '这次没读到', true)}</span>` : '';
     const update = () => {
       const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
-      if (!ready && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+      if (!ready && !independent && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
         taskRead ||= U.reading(card.querySelector('.card__body'), { ghost: U.ghost.card(2, NAME.tasks), name: NAME.tasks });
         taskRead.set(withdrawn ? state : first ? waitState(state) : { phase: 'wait' });
       } else taskRead?.done(first && arriving());
@@ -2492,7 +2497,7 @@
   function renderNotices(state) {
     const rows = [];
     const revoked = state.meta?.publicationRevoked;
-    if (state.conn?.homePartial && !home) {
+    if (!state.offline && state.conn?.homePartial && !home) {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: '首页汇总这次没更新，' + U.againWord + '。' });
     } else if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
@@ -2731,6 +2736,16 @@
       }
     });
   }
+  // 整包缺失时只读客户端本轮核准的独立公开稿，不从在线预览或上一轮卡片取值。
+  const partialHome = state => !home && state?.offline && !state.publicPaused && state.viewer?.kind === 'public' &&
+    state.conn?.homePartial && state.conn.homeCards;
+  const backupPaths = { needs: 'items', ledger: 'ledger', computer: 'computer', tasks: 'tasks?scope=scheduled' };
+  function backupCard(id) {
+    const read = partialHome(lastState)?.[backupPaths[id]];
+    return read?.offline && !read.publicPaused && read.meta?.source === 'fallback' &&
+      read.viewer?.kind === 'public' && read.meta.viewer?.kind === 'public' && timed(read.meta.at) &&
+      !needsRestricted(read) && hasCardData(id, read.data) ? read : null;
+  }
   function earlyState(id) {
     const read = early.get(id);
     if (id === 'needs' && (homeNeedsBlocked() || needsRestricted(read))) return null;
@@ -2761,7 +2776,7 @@
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
     if (id === 'needs') {
       if (!Array.isArray(data.items)) return false;
-      const header = early.get('header');
+      const header = !read.offline && early.get('header');
       const summary = viewerKind(header || {}) === viewer ? header?.data : null;
       seen ||= U.seen('needs', read.meta.source);
       renderNeeds(data, null, blockAt(data) || read.shownAt, true);
@@ -2770,7 +2785,9 @@
     if (id !== 'ledger') paintStatus(id, data);
     card.classList.remove('card--empty', 'card--warming');
     reads[id].done(!home && arriving());
-    readingNote(id, (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
+    const recorded = id === 'needs' && timed(blockAt(data));
+    readingNote(id, read.offline ? !recorded && (read.readingAt || read.shownAt)
+      : (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
     labelCard(card);
     return true;
   }
@@ -2791,7 +2808,7 @@
         if (id === 'chats') chatsOldNote(); else readingNote(id, cutoffAt(id, d) || at);
         continue;
       }
-      if (paintEarly(id)) continue;
+      if (paintEarly(id, lastState?.offline ? backupCard(id) : earlyState(id))) continue;
       const ownNotice = showHomeReadNotice(), waiting = publication || first || loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
       emptyCard(id, null, waiting ? '' : ownNotice ? homeReadNotice() : reconnecting);
       readingNote(id, null);
@@ -3004,11 +3021,12 @@
         for (const id of HOME_IDS) {
           emptyCard(id, null);
           cards[id].querySelectorAll('.rows,.row__sub,.card__note,.kv').forEach(el => { el.replaceChildren(); delete el._html; });
-          if (meta.publicationRevoked) {
-            cards[id].removeAttribute('aria-label');
-            cards[id].querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
-          }
         }
+        for (const card of Object.values(cards)) {
+          card.removeAttribute('aria-label');
+          card.querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
+        }
+        paintHTML(parts.needs.issues, '', false);
         paintTaskCard();
         return;
       }
@@ -3148,7 +3166,7 @@
     },
     phase(state) {
       if (!home) setViewer(state);
-      if (state.meta?.sectionUnavailable || state.conn?.homePublication) return;
+      if (state.meta?.sectionUnavailable || state.conn?.homePublication || partialHome(state)) return;
       if (!home && state.phase === 'gone') { unreadable(); return; }
       if (!home && !state.offline && !state.publicPaused) { paintHomeSection(); return; }
       if (!home && !state.conn?.emptyHome) {
@@ -3160,6 +3178,13 @@
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
       const compact = bareHome(state);
+      if (partialHome(lastState) && !partialHome(state) && !home) {
+        for (const id of Object.keys(backupPaths)) {
+          emptyCard(id, null, '');
+          readingNote(id, null);
+          labelCard(cards[id]);
+        }
+      }
       const wasCompact = !!lastState?.conn?.emptyHome && !lastState?.conn?.homePublication;
       const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
@@ -3214,6 +3239,16 @@
         };
         if (firstLink || settling()) render(); else U.anchor(render);
       }
+      if (partialHome(state)) {
+        source = 'fallback';
+        at = homeVisitorAt = null;
+        early.clear();
+        validEarlyNeeds = scheduledState = null;
+        messageBodies.clear();
+        paintHomeSection();
+        paintTaskCard();
+        return;
+      }
       if (state.conn?.homePublication) {
         paintHomeSection();
         paintTaskCard();
@@ -3264,6 +3299,7 @@
     paintTaskCard();
     watch = window.Live.watch('home', { project }, callbacks);
     scheduledWatch = window.Live.watch('tasks', { scope: 'scheduled', project }, { phase: state => {
+      if (partialHome(lastState) && state.offline) return;
       scheduledState = state;
       if (!home && state.data && !state.offline && viewerKind(state) === window.Live.viewerKind()) setViewer(state);
       const check = checkReadings(state.meta, ['tasks']);
@@ -3274,6 +3310,7 @@
     for (const [id, resource, query] of [['computer', 'computer', null], ['needs', 'items', { project }],
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
+        if (partialHome(lastState) && read.offline) return;
         if (id === 'needs' && discardedNeeds.has(read.data)) return;
         if ((id === 'computer' || id === 'ledger') && computerRevoked(read)) {
           early.delete(id);
