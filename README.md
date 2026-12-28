@@ -2,6 +2,8 @@
 
 [wly0829.cn](https://wly0829.cn/) 是吴乐阳的个人 AI 协作工作台，可查看项目、技能、规则和实况，也可连接电脑及管理授权。现版于 2026 年 11 月 22 日上线。
 
+[Personal Agent 是什么？从一张微信里的扫描件说起](docs/personal-agent.md)（吴乐阳的中英文实作）
+
 - `site-v2/trial/first-projects/网站示意/` 放项目及技能讲解页的网页源和在用素材，`site-v2/first-layer/` 放列表、原理、规则、手册、授权等页，`site-v2/home-build/site/` 是首页源码。
 - `site-v2/live/` 是 `/live/` 的前端，[实况数据](docs/live.md) 由 PCConfig 状态服务供给。旧驾驶舱地址由现役构建生成兼容跳转。
 - `scripts/build-site.py` 组装 `dist/`，`tools/preview_site.py` 提供本地预览。访客、专用链接和搜索词怎么查见[访客日志](docs/visitor-logs.md)。
