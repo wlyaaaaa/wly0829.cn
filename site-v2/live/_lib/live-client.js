@@ -2406,6 +2406,8 @@
     if (pairedLedger(e)) return e.path !== 'ledger' || currentReading(e).data != null;
     if (!pairedChats(e)) return false;
     if (!e.token || !isMain(e) && e.path !== 'chats') return true;
+    // 主读口仍未复联时，先到但尚未显示的本人名单不能挡住当前公开稿的撤回核对。
+    if (backupAllowed()) return false;
     return connectionEntries().filter(row => row.listeners.size).map(currentReading).some(row => {
       if (row.path === 'chats') return row.withdrawn || row.publicationRevoked ||
         row.viewer.kind === 'owner' && chatListAvailable(row.data);
