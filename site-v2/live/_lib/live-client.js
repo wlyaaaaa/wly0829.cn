@@ -2624,6 +2624,7 @@
     const openingList = !replace && !isMain(e) && pairedList(e) && openingTarget(e);
     const openingScreen = !replace && screenGroup && e.path === 'screen';
     // 首开先到的公开备用不算主读的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
+    let receivedHead = false;
     const waitingForPrimary = () => {
       if (replace || bounded || !(isMain(e) || openingList) ||
           (publicView || !e.token) && e.previewRead !== e.readId || e.token && e.token === rejectedToken ||
@@ -2633,7 +2634,8 @@
       // 分组备用可能只有本页名单，没有单独订阅的首页摘要。
       if (fallbackFile?.groups) return fallbackFile.groups.get(mainGroup)?.last.value.state === 'ready' &&
         (e.resource === 'home' || Object.hasOwn(fallbackFile.resources, e.path));
-      return fallbackFile?.selected?.has(e.path) && !fallbackFile.proof.off;
+      // 先查云端时缺这一份，主读仍要按原时机补读。已确认关机照旧。
+      return (receivedHead && e.previewRead === e.readId || fallbackFile?.selected?.has(e.path)) && !fallbackFile?.proof?.off;
     };
     const firstBody = () => (livePage || openingScreen) && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (openingList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
@@ -2701,7 +2703,7 @@
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const syncOrigin = originSync && fixture === null && site && !target.headers['X-Cockpit-Device'];
         const generation = !syncOrigin && fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        let doubled = false, manualRetried = false, reconnected = false;
+        let doubled = false, manualRetried = false, reconnected = false, backupTimer;
         const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
           try { return await receivePacket(requestUrl, signal, pinned, etag, onHeaders, groupFile); }
@@ -2724,8 +2726,7 @@
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(syncOrigin ? { [ORIGIN_SYNC]: '1' } : {}), ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
           if (previousDb && viewerKind !== 'owner' && (e.path === 'home?view=header' || e.path === 'computer/hardware')) options.priority = 'high';
-          // 首开整页还空着、主读口连响应头都没回，先查原有公开备用。主请求和原本的补读仍照常等。
-          let response, backupTimer;
+          // 首开整页还空着、主读口正文没收齐，先查原有公开备用。响应头只管停掉原本的加发。
           if (coldMain && !groupFile && !doubled && !reconnected && !e.restartedBody && requestUrl === url) {
             backupTimer = later(() => {
               if (signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody() || lastReading || fallbackFile ||
@@ -2735,8 +2736,9 @@
               readLast(e);
             }, 5000);
           }
-          try { response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal }); }
-          finally { clearTimeout(backupTimer); }
+          const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
+          if (response.status === 200) receivedHead = true;
+          else clearTimeout(backupTimer);
           onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
           if (response.status === 304 && e.awaitingPairing) {
@@ -2946,7 +2948,7 @@
               if (lagging() && boardRoute(e)) ({ response, body } = boardUnavailable());
               else if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');
             }
-          } finally { quiet.forEach(clearTimeout); }
+          } finally { clearTimeout(backupTimer); quiet.forEach(clearTimeout); }
           if (obsoleteBody()) await replaceBody(readSignal);
         }
         if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return discarded();
