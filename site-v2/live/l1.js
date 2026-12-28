@@ -559,6 +559,14 @@
     if (id === 'computer') window.showRestart.clear(true);
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
+    // 行由列表单独更新，旧的空字符串标记不能代替本次清空。宽度变化也不能重画已撤回的时间条。
+    for (const list of card.querySelectorAll('.rows,.hc-rows')) { list.replaceChildren(); delete list._html; }
+    (p.lead || p.batch)?._runWidth?.disconnect();
+    if (id === 'chats') { chatTotal = 0; chatWorking = false; }
+    if (id === 'needs') needsTotal = 0;
+    delete card.dataset.homeTotal;
+    card.removeAttribute('aria-label');
+    card.querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
     const named = id === 'chats', name = addressed(NAME[id]);
     const statusCard = ['backups', 'tasks', 'automation'].includes(id);
     const caption = statusCard ? name : d?.text || `${name} · ${d?.read_error ? U.againWord : U.waitWord}`;
@@ -1893,6 +1901,7 @@
       el.hidden = !rows.length;
       paintList(el, rows, { animate: false });
     }
+    if (id === 'automation' && !view.waitingNames?.length) paintHTML(p.more, '', false);
     if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${view.waitingNames.map((name, i, names) =>
       keepWord(name + (i < names.length - 1 ? '、' : ''))).join('<wbr>')}`, false);
     if (p.plan) { p.plan.hidden = !view.planHead; paintHTML(p.plan, view.planHead || '', false); }
@@ -2739,12 +2748,13 @@
   // 整包缺失时只读客户端本轮核准的独立公开稿，不从在线预览或上一轮卡片取值。
   const partialHome = state => !home && state?.offline && !state.publicPaused && state.viewer?.kind === 'public' &&
     state.conn?.homePartial && state.conn.homeCards;
-  const backupPaths = { needs: 'items', ledger: 'ledger', computer: 'computer', tasks: 'tasks?scope=scheduled' };
+  const backupPaths = { needs: 'items', ledger: 'ledger', computer: 'computer', tasks: 'tasks?scope=scheduled',
+    chats: 'chats', automation: 'automation', backups: 'backups', projects: 'projects?state=active' };
   function backupCard(id) {
     const read = partialHome(lastState)?.[backupPaths[id]];
     return read?.offline && !read.publicPaused && read.meta?.source === 'fallback' &&
       read.viewer?.kind === 'public' && read.meta.viewer?.kind === 'public' && timed(read.meta.at) &&
-      !needsRestricted(read) && hasCardData(id, read.data) ? read : null;
+      !needsRestricted(read) && hasCardData(id, id === 'automation' ? read.data?.card : read.data) ? read : null;
   }
   function earlyState(id) {
     const read = early.get(id);
@@ -2764,7 +2774,26 @@
     const card = cards[id];
     const data = id === 'needs' && validEarlyNeeds?.viewer === viewer && read.meta.source !== 'fallback' &&
       Date.parse(blockAt(read.data)) < Date.parse(blockAt(validEarlyNeeds.data)) ? validEarlyNeeds.data : read.data;
-    for (const el of Object.values(parts[id])) el.hidden = false;
+    if (id === 'projects') {
+      // 独立名册只含在用项目，不能拿 total 当项目总数，也没有变化、成品或冻结数。
+      if (!Array.isArray(data.items) || data.items.length !== data.total || data.next) return false;
+      const p = parts.projects;
+      p.main.hidden = p.frozen.hidden = false;
+      paintHTML(p.head, cardHead(projectCount({ ...data, active: data.total }), '项目', { lamp: false, href: href(id) }));
+      renderProjectGroups({ items: data.items });
+    } else if (id === 'backups') {
+      if (!Number.isInteger(data.summary?.sets) || !Array.isArray(data.sets)) return false;
+      const items = data.sets.filter(row => ['gap', 'local_copy_no_cloud'].includes(row.protection))
+        .map(({ id, name, q, protection }) => ({ id, name, q, protection }));
+      paintHomeStatusCard(id, { summary: data.summary, at: data.source_at, items, restore: data.restore }, read);
+    } else if (id === 'automation') {
+      // 整页的 categories 是详情结构，首页用同份回包里已有的运行、问题与统计。
+      if (!data.card || needsHidden(data.card)) return false;
+      paintHomeStatusCard(id, data.card, read);
+    } else {
+      for (const el of Object.values(parts[id])) el.hidden = false;
+    }
+    if (id === 'chats') renderChats(data);
     if (id === 'computer') {
       // 独立电脑卡先画时只更新显示副本，硬件撤回后仍有独立读口的原值。
       const hardware = early.get('hardware');
@@ -2782,10 +2811,12 @@
       renderNeeds(data, null, blockAt(data) || read.shownAt, true);
       renderIssueSummary(summary?.issue_summary, summary?.recovery_reviews);
     }
-    if (id !== 'ledger') paintStatus(id, data);
+    if (!['ledger', 'automation', 'backups'].includes(id)) paintStatus(id, data);
     card.classList.remove('card--empty', 'card--warming');
     reads[id].done(!home && arriving());
-    const recorded = id === 'needs' && timed(blockAt(data));
+    const recorded = id === 'needs' && timed(blockAt(data)) ||
+      id === 'chats' && /\d{1,2}:\d{2}/.test(parts.chats.head.textContent);
+    if (read.offline) readingTitles(card);
     readingNote(id, read.offline ? !recorded && (read.readingAt || read.shownAt)
       : (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
     labelCard(card);
@@ -2899,11 +2930,11 @@
   const tightened = (next, prior) => viewer === 'public' && prior && window.Live.takesPriority(next, prior);
   window.Live.chatVisibilityChanged = () => {
     resetChats();
-    if (!home || viewer !== 'public') return;
-    home.chats = { withdrawn: true, items: [] };
+    if (viewer !== 'public' || !home && !partialHome(lastState)) return;
+    if (home) home.chats = { withdrawn: true, items: [] };
+    else readingNote('chats', null);
     chatSeq = -1;
-    for (const list of cards.chats.querySelectorAll('.rows')) list.replaceChildren();
-    emptyCard('chats', home.chats);
+    emptyCard('chats', home?.chats);
     labelCard(cards.chats);
     readingTitles(cards.chats);
   };
@@ -3245,6 +3276,7 @@
         early.clear();
         validEarlyNeeds = scheduledState = null;
         messageBodies.clear();
+        resetChats();
         paintHomeSection();
         paintTaskCard();
         return;
