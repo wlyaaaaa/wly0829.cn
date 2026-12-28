@@ -1751,11 +1751,11 @@
     const remoteText = link?.basis !== 'browser' && link?.text;
     let text = remoteText || e.error || '';
     const at = e.source === 'fallback' && readingAt(e) || dataAt(e), resourceAt = !publicPaused && Number.isFinite(Date.parse(at)) ? at : null;
-    const upTo = disconnected ? resourceAt || shownUpTo() : null;
+    const pageAt = disconnected ? shownUpTo() : null, upTo = disconnected ? resourceAt || pageAt : null;
     const off = !publicPaused && hostOffline(link), silent = !publicPaused && !off && heartbeatStopped(link);
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
-    const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${stamp(at, true)} 的数据。`
+    const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${shortStamp(at)} 的数据。`
       : !liveRoute ? `${reason}，还没读到数` : `${reason} · 这页暂时没读到，正在重连。`;
     if (disconnected) text = line(upTo);
     if (publicPaused) text = publicPauseText;
@@ -1781,9 +1781,9 @@
       publicationRevoked: !publicPaused && e.status === 503 && !!e.publicationRevoked }, link, viewer, now,
       shownAt: resourceAt, readingAt: !publicPaused ? readingAt(e) : null, readingPath: e.path, failingSince, cutoffAt: upTo,
       publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
-      text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
-      pageAtText: disconnected && shownUpTo() ? stamp(shownUpTo(), true) : '',
-      pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
+      text, reason, hostOff: off, silent, pageAt,
+      pageAtText: pageAt ? (backupAllowed() ? stamp(pageAt, true) : shortStamp(pageAt)) : '',
+      pageText: disconnected ? line(pageAt) : pairNotice, pairNotice, phase: stage, say, conn,
       nextAt, readFailed };
   }
   // 这一份下次几点再读（M1568：首页 AI 对话卡写“HH:MM 再读”）：读失败等已安排的重试，还在准备等既有的退避，其余按到期轮询；
@@ -1812,7 +1812,8 @@
       const detail = detailReadPath.test(selected?.resource);
       const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
       const shownAt = at || (!detail && !liveHome && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))))) || null;
-      const offTime = livePage && off && stampOf(link.offSince) ? ` · ${stamp(link.offSince, true)} 起离线` : '';
+      const displayTime = value => usingBackup ? stamp(value, true) : shortStamp(value);
+      const offTime = livePage && off && stampOf(link.offSince) ? ` · ${displayTime(link.offSince)} 起离线` : '';
       if (liveHome && usingBackup && !visibleMain?.data && !pageQuery.has('project')) {
         // 页面收过整包后可能已退订独立卡。只交本次核准的公开正文，不借卡片的时刻给首页。
         const homeCards = {}, rows = currentEntries(), groups = fallbackFile.homeGroups || {};
@@ -1833,7 +1834,7 @@
       const missing = !visibleMain?.data && !offlineLoading();
       const checked = missing && main && !main.withdrawn && (usingBackup || off);
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${stamp(shownAt, true)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${displayTime(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = !off && smoothMissing || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
