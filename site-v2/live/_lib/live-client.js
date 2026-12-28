@@ -438,11 +438,11 @@
     });
   }
   async function confirmDirect(first, before, signal, backup = false) {
-    const { after, last } = backup ? {
-      after: directOnline((await directJson(directMeta, signal, 'metadata')).value, true),
-      last: await directJson(directDir, signal, 'directory'),
-    } : await confirmBatch();
+    const verified = backup ? null : await confirmBatch();
+    const after = verified ? verified.after : directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
+    // 元数据已明确收紧时立即撤下，不让随后的目录断连掩盖撤回。
     if (after.audience !== before.audience || after.rules !== before.rules || backup && after.off !== before.off) throw Error('publication-changed');
+    const last = verified ? verified.last : await directJson(directDir, signal, 'directory');
     const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
     if (time.lower >= time.upper) throw Error('directory-date-changed');
     if (!backup && directOverride !== true && (directSwitch === false || last.value?.direct_read !== true)) throw Error('direct-disabled');
