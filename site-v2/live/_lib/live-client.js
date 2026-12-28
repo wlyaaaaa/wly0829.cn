@@ -1056,7 +1056,7 @@
     if (resource === 'tasks') return stamp(d, d.runtime_at || d.roster_at || sourceTime(d));
     if (resource.startsWith('tasks/')) return stamp(d, d.last?.end || d.last?.start || sourceTime(d));
     if (resource === 'computer/traffic') return stamp(d, d.window?.to || d.to || sourceTime(d));
-    if (resource === 'home') return stamp(d, latestStamp([sourceTime(d), at]));
+    if (resource === 'home') return stamp(d, source === 'fallback' ? sourceTime(d) || at : latestStamp([sourceTime(d), at]));
     return stamp(d, sourceTime(d) || (!Object.hasOwn(d, 'source_at') && (d.observed_at || d.window?.to))
       || (source === 'fixture' && d.as_of));
   }
@@ -1216,7 +1216,7 @@
   const shownUpTo = () => {
     const home = liveHome && backupAllowed();
     return latestStamp(connectionEntries().filter(e => !home || isMain(e)).map(visibleEntry)
-      .map(e => home && readingAt(e) || dataAt(e)));
+      .map(e => (home || e.source === 'fallback') && readingAt(e) || dataAt(e)));
   };
   function bannerDataAt(e) {
     const at = dataAt(e);
@@ -1248,9 +1248,9 @@
   const dateFormat = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
   });
-  const stamp = at => dateFormat.format(new Date(at)).slice(5) + ' ' + time(at);
+  const stamp = (at, full = false) => dateFormat.format(new Date(at)).slice(full ? 0 : 5) + ' ' + time(at);
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
-  const detailReadTime = (path, at) => at && detailReadPath.test(path) ? shortStamp(at) : '';
+  const detailReadTime = (path, at, backup) => at && backup ? stamp(at, true) : at && detailReadPath.test(path) ? shortStamp(at) : '';
   const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
   function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
@@ -1750,12 +1750,12 @@
     const disconnected = offline();
     const remoteText = link?.basis !== 'browser' && link?.text;
     let text = remoteText || e.error || '';
-    const at = dataAt(e), resourceAt = !publicPaused && Number.isFinite(Date.parse(at)) ? at : null;
+    const at = e.source === 'fallback' && readingAt(e) || dataAt(e), resourceAt = !publicPaused && Number.isFinite(Date.parse(at)) ? at : null;
     const upTo = disconnected ? resourceAt || shownUpTo() : null;
     const off = !publicPaused && hostOffline(link), silent = !publicPaused && !off && heartbeatStopped(link);
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
-    const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${shortStamp(at)} 的数据。`
+    const line = at => offlinePage ? conn.say : at ? `${reason} · 下面是 ${stamp(at, true)} 的数据。`
       : !liveRoute ? `${reason}，还没读到数` : `${reason} · 这页暂时没读到，正在重连。`;
     if (disconnected) text = line(upTo);
     if (publicPaused) text = publicPauseText;
@@ -1782,7 +1782,7 @@
       shownAt: resourceAt, readingAt: !publicPaused ? readingAt(e) : null, readingPath: e.path, failingSince, cutoffAt: upTo,
       publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
       text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
-      pageAtText: disconnected && shownUpTo() ? shortStamp(shownUpTo()) : '',
+      pageAtText: disconnected && shownUpTo() ? stamp(shownUpTo(), true) : '',
       pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
       nextAt, readFailed };
   }
@@ -1812,7 +1812,7 @@
       const detail = detailReadPath.test(selected?.resource);
       const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
       const shownAt = at || (!detail && !liveHome && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))))) || null;
-      const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
+      const offTime = livePage && off && stampOf(link.offSince) ? ` · ${stamp(link.offSince, true)} 起离线` : '';
       if (liveHome && usingBackup && !visibleMain?.data && !pageQuery.has('project')) {
         // 页面收过整包后可能已退订独立卡。只交本次核准的公开正文，不借卡片的时刻给首页。
         const homeCards = {}, rows = currentEntries(), groups = fallbackFile.homeGroups || {};
@@ -1833,7 +1833,7 @@
       const missing = !visibleMain?.data && !offlineLoading();
       const checked = missing && main && !main.withdrawn && (usingBackup || off);
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${stamp(shownAt, true)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = !off && smoothMissing || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
@@ -1855,7 +1855,7 @@
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
     const selected = listBeforeHeader(main, active) || pageReadingEntry(visibleMain, active, true), shownAt = selected && readingAt(selected);
-    const shownAtText = detailReadTime(selected?.resource, shownAt);
+    const shownAtText = detailReadTime(selected?.resource, shownAt, selected?.source === 'fallback');
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
     return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
       : { stage: 'online', shownAt, shownAtText, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
@@ -2626,7 +2626,7 @@
         e.token !== rejectedToken && !e.awaitingPairing;
       return held && (waiting || !e.token && e.viewer.kind === 'public') && e.viewer.device !== 'invalid' && !publicPaused
         ? { ...e, ...held, source: 'fallback', visitorAt: null, fallbackNote: exitList(e)
-          ? `这是 ${shortStamp(held.at)} 的公开备用数据` : '' } : e;
+          ? `这是 ${stamp(held.at, true)} 的公开备用数据` : '' } : e;
     }
     if (directGroup === 'items' && itemDetail(e)) {
       const row = listedDetail(e, fallbackFile), group = fallbackFile.groups?.get(mainGroup);

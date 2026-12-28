@@ -272,6 +272,7 @@
     const parsed = typeof at === 'number' ? at : Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}${at?.length === 10 ? 'T00:00:00' : ''}+08:00`);
     if (!Number.isFinite(parsed)) return '';
     const beijing = n => new Date((typeof n === 'number' ? n : Date.parse(n)) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' '), stamp = beijing(parsed);
+    if (offline()) return precision === 'date' || at?.length === 10 ? stamp.slice(0, 10) : stamp;
     return precision === 'date' || at?.length === 10 ? stamp.slice(5, 10) : stamp.slice(0, 10) === beijing(now).slice(0, 10) ? stamp.slice(11) : stamp.slice(5);
   }
   function staleText(data, at = data?.at, now = Date.now()) {
@@ -1958,7 +1959,7 @@
         const stamp = shown ? shown.at : primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
         if (stamp) readingPath = shown ? shown.path : primary ? state.conn.primaryPath : state.readingPath;
         readingAt = stamp || (!shown && state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
-        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt) || time(readingAt)} 读到` : '';
+        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt, disconnected || state.meta?.source === 'fallback') || time(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;

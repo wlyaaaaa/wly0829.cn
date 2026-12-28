@@ -601,7 +601,12 @@
   const timed = value => Number.isFinite(Date.parse(value));
   const blockAt = d => Object.hasOwn(d || {}, 'source_at') ? d.source_at : d?.at;
   // 是不是今天按眼下的时刻比，不拿数据包自己的时刻比：首屏先画和数据到了以后再画，写法一样；不是今天的一定带日期。
-  const recordStamp = (value, precision) => timed(value) ? join([day(value) !== day(!lastState?.offline && lastState?.now || Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value) : '';
+  const recordStamp = (value, precision) => {
+    if (!timed(value)) return '';
+    if (source === 'fallback' || !home && (lastState?.offline || lastState?.meta?.source === 'fallback'))
+      return U.time(value, precision) ? window.Live.stamp(value, true) : day(value);
+    return join([day(value) !== day(lastState?.now || Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value);
+  };
   const reconnecting = '连不上，正在重连';
   const cardBody = id => cards[id].querySelector('.card__body');
   const readingNote = (id, value) => U.blockNote(cardBody(id), timed(value) ? { fallbackNote: `这是 ${recordStamp(value)} 的数。` } : null, keepWords);
