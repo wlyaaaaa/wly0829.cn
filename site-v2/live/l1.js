@@ -2734,7 +2734,7 @@
   function earlyState(id) {
     const read = early.get(id);
     if (id === 'needs' && (homeNeedsBlocked() || needsRestricted(read))) return null;
-    if (id === 'computer' && (computerHidden(home?.computer, viewer) || computerRevoked(read))) return null;
+    if ((id === 'computer' || id === 'ledger') && (computerHidden(home?.[id], viewer) || computerRevoked(read))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
@@ -3192,6 +3192,7 @@
         const render = () => {
           if (restoredSection) for (const id of HOME_IDS) reads[id].done(false);
           balanceHome(); renderCards(home);
+          for (const id of earlyReads.keys()) if (id !== 'header' && !hasCardData(id, home[id])) paintEarly(id);
         };
         if (!settling() && !firstLink) U.anchor(render); else render();
       }
@@ -3274,9 +3275,9 @@
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
         if (id === 'needs' && discardedNeeds.has(read.data)) return;
-        if (id === 'computer' && computerRevoked(read)) {
+        if ((id === 'computer' || id === 'ledger') && computerRevoked(read)) {
           early.delete(id);
-          if (!hasCardData(id, home?.computer)) {
+          if (!hasCardData(id, home?.[id])) {
             emptyCard(id, null);
             readingNote(id, null);
             reads[id].set(read);

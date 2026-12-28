@@ -2325,12 +2325,14 @@
     return age >= 0 ? limit - age : 0;
   }
   function keepHomeReads(e, file) {
-    if (!file.directoryMissing || e?.path !== 'home' || e.data || e.withdrawn || e.publicationRevoked || e.awaitingPairing ||
+    if (!file.directoryMissing || e?.path !== 'home' || e.withdrawn || e.publicationRevoked || e.awaitingPairing ||
         latestConnection()?.state === 'offline' || publicPaused || globalThis.navigator?.onLine === false || e.token !== viewerToken ||
         e.viewer.kind !== viewerKind || e.viewer.device === 'invalid' || e.token && e.token === rejectedToken) return false;
     const active = connectionEntries().filter(row => row.listeners.size).map(row => [row, homeLiveFor(row)]);
     clearTimeout(file.expiry);
     if (!active.some(([row, ms]) => homeCard(row) && ms > 0)) return false;
+    // 总目录没有核准上次的整包，只撤整包。仍在订阅的独立卡按自己的答复继续显示。
+    if (e.data || e.publicFallback) forgetData(e);
     file.expiry = later(() => {
       if (fallbackFile !== file || e.stopped || e.token !== device()) return;
       file.wait = keepHomeReads(e, file);
