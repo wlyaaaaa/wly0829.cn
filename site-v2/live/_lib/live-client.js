@@ -1861,7 +1861,7 @@
     const selected = listBeforeHeader(main, active) || pageReadingEntry(visibleMain, active, true), shownAt = selected && readingAt(selected);
     const shownAtText = detailReadTime(selected?.resource, shownAt, selected?.source === 'fallback');
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
-    return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
+    return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: visibleMain.source === 'fallback' && visibleMain.data && visibleMain.fallbackNote || '加载中', shownAt, ...primary }
       : { stage: 'online', shownAt, shownAtText, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
