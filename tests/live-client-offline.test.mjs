@@ -274,6 +274,43 @@ test('expired public directories go straight to origin and local previews keep o
   assert.deepEqual(shown, ['from computer', undefined]);
 });
 
+test('首开主读口一直不回头，先用已核准的公开稿，原请求和本人补读继续等新数', async () => {
+  const { harness } = await import('./live-client-harness.mjs');
+  const now = Date.now(), at = new Date(now - 1200000).toISOString(), policy = 'policy-11';
+  const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), audience = 'c'.repeat(64);
+  const packet = { v: 1, seq: 1, at, viewer: { kind: 'public' }, link: { state: 'online' }, data: { text: '公开稿' } };
+  for (const owner of [false, true]) {
+    const { live, env } = harness('backup/', owner, source, 'wly0829.cn');
+    const timers = new Map(), origin = [], shown = [];
+    env.setTimeout = (fn, ms) => { timers.set(fn, ms); return fn; };
+    env.clearTimeout = fn => timers.delete(fn);
+    env.fetch = async url => {
+      if (url === directory) return Response.json({ v: 1, policy, rules, direct_read: true, offline_generation: id,
+        generations: [{ id, at, routes: { backups: file } }] }, { headers: { Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store' } });
+      if (url.endsWith('/fallback.json')) return Response.json({ v: 1, seq: 2, metadata_only: true, at, publication: { policy, rules, audience } });
+      if (url.endsWith(file + '.json.gz')) return Response.json(packet);
+      if (url.startsWith('/release-identity')) return Response.json({});
+      return new Promise(resolve => origin.push(resolve));
+    };
+    live.watch('backups', null, { link: state => shown.push(state) });
+    await new Promise(setImmediate);
+    assert.equal(origin.length, 1);
+    for (const [fn, ms] of [...timers]) if (ms === 5000) fn();
+    await new Promise(setImmediate);
+    assert.equal(origin.length, owner ? 2 : 1);
+    const saved = shown.at(-1);
+    assert.equal(saved.data.text, '公开稿');
+    assert.equal(saved.viewer.kind, 'public');
+    assert.equal(saved.meta.at, at);
+    assert.notEqual(saved.conn.stage, 'off');
+    origin[0](Response.json({ ...packet, seq: 2, at: new Date(now).toISOString(),
+      viewer: { kind: owner ? 'owner' : 'public' }, data: { text: '新读数' } }));
+    await new Promise(setImmediate);
+    assert.equal(shown.at(-1).data.text, '新读数');
+    assert.equal(shown.at(-1).offline, false);
+  }
+});
+
 test('only a confirmed shutdown shows the banner and uses the authorized offline generation', async t => {
   const at = '2026-12-01T00:00:00.000Z', now = Date.parse(at) + 20 * 60_000;
   const policy = 'policy-11', rules = 'a'.repeat(64), audience = 'b'.repeat(64);
