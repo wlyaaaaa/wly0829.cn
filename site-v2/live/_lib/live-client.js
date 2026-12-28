@@ -1901,7 +1901,9 @@
     // 已重连就按原时机补读，不必等名单接手。
     const disconnected = e.token === device() ? state.offline && !waitingForChatList() : connectionOffline;
     if (!connectionOffline && disconnected) offlineSince = Date.now();
-    if (connectionOffline && !disconnected && !publicPaused) reconnected();
+    // 首开暂借公开备用后，主读口明确拒绝就按原规则处理，不把撤掉备用算成重连。
+    const refused = pageUsingBackup && e.previewRead === e.readId && e.status >= 400;
+    if (connectionOffline && !disconnected && !publicPaused && !refused) reconnected();
     const offSince = confirmedHostOff && (confirmedHostOff.offSince || true);
     const cutoff = shownUpTo();
     const changed = connectionOffline !== disconnected || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
@@ -2516,9 +2518,10 @@
     // 页眉先订阅，项目和事项的本人清单仍是首屏正文。补读不再占用首轮 5 秒的加发机会。
     const openingList = !replace && !isMain(e) && pairedList(e) && openingTarget(e);
     const openingScreen = !replace && screenGroup && e.path === 'screen';
-    // 核准的公开备用不算本人的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
-    const waitingForOwner = () => {
-      if (replace || bounded || !(isMain(e) || openingList) || publicView || !e.token || e.token === rejectedToken ||
+    // 首开先到的公开备用不算主读的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
+    const waitingForPrimary = () => {
+      if (replace || bounded || !(isMain(e) || openingList) ||
+          (publicView || !e.token) && e.previewRead !== e.readId || e.token && e.token === rejectedToken ||
           e.viewer.device === 'invalid' || document.hidden || globalThis.navigator?.onLine === false) return false;
       const link = latestConnection();
       if (heartbeatStopped(e.validatedLink) || link?.state === 'offline' && !(link.basis === 'browser' && link.reason === 'unreachable')) return false;
@@ -2529,7 +2532,7 @@
     };
     const firstBody = () => (livePage || openingScreen) && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (openingList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
-      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList() || waitingForOwner());
+      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList() || waitingForPrimary());
     if (replace === 'online') {
       // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
       if (bounded && e.pending && e.requestVersion === publicationVersion) {
@@ -2566,6 +2569,7 @@
     const discarded = () => ({ ...snapshot(currentReading(e)), data: null, discarded: true });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
+    const coldMain = isInitial && !replace && !bounded && !card && e.requestedAt == null && e.resource !== ACCESS && isMain(e) && cloudPage();
     const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
       && e.listeners.size && openingTarget(e);
     if (first) openingAvailable = false;
@@ -2615,7 +2619,19 @@
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(syncOrigin ? { [ORIGIN_SYNC]: '1' } : {}), ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
           if (previousDb && viewerKind !== 'owner' && (e.path === 'home?view=header' || e.path === 'computer/hardware')) options.priority = 'high';
-          const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
+          // 首开整页还空着、主读口连响应头都没回，先查原有公开备用。主请求和原本的补读仍照常等。
+          let response, backupTimer;
+          if (coldMain && !groupFile && !doubled && !reconnected && !e.restartedBody && requestUrl === url) {
+            backupTimer = later(() => {
+              if (signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody() || lastReading || fallbackFile ||
+                  e.viewer.device === 'invalid' || e.token && e.token === rejectedToken || previousAt || previousParts() ||
+                  connectionEntries().some(row => row.listeners.size && (row.data || row.publicFallback))) return;
+              e.previewRead = id;
+              readLast(e);
+            }, 5000);
+          }
+          try { response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal }); }
+          finally { clearTimeout(backupTimer); }
           onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
           if (response.status === 304 && e.awaitingPairing) {
@@ -3057,6 +3073,7 @@
       // 首页丢弃倒退的回包后仍有旧正文，不能用旧正文替本次重读报成功。
       return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && (body?.data == null || liveHome && shown.data !== body.data) });
     })().finally(() => {
+      if (e.previewRead === id) delete e.previewRead;
       if (e.pending === request) e.pending = null;
       if (itemRetry && e.itemRetry === itemRetry) e.itemRetry = null;
     });
