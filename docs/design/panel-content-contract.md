@@ -80,8 +80,13 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   stand in for that explanation. For a method without automatic collection,
   state what the person supplies and what AI produces instead of inventing a
   collector. Readers must not need the owner's private memory to understand it.
-- Every project Overview, project module and Skill detail is one column of
-  panels: each panel is a generated picture that carries the explanation,
+- The full Skills page opens with a separate group of connector cards.
+  Each card leads to its own explanation of the service or device, how AI
+  connects, what it can access or change and when it needs confirmation.
+  Skills explain how to complete a task and what the owner gets. Link to the
+  related explanation where the two meet.
+- Every project Overview, project module, connector and Skill detail uses a
+  single column of panels. Each panel has a generated illustration with the explanation,
   a `细节` overlay with the exact facts behind it, and the buttons drawn in
   the picture (see [Layout and interaction](layout-and-interaction.md#项目和技能讲解页画里的按钮)). The
   panels, their `细节` text and buttons live in that project's `content.js`;
@@ -410,7 +415,7 @@ active protection contract; ordinary website editing does not acquire them.
   project identity or payload that the owner or an applicable higher rule
   actually excludes; a private source, technical depth, long page or the need
   to omit one L3+ value never excludes the remaining project. Apply the
-  [eligibility and card placement rules](../update.md#八新项目新技能) for new projects.
+  [eligibility and card placement rules](../update.md#八新项目新技能和新连接器) for new projects.
   Historical Gemini/Astra construction assignments do
   not constrain current work. Choose authors, implementation and independent
   review through active economy routing and actual ownership; an authorized
