@@ -151,12 +151,16 @@ if (location.hash) {
 }
 const pictureImages = [...pictures.querySelectorAll(':scope > .picture > img')];
 function loadPictureAsset(img, key, priority) {
-  if (!img.dataset[key]) return;
+  if (!img.dataset[key]) {
+    if (!img.complete && img.fetchPriority === 'low' && priority === 'auto') img.fetchPriority = priority;
+    return;
+  }
   img.fetchPriority = priority;
   img.src = img.dataset[key];
   delete img.dataset[key];
 }
-let pictureFrame, moved = scrollY > 0;
+const initialTop = scrollY;
+let pictureFrame, moved = false;
 function queuePictureLoads() {
   if (pictureFrame) return;
   pictureFrame = requestAnimationFrame(() => {
@@ -169,19 +173,20 @@ function queuePictureLoads() {
     const visibleButtons = buttons.filter(([control]) => visible(control.getBoundingClientRect()));
     for (const img of visiblePictures) loadPictureAsset(img, 'pictureSrc', 'auto');
     for (const [, img] of visibleButtons) if (img) loadPictureAsset(img, 'buttonSrc', 'auto');
-    if (visiblePictures.some(img => img.dataset.imageState !== 'failed' &&
+    // 静止时先供首屏。开始翻阅后，慢图不再挡住附近图片的请求。
+    if (!moved && (visiblePictures.some(img => img.dataset.imageState !== 'failed' &&
       (!img.naturalWidth || !img.complete || img.hasAttribute('data-cover-pending'))) ||
       visibleButtons.some(([control, img]) => img?.dataset.imageState !== 'failed' &&
-        !control.classList.contains('has-button-art'))) return;
+        !control.classList.contains('has-button-art')))) return;
     const next = rows.find(([, rect]) => rect.top >= innerHeight)?.[0];
     if (next) loadPictureAsset(next, 'pictureSrc', 'low');
     if (moved) for (const [img, {top, bottom}] of rows)
-      if (bottom > -350 && top < innerHeight + 350) loadPictureAsset(img, 'pictureSrc', 'auto');
+      if (bottom > -1400 && top < innerHeight + 1400) loadPictureAsset(img, 'pictureSrc', 'low');
     // 小按钮随后整页低优先级取；正文图仍只取下一张和附近的图。
     for (const [, img] of buttons) if (img) loadPictureAsset(img, 'buttonSrc', 'low');
   });
 }
-addEventListener('scroll', () => { moved ||= scrollY > 0; queuePictureLoads(); }, {passive:true});
+addEventListener('scroll', () => { moved ||= scrollY !== initialTop; queuePictureLoads(); }, {passive:true});
 addEventListener('resize', queuePictureLoads);
 pictures.addEventListener('load', queuePictureLoads, true);
 new MutationObserver(queuePictureLoads).observe(pictures, {
@@ -266,9 +271,16 @@ function fillDetails(item) {
   detailBody.replaceChildren(panes.get(item.id));shot.replaceChildren(shots.get(item.id));
   drawer.querySelector('.pagination')?.remove();drawer.append(paginations.get(item.id));
 }
+let backingOut = false;
 function openDetails(item,button) {
   const M = motion(), state = document.body.dataset.detailState, previous = active;
-  if (M && state === 'closing') return;
+  if (backingOut || state === 'closing') return;
+  // 一次展开只占一条历史，栏内翻张、点交叉引用都更新这一条。
+  if (history.state?.projectDetail !== item.id) {
+    const entry = {...history.state, projectDetail: item.id};
+    if (dialog.open) history.replaceState(entry, '');
+    else history.pushState(entry, '');
+  }
   const flipping = M && dialog.open && state === 'open' && previous && previous !== item;
   if (opener) opener.setAttribute('aria-expanded','false');
   active = item;opener = button || document.querySelector(`#${item.id} .more`);
@@ -287,9 +299,14 @@ function openDetails(item,button) {
   if (M && !wasOpen) M.open({shot, drawer, from: originalRect, item});
 }
 function closeDetails() {
+  if (backingOut || !dialog.open || document.body.dataset.detailState !== 'open') return;
+  if (history.state?.projectDetail) {
+    backingOut = true;
+    history.back();
+    return;
+  }
   const M = motion();
   if (M) {
-    if (document.body.dataset.detailState !== 'open') return;
     document.body.dataset.detailState = 'closing';
     M.close({shot, drawer, item: active}, () => {
       dialog.classList.remove('open');dialog.close();document.body.classList.remove('reading');document.body.dataset.detailState = 'closed';delete document.body.dataset.activePicture;
@@ -304,6 +321,17 @@ function closeDetails() {
   if (active.id !== openedId) document.getElementById(active.id)?.scrollIntoView({block:'start',behavior:'instant'});
   opener.setAttribute('aria-expanded','false');opener.focus({preventScroll:true});
 }
+function syncDetails() {
+  const item = data.find(item => item.id === history.state?.projectDetail);
+  if (item && (!dialog.open || active !== item)) openDetails(item);
+  else if (!item && dialog.open) closeDetails();
+}
+addEventListener('popstate', () => {
+  backingOut = false;
+  // 等浏览器恢复滚动位置后再收起，翻过张时仍落回正在读的图。
+  requestAnimationFrame(syncDetails);
+});
+dialog.addEventListener('close', syncDetails);
 closeButton.addEventListener('click',closeDetails);
 dialog.addEventListener('cancel',event=>{event.preventDefault();closeDetails();});
 document.querySelector('.detail-stage').addEventListener('click',event=>{if (!event.composedPath().includes(drawer)) closeDetails();});
@@ -362,3 +390,4 @@ addEventListener('resize', () => {
   readingPicture = { ...at, y: scrollY, top: (picture?.getBoundingClientRect().top ?? 0) * devicePixelRatio };
 });
 document.body.dataset.detailState = 'closed';
+syncDetails();

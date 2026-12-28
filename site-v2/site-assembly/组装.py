@@ -815,6 +815,24 @@ def pick(cards, mode):
     return out
 
 
+def prioritize_wall_images(sections):
+    # 跨分组只取前六张。页眉脚本到达前就按同一规则选两倍宽缩图，避免再取原图。
+    sections = sections.replace('<img loading="lazy"', '<img loading="eager" fetchpriority="high"', 6)
+    return sections + '''
+<script>
+(() => {
+  const query = new URLSearchParams(location.search);
+  // 按项目筛选时，先让 wall.js 去掉无关卡片，照旧由页眉按可见范围取图。
+  if (query.has('project') || query.has('skill')) return;
+  for (const img of document.querySelectorAll('#wall img[loading=eager][data-src]')) {
+    const target = img.getBoundingClientRect().width * 2;
+    img.src = JSON.parse(img.dataset.variants || '[]').find(([width]) => width >= target)?.[1] || img.dataset.src;
+    delete img.dataset.src;
+  }
+})();
+</script>'''
+
+
 def write_projects_page(path, cards, mode):
     order = {pid: i for i, pid in enumerate(SETTINGS.get('项目先后', []))}
     chosen = sorted(pick(cards, mode), key=lambda c: order.get(c['ID'], len(order)))   # 照“项目先后”，没列到的排最后
@@ -838,7 +856,7 @@ def write_projects_page(path, cards, mode):
     project_head = WALL_EXPECT + '<link rel="stylesheet" href="/wall/projects.css">\n'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PAGE.format(title='项目', header=make_header('项目'), main_class='wall', main_attr='', wall_expect=project_head,
-                                sections='\n\n'.join(sections)), encoding='utf-8')
+                                sections=prioritize_wall_images('\n\n'.join(sections))), encoding='utf-8')
     return len(chosen)
 
 
@@ -849,7 +867,7 @@ def write_skills_page(path, cards, mode):
                 + '\n'.join(piece(c, 's-' + c['ID'], c['项目ID']) for c in chosen) + '\n  </section>') if chosen else ''
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PAGE.format(title='技能', header=make_header('技能'), main_class='wall wall--skills', wall_expect=WALL_EXPECT,
-                                main_attr=' data-kin="on"', sections=sections), encoding='utf-8')
+                                main_attr=' data-kin="on"', sections=prioritize_wall_images(sections)), encoding='utf-8')
     return len(chosen)
 
 
