@@ -556,11 +556,17 @@ def main():
     for name in ('old', 'new', 'fixture', 'out'):
         parser.add_argument('--' + name, required=True, type=Path)
     parser.add_argument('--pages', required=True, help='逗号分隔的本站路径、@路径文件或 all')
+    parser.add_argument('--views', choices=('full', 'quick'), default='full',
+                        help='小批改动用 quick（1920、900 两宽），默认 full 拍全套五种尺寸')
     parser.add_argument('--pause-file', type=Path, help='标记文件存在时暂停新场景，删除后继续')
     parser.add_argument('--no-fill', action='store_true', help='只离线回放，不联网或改固定回包')
     parser.add_argument('--busy-ok', action='store_true',
                         help='兼容旧命令；默认已在 CPU 满载或正在组装时照拍')
     args = parser.parse_args()
+    views = (VIEWS[0], VIEWS[-1]) if args.views == 'quick' else VIEWS
+    mode = '快速对照' if args.views == 'quick' else '全量对照'
+    heading = f'{len(views)} 宽{mode}（' + '、'.join(f'{w}×{h}' for w, h in views) + '）'
+    print(heading, flush=True)
     old, new = Dist(args.old), Dist(args.new)
     routes = select_routes(args.pages, old, new)
     packet_path = args.fixture / 'public.json'
@@ -578,7 +584,7 @@ def main():
             for _, out, _ in inputs:
                 out.mkdir()
             paired = {}  # 同一视口的新旧两版只拍同一个对象，补回包后成对重取。
-            runs = [capture(browser, dist, [scene_row(r, v) for v in VIEWS for r in routes],
+            runs = [capture(browser, dist, [scene_row(r, v) for v in views for r in routes],
                             out, objects, packets, clock, args.pause_file, paired) for dist, out, objects in inputs]
 
             def retake(keys):
@@ -598,8 +604,11 @@ def main():
         finally:
             browser.close()
     result = compare(before, after, args.out)
+    report_path = args.out / 'compare.md'
+    title, _, body = report_path.read_text('utf8').partition('\n')
+    report_path.write_text(f'{title} · {heading}\n{body}', encoding='utf8')
     if added or missing:
-        with (args.out / 'compare.md').open('a', encoding='utf8') as report:
+        with report_path.open('a', encoding='utf8') as report:
             print(f'\n## 固定回包补齐\n\n回放时钟 {clock} 保持不变；补取的回包采集更晚。', file=report)
             for url, at in [*added.items(), *((url, None) for url in missing)]:
                 print(f'- {"补上：" + at if at else "还缺："} `{url}`', file=report)

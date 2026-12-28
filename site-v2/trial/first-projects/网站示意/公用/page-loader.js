@@ -22,6 +22,14 @@
   }
 
   const pending = [...document.querySelectorAll('script[type="application/x-project-script"]')];
+  // 首个脚本由 load 直接请求，后续脚本同时下载，轮到它们才执行。
+  for (const entry of pending.slice(1)) {
+    const link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'script';
+    link.href = entry.dataset.src;
+    document.head.append(link);
+  }
   const status = document.createElement('p');
   const retry = document.createElement('button');
   status.className = 'project-load-status';

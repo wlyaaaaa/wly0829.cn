@@ -886,6 +886,11 @@ scrollCue.addEventListener('click', event => {
 new ResizeObserver(refresh).observe(root);
 window.addEventListener('resize', refresh);
 window.addEventListener('scroll', requestUpdate, { passive: true });
+window.addEventListener('pageshow', event => {
+  if (!event.persisted || !camera || !stage.isConnected || !scrollCue?.isConnected) return;
+  refresh();
+  requestUpdate();
+});
 refresh();
 
 // ---------------------------------------------------------------- 留给后面动效的接口
