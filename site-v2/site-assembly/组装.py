@@ -18,6 +18,7 @@
       python 组装.py --只检查   不拼，只检查 site/ 里的站内链接
 """
 import argparse
+import colorsys
 import hashlib
 import html
 import json
@@ -396,16 +397,34 @@ def project_pages(pid):
         for key, sec in config.get('sections', {}).items():
             kind = '主页' if sec.get('slug') == 'project' else '技能页' if key.startswith('技能-') else '子页'
             pages.append({'种类': kind, '技能ID': key[3:] if kind == '技能页' else '', '名字': sec.get('title', ''),
-                          '它是什么': '', '封面键': sec.get('imagePrefix', '') + '-01',
+                          '它是什么': sec.get('summary', ''), '封面键': sec.get('imagePrefix', '') + '-01',
+                          '底纸': sec.get('draftPaper'),
                           '地址': f"/{pid}/" + sec.get('file', sec['slug'] + '.html')})
     done = []
     for p in pages:
         if not p['地址'].startswith(f'/{pid}/') or not (web / p['地址'][len(pid) + 2:]).exists():
             continue                                   # 网页还没做出来的页不算
         p['封面文件'] = find_cover(pid, p['封面键'])
+        if not p['封面文件'] and p.get('底纸'):
+            p.update(封面文件=web / p['底纸'], 待图=True)
         if p['封面文件']:
             done.append(p)
     return done
+
+
+def load_connectors():
+    """连接器只有讲解页，不计作项目或技能。目录顺序由站点设置决定。"""
+    web = WEB / 'connectors'
+    pages = []
+    for section in json.loads((web / 'project.json').read_text('utf-8-sig'))['sections'].values():
+        slug = section['slug']
+        cover = find_cover('connectors', section['imagePrefix'] + '-01')
+        card = web / section['cardImage'] if section.get('cardImage') else cover
+        if not card or not card.is_file():
+            card = web / section['draftPaper']
+        pages.append({'种类': '连接器', 'ID': slug, '名字': section['title'], '它是什么': section['summary'],
+                      '封面文件': cover or card, '卡图文件': card, '地址': '/connectors/' + section.get('file', slug + '.html')})
+    return pages
 
 
 # ---------- 页眉 ----------
@@ -765,9 +784,15 @@ def piece(card, ident, group=''):
             # 两个入口并列，保留整卡原来的点击和过场。
             open_tag = '<div class="piece-open">' + open_tag
             close_tag += repository_link(card) + '</div>'
+    copy = ''
+    if card.get('短说明'):
+        copy = (f'<span class="piece__caption"><strong>{e(card["名字"])}</strong>'
+                f'<span>{e(card["短说明"])}</span></span>')
+        tag = ''
+    alt = '' if copy else e(card['名字'])
     return (f'    {open_tag}\n'
             f'      <img loading="lazy" class="piece__glow" data-src="{card["光晕"]}" alt="" aria-hidden="true">\n'
-            f'      <span class="piece__frame"><img loading="lazy" class="piece__art" crossorigin="anonymous" data-variants=\'{variants}\' data-src="{card["图"]}" width="{w}" height="{h}" alt="{e(card["名字"])}">{tag}</span>\n'
+            f'      <span class="piece__frame"><img loading="lazy" class="piece__art" crossorigin="anonymous" data-variants=\'{variants}\' data-src="{card["图"]}" width="{w}" height="{h}" alt="{alt}">{tag}</span>{copy}\n'
             f'    {close_tag}')
 
 
@@ -842,18 +867,26 @@ def write_projects_page(path, cards, mode):
     return len(chosen)
 
 
-def write_skills_page(path, cards, mode):
+def write_skills_page(path, cards, mode, connectors=()):
     order = {sid: i for i, sid in enumerate(SETTINGS.get('技能先后', []))}
     chosen = sorted(pick(cards, mode), key=lambda c: order.get(c['ID'], len(order)))   # 照“技能先后”，没列到的排最后
     sections = ('  <section class="hang hang--small" aria-label="技能">\n'
                 + '\n'.join(piece(c, 's-' + c['ID'], c['项目ID']) for c in chosen) + '\n  </section>') if chosen else ''
+    if connectors:
+        order = {cid: i for i, cid in enumerate(SETTINGS['连接器先后'])}
+        entries = sorted(connectors, key=lambda c: order.get(c['ID'], len(order)))
+        sections = ('  <section class="wall__connectors" aria-labelledby="connectors-title">\n'
+                    '    <h2 class="wall__group" id="connectors-title">连接器</h2>\n'
+                    '    <div class="hang hang--connectors">\n'
+                    + '\n'.join(piece(c, 'c-' + c['ID']) for c in entries)
+                    + '\n    </div>\n  </section>\n  <h2 class="wall__group">技能</h2>\n' + sections)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PAGE.format(title='技能', header=make_header('技能'), main_class='wall wall--skills', wall_expect=WALL_EXPECT,
                                 main_attr=' data-kin="on"', sections=sections), encoding='utf-8')
     return len(chosen)
 
 
-def build_lists(projects, skills, real_pages):
+def build_lists(projects, skills, real_pages, connectors=()):
     sample = SETTINGS.get('示意图', {})
     project_cards, skill_cards = [], []
     core = set(SETTINGS['大卡片'])                     # 列表页上用大卡片的那几个
@@ -885,18 +918,26 @@ def build_lists(projects, skills, real_pages):
             card = {'ID': sid, '项目ID': pid, '名字': row['中文名'], '真': bool(page)}
             if page:
                 src, glow_src, size = make_art(page['封面文件'], 'sk-' + sid, 1400, 3.0, pid)
+                if page.get('待图'):
+                    card['短说明'] = page['它是什么']
                 card.update(名字=page['名字'] or row['中文名'], 地址=page['地址'], 图=src, 光晕=glow_src, 尺寸=size)
             key = sample.get('技能:' + sid)
             if key and (WALL_SRC / 'img' / f'{key}.jpg').exists():
                 card['示意图'] = sample_art(key, f'/{pid}/{sid}.html')
             skill_cards.append(card)
 
+    connector_cards = []
+    for page in connectors:
+        key = page['ID']
+        src, glow_src, size = make_art(page['卡图文件'], 'cn-' + key, 960, 16 / 9, 'connectors')
+        connector_cards.append(dict(ID=key, 状态='真', 名字=page['名字'], 短说明=page['它是什么'],
+                                    地址=page['地址'], 图=src, 光晕=glow_src, 尺寸=size))
     n_p = write_projects_page(SITE / 'projects' / 'index.html', project_cards, '不摆')
-    n_s = write_skills_page(SITE / 'skills' / 'index.html', skill_cards, '不摆')
+    n_s = write_skills_page(SITE / 'skills' / 'index.html', skill_cards, '不摆', connector_cards)
     if SETTINGS.get('出三种摆法的比较页'):                     # 要再比一次时在设置里打开，出在 site/_样子/
         for m in PLACEHOLDER_MODES:
             write_projects_page(SITE / '_样子' / f'项目-{m}.html', project_cards, m)
-            write_skills_page(SITE / '_样子' / f'技能-{m}.html', skill_cards, m)
+            write_skills_page(SITE / '_样子' / f'技能-{m}.html', skill_cards, m, connector_cards)
     return project_cards, skill_cards, n_p, n_s
 
 
@@ -1283,6 +1324,72 @@ def unmention(line, names, where):
     return line
 
 
+def page_glow(path, override):
+    # 一张背景只采一次。左右各取外缘 18%，各分上下两半，不把正文画幅的颜色带进来。
+    with Image.open(path) as image:
+        edge = image.convert('RGB').resize((48, 32), Image.BOX)
+    colors = [edge_color(edge, (x, y, x + 9, y + 16)) for x in (0, 39) for y in (0, 16)]
+    light = sum(.299 * r + .587 * g + .114 * b for r, g, b in colors) / 4
+    hls = [colorsys.rgb_to_hls(r / 255, g / 255, b / 255) for r, g, b in colors]
+    sat = sum(s for h, l, s in hls) / 4
+    mode = override.get('mode') or ('dark' if light < 145 else 'dim' if light < 180 else 'ink' if sat < .09 else 'light')
+    lift = {'dark': .32, 'dim': .26, 'ink': .05}.get(mode, .12)
+    tones = []
+    for h, l, s in hls:
+        tone = colorsys.hls_to_rgb(h, min(1, l + lift * (1 - l)), min(s, .1) if mode == 'ink' else s)
+        tones.append('#%02x%02x%02x' % tuple(round(c * 255) for c in tone))
+    return {'mode': mode, 'colors': tones, **override}
+
+
+def art_values(config):
+    for layer in (config, *config.get('pages', {}).values()):
+        yield from layer.get('buttonArt', {}).values()
+        if layer.get('detailArt'):
+            yield layer['detailArt']
+
+
+def prepare_pages(folder, project, config, data):
+    """把本轮已到位的逐页素材并入成品。普通页缺图照旧报错。"""
+    changed = False
+    palette = {}
+    for section in project['sections'].values():
+        slug = section['slug']
+        page = config.get('pages', {}).get(slug)
+        if page is None:
+            continue
+        for key in ('background', 'theme', 'buttonArt', 'detailArt', 'detailFace', 'glow'):
+            if key in section:
+                page.setdefault(key, section[key])
+        if section.pop('optionalArt', False):
+            art = folder / 'assets/buttons'
+            if 'background' in page and not (folder / page['background']).is_file():
+                page.pop('background')
+                section.pop('background', None)
+            if page.get('detailArt') and not (art / page['detailArt'][0]).is_file():
+                page.pop('detailArt')
+                section.pop('detailArt', None)
+            if 'buttonArt' in page:
+                page['buttonArt'] = {k: v for k, v in page['buttonArt'].items() if (art / v[0]).is_file()}
+        paper = section.pop('draftPaper', None)
+        if paper:
+            if 'cardImage' in section and not (folder / section['cardImage']).is_file():
+                section.pop('cardImage')
+            for card in data[slug]:
+                if not (folder / card['image']).is_file():
+                    card.update(image=paper, draft=True)
+                with Image.open(folder / card['image']) as image:
+                    card.update(width=image.width, height=image.height)
+            changed = True
+        background = page.get('background') or config.get('background')
+        if background:
+            glow = page.get('glow') or config.get('glow') or {}
+            key = (background, glow.get('mode'))
+            if key not in palette:
+                palette[key] = page_glow(folder / background, {'mode': glow['mode']} if glow.get('mode') else {})
+            page['glow'] = {**palette[key], **glow}
+    return changed
+
+
 def build_project_pages(real_pages, hidden=None, private=None):
     private = private_repos() if private is None else private
     hidden = hidden_ids() if hidden is None else hidden
@@ -1306,7 +1413,7 @@ def build_project_pages(real_pages, hidden=None, private=None):
         if not pages:
             continue
         shutil.copytree(WEB / pid, SITE / pid, ignore=ignore)
-        nav = {p['地址'].rsplit('/', 1)[1]: ('技能' if p['种类'] == '技能页' else '项目') for p in pages}
+        nav = {p['地址'].rsplit('/', 1)[1]: ('技能' if p['种类'] in ('技能页', '连接器') else '项目') for p in pages}
         descriptions = {p['地址'].rsplit('/', 1)[1]: p['它是什么'] for p in pages}
         html_files = list((SITE / pid).glob('*.html'))
         active = [page for page in html_files if page.name in nav]
@@ -1352,17 +1459,27 @@ def build_project_pages(real_pages, hidden=None, private=None):
         project_file = content.parent / 'project.json'
         project = json.loads(project_file.read_text(encoding='utf-8-sig'))
         data_changed |= strip_private_sources(config, data, private, project)
+        project['sections'] = {name: section for name, section in project['sections'].items() if section['slug'] in slugs}
+        data_changed |= prepare_pages(content.parent, project, config, data)
         if data_changed:
             tail = tail[:data_start] + json.dumps(data, ensure_ascii=False, indent=2) + tail[data_start+data_end:]
-        buttons = list(config.get('buttonArt', {}).values())
-        if config.get('detailArt'):
-            buttons.append(config['detailArt'])
+        buttons = list({id(v): v for v in art_values(config)}.values())
+        thumbnails = {}
         for value in buttons:
-            button_thumbnail(content.parent / 'assets/buttons', value)
-        project['sections'] = {name: section for name, section in project['sections'].items() if section['slug'] in slugs}
+            value[0] = value[0].removeprefix('assets/buttons/')
+            key = tuple(value[:2])
+            if key not in thumbnails:
+                button_thumbnail(content.parent / 'assets/buttons', value)
+                thumbnails[key] = value
+            else:
+                value[:] = thumbnails[key]
         for key in ('buttonArt', 'detailArt'):
             if key in config:
                 project[key] = config[key]
+            for section in project['sections'].values():
+                page = config.get('pages', {}).get(section['slug'], {})
+                if key in page:
+                    section[key] = page[key]
         project_file.write_text(json.dumps(project, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
         for value in buttons:
             value[0] = 'assets/buttons/' + value[0]
@@ -1381,6 +1498,12 @@ def build_project_pages(real_pages, hidden=None, private=None):
                                 '<link rel="stylesheet" href="/header/topbar.css"><link rel="stylesheet" href="../公用/page.css">', 1)
             text = text.replace('</head>', '<link rel="stylesheet" href="../公用/配页眉.css"><script src="/header/topbar.js" defer></script></head>', 1)
             slug = re.search(r'data-page="([^"]+)"', text)[1]
+            appearance = config.get('pages', {}).get(slug, {})
+            bg = appearance.get('background') or config.get('background', '')
+            bg_id = hashlib.sha256(f'{pid}/{bg}'.encode()).hexdigest()[:12]
+            base = appearance.get('theme', {}).get('bg') or config.get('theme', {}).get('bg')
+            style = f' style="--bg:{html.escape(base)}"' if base else ''
+            text = text.replace('<html lang="zh-CN">', f'<html lang="zh-CN" data-bg-id="{bg_id}"{style}>', 1)
             first = data[slug][0]
             title = first['title'] if first['title'] != '封面' else config['pages'][slug].get('title') or config['title']
             e = html.escape
@@ -1536,10 +1659,7 @@ def check_links():
         elif 'window.PROJECT_CONFIG = ' in text:
             config = json.JSONDecoder().raw_decode(text.split('window.PROJECT_CONFIG = ', 1)[1])[0]
             refs += [r for r in config.get('references', {}).values() if r]
-            art = list(config.get('buttonArt', {}).values())
-            if config.get('detailArt'):
-                art.append(config['detailArt'])
-            refs += [a[0] if '/' in a[0] else 'assets/buttons/' + a[0] for a in art]
+            refs += [a[0] if '/' in a[0] else 'assets/buttons/' + a[0] for a in art_values(config)]
         bases = {f.parent.relative_to(OUT).as_posix()} if "new URL('.', document.currentScript.src)" in text else jsbases.get(f.relative_to(OUT).as_posix(), {f.parent.relative_to(OUT).as_posix()})
         for ref in set(refs):
             ref = re.sub(r'^\s*\d+(?:\.\d+)?\s*;\s*url\s*=\s*', '', ref, flags=re.I)
@@ -1914,8 +2034,9 @@ def assemble(rule_pages, previews, editor, fixed, hidden, public_guides, private
     shutil.copytree(WEB / '公用' / 'motion', SITE / 'motion', ignore=shutil.ignore_patterns('*.md'))
     # 先定讲解页的按钮图片，项目墙直接用同一份缩图和尺寸。
     real_pages = {p['项目ID']: project_pages(p['项目ID']) for p in projects}
+    connectors = real_pages['connectors'] = load_connectors()
     n_html = step(build_project_pages, real_pages, hidden, private)
-    pcards, scards, n_p, n_s = step(build_lists, projects, skills, real_pages)
+    pcards, scards, n_p, n_s = step(build_lists, projects, skills, real_pages, connectors)
     step(build_principles)
     step(build_not_found)
     step(build_live, previews, editor)
@@ -1950,7 +2071,8 @@ def main():
 def check_catalog(only_check):
     projects, skills = load_catalog()
     links = json.loads(COVER_LINKS.read_text(encoding='utf-8'))
-    for name, rows in [('项目', projects), ('技能', skills)]:
+    connectors = [{'连接器ID': p['ID']} for p in load_connectors()]
+    for name, rows in [('项目', projects), ('技能', skills), ('连接器', connectors)]:
         ids = {r[name + 'ID'] for r in rows}
         order = SETTINGS[name + '先后']
         for label, drift in [('漏排', ids - set(order)), ('重复', {key for key in order if order.count(key) > 1})]:

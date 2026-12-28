@@ -5,7 +5,7 @@
   "order": 1,
   "layout": "wide",
   "summary": "按任务查谁来做，跟着雨夜短片看音画怎样配合。在笔记本前，分清远控和本地对话，查文件存在哪、断线后怎么接着做。",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "devices": [
     "desktop",
     "laptop",
@@ -18,5 +18,5 @@
     "wlyaaaaa/.agents:model-roster,charter,execution-coordination,report-page",
     "wlyaaaaa/pcconfig"
   ],
-  "roster_routing_sha": "54857a33d2b6"
+  "roster_routing_sha": "bfa29febe981"
 }

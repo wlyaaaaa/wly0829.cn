@@ -1,0 +1,200 @@
+{
+  "title": "连接器",
+  "theme": {
+    "p": "#293b3f",
+    "soft": "#e1e8e7",
+    "accent": "#427e6b",
+    "bg": "#eff3f4"
+  },
+  "background": "assets/纸面.webp",
+  "projectNav": null,
+  "skillNav": null,
+  "buttonArt": {},
+  "detailArt": null,
+  "sections": {
+    "Gmail 邮箱": {
+      "slug": "gmail",
+      "file": "gmail.html",
+      "title": "Gmail 邮箱",
+      "meta": "连接器 · Gmail 邮箱",
+      "nav": "技能",
+      "summary": "查发邮件，收附件取码",
+      "imagePrefix": "gmail",
+      "optionalArt": true,
+      "background": "assets/gmail-bg-v1.webp",
+      "detailArt": ["detail-gmail-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-gmail-01-v1.webp", "10rem"],
+        "去〔收信取码〕技能页": ["btn-gmail-02-v1.webp", "14rem"],
+        "去〔密码中心〕项目页": ["btn-gmail-03-v1.webp", "14rem"],
+        "去〔电脑大本营〕项目页": ["btn-gmail-04-v1.webp", "15rem"],
+        "去〔网页跑腿〕技能页": ["btn-gmail-05-v1.webp", "14rem"],
+        "去〔Google 网盘〕连接器": ["btn-gmail-06-v1.webp", "19rem"],
+        "去〔实况值守〕技能页": ["btn-gmail-07-v1.webp", "14rem"]
+      },
+      "cardImage": "assets/gmail-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "Google 网盘": {
+      "slug": "google-drive",
+      "file": "google-drive.html",
+      "title": "Google 网盘",
+      "meta": "连接器 · Google 网盘",
+      "nav": "技能",
+      "summary": "应急传件与导出中转",
+      "imagePrefix": "google-drive",
+      "optionalArt": true,
+      "background": "assets/google-drive-bg-v1.webp",
+      "detailArt": ["detail-google-drive-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-google-drive-01-v1.webp", "10rem"],
+        "去〔个人云盘〕技能页": ["btn-google-drive-02-v1.webp", "14rem"],
+        "去〔Gmail 邮箱〕连接器": ["btn-google-drive-03-v1.webp", "18rem"],
+        "去〔快下文件〕技能页": ["btn-google-drive-04-v1.webp", "14rem"],
+        "去〔收信取码〕技能页": ["btn-google-drive-05-v1.webp", "14rem"],
+        "去〔夸克网盘〕连接器": ["btn-google-drive-06-v1.webp", "14rem"],
+        "看实况 · 云盘存储": ["btn-google-drive-07-v1.webp", "14rem"]
+      },
+      "cardImage": "assets/google-drive-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "Google 相册": {
+      "slug": "google-photos",
+      "file": "google-photos.html",
+      "title": "Google 相册",
+      "meta": "连接器 · Google 相册",
+      "nav": "技能",
+      "summary": "后备相册，切换前主维护",
+      "imagePrefix": "google-photos",
+      "optionalArt": true,
+      "background": "assets/google-photos-bg-v1.webp",
+      "detailArt": ["detail-google-photos-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-google-photos-01-v1.webp", "10rem"],
+        "去〔云端存底〕": ["btn-google-photos-02-v1.webp", "11rem"],
+        "去〔密码中心〕项目页": ["btn-google-photos-03-v1.webp", "14rem"],
+        "去〔网页跑腿〕技能页": ["btn-google-photos-04-v1.webp", "14rem"],
+        "去〔找照片找录音〕技能页": ["btn-google-photos-05-v1.webp", "16rem"],
+        "去〔Google 网盘〕连接器": ["btn-google-photos-06-v1.webp", "19rem"],
+        "去〔夸克网盘〕连接器": ["btn-google-photos-07-v1.webp", "14rem"],
+        "看实况 · 个人媒体备份": ["btn-google-photos-08-v1.webp", "16rem"]
+      },
+      "cardImage": "assets/google-photos-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "夸克网盘": {
+      "slug": "quark-drive",
+      "file": "quark-drive.html",
+      "title": "夸克网盘",
+      "meta": "连接器 · 夸克网盘",
+      "nav": "技能",
+      "summary": "主力云盘，文件与相册",
+      "imagePrefix": "quark-drive",
+      "optionalArt": true,
+      "background": "assets/quark-drive-bg-v1.webp",
+      "detailArt": ["detail-quark-drive-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-quark-drive-01-v1.webp", "10rem"],
+        "去〔个人云盘〕技能页": ["btn-quark-drive-02-v1.webp", "14rem"],
+        "看实况 · 云盘存储": ["btn-quark-drive-03-v1.webp", "14rem"],
+        "去〔文件上锁〕看本机加密": ["btn-quark-drive-04-v1.webp", "16rem"],
+        "去〔Google 相册〕连接器": ["btn-quark-drive-05-v1.webp", "19rem"],
+        "去〔云端存底〕": ["btn-quark-drive-06-v1.webp", "11rem"]
+      },
+      "cardImage": "assets/quark-drive-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "微信": {
+      "slug": "wechat",
+      "file": "wechat.html",
+      "title": "微信",
+      "meta": "连接器 · 微信",
+      "nav": "技能",
+      "summary": "双号读记录，按次收发",
+      "imagePrefix": "wechat",
+      "optionalArt": true,
+      "background": "assets/wechat-bg-v1.webp",
+      "detailArt": ["detail-wechat-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-wechat-01-v1.webp", "10rem"],
+        "看实况 · 微信收发室": ["btn-wechat-02-v1.webp", "15rem"],
+        "去〔微信收发室〕项目页": ["btn-wechat-03-v1.webp", "15rem"],
+        "去〔代管微信〕技能页": ["btn-wechat-04-v1.webp", "14rem"],
+        "去〔翻聊天记录〕": ["btn-wechat-05-v1.webp", "12rem"],
+        "去〔实时接话〕": ["btn-wechat-06-v1.webp", "11rem"],
+        "去〔替我回话〕技能页": ["btn-wechat-07-v1.webp", "14rem"]
+      },
+      "cardImage": "assets/wechat-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "手机": {
+      "slug": "phone",
+      "file": "phone.html",
+      "title": "手机",
+      "meta": "连接器 · 手机",
+      "nav": "技能",
+      "summary": "三线直连，取通知截图",
+      "imagePrefix": "phone",
+      "optionalArt": true,
+      "background": "assets/phone-bg-v1.webp",
+      "detailArt": ["detail-phone-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-phone-01-v1.webp", "10rem"],
+        "看实况 · 手机": ["btn-phone-02-v1.webp", "12rem"],
+        "去〔手机互通〕": ["btn-phone-03-v1.webp", "11rem"],
+        "去〔手机直取〕技能页": ["btn-phone-04-v1.webp", "14rem"],
+        "去〔收信取码〕技能页": ["btn-phone-05-v1.webp", "14rem"],
+        "去〔手机瘦身〕": ["btn-phone-06-v1.webp", "11rem"],
+        "去〔手机日记本〕项目页": ["btn-phone-07-v1.webp", "15rem"]
+      },
+      "cardImage": "assets/phone-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "台式机": {
+      "slug": "desktop",
+      "file": "desktop.html",
+      "title": "台式机",
+      "meta": "连接器 · 台式机",
+      "nav": "技能",
+      "summary": "主力主机，后台桌面维护",
+      "imagePrefix": "desktop",
+      "optionalArt": true,
+      "background": "assets/desktop-bg-v1.webp",
+      "detailArt": ["detail-desktop-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-desktop-01-v1.webp", "10rem"],
+        "看实况 · 电脑": ["btn-desktop-02-v1.webp", "12rem"],
+        "去〔连接电脑〕看实际接法": ["btn-desktop-03-v1.webp", "16rem"],
+        "去〔笔记本〕连接器": ["btn-desktop-04-v1.webp", "13rem"],
+        "去〔AI 远程操作〕": ["btn-desktop-05-v1.webp", "14rem"],
+        "去〔授权与状态〕看实时开关": ["btn-desktop-06-v1.webp", "17rem"],
+        "去〔密码中心〕项目页": ["btn-desktop-07-v1.webp", "14rem"]
+      },
+      "cardImage": "assets/desktop-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    },
+    "笔记本": {
+      "slug": "laptop",
+      "file": "laptop.html",
+      "title": "笔记本",
+      "meta": "连接器 · 笔记本",
+      "nav": "技能",
+      "summary": "外出副机，互传应急快筛",
+      "imagePrefix": "laptop",
+      "optionalArt": true,
+      "background": "assets/laptop-bg-v1.webp",
+      "detailArt": ["detail-laptop-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔技能页〕": ["btn-laptop-01-v1.webp", "10rem"],
+        "看实况 · 笔记本": ["btn-laptop-02-v1.webp", "13rem"],
+        "去〔连接电脑〕看实际接法": ["btn-laptop-03-v1.webp", "16rem"],
+        "去〔台式机〕连接器": ["btn-laptop-04-v1.webp", "13rem"],
+        "去〔只让自己连〕技能页": ["btn-laptop-05-v1.webp", "15rem"],
+        "去〔备份与恢复〕": ["btn-laptop-06-v1.webp", "12rem"],
+        "去〔随身桌面〕项目页": ["btn-laptop-07-v1.webp", "14rem"]
+      },
+      "cardImage": "assets/laptop-card-v1.webp",
+      "draftPaper": "assets/纸面.webp"
+    }
+  }
+}

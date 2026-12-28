@@ -76,6 +76,52 @@ class ButtonConfigTests(unittest.TestCase):
             self.assertNotIn('repository', runtime)
             self.assertNotIn('看源码', runtime['buttonArt'])
 
+    def test_page_art_inherits_only_missing_keys_and_has_its_own_background(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            web, site = root / 'web', root / 'site'
+            (web / '公用').mkdir(parents=True)
+            (web / '公用/page-loader.js').touch()
+            (root / '项目页配页眉.css').touch()
+            table = root / '归属表.md'
+            table.write_text('## 技能表\n| 技能ID | 状态 |\n|---|---|\n', encoding='utf-8')
+            project = web / 'demo'
+            project.mkdir()
+            pages = {'project': {}, 'same': {}, 'solo': {
+                'background': 'solo.webp', 'detailArt': ['detail.webp', '4rem'],
+                'buttonArt': {'回去': ['assets/buttons/back.webp', '9rem'], '看源码': ['repo.webp', '8rem']}},
+                'plain': {'detailArt': None}}
+            config = {'title': '测试', 'repository': 'org/private', 'background': 'paper.webp',
+                      'detailArt': ['default.webp', '4rem'], 'buttonArt': {'回去': ['parent.webp', '9rem']}}
+            sections = {slug: {'slug': slug} for slug in pages}
+            (project / 'project.json').write_text(json.dumps({**config, 'sections': sections}), encoding='utf-8')
+            data, entries = {}, []
+            for slug in pages:
+                (project / (slug + '.html')).write_text(
+                    f'<html lang="zh-CN"><head></head><body data-page="{slug}"><header class="site-header"></header></body></html>')
+                data[slug] = [dict(id=slug, title=slug, image='cover.webp', width=32, height=18, detail=[], buttons=[])]
+                entries.append({'地址': f'/demo/{slug}.html', '种类': '技能页', '它是什么': slug})
+            (project / 'content.js').write_text(
+                'window.PROJECT_CONFIG = ' + json.dumps({**config, 'pages': pages}) +
+                ';\nwindow.PAGE_DATA = ' + json.dumps(data) + ';', encoding='utf-8')
+            with patch.multiple(ASSEMBLY, WEB=web, SITE=site, MATERIAL=root, TABLE=table), \
+                    patch.object(ASSEMBLY, 'page_glow', return_value={'mode': 'ink'}), \
+                    patch.object(ASSEMBLY, 'button_thumbnail', lambda folder, v: v.__setitem__(0, 'thumb-' + v[0])):
+                ASSEMBLY.build_project_pages({'demo': entries}, (set(), set()), {'org/private'})
+            built = site / 'demo'
+            cfg = json.JSONDecoder().raw_decode((built / 'content.js').read_text('utf-8').split(' = ', 1)[1])[0]
+            self.assertEqual(cfg['buttonArt']['回去'][0], 'assets/buttons/thumb-parent.webp')
+            solo = cfg['pages']['solo']
+            self.assertEqual(solo['buttonArt'], {'回去': ['assets/buttons/thumb-back.webp', '9rem']})
+            self.assertEqual(solo['detailArt'][0], 'assets/buttons/thumb-detail.webp')
+            self.assertIsNone(cfg['pages']['plain']['detailArt'])
+            self.assertNotIn('buttonArt', cfg['pages']['same'])
+            section = json.loads((built / 'project.json').read_text('utf-8'))['sections']['solo']
+            self.assertEqual(section['buttonArt'], {'回去': ['thumb-back.webp', '9rem']})
+            ids = {s: (built / (s + '.html')).read_text('utf-8').split('data-bg-id="')[1][:12] for s in pages}
+            self.assertEqual(ids['project'], ids['same'])
+            self.assertNotEqual(ids['project'], ids['solo'])
+
     def test_registry_flip_removes_source_buttons_and_details_without_touching_live_links(self):
         scripts = Path(__file__).resolve().parents[1] / 'scripts'
         build = runpy.run_path(str(scripts / 'build-site.py'))

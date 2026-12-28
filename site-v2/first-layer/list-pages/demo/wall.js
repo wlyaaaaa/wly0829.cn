@@ -16,6 +16,7 @@
     const skills = new Set(query.getAll('skill').filter(Boolean).map(id => `s-${id}`));
     const matchesProject = piece => skills.size ? skills.has(piece.id) : piece.dataset.group === project;
     if (project || skills.size) {
+      wall.querySelectorAll('.wall__connectors, .wall__group').forEach(el => el.remove());
       const matches = pieces.filter(matchesProject);
       for (const piece of pieces) {
         if (!matchesProject(piece)) piece.remove();

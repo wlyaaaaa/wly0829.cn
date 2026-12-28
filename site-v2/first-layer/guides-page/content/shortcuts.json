@@ -5,7 +5,7 @@
   "order": 3,
   "layout": "wide",
   "summary": "在笔记本远控台式机时查怎么切回本地、释放键鼠或断开。也能点键盘和鼠标反查两台电脑的快捷键。",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "devices": ["desktop", "laptop"],
   "maintenance": "on_change",
   "watch_sources": ["pcconfig", "pc-panel-hub", "chinese-asr", "emerald-veil", "sunshine-remote-streaming"],
@@ -25,7 +25,7 @@
     {
       "title": "水冷曲面屏",
       "shortcuts": [
-        {"keys": [["Win", "F1"]], "name": "清除临时通知", "text": "一并清除系统事件、游戏总结和待答提醒。音乐、游戏、传输和来电保留。", "device": "desktop"},
+        {"keys": [["Win", "F1"]], "name": "清除临时通知", "text": "一并清除系统事件、游戏总结和待答提醒。音乐、游戏、传输和来电保留。「手机桥未连接」要等重新连上才会消失。", "device": "desktop"},
         {"keys": [["Win", "F2"]], "name": "隐藏时间和电量", "text": "时间和手机电量一起隐藏，再按恢复。水冷屏会记住这次选择。", "device": "desktop"},
         {"keys": [["Win", "F3"]], "name": "查看 AI 待答问题", "text": "水冷屏上出现等你回答的问题。再按一次翻页，15 秒后自动收起。", "device": "desktop"},
         {"keys": [["Win", "F4"]], "name": "回看普通通知", "text": "显示近 5 分钟里最新的 3 条，验证码和已清除的通知不回放。", "device": "desktop"}

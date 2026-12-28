@@ -135,6 +135,31 @@
       "meta": "电脑大本营 · 手机互通",
       "imagePrefix": "手机互通",
       "nav": "项目"
+    },
+    "技能-personal-cloud": {
+      "slug": "personal-cloud",
+      "file": "personal-cloud.html",
+      "title": "个人云盘",
+      "meta": "技能 · 个人云盘",
+      "nav": "技能",
+      "summary": "按用途选云盘、传文件、查落点、核备份。私密资料先在本机加密上云，解锁权始终留在我手里。",
+      "imagePrefix": "personal-cloud",
+      "optionalArt": true,
+      "background": "assets/personal-cloud-bg-v1.webp",
+      "detailArt": ["detail-personal-cloud-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔电脑大本营〕项目页": ["btn-personal-cloud-01-v1.webp", "15rem"],
+        "去〔备份与恢复〕": ["btn-personal-cloud-02-v1.webp", "12rem"],
+        "去〔夸克网盘〕连接器": ["btn-personal-cloud-03-v1.webp", "14rem"],
+        "去〔找照片找录音〕技能页": ["btn-personal-cloud-04-v1.webp", "16rem"],
+        "去〔文件上锁〕看本机加密与解锁权限": ["btn-personal-cloud-05-v1.webp", "21rem"],
+        "去〔密码中心〕项目页": ["btn-personal-cloud-06-v1.webp", "14rem"],
+        "去〔快下文件〕技能页": ["btn-personal-cloud-07-v1.webp", "14rem"],
+        "去〔Google 网盘〕连接器": ["btn-personal-cloud-08-v1.webp", "19rem"],
+        "去〔Google 相册〕连接器": ["btn-personal-cloud-09-v1.webp", "19rem"],
+        "看实况 · 云盘存储": ["btn-personal-cloud-10-v1.webp", "14rem"]
+      },
+      "draftPaper": "assets/背景-v1.webp"
     }
   },
   "projectNav": "project",

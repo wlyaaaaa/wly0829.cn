@@ -6,7 +6,7 @@
   "layout": "wide",
   "style_file": "body.css",
   "summary": "用台式机、笔记本远控或单独用笔记本时，在哪确认、选哪种授权、什么时候失效。另查手机审批、资料锁和四种加密工具。",
-  "updated_at": "2026-12-28",
+  "updated_at": "2026-12-29",
   "devices": [
     "desktop",
     "laptop",

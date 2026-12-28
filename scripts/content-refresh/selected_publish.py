@@ -48,6 +48,9 @@ def strip_private_sources(config, data, private, project=None):
         for item in configs:
             item.pop("repository", None)
             item.get("buttonArt", {}).pop("看源码", None)
+            for group in ("pages", "sections"):
+                for page in item.get(group, {}).values():
+                    page.get("buttonArt", {}).pop("看源码", None)
     changed = hidden
     for cards in data.values():
         for card in cards:

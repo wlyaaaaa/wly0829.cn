@@ -2,7 +2,7 @@
 @font-face {font-family:PageSans;src:url('assets/fonts/body-bold.woff2') format('woff2');font-weight:600 900;font-display:swap}
 @font-face {font-family:PageTitle;src:url('assets/fonts/title.woff2') format('woff2');font-display:swap}
 @font-face {font-family:PageNumbers;src:url('assets/fonts/numbers.woff2') format('woff2');font-style:italic;font-display:swap}
-:root {--content-ratio:.75;--content-width:calc(120rem * var(--content-ratio));--header-height:3.25rem;--picture-area-width:100vw;--paper:#FBF7EC;--ink:#302E28;--muted:#857C6B;--line:#EBE5D6;--link:#00A650;--drawer-width:clamp(26rem,38vw,36rem);font:16px/1.75 PageSans,'Microsoft YaHei',sans-serif;color:var(--ink);background:#e6ddca}
+:root {--content-ratio:.75;--content-width:calc(120rem * var(--content-ratio));--header-height:3.25rem;--picture-area-width:100vw;--paper:#FBF7EC;--ink:#302E28;--muted:#857C6B;--line:#EBE5D6;--link:#00A650;--drawer-width:clamp(26rem,38vw,36rem);font:16px/1.75 PageSans,'Microsoft YaHei',sans-serif;color:var(--ink);background:var(--bg,#e6ddca)}
 * {box-sizing:border-box}
 html {scrollbar-gutter:stable}
 /* 图在“从糊变清楚”时放大 3%，铺满窗口宽时会伸出窗口两边，窗口拉窄后还会撑出横向滚动、整页能左右挪：只在窗口这一层裁掉（M398），窗口里的样子不变。 */
@@ -130,3 +130,7 @@ html.mo-on #pictures > .picture.mo-focus.mo-quick > .picture-overlay {
   animation-duration: calc(var(--mo-focus-quick-fade) * var(--mo-speed)), calc(var(--mo-focus-quick) * var(--mo-speed));
   animation-delay: 0s, calc(var(--mo-focus-quick-fade) * var(--mo-speed));
 }
+.picture-copy {position:absolute;inset:8% 11% 16%;display:flex;flex-direction:column;justify-content:center;gap:.75em;line-height:1.72;font-size:1.58cqw;color:#283a42}
+.picture-copy :is(h2,p) {margin:0}
+.picture-copy h2 {font-size:2.55cqw;line-height:1.35}
+.picture:has(.picture-copy) .picture-actions {max-width:87%}

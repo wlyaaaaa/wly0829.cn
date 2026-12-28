@@ -98,7 +98,17 @@
       "title": "视频制片",
       "meta": "技能 · 视频制片",
       "nav": "技能",
-      "imagePrefix": "视频制片"
+      "imagePrefix": "视频制片",
+      "optionalArt": true,
+      "background": "assets/video-production-bg-v1.webp",
+      "detailArt": ["detail-video-production-v1.webp", "4rem"],
+      "buttonArt": {
+        "回〔一人制片厂〕项目页": ["btn-video-production-01-v1.webp", "19rem"],
+        "去〔画图改图〕技能页": ["btn-video-production-02-v1.webp", "19rem"],
+        "去〔出片质检〕": ["btn-video-production-03-v1.webp", "13rem"],
+        "去〔实况值守〕技能页": ["btn-video-production-04-v1.webp", "19rem"]
+      },
+      "theme": {"p": "#303640", "soft": "#e6e7e6", "accent": "#59757a", "bg": "#f1f1ec"}
     }
   },
   "detailArt": [

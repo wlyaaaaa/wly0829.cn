@@ -1,12 +1,22 @@
-const data = window.PAGE_DATA[document.body.dataset.page];
+const pageSlug = document.body.dataset.page;
+const data = window.PAGE_DATA[pageSlug];
 const config = window.PROJECT_CONFIG;
-const coverTitle = config.pages[document.body.dataset.page].title || config.title;
+const pageConfig = config.pages[pageSlug] || {};
+const coverTitle = pageConfig.title || config.title;
+const theme = { ...config.theme, ...pageConfig.theme };
+const background = new URL(pageConfig.background || config.background, document.baseURI).href;
+const detailArt = pageConfig.detailArt === undefined ? config.detailArt : pageConfig.detailArt;
+const buttonArt = { ...config.buttonArt, ...pageConfig.buttonArt };
+const glow = pageConfig.glow || config.glow;
+const pageRoot = document.documentElement;
+window.PAGE_APPEARANCE = { bgId: pageRoot.dataset.bgId, background, theme, detailArt, buttonArt, glow };
 const buttonAsset = file => file.includes('/') ? file : 'assets/buttons/' + file;
 const pictures = document.querySelector('#pictures'), dialog = document.querySelector('#details');
 const drawer = document.querySelector('.drawer'), detailBody = document.querySelector('.detail-body');
 const shot = document.querySelector('.detail-shot'), closeButton = document.querySelector('#close');
-for (const [key,value] of Object.entries(config.theme)) document.documentElement.style.setProperty(`--${key}`,value);
-document.documentElement.style.setProperty('--project-background',`url("${new URL(config.background,document.baseURI).href}")`);
+for (const [key,value] of Object.entries(theme)) pageRoot.style.setProperty(`--${key}`,value);
+pageRoot.style.setProperty('--project-background',`url("${background}")`);
+window.dispatchEvent(new Event('motion:appearance'));
 const escapeHtml = s => s.replace(/[&<>"']/g,c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function reference(name) {
   const target = data.find(item => item.title === name);
@@ -65,11 +75,20 @@ function overlayText(template, values) {
 }
 function overlay(item) {
   const spec = config.overlays?.[item.id];
-  if (!spec) return null;
+  if (!spec && !item.draft) return null;
   const layer = document.createElement('div');
   layer.className = 'picture-overlay';
   layer.setAttribute('aria-hidden', 'true');
   layer.style.aspectRatio = `${item.width}/${item.height}`;
+  if (item.draft) {
+    const [title, ...lines] = item.imageText.split('\n').filter(Boolean);
+    const text = document.createElement('div');
+    text.className = 'picture-copy';
+    text.innerHTML = `<h2>${escapeHtml(title)}</h2>${lines.map(line => `<p>${escapeHtml(line)}</p>`).join('')}`;
+    layer.removeAttribute('aria-hidden');
+    layer.append(text);
+    return layer;
+  }
   for (const mark of spec.items) {
     const span = document.createElement('span');
     span.textContent = overlayText(mark.text, spec.values || {});
@@ -96,9 +115,9 @@ data.forEach((item,index) => {
   }
   const marks = overlay(item);
   if (marks) figure.querySelector(':scope > img').after(marks);
-  const face = config.pages[document.body.dataset.page].detailFace;
+  const face = pageConfig.detailFace;
   const detailLabel = face ? `<span class="more-label more-label--face" style="--detail-face:${face}">细节</span>` : '<span class="more-label">展开细节</span>';
-  figure.insertAdjacentHTML('beforeend', `<div class="picture-actions"></div><button class="more${config.detailArt ? ' art' : ''}" type="button" title="细节 ${count} 条" aria-label="展开细节：${title}" aria-expanded="false" aria-controls="details">${detailLabel}<b>${count}</b>${config.detailArt ? '' : '<i aria-hidden="true">→</i>'}</button>`);
+  figure.insertAdjacentHTML('beforeend', `<div class="picture-actions"></div><button class="more${detailArt ? ' art' : ''}" type="button" title="细节 ${count} 条" aria-label="展开细节：${title}" aria-expanded="false" aria-controls="details">${detailLabel}<b>${count}</b>${detailArt ? '' : '<i aria-hidden="true">→</i>'}</button>`);
   const actions = figure.querySelector('.picture-actions');
   const place = (group, [left, bottom, width]) => {
     group.classList.add('picture-actions--placed');
@@ -116,7 +135,7 @@ data.forEach((item,index) => {
   };
   item.buttons.forEach(button => {
     const el = document.createElement(button.href ? 'a' : 'button');
-    const art = config.buttonArt?.[button.label];
+    const art = buttonArt[button.label];
     el.className = `pill ${art ? 'pill--art' : 'pill--text'}`;
     if (art) {
       const [, width, w, h] = art;
@@ -249,7 +268,7 @@ function placeShot() {
 const motion = () => (window.MOTION_DETAIL && window.MOTION_DETAIL.active() ? window.MOTION_DETAIL : null);
 function fillDetails(item) {
   document.querySelector('#detail-title').innerHTML = item.title.split(/([A-Za-z]+)/).map(part => /^[A-Za-z]+$/.test(part) ? `<span class="title-latin">${escapeHtml(part)}</span>` : escapeHtml(part)).join('');
-  document.querySelector('.detail-meta').textContent = `${config.pages[document.body.dataset.page].meta}　${String(data.indexOf(item)+1).padStart(2,'0')} / ${String(data.length).padStart(2,'0')}`;
+  document.querySelector('.detail-meta').textContent = `${pageConfig.meta}　${String(data.indexOf(item)+1).padStart(2,'0')} / ${String(data.length).padStart(2,'0')}`;
   document.querySelector('.detail-count').textContent = `${detailCount(item)} 条细节`;
   if (!panes.has(item.id)) panes.set(item.id,buildPane(item));
   if (!shots.has(item.id)) {

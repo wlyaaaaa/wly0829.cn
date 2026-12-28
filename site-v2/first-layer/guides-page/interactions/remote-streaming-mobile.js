@@ -11,7 +11,7 @@ const [photos, , clipboard, transfer] = files.querySelectorAll('details');
 // 移动当前版本的原文节点，保留本版链接和各节复制稿。
 const grid = stream.querySelector('.triage');
 const headings = [
-  ['在家串流卡，UU 远程却很顺？', '检查笔记本 Wi-Fi 和网络丢帧'],
+  ['在家串流卡，UU 远程却很顺？', '查笔记本 Wi-Fi、台式机是否同时连了有线和无线'],
   ['有声音没画面，或一直连不上桌面？', '先等首帧，再看备用远控'],
   ['进了游戏，鼠标偏了、菜单下沿点不到？', '切换游戏鼠标'],
   ['重启停在登录页，还是整机没反应？', '先分清主机还能不能操作']
@@ -26,7 +26,7 @@ const [lagHome, black] = Array.from(grid.children, (box, i) => {
 });
 grid.remove();
 lagHome.after(lagAway);
-lagHome.insertAdjacentHTML('beforeend', '<p>两端代理已经放行 Tailscale 的 UDP 流量。关闭 Clash Verge 反而会断开 AI 和网页。重连 Wi-Fi 后仍卡，先看<a href="#backup-wake">怎么限时开启备用远控</a>。</p>');
+lagHome.insertAdjacentHTML('beforeend', '<p>两端代理已经放行 Tailscale 的 UDP 流量。关闭 Clash Verge 反而会断开 AI 和网页。核对两端网络后仍卡，再看<a href="#backup-wake">怎么限时开启备用远控</a>。</p>');
 black.after(still, display, curtain);
 const halt = stream.querySelector('.g5-reference:last-child .act');
 halt.querySelector('a[href="#backup-wake"]').before('强断电会丢未保存内容，正在写的文件可能变成 0 字节。');
@@ -129,7 +129,7 @@ function answer(id) {
   switch (id) {
     case 'lag': return away
       ? [`笔记本按 ${hot('S')} 看网络丢帧`, '丢帧升高，去 Moonlight 设置 → 视频码率，把 <b>53 Mbps</b> 暂调到 <b>15–25 Mbps</b> 再重连。没丢帧却解码忽快忽慢，先查供电和显卡负载。', '对比重连前后', '延迟和网络丢帧都降下来就好。再按同一组键收起统计，回家调回 53 Mbps。', '为什么外网要降码率', lagAway]
-      : [`笔记本按 ${hot('S')} 打开统计`, '如果 Moonlight 卡、UU 远程却很顺，先看笔记本是否连上 <b>5&nbsp;GHz</b>。仍卡或掉回 2.4&nbsp;GHz，断开 Wi-Fi，等 <b>2 秒</b> 再连。', '看这两个数', '延迟回到 <b>4–9&nbsp;ms</b>，网络丢帧 <b>0%</b>。再按一次收起统计。', '重连后还卡怎么办', lagHome];
+      : [`笔记本按 ${hot('S')} 打开统计`, '如果 Moonlight 卡、UU 远程却很顺，先看笔记本是否连上 <b>5&nbsp;GHz</b>。仍卡或掉回 2.4&nbsp;GHz，断开 Wi-Fi，等 <b>2 秒</b> 再连。', '看这两个数', '延迟回到 <b>4–9&nbsp;ms</b>，网络丢帧 <b>0%</b>。再按一次收起统计。', '重连后还卡，查台式机网络', lagHome];
     case 'black': return ['先等笔记本收到第一帧画面', '接通后最多等 <b>60 秒</b> 收画面。意外断流清理完旧连接，4 秒后自动重试，最多 2 次。按 <kbd>Esc</kbd> 取消。仍黑屏，限时开启备用远控。', '看远程窗口', '还能看到上一帧就选「画面定住」。家里主屏开黑幕不影响串流，别盲按 Ctrl+Win+R。', '怎样启用备用远控', standby];
     case 'still': return [`笔记本按 ${hot('D')} 最小化`, `切回串流窗口。若画面仍卡在同一帧，按 ${hot('Q')} 断开，再连台式机的 <b>Desktop（桌面）</b>。`, '看画面是否继续动', '只重连画面，台式机上的游戏和程序会继续运行。仍定格就换备用远控。', '为什么切换桌面后会定格', still];
     case 'escape': return [`笔记本按 ${hot('Z')} 释放键鼠`, '左键点一下串流画面，键鼠就交回台式机，无需再按组合键。若按 Win 仍弹出笔记本的开始菜单，切到全屏再试。', '鼠标能移出串流窗口', 'Z 管键鼠交给哪台电脑。鼠标能动却点不到游戏菜单下沿，选「点不到菜单」。', '按键发错电脑怎么办', keys];

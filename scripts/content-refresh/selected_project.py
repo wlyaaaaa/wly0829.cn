@@ -117,7 +117,9 @@ def prepare_page(root, folder, page_id, row, tools, raw, web, settings):
     current = {card["id"]: card for card in existing}
     # 网页按 content.js 里 PROJECT_CONFIG 的按钮图表配图（构建时再抄给 project.json），按字精确对上才有图。
     config = raw.find(CONFIG)
-    art = DECODER.raw_decode(raw, config + len(CONFIG))[0].get("buttonArt", {}) if config >= 0 else {}
+    project = DECODER.raw_decode(raw, config + len(CONFIG))[0] if config >= 0 else {}
+    page = project.get("pages", {}).get(settings["slug"], {})
+    art = {**project.get("buttonArt", {}), **settings.get("buttonArt", {}), **page.get("buttonArt", {})}
     graph = read_json(root / WEB / "公用/页名到地址.json")
     graph.update({href: href for href in graph.values() if href})
     routed_paths = {urlsplit(href).path for href in graph.values() if href}

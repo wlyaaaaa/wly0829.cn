@@ -22,7 +22,7 @@
 | manual.js:129–131 | “月度总更新 · 上次 … · 下次约 …” | 每月一次总更新（下次按每月 11 日推） | PCConfig `docs/runtime/monthly-personal-update-runbook.md` 的月度节奏；日期本身来自后台 `manual.recent.monthly`。过了 11 日还没做本月的，后台就显示下个月，不等于本月已做完 |
 | manual.js:167 | “消费记录在账房先生 ›” | 消费只在账房先生页 | 消费没搬回说明书 |
 | manual.js:195 | 本人版“点‘明细’看这一类每张的认识和依据”；访客版“点‘明细’看这一类有几张、哪天整理” | 两版明细页各给什么 | 分组核两版的日期、标题、正文和依据；不把资料速查能读到公开正文推到其他组 |
-| finance.js:101–112 | “近 13 个月 N 笔消费，其中 100 元以上 N 笔”“有记录以来 N 笔……（YYYY年M月起）” | 窗口 13 个月、门槛 100 元、最近一笔的日期 | 账房后台 `purchase_counts` 的窗口、`count_at_least_100` 门槛和 `recent_13_months.through` |
+| finance.js:107–120 | “近 13 个月 N 笔消费，其中 100 元以上 N 笔”“有记录以来 N 笔……（YYYY年M月起）” | 窗口 13 个月、门槛 100 元、最近一笔的日期 | 账房后台 `purchase_counts` 的窗口、`count_at_least_100` 门槛和 `recent_13_months.through` |
 
 说明书三条约定的原文放在 daily-preferences `docs/live.contract.json` 的 `manual.conventions`，月度更新时就地核。
 
@@ -49,14 +49,15 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| backups/page.js:484 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。 | 两盘计数口径和核对状态 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1:1296–1311`、`tools/PersonalReplica.Cold.ps1:206–213、246–252` 的 H 冷备排除规则，`tools/remote-computer-mcp/public_dashboard_storage.py:303–318、1287–1307` 的两盘份数汇总 |
+| backups/page.js:512 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。 | 两盘计数口径和核对状态 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1` 的 `Get-ColdExcludedDirectoryNames` 和 `tools/PersonalReplica.Cold.ps1` 的 `Invoke-PersonalReplicaColdSet`。两盘份数看 `tools/remote-computer-mcp/public_dashboard_storage.py`，G 盘核 `personal_hot_receipt` 的 `post_destination_files`，H 盘核 `collect_storage` 里的 `verified_root_count` 和 `auxiliary` |
+| backups/page.js:635 | “云盘剩余”里夸克标“主盘”，Google 标“云盘、邮件和相册共用” | 夸克的用途、Google 账号共用容量的范围 | 对照个人云盘技能 `personal-cloud/SKILL.md` 和 PCConfig `docs/runtime/dashboard-api-contract.md` 的 `/backups`、`/computer/storage` 共用配额说明，核 `quark` 和 `google_drive` 各自的读数 |
 
 ## 自动任务（`site-v2/live/automation/`）
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| work.js:286 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改。别的已撤类的这张卡直接取回包 `how_to.description`，只有主动改进这一句是写死的（后台那几句还是现在时，直接取会读成仍在接活） |
-| work.js:206 | 传到云端的关机依据不带实况读数，外部定期检查两个入口 | 区分电脑失联和单个入口故障 | 对照[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)和 PCConfig `docs/runtime/dashboard-api-contract.md`。Windows 正常关机凭据和 Cloudflare 双入口探测分开核。后者每分钟一次，10 分钟是记录最长有效期。 |
+| work.js:314 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改。别的已撤类的这张卡直接取回包 `how_to.description`，只有主动改进这一句是写死的（后台那几句还是现在时，直接取会读成仍在接活） |
+| work.js:235 | 传到云端的关机依据不带实况读数，外部定期检查两个入口 | 区分电脑失联和单个入口故障 | 对照[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)和 PCConfig `docs/runtime/dashboard-api-contract.md`。Windows 正常关机凭据和 Cloudflare 双入口探测分开核。后者每分钟一次，10 分钟是记录最长有效期。 |
 
 ## 通知发送回执（`site-v2/live/notifications/`）
 
@@ -68,27 +69,29 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| page.js:1918 | 主机 MCP 下“实况服务”一组：“实况服务自检（每 10 秒）”“本机取数程序（登录后才跑）” | 实况服务多久自检一次、取数程序什么时候起 | PCConfig `registries/remote_computer_mcp.json` 的 `boot_service.check_interval_seconds`（12-12 是 10）；回包给出这个数时改成直接取，不再手填 |
-| draw10.js:131–142，账号卡 | AI 用账号搜索，按需补搜用百度网页、Gemini。AI 先尝试恢复登录，确需本人操作才列为待办，恢复后自动撤下。余额不足时提醒充值，恢复后自动撤下。 | 定期核验与按需补搜的范围、恢复方式和提醒去处 | 对照搜索技能的“登录到期与平台改版提醒”和“Gemini 补搜”、PCConfig 站点登录及余额提醒。各站、各服务间隔和提醒线照电脑页回包。 |
+| page.js:1963 | 主机 MCP 下“实况服务”一组：“实况服务自检（每 10 秒）”“本机取数程序（登录后才跑）” | 实况服务多久自检一次、取数程序什么时候起 | PCConfig `registries/remote_computer_mcp.json` 的 `boot_service.check_interval_seconds`（12-12 是 10）；回包给出这个数时改成直接取，不再手填 |
+| draw10.js:132–144，账号卡 | AI 用账号搜索，按需补搜用百度网页、Gemini。AI 先尝试恢复登录，确需本人操作才列为待办，恢复后自动撤下。余额不足时提醒充值，恢复后自动撤下。 | 定期核验与按需补搜的范围、恢复方式和提醒去处 | 对照搜索技能的“登录到期与平台改版提醒”和“Gemini 补搜”、PCConfig 站点登录及余额提醒。各站、各服务间隔和提醒线照电脑页回包。 |
 
 ## 存储（`site-v2/live/storage/`）
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| cleanup.js:584–592、index.html:24 | 待删区通常留 30 天，每盘上限取 150 GB 和总容量的 20% 中较小者。超限或空闲低于警戒线时，先清该盘最老批次。G、H 盘备份后悔期目录不计入。回收站每小时检查，可重建缓存即清，非缓存空间紧也不提前，G、H 留满 30 天，D 不动。 | 分盘上限、保留期、提前清理条件和排除盘 | PCConfig `docs/runtime/automatic-cleanup.md:48`、`docs/runtime/recycle-bin-cleanup.md:7、11` 和 registries/automatic_cleanup.json。排程按回包 |
+| cleanup.js:588–596、index.html:61 | 待删区通常留 30 天，每盘上限取 150 GB 和总容量的 20% 中较小者。超限或空闲低于警戒线时，先清该盘最老批次。G、H 盘备份后悔期目录不计入。回收站每小时检查，可重建缓存即清，非缓存空间紧也不提前，G、H 留满 30 天，D 不动。 | 分盘上限、保留期、提前清理条件和排除盘 | PCConfig `docs/runtime/automatic-cleanup.md:48`、`docs/runtime/recycle-bin-cleanup.md:7、11` 和 registries/automatic_cleanup.json。排程按回包 |
+| draw10.js:46、74–75 | 夸克网盘“主盘”“待删仍占用空间”，Google“应急和中转”“云盘、邮件和相册共用” | 两家云盘的分工、待删文件和共享容量怎么算 | 个人云盘技能 `personal-cloud/SKILL.md` 的“先认用途”和 PCConfig `docs/runtime/dashboard-api-contract.md` 的 `quark`、`google_drive` 配额说明。与备份页一起核 |
 
 ## 项目详情的说明和图注（`site-v2/live/project/`）
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| agents.js:159–161、interface-data.json:47–53 | AI 百工谱两家 token 小计、累计下限、最晚截图日期和图注 | 截图能证实的用量，含缓存 | 按换图时采用的原图核各项，分家相加，合计取整亿下限；整理日与每张图的统计日、截图日分开核。现有 7 图，页面标注「各图统计日期见图注，最晚一张于 12 月 21 日截图」，不把整理日当所有图的统计截止日。见 `decided/agents.md` |
+| agents.js:162–165、interface-data.json:47–53 | AI 百工谱两家 token 小计、累计下限、最晚截图日期和图注 | 截图能证实的用量，含缓存 | 按换图时采用的原图核各项，分家相加，合计取整亿下限；整理日与每张图的统计日、截图日分开核。现有 7 图，页面标注「各图统计日期见图注，最晚一张于 12 月 21 日截图」，不把整理日当所有图的统计截止日。见 `decided/agents.md` |
 | site-readings.js:234 | 个人网站详情外部巡检一行：“每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件” | Google 独立巡检的节奏和发邮件条件 | 核 PCConfig `docs/runtime/cockpit-monitor.md` 与 `tools/apps-script/computer-watch.gs`，和自动任务页 work.js 的双入口探测分开。 |
-| equipment.js:325 | 最近一次监测成功 | 监测时刻与实际换屏分开 | PCConfig `project_supplements.py` 的 `worker_health.last_successful_cycle_at`，实际事件核随身桌面的 `failover_events` 和 `switches7`。 |
+| equipment.js:353 | 最近一次监测成功 | 监测时刻与实际换屏分开 | PCConfig `project_supplements.py` 的 `worker_health.last_successful_cycle_at`，实际事件核随身桌面的 `failover_events` 和 `switches7`。 |
 | backup-and-launcher.js:152 | 本轮采集跳过，按回执列沿用旧版和未收录 | 跳过总数及同包分项 | 配置搬家箱 `Live.Project.ps1` 的 `sources.value.explanation_text` 和 PCConfig `project_first_half.py` 的 `capture_boundary.skipped_file_count`。不按总数反推分项。 |
 | media.js:98 | 一段录音里至少有一句能定位到秒，就算一段；同一段录音只算一次，只有分块时间或未经审稿的不算。 | 合格录音的计数范围 | 影音档案馆 `media_live_asr.py` 的 `has_sentence` 和 `count_recordings`。核已审稿、句级时间和去重条件。 |
+| media.js:141 | “传到夸克网盘的照片、视频和音乐”或“传到 Google 相册的照片和视频” | 当前备份目标决定统计的媒体种类，录音不计入 | 核影音档案馆 `docs/live.contract.json`、PCConfig `registries/core_recovery.json` 及 `docs/runtime/dashboard-api-contract.md` 的媒体云端目标。按项目页 `media.quark` 或 `media.google_photos` 核对，切换后不沿用旧目标的数 |
 | pcconfig.js:170 | 这里分列手机和邮件，飞书到通知回执里看 | 总接线和回执页各给哪些渠道 | 核 `notices` 的手机和邮件计数、通知回执页 `channel=feishu` 的明细。 |
-| equipment.js:210 | 代理清道夫“现在谁在管上网”卡副标题“后台取数时核验”与更多数据卡“规模有变化才更新时间” | 接管状态与仓库规模何时核验更新 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
-| equipment.js:360 | 代理清道夫界面图注：“三张图右下原有的‘维护工具’入口 11月27日已撤下，图上已去掉。” | 已撤的入口 | 页内定稿 `decided/proxyclean.md`（三张界面图去掉已撤的“维护工具”按钮、图下注明）；入口恢复或换图时才改 |
+| equipment.js:240、281 | 代理清道夫“现在谁在管上网”卡副标题“后台取数时核验”与更多数据卡“规模有变化才更新时间” | 接管状态与仓库规模何时核验更新 | PCConfig `registries/dashboard_sources.json` 里 `proxyclean.live` 那一项的节奏和 `docs/runtime/live-project-refresh.md` |
+| equipment.js:398 | 代理清道夫界面图注：“三张图右下原有的‘维护工具’入口 11月27日已撤下，图上已去掉。” | 已撤的入口 | 页内定稿 `decided/proxyclean.md`（三张界面图去掉已撤的“维护工具”按钮、图下注明）；入口恢复或换图时才改 |
 | pc-panel-hub.js:62、66 | 机箱两块屏的照片下“12月1日 05:36 实拍”“12月1日 02:33 实拍” | 照片是哪天拍的 | 只在换照片时按新照片的拍摄时间改（`decided/pc-panel-hub.md`）；这是拍摄时间，不是读数时间，不跟着更新网站改成当天 |
 | personal-projects.js:166、239–241 | GitHub 个人主页的贡献小蛇预览“11 月 29 日预览”（图的替代文字“截图截至 11 月 29 日”）；泡泡屏保雨林图标为“旧场景示例”，旁边写“11-28 04:54” | 静态图是哪天截的、哪天做的 | 只在换图时按新图的截图或制图时间改（泡泡屏保按 `interfaces/emerald-veil/bubbles.webp` 对照翠幕屏保 `docs/product-design.md` 的现行场景）；同上，不当成读数日期改成当天 |
 
@@ -96,8 +99,8 @@
 
 | 文件及位置 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| smooth/page.js:87、584–585、665–672 | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按回包间隔取末次、平均和最低 1%，日图每分钟一格，七天图按本次回包的 bucket_seconds 标实际间隔 | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
-| power/page.js:408 | 每千焦帧数及缺算原因 | 用同段游戏帧数和 CPU、显卡的用电量配对。日均只按有读数的天算 | TimeAudit 的 `smooth_history_reader.py`，PCConfig 的 `computer_semantics.py` 中 `project_efficiency` 和 `day_coverage` |
+| smooth/page.js:87、682–705、1531 | 帧率怎么量、多久更新 | 最近约一秒的实际交帧，含已送出插帧。帧率与分段和整场平均分列，前台或帧数据满 15 秒撤下当前数。整机图按回包间隔取末次、平均和最低 1%，日图每分钟一格，七天图按本次回包的 bucket_seconds 标实际间隔 | TimeAudit 的 `game_live_reader.py`、`smooth_history_reader.py` 和帧率分钟统计，PCConfig 的 `live_realtime.py`、`computer_semantics.py` 与硬件、卡顿数据的实际刷新周期 |
+| power/page.js:240、425 | 每千焦帧数及缺算原因 | 用同段游戏帧数和 CPU、显卡的用电量配对。日均只按有读数的天算 | TimeAudit 的 `smooth_history_reader.py`，PCConfig 的 `computer_semantics.py` 中 `project_efficiency` 和 `day_coverage` |
 
 ## 使用时间（`site-v2/live/usage/`）
 
@@ -105,9 +108,9 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| usage/page.js:230、smooth/page.js 的 `methodChapter` | 使用时间的关机图例和卡顿页的“什么时候不记” | 关机到开机算关机，睡眠到唤醒算睡眠。蓝屏要有同一次故障和重启的证据，只有重启时刻仍算缺记录 | 两页一起核 TimeAudit `live_usage.py` 的 `read_power`、`apply_power`，再核 PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage` 和 `semantic`。卡顿页分读 `confirmed_off_spans` 和 `sleep_spans`。两版曲线已有缺段落在 `pre_login_spans` 时写“还没登录”，不覆盖实测、关机或睡眠。卡顿页整机图的其余空段按本档 `jitter.idle_spans` 和 `jitter.unmeasured_spans` 分别说明没检测到出画面、设备在采集但未测到帧率，只有确证的分钟才写 |
-| page.js:232 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
-| page.js:406 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage()` 排行和回包 `computer/usage` 的 `apps` 块：只加 TimeAudit 的前台使用记录，键鼠静止、别的系统状态和缺测时段不计入（顶层 `note` 有时是空的，别拿它核） |
+| usage/page.js:228、smooth/page.js 的 `methodChapter` | 使用时间的关机图例和卡顿页的“什么时候不记” | 关机到开机算关机，睡眠到唤醒算睡眠。蓝屏要有同一次故障和重启的证据，只有重启时刻仍算缺记录 | 两页一起核 TimeAudit `live_usage.py` 的 `read_power`、`apply_power`，再核 PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage` 和 `semantic`。卡顿页分读 `confirmed_off_spans` 和 `sleep_spans`。两版曲线已有缺段落在 `pre_login_spans` 时写“还没登录”，不覆盖实测、关机或睡眠。卡顿页整机图的其余空段按本档 `jitter.idle_spans` 和 `jitter.unmeasured_spans` 分别说明没检测到出画面、设备在采集但未测到帧率，只有确证的分钟才写 |
+| page.js:230 | 「键鼠静止」图例“键鼠和手柄都停满 2 分钟，电脑也没在放声音才算”（时长随回包变，“手柄”“放声音”是手写） | 手柄有操作、电脑在放声音时，键鼠停再久也不算键鼠静止 | `TimeAudit.ahk` 的 `CaptureActiveWindowCore`：键鼠（`A_TimeIdlePhysical`）和 XInput 手柄（`SampleGamepadInput` 记的 `lastGamepadInput`）都满 `maxIdleTime` 才判暂离，`IsSystemAudioPlaying()`（默认输出设备有声音）为真时不判；TimeAudit `PERSONAL_ACTIVITY_READER.md` 同写 |
+| page.js:469 | “哪个程序在前台最久”旁“只算在用的时候，键鼠静止不算” | 前台程序排行不含键鼠静止的时段 | PCConfig `tools/remote-computer-mcp/computer_semantics.py` 的 `usage()` 排行和回包 `computer/usage` 的 `apps` 块：只加 TimeAudit 的前台使用记录，键鼠静止、别的系统状态和缺测时段不计入（顶层 `note` 有时是空的，别拿它核） |
 
 ## AI 对话（`site-v2/live/chats/`）
 
@@ -119,5 +122,5 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| page.js:477 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（正在看同一对话时只静音普通“已回复”，离桌直接发，切到别处最多等 1 分钟。提问、待批准和“AI 停了”不走这条静音规则。确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，明确的 Antigravity 停止走即时通知，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-20 核三家均有送达回执） |
-| page.js:71–74、488–489 | Antigravity 压缩前用量是估算中位数，不是固定触发线 | 含提前压缩，按压缩前最后一次模型调用估算，计入缓存 | PCConfig agent_hook_status.py:2063–2101、2432；样本数与中位数从回包取 |
+| page.js:491 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（正在看同一对话时只静音普通“已回复”，离桌直接发，切到别处最多等 1 分钟。提问、待批准和“AI 停了”不走这条静音规则。确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，明确的 Antigravity 停止走即时通知，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-20 核三家均有送达回执） |
+| page.js:71–74、503 | Antigravity 压缩前用量是估算中位数，不是固定触发线 | 含提前压缩，按压缩前最后一次模型调用估算，计入缓存 | PCConfig agent_hook_status.py:2063–2101、2432；样本数与中位数从回包取 |

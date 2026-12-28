@@ -244,7 +244,7 @@ class GuideBuild(unittest.TestCase):
             if button.select('.ban'):
                 self.assertEqual(len(button.select('span')), 1)
         self.assertEqual(len(doc.select('.automation tbody tr')), 13)
-        self.assertEqual(len(doc.select('.scenarios tbody tr')), 27)
+        self.assertEqual(len(doc.select('.scenarios tbody tr')), len(self.ai_fixture()[0]['SCENES']))
         scenario_titles = [tr.th.text for tr in doc.select('.scenarios tbody tr')]
         self.assertTrue(any('声音生成' in t for t in scenario_titles))
         self.assertTrue(any('听音查错' in t for t in scenario_titles))

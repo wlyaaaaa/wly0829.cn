@@ -30,23 +30,6 @@
     imageShowAt: 0.25,       // 图露出四分之一才开始（11-14 21:0x 从 15% 改：15% 时图才露个边，人眼还在上一张）
     fastScreensPerSec: 2.5,  // 每秒滚过两屏半以上算“滚得快”：演短的那一版（时长在 motion.css 的 --mo-focus-quick*）
     pastShare: 0.5,          // 图已经从屏幕上方滚过去一半以上、还没演过：直接显示
-    // 2.5 光晕（主持 11-14 21:1x 重定：柔和七彩、以绿为主，和首页风扇光环一套；要让人找得到）
-    dust: {
-      min: 8, max: 10,             // 个数
-      greens: ['rgb(134 232 178)', 'rgb(178 240 150)', 'rgb(120 222 214)'],   // 薄荷绿、嫩绿、青绿
-      others: ['rgb(200 182 255)', 'rgb(255 184 214)', 'rgb(255 232 150)'],   // 淡紫、粉、淡黄
-      greenShare: 0.58,            // 绿的三种合起来占一半多一点
-      dMin: 160, dMax: 360,        // 直径（像素）
-      aMin: 0.38, aMax: 0.55,      // 中心最浓处的透明度
-      pulseLow: 0.6,               // 明暗在自己最浓值的 60%～100% 之间来回（这个数在 motion.css 的 mo-dust-pulse 里）
-      pulseMin: 5, pulseMax: 8,    // 几秒明暗一次
-      speedMin: 10, speedMax: 22,  // 每秒飘几像素
-      travelMin: 120, travelMax: 260, // 一趟飘多远（像素），到头软着折回
-      tilt: 25,                    // 以上下为主：方向离竖直最多偏这么多度
-      nearEdge: 5,                 // 至少这么多个的中心落在图那一列左右边缘内外 edgeBand 像素以内
-      edgeBand: 120,
-      touchShare: 0.5              // 触屏上个数减半
-    },
     // 2.2 回首页时首页脚本（home.js，defer）可能还没跑完（电脑忙时常见），过渡已经开始：照 home.js 的同一组数自己算第二屏玻璃的位置。
     // 这组数抄自 home.js 的 SRC_W、SRC_H、WINDOW 和 placement('screen2')；首页换图改了那边，这里跟着改。
     homeGlass: { srcW: 1672, srcH: 941, x: 497.6, y: 231.0, w: 1035.9, fitW: 0.94, fitH: 0.895, centerY: 0.5375, radius: 1.2 },
@@ -79,6 +62,8 @@
   const SPEED = (() => { const s = parseFloat(cssVar('--mo-speed')); return s > 0 ? s : 1; })();
   const stripHash = u => { try { const x = new URL(u, location.href); x.hash = ''; return x.href; } catch { return String(u); } };
   const dirOf = u => { const p = new URL(u, location.href).pathname; return p.slice(0, p.lastIndexOf('/') + 1); };
+  const sameBackground = rec => rec.bgId && root.dataset.bgId
+    ? rec.bgId === root.dataset.bgId : dirOf(rec.from) === dirOf(location.href);
   const listURL = u => stripHash(u).replace(/\/index\.html(?=\?|$)/, '/');
   const projectOf = u => `/${new URL(u, location.href).pathname.split('/')[1]}/`;
   const inView = el => {
@@ -164,7 +149,7 @@
       if (rec?.home === 'in') window.__motionHomeAtEnd = true;
       else root.classList.add('home-opening');
     }
-    if (rec && rec.bg && rec.fromKind === 'inner' && dirOf(rec.from) === dirOf(location.href)) {
+    if (rec && rec.bg && rec.fromKind === 'inner' && sameBackground(rec)) {
       root.style.setProperty('--project-background', rec.bg);
     }
   }
@@ -301,7 +286,10 @@
         rec.home = 'in'; rec.bar = false;
         if (/^\/live(?:\/|$)/.test(location.pathname)) rec.snapshot = pageSnapshot();
       }
-      if (kind === 'inner') rec.bg = root.style.getPropertyValue('--project-background');
+      if (kind === 'inner') {
+        rec.bg = root.style.getPropertyValue('--project-background');
+        rec.bgId = root.dataset.bgId;
+      }
       if (kind === 'inner' && rec.nav === 'reload' && stripHash(to) === stripHash(location.href)) {
         const art = document.querySelector(coverArt);
         if (displayedArt(art) && inView(art)) rec.reloadCover = smallArt(art);
@@ -481,7 +469,7 @@
     // 揭页可能早于正文解析；旧页已把对应目的地的封面位置留下。
     else if (rec?.cover) type = 'cover';
     else if (paired && rec.exit.animate) type = 'uncover';
-    else if (rec && kind === 'inner' && rec.fromKind === 'inner') type = dirOf(rec.from) === dirOf(location.href) ? 'same' : 'other';
+    else if (rec && kind === 'inner' && rec.fromKind === 'inner') type = sameBackground(rec) ? 'same' : 'other';
     root.classList.add('mo-vt', `mo-vt-${type}`);
     const lecture = kind === 'inner' || document.querySelector(
       'link[href$="/公用/page.css"], link[href$="/%E5%85%AC%E7%94%A8/page.css"]');
@@ -1029,7 +1017,7 @@
     else requestAnimationFrame(() => requestAnimationFrame(() => letGo()));   // 新页第一帧画好了：旧页开始退
     document.addEventListener('visibilitychange', () => {
       root.classList.toggle('mo-bg-paused', document.hidden);
-      if (!document.hidden) syncDust();   // 回到前台：光斑按钟点重新对相位，下一页接得上
+      if (!document.hidden) syncDust();
     });
     if (kind === 'rules' || kind === 'list') ambient(kind);
     else if (kind === 'top' && !document.querySelector('.stage .field')) setTimeout(ambient, 1800, kind);
@@ -1197,67 +1185,40 @@
     pills.forEach((b, i) => play(b, 'mo-drop', delay + i * step, length));
   }
 
-  // 2.5 光晕：柔和七彩、以绿为主；固定在窗口里，在背景和图之间那一层。
-  // 至少 nearEdge 个落在图那一列左右边缘附近（两边露出的背景里，或从图后面探出半个），其余随便。
-  // 用哪几个颜色、落在哪按项目目录定（同一个项目里各页一样），相位按钟点算，同一个项目换页接着飘。
+  // 只给讲解页加四边流光。组装时取背景四角的平均色，切页不再多下载一次背景。
   function initDust() {
-    const cfg = window.PROJECT_CONFIG;
-    if (!cfg || !cfg.background) return;
-    const layer = document.createElement('div');
-    layer.className = 'mo-dust';
-    layer.setAttribute('aria-hidden', 'true');
-    document.body.append(layer);
-    const seenKey = `mo-dust-seen:${dirOf(location.href)}`;
-    let seen = false;
-    try { seen = sessionStorage.getItem(seenKey) === '1'; sessionStorage.setItem(seenKey, '1'); } catch {}
-    build(layer, seen);   // 这个项目里已经看过：直接在，不再整层淡入
-  }
-
-  function build(layer, instant) {
-    const D = T.dust;
-    let seed = 0;
-    for (const ch of dirOf(location.href)) seed = (Math.imul(seed, 31) + ch.charCodeAt(0)) | 0;
-    const rand = () => { seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const lerp = (a, b) => a + (b - a) * rand();
-    const pick = list => list[Math.min(list.length - 1, Math.floor(rand() * list.length))];
-    let n = D.min + Math.floor(rand() * (D.max - D.min + 1));
-    let edge = D.nearEdge;
-    if (matchMedia('(hover: none)').matches) { n = Math.max(1, Math.round(n * D.touchShare)); edge = Math.ceil(edge * D.touchShare); }
-    const now = Date.now() / 1000;
-    const side0 = rand() < 0.5 ? -1 : 1;
-    for (let i = 0; i < n; i++) {
-      const d = lerp(D.dMin, D.dMax), a = lerp(D.aMin, D.aMax), speed = lerp(D.speedMin, D.speedMax);
-      const tilt = (rand() * 2 - 1) * D.tilt * Math.PI / 180, up = rand() < 0.5 ? -1 : 1;
-      const travel = lerp(D.travelMin, D.travelMax), t = travel / speed;
-      const p = lerp(D.pulseMin, D.pulseMax) / 2;
-      const color = rand() < D.greenShare ? pick(D.greens) : pick(D.others);
-      let x, y;
-      if (i < edge) {
-        // 左右轮流贴着图那一列的边：中心在边外 0～120、边内 0～40 像素之间（多半在露出的背景里），上下分散开
-        const side = i % 2 ? -side0 : side0, out = lerp(-40, D.edgeBand);
-        x = `calc(50% ${side < 0 ? '-' : '+'} var(--content-width, 1440px) / 2 ${side < 0 ? '-' : '+'} ${out.toFixed(1)}px)`;
-        y = `${(((i + 0.15 + rand() * 0.7) / edge) * 100).toFixed(1)}%`;
-      } else { x = `${(rand() * 100).toFixed(1)}%`; y = `${(rand() * 100).toFixed(1)}%`; }
-      const s = document.createElement('i');
-      const set = (k, v) => s.style.setProperty(k, v);
-      set('--x', x); set('--y', y); set('--s', `${d.toFixed(0)}px`); set('--c', color); set('--a', a.toFixed(3));
-      set('--dx', `${(Math.sin(tilt) * travel).toFixed(1)}px`); set('--dy', `${(up * Math.cos(tilt) * travel).toFixed(1)}px`);
-      set('--t', `${t.toFixed(2)}s`); set('--p', `${p.toFixed(2)}s`);
-      s.dataset.t = t.toFixed(2); s.dataset.p = p.toFixed(2);
-      layer.append(s);
+    const appearance = window.PAGE_APPEARANCE;
+    if (!appearance) {
+      window.addEventListener('motion:appearance', initDust, { once: true });
+      return;
     }
-    syncDust(now);
-    if (instant) layer.classList.add('is-instant');
+    const { theme, bgId } = appearance;
+    const glow = appearance.glow || {};
+    const layer = document.createElement('div');
+    layer.className = 'mo-dust mo-edge-glow';
+    layer.setAttribute('aria-hidden', 'true');
+    const accent = theme.accent || theme.p;
+    const colors = glow.colors?.length ? glow.colors : [theme.soft || theme.paper || accent];
+    layer.dataset.mode = glow.mode || 'light';
+    for (let i = 0; i < 4; i++) {
+      layer.style.setProperty(`--edge-${i}`, colors[i % colors.length]);
+    }
+    const seenKey = `mo-dust-seen:${bgId || dirOf(location.href)}`;
+    try {
+      if (sessionStorage.getItem(seenKey)) layer.classList.add('is-instant');
+      sessionStorage.setItem(seenKey, '1');
+    } catch {}
+    document.body.append(layer);
+    syncDust();
     requestAnimationFrame(() => layer.classList.add('is-ready'));
   }
 
-  // 光斑的相位按钟点算：建好时、从后台回来时各对一次（后台时暂停过，不对就和下一页接不上）
-  function syncDust(now = Date.now() / 1000) {
-    for (const s of document.querySelectorAll('.mo-dust i')) {
-      const t = Number(s.dataset.t), p = Number(s.dataset.p);
-      s.style.setProperty('--td', `${-(now % (2 * t)).toFixed(2)}s`);
-      s.style.setProperty('--pd', `${-(now % (2 * p)).toFixed(2)}s`);
-      if (s.isConnected && s.getAnimations().length) { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; }
+  function syncDust() {
+    const layer = document.querySelector('.mo-edge-glow');
+    if (!layer) return;
+    // 同一背景下一页接着流，浏览器从后台回来也能接上。
+    for (const animation of layer.getAnimations({ subtree: true })) {
+      if (animation.animationName?.startsWith('mo-edge-')) animation.currentTime = Date.now() % (2 * animation.effect.getTiming().duration);
     }
   }
 

@@ -67,7 +67,8 @@ def matcher(words):
 def rules(root):
     path = root / "表/归属表.md"
     projects, skills, children = (table(path, h) for h in ("项目表", "技能表", "子页表"))
-    names = {r.get("中文名", r.get("子页名")): r for r in projects + skills + children}
+    connectors = table(path, "连接器表")
+    names = {r.get("中文名", r.get("子页名")): r for r in projects + skills + children + connectors}
     names = {k: v for k, v in names.items() if k not in {"—", "待起名"}}
     common = table(root / "表/人话词表.md", "常用词")
     jargon = table(root / "表/人话词表.md", "行话")
@@ -92,7 +93,7 @@ def rules(root):
                 if word and word not in {new, "无页", "—"}:
                     old[word].add(new)
     banned, ban_re = public_words(root)
-    return dict(projects=projects, skills=skills, children=children, names=names, terms=terms,
+    return dict(projects=projects, skills=skills, children=children, connectors=connectors, names=names, terms=terms,
                 lex=matcher(terms), old=old, old_re=matcher([*old, *names]), banned=banned, ban_re=ban_re)
 
 

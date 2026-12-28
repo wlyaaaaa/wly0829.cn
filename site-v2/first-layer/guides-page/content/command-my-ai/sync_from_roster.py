@@ -59,6 +59,7 @@ SCENES = {
     '写代码': ('@A* 常规与终端，xhigh 新前端。独立非前端改仓与复杂实现 @W*', '普通开发后备 @R*，深层排障与 3D 换 @R max。按定稿做新页先备 @W high，再 @O*。按图修旧页 @O*。跨系统查因 @N*，超大项目排障、独立读大库与有测试保障的代码精简用 xhigh。', '独立改仓、终端排障和修截图故障对应不同评测，不能按一个总分排。'),
     '要先定方案': ('本人定方向，@A* 设计架构。独立构思按头脑风暴场景', '疑难设计 @A xhigh。单型号不可用回 @R max，GPT 不可用纯技术选 @W high。', '先确定取舍和改动范围，避免跨模块施工时各自理解不同。'),
     '有失败条件': ('@A* 先查，疑难方案可直接 xhigh', '排除环境等干扰后按实测升级。深层排障后备 @R max，纯技术排障可用 @W high。', '先排除环境、材料和工具问题，升档才可能解决余下的技术难点。'),
+    'Fable 主持': ('@W high 闭卷作答', '只在要求不联网、凭记忆答题，且本人未另指定、项目没有专门分工时转交。调不动时按故障接替表处理。', '闭卷测试答错要扣分，这里选净分更高的型号。需要核实出处时另按查资料分工。'),
     '查资料': ('日常综合和专业医疗与保健资料解读 @W*，齐料对比 @H xhigh，采集查证 @A*，机械摘录 medium。', '上网补搜 @H*。图表影音 @N*，金融研究、税务核对和独立读大库 @N xhigh。@A 不可用回 @R 对应档。', '圈到页码只解决定位。影响结论的原句、单位和计算输入要回原件复查。'),
     '操作电脑': ('@A* 走指定设备与本人 Chrome。免登录公开页和本地预览，Antigravity 可用内置浏览器自查。', '后备 @R medium 读单页、xhigh 多步。GPT 不可用、无号可换且操作可安全重做，网页才转 @N*，新连接要本人允许。桌面等恢复。', '接得上指定设备和当前窗口，才能确认操作真正生效。'),
     '照清单': ('程序先量，再交 @A medium 或 @N*', '两家互备。只缺 @A 可用 @R medium。争议处 @A* 复看，审美单交 @O medium。', '可测的尺寸先量。识字、判断美感和发现整页错位是三种不同任务。'),
@@ -295,6 +296,7 @@ def substitutions(roster):
     actions = sum(bool(cells.get('U', ('',))[0]) for *_, cells in ROWS)
     names.update(IMAGE_PRIMARY=image['preferred_model_label'].strip(), IMAGE_FALLBACK=image['fallback_model_label'].strip(),
                  SOUND_PRIMARY=sound, SOUND_SHORT=sound.partition('（')[0].strip(), ROSTER_DATE=roster['updated_beijing_date'],
+                 SCENE_COUNT=str(len(routing['scenarios'])),
                  JOB_COUNT=str(len(jobs)), JOBS_WITH_BACKUP=str(backups), JOBS_NO_BACKUP=str(len(jobs) - backups),
                  TASK_COUNT=str(total), ACTIONS=str(actions), DIRECT=str(total - actions))
     if not all(names.values()):
@@ -322,7 +324,8 @@ def scenes(routing):
         if not key or key in seen:
             raise ValueError(f'场景新增、改名或重复，需核对第 {len(rows) + 1} 条')
         seen.add(key)
-        title = {'正式': '高风险正式书面材料', '凡是看得见': '生成或编辑静态画面'}.get(key, title)
+        title = {'正式': '高风险正式书面材料', '凡是看得见': '生成或编辑静态画面',
+                 'Fable 主持': '@F 主持时的闭卷知识题'}.get(key, title)
         rows.append((title, *SCENES[key]))
     if seen != SCENES.keys():
         raise ValueError('场景数量有变，需核对公开摘要')

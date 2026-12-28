@@ -26,7 +26,7 @@
 </div>
 
 <section id="stream-blackout" data-copy-text="用笔记本上的自维护版 Moonlight 6.2.0 连家里台式机的 Desktop（桌面），台式机用 Sunshine 送画面。先问在哪里、声音和画面是否还在、别的远控能不能动。台式机不可达时先分清笔记本是否有网，不凭远控失败就断电。别盲改台式机 HDR、分辨率、缩放，台式机和笔记本都别关防火墙或 Clash Verge。两端代理已经放行 Tailscale 的 UDP 流量，关代理反而会断 AI 和网页。
-1. 在家，Moonlight 暴卡但 UU 远程流畅：笔记本回家连网自动锁定 5 GHz，离家恢复全频段。仍卡或掉回 2.4 GHz 时，断开 Wi-Fi，等 2 秒重连。别动路由器。笔记本按 Ctrl+Alt+Shift+S 看统计，延迟回到 4–9 ms、网络丢帧 0% 就好，再按收起。仍卡先去「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开 UU 远程。UU 远程和 ToDesk 开机时默认停用。在「网易 UU」或「ToDesk」旁点「开启」或「延长」，选 0.5–72 小时（默认 2 小时），输 6 位动态码。看到到期时间或「运行中」再连。到期或重启自动停用，用完在已配对设备点「停用」，4 秒内再点「确认停用」，状态应回到「冷备」。
+1. 在家，Moonlight 暴卡但 UU 远程流畅：笔记本回家连网自动锁定 5 GHz，离家恢复全频段。仍卡或掉回 2.4 GHz 时，断开 Wi-Fi，等 2 秒重连。还卡，或在家却走了 Tailscale，看看台式机插着网线时有没有连家里的 Wi-Fi。有线和无线在同一网段时，Moonlight 可能找错地址。确认有线能用后，只断开台式机的 Wi-Fi，再重连串流。别动路由器、防火墙，也别关 Clash Verge。笔记本按 Ctrl+Alt+Shift+S 看统计，延迟回到 4–9 ms、网络丢帧 0% 就好，再按收起。仍卡先去「授权与状态 → 备用远控」（/computer-access/#standby-title）限时开 UU 远程。UU 远程和 ToDesk 开机时默认停用。在「网易 UU」或「ToDesk」旁点「开启」或「延长」，选 0.5–72 小时（默认 2 小时），输 6 位动态码。看到到期时间或「运行中」再连。到期或重启自动停用，用完在已配对设备点「停用」，4 秒内再点「确认停用」，状态应回到「冷备」。
 2. 在公司、外网 Wi-Fi 或 5G 热点卡：按 Ctrl+Alt+Shift+S 区分网络丢帧和解码耗时抖动。家里上行约 32 Mbps，局域网用的 53 Mbps 超过上行。在笔记本 Moonlight 设置 → 视频码率，临时改为 15–25 Mbps，重连看丢帧和延迟是否下降；如果网络不丢帧、只是解码耗时忽高忽低，别当成丢包，优先检查笔记本是否接通电源、关掉占显卡的重负荷标签页，或在 Moonlight 设置里换一个视频解码器，仍掉帧就先切 UU 远程。若外网限制 UDP、经中继仍卡，改用约 2.5 Mbps 的 UU 远程。看完再按 Ctrl+Alt+Shift+S 收起统计，回家把码率调回 53 Mbps。
 3. 黑屏、有声无画或连不上桌面：启动或恢复桌面的请求最多等 4 分钟，接通后最多等 60 秒收首批画面。意外断流时清理旧连接，4 秒后自动重试，连续失败最多重试 2 次。Esc 取消等待。仍黑屏就从「备用远控」限时开启 UU 远程或 ToDesk 再连。实体主屏黑幕只黑家里显示器、不会遮挡远程画面（默认排除串流捕获），远程黑屏别盲按 Ctrl+Win+R。
 4. 刚连上就定格，或 AI 在台式机后台桌面（另一个 Windows 会话）注销切换约 1 秒后画面冻住：按 Ctrl+Alt+Shift+D 最小化串流窗口再切回。仍定格按 Ctrl+Alt+Shift+Q 断开，再连 台式机 → Desktop；仍不动就从「备用远控」限时开启 UU 远程或 ToDesk。只重连画面，不退出台式机游戏或程序，不改显示排列。
@@ -38,7 +38,7 @@
   <div class="triage">
     <div class="case">
       <h3>在家突然暴卡 / 高丢帧<small>UU 远程不卡</small></h3>
-      <p class="act">笔记本回家连网自动锁定 <b>5 GHz</b>，离家恢复全频段。仍卡或掉回 2.4 GHz，<strong>断开 Wi-Fi，等 2 秒再连</strong>。别动路由器、防火墙，也别关 Clash Verge。</p>
+      <p class="act">笔记本回家连网自动锁定 <b>5 GHz</b>，离家恢复全频段。仍卡或掉回 2.4 GHz，<strong>断开 Wi-Fi，等 2 秒再连</strong>。还卡，或在家却走了 Tailscale，看看台式机插着网线时有没有连家里的 Wi-Fi。有线和无线在同一网段时，Moonlight 可能找错地址。确认有线能用后，只断开台式机的 Wi-Fi，再重连串流。<span class="rewrite">对外换了说法</span>别动路由器、防火墙，也别关 Clash Verge。</p>
       <div class="signal good"><b>✓</b><span>按 <kbd>Ctrl+Alt+Shift+S</kbd>，延迟回到 <b>4–9 ms</b>，网络丢帧 <b>0%</b></span></div>
     </div>
     <div class="case">

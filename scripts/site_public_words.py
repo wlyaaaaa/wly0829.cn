@@ -161,15 +161,12 @@ def legal_review_report(root, blocked=()):
         for area in ('rules', 'principles'):
             for path in sorted((root / area).rglob('*.html')):
                 scan_page(path)
-        for project in sorted(root.glob('*/project.html')):
-            content = project.with_name('content.js')
-            if not content.is_file():
-                continue
+        for content in sorted(root.glob('*/content.js')):
             cards = {}
             if 'dist/' + content.relative_to(root).as_posix() not in blocked:
                 raw = content.read_text('utf-8-sig').partition('window.PAGE_DATA = ')[2]
                 cards = json.JSONDecoder().raw_decode(raw)[0]
-            for path in sorted(project.parent.glob('*.html')):
+            for path in sorted(content.parent.glob('*.html')):
                 scan_page(path, cards)
     except (OSError, ValueError) as error:
         errors.append(str(error))

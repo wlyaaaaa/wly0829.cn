@@ -1,5 +1,5 @@
 (() => {
-  const config = window.PROJECT_CONFIG;
+  const config = window.PAGE_APPEARANCE;
   function decorate(control, [file, , w, h]) {
     const image = new Image();
     image.alt = '';

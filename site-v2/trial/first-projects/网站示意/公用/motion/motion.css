@@ -66,7 +66,7 @@ html.mo-on:has(.topbar) { scrollbar-gutter: stable; }
   --mo-drift-amp-y: min(2.5vw, 3vh);   /* 竖着放大只多出 3% 的高，漂过头会露边 */
   --mo-drift-x: 40s;         /* 横向一圈 */
   --mo-drift-y: 56s;         /* 纵向一圈 */
-  --mo-dust-in: 800ms;       /* 光斑第一次出来时整层淡入（同一个项目里换页不重来；乘快慢） */
+  --mo-dust-in: 800ms;       /* 边缘光第一次出来时整层淡入（同一个背景换页不重来；乘快慢） */
 
   /* 2.2 回首页缩进机箱 / 从首页玻璃长出来 */
   --mo-home: 620ms;
@@ -124,12 +124,12 @@ html.mo-on .mo-rise {
 
 /* 列表页的封面卡：竖屏时把画后 150% 宽的光晕收在视口内，避免撑出横滚。 */
 html.mo-on .wall .piece__glow { max-width: calc(100vw - 2rem); }
-html.mo-hide .wall .piece:not(.mo-shown) .piece__frame {
+html.mo-hide .wall .piece:not(.mo-shown) :is(.piece__frame, .piece__caption) {
   opacity: 0 !important;
   transform: translate3d(0, var(--mo-rise-y), 0) !important;
 }
 html.mo-hide .wall .piece:not(.mo-shown) .piece__glow { opacity: 0 !important; }
-html.mo-on .wall .piece.mo-entering .piece__frame {
+html.mo-on .wall .piece.mo-entering :is(.piece__frame, .piece__caption) {
   transition:
     opacity calc(var(--mo-rise) * var(--mo-speed)) var(--mo-out) var(--mo-d, 0ms),
     transform calc(var(--mo-rise) * var(--mo-speed)) var(--mo-out) var(--mo-d, 0ms),
@@ -139,7 +139,7 @@ html.mo-on .wall .piece.mo-entering .piece__glow {
   transition: opacity calc(var(--mo-glow) * var(--mo-speed)) ease calc(var(--mo-d, 0ms) + var(--mo-glow-delay));
 }
 /* 后退回列表、那张封面要接住缩回来的图：直接到位，不演进场 */
-html.mo-on .wall .piece.mo-now :is(.piece__frame, .piece__glow) { transition: none !important; }
+html.mo-on .wall .piece.mo-now :is(.piece__frame, .piece__glow, .piece__caption) { transition: none !important; }
 
 /* ———————————— 1.3 能点的块 ———————————— */
 /* 首页的按钮：放上去 200 毫秒，画里的按钮变亮、四周一圈柔影和细亮边，像抬起一点（不上下挪，挪了就和画里的按钮错位）；
@@ -238,7 +238,7 @@ html.mo-on main .more.mo-rel { transition-duration: var(--mo-btn-release); }
 html.mo-on main .more.art.mo-rel img { transition-duration: .15s, var(--mo-btn-release); }
 html.mo-on [data-mo-press].mo-rel { transition-duration: var(--mo-hover), var(--mo-release), var(--mo-hover); }
 
-/* ———————————— 2.5 背景慢慢漂 + 浮尘光斑 ———————————— */
+/* ———————————— 2.5 背景慢慢漂 + 边缘柔光 ———————————— */
 @keyframes mo-drift-x { from { translate: calc(var(--mo-drift-amp) * -1) 0; } to { translate: var(--mo-drift-amp) 0; } }
 @keyframes mo-drift-y { from { transform: translateY(calc(var(--mo-drift-amp-y) * -1)); } to { transform: translateY(var(--mo-drift-amp-y)); } }
 html.mo-on body[data-page]::before {
@@ -288,19 +288,40 @@ body:has(> .mo-ambient) { isolation: isolate; }
 /* 规则页和原理页没有正文白卡：不做中间挖空，整层自然调淡，保证平滑过渡与长文易读。 */
 html.mo-on body:has(.rules-page:not(.guide)) > .mo-ambient.is-ready { opacity: .55; }
 
-/* 插画讲解页在图后沿用独立的边缘光晕。 */
-.mo-dust i {
-  position: absolute; left: var(--x); top: var(--y); width: var(--s); height: var(--s); margin: calc(var(--s) / -2);
-  border-radius: 50%; background: radial-gradient(closest-side, var(--c) 22%, color-mix(in srgb, var(--c) 55%, transparent) 58%, transparent);   /* 中间一小块是实的，往外淡到透明 */
-  opacity: var(--a); will-change: translate, opacity;
-  animation:
-    mo-dust-move var(--t) ease-in-out var(--td) infinite alternate,
-    mo-dust-pulse var(--p) ease-in-out var(--pd) infinite alternate;
+/* 四条光带的亮心在屏幕外。左右和上下错开流动，画面中心保持通透。 */
+.mo-edge-glow {
+  --edge-mix: 15%;
+  --edge-tint: var(--accent, #fff);
+  --edge-strength: .36;
 }
-@keyframes mo-dust-move { from { translate: 0 0; } to { translate: var(--dx) var(--dy); } }
-@keyframes mo-dust-pulse { from { opacity: calc(var(--a) * .6); } to { opacity: var(--a); } }   /* 最浓值的 60%～100% */
-/* 切到后台时光斑停；回到前台由 motion.js 按钟点重新对相位。背景漂不停：停了就和钟点对不上，下一页会跳（后台标签页浏览器本来就不画）。 */
-html.mo-bg-paused .mo-dust i { animation-play-state: paused; }
+.mo-edge-glow[data-mode="ink"] { --edge-tint: #d6e4e4; --edge-mix: 8%; --edge-strength: .26; }
+.mo-edge-glow[data-mode="dark"] { --edge-mix: 22%; --edge-strength: .25; mix-blend-mode: screen; }
+.mo-edge-glow[data-mode="dim"] { --edge-mix: 18%; --edge-strength: .34; mix-blend-mode: soft-light; }
+.mo-edge-glow::before, .mo-edge-glow::after {
+  content: "";
+  position: absolute;
+  inset: -12% -6%;
+  animation: mo-edge-flow 22s ease-in-out infinite alternate;
+}
+.mo-edge-glow::before {
+  background:
+    radial-gradient(33% 78% at 1% 30%, color-mix(in srgb, var(--edge-0), var(--edge-tint) var(--edge-mix)), transparent 94%),
+    radial-gradient(34% 84% at 99% 70%, color-mix(in srgb, var(--edge-3), var(--edge-tint) var(--edge-mix)), transparent 94%);
+}
+.mo-edge-glow::after {
+  background:
+    radial-gradient(75% 35% at 69% 4%, color-mix(in srgb, var(--edge-2), var(--edge-tint) var(--edge-mix)), transparent 95%),
+    radial-gradient(82% 32% at 31% 96%, color-mix(in srgb, var(--edge-1), var(--edge-tint) var(--edge-mix)), transparent 95%);
+  animation: mo-edge-cross 29s ease-in-out infinite alternate-reverse;
+}
+@keyframes mo-edge-flow {
+  from { transform: translate(-2%, -9%); opacity: calc(var(--edge-strength) * .62); }
+  to { transform: translate(2%, 9%); opacity: var(--edge-strength); }
+}
+@keyframes mo-edge-cross {
+  from { transform: translate(-5%, 3%); opacity: var(--edge-strength); }
+  to { transform: translate(5%, -3%); opacity: calc(var(--edge-strength) * .58); }
+}
 
 /* ———————————— 2.7 细节栏：图在纸上面，纸从图背后抽出来 ———————————— */
 html.mo-on .detail-shot { z-index: 2; }

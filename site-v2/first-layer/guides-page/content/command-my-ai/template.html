@@ -19,7 +19,7 @@
       <div class="groups categories" role="group" aria-label="按任务分类">{{FILTERS}}</div>
       <nav class="reference-links" aria-label="按内容定位">
         <a href="#task-reasons">选型对照 {{TASK_COUNT}}</a><a href="#job-list">{{JOB_COUNT}} 项后台任务</a>
-        <a href="#all-scenes">正式场景 27</a><a href="#evidence-details">选档说明 13</a>
+        <a href="#all-scenes">正式场景 {{SCENE_COUNT}}</a><a href="#evidence-details">选档说明 13</a>
       </nav>
       <div class="legend"><span><i class="owner"></i>本人动作</span><span><i class="main"></i>实心一起派</span><span><i class="assist"></i>按需协同</span><span><i class="alt"></i>备1 → 备2</span><span><i class="branch"></i>任选 / 分项</span><span><b class="ban">✕</b> 禁区</span></div>
     </div>
@@ -51,7 +51,7 @@
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/automation/">自动任务</a>再选类别。</p>
   </div><!-- end job-list -->
   <div class="basis-section" id="all-scenes">
-    <h3>27 个正式场景 · 主接、档位与后备</h3>
+    <h3>{{SCENE_COUNT}} 个正式场景 · 主接、档位与后备</h3>
     <p class="note">这里按正式清单的职责分类。上面的任务表按日常用法拆分或合并，行号不一一对应。主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
     {{SCENARIOS}}
     <p class="note">标明指定入口或设备的验收须在原处完成。看<a href="#dual-ai">两台电脑怎样分工</a>，再查<a href="#failover-board">故障与接替条件</a>。</p>
@@ -90,7 +90,8 @@
       </div>
     </div>
     <div class="max-policy">
-      <h4>@A max · 本人当场点名或明确批准之外的四项通用情形与换代专项</h4>
+      <h4>@A max · 什么时候由根主持直接派？</h4>
+      <p>本人点名或批准时按约定派。本人说 GPT 免费、额度很松或用不完，也同意根主持在指定范围和时段内按需用 max。只放宽选档，日常施工、小活、查资料和无人值守的自动任务仍不用。另有以下四种情形和换代专项。</p>
       <ol>
         <li>同一技术难题，@A high 或 xhigh 两次实跑失败。先排除需求、传参、路径、缺料、网络、环境和工具干扰。只派一次定根因与方案，交回施工者。</li>
         <li>高风险正式书面材料，错过法定期限就无法补救。动笔前每件只出一次核心思路。</li>
@@ -349,8 +350,8 @@
       <dl>
         <dt>同稿反复纠正</dt><dd>本人逐步给方向，改指出的地方和相关内容。</dd>
         <dt>同法两次失败或复发</dt><dd>查明现状换路。仍不成记入已知问题，影响使用问一次。</dd>
-        <dt>遇到阻塞</dt><dd>说清谁能补哪一步，独立部分接着做。</dd>
-        <dt>对话压缩</dt><dd>对照任务单、提交记录和原件，接着做未完部分。</dd>
+        <dt>能力有限或遇到阻塞</dt><dd>提建议或动手前先说清限制、影响和谁能补哪一步。能做的部分接着做。</dd>
+        <dt>插问、换做法或压缩对话</dt><dd>答完插问或换了做法，原任务没办完的继续办。压缩后对照任务单、提交记录和原件接上。</dd>
         <dt>改坏或撤改</dt><dd>原执行者修不好，或本人要求撤销，就退回上一版。</dd>
       </dl>
     </div>
@@ -372,7 +373,7 @@
   <div class="delivery">
     <div class="panel"><h4>原对话 <small>直发</small></h4><p>远控回台式机原对话，本地回本机原对话。写好后<strong>点发送</strong>。插问先答。</p></div>
     <div class="panel"><h4>实况「要你选」 <small>已复制</small></h4><p>原编号、题号和答案进了剪贴板。还须<strong>粘回对话发送</strong>，有后续的「不办了」也一样。</p></div>
-    <div class="panel"><h4>本地汇报页 <small>自动给 AI</small></h4><p>选好提交，在「刚交的」看见<strong>「收到」</strong>才算送达。单看「已交」还差一步。</p></div>
+    <div class="panel"><h4>本地汇报页 <small>自动给 AI</small></h4><p>选好提交，在「刚交的」看见<strong>「收到」</strong>才算送达。只见「已交」就先等。关页或重启电脑后，仍有效的未收答复会接着送。</p></div>
   </div>
   <figure class="demo receipt">
     <figcaption class="subhead">
@@ -447,7 +448,7 @@
       <tr><th>以上两卡共用</th><td>「问情况」复制编号和问题。「不办了」有后续只复制，仍要粘回发送，无后续才确认撤下。「晚点提醒」移到「你放着」。</td></tr>
       <tr><th>要你知道</th><td>点「<code>我知道了</code>」确认收起，也可勾选多条批量关。明确说同类通知以后别提醒，可设同源免扰。</td></tr>
       <tr><th>你放着</th><td>有日期到点转卡并推手机，没日期留在原处。约了条件，由负责的 AI 核实条件再办。</td></tr>
-      <tr><th>台式机水冷屏</th><td><code>Win+F3</code> 显示待答 15 秒，再按翻页。<code>Win+F1</code> 清临时通知、系统事件、游戏总结和待答提醒，保留音乐、游戏、传输、来电。外出看<a href="/live/items/">实况待办</a>，清屏不撤待办。</td></tr>
+      <tr><th>台式机水冷屏</th><td><code>Win+F3</code> 显示待答 15 秒，再按翻页。<code>Win+F1</code> 清临时通知、系统事件、游戏总结和待答提醒，保留音乐、游戏、传输和来电。「手机桥未连接」会留到重新连上。外出看<a href="/live/items/">实况待办</a>，清屏不撤待办。</td></tr>
     </tbody>
   </table>
   <h3>手机推送<small>先看标签，再决定去哪处理</small></h3>
@@ -469,10 +470,10 @@
     <thead><tr><th>分组</th><th>口令原词</th><th>生效范围</th></tr></thead>
     <tbody>
       <tr><th>公开</th><td><code>不公开</code> <code>这场只给我看</code> <code>公开</code> <code>查公开状态</code></td><td>前两句收起当前整场，含已有及后续内容。「公开」只恢复获准部分。查询只回答状态。</td></tr>
-      <tr><th>授权与资料锁</th><td><code>开无限制授权</code> <code>解锁个人资料</code> <code>锁上资料</code></td><td>按范围和时长验证。前者也解锁资料，资料截止取较晚者。只解资料不带授权。锁上立即生效。</td></tr>
+      <tr><th>授权与资料锁</th><td><code>开无限制授权</code> <code>解锁个人资料</code> <code>锁上资料</code></td><td>AI 在电脑上新开授权默认选「本机全部对话」，可切回「当前对话」。核对范围和时长再验证。开授权也解锁资料，资料截止取较晚者。只解资料不带授权。锁上立即生效。</td></tr>
       <tr><th>禁令</th><td><code>不许……</code> <code>先别……</code> <code>别做 X</code></td><td>只停本人明说禁止的动作。评价和询问先答，独立部分继续。</td></tr>
       <tr><th>节奏</th><td><code>别查了，直接做</code> <code>停，先别往下做</code> <code>不搜</code> <code>只需要快速恢复</code> <code>只留本地</code> <code>改成我一步步给方向</code></td><td>依次为停止调查转施工、暂停、停止搜索、先恢复可用、本地保存不推送、本人逐步给方向。逐步改时只动指定处和相关呈现。</td></tr>
-      <tr><th>调派与复核</th><td><code>GPT 额度松</code> <code>Claude 额度多</code> <code>亲手写 / 别派</code> <code>让 Gemini 润色</code> <code>双复核 / 多复核</code></td><td>本单或指定时段，GPT 默认 @A xhigh，Claude 可按场景派 @F。可指定主持亲写或 @H* 润色。多复核通常两家独立、结论并列。明说多轮先问几家几轮。</td></tr>
+      <tr><th>调派与复核</th><td><code>GPT 额度松</code> <code>Claude 额度多</code> <code>亲手写 / 别派</code> <code>让 Gemini 润色</code> <code>双复核 / 多复核</code></td><td>本单或指定时段，GPT 默认 @A xhigh，根主持可按需派 @A max。Claude 可按场景派 @F。可指定主持亲写或 @H* 润色。多复核通常两家独立、结论并列。明说多轮先问几家几轮。</td></tr>
       <tr><th>特别许可</th><td><code>用 @A max</code> <code>派 @F</code> <code>派API</code> <code>停用 API、改回桌面</code></td><td>点名只管本单。本人在 Claude 桌面当前对话明说「派API」即生效，AI 告知安排。随后 3 个适用的 Claude 子任务走指定接口，第四个或叫停回桌面。依赖浏览器、Google 或副机接口等的不计入，也不授权 Codex 调该接口。</td></tr>
       <tr><th>接续</th><td><code>联系 / 转给某某对话</code> <code>实况里要开 Claude 的一起开了</code> <code>恢复上一个账号的对话</code></td><td>转给指定已有对话。批开按实况原编号交接。恢复上个账号对话指 Claude 换号后接续。</td></tr>
       <tr><th>固定流程</th><td><code>大工程</code> <code>盲审</code> <code>更新网站</code> <code>更新网页</code> <code>开始总更新</code> <code>整理手机</code></td><td>大工程固定一张汇报页。盲审见表下。更新网站与更新网页均盘点全站、按变化选页、扫描发布并回读。后两项分别启动月度总更新和手机新增媒体、文档入库，聊天导出另办。</td></tr>
@@ -500,10 +501,10 @@
     <dt>找到页码就能引用吗？</dt>
     <dd>@H* 圈位置，@N* 精读图表影音。事实、单位和计算输入回原件逐项核，材料太长分段保留出处。</dd>
     <dt>难题一律用 max 吗？</dt>
-    <dd>日常后端和终端操作交 @A*，独立修改非前端代码交 @W*。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，自动任务禁用。</dd>
+    <dd>日常后端和终端操作交 @A*，独立修改非前端代码交 @W*。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，无人值守的自动任务不用。</dd>
   </dl>
   <nav class="links" aria-label="通读正式分工">
-    <a href="#task-reasons">全部选型依据</a><a href="#all-scenes">27 个正式场景</a>
+    <a href="#task-reasons">全部选型依据</a><a href="#all-scenes">{{SCENE_COUNT}} 个正式场景</a>
     <a href="#job-list">{{JOB_COUNT}} 项后台任务</a><a href="#evidence-details">13 条选档说明</a>
   </nav>
   <figure class="demo relay" id="dual-ai">
