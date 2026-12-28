@@ -246,7 +246,7 @@
     // 在队与稳定期互不重叠。合计用来判断是否有等待项，旧回包仍显示合计。
     const key = Object.hasOwn(set, 'transfer_summary') || Object.hasOwn(cloud || {}, 'queued') ? 'queued' : 'waiting';
     const values = [cloud?.[key], cloud?.stable].filter(Number.isFinite), count = values.length ? values.reduce((sum, n) => sum + n, 0) : null;
-    return { count, key, lower_bound: cloud?.lower_bound === true || cloud?.q === 'unknown' || values.length < 2 || D.partial(cloud, key) || D.partial(cloud, 'stable') };
+    return { count, key, target: cloud?.target, lower_bound: cloud?.lower_bound === true || cloud?.q === 'unknown' || values.length < 2 || D.partial(cloud, key) || D.partial(cloud, 'stable') };
   }
   function showCoverage() {
     const coverage = $('coverage'), cloud = set[filesTarget], pending = waiting(cloud), transfer = set.transfer_summary;
@@ -257,7 +257,7 @@
     const wait = D.photoQueue(cloud, pending) || (pending.count === 0 && !pending.lower_bound && !stale ? (photoCounts ? '没有在等上传的' : '没有在等的')
       : filesTarget === 'photos' ? (photoCounts && pending.count != null ? `${quantity(pending, 'count')} 项在等上传` : D.photoUploadWait(pending))
       : pending.count == null ? '待传份数：' + U.waitMissingHtml(nextAt) : `待传 ${quantity(pending, 'count')} ${D.transferUnit(filesTarget)}`);
-    const failure = cloud?.failed == null ? '上传失败项数：' + U.waitMissingHtml(nextAt) : `上传失败 ${quantity(cloud, 'failed')} ${D.transferUnit(filesTarget)}`;
+    const failure = cloud?.failed == null ? '上传失败项数：' + U.waitMissingHtml(nextAt) : `上传失败 ${quantity(cloud, 'failed')} ${D.transferUnit(cloud.target || filesTarget)}`;
     const since = pending.count > 0 && cloud?.pending_oldest_at ? ` · 最早一份从 <span class="backup-time">${esc(U.date(cloud.pending_oldest_at))}</span> 起在等` : '';
     const reason = (pending.lower_bound || cloud?.failed == null || stale) && (absentReason(cloud, pending.key) || absentReason(cloud, 'stable') || absentReason(cloud, 'failed') || cloud?.gap || transfer?.reason);
     const unconfirmed = photoCounts && cloud.unconfirmed > 0 ? ` · ${cloud.unconfirmed} 项已上传、等下次备份核对` : '';
@@ -567,7 +567,7 @@
     if (filesFold) filesFold._loaded = false;
   }
   const filesResource = () => `backups/${encodeURIComponent(id)}/files${params.has('fixture') && filesTarget === 'photos' ? '-photos' : ''}`;
-  const filesQuery = cursor => ({ target: filesTarget === 'photos' ? 'photos' : null, cursor });
+  const filesQuery = cursor => ({ target: filesTarget === 'photos' ? set?.photos?.target || 'photos' : null, cursor });
   // 后台这次回 503（重启后首轮发布没齐这类）时手上有数就留着、由共用那句标几点的；只有真没数或 404 才写读不到（D6）
   const fileViewer = s => s.meta?.viewer?.kind || s.viewer?.kind;
   const filesUnavailable = s => !Array.isArray(s.data?.items) || !offline() && s.meta?.status === 404;
@@ -705,7 +705,7 @@
     const showTime = id !== 'recovery-kit' || files.some(item => verificationTime(item));
     U.html($('files'), veil + `<p class="fe-l3b-note">${[id === 'personal_media' ? CLOUDS[filesTarget] : '', esc(size + (hiddenText ? `。${hiddenText}` : '')).replace(/本人版?/g, '<span class="backup-phrase">$&</span>'), blocked, oldest != null && `最早一份至少等了 ${said(oldest)} 天`].filter(Boolean).join(' · ')}${gap(d)}</p>`
       + (d.types?.length ? table(['资料类别', '份数'], d.types.filter(t => t.type).map(t => [said(t.type), count(t, 'count') + gap(t)]), '资料类别') : !Array.isArray(d.types) && !offline() ? `<p class="fe-l3b-note">${esc(U.collectionText('资料分类', d))}</p>` : '')
-      + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${U.labeledHtml(item, 'reason', '文件没传成的原因', viewer, said(item.reason, '没传成的原因'))}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
+      + (named.length ? table(['资料', '去处', '情况 / 原因', ...(showTime ? ['时刻'] : [])], named.slice(0, fileLimit).map(item => [fileName(item.name) + fileTag(item), said(item.target === 'quark' ? '夸克网盘' : CLOUDS[item.target]), `${STATE[item.state] ? said(STATE[item.state]) : ''}${item.reason ? `<small>${U.labeledHtml(item, 'reason', '文件没传成的原因', viewer, said(item.reason, '没传成的原因'))}</small>` : ''}`, ...(showTime ? [id === 'recovery-kit' ? verificationTime(item) : stamp(item.at)] : [])]), '在等、没传成的资料') : '') + (U.olderNote?.(state.at, state) ? `<p class="fe-l3b-note">${esc(U.olderNote(state.at, state))}</p>` : ''));
     const nextPage = fileLimit >= named.length && Boolean(d.next);
     nextBatch($('files'), named.length, fileLimit, async event => {
       if (!nextPage) { fileLimit += 5; renderFiles(filesState); return; }
@@ -740,7 +740,7 @@
       phase(state) { if (!set && !state.meta?.publicationRevoked) { heroRead.set(state); copiesRead.set(state); } },
       data(data, meta) {
         const next = data?.sets?.find(item => item.id === id) || null;
-        if (viewer !== meta.viewer.kind || (next && set ? notApplicable(next[filesTarget]) !== notApplicable(set[filesTarget])
+        if (viewer !== meta.viewer.kind || (next && set ? next.photos?.target !== set.photos?.target || notApplicable(next[filesTarget]) !== notApplicable(set[filesTarget])
           : !meta.publicationRevoked && !mainRevoked)) resetFiles();
         if (!next && set && viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && !Array.isArray(data?.sets)) return;
         if (viewer !== meta.viewer.kind || meta.withdrawn || meta.publicationRevoked) {
@@ -748,6 +748,7 @@
           U.html($('copy-overview').querySelector('div'), '', false);
         }
         viewer = meta.viewer.kind; bundle = data; set = D.backupMember(next, data?.file_warnings, viewer);
+        CLOUDS.photos = set?.photos?.target === 'quark' ? '夸克网盘' : set?.photos?.target === 'photos' ? 'Google 相册' : '照片云';
       },
       link(state) {
         bundleSource = state.meta?.source; nextAt = state.nextAt; disconnected = state.offline; bar?.set(state); Light.offline(state.offline);

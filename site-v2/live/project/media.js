@@ -50,7 +50,7 @@
     audio: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M6 11a6 6 0 0 0 12 0m-6 6v4m-3 0h6',
   }[name]}"/></svg>`;
   const inks = ['#008c43', '#00a650', '#80d58c', '#9ce6cc', '#dddf73', '#f7cf52', '#d4eac9'];
-  const links = [['layers', '备份', '本机、G 盘、H 盘各存了多少，照片云和 Drive 传到哪。', '/live/backup/'],
+  const links = name => [['layers', '备份', `本机、G 盘、H 盘各存了多少，${name}传到哪。`, '/live/backup/'],
     ['phone', '手机', '手机还剩多少空间、照片备份到哪天。', '/live/phone/']];
   let yearPage = 0, recentPage = 0, selectedDay, refresh;
 
@@ -130,15 +130,16 @@
       <div class="media-foot"><details class="media-pop"><summary class="more">全部 ${num(ranked.length)} 类 <span class="more__chev">›</span></summary><div><ul class="media-cat-list">${ranked.map(row).join('')}</ul></div></details>${cutoff(m.categories)}</div>`;
   }
 
-  function copies(m) {
-    const phone = m.phone?.value, p = m.phone_types?.value, cloud = m.google_photos?.value;
+  function copies(m, name) {
+    const reading = m.quark || m.google_photos, cloud = reading?.value;
+    const phone = m.phone?.value, p = m.phone_types?.value;
     const amount = (n, size) => `<strong>${num(n)} 件 · ${gb(size)}</strong>`;
     const percent = value => phone ? (100 * value / phone).toFixed(1) : '0.0';
     const phoneTypes = p && kinds.slice(0, 2).map(type => `${types[type]} ${num(p[type])}`).join(' · ');
     return `<div class="media-copy-wrap"><div class="media-copy"><b>电脑上选好要放进手机的</b>${phone == null ? missing() : amount(phone, m.phone_gb?.value)}
       ${p ? `<span>其中，${phoneTypes}</span>${bar([[p.image, inks[1]], [p.video, inks[3]]], phone)}<div class="media-copy-key">${kinds.slice(0, 2).map((type, i) => `<span><i style="--segment:${inks[i ? 3 : 1]}"></i>${types[type]} ${num(p[type])} 件（${percent(p[type])}%）</span>`).join('')}</div>` : ''}</div>
-      <div class="media-copy"><b>${icon('cloud')} Google 相册</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>传到 Google 相册的照片和视频</span>` : missing()}</div></div>
-      <div class="media-foot">${cutoff(m.phone, false, '手机')}${cutoff(m.google_photos, false, 'Google 相册')}</div>`;
+      <div class="media-copy"><b>${icon('cloud')} ${name}</b>${cloud ? `${amount(cloud.count, cloud.bytes / 2 ** 30)}<span>${m.quark ? '传到夸克网盘的照片、视频和音乐' : '传到 Google 相册的照片和视频'}</span>` : missing()}</div></div>
+      <div class="media-foot">${cutoff(m.phone, false, '手机')}${cutoff(reading, false, name)}</div>`;
   }
 
   function recent(m, d) {
@@ -163,15 +164,15 @@
 
   function board(d, viewer, graphBlock, element) {
     element.classList.add('pj-board--media');
-    const m = d.media;
+    const m = d.media, cloudName = m.quark ? '夸克网盘' : 'Google 相册';
     const fixture = new URLSearchParams(location.search).get('fixture');
     const route = href => fixture == null ? href : `${href}?fixture=${encodeURIComponent(fixture)}`;
     const cards = [
       ['media-archive', '档案馆：每年留下了什么', 'book', () => archive(m)],
       ['media-content', '按内容分', 'tag', () => categories(m, viewer)],
-      ['media-copies', '手机和 Google 相册', 'phone', () => copies(m)],
+      ['media-copies', m.quark ? '手机和夸克网盘' : '手机和 Google 相册', 'phone', () => copies(m, cloudName)],
       ['media-recent', '最近收进来的', 'inbox', () => recent(m, d)],
-      ['media-live', '去实况里看', 'grid', () => `<div class="media-links">${links.map(([symbol, title, text, href]) => `<a class="media-link" href="${route(href)}">${icon(symbol)}<b>${title}</b><span>${text}</span><span class="more__chev">›</span></a>`).join('')}</div>`],
+      ['media-live', '去实况里看', 'grid', () => `<div class="media-links">${links(cloudName).map(([symbol, title, text, href]) => `<a class="media-link" href="${route(href)}">${icon(symbol)}<b>${title}</b><span>${text}</span><span class="more__chev">›</span></a>`).join('')}</div>`],
     ];
     const blocks = cards.map(([id, title, symbol, render]) => {
       const b = graphBlock(id, title); b.group = id;

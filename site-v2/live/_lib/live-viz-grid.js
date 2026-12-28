@@ -10,7 +10,7 @@
   const gap = o => o?.q === 'partial' && o.gap ? `<small>${esc(o.gap)}</small>` : '';
   const places = { local: '本机', g: 'G 盘', h: 'H 盘', photos: '照片云' };
   function sizeEvidence(o, stamp) {
-    const place = places[o?.size_source];
+    const place = o?.size_source === 'photos' && o.photos?.provider_name || places[o?.size_source];
     return !place ? '' : [o.size_source === 'local' ? `${place}原件` : `${place}副本`, o.size_at && stamp(o.size_at).trim()].filter(Boolean).join(' · ');
   }
   // 备份总表那格要一整段纯文字（表格自己按词排），单类详情页用下面的 sourceSubsetParts 分段排
@@ -80,7 +80,7 @@
     .replace(/恢复结果存在选定的还原目录旁，没有集中记录(?:，无法判断全部恢复经过)?/, '每次文件恢复的回执放在选定的恢复目录旁，这里查不全')
     .replace(/软件没有列出取回了哪些文件/, '没记取回了哪些文件')
     .replace(/现有记录只覆盖文件恢复操作，离线整机还原没有可查的记录/, '这页只记文件恢复，整机还原不在这里记') : value;
-  const pending = c => { const values = [c.waiting, c.stable].filter(n => n != null); return { count: values.length ? values.reduce((a, n) => a + n, 0) : null, q: values.length < 2 || partial(c, 'waiting') || partial(c, 'stable') ? 'partial' : 'ok' }; };
+  const pending = c => { const values = [c.waiting, c.stable].filter(n => n != null); return { target: c.target, count: values.length ? values.reduce((a, n) => a + n, 0) : null, q: values.length < 2 || partial(c, 'waiting') || partial(c, 'stable') ? 'partial' : 'ok' }; };
   function copyState(copy) {
     if (copy?.required === false) return 'none';
     if (!copy || ['unknown', 'offline'].includes(copy.state)) return 'unknown';
@@ -105,6 +105,7 @@
     const labels = { complete: '齐了', gap: '有缺', waiting: '在等', stale: '旧了', local_copy_no_cloud: '云端还没有', single: '只有一份', unknown: emptyText(U.collectionText("副本情况")) };
     const details = Object.entries(places).filter(([k]) => k !== 'local').flatMap(([k, name]) => {
       const c = s[k], state = copyState(c);
+      if (k === 'photos' && c?.provider_name) name = c.provider_name;
       if (state === 'waiting') {
         const wait = pending(c);
         if (k === 'photos') return [photoUploadWait(wait)];
@@ -114,9 +115,9 @@
     });
     return [labels[protection(s)], ...details].join(' · ');
   }
-  const transferUnit = target => target === 'photos' ? '项照片或视频' : '份';
-  const transferCount = (o, key, target) => count(o, key) + (o?.[key] == null ? '' : ` ${transferUnit(target)}`);
-  const photoUploadWait = wait => wait.count == null ? '在等上传的照片视频数没读到' : `${transferCount(wait, 'count', 'photos')}在等上传`;
+  const transferUnit = target => target === 'quark' ? '项媒体' : target === 'photos' ? '项照片或视频' : '份';
+  const transferCount = (o, key, target) => count(o, key) + (o?.[key] == null ? '' : ` ${transferUnit(target === 'photos' ? o.target || target : target)}`);
+  const photoUploadWait = wait => wait.count == null ? (wait.target === 'quark' ? '在等上传的媒体数没读到' : '在等上传的照片视频数没读到') : `${transferCount(wait, 'count', 'photos')}在等上传`;
   function photoQueue(o, wait) {
     const queued = o?.[wait.key || 'waiting'];
     if (!Number.isFinite(o?.external_unreadable) || !Number.isFinite(queued) || !(o.stable > 0) || wait.lower_bound || partial(wait, 'count')) return '';
@@ -129,7 +130,7 @@
       const text = U.collectionText(label, o, null, key);
       return text.endsWith(U.waitWord) ? `${label}：${U.waitMissing(nextAt, o?.gap, o?.read_error)}` : text;
     };
-    if (o?.sent != null && o?.total != null) return `${o.lower_bound === true || partial(o, 'sent') || partial(o, 'total') ? '至少 ' : ''}${o.sent} / ${o.total}${target ? ' ' + transferUnit(target) : ''}`;
+    if (o?.sent != null && o?.total != null) return `${o.lower_bound === true || partial(o, 'sent') || partial(o, 'total') ? '至少 ' : ''}${o.sent} / ${o.total}${target ? ' ' + transferUnit(target === 'photos' ? o.target || target : target) : ''}`;
     if (o?.sent == null && o?.total == null && !o?.missing?.sent && !o?.missing?.total) return U.offline?.() ? '' : missingPart('上传进度');
     return [['sent', '已传'], ['total', '总数']].map(([key, label]) => {
       if (o?.[key] == null) return U.offline?.() ? '' : missingPart(label, key);
@@ -144,6 +145,8 @@
     const clouds = sets.filter(s => s.photos && s.photos.required !== false).map(s => s.photos), keys = ['sent', 'total', 'waiting', 'failed', 'stable'];
     const sum = key => { const values = clouds.map(c => c[key]).filter(n => n != null); return values.length ? values.reduce((a, n) => a + n, 0) : null; };
     const photos = Object.fromEntries(keys.map(k => [k, summary.photos?.[k] ?? sum(k)]));
+    const provider = summary.photos?.target ? summary.photos : clouds.find(c => c.target);
+    if (provider) Object.assign(photos, {target: provider.target, provider_name: provider.provider_name, scope: provider.scope});
     photos.unconfirmed = sum('unconfirmed');
     photos.external_unreadable = Object.hasOwn(summary.photos || {}, 'external_unreadable') ? summary.photos.external_unreadable : sum('external_unreadable');
     photos.partial = keys.filter(k => partial(summary.photos, k) || clouds.some(c => c[k] == null || partial(c, k)));

@@ -139,7 +139,7 @@
     return '恢复点清单待核对';
   };
   // 在队与稳定期互不重叠。合计用来判断是否有等待项，旧回包仍显示合计。
-  const waiting = cloud => { const values = ['waiting', 'stable'].map(k => cloud?.[k]).filter(n => n != null); return { count: values.length ? values.reduce((sum, n) => sum + n, 0) : null, q: values.length < 2 || D.partial(cloud, 'waiting') || D.partial(cloud, 'stable') ? 'partial' : 'ok' }; };
+  const waiting = cloud => { const values = ['waiting', 'stable'].map(k => cloud?.[k]).filter(n => n != null); return { target: cloud?.target, count: values.length ? values.reduce((sum, n) => sum + n, 0) : null, q: values.length < 2 || D.partial(cloud, 'waiting') || D.partial(cloud, 'stable') ? 'partial' : 'ok' }; };
   const photoWait = (cloud, pending) => [
     D.photoQueue(cloud, pending) || (pending.count === 0 && !D.partial(pending, 'count') ? '没有在等上传的'
       : pending.count != null ? `${D.count(pending, 'count')} 项在等上传` : D.photoUploadWait(pending)),
@@ -211,7 +211,7 @@
       cloud.unconfirmed > 0 && `${cloud.unconfirmed} 等核对`, cloud.external_unreadable > 0 && `${cloud.external_unreadable} 读不到`,
       cloud.failed > 0 && `上传失败 ${D.count(cloud,'failed')} 项`].filter(Boolean).join(' · ');
   }
-  const photoTag = (cloud, state, label) => tableText(`照片云 · ${BAD.includes(state) || state === 'unknown' ? label : photoCounts(cloud) || label}`);
+  const photoTag = (cloud, state, label) => tableText(`${cloud?.provider_name || '照片云'} · ${BAD.includes(state) || state === 'unknown' ? label : photoCounts(cloud) || label}`);
   const toggle = (id, text, expanded = '') => `<button type="button" class="more backup-disclosure" aria-controls="backup-${esc(id)}"><span class="more__chev" aria-hidden="true">▸</span><span class="more__shut">${text}</span>${expanded ? `<span class="more__open">${expanded}</span>` : ''}</button>`;
   const fold = (id, content) => `<div id="backup-${esc(id)}" class="fold"><div>${content}</div></div>`;
   function showMatrix(html, autoOpen) {
@@ -335,7 +335,7 @@
       const uploadNote = cloud && confirmed && (prior || anomaly) ? `上次确认${uploads || '已传齐'}` : uploads;
       const waitNote = !photoCounts && inQueue && pending.count > 0 ? `${prior ? '上次还有 ' : ''}${D.photoUploadWait(pending)}` : '';
       const unconfirmed = photoCounts ? photoWait(copy, pending).join(' · ') : cloud && copy?.sent != null && copy.total > copy.sent && !copy.failed && current !== 'failed' && !waitNote
-        && !D.partial(copy, 'sent') && !D.partial(copy, 'total') ? `尚未确认上传 ${copy.total - copy.sent} ${D.transferUnit(key)}` : '';
+        && !D.partial(copy, 'sent') && !D.partial(copy, 'total') ? `尚未确认上传 ${copy.total - copy.sent} ${D.transferUnit(copy.target || key)}` : '';
       // 当前副本没核对成时，上次核对的时刻仍照实显示。
       const hLabel = confirmed ? '上次确认有副本' : earlier ? '副本尚未核实' : '副本待确认';
       const image = D.imageBackupResult(s.id, key, copy, stamp), gaps = key === 'g' ? D.imageBackupGaps(s) : {};
@@ -563,7 +563,7 @@
       if (pendingH) return `${memberName(g, s)}的 H 盘副本等${(hMedia(s.h) || hMedia(supplied)) === '已锁定' ? '解锁' : '接回'}后核实`;
       if (!s.photos?.required || !waiting(s.photos).count) return `${memberName(g, s)} ${esc(waits.join('、'))}在等`;
       const cloud = s.photos, note = [cloud.waiting > 0 && `${D.count(cloud,'waiting')} 项排队上传`, cloud.stable > 0 && `${D.count(cloud,'stable')} 项等文件稳定`].filter(Boolean);
-      return tableText(`照片云有 ${note.join('、')}${cloud.external_unreadable > 0 ? `（${cloud.external_unreadable} 项外部原图读不到，已停止重试）` : ''}`);
+      return tableText(`${cloud.provider_name || '照片云'}有 ${note.join('、')}${cloud.external_unreadable > 0 ? `（${cloud.external_unreadable} 项外部原图读不到，已停止重试）` : ''}`);
     }));
     const calm = !sets.length ? esc(headline) : unknown ? `还有 ${unknown} 项没核对成` : problems.length ? '' : '目前没有故障';
     const verification = d.verification && !sets.some(s => s.id === 'recovery-kit') ? `<a href="${esc(route('/live/backup/?id=recovery-kit'))}">恢复材料校验 ›</a>` : '';
@@ -616,7 +616,7 @@
     const notes = [pending.count == null && offline() ? '' : photoWait(photos, pending).join(' · '),
       photos.failed > 0 && `上传失败 ${D.count(photos,'failed')} 项`, D.photoReadFailure(photos)].filter(Boolean);
     const compact = photoCounts(photos);
-    cards.push(card('photos','照片云（照片视频）', big(known ? `${pair} 项` : pair, known),
+    cards.push(card('photos', `${photos.provider_name || '照片云'}（${photos.scope || '照片视频'}）`, big(known ? `${pair} 项` : pair, known),
       disclose(esc(compact || notes.join(' · ')), compact && `<small>${esc(notes.join(' · '))}</small>`) + (readError ? '' : gap(photos, true))));
     cards.push(card('local','仅本地未上云', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>`
       : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
