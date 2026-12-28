@@ -2977,6 +2977,24 @@
       });
     }, immediate);
   }
+  // 目录仍有效时先呈现十张卡。只为过时的公开对话取一次独立新名单。
+  let checkedChats;
+  async function catchUpChats(packet, meta) {
+    const prior = pendingChats || packet.chats;
+    const sample = blockAt(prior) || prior.board?.as_of;
+    if (!meta.visitorAt || meta.source !== 'net' || viewer !== 'public' || project || prior.withdrawn ||
+        U.visitorWholeHidden(prior) || !timed(sample) || checkedChats === sample ||
+        Date.parse(window.Live.clock()) - Date.parse(sample) < 15 * 60_000) return;
+    checkedChats = sample;
+    const read = await window.Live.get('chats', null, null, true, null, { originSync: true, single: true }).catch(() => null);
+    if (!read || home !== packet || prior !== (pendingChats || home.chats) || viewer !== 'public' ||
+        read.meta?.viewer?.kind !== 'public' || read.offline || read.publicPaused || read.discarded) return;
+    const next = read.data;
+    if (needsRestricted(read) || next?.board?.withdrawn) return window.Live.chatVisibilityChanged();
+    if (read.meta.status !== 200 || read.readFailed || read.warming || oldReading(next) ||
+        !U.chatFields.hasChatList(next?.board) || !(Date.parse(next.board.as_of) > Date.parse(prior.board?.as_of || sample))) return;
+    stageChats(home, { ...read.meta, visitorAt: meta.visitorAt }, next);
+  }
   function newerChatCard({ homeChats: part, meta }) {
     if (!home || homeProject !== project || source !== 'net' || viewerKind(meta) !== viewer ||
         meta.withdrawn || meta.publicationRevoked) return;
@@ -3080,14 +3098,15 @@
         if (prior.chats.withdrawn && meta.seq < chatSeq && Date.parse(meta.at) <= Date.parse(at)) d.chats = prior.chats;
         const blockTime = (id, block) => Date.parse(id === 'chats' && block.board?.as_of || cutoffAt(id, block));
         for (const id of HOME_IDS) if (id !== 'computer' && blockTime(id, d[id]) < blockTime(id, prior[id]) &&
-            !d[id].withdrawn && !U.visitorWholeHidden(d[id])) d[id] = prior[id];
+            !d[id].withdrawn && !U.visitorWholeHidden(d[id]) && !tightened(d[id], prior[id])) d[id] = prior[id];
         for (const id of new Set([...warmingHome, 'backups', ...missing])) {
           // 对话和备份这轮没读数时留上次的数和采时；有效的 0 算新数。
           if (!missing.includes(id) && !cardWarming(id, d[id]) && !(['chats', 'backups'].includes(id) && !hasCardData(id, d[id]))) continue;
           const previous = prior[id], stamp = missing.includes(id) && id !== 'chats' ? blockAt(previous) : cutoffAt(id, previous);
           const hasPrevious = id === 'projects' ? previous?.items?.length || Number.isInteger(previous?.active)
             : id === 'agents' ? previous?.today || previous?.providers?.length : hasCardData(id, previous);
-          if (hasPrevious && timed(stamp) && !d[id].withdrawn && !U.visitorWholeHidden(d[id]))
+          if (hasPrevious && timed(stamp) && !d[id].withdrawn && !U.visitorWholeHidden(d[id]) &&
+              (missing.includes(id) || !tightened(d[id], previous)))
             d[id] = { ...previous, stale: true, source_at: stamp, retained_at: stamp };
         }
         if (!d.automation.retained_at) retainAutomation(d.automation, home.automation, meta.now || meta.at);
@@ -3110,7 +3129,7 @@
       const earlyNeeds = firstNeeds && kind === viewer && meta.source !== 'fallback' && !meta.withdrawn && !meta.publicationRevoked &&
         !needsHidden(d.needs) && hasCardData('needs', d.needs) && !homeNeedsBlocked() &&
         !needsRestricted(earlyRead) && !earlyRead?.publicPaused && validEarlyNeeds?.viewer === kind && validEarlyNeeds;
-      if (earlyNeeds && Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
+      if (earlyNeeds && (missing.includes('needs') || !tightened(d.needs, earlyNeeds.data)) && Date.parse(blockAt(earlyNeeds.data)) > Date.parse(blockAt(d.needs))) {
         const { phone, closed7, text } = d.needs;
         d.needs = { phone, closed7, text, ...earlyNeeds.data };
       }
@@ -3150,6 +3169,7 @@
       setViewer(meta);
       seen ||= U.seen('needs', source);
       renderCards(d);
+      void catchUpChats(d, meta);
       const published = timed(d.published) ? `网站上次发布 ${changeTime(d.published)}` : '';
       parts.projects.published.hidden = !published;
       paintHTML(parts.projects.published, published && d.projects.site_project_id ? `<a class="more" href="${esc(route(`/live/project/?id=${encodeURIComponent(d.projects.site_project_id)}#website-status`))}">${keepWord(published + ' ›')}</a>` : published);

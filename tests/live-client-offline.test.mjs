@@ -276,7 +276,7 @@ test('expired public directories go straight to origin and local previews keep o
 
 test('首开主读口一直不回头，先用已核准的公开稿，原请求和本人补读继续等新数', async () => {
   const { harness } = await import('./live-client-harness.mjs');
-  const now = Date.now(), at = new Date(now - 1200000).toISOString(), policy = 'policy-11';
+  const now = Date.now(), at = new Date(now - 31 * 60_000).toISOString(), policy = 'policy-11';
   const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), audience = 'c'.repeat(64);
   const packet = { v: 1, seq: 1, at, viewer: { kind: 'public' }, link: { state: 'online' }, data: { text: '公开稿' } };
   for (const owner of [false, true]) {
@@ -313,7 +313,7 @@ test('首开主读口一直不回头，先用已核准的公开稿，原请求�
 
 test('一项在线读不到时独立核准末份，撤回后不留旧稿，恢复后接回原身份', async () => {
   const { harness } = await import('./live-client-harness.mjs');
-  const at = new Date(Date.now() - 25 * 60_000).toISOString(), policy = 'policy-11';
+  const at = new Date(Date.now() - 31 * 60_000).toISOString(), policy = 'policy-11';
   const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), audience = 'c'.repeat(64);
   const viewer = { kind: 'public', device: 'none' }, link = { state: 'online' };
   const packet = { v: 1, seq: 1, at, viewer, link, data: { text: '公开稿' } };
@@ -356,7 +356,7 @@ test('only a confirmed shutdown shows the banner and uses the authorized offline
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === directory) return Response.json({v: 1, policy, rules, direct_read: true, offline_generation,
-      generations: [{id, at, routes: {backups: file}}]}, {headers});
+      generations: [{id, at: basis ? '2026-11-30T23:49:00.000Z' : at, routes: {backups: file}}]}, {headers});
     if (url.endsWith('/fallback.json')) return Response.json({v: 1, seq: 2, metadata_only: true, at,
       publication: {policy, rules, audience}, ...(basis === 'windows_poweroff' && {host_off_basis: basis, host_off_at: at})});
     if (url.includes('wly-host-watch.')) return Response.json(basis === 'external_dual_probe'
@@ -371,7 +371,7 @@ test('only a confirmed shutdown shows the banner and uses the authorized offline
   for ([basis, offline_generation] of [[null, null], ['windows_poweroff', id], ['external_dual_probe', id], ['windows_poweroff', null]]) {
     bodyReads = 0;
     const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/backups/'), URL, URLSearchParams,
-      Date, Intl, AbortSignal, AbortController, performance, clearTimeout, setTimeout: () => 0, setInterval: () => 0,
+      Date, Intl, AbortSignal, AbortController, Headers, Response, performance, clearTimeout, setTimeout: (fn, ms) => ms === 16 ? setTimeout(fn, ms) : 0, setInterval: () => 0,
       document: {addEventListener() {}}, localStorage: {getItem: () => null, removeItem() {}},
       fetch: (url, init) => url.startsWith('https://live.wly0829.cn/')
         ? edge({request: new Request(url, init)}) : fetch(url, init)};
@@ -738,4 +738,32 @@ test('offline screen checks the public history pointer and renders only today’
     assert.deepEqual(failed.nums, ['', '', '']);
     assert.match(failed.tip, /没读到/);
   }
+});
+
+test('离线首页独立对话组更新权限后接回新代，其他组一直可读', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const {live, env} = harness('', false, source, 'wly0829.cn');
+  const at = new Date(Date.now() - 3_900_000).toISOString(), rules = 'd'.repeat(64);
+  const routes = {items: ['items', 'items/closed', 'reports'], chats: ['chats', 'chats?window=72h']};
+  let revision = '1'.repeat(64), show;
+  env.fetch = async url => {
+    const [, group, part] = /groups\/v1\/(\w+)([.-])/.exec(url) || [];
+    if (url === directory || group && !routes[group]) return new Response(null, {status: 404});
+    if (!group) return Response.json({}, {status: 502});
+    const visibility = group === 'chats' ? {visibility_revision: revision} : {};
+    const generation = group === 'chats' ? revision.slice(0, 32) : 'c'.repeat(32);
+    const head = {v: 1, state: 'ready', group, generation, rules, ...visibility};
+    if (part === '.') return Response.json({...head, offline_generation: generation},
+      {headers: {Date: new Date().toUTCString(), 'Cache-Control': 'no-store'}});
+    return Response.json({...head, prepared_at: at, routes: Object.fromEntries(routes[group].map(key => [key, {
+      v: 1, seq: 1, at, ...visibility, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'}, data: {at}
+    }]))});
+  };
+  live.watch('home', null, {link: state => { show = state; }});
+  await new Promise(setImmediate);
+  assert.equal(show.conn.homeCards.chats.data.visibility_revision, revision);
+  revision = '2'.repeat(64);
+  await live.refreshPath('home', true); await new Promise(setImmediate);
+  assert.equal(show.conn.homeCards.items.readingAt, at);
+  assert.equal(show.conn.homeCards.chats.data.visibility_revision, revision);
 });

@@ -616,7 +616,7 @@
   let listShown = false;
   function markList(shown, home) {
     U.chatFields.shownHome = shown && viewer === 'owner' ? home : null;
-    if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null);
+    if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null, !!shown, activeListState?.meta?.source === 'fallback');
     listShown = shown;
   }
   function render(d, at) {
@@ -1632,7 +1632,7 @@
   }, phase(s) {
     if (!listShown && s.listView) {
       const { kind, done } = s.listView;
-      window.LiveView?.shown?.(listWithdrawal && kind === 'owner' ? null : kind, done);
+      window.LiveView?.shown?.(listWithdrawal && kind === 'owner' ? null : kind, done, s.meta?.source === 'fallback');
     }
   } }));
   window.Live.watch('chats', { window: '72h' }, forPairing({ data(d, meta) {

@@ -75,7 +75,9 @@ function imageView(shots, artifact = false) {
     caption.textContent = label;
     if (!artifact) {
       previous.disabled = index === 0;
+      previous.title = previous.disabled ? '已是第一张，不能再往前翻' : '';
       next.disabled = index === shots.length - 1;
+      next.title = next.disabled ? '已是最后一张，不能再往后翻' : '';
     }
   }
   if (artifact) {
@@ -203,7 +205,9 @@ export async function mountInterface(id, host, words = html => html, { embedded 
     if (pager) {
       pager.querySelector('span').textContent = `${galleryPage + 1} / ${pages} · 共 ${shots.length} 张`;
       pager.firstElementChild.disabled = galleryPage === 0;
+      pager.firstElementChild.title = pager.firstElementChild.disabled ? '已是第一页，不能再往前翻' : '';
       pager.lastElementChild.disabled = galleryPage === pages - 1;
+      pager.lastElementChild.title = pager.lastElementChild.disabled ? '已到末页，不能再往后翻' : '';
     }
   }
   if (pager) pager.onclick = e => {

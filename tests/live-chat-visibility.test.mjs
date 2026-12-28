@@ -421,3 +421,57 @@ test('配对设备首次失联能看核准的公开名单，恢复时等本人�
     assert.deepEqual([state.viewer.kind, state.meta.source, state.meta.at], ['owner', 'net', now]);
   }
 });
+
+test('首页对话换版只撤对话，九张卡和其余独立组继续可见，下一次读取接回新代', async () => {
+  const { live, calls, env } = harness('', false, client.replace('window.Live = {', `window.Live = {
+    cache(file) { fallbackFile = file; },
+    held() { return entry('home', null).data; },`));
+  const other = Object.fromEntries('computer needs ledger tasks agents automation phone backups projects'.split(' ').map(id => [id, { id }]));
+  const timers = [];
+  env.setTimeout = (fn, ms) => { if (!ms) timers.push(fn); };
+  live.watch('home', null, {});
+  const opened = live.get('home');
+  calls[0].resolve(packet({ ...other, chats: { items: [{ id: '前一条' }] } }));
+  await opened;
+  const file = { resources: { home: { data: live.held() }, 'home?view=header': {}, 'chats?window=72h': {}, ledger: {} },
+    homeGroups: { chats: {}, items: {}, automation: {}, backups: {}, 'projects?state=active': {} } };
+  live.cache(file);
+  const changed = live.get('chats');
+  calls[1].resolve(packet({ items: [] }, current));
+  await changed;
+  const { chats, visibility_revision, ...rest } = live.held();
+  assert.deepEqual(rest, other);
+  assert.ok(chats.withdrawn);
+  assert.deepEqual(Object.keys(file.resources), ['ledger']);
+  assert.equal(file.homeRest.data.chats.items.length, 0);
+  for (const [id, value] of Object.entries(other)) assert.deepEqual(file.homeRest.data[id], value);
+  assert.deepEqual(Object.keys(file.homeGroups), ['items', 'automation', 'backups', 'projects?state=active']);
+  live.cache(null);
+  for (const timer of timers) timer();
+  const next = live.get('home');
+  calls[2].resolve(packet({ ...other, chats: { items: [{ id: '新一条' }] } }, current));
+  assert.equal((await next).data.chats.items[0].id, '新一条');
+  const oldBlock = { at: now, items: [{ id: 1 }, { id: 2 }] };
+  assert.equal(live.olderBlock({ at: earlier, items: [{ id: 1 }] }, oldBlock), false);
+  assert.equal(live.olderBlock({ at: earlier, items: [{ id: 1, content_locked: true }, { id: 2 }] }, oldBlock), false);
+  assert.equal(live.olderBlock({ ...oldBlock, at: earlier }, oldBlock), true);
+});
+
+test('普通目录按逐路有效期在读取和确认时判龄，独立组按各自租期倒推', () => {
+  const { live } = harness('', false, client.replace('window.Live = {', 'window.Live = { groupAge, directListed,'));
+  const row = { id: '1'.repeat(32), at: now, routes: { home: old, backups: old, ledger: old },
+    max_age_seconds: { home: 3600, backups: 3600 } };
+  const index = { v: 1, policy: 'policy-11', rules: current, generations: [row] };
+  const check = (path, age) => {
+    const tick = Date.parse(now) - performance.now() + age * 1000;
+    return live.directListed(index, { rules: current }, path, { lower: tick, upper: tick });
+  };
+  for (const path of ['home','ledger','backups']) {
+    const seconds = path === 'backups' ? 3600 : 1800;
+    assert.equal(check(path, seconds - 1).file, old);
+    assert.throws(() => check(path, seconds), /publication-time/);
+  }
+  for (const name of 'security smooth smooth7d backups projects blackbox'.split(' ')) assert.equal(live.groupAge(name), 3_600_000);
+  for (const name of 'items chats automation agents screen'.split(' ')) assert.equal(live.groupAge(name), 1_800_000);
+  assert.equal(live.groupAge('restart'), 120_000);
+});

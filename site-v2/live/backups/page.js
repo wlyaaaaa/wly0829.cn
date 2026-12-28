@@ -72,6 +72,13 @@
     if (open) U.anchorFold(btn, set); else set();
   });
   const widePoints = matchMedia('(min-width: 1440px)'), twoPoints = matchMedia('(min-width: 800px)');
+  const openPoints = () => [...$('points').querySelectorAll('.backup-toggle[aria-expanded="true"]')].map(btn => btn.closest('.backup-group').dataset.key);
+  const matrixDetails = () => new Map([...$('backup-matrix').querySelectorAll('tr[data-set] details')].map(el => {
+    const cell = el.closest('td,th'), key = el.closest('tr').dataset.set;
+    return [JSON.stringify([key, cell.cellIndex, el.className, [...cell.querySelectorAll('details')].indexOf(el)]), el];
+  }));
+  let resume = U.rememberList(() => ({ viewer, points: openPoints(),
+    details: [...matrixDetails()].filter(([, el]) => el.open).map(([key]) => key) }));
   let restoreRows = [];
   function layoutRestorePoints() {
     const root = $('points'), groups = restoreRows.filter(row => row.lines);
@@ -89,7 +96,7 @@
       const i = shortest(), at = columns[i].findIndex(item => item.folds);
       columns[i].splice(at < 0 ? columns[i].length : at, 0, row); heights[i] += row.lines;
     }
-    const opened = new Set([...root.querySelectorAll('.backup-toggle[aria-expanded="true"]')].map(btn => btn.closest('.backup-group').dataset.key));
+    const opened = new Set(resume?.viewer === viewer ? resume.points : openPoints());
     U.list(root, [restoreRows[0], { key: 'restore-columns', cls: 'backup-columns', html: '<ul class="rows"></ul>'.repeat(n) }, ...restoreRows.slice(groups.length + 1)]);
     const lists = root.querySelector('.backup-columns').children;
     columns.forEach((rows, i) => {
@@ -709,6 +716,11 @@
     }
     restoreRows = restored.length ? restored : empty(restoreText(d));
     layoutRestorePoints();
+    if (resume?.viewer === viewer) {
+      const details = matrixDetails();
+      for (const key of resume.details) if (details.has(key)) details.get(key).open = true;
+    }
+    resume = null;
     const coverage = [d.coverage?.local_note, d.columns?.local?.note].some(note => note && sp(note) === sp(d.coverage)) ? '' : U.fieldHtml(d.coverage, { name: '备份范围', place: 'body', kind: viewer });
     U.html($('coverage'), coverage); $('coverage').hidden = !coverage;
     if (!lit) { lit = true; L.lightUp([hero, $('backup-matrix'), $('sets'), $('points')]); }

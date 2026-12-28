@@ -616,7 +616,7 @@
     if (selectionActions.dataset.signature === signature) return;
     selectionActions.dataset.signature = signature;
     U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"' + (picked ? '' : ' title="勾上的几行还没点办法"')
-      + (!picked || planWriting ? ' disabled' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
+      + (planWriting ? ' disabled title="正在保存选择"' : !picked ? ' disabled title="请先选择要办理的事项"' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
   }
   // 勾上的行里，选中的那颗办法按钮标成按下（绿字绿边）；行重画以后跟着 renderSelection 再标一遍
   function markPicks() {
@@ -832,6 +832,7 @@
     retryNote(openMore, !openMore.hidden && openReading.exhausted);
     if (openMore.hidden) return;
     openMore.disabled = !!openReading.loading;
+    openMore.title = openMore.disabled ? '正在读取后续事项' : '';
     openMore.innerHTML = openReading.retrying ? U.waitCell(U.againWord, '后续事项', true, openReading.retryAt) : openReading.loading ? U.waitCell(U.waitWord, '正在读后续事项', true) : U.esc(openReading.withdrawn ||
       (openReading.failed && !openReading.exhausted ? '重试后续事项 ›' : '继续读后续事项 ›'));
   }
@@ -1219,6 +1220,7 @@
     const read = closedRead && closedRead.cursor === next && closedRead.kind === viewer ? closedRead : null;
     button.hidden = next == null && !closedBuffered;
     button.disabled = !!read?.loading;
+    button.title = button.disabled ? '正在读取退出记录' : '';
     button.toggleAttribute('data-needs-pc', next != null && !canExpandClosed() && !read?.exhausted);
     button.style.backgroundColor = read?.exhausted ? 'rgb(255 255 255 / .6)' : '';
     button.style.color = read?.exhausted ? 'var(--ink)' : '';
@@ -1293,7 +1295,7 @@
     const page = reportRead, cursor = page?.data.next;
     if (cursor == null || page.follow) return;
     const { data, meta } = page;
-    reportMore.hidden = false; reportMore.disabled = true;
+    reportMore.hidden = false; reportMore.disabled = true; reportMore.title = '正在读取后续汇报';
     retryNote(reportMore, false);
     U.html(reportMore, U.waitCell(U.waitWord, '后续汇报'), false);
     let finished = false, exhausted = false;
@@ -1316,7 +1318,7 @@
         const same = ok && U.listAudience(s.meta) === U.listAudience(meta) && s.meta.at === meta.at &&
           s.data.total === data.total && s.data.source_rev === data.source_rev;
         if (!same || s.data.next === cursor) {
-          reportMore.disabled = false;
+          reportMore.disabled = false; reportMore.title = '';
           U.html(reportMore, '重试后续汇报 ›', false);
           retryNote(reportMore, exhausted);
           if (ok && !same) window.Live.get('reports', { project }, null, true);

@@ -1086,9 +1086,9 @@
     const count = Math.max(1, Math.ceil(items.length / size));
     const index = b.artifactPage = Math.min(b.artifactPage || 0, count - 1);
     b.artifactPager.hidden = !items.length;
-    U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled' : ''}>‹ 上一页</button>
+    U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled title="已是第一页，不能再往前翻"' : ''}>‹ 上一页</button>
       <span aria-live="polite">${index + 1} / ${count}</span>
-      <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
+      <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled title="已到末页，不能再往后翻"' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
   const countFromArtifacts = id === 'agents' || id === 'wly0829.cn' || !!custom?.artifactCount;

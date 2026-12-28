@@ -211,7 +211,7 @@ test('initial and renewed directories accept plain or precompressed JSON across 
 });
 
 test('a missing route goes to the origin; an unavailable generation asks for the first page', async t => {
-  const now = Date.parse(at) + 1_000;
+  let now = Date.parse(at) + 1_000;
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
   const route = 'projects/changes';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
@@ -231,7 +231,9 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         assert.equal(etag, directoryHeaders.ETag);
         return new Response(null, {status: 304, headers: directoryHeaders});
       }
-      return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {
+      return Response.json({v: 1, policy, rules, generations: [{id, at, max_age_seconds: {
+        'computer/charts?group=cpu&points=480&range=24h': etag ? 1800 : 3600, home: 3600,
+      }, routes: {
         home: file, 'home?view=header': file, 'pages/home-v1': file,
         [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
         'phone/charts?group=usage&points=960&range=7d': file,
@@ -289,9 +291,23 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     const first = await call(path);
     const match = {'If-None-Match': first.headers.get('ETag')};
     assert.equal((await call(path, 'GET', match)).status, 304, path);
-    homeReading = reading(new Date(now - 15 * 60_000).toISOString());
-    for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), null, path);
+    homeReading = reading(new Date(now - 42 * 60_000).toISOString());
+    for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), 'visitor-content', path);
   }
+  const slow = 'computer/charts?range=24h&points=480&group=cpu';
+  const served = async path => (await (await call(path)).json()).data.via;
+  now = Date.parse(at) + 1_800_000 - 1;
+  assert.equal(await served(route), 'oss');
+  now++;
+  for (const key of [route, 'home', 'home?view=header', 'pages/home-v1'])
+    assert.notEqual((await call(key)).headers.get('X-Live-Source'), 'visitor-content', key);
+  now += 1_800_000 - 1;
+  assert.equal(await served(slow), 'oss');
+  directoryRenewed = true;
+  assert.equal(await served(slow), 'origin');
+  directoryRenewed = false;
+  now++;
+  assert.equal(await served(slow), 'origin');
 });
 
 test('only a transport failure with matching, still published visitor content can bridge a restart', async t => {
@@ -321,15 +337,14 @@ test('only a transport failure with matching, still published visitor content ca
         return new Response(null, {status: scenario.revoked ? 404 : 304, headers});
       }
       calls.directory++;
-      if (scenario.network && calls.directory === 1) throw new TypeError('fetch failed');
+      if (calls.directory === 1) throw new TypeError('first directory unavailable');
       if (scenario.missing) return new Response(null, {status: 404});
-      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : scenario.oldHome ? checked_at : at;
+      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : at;
       return Response.json({v: 1, policy: scenario.policy ?? policy, rules: scenario.rules ?? rules,
         generations: [{id, at: published_at, published_at, routes: {home: file}}]}, {headers});
     }
     if (url.endsWith('/generations/' + id + '/' + file + '.json.gz')) {
       calls.body++;
-      if (scenario.oldHome) return Response.json({data: {chats: {source_at: new Date(now - 31 * 60_000).toISOString()}}});
       return Response.json(packet);
     }
     calls.origin++;
@@ -341,7 +356,7 @@ test('only a transport failure with matching, still published visitor content ca
     {network: true, ok: true}, {status: 502, ok: true}, {status: 504, ok: true},
     {marker}, {probe}, {marker, probe}, {noProbe: true}, {badSnapshot: true},
     {probe: {state: 'online', checked_at: at}}, {probe: {}},
-    {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}}, {oldHome: true},
+    {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}},
     {method: 'HEAD'}, {headers: {[device]: 'a'.repeat(43)}}, {headers: {[device]: ''}},
     {rules: rules.toUpperCase()}, {policy: 'policy-10'}, {missing: true}, {revoked: true},
     {old: true}, {expires: true}, {status: 500}, {broken503: true}, {error: 'unknown'},
@@ -366,7 +381,7 @@ test('only a transport failure with matching, still published visitor content ca
       continue;
     }
     assert.notEqual(header('X-Live-Source'), 'visitor-content', label);
-    assert.equal(calls.body, scenario.oldHome ? 2 : scenario.revoked || scenario.expires ? 1 : 0, label);
+    assert.equal(calls.body, scenario.revoked || scenario.expires ? 1 : 0, label);
     const body = scenario.method === 'HEAD' ? null : await response.json();
     if (!body) assert.equal(response.body, null);
     if (scenario.preserved) {
@@ -452,7 +467,8 @@ test('visitor retries finish before the browser deadline even after slow directo
     }));
     const ms = f.reads.includes('origin') ? {metadata: 4900, probe: 2400, index: 3000, body: 3000, confirm: 900}
       : {index: 6500};
-    if (ms[step]) return new Promise(resolve => setTimeout(resolve, ms[step]));
+    if (ms[step]) return new Promise(resolve => setTimeout(() =>
+      resolve(ms[step] === 6500 ? new Response(null, {status: 503}) : undefined), ms[step]));
   };
   for (const sync of [false, true]) {
     const began = Date.now();
@@ -463,7 +479,7 @@ test('visitor retries finish before the browser deadline even after slow directo
     assert.ok(Date.now() - began < 28_000, 'elapsed ' + (Date.now() - began));
     const originMs = aborted.pop() - began - (sync ? 0 : 6500);
     assert.ok(originMs > 0);
-    t.diagnostic(`${sync ? 'sync' : 'aged directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
+    t.diagnostic(`${sync ? 'sync' : 'unavailable directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
   }
   for (const [path, headers, limit, method = 'GET'] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
     ['computer/hardware', {}, 22_000], ['../../state', {}, 6000], ['chats', {}, 22_000, 'HEAD']]) {
@@ -632,7 +648,7 @@ test('an unverifiable Windows marker permits neither a direct visitor read nor a
 });
 
 test('directory confirmation rechecks the final publication time for GET, HEAD and conditional reads', async t => {
-  const f = visitorFixture(t, 'chats', 899_000);
+  const f = visitorFixture(t, 'chats', 1_799_000);
   f.onFetch = step => { if (step === 'confirm') t.mock.timers.tick(2000); };
   for (const [method, headers] of [['GET', {'If-None-Match': '*'}], ['GET', {}], ['HEAD', {}]]) {
     t.mock.timers.setTime(f.start);

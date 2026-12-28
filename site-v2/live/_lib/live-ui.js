@@ -1449,7 +1449,7 @@
     }
     if (a.kind === 'open') {
       const openItem = async () => {
-        btn.disabled = true;
+        btn.disabled = true; btn.dataset.disabledReason = '正在打开';
         const receipt = itemReceipt('正在打开…');
         try {
           const r = await window.Live.open(item.id, a.target, a.href);
@@ -1459,7 +1459,7 @@
             itemFeedback(ok ? '已复制路径' : '没复制成', { retry: ok ? null : copyPath });
           };
           receipt.set(r.ok ? 'ok' : 'fail', r.text, { retry: r.ok ? null : r.path ? copyPath : openItem, retryLabel: r.path ? '复制路径' : undefined });
-        } finally { btn.disabled = false; }
+        } finally { btn.disabled = false; delete btn.dataset.disabledReason; }
       };
       await openItem();
     }
@@ -2317,8 +2317,16 @@
     const hit = visible.find(card => card.key === departingCard?.id) || visible[0];
     return hit && { key: hit.key, top: hit.rect.top };
   }
+  // 只随这条历史记录交接阅读状态，不携带正文或续页游标。
+  let listPosition;
+  function rememberList(capture) {
+    listPosition = capture;
+    window.addEventListener('pagehide', () => { clearTimeout(scrollSave); saveFolds(); });
+    return navigationType === 'back_forward' ? returned?.list : null;
+  }
   function saveFolds() {
     try { history.replaceState({ ...history.state, liveUI: {
+      ...(listPosition && { list: listPosition() }),
       folds: Object.fromEntries([...folds].map(([key, btn]) => [key, btn.getAttribute('aria-expanded') === 'true'])),
       // 确认中再次切版，页面还短，不能把尚未还原的阅读位置改记为页首。
       ...(switched && pendingPosition
@@ -2474,17 +2482,17 @@
     const back = () => window.scrollTo({ left: returned.x, top: returned.y, behavior: 'instant' });
     back();
     if (typeof ResizeObserver !== 'function') return;
-    // 正文是读到数据以后才一段段长出来的：页面每变一次高就再落回原处，停稳 1.5 秒、本人自己动了或过了 8 秒才放手；
+    // 正文是读到数据以后才一段段长出来的：页面每变一次高就再落回原处，停稳 1.5 秒、本人自己动了或过了 8 秒就放手，列表补页可等满一笔读数；
     // 这段时间里换数据不再按可见那一行顶住位置（anchor），免得两边互相拉。
     const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
     let settle;
     const stop = () => { restoring = false; grow.disconnect(); clearTimeout(timer); clearTimeout(settle); inputs.forEach(type => window.removeEventListener(type, stop, true)); };
     const wait = () => {
       clearTimeout(settle);
-      if (!headerReload || Math.abs(scrollY - returned.y) <= 1) settle = setTimeout(stop, 1500);
+      if (!headerReload && !returned.list || Math.abs(scrollY - returned.y) <= 1) settle = setTimeout(stop, 1500);
     };
     const grow = new ResizeObserver(() => { back(); wait(); });
-    const timer = setTimeout(stop, 8000);
+    const timer = setTimeout(stop, returned.list ? window.Live.readWait || 28000 : 8000);
     restoring = true;
     inputs.forEach(type => window.addEventListener(type, stop, { capture: true, passive: true }));
     grow.observe(document.body);
@@ -2688,6 +2696,10 @@
     return cancel;
   }
   let lampOffset = 0;
+  // 详情首读已明确失败，交还正文区显示原因。订阅与页眉重读仍然有效。
+  const detailFailure = s => !s.data && !s.publicPaused && !s.meta?.publicationRevoked && !s.meta?.withdrawn &&
+    (s.meta?.status >= 500 || s.readFailed || s.meta?.readFailed || s.phase === 'retry');
+  const reconnectDetail = '详情暂时没读到，正在自动重连。也可以点页顶的读数重试。';
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
     (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
@@ -3074,5 +3086,6 @@
     };
   }
   window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink, artifactOpenNote,
+    detailFailure, reconnectDetail, rememberList,
     lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

@@ -350,6 +350,8 @@
     const [status, back, nextPage] = host.children, focused = document.activeElement;
     status.textContent = `第 ${state.page + 1}${pages} 页`;
     back.disabled = !prev; nextPage.disabled = !more;
+    back.title = state.busy ? '正在读取下一页' : prev ? '' : '已是第一页，不能再往前翻';
+    nextPage.title = state.busy ? '正在读取下一页' : more ? '' : '已到末页，不能再往后翻';
     if (host.contains(focused) && focused.disabled) (back.disabled ? nextPage.disabled ? status : nextPage : back).focus({ preventScroll: true });
     host.onclick = e => { const step = Number(e.target.closest('button')?.dataset.step); if (step && !state.busy) void forward(state.page + step); };
   }
@@ -374,7 +376,7 @@
     }).join('');
   }
   const visitSections = ['daily', 'top_pages'];
-  const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }).catch(() => null);
+  const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }, null, false, null, { single: true }).catch(() => null);
   const startReadings = () => Object.fromEntries(visitSections.map(id => [id, readVisit(id)]));
 
   let visitBlock, listeners, away = false;
@@ -389,7 +391,7 @@
       const slot = state[id];
       clearTimeout(slot.timer);
       if (event?.type === 'online' && slot.missing && !slot.due) slot.due = Date.now();
-      if (ready && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
+      if (ready && slot.retry && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
     }
   }
   function clearVisits() {
@@ -486,26 +488,38 @@
       }
       const result = await request, packet = result?.data;
       if (b.siteVisits !== state) return;
-      if ((result?.meta?.viewer?.kind || 'public') !== viewer || result?.again || !Array.isArray(packet?.items)) {
+      if ((result?.meta?.viewer?.kind || 'public') !== viewer || result?.again || result?.readFailed || result?.meta?.status >= 400 || !Array.isArray(packet?.items)) {
         slot.status = result ? window.ProjectAdditions.readingStatus(result) : U.waitMissing(null, '', true);
         // 主包补缺、接通通知和定时器只让最早的一路补读，迟到的通知作废。
         if (!cursor && packet && [200, 304].includes(result.meta?.status) && result.meta.viewer?.kind === viewer) slot.missing = true;
         const meta = result?.meta;
         const sameViewer = !meta?.viewer?.kind || meta.viewer.kind === viewer;
-        const unavailable = !slot.at && !slot.rows.length && !meta?.withdrawn && !meta?.publicationRevoked &&
+        // 后台已明确说明这份记录缺少可用统计，等下一批或手动重读，不循环询问同一份。
+        if (!cursor && sameViewer && slot.missing && packet?.gap && !result.warming && !result.readFailed && !result.again) {
+          draw(); return;
+        }
+        const unavailable = !meta?.withdrawn && !meta?.publicationRevoked &&
           !result?.publicPaused && ![400, 401, 403, 404, 410].includes(meta?.status);
         // 受众不符只等同版主包确认。失联时等网络恢复，不再往接通队列里加请求。
         const empty = unavailable && sameViewer && !result?.offline && !result?.hostOff && online();
         if (!cursor && unavailable && !sameViewer) slot.awaitViewer = true;
         else if (!cursor && unavailable && !empty) slot.missing = true;
         if (!cursor && sameViewer && (result?.again || slot.missing || empty)) {
+          // 本卡独自安排两次短重读。仍缺读就等主包正常刷新或手动重读，不再循环倒数。
+          if (slot.failures >= 2) {
+            slot.status = '这次没读到，随页面更新再读，也可以点页顶读数重试。';
+            slot.missing = true;
+            draw();
+            return;
+          }
           const retry = slot.retry = () => {
             if (b.siteVisits !== state || slot.retry !== retry) return;
             if (!retryReady()) { slot.due = Date.now(); return; }
+            slot.failures++;
             void receive(id, null, undefined, slot.report);
           };
           if (empty) {
-            const delay = [2000, 4000][slot.failures++] ?? 10000;
+            const delay = [2000, 4000][slot.failures];
             slot.due = Date.now() + delay;
             slot.status = window.ProjectAdditions.retryStatus(new Date(slot.due).toISOString());
             syncRetries();
@@ -515,6 +529,7 @@
         draw();
         return;
       }
+      if (!cursor) slot.failures = 0;
       if (!cursor && [200, 304].includes(result.meta?.status) && !result.warming && !U.isStale(packet)) {
         report.missed = false;
         report.changed = incomplete || slot.total !== packet.total ||
@@ -531,8 +546,9 @@
         const slot = state[id];
         // 给这次主读单独记结果，避免以后补到改写上一轮。
         if (slot.retry) slot.report = { missed: true };
-        if (slot.awaitViewer && retryReady()) void receive(id);
-        else if (slot.missing || slot.due && slot.due <= Date.now()) slot.retry();
+        if (retryReady() && (slot.awaitViewer || slot.missing && !slot.retry)) {
+          slot.failures = 0; void receive(id);
+        } else if (slot.retry && (slot.missing || slot.due && slot.due <= Date.now())) slot.retry();
         if (slot.report?.missed) parts.push(slot.report);
       }
     };

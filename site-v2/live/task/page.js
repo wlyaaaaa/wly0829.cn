@@ -907,7 +907,7 @@
     let changed = false;
     const reading = U.reading(hero.querySelector('.task-hero__copy'), { name: '任务' });
     window.Live.watch(`tasks/${encodeURIComponent(id)}`, null, {
-      phase(state) { if (!task && !state.meta?.publicationRevoked) reading.set(state); },
+      phase(state) { if (!task && !state.meta?.publicationRevoked && !state.publicPaused && ![403, 404].includes(state.meta?.status) && !U.detailFailure(state)) reading.set(state); },
       data(d, meta) {
         const kind = meta.viewer?.kind || 'public';
         if (kind === viewer && task && task.q !== 'warming' && (!d || !Object.keys(d).length || d.q === 'warming') && !meta.withdrawn && !meta.publicationRevoked) return;
@@ -926,10 +926,11 @@
         document.body.classList.toggle('task-offline', offline);
         if (valid(time(state.now))) now = time(state.now);
 
-        if (state.meta?.status === 403 || protectedField(task)) empty('这项任务仅本人可见', true);
+        if (state.meta?.status === 403 || protectedField(task)) { empty('这项任务仅本人可见', true); reading.done(false); }
         else if (task?.q === 'warming') empty(U.waitWord);
         else if (task && (changed || before !== offline)) { render(task); reading.done(); }
-        else if (!task && (state.meta?.publicationRevoked || reading.phase !== 'retry' && !['idle', 'wait', 'slow'].includes(state.phase))) {
+        else if (!task && U.detailFailure(state)) { empty(state.hostOff ? state.say : U.reconnectDetail); reading.done(false); }
+        else if (!task && (state.meta?.publicationRevoked || !['idle', 'wait', 'slow'].includes(state.phase))) {
           const revoked = state.meta?.publicationRevoked;
           if (revoked) {
             for (const key of ['task-status', 'task-meta', 'task-purpose', 'task-week', 'task-acts', 'crumb-name', 'crumb-group',

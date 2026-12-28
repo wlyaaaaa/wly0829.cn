@@ -206,6 +206,7 @@
     // 跟得最久：后台只挑 AI 正在跟的事；一件都没有时 oldest 是 null，空着时先照写后台给的 oldest_text，没给再用原来那句。
     // 了结的记录不满 7 天（coverage.q=partial，from 晚于 7 天前）：写清从几点起才有，不拿不全的数比进出
     const cov = d.coverage, covFrom = cov?.q === 'partial' && T.stamp(cov.from) > Date.now() - 7 * DAY ? cov.from : null;
+    if (d.summary && s.oldest == null && !s.read_error && !['partial', 'unknown', 'warming'].includes(s.q)) readings.delete('oldest');
     const [oldest, oldestAt] = previous('oldest', s.oldest || (s.open === 0 ? false : null), d.at || state?.shownAt);
     const oldestItem = oldest && (items.find(it => it.id === oldest.id) || oldest);
     const dots = oldest && known(oldest.check_count) && known(oldest.check_limit)

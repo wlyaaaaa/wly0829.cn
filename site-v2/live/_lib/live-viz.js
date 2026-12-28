@@ -1066,6 +1066,8 @@
       next.hidden = !expanded || remote === false || count === 0;
       next.disabled = busy;
       btn.disabled = busy && !expanded;
+      next.title = busy ? '正在读取更多记录' : '';
+      btn.title = btn.disabled ? next.title : '';
       if (!next.hidden) next.textContent = count == null ? '继续显示' : `再显示 ${count} 条`;
     }
     function renderBatch(count, append = false) {
@@ -1239,6 +1241,7 @@
           const cell = cells.get(c.key);
           cell.item = c;
           cell.b.disabled = c.liveOnly === true;
+          cell.b.title = cell.b.disabled ? '只有当前读数，不能查看历史曲线' : '';
           if (opts.reading) {
             const label = cell.b.querySelector('.vz-chip-cell__k');
             label.title = sp(c.label); html(label, field(c.label, '读数', 'label'), false);

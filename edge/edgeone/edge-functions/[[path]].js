@@ -6,7 +6,8 @@ const VISITOR_AT = 'X-Live-Visitor-Content-At';
 const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';
 const ORIGIN_SYNC = 'X-Live-Origin-Sync';
 const VISITOR_ERROR = 'X-Live-Edge-Error';
-const MAX_VISITOR_AGE = 15 * 60_000;
+const visitorAge = (row, path) => row?.max_age_seconds?.[path] === 3600 &&
+    !['home', 'home?view=header', 'pages/home-v1'].includes(path) ? 3_600_000 : 1_800_000;
 const VISITOR_WAIT = 7000, SNAPSHOT_WAIT = 5000;
 const remaining = (limit, deadline = Infinity) => Math.max(1, Math.min(limit, deadline - Date.now()));
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
@@ -204,13 +205,8 @@ function visitorPublicationTime(generation, now, maxAge) {
   return published <= now && now - published < maxAge ? published : NaN;
 }
 
-function homeReadingTime(packet) {
-  const chats = packet?.data?.chats;
-  return Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
-}
-
 async function visitorReadout(request, headers, instant, debug, {route, allowStale, maxStaleAge, snapshot, deadline = Infinity}) {
-  const maxAge = allowStale ? maxStaleAge : MAX_VISITOR_AGE;
+  const maxAge = row => allowStale ? maxStaleAge : visitorAge(row, route);
   const pinned = request.headers.get(VISITOR_GENERATION);
   const expired = () => {
     if (!pinned || allowStale) return null;
@@ -251,7 +247,7 @@ async function visitorReadout(request, headers, instant, debug, {route, allowSta
     const selected = visitorGeneration(manifest, pinned);
     // 目录在请求途中可能刚发布。按解析完成时刻判龄，总预算和耗时仍从原请求起算。
     const at = Date.parse(selected?.at), parsedAt = Date.now();
-    const published = visitorPublicationTime(selected, parsedAt, maxAge);
+    const published = visitorPublicationTime(selected, parsedAt, maxAge(selected));
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
         !Number.isFinite(at) || at > parsedAt || !Number.isFinite(published)) return await admitted ? expired() : null;
     const file = visitorFile(selected, route);
@@ -262,8 +258,8 @@ async function visitorReadout(request, headers, instant, debug, {route, allowSta
     const sendBody = !conditional && request.method === 'GET';
     const homePack = route === 'pages/home-v1';
     const checkHome = route === 'home' || route === 'home?view=header' || homePack;
-    let encoding = null, homeDeadline = Infinity;
-    if (sendBody || checkHome) {
+    let encoding = null;
+    if (sendBody) {
       debug.step = 'read-body';
       const bodyRead = visitorTimed(debug, checkHome ? 'live_body' : 'live_body_headers', async () => {
         const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
@@ -285,30 +281,18 @@ async function visitorReadout(request, headers, instant, debug, {route, allowSta
       } else {
         let bytes = new Uint8Array(wire);
         const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
-        // A new directory can still point to an old conversation reading.
-        debug.step = 'read-home-clock';
-        const plain = compressed ? await gunzip(bytes) : bytes;
-        const home = JSON.parse(new TextDecoder().decode(plain));
-        const resources = home?.data?.resources;
-        const times = homePack
-          ? [homeReadingTime(resources?.home), homeReadingTime(resources?.['home?view=header'])]
-          : [homeReadingTime(home)];
-        const checkedAt = Date.now();
-        homeDeadline = Math.min(...times) + maxAge;
-        if (times.some(at => !(at <= checkedAt)) || homeDeadline <= checkedAt) return null;
-        if (sendBody) {
-          const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
-          if (compressed) {
-            if (gzip) encoding = 'gzip';
-            else bytes = plain;
-          } else if (gzip && bytes.length) {
-            try {
-              bytes = await transformBytes(new CompressionStream('gzip'), bytes);
-              encoding = 'gzip';
-            } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
-          }
-          body = bytes;
+        // 全页按目录发布时刻判龄。单卡保留自己的采时，由页面独立更新。
+        const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
+        if (compressed) {
+          if (gzip) encoding = 'gzip';
+          else bytes = await gunzip(bytes);
+        } else if (gzip && bytes.length) {
+          try {
+            bytes = await transformBytes(new CompressionStream('gzip'), bytes);
+            encoding = 'gzip';
+          } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
         }
+        body = bytes;
       }
     } else if (!await admitted) return null;
     // Confirm last. A conditional GET returns either the same ETag without a body
@@ -328,8 +312,8 @@ async function visitorReadout(request, headers, instant, debug, {route, allowSta
       return confirmed?.id === selected.id && Date.parse(confirmed.at) === at && visitorFile(confirmed, route) === file;
     });
     const checkedAt = Date.now();
-    if (!stillListed || controller.signal.aborted || checkedAt >= deadline || checkedAt >= homeDeadline ||
-        !(visitorPublicationTime(confirmed, checkedAt, maxAge) >= published)) {
+    if (!stillListed || controller.signal.aborted || checkedAt >= deadline ||
+        !(visitorPublicationTime(confirmed, checkedAt, maxAge(confirmed)) >= published)) {
       discard();
       return null;
     }

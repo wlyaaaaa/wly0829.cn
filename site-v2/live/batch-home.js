@@ -550,10 +550,11 @@
     const balance = (name, g) => {
       if (options.viewer !== 'owner' && g && (homePrivate(g, options.viewer) || g.content_locked)) return homeUnit(name + '仅本人可见');
       const n = g?.free_bytes, at = g?.observed_at || g?.at;
-      if (!Number.isFinite(n)) return `${name} ` + (options.offline ? U.offlineCardText() : U.waitMissingHtml(options.nextAt, '余量待补读数', g?.read_error));
+      if (!Number.isFinite(n)) return `${name} ` + (options.offline || options.backup ? U.offlineCardText() : U.waitMissingHtml(options.nextAt, '余量待补读数', g?.read_error));
       const size = n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : U.gb.scaled(n);
       const old = g.q === 'stale' || Number.isFinite(g.stale_after) && Date.parse(options.liveNow || options.now) - Date.parse(at) > g.stale_after * 1000;
-      return homeUnit(`${name} ${size}`) + (old || options.offline ? `（${when(at) || '上次'}的数）` : '');
+      const sampled = R.timed(at) && (options.backup || options.offline ? window.Live.stamp(at, true) : when(at));
+      return homeUnit(`${name} ${size}`) + (old || options.offline || options.backup ? `（${sampled || '上次'}的数）` : '');
     };
     const quota = wrapPhrases(['云盘剩余　' + balance('夸克', d.quark), U.withChevron(balance('Google', d.google_drive), true)]);
     const footer = [writes.length && ui.link('/live/backups/#backup-summary', wrapPhrases(writes), 'head__tail--link'),
