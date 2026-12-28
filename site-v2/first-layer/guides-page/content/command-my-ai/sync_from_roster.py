@@ -495,7 +495,8 @@ def matrix(job_row, names, routing, levels):
                 if mark == '+' and sum(s[0].startswith('+') for a, s in cells.items() if a != 'U') > 1:
                     role = '同时派出'
                 badges.setdefault(mark, []).append(f'【@{alias} {level}】')
-                badge = f'<span class="{kind}">{prefix}{level or "✕"}</span>'
+                badge_text = (level or "✕").replace("/", "/<wbr>")
+                badge = f'<span class="{kind}">{prefix}{badge_text}</span>'
                 if backup and backup[0]:
                     extra += f' data-backup="{escape(backup[0])}"'
                 if fact := METRICS.get((topic, alias)):
