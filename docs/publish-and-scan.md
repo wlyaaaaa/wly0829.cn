@@ -175,7 +175,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 
 部署、公网回读和成功基线登记都通过后，发布器在同一把发布锁里回收旧对象。预演、仅上传以及发布失败时跳过回收。回收保护当前版和紧邻上一成功版完整发布清单中的对象及其引用，也保护仍在途的发布占用。上一版沿用本次发布已冻结并核过的清单。超出保留范围的对象按核对过大小、ETag 和版本的精确对象名回收；已结案的中断上传按 [OSS 资源契约](oss-publication.md#当前传送与回读)核对。各类内容的清理归属见 [OSS 自动清理](oss-publication.md#oss-自动清理)。
 
-`release-identity.json` 的 `weekly_new_key` 取最终发布清单中有实际对象且引用唯一的 `live/project/weekly-new.json` 资源键。保留页同时引用新旧两份时不推定版本。旧版或核版文件没有这个键时，百工谱沿用本页脚本自带的清单地址。
+`release-identity.json` 的 `weekly_new_key` 取最终发布清单中有实际对象且引用唯一的 `live/project/weekly-new.json` 资源键。保留页同时引用新旧两份时不推定版本。核版文件没有明确的周清单键时，百工谱保留已显示的有效清单；首次读取才用本页脚本自带的清单地址。
 
 选页发版保留未改页所需的旧资源，从保留的旧 HTML 及经核验的资源字节追到间接依赖。`publish-receipt.json` 的 `retained_reference_gaps` 如有条目，查看记录的页面或对象及原因。缺证据的上一版对象暂时保留，在本轮记录里记下这部分待查内容。
 

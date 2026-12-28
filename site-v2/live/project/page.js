@@ -791,7 +791,7 @@
     let shown, latest;
     function update(key) {
       if (viewerEpoch !== audience) return;
-      const url = typeof key === 'string' && key.match(path)?.index === 0 ? bundled.replace(path, key) : bundled;
+      const url = typeof key === 'string' && key.match(path)?.index === 0 ? bundled.replace(path, key) : shown || bundled;
       if (url === latest?.url) return latest.read;
       const current = latest = { url };
       if (url === shown) return;
