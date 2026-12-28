@@ -160,7 +160,7 @@ Set-Location -LiteralPath "$run/wt"
 
 全站统一用[公开内容关](design/panel-content-contract.md#public-content-gate)和本机 `docs/design/private-content-rules.md` 的“访客能看到什么（公开词规矩）”（存在时）。原则按该处，默认原样，对不得公开的实际内容处理。
 
-出图前扫稿子、构建时扫全站，见[扫描与公开词检查](publish-and-scan.md#扫描与公开词检查)。**本人定（2026-11-19）：** 命中由 AI 读整句，换说法／原样留／不上；普通公开词命中确属误伤才按 `file/word/text/reason` 登记单句例外，不放宽整个词；密钥、密码、手机号、证件号等公开底线不设例外。按公开内容关留本轮判断。讲解页、规则页和原理页的法律相关词提示单独看，确认可以原样保留的句子记到[已判清单](../config/legal-reviewed-sentences.txt)。
+出图前扫稿子、构建时扫全站，见[扫描与公开词检查](publish-and-scan.md#扫描与公开词检查)。**本人定（2026-11-19）：** 命中由 AI 读整句，换说法／原样留／不上；普通公开词命中确属误伤才按 `file/word/text/reason` 登记单句例外，不放宽整个词；密钥、密码、手机号、证件号等公开底线不设例外。按公开内容关留本轮判断。讲解页、规则页、原理页和协作手册页的本机私有词单提示（`site_review_words.json`，含 `legal` 与 `guide` 两类）单独看，确认可以原样保留的句子记到[已判清单](../config/legal-reviewed-sentences.txt)。
 
 ## 八、新项目、新技能
 
@@ -183,7 +183,7 @@ Set-Location -LiteralPath "$run/wt"
 7. **新项目进实况。** 从列表进详情，核 `projects?state=active`、`projects/<项目ID>` 登记 ID 一致，通用模板能显示正确项目名、说明和已采字段；需专门设计按[上站新项目的实况页](#上站新项目的实况页)和[第十节](#十顺带看到的事)另办。
 8. **访客范围。** 抽 3 处可能影响要不要公开的内容，对现行公开规则和词表，真有变化按[第七节](#七公开词三选一)处理。
 
-**第 1 项另核日用软件。** 「软件与环境」两块按各自实际名单核：上方软件版本表用 `projects/pcconfig/records?section=software` 按原档核已装与官网版本；日用块用 `section=software_versions` 取名单、安装版本和换版时刻，逐项从厂商发布入口核同产品、同渠道的最新版，驱动对机型。能比的把结论及核对日写回原来源，按原定在日用块显示；比不了的不列入比较，旁注原因，出处和核对时刻留本轮记录。结果或日期还未接进日用块读口的，按现有差项交来源方，上方已显示不能算日用块过关。备份类别增删、改名时，按 `site-v2/live/backups/page.js` 的 `IMPORTANCE` 排序。
+**第 1 项另核日用软件。** 「软件与环境」两块按各自实际名单核：上方软件版本表用 `projects/pcconfig/records?section=software` 按原档核已装与官网版本；日用块用 `section=software_versions` 取名单、安装版本和换版时刻，逐项从厂商发布入口核同产品、同渠道的最新版，驱动对机型。能比的把结论及核对日写回原来源，按原定在日用块显示；比不了的不列入比较，旁注原因，出处和核对时刻留本轮记录。结果或日期还未接进日用块读口的，按现有差项交来源方，上方已显示不能算日用块过关。备份类别增删、改名时，由后端 `data.groups` 定义分组与次序，旧回包按 `site-v2/live/backups/page.js` 回落分组。
 
 **标识（本人定，2026-11-26～27）。** 实况及规则页的标识照[内容契约](design/panel-content-contract.md#实况页上的标识)：能从源头取的改程序生成，确需手写的登记并按第 1 项核；其余清单外的手写标识直接撤掉，发后告诉本人。本人建的页面、功能、开关需本人定，改程序生成不算撤。
 
@@ -294,7 +294,7 @@ python -B -X utf8 tools/update.py --batch $batch init --plan '<本轮目录>/pla
 python -B -X utf8 tools/update.py --batch $batch before
 # 完成选中页的改稿、出图和核对后（只重转局部几页可加 --pages 编号或地址,编号或地址）
 python -B -X utf8 tools/update.py --batch $batch convert
-# 转页后按法律相关词单提前提示本轮待核的讲解页，只列页面路径。构建和发布仍照常完整检查。
+# 转页后按本机私有词单（site_review_words.json，含 legal 与 guide）提前提示本轮待核页面，只列页面路径。构建和发布仍照常完整检查。
 # 提交本轮稿件生成的网页源、采用的图、相关列表和随站数据；在这份干净的检出构建（可先跑 python -B -X utf8 scripts/build-site.py --preflight 做 1 秒规则预检，完整构建也会自动先跑）。
 npm run build
 # 巡检偶发超时或单页失败时，同版可加 --retry-failed 或 --merge-from <上次的 scan-result.json> 续扫；只改纯静态页且未触及实况页面或共用实况脚本时，无关实况接口 502/503 会记为「非本次改动引起」而不阻断发布。
