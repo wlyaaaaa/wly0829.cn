@@ -1864,7 +1864,7 @@
         }
       }, Math.ceil(until - performance.now()));
     }
-    if (livePage && usingBackup && !e.token && !itemDetail(e) && e.token === device()) {
+    if (livePage && (usingBackup || fallbackFile?.directoryMissing && state.meta.source === 'fallback') && !e.token && !itemDetail(e) && e.token === device()) {
       if (state.meta.withdrawn && !e.withdrawn && e.data) forgetData(e);
       e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
         ? { data: state.data, at: state.meta.at, rev: state.meta.rev, seq: state.meta.seq,
@@ -2306,6 +2306,32 @@
   const pairedLedger = e => ['/live/ledger', '/live/issue'].includes(liveRoute) && !publicView && e.token && e.token !== rejectedToken;
   const pairedChats = e => liveRoute === '/live/chats' && !publicView &&
     (e.token ? e.token !== rejectedToken : viewerKind === 'owner' && viewerToken === e.token);
+  // 总目录缺失只认当前设备、同一身份的独立在线读数。各卡各算期限，不拿待办给别的卡续期。
+  function homeLiveFor(row) {
+    if (!row || row.source !== 'net' || row.visitorAt !== false || row.publicFallback || row.awaitingPairing ||
+        row.token !== viewerToken || row.answeredViewer !== viewerKind || row.viewer.kind !== viewerKind ||
+        row.viewer.device === 'invalid' || row.validatedLink?.state !== 'online' || row.withdrawn || row.publicationRevoked ||
+        row.warming || row.failSince || ![200, 304].includes(row.status) || missedReading(row.data) || restricted(row.data) ||
+        row.data.stale || ['stale', 'old'].includes(row.data.q)) return 0;
+    const age = Date.parse(clock()) - Date.parse(sourceTime(row.data) || row.at);
+    const limit = Math.min(row.resource === 'computer/hardware' ? 15 : 600, row.data.stale_after ?? Infinity, row.stale_after ?? Infinity) * 1000;
+    return age >= 0 ? limit - age : 0;
+  }
+  function keepHomeItems(e, file) {
+    if (!file.directoryMissing || e?.path !== 'home' || e.data || e.withdrawn || e.publicationRevoked || e.awaitingPairing ||
+        latestConnection()?.state === 'offline' || publicPaused || globalThis.navigator?.onLine === false || e.token !== viewerToken ||
+        e.viewer.kind !== viewerKind || e.viewer.device === 'invalid' || e.token && e.token === rejectedToken) return false;
+    const active = connectionEntries().filter(row => row.listeners.size);
+    const list = active.find(row => row.path === 'items');
+    if (!(homeLiveFor(list) > 0) || !Array.isArray(list.data.items)) return false;
+    clearTimeout(file.expiry);
+    file.expiry = later(() => {
+      if (fallbackFile !== file || e.stopped || e.token !== device()) return;
+      file.wait = keepHomeItems(e, file);
+      for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+    }, Math.min(...active.map(homeLiveFor).filter(ms => ms > 0)));
+    return true;
+  }
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden || pairedLedger(e) || pairedChats(e)) return;
     const issued = chatPage ? ++readSequence : 0;
@@ -2317,7 +2343,8 @@
       const selected = new Map([...old.selected].filter(([path]) => same && validAudience(routes?.[path])));
       if (selected.size !== old.selected.size) apply({ ...old, selected,
         resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
-    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {} });
+    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
+      directoryMissing: liveHome && error.status === 404 && error.message === 'directory' });
     request.then(apply);
     function apply(file, interim = false) {
       if (request !== lastReading) return;
@@ -2338,7 +2365,7 @@
             new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) return;
       }
       const keep = !offline() && currentReading(e).data != null;
-      const keepList = !offline() && keepListReads(file);
+      const keepList = !offline() && (keepListReads(file) || keepHomeItems(e, file));
       // 同一资源的另一时段或分组第一次失败，不代表已读的主表也断了。首开主表失败照旧用核准的备用。
       const keepSection = !offline() && file.selected && (viewSection || liveRoute === '/live/traffic') &&
         globalThis.navigator?.onLine !== false && connectionEntries().some(main => main !== e && !main.awaitingPairing && main.listeners.size &&
@@ -2395,7 +2422,8 @@
     e = currentReading(e);
     if (e.awaitingPairing && e.token !== device()) return e;
     if (e.withdrawn || e.publicationRevoked || pairedChats(e)) return e;
-    if (!backupAllowed()) {
+    const missing = fallbackFile?.directoryMissing && fallbackFile.wait && (e.data || e.publicFallback) && !(homeLiveFor(e) > 0);
+    if (!backupAllowed() && !missing) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
       const held = e.publicFallback;
       const waiting = held?.until > performance.now() && !Array.isArray(e.data?.items) && e.token === device() &&
@@ -2967,6 +2995,8 @@
           keepReading(e, viewer);
           usePrevious(e, viewer);
         }
+        if (renewed && fallbackFile?.directoryMissing && (fallbackFile.wait || e.path === 'items'))
+          fallbackFile.wait = keepHomeItems(connectionEntries().find(isMain), fallbackFile);
         // 页眉先失败、清单后成功，也按清单先到时的同一套规则判断。已判断连仍由主读口恢复。
         if (renewed && fallbackFile?.last && !fallbackFile.wait && ownerList(e) && keepListReads(fallbackFile)) fallbackFile.wait = true;
         // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。
