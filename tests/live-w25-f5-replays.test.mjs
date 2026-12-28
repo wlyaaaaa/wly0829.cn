@@ -163,7 +163,7 @@ test('已读到底时后台重取不露下一页，准备中的回包不重置�
   const jobs = [], env = { viewer: 'owner', archive, archivedOf: () => first, hasChatColumn: () => true, $: noop,
     U: { waitBusy: noop, isBusy: noop }, ARCHIVED_DAYS: 7,
     window: { Live: { get: (_, q) => new Promise(resolve => jobs.push({ resolve, cursor: q.cursor })) } } };
-  run(take(chats, 'function nextArchived(', 'function drawBoard') + take(chats, 'function refreshArchive()', 'function clearBoards()'), env);
+  run(take(chats, 'function nextArchived(', 'function drawBoard') + take(chats, 'function refreshArchive()', 'function clearBoards('), env);
   env.refreshArchive();
   assert.equal(jobs[0].cursor, 2);
   assert.equal(env.nextArchived(first), null);
