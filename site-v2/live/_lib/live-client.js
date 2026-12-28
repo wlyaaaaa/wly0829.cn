@@ -2252,21 +2252,22 @@
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
     restrict(row, before.rules, before.audience);
     const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
+    const reserve = new Set();
     if (liveHome) {
       paths.add('computer'); paths.add('computer/traffic');
       for (const item of currentEntries().filter(homeCard)) {
         if (item.withdrawn || item.publicationRevoked) paths.delete(item.path);
         else if (!validAudience(row.routes?.home)) paths.add(item.path);
+        else if (!paths.has(item.path) && item.stopped) reserve.add(item.path);
       }
     }
     const selected = new Map();
-    for (const path of paths) {
+    for (const path of [...paths, ...reserve]) {
       if (!Object.hasOwn(row.routes || {}, path) || liveHome && !validAudience(row.routes[path])) continue;
       selected.set(path, directListed(index, before, path, first.clock, true));
     }
-    let ready, timer, pending = true;
-    const firstBody = new Promise(resolve => ready = resolve);
-    const all = Promise.all([...selected].map(async ([path, { id, file }]) => {
+    let ready;
+    async function load([path, { id, file }]) {
       try {
         const cached = fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file && fallbackFile.resources[path];
         const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
@@ -2275,7 +2276,7 @@
         resources[path] = body;
         if (path === 'home' || homeCard({ path })) ready();
       } catch (error) { if (!liveHome) throw error; }
-    })).then(() => pending = false);
+    }
     async function confirm() {
       // 只核对发出末检之前已到的正文。单路撤回不能在后半批复现。
       const approved = new Map(), parts = Object.create(null), arrived = Object.keys(resources);
@@ -2292,14 +2293,37 @@
       }
       return { last: row.id, resources: parts, selected: approved, proof: after };
     }
-    // 通常整批只末检一次。有慢卡时先交已核准的卡，余项沿用本轮截止时间。
-    if (liveHome && selected.size > 1) {
-      await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
-      clearTimeout(timer);
-      if (pending) apply(await confirm(), true);
+    // 一次最多补取一组退订过的独立卡。与在途慢卡共用原时限，已核准的先交。
+    let batch = [...selected].filter(([path]) => paths.has(path)), outstanding;
+    for (;;) {
+      let done = false, timer;
+      const firstBody = new Promise(resolve => ready = resolve);
+      const jobs = batch.map(load);
+      const homeJob = jobs[batch.findIndex(([path]) => path === 'home')];
+      if (outstanding) jobs.push(outstanding);
+      const all = Promise.all(jobs).then(() => done = true);
+      if (liveHome && jobs.length > 1) {
+        await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
+        clearTimeout(timer);
+      } else await all;
+      outstanding = done ? null : all;
+      const file = await confirm();
+      batch = [];
+      // 首页本身仅仅慢时，已核的卡先显示，等首页结果明确再决定是否补读。
+      const waitHome = reserve.size && selected.has('home') && !file.resources.home && !done;
+      if (waitHome) {
+        if (!apply(file, true)) return file;
+        await homeJob;
+        if (publicPaused || signal.aborted || !lastReading) return file;
+        if (resources.home && !done && !apply(await confirm(), true)) return file;
+      }
+      if (reserve.size && (!selected.has('home') || !resources.home)) {
+        batch = [...selected].filter(([path]) => reserve.has(path) && currentEntries().some(item =>
+          item.path === path && !item.withdrawn && !item.publicationRevoked));
+        reserve.clear();
+      }
+      if (!outstanding && !batch.length || !waitHome && !apply(file, true)) return file;
     }
-    await all;
-    return confirm();
   }
   let lastReading;
   // 对话页先订页头，但云端备用组里只有名单和统计。首页的一栏没到，已读到的本人名单仍照原规则判断断连。
@@ -2464,6 +2488,7 @@
       fallbackFile.removed = removed;
       fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+      return request === lastReading;
     }
   }
   function resetFallback() {
