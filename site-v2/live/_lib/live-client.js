@@ -1879,9 +1879,10 @@
         }
       }, Math.ceil(until - performance.now()));
     }
-    if (livePage && usingBackup && !e.token && !itemDetail(e) && e.token === device()) {
+    if (livePage && !itemDetail(e) && e.token === device() && (usingBackup && !e.token ||
+        fallbackFile?.directoryMissing && state.meta.source === 'fallback' && !e.awaitingPairing)) {
       if (state.meta.withdrawn && !e.withdrawn && e.data) forgetData(e);
-      e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
+      if (!e.token) e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
         ? { data: state.data, at: state.meta.at, rev: state.meta.rev, seq: state.meta.seq,
           addressKind: state.meta.addressKind, rules: fallbackRules(e) } : null;
     }
@@ -2178,7 +2179,7 @@
   // 一样资源回“公开判定更新中”（live_publication_revoked）：只空这一块、写明为什么，
   // 别的块照常显示、照常读，不清整页（M970；主控按工程卡“访客口径”定：只放宽不收紧，藏太多才是毛病）。
   function revokePublication(e, body) {
-    resetFallback();
+    if (!fallbackFile?.directoryMissing || isMain(e)) resetFallback();
     forgetData(e);
     clearFailure(e);
     e.withdrawn = true;
@@ -2224,7 +2225,7 @@
       if (tableGroup === 'automation') resources['automation?view=summary'] = resources.automation;
       return { last: ids.join(':'), resources, groups };
     }
-    const first = await directJson(directDir, signal, 'directory'), index = first.value, row = index?.generations?.[0];
+    const first = await directJson(directDir, signal, 'initial-directory'), index = first.value, row = index?.generations?.[0];
     if (!row?.id || index.offline_generation !== row.id || index.v !== 1 || index.policy !== visitorPolicy) throw Error('public-rules');
     restrict(row.routes, index.rules);
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
@@ -2321,6 +2322,39 @@
   const pairedLedger = e => ['/live/ledger', '/live/issue'].includes(liveRoute) && !publicView && e.token && e.token !== rejectedToken;
   const pairedChats = e => liveRoute === '/live/chats' && !publicView &&
     (e.token ? e.token !== rejectedToken : viewerKind === 'owner' && viewerToken === e.token);
+  // 总目录缺失只认当前设备、同一身份的独立在线读数。各卡各算期限，不拿待办给别的卡续期。
+  const homeCard = row => ['items', 'ledger', 'computer', 'tasks?scope=scheduled'].includes(row.path);
+  function homeLiveFor(row) {
+    // 来源暂缺或本次正在准备，只沿用原答复和原采时。其它失败、未核准和撤回仍收起。
+    const pending = row.status === 503 && row.sectionUnavailable || row.status === 202 && row.warming && row.failSince;
+    if (!homeCard(row) && !['home?view=header', 'computer/hardware'].includes(row.path)) return 0;
+    if (!row.freshAt || row.source !== 'net' || row.visitorAt !== false || row.publicFallback || row.awaitingPairing ||
+        row.token !== viewerToken || row.answeredViewer !== viewerKind || row.viewer.kind !== viewerKind ||
+        row.viewer.device === 'invalid' || row.validatedLink?.state !== 'online' || row.withdrawn || row.publicationRevoked ||
+        !pending && (row.warming || row.failSince || ![200, 304].includes(row.status)) ||
+        missedReading(row.data) || restricted(row.data) || row.data.stale || ['stale', 'old', 'unknown'].includes(row.data.q) ||
+        ['stale', 'old'].includes(row.data.state) || row.path === 'items' && !Array.isArray(row.data.items)) return 0;
+    const stamp = sourceTime(row.data);
+    const age = Date.parse(clock()) - Date.parse(stamp === undefined ? row.at : stamp);
+    const limit = Math.min(row.resource === 'computer/hardware' ? 15 : 600, row.data.stale_after ?? Infinity, row.stale_after ?? Infinity) * 1000;
+    return age >= 0 ? limit - age : 0;
+  }
+  function keepHomeReads(e, file) {
+    if (!file.directoryMissing || e?.path !== 'home' || e.withdrawn || e.publicationRevoked || e.awaitingPairing ||
+        latestConnection()?.state === 'offline' || publicPaused || globalThis.navigator?.onLine === false || e.token !== viewerToken ||
+        e.viewer.kind !== viewerKind || e.viewer.device === 'invalid' || e.token && e.token === rejectedToken) return false;
+    const active = connectionEntries().filter(row => row.listeners.size).map(row => [row, homeLiveFor(row)]);
+    clearTimeout(file.expiry);
+    if (!active.some(([row, ms]) => homeCard(row) && ms > 0)) return false;
+    // 总目录没有核准上次的整包，只撤整包。仍在订阅的独立卡按自己的答复继续显示。
+    if (e.data || e.publicFallback) forgetData(e);
+    file.expiry = later(() => {
+      if (fallbackFile !== file || e.stopped || e.token !== device()) return;
+      file.wait = keepHomeReads(e, file);
+      for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+    }, Math.min(...active.map(([, ms]) => ms).filter(ms => ms > 0)));
+    return true;
+  }
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden || pairedLedger(e) || pairedChats(e)) return;
     const issued = chatPage ? ++readSequence : 0;
@@ -2332,7 +2366,8 @@
       const selected = new Map([...old.selected].filter(([path]) => same && validAudience(routes?.[path])));
       if (selected.size !== old.selected.size) apply({ ...old, selected,
         resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
-    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {} });
+    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
+      directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory' });
     request.then(apply);
     function apply(file, interim = false) {
       if (request !== lastReading) return;
@@ -2353,7 +2388,7 @@
             new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) return;
       }
       const keep = !offline() && currentReading(e).data != null;
-      const keepList = !offline() && keepListReads(file);
+      const keepList = !offline() && (keepListReads(file) || keepHomeReads(e, file));
       // 同一资源的另一时段或分组第一次失败，不代表已读的主表也断了。首开主表失败照旧用核准的备用。
       const keepSection = !offline() && file.selected && (viewSection || liveRoute === '/live/traffic') &&
         globalThis.navigator?.onLine !== false && connectionEntries().some(main => main !== e && !main.awaitingPairing && main.listeners.size &&
@@ -2371,6 +2406,7 @@
       }
       const removed = new Set(fallbackFile?.removed);
       for (const path of Object.keys(fallbackFile?.resources || {})) if (!Object.hasOwn(file.resources, path)) removed.add(path);
+      clearTimeout(fallbackFile?.expiry);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
       fallbackFile.removed = removed;
       fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
@@ -2378,6 +2414,7 @@
     }
   }
   function resetFallback() {
+    clearTimeout(fallbackFile?.expiry);
     lastReading = null;
     fallbackFile = null;
   }
@@ -2410,7 +2447,8 @@
     e = currentReading(e);
     if (e.awaitingPairing && e.token !== device()) return e;
     if (e.withdrawn || e.publicationRevoked || pairedChats(e)) return e;
-    if (!backupAllowed()) {
+    const missing = fallbackFile?.directoryMissing && fallbackFile.wait && (e.data || e.publicFallback) && !(homeLiveFor(e) > 0);
+    if (!backupAllowed() && !missing) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
       const held = e.publicFallback;
       const waiting = held?.until > performance.now() && !Array.isArray(e.data?.items) && e.token === device() &&
@@ -2982,6 +3020,8 @@
           keepReading(e, viewer);
           usePrevious(e, viewer);
         }
+        if (renewed && fallbackFile?.directoryMissing && (fallbackFile.wait || homeCard(e)))
+          fallbackFile.wait = keepHomeReads(connectionEntries().find(isMain), fallbackFile);
         // 页眉先失败、清单后成功，也按清单先到时的同一套规则判断。已判断连仍由主读口恢复。
         if (renewed && fallbackFile?.last && !fallbackFile.wait && ownerList(e) && keepListReads(fallbackFile)) fallbackFile.wait = true;
         // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。

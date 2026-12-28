@@ -1642,7 +1642,7 @@
       if (pending) {
         connWaitBorn ??= performance.now();
         link.classList.add('is-reading-live');
-        if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
+        if (!say.firstElementChild?.querySelector('.wait__tail')) say.innerHTML =
           '<span class="wait wait--ribbon">' + waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>' + waitTrack + '</span>';
         const wait = say.firstElementChild, bar = wait.querySelector('.wait__track > i');
         const tick = () => {
