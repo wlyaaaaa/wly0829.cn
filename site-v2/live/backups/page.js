@@ -582,9 +582,9 @@
       h:'M3 10l3-6h12l3 6v3H3z M3 10h18 M5 13l-2 4v3h18v-3l-2-4 M3 17h18',
       photos:'M7 19a5 5 0 1 1 .4-10A6.5 6.5 0 0 1 20 11a4.2 4.2 0 0 1-2 8z',
       local:'M3 4h18v13H3z M12 17v3 M8 20h8 M3 14h18',
-      google:'M6 18a4.5 4.5 0 0 1 .3-9A6 6 0 0 1 18 9a4.5 4.5 0 1 1 0 9z M9 15l3-5 3 5z',
+      google:'M6 18a4.5 4.5 0 0 1 .3-9A6 6 0 0 1 18 9a4.5 4.5 0 1 1 0 9z',
     };
-    const card = (key, label, value, extra = '') => `<div class="backup-${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg><div><span>${esc(label)}</span>${value}${extra}</div></div>`;
+    const card = (key, label, value, extra = '', href = '') => `<div class="backup-${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg><div><span>${href ? `<a href="${esc(route(href))}">${esc(label)} ›</a>` : esc(label)}</span>${value}${extra}</div></div>`;
     function requiredUnread() {
       // G 盘三个数各说各的（M382）：required_missing 确认没有副本，required_unconfirmed 副本这一轮没核对成，
       // required_unread 只是副本没记内容日期、照样核过有副本，不写成“没确认有副本”（M849）；没给的不写
@@ -621,13 +621,18 @@
     cards.push(card('local','仅本地未上云', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>`
       : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
     // Google 账号空间：云盘、邮件和相册共用一份配额；照各自回包给，旧值带原来的测量时刻并标没刷新（PCConfig dashboard-api-contract 459、657）
-    const g = d.google_drive || {};
-    const tb = n => n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : `${(n / 2 ** 30).toFixed(1)} GB`;
-    const at = g.observed_at || g.at, old = !!at && Number.isFinite(g.stale_after) && Date.now() - Date.parse(at) > g.stale_after * 1000;
-    const value = Number.isFinite(g.free_bytes) ? big(`还剩 ${tb(g.free_bytes)}`, true) : `<small>${viewer === 'public' ? '具体容量只有本人看得到' : esc(missing('可用空间'))}</small>`;
-    const facts = ['云盘、邮件和相册共用', at && `测于 ${stamp(at)}`].filter(Boolean);
-    const capacity = Number.isFinite(g.total_bytes) ? `共 ${tb(g.total_bytes)}` : '';
-    cards.push(card('google','Google 空间', value, disclose([capacity, old && '没刷新'].filter(Boolean).join(' · ') || '空间说明', `<small>${esc(facts.join(' · '))}</small>`)));
+    const tb = n => n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : U.gb.scaled(n);
+    const quota = (name, g, note) => {
+      if (viewer !== 'owner' && g?.content_locked) return `<small>${name} 仅本人可见</small>`;
+      const at = g?.observed_at || g?.at;
+      const old = g?.q === 'stale' || Number.isFinite(g?.stale_after) && Date.now() - Date.parse(at) > g.stale_after * 1000;
+      const value = Number.isFinite(g?.free_bytes) ? `<b>${tableUnit(tb(g.free_bytes))}</b>` :
+        `<small>${offline() ? esc(missing()) : U.waitMissingHtml(nextAt, '待补读数', failedRead || g?.read_error)}</small>`;
+      const facts = [Number.isFinite(g?.total_bytes) && '共 ' + tb(g.total_bytes), note, at && `测于 ${stamp(at)}`].filter(Boolean);
+      const label = `<span class="cloud-balance">${name} ${value}</span>` + (old ? `<small>没刷新${at ? ' · ' + stamp(at) : ''}</small>` : '');
+      return disclose(label, `<small>${esc(facts.join(' · '))}</small>`);
+    };
+    cards.push(card('google', '云盘剩余', quota('夸克', d.quark, '主盘'), quota('Google', d.google_drive, '云盘、邮件和相册共用'), '/live/storage/#cloud-card'));
     U.html($('backup-summary'), cards.join(''));
   }
   function render(d, revoked = false, paused = false) {
