@@ -300,7 +300,7 @@ python -B -X utf8 tools/update.py --batch $batch convert
 npm run build
 # 巡检偶发超时或单页失败时，同版可加 --retry-failed 或 --merge-from <上次的 scan-result.json> 续扫；只改纯静态页且未触及实况页面或共用实况脚本时，无关实况接口 502/503 会记为「非本次改动引起」而不阻断发布。
 python -B -X utf8 tools/update.py --batch $batch scan --dist dist
-# 外壳、排版引擎或共享脚本有变化时，用这一行代替上一行
+# 改动外壳、排版引擎或共享脚本时，取消下行注释并用它代替上行。施工中途把 all 换成实际受影响页和代表页的路径（用英文逗号分隔），到里程碑和宣布完成前才用 all 扫全站。
 # python -B -X utf8 site-astro/tools/scan_glance.py --dist dist --pages all --out '<本轮目录>/scan'
 python -B -X utf8 tools/update.py --batch $batch publish --dist dist --dry-run
 # 扫描提示在线上现版同样出现的，按发布说明写 scan-review.json，预演和正式发布都加 --scan-review <文件>
