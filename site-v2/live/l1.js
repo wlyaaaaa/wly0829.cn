@@ -1729,7 +1729,7 @@
     const collectionGap = received?.gap;
     const gapStart = recordStamp(collectionGap?.from), gapEnd = recordStamp(collectionGap?.to);
     const lostPeriod = collectionGap?.text === '数据有缺口，原因没查到' && gapStart && gapEnd
-      ? `${gapStart}–${gapEnd}的数据没传回${connection ? '' : '电脑'}，原因还不知道` : collectionGap?.text;
+      ? `${gapStart}–${gapEnd} 这段时间缺少记录，原因还不知道` : collectionGap?.text;
     const reason = offline ? d.offline?.cause : lostPeriod || (!(batteryHot || storageHot) && ['yellow', 'red'].includes(d?.level) ? d?.reason : null);
     // 卡底那行有原因时会写成“手机连接状态暂时读不到 · 原因”：卡头就不再说这句，照读不到的老说法写（判 C2b 末尾；留卡底原有那行，同 7ad0f7f13）
     const text = unknown ? unclear && !(reason && connection) ? '手机连接状态' + U.againWord : U.collectionText("手机", d) : offline ? phoneOffText(d) : value('screen_on') != null ? `手机${usage}${value('unlocks') == null ? '' : ` · ${unlocks}`}` : d.text || `手机${usage} · ${unlocks}`;

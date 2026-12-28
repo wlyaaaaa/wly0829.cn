@@ -25,6 +25,9 @@ from playwright.sync_api import Error as BrowserError, sync_playwright
 
 from shift_compare_report import compare
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
+from live_detail_samples import DETAILS, LISTS, OTHER_SAMPLE, candidates, detail_gap, listing, samples
+
 SITE = 'https://wly0829.cn'
 LOCAL = 'http://127.0.0.1:17382'  # All responses are fulfilled in the capture browser.
 MCP = 'https://mcp.wly0829.cn/computer-access/'
@@ -34,15 +37,6 @@ VIEW_SCALE = {(2560, 1440): 1.5, (1440, 2560): 1.5}
 CPU_LIMIT = 90
 PAUSE_POLL_INTERVAL = 60
 BUILD_SCRIPTS = ('/scripts/build-site.py', '/site-assembly/组装.py')
-DETAILS = {
-    '/live/item/': '/live/items/',
-    '/live/chat/': '/live/chats/',
-    '/live/automation/run/': '/live/automation/',
-    '/live/automation/work/': '/live/automation/',
-    '/live/issue/': '/live/ledger/',
-    '/live/task/': '/live/tasks/',
-    '/live/backup/': '/live/backups/',
-}
 INIT = """try {
   localStorage.setItem('wly-site-self','1');
   sessionStorage.setItem('wly-live-view','public');
@@ -290,34 +284,54 @@ def scene_row(requested, viewport):
                 image=None, missing=[], cpu_before=None, cpu_after=None)
 
 
-def scenario(ctx, dist, objects, packets, clock, row, image):
+def scenario(ctx, dist, objects, packets, clock, row, image, listings, paired):
     requested = row['path']
     route_path = urlsplit(requested).path
     if route_path not in dist.pages and not dist.file(requested).is_file():
         return dict(row, absent=True, ok=True)
-    page = ctx.new_page()
     replay = Replay(dist, objects, packets)
-    page.route('**/*', replay.route)
-    page.on('request', replay.begin)
-    for event in ('requestfinished', 'requestfailed'):
-        page.on(event, replay.end)
-    try:
-        page.bring_to_front()  # This is the disposable, windowless Chrome.
+    def open_page():
+        page = ctx.new_page()
+        page.route('**/*', replay.route)
+        page.on('request', replay.begin)
+        for event in ('requestfinished', 'requestfailed'):
+            page.on(event, replay.end)
         page.clock.set_fixed_time(clock)
-        parent = DETAILS.get(route_path)
-        if parent and requested == route_path:
-            page.goto(LOCAL + parent, wait_until='load', timeout=25000)
+        return page
+
+    def visit(parent):
+        with open_page() as source:
+            response = source.goto(LOCAL + parent, wait_until='load', timeout=25000)
+            settle(source, replay)
+            row.setdefault('listings', []).append(dict(requested=parent, actual=source.url.removeprefix(LOCAL)))
+            if not response or response.status != 200 or replay.missing:
+                raise RuntimeError('取样列表缺页面、资源或固定回包')
+            return listing(source, parent)
+
+    page = open_page()
+    try:
+        choices = iter(())
+        if route_path in DETAILS and requested == route_path:
+            if row['key'] in paired:
+                requested = paired[row['key']]
+            else:
+                choices = candidates(route_path, visit, listings)
+                requested = next(choices, None)
+                if not requested:
+                    raise RuntimeError('所查上级列表未给出公开详情样例')
+        while True:
+            page.bring_to_front()  # This is the disposable, windowless Chrome.
+            if route_path in DETAILS:
+                row['sample'] = requested
+            response = page.goto(LOCAL + requested, wait_until='load', timeout=35000)
+            if not response or response.status != 200:
+                raise RuntimeError(f"页面 HTTP {response.status if response else '无响应'}")
             settle(page, replay)
-            requested = page.evaluate("""route => [...document.querySelectorAll('a[href]')].map(a => new URL(a.href))
-              .map(u => [(u.pathname === '/live/automation/' && u.searchParams.has('work')
-                ? '/live/automation/work/' : u.pathname), u.pathname + u.search + u.hash, u.search])
-              .find(([path, _, query]) => path === route && query)?.[1]""", route_path)
-            if not requested:
-                raise RuntimeError('上一层的固定回包未给出详情样例')
-        response = page.goto(LOCAL + requested, wait_until='load', timeout=35000)
-        if not response or response.status != 200:
-            raise RuntimeError(f"页面 HTTP {response.status if response else '无响应'}")
-        settle(page, replay)
+            if route_path not in DETAILS or replay.missing: break
+            gap = detail_gap(page, route_path, requested)
+            if gap not in OTHER_SAMPLE or not (alternate := next(choices, None)): break
+            row.setdefault('other_samples', []).append(dict(sample=requested, landing=page.url.removeprefix(LOCAL), reason=gap))
+            requested = alternate
         if page.locator('html.mo-on, html.mo-hide').count():
             # The shared motion runtime starts its ambient layer 1.8 s after opening.
             page.wait_for_function('() => performance.now() >= 3000', timeout=5000)
@@ -329,13 +343,19 @@ def scenario(ctx, dist, objects, packets, clock, row, image):
         if page.locator('.wall .piece').count():
             page.wait_for_function("() => !document.querySelector('.wall .piece.mo-entering')", timeout=9000)
         row['actual'] = page.url.removeprefix(LOCAL)
+        if route_path in LISTS and not replay.missing and urlsplit(page.url).path == route_path:
+            if (route_path not in DETAILS or not detail_gap(page, route_path, requested)) and (links := samples(page)):
+                listings.setdefault(requested.split('#')[0], {}).update(links)
         elements, animations = frames(page, image, urlsplit(row['actual']).path, replay)
         if replay.clipped is not None:
             row['clipped'] = replay.clipped
         row.update(elements=elements, animations=animations, image=image.name)
+        if route_path in DETAILS and (gap := detail_gap(page, route_path, requested)):
+            row['error'] = gap
     except (BrowserError, RuntimeError) as error:
         row['error'] = str(error).splitlines()[0]
     finally:
+        row['actual'] = page.url.removeprefix(LOCAL)
         page.close()
     row['missing'] = sorted(replay.missing)
     row['ok'] = not (row.get('error') or row['missing'])
@@ -368,9 +388,9 @@ def wait_for_resume(pause_file):
         print('暂停标记已删除，继续拍摄', flush=True)
 
 
-def capture(browser, dist, rows, out, objects, packets, clock, pause_file):
+def capture(browser, dist, rows, out, objects, packets, clock, pause_file, paired):
     began = time.monotonic()
-    pending = deque(rows)
+    pending, listings = deque(rows), {}
     version = dist.identity['release_id']
     source = dist.identity.get('source_commit', 'Unknown')
     print(f'本机成品 {version} · 源码 {source} · Chrome {browser.version}', flush=True)
@@ -392,7 +412,9 @@ def capture(browser, dist, rows, out, objects, packets, clock, pause_file):
             try:
                 ctx.add_init_script(INIT)
                 ctx.add_init_script(script)
-                shot = scenario(ctx, dist, objects, packets, clock, dict(row), image)
+                shot = scenario(ctx, dist, objects, packets, clock, dict(row), image, listings.setdefault((width, height), {}), paired)
+                if shot.get('sample'):
+                    paired.setdefault(row['key'], shot['sample'])
                 cpu_after = psutil.cpu_percent(.25)
             finally:
                 ctx.close()
@@ -555,13 +577,15 @@ def main():
             inputs = ((old, before, new.objects | old.objects), (new, after, old.objects | new.objects))
             for _, out, _ in inputs:
                 out.mkdir()
+            paired = {}  # 同一视口的新旧两版只拍同一个对象，补回包后成对重取。
             runs = [capture(browser, dist, [scene_row(r, v) for v in VIEWS for r in routes],
-                            out, objects, packets, clock, args.pause_file) for dist, out, objects in inputs]
+                            out, objects, packets, clock, args.pause_file, paired) for dist, out, objects in inputs]
 
             def retake(keys):
+                paired.clear()
                 for run, (dist, out, objects) in zip(runs, inputs):
                     rows = [scene_row(r['path'], (r['width'], r['height'])) for r in run['rows'] if r['key'] in keys]
-                    shot = capture(browser, dist, rows, out, objects, packets, clock, args.pause_file)
+                    shot = capture(browser, dist, rows, out, objects, packets, clock, args.pause_file, paired)
                     run['seconds'] = round(run['seconds'] + shot['seconds'], 2)
                     renewed = {r['key']: r for r in rows}
                     run['rows'] = [renewed.get(r['key'], r) for r in run['rows']]

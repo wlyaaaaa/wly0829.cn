@@ -42,8 +42,9 @@ window.scanGlance = config => {
   const owner = e => { let a = e; while (a.parentElement && a !== body && /^(inline|contents)$/u.test(css(a).display)) a = a.parentElement; return a; };
   const hidden = [], clipped = [], overlaps = [], blank = [], placeholders = [], dates = [], duplicateHeadings = [], duplicateCards = [], overflowElements = [], records = [];
   const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT); let node;
+  const textRects = range => [...range.getClientRects()].filter(r => r.width > t.text_rect_px && r.height > t.text_rect_px);
   while ((node = walker.nextNode())) { const e = node.parentElement, text = norm(node.nodeValue); if (!e || !/[\p{L}\p{N}\uFFFD]|\{\{/u.test(text) || e.closest('svg,[aria-hidden="true"],[role="presentation"],[role="none"],.sr-only,.visually-hidden,.visuallyhidden,.screen-reader-only,.screen-reader-text,.sr_only,.visually-hidden-focusable:not(:focus-within)') || state(e).skip) continue;
-    const range = document.createRange(); range.selectNodeContents(node); const rs = [...range.getClientRects()].filter(r => r.width > t.text_rect_px && r.height > t.text_rect_px); if (!rs.length) continue;
+    const range = document.createRange(); range.selectNodeContents(node); const rs = textRects(range); if (!rs.length) continue;
     const why = [...state(e).why]; if (/rgba\([^)]*,\s*0\)/u.test(css(e).color) && !parseFloat(css(e).webkitTextStrokeWidth)) why.push('文字颜色完全透明'); if (rs.every(r => r.right <= 0 || r.left >= vw)) why.push('全部文字位于页面左右范围之外'); records.push({ e, node, text, rs, r: range.getBoundingClientRect(), block: owner(e), why }); }
   // 裁切和重叠都按实际字形判断：先用文字行框找候选，再逐字用 Range 取字框，按 canvas 字形度量缩到墨迹范围复核。
   const ink = document.createElement('canvas').getContext('2d'), inkCache = new WeakMap();
@@ -200,11 +201,26 @@ window.scanGlance = config => {
   const links = [...body.querySelectorAll('a[href]')].map(e => ({ href: e.href, text: norm(e.innerText || e.textContent).slice(0, t.excerpt_chars) }));
   const imageGroups=new Map(); for(const e of body.querySelectorAll('main img')){const b=e.getBoundingClientRect();if(!visible(e)||b.width<t.duplicate_image_width||b.height<t.duplicate_image_height||!e.currentSrc)continue;const key=e.currentSrc;if(!imageGroups.has(key))imageGroups.set(key,[]);imageGroups.get(key).push(e);}
   const duplicateImages=[...imageGroups].filter(([src,es])=>es.length>1).map(([src,es])=>pack(es[0],es[0].alt,'同一页重复可见大图',{src,count:es.length,rects:es.map(e=>rect(e.getBoundingClientRect()))}));
-  const blocked=[], probes=[...exposed].filter(r=>!allow(r.e)).flatMap(r=>r.rs.map(z=>({e:r.e,text:r.text,r:z,kind:'text',x:(z.left+z.right)/2+scrollX,y:(z.top+z.bottom)/2+scrollY}))), origin={x:scrollX,y:scrollY}, coveredSeen=new Set();
-  for(const e of body.querySelectorAll('a,button,[role="button"]')) if(visible(e)) {const r=controlRect(e);if(r)probes.push({e,r,kind:'control',x:(r.left+r.right)/2+scrollX,y:(r.top+r.bottom)/2+scrollY});}
+  const blocked = [], origin = { x: scrollX, y: scrollY }, coveredSeen = new Set(), lineRange = document.createRange();
+  const probes = [...exposed].filter(r => !allow(r.e)).flatMap(r => r.rs.map((z, line) => ({
+    e: r.e, node: r.node, text: r.text, r: z, line, kind: 'text', y: (z.top + z.bottom) / 2 + scrollY
+  })));
+  for(const e of body.querySelectorAll('a,button,[role="button"]')) if(visible(e)) {const r=controlRect(e);if(r)probes.push({e,r,kind:'control',y:(r.top+r.bottom)/2+scrollY});}
   probes.sort((a,b)=>a.y-b.y); let bucket=-1;
-  for(const p of probes) { const next=Math.floor(p.y/(innerHeight*t.probe_band_fraction)); if(next!==bucket){bucket=next;scrollTo({top:Math.max(0,next*innerHeight*t.probe_band_fraction-innerHeight*t.probe_margin_fraction),left:origin.x,behavior:'instant'});} const current=p.kind==='control'?controlRect(p.e):null;if(p.kind==='control'&&!current)continue;const x=current?(current.left+current.right)/2:p.x-scrollX,y=current?(current.top+current.bottom)/2:p.y-scrollY; if(x<0 || x>=innerWidth || y<0 || y>=innerHeight) continue; const hit=document.elementFromPoint(x,y);
+  for (const p of probes) {
+    const next = Math.floor(p.y / (innerHeight * t.probe_band_fraction));
+    if (next !== bucket) {
+      bucket = next;
+      scrollTo({ top: Math.max(0, next * innerHeight * t.probe_band_fraction - innerHeight * t.probe_margin_fraction), left: origin.x, behavior: 'instant' });
+    }
+    // 原坐标用于分屏和截图定位。吸顶层不随文档等距移动，命中测试要重取这一行的视口坐标。
+    if (p.kind === 'text') lineRange.selectNodeContents(p.node);
+    const current = p.kind === 'control' ? controlRect(p.e) : textRects(lineRange)[p.line];
+    if (!current) continue;
+    const x = (current.left + current.right) / 2, y = (current.top + current.bottom) / 2;
+    if (x < 0 || x >= innerWidth || y < 0 || y >= innerHeight) continue;
     if (p.kind === 'control') {
+      const hit = document.elementFromPoint(x,y);
       const e = p.e, disabled = e.disabled || e.getAttribute('aria-disabled') === 'true';
       const reason = norm(e.dataset.disabledReason || e.getAttribute('aria-description') || (e.getAttribute('aria-describedby') || '').split(/\s+/u).map(id => document.getElementById(id)?.textContent).join(' '));
       const written = reason || new RegExp(q.disabled_reason_pattern, 'u').test(norm(e.title + ' ' + e.textContent));
@@ -213,10 +229,32 @@ window.scanGlance = config => {
       const reaches = hit && (hit === e || e.contains(hit));
       const message = disabled ? '禁用却没有说明原因' : reaches ? null : css(e).pointerEvents === 'none' ? 'pointer-events 为 none' : '中心点被其他元素挡住';
       if (message) blocked.push(pack(e, e.textContent, message, {blocker:hit?sel(hit):null}, {left:p.r.left,top:p.r.top+origin.y-scrollY,width:p.r.width,height:p.r.height}));
+    } else {
+      const layers = media.filter(({e}) => {
+        if (css(e).pointerEvents !== 'none' || allow(e) || !e.matches('img,canvas,video,' + q.cards)) return false;
+        const z = e.getBoundingClientRect();
+        return x >= z.left && x <= z.right && y >= z.top && y <= z.bottom;
+      }).map(r => r.e);
+      // 穿透点击的文字也要参与层叠比较，否则只能命中它背后的图。
+      if (css(p.e).pointerEvents === 'none' && !layers.includes(p.e)) layers.push(p.e);
+      const disabledPaint = layers.map(e => [e, e.getAttribute('style')]);
+      try {
+        for (const [e, style] of disabledPaint) e.setAttribute('style', (style || '') + ';pointer-events:auto!important');
+        const cover = document.elementFromPoint(x, y)?.closest('img,canvas,video,' + q.cards);
+        if (!cover || cover.contains(p.e) || p.e.contains(cover) || allow(cover) || state(cover).alpha < t.opaque_alpha) continue;
+        const s = css(cover), key = sel(p.e) + '|' + sel(cover);
+        const opaque = /^(IMG|CANVAS|VIDEO)$/u.test(cover.tagName) || s.backgroundImage !== 'none'
+          || /rgb\(/u.test(s.backgroundColor) || /rgba\([^,]+,[^,]+,[^,]+,\s*1\)/u.test(s.backgroundColor);
+        if (opaque && !coveredSeen.has(key)) {
+          coveredSeen.add(key);
+          overlaps.push(pack(p.e, p.text, '文字中心被不透明图片或卡片盖住', { otherSelector: sel(cover) },
+            { left: p.r.left, top: p.r.top + origin.y - scrollY, width: p.r.width, height: p.r.height }));
+        }
+      } finally {
+        for (const [e, style] of disabledPaint) style === null ? e.removeAttribute('style') : e.setAttribute('style', style);
+      }
     }
-    else { const disabledPaint=media.filter(r=>{if(css(r.e).pointerEvents!=='none'||allow(r.e)||!r.e.matches('img,canvas,video,'+q.cards))return false;const z=r.e.getBoundingClientRect();return x>=z.left&&x<=z.right&&y>=z.top&&y<=z.bottom;}).map(r=>[r.e,r.e.getAttribute('style')]); try { for(const [e] of disabledPaint)e.style.setProperty('pointer-events','auto','important'); const cover=document.elementFromPoint(x,y)?.closest('img,canvas,video,'+q.cards);
-      if(!cover || cover.contains(p.e) || p.e.contains(cover) || allow(cover) || state(cover).alpha<t.opaque_alpha) continue; const s=css(cover), opaque=/^(IMG|CANVAS|VIDEO)$/u.test(cover.tagName) || (s.backgroundImage!=='none') || /rgb\(/u.test(s.backgroundColor) || /rgba\([^,]+,[^,]+,[^,]+,\s*1\)/u.test(s.backgroundColor), key=sel(p.e)+'|'+sel(cover); if(opaque&&!coveredSeen.has(key)){coveredSeen.add(key);overlaps.push(pack(p.e,p.text,'文字中心被不透明图片或卡片盖住',{otherSelector:sel(cover)},{left:p.r.left,top:p.r.top+origin.y-scrollY,width:p.r.width,height:p.r.height}));}
-    } finally { for(const [e,style] of disabledPaint)style===null?e.removeAttribute('style'):e.setAttribute('style',style); } } }
+  }
   scrollTo({top:origin.y,left:origin.x,behavior:'instant'});
   const classify=(category,rows)=>rows.map(r=>({category,...r}));
   return {title:document.title,height:Math.max(body.scrollHeight,document.documentElement.scrollHeight),links,failures:[...classify('blank',blank.filter(r=>r.emptyScreen)),...classify('overlap',overlaps),...classify('clipped',clipped),...classify('image',images),...classify('blocked',blocked)],hints:[...classify('blank',blank.filter(r=>!r.emptyScreen)),...classify('imbalance',imbalance),...classify('hidden',hidden),...classify('placeholder',placeholders),...classify('duplicate_heading',duplicateHeadings),...classify('duplicate_card',duplicateCards),...classify('duplicate_image',duplicateImages),...classify('overflow',overflowElements),...classify('date',dates)]};

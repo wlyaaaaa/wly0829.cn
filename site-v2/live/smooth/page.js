@@ -140,7 +140,7 @@
   function classifyCounts(summary) {
     const values = eventCounts(summary), readings = {}, gaps = [];
     const span = classifiedWindow(), sampledAt = seconds(summary?.program_sampled_at);
-    const notes = Array.isArray(summary?.count_notes) ? summary.count_notes.join('').trim() : '';
+    const notes = Array.isArray(summary?.count_notes) ? summary.count_notes.join('').trim() : null;
     let full = true;
     for (const { id, label } of eventKinds) {
       const missing = summary?.[`${id}_event_gaps`] ?? summary?.[`${id}_gaps`], value = values[id];
@@ -148,15 +148,17 @@
       const sampled = id === 'hang' && Array.isArray(missing) && seconds(span?.from) <= sampledAt && sampledAt <= seconds(span?.to);
       full &&= complete && finite(value);
       if (finite(value) && (value > 0 || complete || sampled)) readings[id] = `${complete ? ' ' : '已记录 '}${value} 次`;
-      if (notes) continue;
-      if (Array.isArray(missing) && missing.length) gaps.push(gapReading(label, missing));
-      else if (summary?.[`${id}_complete`] === false) gaps.push(label + '计数不全');
+      // 新版说明只解释游戏画面。程序无响应另按本项的完整标记和缺段判断。
+      if (id === 'game' && notes) continue;
+      const hasGaps = Array.isArray(missing) && missing.length > 0;
+      if (notes === null && hasGaps) gaps.push(gapReading(label, missing));
+      else if (hasGaps || summary?.[`${id}_complete`] === false) gaps.push(label + '计数不全');
     }
     const total = full && finite(summary.classified_total) ? summary.classified_total : null;
-    if (notes) gaps.push(gapWords(notes));
     const missingFrames = summary?.coverage?.without_frame_seconds;
     if (missingFrames > 0) gaps.push(`电脑显示在用的时间里，有 ${hours(missingFrames)}没采到可统计的前台帧`);
     if (readings.game || missingFrames > 0) gaps.push('游戏画面卡只统计有前台帧的时段');
+    if (notes) gaps.push(gapWords(notes));
     return { values, readings, gaps, total };
   }
   function renderHero() {
@@ -170,7 +172,7 @@
     const unknown = fg?.classification === 'unknown', name = U.sp(playedTitle(fg) || program(fg?.process_name));
     const stopped = readings.hang && '程序无响应' + readings.hang;
     const played = gameHistory(h), noGame = h?.played === false;
-    const game = readings.game && !(counts.game === 0 && (noGame || unknown)) && '游戏画面卡' + readings.game;
+    const game = readings.game && !(counts.game === 0 && noGame) && '游戏画面卡' + readings.game;
     const currentFPS = playing && status.frame && status.fps_state === 'ok' && finite(status.game_fps);
     const gap = status.fps_gap || (!fg ? '还没有这次的前台程序记录' :
       !status.fps_state && status.frame ? '这份旧记录没有同一段的实际帧数' : '没有连续的游戏帧数，算不出帧率');
@@ -797,11 +799,11 @@
   const hasRate = g => finite(g.avg_fps) || g.frame_points?.some(row => row.slice(1, 4).some(finite)) || measured({ points: g.fps_points });
   const recent = group => group?.rounds.findLast(g => hasRate(g) && g.frame_stats_version === 2 && (g.session_id || g.frame_points?.length)) ||
     group?.rounds.findLast(hasRate) || group?.rounds.at(-1);
-  // 按查看身份、场次和采集进度复用曲线。名单更新时，已结束且进度一致的场次不用重读。
+  // 补录逐帧记录时，场次起止和均帧覆盖时长都可能不变。按同一份记录复用曲线。
   const curves = new Map();
   let curveViewer;
   const curveVersion = (g, viewer = window.Live.viewerKind()) =>
-    g?.session_id ? JSON.stringify([viewer, g.session_id, sessionKey(g), g.end ?? null, g.covered_seconds ?? null, g.frame_stats_version ?? null]) : '';
+    g?.session_id ? JSON.stringify([viewer, g.session_id, sessionKey(g), g.end ?? null, g.covered_seconds ?? null, g.frame_stats_version ?? null, g.frame_evidence ?? null]) : '';
   const unopened = g => g.session_id && !curves.get(g.session_id)?.row && !g.frame_points?.length && !g.fps_points?.length;
   const curveOf = g => curves.get(g?.session_id)?.row || g;
   function normalizeCurve(g) {
@@ -1533,12 +1535,21 @@
       U.html(title.lastChild, group ? '' : `<b>${U.esc(U.sp(g.game_name) || '游戏')}</b><span>${range(g)}</span><span>${b > a ? '实际在前台 ' : ''}${lengthText(g)}</span>${step ? `<small>${step}</small>` : ''}${pickerBack}`, false);
       const score = (label, v, unit, reason, detail) => `<div><span>${label}</span>${finite(v) ? C.html(v, unit) :
         `<em>${reasonText[reason] || '这段没有这项记录'}</em>`}${detail ? `<em>${detail}</em>` : ''}</div>`;
+      // 跨进前台的逐帧记录能确认卡顿，即使计入均帧的整批记录里没有新帧。
+      const noNewFrames = key => {
+        const full = g[key], part = g[`${key}_measured`], covered = g[`${key}_covered_seconds`] > 0;
+        if (full > 0 || covered && part > 0) return false;
+        // 最低 1% 能证明有逐帧样本。卡顿次数仍只认卡顿这一项给的数。
+        if (key === 'game_events' && lowOf(g) > 0) return false;
+        // 只有跨界批次时可能覆盖整场，却没有一帧能归给这场游戏。
+        return g.frame_count === 0 || covered && part === null && (!finite(full) || g.frame_count == null);
+      };
       const sessionScore = (label, key, unit) => {
         const full = g[key], part = g[`${key}_measured`], covered = g[`${key}_covered_seconds`];
         const reason = g[`${key}_reason`], whole = finite(full);
         const time = finite(covered) && covered > 0 ? durationText(covered) : '';
         // 观测期内没新增帧，与有画面且没观察到卡顿分开。
-        if (g.frame_count === 0 || (time && !whole && part === null)) {
+        if (noNewFrames(key)) {
           const why = key === 'low_fps' ? '算不出最低 1%' : '无法判断卡顿';
           const measured = time ? `测了 ${time}，` : '';
           return `<div><span>${label}</span><em>${U.nowrap(`${measured}没测到新帧，${why}`)}</em></div>`;
@@ -1577,7 +1588,7 @@
         now.lastChild.firstChild.textContent = '本场　' + parts.join('　 · 　').replace('本场实测时段平均', '实测平均');
         const span = sec => finite(sec) && sec > 0 ? '（' + durationText(sec).replace('分钟', '分').replaceAll(' ', '') + '）' : '';
         if (frames && finite(g.avg_fps)) parts[0] = '实测 ' + C.value(g.avg_fps, 'FPS') + span(g.covered_seconds);
-        if (!finite(g.game_events) && finite(g.game_events_measured) && g.game_events_covered_seconds > 0 && g.frame_count !== 0)
+        if (!finite(g.game_events) && finite(g.game_events_measured) && g.game_events_covered_seconds > 0 && !noNewFrames('game_events'))
           parts[2] = '已见卡顿 ' + g.game_events_measured + ' 组' + span(g.game_events_covered_seconds);
         now.lastChild.lastChild.textContent = '本场 ' + parts.join(' · ');
       }

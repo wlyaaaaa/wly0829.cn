@@ -161,6 +161,35 @@
       const key = plan ? Math.floor(at / 1000) : variantOf(d) === 'schedule' ? run.run_key ?? at : at, prior = runs.get(key);
       if (!prior) runs.set(key, run);
       else {
+        // 同一轮的业务回执和 Windows 退出结果不同，结论和原因一起取，保留实例、起止和退出码。
+        if (plan && run === last && run.reason_code === 'operation_receipt' && run.result !== prior.result
+            && run.result !== 'running' && prior.result !== 'running') {
+          const receiptAt = time(run.result_at), previous = time(prior.result_at);
+          if (run.start == null || prior.start == null ||
+              ['never', 'not_started'].includes(prior.result) ||
+              (run.run_key && prior.run_key && run.run_key !== prior.run_key) ||
+              (run.start !== prior.start && run.start % 1000 && prior.start % 1000)) continue;
+          // 整秒时刻只能定位到这一秒，精确起止仍然限制回执范围。没有实例号时不猜同秒的多次启动。
+          if (!run.run_key && history.some(r => r.start != null && Math.floor(r.start / 1000) === key &&
+              ((r.run_key && prior.run_key && r.run_key !== prior.run_key) ||
+               (r.start !== prior.start && r.start % 1000 && prior.start % 1000)))) continue;
+          const upper = t => t % 1000 === 0 ? t + 999 : t;
+          const rawEnd = d.last.finished ?? d.last.end;
+          const end = rawEnd == null ? prior.end : time(rawEnd);
+          if (end == null || !valid(end) || end > now) continue;
+          const from = Math.max(prior.start, run.start), until = Math.min(upper(end), upper(prior.end ?? end), now);
+          if (until < from) continue;
+          const pending = run.result === 'unknown' && prior.result === 'ok' && !valid(previous);
+          if (!pending && (!['ok', 'failed', 'warn', 'skipped'].includes(run.result) ||
+              !(upper(receiptAt) >= from && receiptAt <= until) || previous > receiptAt)) continue;
+          Object.assign(prior, { result: run.result, reason: run.reason, reason_code: run.reason_code,
+            result_at: run.result_at, output: run.output });
+          for (const name of ['visitor_labels', 'visitor_hidden_why', 'visitor_rewrite_why']) {
+            const old = prior[name], next = run[name];
+            if (typeof old === 'string' || typeof next === 'string') prior[name] = next;
+            else if (old || next) prior[name] = { ...old, reason: next?.reason, output: next?.output };
+          }
+        }
         // 同轮有结束记录后，不论哪批先到，运行中的说明和状态都已失效。退出不代表成功。
         if (plan && (prior.result === 'running' || run.result === 'running')) {
           const [ended, active] = prior.result === 'running' ? [run, prior] : [prior, run];

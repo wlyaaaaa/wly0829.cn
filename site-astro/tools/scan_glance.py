@@ -1,9 +1,9 @@
 """稳定画面扫描，包含横排卡片内容失衡；只读预览规则和用法见 docs/publish-and-scan.md。"""
 import argparse, functools, hashlib, http.server, importlib.util, json, os, re, subprocess, sys, tempfile, threading, time
 import urllib3
-from collections import Counter
+from collections import Counter, deque
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from urllib.parse import parse_qs, quote, unquote, urljoin, urlsplit
@@ -11,6 +11,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1] / 'scripts'))
 import oss_origins
+import live_detail_samples as details
 from page_checks import issue, write_checks
 BASELINE_POLICY = hashlib.sha256((HERE.parents[1] / "scripts/site_public_words.py").read_bytes()).hexdigest()
 from site_public_words import scan_baseline as scan_sensitive_baseline
@@ -361,7 +362,11 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
     results = []; script = (HERE / "scan_glance_dom.js").read_text(encoding="utf-8")
     with sync_playwright() as pw, ExitStack() as active_route:
         contexts = {}
-        for route, width, height in jobs:
+        listings = getattr(args, "detail_links", {})
+        queue = deque((r, w, h, None, None) for r, w, h in jobs)
+        while queue:
+            route, width, height, bare, choices = queue.popleft()
+            target = bare["sample"] if bare else quote(route, safe="/")
             if (width, height) not in contexts:
                 context = scan_context(pw.chromium, scratch / f"chrome-{worker}-{width}", args.chrome, width, height)
                 context.set_default_timeout(30000)
@@ -387,6 +392,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     if req in pending:
                         pending.remove(req); activity[0] = time.monotonic()
                 def response(res):
+                    if res.status == 202 and is_live(res.url): row["live_pending"] = True
                     error = res.headers.get("x-glance-proxy-error")
                     object_error = res.headers.get("x-glance-object-error")
                     resource_errors[original_url(res.url)] = {"kind": "transport" if error else "object_error" if object_error else "http", "status": res.status}
@@ -415,11 +421,11 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     if resource_errors.get(url, {}).get("status", 0) < 400:
                         resource_errors[url] = {"kind": "transport" if any(code in (req.failure or "") for code in RETRY_NETWORK_ERRORS) else "request_error", "error": req.failure}
                 page.on("request", request); page.on("requestfinished", finished); page.on("requestfailed", failed); page.on("response", response)
-                stem = hashlib.sha256(route.encode()).hexdigest()[:12] + f"--{width}" + ("--retry" if attempt else "")
+                stem = hashlib.sha256((target if bare else route).encode()).hexdigest()[:12] + f"--{width}" + ("--retry" if attempt else "")
                 if live_lock and (route in ("/", "/computer-access/", "/mcp/") or route.startswith(("/live/", "/cockpit/"))):
                     active_route.enter_context(live_lock)
                 try:
-                    page.goto(base + quote(route, safe="/"), wait_until="load", timeout=30000)
+                    page.goto(base + target, wait_until="load", timeout=30000)
                     row['navigation'] = []
                     wait_meta_refresh(page, base, row['navigation'])
                     row['final_route'] = urlsplit(page.url).path
@@ -462,6 +468,8 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     category = "transport" if ("load" not in row["seconds"] and any(code in str(error) for code in RETRY_NETWORK_ERRORS)) or retryable_transport(row) and any(t in str(error) for t in ("图片未完成", "网络未静默")) else "scan_error"
                     row["failures"].append(finding(category, str(error)))
                 row['final_route'] = urlsplit(page.url).path
+                if route in details.DETAILS:
+                    row["landing"] = page.url.removeprefix(base)
                 classify_alias_leaves(row)
                 try:
                     shot = args.out / "screenshots" / (stem + ".png")
@@ -484,12 +492,59 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                             w = min(r["width"] + 48, width, full.width - x); h = min(r["height"] + 48, height, full.height - y)
                             path = args.out / "screenshots" / f"{stem}--fail-{n:04}.png"
                             full.crop((int(x), int(y), int(x + w), int(y + h))).save(path); item["screenshot"] = str(path)
-                except Exception as error: row["failures"].append(finding("scan_error", f"截图失败：{error}"))
+                    if bare:
+                        row["detail_gap"] = details.detail_gap(page, route, target)
+                    if (route in details.LISTS and row["final_route"] == route and (route not in details.DETAILS or bare)
+                            and not (row.get("detail_gap") or row.get("live_pending") or row["live_unavailable"] or row["failures"])):
+                        if links := details.samples(page):
+                            listings.setdefault(target.split("#")[0], {}).update(links)
+                except Exception as error:
+                    row["failures"].append(finding("scan_error", f"截图失败：{error}"))
+                    if bare: row["detail_gap"] = "未验详情，取证未完成"
                 page.close()
                 if row["live_unavailable"]: gate_live(row, args.static_update)
                 attempts.append(row)
                 if attempt or not retryable_transport(row): break
             if len(attempts) > 1: row = dict(row, attempts=attempts)
+            if bare:
+                bare["detail"] = row
+                for key in ("failures", "hints", "live_unavailable"):
+                    bare[key].extend(dict(item, sample=target) for item in row[key])
+                row = bare
+            if route in details.DETAILS and (not bare or row["detail"]["detail_gap"] in details.OTHER_SAMPLE):
+                def visit(path):
+                    errors = []
+                    def check(res):
+                        if res.status >= 400 or res.status == 202 and is_live(res.url):
+                            errors.append(f"HTTP {res.status} {urlsplit(res.url).path}")
+                            finished(res.request)
+                    with browser.new_page() as parent:
+                        pending.clear(); interrupted.clear()
+                        parent.on("request", request); parent.on("requestfinished", finished)
+                        parent.on("requestfailed", lambda req: (finished(req), errors.append(req.failure)))
+                        parent.on("response", check)
+                        parent.goto(base + path, wait_until="load", timeout=30000)
+                        wait_meta_refresh(parent, base)
+                        settle(parent, activity, pending)
+                        row.setdefault("listings", []).append(dict(requested=path, actual=parent.url.removeprefix(base)))
+                        if errors: raise RuntimeError(errors[0])
+                        return details.listing(parent, path)
+                try:
+                    with live_lock or nullcontext():
+                        if choices is None: choices = details.candidates(route, visit, listings)
+                        sample = next(choices, None)
+                except Exception as error:
+                    row["detail_gap"] = f"未验详情，上级列表未读到：{error}"
+                    sample = None
+                if sample:
+                    if bare:
+                        row.setdefault("other_samples", []).append(dict(row.pop("detail"), sample=target))
+                    row["sample"] = sample
+                    queue.appendleft((route, width, height, row, choices))
+                    continue
+                if not bare: row.setdefault("detail_gap", "未验详情，所查上级列表没有可用的公开样本")
+            if reason := row.get("detail_gap") or row.get("detail", {}).get("detail_gap"):
+                row["hints"].append(finding("detail_unchecked", reason))
             results.append(row)
             if save: save(row)
         for browser in contexts.values(): browser.close()
@@ -505,7 +560,8 @@ def resume_rows(prior, links, static_update):
         key = row["page"], row["viewport"]
         if (key[1] in views and key[0] not in bad_links and key not in failures and (key[0], "offline") not in failures
                 and not row["failures"] and Path(row.get("screenshot", "")).is_file()
-                and not row["live_unavailable"]):
+                and not row["live_unavailable"] and (key[0] not in details.DETAILS or
+                    row.get("detail") and not row["detail"]["detail_gap"] and Path(row["detail"]["screenshot"]).is_file())):
             good[key] = row
     return list(good.values())
 
@@ -550,7 +606,7 @@ def run_scan(args, parser):
     progress = args.out / "scan-progress.jsonl"
     dist_files = file_inventory(args.dist)
     profile = dict(config=config, browser=args.chrome, live_cache_ttl=args.live_cache_ttl, scripts={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
-                   for path in (Path(__file__), HERE / "scan_glance_dom.js")})
+                   for path in (Path(__file__), HERE / "scan_glance_dom.js", Path(details.__file__))})
     prior = None
     if args.retry_failed or args.merge_from:
         source = args.merge_from or (progress if progress.is_file() else result_path)
@@ -597,7 +653,9 @@ def run_scan(args, parser):
         server = make_server(args.dist, args.out, args.port, manifest, args.live_cache_ttl)
         threading.Thread(target=server.serve_forever, daemon=True).start()
         try:
-            jobs = [[(route, w, h) for route in selected[i::4] if route not in missing for w, h in VIEWPORTS
+            args.detail_links = {}
+            order = sorted(selected, key=lambda r: (r not in details.LISTS, r in details.DETAILS))
+            jobs = [[(route, w, h) for route in order[i::4] if route not in missing for w, h in VIEWPORTS
                      if (route, f"{w}x{h}") not in reused] for i in range(4)]
             live_lock = threading.Lock()
             with ThreadPoolExecutor(max_workers=4) as pool:
@@ -632,6 +690,7 @@ def run_scan(args, parser):
     replace_text(result_path, json.dumps(result, ensure_ascii=False, indent=2))
     progress.unlink()
     print(json.dumps({"status": "failed" if failures else "pass", "seconds": result["seconds"],
+        "detail_views": sum("detail" in r and not r["detail"]["detail_gap"] for r in rows), "detail_unchecked": sum(h["category"] == "detail_unchecked" for h in result["hints"]),
         "scanned": sum(map(len, jobs)), "reused": len(reused), "live_unavailable": len(result["live_unavailable"]),
         "live_notes": dict(Counter(item["reason"] for item in result["live_unavailable"] if item.get("non_blocking"))),
         "counts": result["counts"], "first_failures": failures[:3],

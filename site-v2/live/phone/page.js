@@ -38,8 +38,8 @@
   }
   const ranges = {}, shownRanges = {}, watches = {}, generations = {}, chartStates = {}, chartStarts = {};
   const packs = new Map(), chartDone = new Set(), sync = C.sync(), metric = id => phone?.metrics?.find(m => m.id === id);
-  // 装卸统计变旧时 q 会改成 stale，七天内仍有空档要看这一项自己的 partial。
-  const isPartial = (o, key) => o?.id === 'changes7_count' && key === 'value' ? atLeast(o)
+  // 装卸和采集次数变旧时 q 会改成 stale，统计期内仍有空档要看这一项自己的 partial。
+  const isPartial = (o, key) => (o?.id === 'changes7_count' || o?.id === 'runs24h') && key === 'value' ? atLeast(o)
     : o?.lower_bound === true || o?.at_least === true || o?.q === 'partial' && (o.partial == null || o.partial.includes(key));
   const pcOffline = () => !!linkOff || !!U.offline?.(), unread = (waiting = false) => pcOffline() ? '' : !done || waiting ? U.waitWord : pendingRead(), missing = '这块没存下来，连上后补上。';
   const networkTotals = ['sim_seconds', 'network_switches'];
@@ -1065,6 +1065,10 @@
       ].join(' · '), '装机清单停采与补齐'),
     };
   }
+  function runsCutoff(m) {
+    const at = readingStamp(m?.coverage?.to ?? m?.source_at ?? m?.at);
+    return at && !marked(m) && (atLeast(m) || m.q === 'stale' || at !== readingStamp(phone?.received?.phone_upto)) ? ` · 截至 ${at}` : '';
+  }
   function detailBody(key) {
     const d = phone?.[key];
     // 今天没用过时拿起、放下没有意义（凌晨重启也会记成一次），不画；解锁后最先打开是空表时连标题一起不画，不留空块
@@ -1087,7 +1091,9 @@
       }, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
       const sms = phoneAutomatic('34', d?.helpers?.find(h => h.name === '短信备份'));
       const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
-      const runs = d?.runs24h, runText = typeof runs === 'number' ? `跑了 ${lowerText(d, 'runs24h', runs)} 次`
+      const m = metric('runs24h'), n = val('runs24h');
+      const runs = marked(d?.runs24h) ? d.runs24h : marked(m) ? m : n ?? d?.runs24h;
+      const runText = typeof runs === 'number' ? `跑了 ${n != null ? reading('runs24h') + runsCutoff(m) : lowerText(d, 'runs24h', runs) + ' 次'}`
         : runs ?? U.collectionText('运行次数', d, null, 'runs24h');
       return `${window.PhoneDraw10?.diagnosis(d?.diagnosis, viewer, { archived: pcOffline(), recentlyRan: roundOnTime(), visitorAt: phoneVisitorAt, read: phoneRead }) || ''}${d?.since ? '' : paragraph(d?.text)}
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
@@ -1206,12 +1212,14 @@
     if (key === 'network') return val('net_kind') == null && !pcOffline() ? unread() : '';
     if (key === 'collect') {
       const gaps = phone?.collect?.gaps?.filter(g => g.kind === 'data_gap' && !g.recovered && !waitingGap(g)) || [];
-      if (gaps.length > 1) return '有几段数据没传回，见下面空白处';
       const gap = gaps[0] || r?.gap;
-      if (gap?.text === '数据有缺口，原因没查到' && Number.isFinite(seconds(gap.from)) && seconds(gap.to) > seconds(gap.from))
-        return `${stamp(gap.from)} 至 ${stamp(gap.to)}的数据没传回电脑，原因还不知道`;
-      if (typeof gap?.text === 'string' && gap.text) return gap.text;
-      if (gap) return '有数据缺口，见最近的空档';
+      const reason = typeof gap?.text === 'string' ? gap.text.trim() : '';
+      const unknown = '数据有缺口，原因没查到', seeGaps = '有数据缺口，见最近的空档';
+      if (gaps.length > 1) return reason && reason !== unknown && gaps.every(g => g.text === gap.text)
+        ? `${reason}，见最近的空档` : seeGaps;
+      if (reason === unknown && Number.isFinite(seconds(gap.from)) && seconds(gap.to) > seconds(gap.from))
+        return `${stamp(gap.from)} 至 ${stamp(gap.to)} 这段时间缺少记录，原因还不知道`;
+      if (gap) return reason || seeGaps;
       return r?.complete30 == null ? pcOffline() ? '' : '近 30 天 · ' + unread() : r.complete30 ? '近 30 天数据收全了' : phone?.collect?.since ? `线路从 ${U.date(phone.collect.since)} 起才有记录` : '近 30 天数据有缺';
     }
     if (key === 'battery') {
@@ -1400,6 +1408,7 @@
         if (networkTotals.includes(id)) label = [networkDay(id), label].filter(Boolean).join(' ');
         const covered = m?.coverage?.observed_s ?? m?.covered_s;
         if (n != null && atLeast(m) && Number.isFinite(covered)) label += ` · 记录覆盖 ${V.dur(covered)}`;
+        if (id === 'runs24h' && typeof n === 'number') label += runsCutoff(m);
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
         if (id === 'apps_count' && n != null) value.text = lowerText(m, 'value', `${sp(n)} 个应用`);
         if (id === 'last_received') value.text = phone?.received?.last_at ? U.time(phone.received.last_at) : unread();
