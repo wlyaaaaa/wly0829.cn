@@ -1291,6 +1291,12 @@
     e.failSince ||= Date.now();
   }
   const waitingForChatList = () => fallbackFile?.waitingChats && backupAllowed() && latestConnection()?.state === 'online';
+  const chatListAvailable = row => {
+    const cols = row?.board?.columns;
+    if (!cols) return Array.isArray(row?.active);
+    return Object.values(cols).some(col => col?.items?.length) ||
+      cols.working?.total === 0 && cols.waiting?.total === 0 && window.LiveUI?.chatFields?.hasChatList(row.board);
+  };
   function noteReadSuccess(e, body) {
     e.freshAt = Date.now(); e.failSince = 0;
     // 别的读口成功只打断当时的连续失败，不解除主口已确认的断线。
@@ -1300,22 +1306,16 @@
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
     if (backupPages && isMain(e)) {
       // 对话页的页头也算主读。只回了本人件数时，继续显示原先核准的公开稿，名单到了再整页交接。
-      if (liveRoute === '/live/chats' && !publicView && e.token && backupAllowed() && fallbackFile?.resources?.chats) {
+      if (liveRoute === '/live/chats' && !publicView && e.token && (lastReading || backupAllowed() && fallbackFile?.resources?.chats)) {
         const viewer = body?.viewer ?? e.viewer, chats = (body ? body.data : e.data)?.chats;
-        const available = row => {
-          const cols = row?.board?.columns;
-          if (!cols) return Array.isArray(row?.active);
-          return Object.values(cols).some(col => col?.items?.length) ||
-            cols.working?.total === 0 && cols.waiting?.total === 0 && window.LiveUI?.chatFields?.hasChatList(row.board);
-        };
         const list = connectionEntries().map(currentReading).find(item => item.path === 'chats' && item.listeners.size);
         // 首页全文只有在两栏齐全时才能接手，和对话页选进来的条件一致。
-        const ready = available(chats) && (e.path !== 'home' || window.LiveUI?.chatFields?.hasChatList(chats.board) &&
+        const ready = chatListAvailable(chats) && (e.path !== 'home' || window.LiveUI?.chatFields?.hasChatList(chats.board) &&
           ![body?.data ?? e.data, chats, chats.board].some(missedReading));
-        if (viewer.kind === 'owner' && viewer.device !== 'invalid' && available(fallbackFile.resources.chats.data) &&
+        if (viewer.kind === 'owner' && viewer.device !== 'invalid' && (lastReading || chatListAvailable(fallbackFile.resources.chats.data)) &&
             !chats?.withdrawn && !chats?.board?.withdrawn &&
-            list && !list.withdrawn && !list.publicationRevoked && !available(list.data) && !ready) {
-          fallbackFile.waitingChats = true;
+            list && !list.withdrawn && !list.publicationRevoked && !chatListAvailable(list.data) && !ready) {
+          if (fallbackFile) fallbackFile.waitingChats = true;
           return;
         }
       }
@@ -2062,7 +2062,7 @@
     const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
-    if (!reachable && cloudPage() && (off || isMain(e)) && !e.withdrawn) readLast(e);
+    if (!reachable && cloudPage() && (off || isMain(e) || pairedChats(e) && e.path === 'chats') && !e.withdrawn) readLast(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
@@ -2355,8 +2355,21 @@
     }, Math.min(...active.map(([, ms]) => ms).filter(ms => ms > 0)));
     return true;
   }
+  // 配对本身不是读数。首开仍无正文时才用公开稿，云端核对期间本人名单可能已经回来。
+  function keepPairedList(e) {
+    if (pairedLedger(e)) return e.path !== 'ledger' || currentReading(e).data != null;
+    if (!pairedChats(e)) return false;
+    if (!e.token || !isMain(e) && e.path !== 'chats') return true;
+    return connectionEntries().filter(row => row.listeners.size).map(currentReading).some(row => {
+      if (row.path === 'chats') return row.withdrawn || row.publicationRevoked ||
+        row.viewer.kind === 'owner' && chatListAvailable(row.data);
+      const chats = row.data?.chats;
+      return row.resource === 'home' && row.viewer.kind === 'owner' && chats &&
+        (chats === window.LiveUI?.chatFields?.shownHome || chatListAvailable(chats) && window.LiveUI?.chatFields?.hasChatList(chats.board));
+    });
+  }
   function readLast(e) {
-    if (lastReading || publicPaused || document.hidden || pairedLedger(e) || pairedChats(e)) return;
+    if (lastReading || publicPaused || document.hidden || keepPairedList(e)) return;
     const issued = chatPage ? ++readSequence : 0;
     const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
@@ -2372,7 +2385,7 @@
     function apply(file, interim = false) {
       if (request !== lastReading) return;
       if (!interim) lastReading = null;
-      if (e.stopped || e.token !== device() || publicPaused || e.withdrawn) return;
+      if (e.stopped || e.token !== device() || publicPaused || e.withdrawn || keepPairedList(e)) return;
       // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
       if (!file) {
@@ -2446,7 +2459,7 @@
   function visibleEntry(e) {
     e = currentReading(e);
     if (e.awaitingPairing && e.token !== device()) return e;
-    if (e.withdrawn || e.publicationRevoked || pairedChats(e)) return e;
+    if (e.withdrawn || e.publicationRevoked || pairedChats(e) && !backupAllowed()) return e;
     const missing = fallbackFile?.directoryMissing && fallbackFile.wait && (e.data || e.publicFallback) && !(homeLiveFor(e) > 0);
     if (!backupAllowed() && !missing) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
@@ -3032,6 +3045,10 @@
               if (item.viewer.kind === 'owner') forgetData(item);
             }
             resetFallback();
+          } else if (pairedChats(e) && e.viewer.kind === 'owner' && e.validatedLink?.state === 'online' &&
+              latestConnection()?.state !== 'offline' && !e.warming && chatListAvailable(e.data)) {
+            // 电脑已回在线名单，旧备用组上的关机标记不再决定接手。
+            resetFallback();
           } else fallbackFile.wait = keepLiveReadings();
         }
       } else {
@@ -3274,7 +3291,8 @@
   function get(resource, query, card, fresh = false, partAt, options) {
     if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt, options));
     const e = entry(resource, query);
-    if (publicPaused) return Promise.resolve(present(e));
+    if (publicPaused || backupAllowed() && (pairedChats(e) || pairedLedger(e)) &&
+        (paged(e) || /^(?:chats|ledger)\//.test(e.resource))) return Promise.resolve(present(e));
     // 续页只复用与指定首批配套的正文和条件标签。未接入清单的另一批也不能拿来拦截同批回包。
     const basis = e.awaitingPairing || e;
     if (partAt && basis.data != null && basis.at !== partAt) forgetData(e);
