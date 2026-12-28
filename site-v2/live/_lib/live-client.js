@@ -1212,7 +1212,13 @@
     }
     return main;
   }
-  const shownUpTo = () => latestStamp(connectionEntries().map(e => dataAt(visibleEntry(e))));
+  const shownUpTo = () => {
+    if (liveHome && backupAllowed()) {
+      const main = connectionEntries().find(isMain), row = main && visibleEntry(main);
+      return row && (readingAt(row) || dataAt(row)) || null;
+    }
+    return latestStamp(connectionEntries().map(e => dataAt(visibleEntry(e))));
+  };
   function bannerDataAt(e) {
     const at = dataAt(e);
     if (e.resource === ACCESS) {
@@ -1806,8 +1812,22 @@
       const selected = pageReadingEntry(visibleMain, active, livePage && usingBackup);
       const detail = detailReadPath.test(selected?.resource);
       const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
-      const shownAt = at || (!detail && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e)))));
+      const shownAt = at || (!detail && !liveHome && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))))) || null;
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
+      if (liveHome && usingBackup && !visibleMain?.data && !pageQuery.has('project')) {
+        // 页面收过整包后可能已退订独立卡。只交本次核准的公开正文，不借卡片的时刻给首页。
+        const homeCards = {};
+        for (const item of currentEntries().filter(homeCard)) {
+          const saved = fallbackBlock(item.path);
+          if (!saved || item.withdrawn || item.publicationRevoked || missedReading(saved.block.data) || restricted(saved.block.data)) continue;
+          const { data, viewer } = saved.block, at = saved.at;
+          const meta = { at, viewer, source: 'fallback', addressKind: publicView ? 'public' : item.viewer.kind };
+          homeCards[item.path] = { data, viewer, meta, offline: true, shownAt: at, now: at,
+            readingAt: readingAt({ resource: item.resource, data, at }) };
+        }
+        if (Object.keys(homeCards).length) return { stage: off ? 'off' : 'lost', homePartial: true, homeCards,
+          say: connectionTitle(off) + offTime + ' · 部分卡片显示公开备用数据', emptyHome: false, bannerAt: null };
+      }
       const missing = !visibleMain?.data && !offlineLoading();
       const checked = missing && main && !main.withdrawn && (usingBackup || off);
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
@@ -2179,13 +2199,17 @@
   // 一样资源回“公开判定更新中”（live_publication_revoked）：只空这一块、写明为什么，
   // 别的块照常显示、照常读，不清整页（M970；主控按工程卡“访客口径”定：只放宽不收紧，藏太多才是毛病）。
   function revokePublication(e, body) {
-    if (!fallbackFile?.directoryMissing || isMain(e)) resetFallback();
+    const separate = liveHome && homeCard(e) && (lastReading || fallbackFile?.selected);
+    if (!separate && (!fallbackFile?.directoryMissing || isMain(e))) resetFallback();
     forgetData(e);
     clearFailure(e);
     e.withdrawn = true;
     e.source = 'net';
     failed(e, 503, body);
     settle(e);
+    if (separate && backupAllowed()) for (const item of connectionEntries()) {
+      if (item.resource === 'home' && item.listeners.size) emit(item);
+    }
   }
   function retryFailure(e, notListening = false, immediate = false) {
     if (publicPaused || paged(e) || sessionDetail(e)) return;
@@ -2205,7 +2229,7 @@
     (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
-  async function lastPublic(signal, restrict) {
+  async function lastPublic(signal, restrict, apply) {
     const active = connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
     if (directGroup) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
@@ -2227,33 +2251,61 @@
     }
     const first = await directJson(directDir, signal, 'initial-directory'), index = first.value, row = index?.generations?.[0];
     if (!row?.id || index.offline_generation !== row.id || index.v !== 1 || index.policy !== visitorPolicy) throw Error('public-rules');
-    restrict(row.routes, index.rules);
+    restrict(row, index.rules);
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
-    restrict(row.routes, before.rules, before.audience);
+    restrict(row, before.rules, before.audience);
     const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
-    if (liveHome) { paths.add('computer'); paths.add('computer/traffic'); }
+    if (liveHome) {
+      paths.add('computer'); paths.add('computer/traffic');
+      for (const item of currentEntries().filter(homeCard)) {
+        if (item.withdrawn || item.publicationRevoked) paths.delete(item.path);
+        else if (!validAudience(row.routes?.home)) paths.add(item.path);
+      }
+    }
     const selected = new Map();
     for (const path of paths) {
-      if (!Object.hasOwn(row.routes || {}, path)) continue;
-      selected.set(path, directListed(first.value, before, path, first.clock, true));
+      if (!Object.hasOwn(row.routes || {}, path) || liveHome && !validAudience(row.routes[path])) continue;
+      selected.set(path, directListed(index, before, path, first.clock, true));
     }
-    await Promise.all([...selected].map(async ([path, { id, file }]) => {
-      if (fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file) {
-        resources[path] = fallbackFile.resources[path];
-        return;
+    let ready, timer, pending = true;
+    const firstBody = new Promise(resolve => ready = resolve);
+    const all = Promise.all([...selected].map(async ([path, { id, file }]) => {
+      try {
+        const cached = fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file && fallbackFile.resources[path];
+        const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
+        const body = cached || (await directJson(url.href, signal, 'visitor-body')).value;
+        if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
+        resources[path] = body;
+        if (path === 'home' || homeCard({ path })) ready();
+      } catch (error) {
+        if (!liveHome) throw error;
       }
-      const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
-      const body = (await directJson(url.href, signal, 'visitor-body')).value;
-      if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
-      resources[path] = body;
-    }));
-    const { last, time, after } = await confirmDirect(first, before, signal, true);
-    for (const [path, row] of selected) {
-      const current = directListed(last.value, after, path, time, true);
-      if (current.id !== row.id || current.at !== row.at || current.file !== row.file ||
-          current.published < row.published) throw Error('directory-changed');
+    })).then(() => pending = false);
+    async function confirm() {
+      // 只核对发出末检之前已到的正文。单路撤回不能在后半批复现。
+      const approved = new Map(), parts = Object.create(null), arrived = Object.keys(resources);
+      const { last, time, after } = await confirmDirect(first, before, signal, true);
+      const currentRow = last.value?.generations?.[0];
+      if (last.value?.offline_generation !== row.id || currentRow?.id !== row.id) throw Error('directory-changed');
+      for (const [path, item] of selected) {
+        if (liveHome && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
+        if (!arrived.includes(path)) continue;
+        const current = directListed(last.value, after, path, time, true);
+        if (current.id !== item.id || current.at !== item.at || current.file !== item.file ||
+            current.published < item.published) throw Error('directory-changed');
+        approved.set(path, item);
+        parts[path] = resources[path];
+      }
+      return { last: row.id, resources: parts, selected: approved, proof: after };
     }
-    return { last: last.value.offline_generation, resources, selected, proof: after };
+    // 通常整批只末检一次。有慢卡时先交已核准的卡，余项沿用本轮截止时间。
+    if (liveHome && selected.size > 1) {
+      await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
+      clearTimeout(timer);
+      if (pending) apply(await confirm(), true);
+    }
+    await all;
+    return confirm();
   }
   let lastReading;
   // 对话页先订页头，但云端备用组里只有名单和统计。首页的一栏没到，已读到的本人名单仍照原规则判断断连。
@@ -2358,15 +2410,16 @@
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden || pairedLedger(e) || pairedChats(e)) return;
     const issued = chatPage ? ++readSequence : 0;
-    const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
+    const request = lastReading = lastPublic(AbortSignal.timeout(15000), (row, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
       const old = fallbackFile;
       if (!old?.selected) return;
       const same = old.proof.rules === rules && (!audience || old.proof.audience === audience);
-      const selected = new Map([...old.selected].filter(([path]) => same && validAudience(routes?.[path])));
+      const selected = new Map([...old.selected].filter(([path, part]) => same && (liveHome
+        ? old.last === row.id && part.at === row.at && row.routes?.[path] === part.file : validAudience(row.routes?.[path]))));
       if (selected.size !== old.selected.size) apply({ ...old, selected,
         resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
-    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
+    }, apply).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
       directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory' });
     request.then(apply);
     function apply(file, interim = false) {
@@ -2424,6 +2477,7 @@
     return block ? { block, at: stampOf(block.at) } : null;
   }
   function fallbackResource(path) {
+    if (liveHome && currentEntries().some(row => row.path === path && (row.withdrawn || row.publicationRevoked))) return;
     if (backupAllowed()) return fallbackBlock(path)?.block.data ?? null;
   }
   const fallbackRules = e => fallbackFile?.groups?.get(readingGroup(e))?.last.value.rules || fallbackFile?.proof?.rules;
@@ -2444,6 +2498,17 @@
       viewer: { kind: 'public', device: e.viewer.device === 'invalid' ? 'invalid' : e.token ? 'unavailable' : 'none' } };
   }
   function visibleEntry(e) {
+    const item = visibleReading(e);
+    if (!liveHome || item.resource !== 'home' || item.source !== 'fallback' || !item.data) return item;
+    // 独立接口明确撤回时，同一张卡不能从首页合包或页头补回来。
+    const blocked = currentEntries().filter(row => homeCard(row) && (row.withdrawn || row.publicationRevoked))
+      .map(row => row.resource === 'items' ? 'needs' : row.resource);
+    if (!blocked.length) return item;
+    const data = { ...item.data };
+    for (const key of blocked) delete data[key];
+    return { ...item, data, rev: item.rev + ':' + blocked.join(',') };
+  }
+  function visibleReading(e) {
     e = currentReading(e);
     if (e.awaitingPairing && e.token !== device()) return e;
     if (e.withdrawn || e.publicationRevoked || pairedChats(e)) return e;
@@ -2476,7 +2541,7 @@
       const removed = fallbackFile?.last === 'missing' || fallbackFile?.removed?.has(e.path) ||
         fallbackFile?.last && e.data && e.viewer.kind === 'public' && !paged(e) && !(directGroup === 'items' && itemDetail(e));
       return { ...e, data: null, at: null, fallbackNote: '', ...(fallbackFile?.last && { source: 'fallback',
-        viewer: { kind: 'public', device: 'none' } }), ...(removed && { status: 503, withdrawn: true, publicationRevoked: true }) };
+        viewer: { kind: 'public', device: 'none' }, ...(liveHome && { addressKind: !publicView ? e.viewer.kind : 'public' }) }), ...(removed && { status: 503, withdrawn: true, publicationRevoked: true }) };
     }
     const { block, at } = saved, file = fallbackFile;
     // 断连也可能取到更早的另一份访客成品。仍在公开的同一读口沿用较新的数，断连状态照常显示。
