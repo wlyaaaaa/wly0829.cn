@@ -195,6 +195,10 @@
       if ((view === 'owner' || view === 'public') && (view === 'public') !== publicView) return reloadPage();
       if (document.documentElement.classList.contains('live-recheck')) return reloadPage();
       if (pageSent) send('page/' + page);
+      if (weeklyListener) {
+        weeklyDue = document.hidden;
+        if (!weeklyDue) releaseId();
+      }
       refresh('resume');
     });
     return {
@@ -248,8 +252,19 @@
   const RELOAD_Y = 'wly-live-reload-y';
   let loadedRelease = null, restoreY = (() => { try { const y = sessionStorage.getItem(RELOAD_Y); sessionStorage.removeItem(RELOAD_Y); return y == null ? null : Number(y); } catch { return null; } })();
   let currentRelease = window.LiveView?.switched?.release;
-  const releaseId = () => fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
-    .then(r => r.ok ? r.json() : null).then(j => j?.release_id || null).catch(() => null);
+  let weeklyListener, weeklyKey, weeklyDue, checkingRelease;
+  function releaseId() {
+    if (weeklyListener && checkingRelease) return checkingRelease;
+    const request = fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
+      .then(r => r.ok ? r.json() : null).then(j => {
+        if (checkingRelease === request && j?.release_id) {
+          weeklyKey = j.weekly_new_key;
+          weeklyListener?.(weeklyKey);
+        }
+        return j?.release_id || null;
+      }).catch(() => null).finally(() => { if (checkingRelease === request) checkingRelease = null; });
+    return checkingRelease = request;
+  }
   function reloadPage() {
     if (window.LiveUI?.rememberHeaderPosition) window.LiveUI.rememberHeaderPosition();
     else try { sessionStorage.setItem(RELOAD_Y, String(Math.round(globalThis.scrollY || 0))); } catch { /* 由浏览器恢复位置 */ }
@@ -3153,6 +3168,7 @@
     if (document.hidden) return coverPrevious();
     // 页签回来时，让第一笔新发的轻读口重新确认。藏页前在路上的那笔不能叫出存下的数。
     if (document.documentElement.classList.contains('live-recheck')) return reloadPage();
+    if (weeklyDue) { weeklyDue = false; releaseId(); }
     if (previousDb && !previousViewer && device()) {
       const check = connectionEntries().find(e => e.path === 'computer/hardware' || e.path === 'home?view=header');
       if (check && check.readId <= lastHiddenRead) read(check, false, undefined, true);
@@ -3412,6 +3428,13 @@
       const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
       const viewer = main && currentReading(main).viewer;
       return main && [main.identity, viewer.kind, viewer.device].join(':');
+    },
+    watchWeekly(listener) {
+      if (fixture !== null) return;
+      // 离开前的核版不能盖过返回后的一次。切换身份仍走原来的新文档。
+      if (!weeklyListener) window.addEventListener('pagehide', () => { checkingRelease = null; });
+      weeklyListener = listener;
+      return weeklyKey;
     },
     readProjectRosterTogether: () => false,
     screenHistory, restartReading,
