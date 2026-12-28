@@ -2315,7 +2315,10 @@
       const homeJob = jobs[batch.findIndex(([path]) => path === 'home')];
       if (outstanding) jobs.push(outstanding);
       const all = Promise.all(jobs).then(() => done = true);
-      if (liveHome && jobs.length > 1) {
+      // 首页两路都没列出时，不能让一张慢卡挡住其它组的核验。
+      const missingHome = homePackPage && batch.length && !selected.has('home') && !selected.has('home?view=header');
+      if (liveHome && (jobs.length > 1 || missingHome)) {
+        if (missingHome) ready();
         await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
         clearTimeout(timer);
       } else await all;
