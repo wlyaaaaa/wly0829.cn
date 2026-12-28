@@ -378,7 +378,7 @@
       `<span${!i && firstClass ? ` class="${firstClass}"` : ''}>${i && part.separator !== false ? dot : ''}${part.html}</span>`).join(' ')}</span>`;
   }
   const emptyTimebar = html => `<div class="b6-lg-item b6-tb-empty">${dot('off')}<p>${html}</p></div>`;
-  const priorNumber = at => R.timed(at) ? homeUnit(`（${U.date(at) === U.date(window.Live.clock()) ? U.time(at) : time(at)} 的数）`) : '';
+  const priorReading = options => at => R.timed(at) ? homeUnit(`（${options.backup ? window.Live.stamp(at, true) : timeInDay(at, window.Live.clock())} 的数）`) : '';
   const homeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
   const homeWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'Asia/Shanghai' });
   function homeClock(value, { now, offline }, weekly = false) {
@@ -563,6 +563,7 @@
       flexible: lines, total: n, footer };
   }
   function homeTasks(d, options, ui) {
+    const priorNumber = priorReading(options);
     const card = d.card, legacyCounts = d.state_counts || {};
     const counts = card?.scheduled_counts || d.scheduled_counts;
     const shared = counts && Object.hasOwn(counts, 'running') ? counts : null;
@@ -663,9 +664,10 @@
     const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
     // 运行状态没到时，回包已有的名册时刻照写
     const rosterAt = shared?.roster_at ?? card?.roster_at, stateAt = shared?.state_at;
+    const sampledAt = value => options.backup ? window.Live.stamp(value, true) : homeClock(value, options);
     const sampled = wrapPhrases([
-      R.timed(rosterAt) && homeUnit(`任务名册截至 ${homeClock(rosterAt, options)}`),
-      R.timed(stateAt) && Date.parse(stateAt) !== Date.parse(rosterAt) && homeUnit(`运行状态截至 ${homeClock(stateAt, options)}`),
+      R.timed(rosterAt) && homeUnit(`任务名册截至 ${sampledAt(rosterAt)}`),
+      R.timed(stateAt) && Date.parse(stateAt) !== Date.parse(rosterAt) && homeUnit(`运行状态截至 ${sampledAt(stateAt)}`),
     ]);
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !unknown ? 'ok' : 'off',
       lead: big + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, planHead, footer: sampled };
@@ -694,6 +696,7 @@
     };
   }
   function homeAutomation(d, options, ui) {
+    const priorNumber = priorReading(options);
     const { now, viewer, route, offline } = options, v = automationView(d);
     const card = d.card, fallback = [
       ...items(d.running).map(row => ({ ...row, id: row.category, state: 'running', activity: row.title || row.summary })),

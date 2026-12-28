@@ -21,7 +21,11 @@
   const link = (href, ...args) => T.link(R.runPage(href), ...args);
   // 截至几点：回包里这一块自己的时刻，没有就用整包读到的时刻；都没有就不写“截至”两个字（M1095：右上角只剩“截至”）
   const readingAt = d => [d?.new_ledger?.as_of, d?.source_at, d?.at, d?.as_of, state?.meta?.at].find(at => stamp(at) != null);
-  const asOf = d => esc(when(readingAt(d)));
+  const publicBackup = () => state?.meta?.source === 'fallback' && state.meta.viewer?.kind === 'public';
+  const asOf = d => {
+    const at = readingAt(d);
+    return esc(publicBackup() && at ? Live.stamp(at, true) : when(at));
+  };
   const params = new URLSearchParams(location.search), project = params.get('project');
   const SETTLED = { fixed: '已办成', repo_cleanup: '整理仓库', repo_checked: '检查仓库', recovered: '已恢复', wont_fix: '定了不修', to_owner: '转给你' };
   const HISTORY_OUTCOMES = { ...SETTLED, handed_off: '交给别的线', not_worth: '不值得修', not_done: '没办成' };
@@ -353,7 +357,7 @@
       return items.length ? `<div class="lg-board"><div class="lg-head"><span></span>${axis}</div><div class="lg-tracks"><ul class="lg-list">${shown.map(it => row(it, group)).join('')}</ul><div class="lg-now" style="--x:${x(now)}" data-from="${from}" data-span="${span}"><span>现在</span></div></div></div>${more}${keyIn === group ? legend : ''}`
         : `<p class="tp-empty">${kind ? `“${KINDS.find(([k]) => k === kind)[1]}”里` : 'AI 手上'}${empty}</p>`;
     };
-    return `<section class="tp-panel lg-owed" id="owed"><div class="tp-panel__head"><h2>欠着 · ${int(blocks.owed.length)} 件${U.isStale(d) || U.offline() ? '' : '<span class="lg-live">实时</span>'}<small>包括已接手、等接手和到点没了结的。按下次看的日子排，到点还没看的在最前${known(d.summary?.open) && d.summary.open !== all.length ? `；后台合计 ${int(d.summary.open)} 件，这里读到 ${int(all.length)} 件` : ''}${decided(d).length ? `；${you()}定了不修的 ${int(decided(d).length)} 件不算欠着，在下面“定了不修”里` : ''}</small></h2>${asOf(d) ? `<span class="tp-asof">截至 ${asOf(d)}</span>` : ''}</div>
+    return `<section class="tp-panel lg-owed" id="owed"><div class="tp-panel__head"><h2>欠着 · ${int(blocks.owed.length)} 件${U.isStale(d) || U.offline() || publicBackup() ? '' : '<span class="lg-live">实时</span>'}<small>包括已接手、等接手和到点没了结的。按下次看的日子排，到点还没看的在最前${known(d.summary?.open) && d.summary.open !== all.length ? `；后台合计 ${int(d.summary.open)} 件，这里读到 ${int(all.length)} 件` : ''}${decided(d).length ? `；${you()}定了不修的 ${int(decided(d).length)} 件不算欠着，在下面“定了不修”里` : ''}</small></h2>${asOf(d) ? `<span class="tp-asof">截至 ${asOf(d)}</span>` : ''}</div>
       ${board('owed', '没有在修的事。')}</section>
       <section class="tp-panel lg-owed" id="parked"><div class="tp-panel__head"><h2>放着 · ${int(blocks.parked.length)} 件<small>先不动手的，每件写清为什么放着、等什么；${positive(repairLimit) ? `自动修理同一件修 ${int(repairLimit)} 轮还没好，也先放到这里${readingNote(repairAt)}；` : ''}到那天还没了结就挪进欠着。${positive(checkLimit) ? `约好的事看满 ${int(checkLimit)} 次要给结局${readingNote(checkAt)}。` : ''}</small></h2></div>
       ${board('parked', '没有放着的事。')}</section>`;
@@ -893,7 +897,7 @@
     const total = known(d.total) ? d.total : rows.length, since = d.started_at || d.new_ledger?.started_at;
     const opened = view.startsWith('opened'), label = distinguish(rows);
     // 新账起算时间不随清单刷新。跨日或断线时，标题和各行都以这份清单的截至时刻为准。
-    const at = readingAt(d), historical = state?.offline || U.isStale(d) || T.dayKey(at) !== T.dayKey(new Date().toISOString());
+    const at = readingAt(d), historical = state?.offline || publicBackup() || U.isStale(d) || T.dayKey(at) !== T.dayKey(new Date().toISOString());
     const now = historical ? stamp(at) : Date.now();
     const date = t => esc(yearPrefix(t) + day(t));
     let heading = VIEW[view];
@@ -933,7 +937,7 @@
     if (view) {
       T.paint(page.root, publicHtml(`<div class="tp-head"><div><h1>AI 自动任务账本</h1><p>这里只列选中的一类，点一件看它的完整经过。</p></div>
         <p class="tp-head__side">${asOf(d) ? `<span>截至 ${asOf(d)}</span>` : ''}</p></div>${T.stateNote(state)}${viewList(d)}`, viewer));
-      page.tick.set([], { off: state.offline, state });
+      page.tick.set([], { off: state.offline, backup: publicBackup(), state });
       return;
     }
     const projectName = projectRead?.data?.id === project && T.viewerOf(projectRead) === viewer ? U.fieldText(projectRead.data.name, viewer).trim() : '';
@@ -943,7 +947,7 @@
       ${T.stateNote(state)}${top(d)}${kinds(d)}${track(d)}<div class="tp-grid lg-split"><div class="lg-lists">${settled(d)}</div>${detail(d)}</div>`, viewer));
     drawRepeats();
     drawn = true;
-    page.tick.set(feed(d), { off: state.offline, state });
+    page.tick.set(feed(d), { off: state.offline, backup: publicBackup(), state });
     if (!landed && (location.hash || asked)) landed = T.reveal(location.hash.slice(1) || (params.get('id') ? 'detail' : 'repeat'));
   }
   async function pick(id, quiet = false, slot = up) {

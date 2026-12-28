@@ -118,7 +118,7 @@
   const wideHistory = matchMedia('(min-width: 1920px)');
   const closedBatch = () => wideHistory.matches ? 10 : 6;
   const closedDepth = new Map();
-  const closedDepthKey = () => JSON.stringify([viewer, project]);
+  const closedDepthKey = () => JSON.stringify([closedBackup ? 'public' : viewer, project]);
   function closedLimit() {
     const key = closedDepthKey();
     if (!closedDepth.has(key)) {
@@ -226,6 +226,13 @@
 
   pageTitle(pairedHere ? 'owner' : 'public');
   const closedCard = cards.get('closed');
+  let closedBackup = false;
+  // 页眉已连上也不能拿备用记录重新办或取下一页。卡内已读到的行仍可展开。
+  closedCard.el.addEventListener('click', event => {
+    if (!closedBackup || !event.target.closest('[data-needs-pc]')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    U.itemFeedback('请重读后再试');
+  }, true);
   closedCard.box.after(closedCard.next);
   closedCard.next.setAttribute('aria-controls', 'closed-list');
   wideHistory.addEventListener('change', () => { redrawClosed(); queueBalance(); });
@@ -925,6 +932,8 @@
       }
       const draw = () => d?.q === 'warming' ? missing(U.waitWord, meta) : d ? render(d, meta) : unavailable(meta);
       if (first) draw(); else U.anchor(draw);
+      // 旁卡按自己的受众画，主清单的操作身份仍以画在页面上的主表为准。
+      if (resource !== 'home' && document.body.dataset.viewer) viewer = document.body.dataset.viewer;
       if (d) {
         const shown = resource === 'home' && d.needs && !Object.hasOwn(d.needs, 'items') ? readers.home.slice(0, 1) : readers[resource];
         shown.forEach(r => r.done()); first = false; queueBalance();
@@ -1160,12 +1169,17 @@
     return [...seen.values()];
   }
   function renderClosed(d, append = false, meta = states.get('items/closed') || {}) {
-    if (!Array.isArray(d.items) && recentClosed && !meta.offline) return;
-    if (!append && sourceAt(d)) showCutoff('closed', d);
+    if (!append) {
+      const displayed = closedBackup && closedLimit();
+      closedBackup = meta.source === 'fallback';
+      if (displayed && !closedBackup && displayed > closedLimit()) expandClosed(displayed);
+      if (sourceAt(d) || closedBackup) showCutoff('closed', d);
+      if (closedBackup) closedRead = null;
+    }
     closedItems = append ? [...new Map([...closedItems, ...d.items].map(it => [`${it.id}:${it.closed?.at || ''}`, it])).values()] : d.items || [];
     if (!append || Number.isInteger(d.total)) closedTotal = Number.isInteger(d.total) ? d.total : null;
     let restored = false;
-    if (viewer === 'owner' && d.items != null) for (const saved of U.savedItemClosures()) {
+    if (!closedBackup && viewer === 'owner' && d.items != null) for (const saved of U.savedItemClosures()) {
       const item = saved.exit || saved.ack;
       if (Date.now() - saved.at > LANDED_KEEP_MS || project && item.project !== project || landed.has(item.id)) continue;
       if (foundWrite(item, saved.intent, saved)) continue;
@@ -1174,7 +1188,7 @@
     next = d.next;
     const partial = next != null;
     const empty = d.items == null ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error) : partial ? '已读范围还没有这类事项' : '近 7 天没有下去的事';
-    const shown = d.items == null ? null : closedRows(withLanded('closed', closedItems));
+    const shown = d.items == null ? null : closedRows(closedBackup ? closedItems : withLanded('closed', closedItems));
     list('closed', shown, empty, it => row(it, true), true, partial);
     recentClosed = shown;
     if (reportsData) renderReports(reportsData);
@@ -1183,27 +1197,29 @@
     if (restored) followLanded();
   }
   // 先摆上的那几件变了（办成、换成后台那条、到点不摆）时重画退出列表；退出列表还没读到时不先画
-  function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
+  function drawClosed() { if (!closedBackup && collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
   let closedGap = '';
   const closedNote = s => U.blockNote($('closed'), closedGap ? { fallbackNote: closedGap } : s);
   const refreshClosed = U.refreshList(cursor => window.Live.get('items/closed', { project, cursor }, undefined, true), (d, meta) => {
     if (d && viewer === meta.viewer?.kind) U.anchor(() => renderClosed(d, false, meta));
-  }, () => ({ items: closedItems, next }), undefined, meta => viewer === meta.viewer?.kind, text => {
+  }, () => closedBackup ? null : ({ items: closedItems, next }), undefined, meta => viewer === meta.viewer?.kind, text => {
     closedGap = text; closedNote(states.get('items/closed'));
   });
   watch('items/closed', refreshClosed, (text, meta) => {
     refreshClosed(null, meta);
+    closedBackup = false; closedRead = null;
     showCutoff('closed');
     closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
     renderSide();
     if (reportsData) renderReports(reportsData);
   });
+  const canExpandClosed = () => closedBuffered >= (closedBackup ? 1 : closedBatch());
   function showClosedMore() {
     const button = $('closed-next');
     const read = closedRead && closedRead.cursor === next && closedRead.kind === viewer ? closedRead : null;
     button.hidden = next == null && !closedBuffered;
     button.disabled = !!read?.loading;
-    button.toggleAttribute('data-needs-pc', next != null && closedBuffered < closedBatch() && !read?.exhausted);
+    button.toggleAttribute('data-needs-pc', next != null && !canExpandClosed() && !read?.exhausted);
     button.style.backgroundColor = read?.exhausted ? 'rgb(255 255 255 / .6)' : '';
     button.style.color = read?.exhausted ? 'var(--ink)' : '';
     U.html(button, read?.label || (closedRemaining > 0 ? `展开（还有 ${closedRemaining} 条）` : '展开'), false);
@@ -1212,7 +1228,7 @@
   $('closed-next').addEventListener('click', () => {
     const limit = closedLimit() + closedBatch();
     const cursor = next, kind = viewer;
-    if (cursor == null || closedBuffered >= closedBatch()) {
+    if (cursor == null || canExpandClosed()) {
       expandClosed(limit);
       U.anchor(redrawClosed);
       return;

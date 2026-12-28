@@ -559,6 +559,14 @@
     if (id === 'computer') window.showRestart.clear(true);
     const card = cards[id], p = parts[id], warming = d?.q === 'warming';
     card.classList.add('card--empty'); card.classList.toggle('card--warming', warming);
+    // 行由列表单独更新，旧的空字符串标记不能代替本次清空。宽度变化也不能重画已撤回的时间条。
+    for (const list of card.querySelectorAll('.rows,.hc-rows')) { list.replaceChildren(); delete list._html; }
+    (p.lead || p.batch)?._runWidth?.disconnect();
+    if (id === 'chats') { chatTotal = 0; chatWorking = false; }
+    if (id === 'needs') needsTotal = 0;
+    delete card.dataset.homeTotal;
+    card.removeAttribute('aria-label');
+    card.querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
     const named = id === 'chats', name = addressed(NAME[id]);
     const statusCard = ['backups', 'tasks', 'automation'].includes(id);
     const caption = statusCard ? name : d?.text || `${name} · ${d?.read_error ? U.againWord : U.waitWord}`;
@@ -593,7 +601,12 @@
   const timed = value => Number.isFinite(Date.parse(value));
   const blockAt = d => Object.hasOwn(d || {}, 'source_at') ? d.source_at : d?.at;
   // 是不是今天按眼下的时刻比，不拿数据包自己的时刻比：首屏先画和数据到了以后再画，写法一样；不是今天的一定带日期。
-  const recordStamp = (value, precision) => timed(value) ? join([day(value) !== day(!lastState?.offline && lastState?.now || Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value) : '';
+  const recordStamp = (value, precision) => {
+    if (!timed(value)) return '';
+    if (source === 'fallback' || !home && (lastState?.offline || lastState?.meta?.source === 'fallback'))
+      return U.time(value, precision) ? window.Live.stamp(value, true) : day(value);
+    return join([day(value) !== day(lastState?.now || Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value);
+  };
   const reconnecting = '连不上，正在重连';
   const cardBody = id => cards[id].querySelector('.card__body');
   const readingNote = (id, value) => U.blockNote(cardBody(id), timed(value) ? { fallbackNote: `这是 ${recordStamp(value)} 的数。` } : null, keepWords);
@@ -1873,15 +1886,16 @@
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : !config?.meta?.visitorAt && config?.now || window.Live.clock())
       || new Date().toISOString();
     const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now,
+      backup: offline || (home?.[id] === data ? source : config?.meta?.source) === 'fallback',
       liveNow: window.Live.clock(), nextAt: config?.nextAt });
     card.classList.remove('card--empty', 'card--warming');
     card.dataset.homeTotal = view.total ?? view.flexible.length;
     paintHTML(p.head, view.head, false);
-    const source = id === 'tasks' ? data.card || data : data;
-    const sample = source?.source_at || source?.at;
+    const block = id === 'tasks' ? data.card || data : data;
+    const sample = block?.source_at || block?.at;
     const reference = config?.meta?.visitorAt || now;
     const stamp = !offline && (timed(data.retained_at) ? `（${recordStamp(data.retained_at)} 的数）`
-      : timed(sample) && (day(sample) < day(reference) || oldReading(source) && Date.parse(reference) - Date.parse(sample) >= 15 * 60000)
+      : timed(sample) && (day(sample) < day(reference) || oldReading(block) && Date.parse(reference) - Date.parse(sample) >= 15 * 60000)
         && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
     p.status.hidden = !stamp;
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
@@ -1893,6 +1907,7 @@
       el.hidden = !rows.length;
       paintList(el, rows, { animate: false });
     }
+    if (id === 'automation' && !view.waitingNames?.length) paintHTML(p.more, '', false);
     if (view.waitingNames?.length) paintHTML(p.more, `另 ${view.waitingNames.length} 类在等：${view.waitingNames.map((name, i, names) =>
       keepWord(name + (i < names.length - 1 ? '、' : ''))).join('<wbr>')}`, false);
     if (p.plan) { p.plan.hidden = !view.planHead; paintHTML(p.plan, view.planHead || '', false); }
@@ -1922,6 +1937,11 @@
   let scheduledState, taskRead, taskAgainKey = '', againTimer = 0;
   const againKey = s => !s?.offline && (s?.readFailed || s?.meta?.readFailed) ? String(s.nextAt || s.meta?.nextAt || 'failed') : '';
   function paintTaskCard(state = scheduledState) {
+    const independent = partialHome(lastState);
+    if (independent) {
+      const task = backupCard('tasks');
+      state = task ? { ...task, shownAt: task.readingAt || task.shownAt } : lastState;
+    }
     const taskViewer = viewerKind(state || {}), sameViewer = taskViewer === viewer;
     const revoked = state?.meta?.publicationRevoked, scheduledFallback = state?.meta?.source === 'fallback';
     const primary = !revoked && !(source === 'previous' && state?.data && state.meta.source === 'net') && home?.tasks?.q !== 'warming' && home?.tasks?.card && home.tasks;
@@ -1944,7 +1964,7 @@
     const again = failedNow ? `<span class="hc-again"${failingFor >= 60000 ? ' data-long' : ''}>${U.waitMissingHtml(config.nextAt || config.meta?.nextAt, '这次没读到', true)}</span>` : '';
     const update = () => {
       const homePublication = !ready && lastState?.conn?.homePublication, first = !home && !offline;
-      if (!ready && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
+      if (!ready && !independent && (withdrawn || homePublication || loadingSection || first || window.Live.offlineLoading() || window.Live.fallbackLoading())) {
         taskRead ||= U.reading(card.querySelector('.card__body'), { ghost: U.ghost.card(2, NAME.tasks), name: NAME.tasks });
         taskRead.set(withdrawn ? state : first ? waitState(state) : { phase: 'wait' });
       } else taskRead?.done(first && arriving());
@@ -2492,7 +2512,7 @@
   function renderNotices(state) {
     const rows = [];
     const revoked = state.meta?.publicationRevoked;
-    if (state.conn?.homePartial && !home) {
+    if (!state.offline && state.conn?.homePartial && !home) {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: '首页汇总这次没更新，' + U.againWord + '。' });
     } else if (!revoked && !state.offline && state.conn?.stage !== 'retrying' && !home && state.text && state.phase === 'none') {
       rows.push({ key: 'link', cls: 'l1-unreadable-note', html: U.fieldHtml(state.text, { name: '连接情况', kind: viewer }) });
@@ -2731,10 +2751,21 @@
       }
     });
   }
+  // 整包缺失时只读客户端本轮核准的独立公开稿，不从在线预览或上一轮卡片取值。
+  const partialHome = state => !home && state?.offline && !state.publicPaused && state.viewer?.kind === 'public' &&
+    state.conn?.homePartial && state.conn.homeCards;
+  const backupPaths = { needs: 'items', ledger: 'ledger', computer: 'computer', tasks: 'tasks?scope=scheduled',
+    chats: 'chats', automation: 'automation', backups: 'backups', projects: 'projects?state=active' };
+  function backupCard(id) {
+    const read = partialHome(lastState)?.[backupPaths[id]];
+    return read?.offline && !read.publicPaused && read.meta?.source === 'fallback' &&
+      read.viewer?.kind === 'public' && read.meta.viewer?.kind === 'public' && timed(read.meta.at) &&
+      !needsRestricted(read) && hasCardData(id, id === 'automation' ? read.data?.card : read.data) ? read : null;
+  }
   function earlyState(id) {
     const read = early.get(id);
     if (id === 'needs' && (homeNeedsBlocked() || needsRestricted(read))) return null;
-    if (id === 'computer' && (computerHidden(home?.computer, viewer) || computerRevoked(read))) return null;
+    if ((id === 'computer' || id === 'ledger') && (computerHidden(home?.[id], viewer) || computerRevoked(read))) return null;
     return read && !read.offline && !read.publicPaused && !read.meta?.withdrawn &&
       viewerKind(read) === viewer && hasCardData(id, read.data) ? read : null;
   }
@@ -2749,7 +2780,26 @@
     const card = cards[id];
     const data = id === 'needs' && validEarlyNeeds?.viewer === viewer && read.meta.source !== 'fallback' &&
       Date.parse(blockAt(read.data)) < Date.parse(blockAt(validEarlyNeeds.data)) ? validEarlyNeeds.data : read.data;
-    for (const el of Object.values(parts[id])) el.hidden = false;
+    if (id === 'projects') {
+      // 独立名册只含在用项目，不能拿 total 当项目总数，也没有变化、成品或冻结数。
+      if (!Array.isArray(data.items) || data.items.length !== data.total || data.next) return false;
+      const p = parts.projects;
+      p.main.hidden = p.frozen.hidden = false;
+      paintHTML(p.head, cardHead(projectCount({ ...data, active: data.total }), '项目', { lamp: false, href: href(id) }));
+      renderProjectGroups({ items: data.items });
+    } else if (id === 'backups') {
+      if (!Number.isInteger(data.summary?.sets) || !Array.isArray(data.sets)) return false;
+      const items = data.sets.filter(row => ['gap', 'local_copy_no_cloud'].includes(row.protection))
+        .map(({ id, name, q, protection }) => ({ id, name, q, protection }));
+      paintHomeStatusCard(id, { summary: data.summary, at: data.source_at, items, restore: data.restore }, read);
+    } else if (id === 'automation') {
+      // 整页的 categories 是详情结构，首页用同份回包里已有的运行、问题与统计。
+      if (!data.card || needsHidden(data.card)) return false;
+      paintHomeStatusCard(id, data.card, read);
+    } else {
+      for (const el of Object.values(parts[id])) el.hidden = false;
+    }
+    if (id === 'chats') renderChats(data);
     if (id === 'computer') {
       // 独立电脑卡先画时只更新显示副本，硬件撤回后仍有独立读口的原值。
       const hardware = early.get('hardware');
@@ -2761,16 +2811,20 @@
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
     if (id === 'needs') {
       if (!Array.isArray(data.items)) return false;
-      const header = early.get('header');
+      const header = !read.offline && early.get('header');
       const summary = viewerKind(header || {}) === viewer ? header?.data : null;
       seen ||= U.seen('needs', read.meta.source);
       renderNeeds(data, null, blockAt(data) || read.shownAt, true);
       renderIssueSummary(summary?.issue_summary, summary?.recovery_reviews);
     }
-    if (id !== 'ledger') paintStatus(id, data);
+    if (!['ledger', 'automation', 'backups'].includes(id)) paintStatus(id, data);
     card.classList.remove('card--empty', 'card--warming');
     reads[id].done(!home && arriving());
-    readingNote(id, (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
+    const recorded = id === 'needs' && timed(blockAt(data)) ||
+      id === 'chats' && /\d{1,2}:\d{2}/.test(parts.chats.head.textContent);
+    if (read.offline) readingTitles(card);
+    readingNote(id, read.offline ? !recorded && (read.readingAt || read.shownAt)
+      : (oldReading(data) || read.readFailed) ? blockAt(data) || read.shownAt : null);
     labelCard(card);
     return true;
   }
@@ -2791,7 +2845,7 @@
         if (id === 'chats') chatsOldNote(); else readingNote(id, cutoffAt(id, d) || at);
         continue;
       }
-      if (paintEarly(id)) continue;
+      if (paintEarly(id, lastState?.offline ? backupCard(id) : earlyState(id))) continue;
       const ownNotice = showHomeReadNotice(), waiting = publication || first || loading && !(ownNotice && (lastState?.readFailed || lastState?.offline));
       emptyCard(id, null, waiting ? '' : ownNotice ? homeReadNotice() : reconnecting);
       readingNote(id, null);
@@ -2882,11 +2936,11 @@
   const tightened = (next, prior) => viewer === 'public' && prior && window.Live.takesPriority(next, prior);
   window.Live.chatVisibilityChanged = () => {
     resetChats();
-    if (!home || viewer !== 'public') return;
-    home.chats = { withdrawn: true, items: [] };
+    if (viewer !== 'public' || !home && !partialHome(lastState)) return;
+    if (home) home.chats = { withdrawn: true, items: [] };
+    else readingNote('chats', null);
     chatSeq = -1;
-    for (const list of cards.chats.querySelectorAll('.rows')) list.replaceChildren();
-    emptyCard('chats', home.chats);
+    emptyCard('chats', home?.chats);
     labelCard(cards.chats);
     readingTitles(cards.chats);
   };
@@ -3004,11 +3058,12 @@
         for (const id of HOME_IDS) {
           emptyCard(id, null);
           cards[id].querySelectorAll('.rows,.row__sub,.card__note,.kv').forEach(el => { el.replaceChildren(); delete el._html; });
-          if (meta.publicationRevoked) {
-            cards[id].removeAttribute('aria-label');
-            cards[id].querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
-          }
         }
+        for (const card of Object.values(cards)) {
+          card.removeAttribute('aria-label');
+          card.querySelectorAll('.card__head[title],.card__note[title]').forEach(el => el.removeAttribute('title'));
+        }
+        paintHTML(parts.needs.issues, '', false);
         paintTaskCard();
         return;
       }
@@ -3148,7 +3203,7 @@
     },
     phase(state) {
       if (!home) setViewer(state);
-      if (state.meta?.sectionUnavailable || state.conn?.homePublication) return;
+      if (state.meta?.sectionUnavailable || state.conn?.homePublication || partialHome(state)) return;
       if (!home && state.phase === 'gone') { unreadable(); return; }
       if (!home && !state.offline && !state.publicPaused) { paintHomeSection(); return; }
       if (!home && !state.conn?.emptyHome) {
@@ -3160,6 +3215,13 @@
       // 第一次画的时候没有“正在看的那一行”，不锚视口；锚了会跟着页顶横条长出来往下滚，把横条和页眉标题挤走
       const changed = !!lastState?.offline !== !!state.offline, firstLink = !lastState, oldNow = lastState?.now;
       const compact = bareHome(state);
+      if (partialHome(lastState) && !partialHome(state) && !home) {
+        for (const id of Object.keys(backupPaths)) {
+          emptyCard(id, null, '');
+          readingNote(id, null);
+          labelCard(cards[id]);
+        }
+      }
       const wasCompact = !!lastState?.conn?.emptyHome && !lastState?.conn?.homePublication;
       const shutdownChanged = !!lastState?.hostOff !== !!state.hostOff;
       const restoredSection = lastState?.meta?.sectionUnavailable && lastState.meta.rev === state.meta?.rev;
@@ -3192,6 +3254,7 @@
         const render = () => {
           if (restoredSection) for (const id of HOME_IDS) reads[id].done(false);
           balanceHome(); renderCards(home);
+          for (const id of earlyReads.keys()) if (id !== 'header' && !hasCardData(id, home[id])) paintEarly(id);
         };
         if (!settling() && !firstLink) U.anchor(render); else render();
       }
@@ -3212,6 +3275,17 @@
           if (!cardWarming('chats', home.chats)) { renderChats(home.chats); paintStatus('chats', home.chats); }
         };
         if (firstLink || settling()) render(); else U.anchor(render);
+      }
+      if (partialHome(state)) {
+        source = 'fallback';
+        at = homeVisitorAt = null;
+        early.clear();
+        validEarlyNeeds = scheduledState = null;
+        messageBodies.clear();
+        resetChats();
+        paintHomeSection();
+        paintTaskCard();
+        return;
       }
       if (state.conn?.homePublication) {
         paintHomeSection();
@@ -3263,6 +3337,7 @@
     paintTaskCard();
     watch = window.Live.watch('home', { project }, callbacks);
     scheduledWatch = window.Live.watch('tasks', { scope: 'scheduled', project }, { phase: state => {
+      if (partialHome(lastState) && state.offline) return;
       scheduledState = state;
       if (!home && state.data && !state.offline && viewerKind(state) === window.Live.viewerKind()) setViewer(state);
       const check = checkReadings(state.meta, ['tasks']);
@@ -3273,10 +3348,11 @@
     for (const [id, resource, query] of [['computer', 'computer', null], ['needs', 'items', { project }],
       ['ledger', 'ledger', { project }], ['header', 'home', { project, view: 'header' }]]) {
       earlyReads.set(id, window.Live.watch(resource, query, { link(read) {
+        if (partialHome(lastState) && read.offline) return;
         if (id === 'needs' && discardedNeeds.has(read.data)) return;
-        if (id === 'computer' && computerRevoked(read)) {
+        if ((id === 'computer' || id === 'ledger') && computerRevoked(read)) {
           early.delete(id);
-          if (!hasCardData(id, home?.computer)) {
+          if (!hasCardData(id, home?.[id])) {
             emptyCard(id, null);
             readingNote(id, null);
             reads[id].set(read);
