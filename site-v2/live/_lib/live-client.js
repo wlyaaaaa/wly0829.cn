@@ -1213,11 +1213,9 @@
     return main;
   }
   const shownUpTo = () => {
-    if (liveHome && backupAllowed()) {
-      const main = connectionEntries().find(isMain), row = main && visibleEntry(main);
-      return row && (readingAt(row) || dataAt(row)) || null;
-    }
-    return latestStamp(connectionEntries().map(e => dataAt(visibleEntry(e))));
+    const home = liveHome && backupAllowed();
+    return latestStamp(connectionEntries().filter(e => !home || isMain(e)).map(visibleEntry)
+      .map(e => home && readingAt(e) || dataAt(e)));
   };
   function bannerDataAt(e) {
     const at = dataAt(e);
@@ -2207,9 +2205,8 @@
     e.source = 'net';
     failed(e, 503, body);
     settle(e);
-    if (separate && backupAllowed()) for (const item of connectionEntries()) {
+    if (separate && backupAllowed()) for (const item of connectionEntries())
       if (item.resource === 'home' && item.listeners.size) emit(item);
-    }
   }
   function retryFailure(e, notListening = false, immediate = false) {
     if (publicPaused || paged(e) || sessionDetail(e)) return;
@@ -2277,9 +2274,7 @@
         if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
         resources[path] = body;
         if (path === 'home' || homeCard({ path })) ready();
-      } catch (error) {
-        if (!liveHome) throw error;
-      }
+      } catch (error) { if (!liveHome) throw error; }
     })).then(() => pending = false);
     async function confirm() {
       // 只核对发出末检之前已到的正文。单路撤回不能在后半批复现。
@@ -2291,8 +2286,7 @@
         if (liveHome && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
         if (!arrived.includes(path)) continue;
         const current = directListed(last.value, after, path, time, true);
-        if (current.id !== item.id || current.at !== item.at || current.file !== item.file ||
-            current.published < item.published) throw Error('directory-changed');
+        if (current.at !== item.at || current.file !== item.file || current.published < item.published) throw Error('directory-changed');
         approved.set(path, item);
         parts[path] = resources[path];
       }
@@ -2451,7 +2445,13 @@
         const parts = Object.entries(file.resources || {}).filter(([path]) =>
           path === 'home' || path === 'home?view=header' || /^chats(?:[/?]|$)/.test(path)).map(([, part]) => part);
         if (parts.some(part => !part?.data || typeof part.data !== 'object') ||
-            new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) return;
+            new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) {
+          if (!liveHome) return;
+          // 对话范围没核准时，整组撤下；独立核准的卡不属于这组。
+          for (const [path, part] of Object.entries(file.resources)) if (parts.includes(part)) {
+            delete file.resources[path]; file.selected.delete(path);
+          }
+        }
       }
       const keep = !offline() && currentReading(e).data != null;
       const keepList = !offline() && (keepListReads(file) || keepHomeReads(e, file));
@@ -2529,7 +2529,7 @@
     if (!backupAllowed() && !missing) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
       const held = e.publicFallback;
-      const waiting = held?.until > performance.now() && !Array.isArray(e.data?.items) && e.token === device() &&
+      const waiting = held && held.until > performance.now() && !Array.isArray(e.data?.items) && e.token === device() &&
         e.token !== rejectedToken && !e.awaitingPairing;
       return held && (waiting || !e.token && e.viewer.kind === 'public') && e.viewer.device !== 'invalid' && !publicPaused
         ? { ...e, ...held, source: 'fallback', visitorAt: null, fallbackNote: exitList(e)
