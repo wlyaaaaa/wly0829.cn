@@ -1886,15 +1886,16 @@
     const now = (offline ? data?.results_today?.at || data?.card?.at || data?.at || home?.at || at : !config?.meta?.visitorAt && config?.now || window.Live.clock())
       || new Date().toISOString();
     const view = window.LiveBatchHome.homeCard(id, data, { viewer: audience, route, href: href(id), offline, now,
+      backup: offline || (home?.[id] === data ? source : config?.meta?.source) === 'fallback',
       liveNow: window.Live.clock(), nextAt: config?.nextAt });
     card.classList.remove('card--empty', 'card--warming');
     card.dataset.homeTotal = view.total ?? view.flexible.length;
     paintHTML(p.head, view.head, false);
-    const source = id === 'tasks' ? data.card || data : data;
-    const sample = source?.source_at || source?.at;
+    const block = id === 'tasks' ? data.card || data : data;
+    const sample = block?.source_at || block?.at;
     const reference = config?.meta?.visitorAt || now;
     const stamp = !offline && (timed(data.retained_at) ? `（${recordStamp(data.retained_at)} 的数）`
-      : timed(sample) && (day(sample) < day(reference) || oldReading(source) && Date.parse(reference) - Date.parse(sample) >= 15 * 60000)
+      : timed(sample) && (day(sample) < day(reference) || oldReading(block) && Date.parse(reference) - Date.parse(sample) >= 15 * 60000)
         && `数据截至 ${U.date(sample)} ${U.time(sample)}`);
     p.status.hidden = !stamp;
     paintHTML(p.status, stamp ? U.nowrap(stamp) : '', false);
