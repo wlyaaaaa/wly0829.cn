@@ -202,6 +202,75 @@
     if (nextPage) button.setAttribute('data-needs-pc', '');
     button.addEventListener('click', advance); target.append(button);
   }
+  // 同一份正文供页内查找和滚动。首批撑开阅读区，后文随它的实际高度排在下方，
+  // 不用估行高，也能在折叠时排好。继续读时保留上文，外层最多长到两批。
+  function warningBatches(host, groups, total, old) {
+    const prose = total == null, tag = prose ? 'span' : 'div';
+    const view = document.createElement(tag);
+    (prose ? host.firstElementChild : host).replaceChildren(view);
+    const place = { expanded: !!old?.expanded, top: old?.top || 0 };
+    view.tabIndex = 0;
+    view.setAttribute('aria-label', '备份说明');
+    view.setAttribute('role', 'region');
+    view.style.cssText = 'display:block;position:relative;overflow:auto;overflow-wrap:anywhere;min-width:0';
+    const parts = groups.map(html => {
+      const part = document.createElement(tag);
+      part.style.display = 'block'; part.innerHTML = html;
+      return part;
+    });
+    const tail = document.createElement(tag);
+    tail.style.cssText = 'position:absolute;inset:100% 0 auto;display:block';
+    view.replaceChildren(parts[0], tail);
+    tail.append(...parts.slice(1));
+    if (place.expanded) tail.before(parts[1]);
+    const top = part => part.offsetTop + (part.parentElement === tail ? tail.offsetTop : 0);
+    let shown = 0;
+    function sync() {
+      if (!view.isConnected || view.onscroll !== sync) return;
+      let n = place.expanded ? 2 : 1;
+      if (view.clientHeight) {
+        place.top = view.scrollTop;
+        const bottom = place.top + view.clientHeight + 1;
+        let limit = parts.length;
+        if (bottom >= view.scrollHeight) n = limit;
+        while (n < limit) {
+          const mid = (n + limit) >> 1, part = parts[mid];
+          if (top(part) + part.offsetHeight <= bottom) n = mid + 1;
+          else limit = mid;
+        }
+      }
+      if (n === shown) return;
+      shown = n;
+      const focused = document.activeElement?.hasAttribute('data-batch-more') && host.contains(document.activeElement);
+      nextBatch(host, prose ? parts.length : total, prose ? n : Math.min(total, 5 * n), advance, prose && n < parts.length);
+      const more = host.querySelector('[data-batch-more]');
+      more?.removeAttribute('data-needs-pc');
+      if (focused) (more || view).focus({ preventScroll: true });
+    }
+    function advance() {
+      sync();
+      if (!view.isConnected || view.onscroll !== sync || shown >= parts.length) return;
+      if (!place.expanded && !view.scrollTop) {
+        tail.before(parts[1]); place.expanded = true;
+      } else {
+        const part = parts[shown], start = top(part);
+        const end = start + part.offsetHeight - view.clientHeight;
+        view.scrollTop = Math.min(end, Math.max(start, view.scrollTop + view.clientHeight));
+      }
+      sync();
+    }
+    view.onscroll = sync;
+    place.restore = () => {
+      // 浏览器查找也会自动展开详情，已定位到正文时不抢回原滚动位置。
+      if (place.top && view.clientHeight && !view.scrollTop) view.scrollTop = place.top;
+      sync();
+    };
+    place.restore();
+    return place;
+  }
+  function reopenWarnings(event) {
+    if (event.target.open) for (const list of event.target.querySelectorAll('[data-file-notes]')) list._place?.restore();
+  }
   // 只拆本包按成员和去处拼入的逐件清单。旧包拼去重后的原句，新包只拼统计句。
   function backupMember(set, rows, kind) {
     if (!set || !rows?.length) return set;
@@ -233,9 +302,10 @@
   }
   // 刷新只续同一批、同一身份的展开范围，正文永远从眼下这份读。
   function backupTable(root, sets, kind, draw) {
+    root.addEventListener('toggle', reopenWarnings, true);
     const saved = new Map();
     for (const list of root.querySelectorAll('[data-file-notes]')) {
-      saved.set(list.dataset.fileNotes, { shown: list._shown, open: list.closest('details').open, outer: list.closest('.backup-info')?.open });
+      saved.set(list.dataset.fileNotes, { place: list._place, open: list.closest('details').open, outer: list.closest('.backup-info')?.open });
     }
     draw();
     const notes = new Map();
@@ -243,22 +313,18 @@
     for (const list of root.querySelectorAll('[data-file-notes]')) {
       const key = list.dataset.fileNotes, rows = notes.get(key), old = saved.get(key);
       if (list._rows === rows && list.childElementCount) continue;
-      list.replaceChildren(); list._rows = rows; list._shown = 0;
-      const advance = limit => {
-        if (list._rows !== rows || !list.isConnected) return;
-        list.querySelector('[data-batch-more]')?.remove();
-        const batch = rows.slice(list._shown, limit);
-        list.insertAdjacentHTML('beforeend', batch.map(r => {
-          const at = Number.isFinite(Date.parse(r.at)) ? `${U.date(r.at)} ${U.time(r.at)} · ` : '';
-          return `<div>${esc(at)}${U.fieldHtml(r, { kind, name: '备份说明' })}</div>`;
-        }).join(''));
-        list._shown += batch.length;
-        nextBatch(list, rows.length, list._shown, () => advance(list._shown + 5));
-      };
-      advance(old?.shown || 5);
+      list.replaceChildren(); list._rows = rows; list._place = null;
+      if (!rows?.length) continue;
       if (old?.outer) list.closest('.backup-info').open = true;
       list.closest('details').open = !!old?.open;
+      const groups = [];
+      for (let i = 0; i < rows.length; i += 5) groups.push(rows.slice(i, i + 5).map(r => {
+        const at = Number.isFinite(Date.parse(r.at)) ? `${U.date(r.at)} ${U.time(r.at)} · ` : '';
+        return `<div>${esc(at)}${U.fieldHtml(r, { kind, name: '备份说明' })}</div>`;
+      }).join(''));
+      if (groups.length === 1) list.innerHTML = groups[0];
+      else list._place = warningBatches(list, groups, rows.length, old?.place);
     }
   }
-  window.LiveDataViz = { nextBatch, backupMember, backupTable, partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { nextBatch, warningBatches, backupMember, backupTable, partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
 })();

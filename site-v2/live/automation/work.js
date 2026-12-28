@@ -206,16 +206,8 @@
       const box = $(`aw-skips-${id}`), old = previous.get(id);
       const same = old?.audience === audience && old.at === note.at && old.tag === note.tag && old.text === note.text;
       if (same && box.firstElementChild.hasChildNodes()) { backupNotes.set(id, old); continue; }
-      box.firstElementChild.replaceChildren();
-      const advance = index => {
-        if (backupNotes.get(id) !== note || !box.isConnected) return;
-        const end = note.ends[index];
-        box.firstElementChild.insertAdjacentHTML('beforeend', P.keepWords(esc(note.text.slice(note.end || 0, end))));
-        note.index = index; note.end = end;
-        window.LiveDataViz.nextBatch(box, note.text.length, end, () => advance(index + 1), end < note.text.length);
-        box.querySelector('[data-batch-more]')?.removeAttribute('data-needs-pc'); // 后文已在这份回包里
-      };
-      advance(same ? old.index : 0);
+      const groups = note.ends.map((end, i) => P.keepWords(esc(note.text.slice(note.ends[i - 1] || 0, end))));
+      note.place = window.LiveDataViz.warningBatches(box, groups, null, same && old.place);
     }
   }
   function sourceRow(row, handoffs = []) {
@@ -502,7 +494,7 @@
   }
   function paint() {
     const previous = backupNotes; backupNotes = new Map();
-    const data = state?.data;
+    const data = state?.meta?.publicationRevoked ? null : state?.data;
     if (queueWaitExpiry) clearTimeout(queueWaitExpiry);
     queueRead?.done(false);
     queueRead = null;
@@ -543,11 +535,11 @@
     const old = when(P.staleAt(state));
     const page = work ? asOwner(workPage(data)) : kind ? asOwner(categoryPage(data, kind)) : typePage(data);
     U.html(root, `${old ? `<p class="row__sub">截至 ${esc(old)}</p>` : ''}${page}`, false);
-    fillBackupNotes(previous);
     for (const [id, open] of folds) {
       const item = $(id), fold = item?.matches('details') ? item : item?.querySelector('details');
       if (fold) fold.open = open;
     }
+    fillBackupNotes(previous);
     if (!didLand) {
       const shown = params.get('show');
       const target = /^#(?:round-|routine-|positions|queue|owner|recent|types|running|repair|routines|ai-scheduled|owner-intake)/.test(location.hash)
@@ -668,6 +660,7 @@
   const phase = next => {
     if (next.meta?.viewer?.kind !== state?.meta?.viewer?.kind || next.meta?.publicationRevoked) readings.clear();
     if (type && !work && !category && next.meta?.status === 404) {
+      if (backupNotes.size) { backupNotes.clear(); root.replaceChildren(); delete root._html; state = null; }
       category = true;
       queueMicrotask(() => { watching.stop(); watching = Live.watch('automation', {}, { phase }); });
       return;
