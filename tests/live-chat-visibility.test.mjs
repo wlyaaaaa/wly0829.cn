@@ -378,3 +378,46 @@ test('archive button advances through four batches and an owner refresh replaces
   assert.match(env.rows, /,14,16,17$/);
   assert.equal(button.hidden, true);
 });
+
+test('配对设备首次失联能看核准的公开名单，恢复时等本人正文，备用不续页', async () => {
+  const id = 'c'.repeat(32), policy = 'policy-11', rules = current, headers = { Date: new Date().toUTCString(), 'Cache-Control': 'no-store' };
+  const off = { host_off_basis: 'windows_poweroff', host_off_at: earlier };
+  for (const route of ['chats', 'ledger']) {
+    const { live, env } = harness(route + '/', true);
+    const row = (kind, at) => ({ v: 1, seq: 1, at, link: { state: 'online' }, viewer: { kind },
+      data: route === 'ledger' ? { history: [{ id: kind }] } : { active: [{ id: kind }] } });
+    const saved = row('public', earlier);
+    let state, connected = false, countOnly = false, requests = 0;
+    env.fetch = async url => {
+      requests++;
+      if (url.endsWith('chats.state.json')) return Response.json({ v: 1, group: 'chats', state: 'host_off',
+        ...off, rules, generation: id, offline_generation: id }, { headers });
+      if (url.endsWith('chats-' + id + '.json')) return Response.json({ v: 1, group: 'chats', state: 'ready',
+        generation: id, rules, prepared_at: earlier, routes: { chats: saved, 'chats?window=72h': saved } });
+      if (url.endsWith('/index.json')) return Response.json({ v: 1, policy, rules, offline_generation: id,
+        generations: [{ id, at: earlier, routes: { ledger: old } }] }, { headers });
+      if (url.endsWith('/fallback.json')) return Response.json({ v: 1, seq: 1, metadata_only: true, at: earlier,
+        publication: { policy, rules, audience: old }, ...off });
+      if (url.endsWith(old + '.json.gz')) return Response.json(saved);
+      const header = url.includes('/home?');
+      if (!connected && !(header && countOnly)) return Response.json(off, { status: 503 });
+      const packet = row('owner', now);
+      return Response.json(header ? { ...packet, data: { chats: { running: 1 } } } : packet);
+    };
+    if (route === 'chats') live.watch('home', { view: 'header' }, {});
+    live.watch(route, null, { link: s => state = s });
+    await new Promise(setImmediate);
+    assert.deepEqual([state.viewer.kind, state.meta.source, state.meta.at, state.conn.stage], ['public', 'fallback', earlier, 'off']);
+    assert.equal(live.canOwnerAct(), false);
+    const before = requests;
+    assert.equal((await live.get(route, { cursor: 50 })).data, null);
+    assert.equal(requests, before);
+    if (route === 'chats') {
+      countOnly = true;
+      await live.refreshPath('home?view=header', true);
+      assert.equal(state.data.active[0].id, 'public');
+    }
+    connected = true; await live.refresh();
+    assert.deepEqual([state.viewer.kind, state.meta.source, state.meta.at], ['owner', 'net', now]);
+  }
+});
