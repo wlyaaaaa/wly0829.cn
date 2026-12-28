@@ -399,6 +399,49 @@ test('offline home independently confirms cards and never dates a missing overvi
   }
 });
 
+test('without a directory, home displays only independently confirmed public groups and drops late replies', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const at = new Date(Date.now() - 3_900_000).toISOString(), generation = 'c'.repeat(32), rules = 'd'.repeat(64);
+  const routes = {items: ['items', 'items/closed', 'reports'], backups: ['backups'], automation: ['automation']};
+  for (const owner of [false, true]) {
+    const {live, env} = harness('', owner, source, 'wly0829.cn');
+    const updates = [];
+    let show, resume, checks = 0, restored = false;
+    const slow = new Promise(resolve => resume = resolve);
+    env.fetch = async url => {
+      const [, group, part] = /groups\/v1\/(\w+)([.-])/.exec(url) || [];
+      if (url === directory || group && !routes[group]) return new Response(null, {status: 404});
+      if (!group) return restored ? Response.json({at, seq: 2, viewer: {kind: owner ? 'owner' : 'public'},
+        link: {state: 'online'}, data: {live: true}}) : Response.json({}, {status: 502});
+      const head = {v: 1, state: 'ready', group, generation, rules};
+      if (part === '.') {
+        if (group !== 'automation' || ++checks < 2) head.offline_generation = generation;
+        return Response.json(head, {headers: {Date: new Date().toUTCString(), 'Cache-Control': 'no-store'}});
+      }
+      if (group === 'backups') await slow;
+      return Response.json({...head, prepared_at: at, routes: Object.fromEntries(routes[group].map(key => [key, {
+        v: 1, seq: 1, at, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'}, data: {at, categories: []}
+      }]))});
+    };
+    live.watch('home', null, {link: state => { show = state; updates.push(state.conn.homeCards?.items); }});
+    await new Promise(setImmediate);
+    assert.deepEqual(Object.keys(show.conn.homeCards), ['items']);
+    assert.equal(checks, 2);
+    assert.equal(show.conn.homeCards.items.readingAt, at);
+    assert.equal(show.viewer.kind, 'public');
+    assert.equal(show.data, null);
+    updates.length = 0;
+    await live.refreshPath('home', true); await new Promise(setImmediate);
+    assert.ok(updates.length && updates.every(card => card?.readingAt === at));
+    restored = true;
+    await live.refreshPath('home', true);
+    resume(); await new Promise(setImmediate);
+    assert.equal(show.data.live, true);
+    assert.equal(show.viewer.kind, owner ? 'owner' : 'public');
+    assert.ok(!show.conn.homeCards);
+  }
+});
+
 test('authority clears a withdrawn detail and never fills it from a saved public body', async () => {
   const at = new Date().toISOString(), storage = new Map();
   const localStorage = {get length() {return storage.size;}, key: i => [...storage.keys()][i],
