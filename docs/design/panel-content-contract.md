@@ -80,8 +80,13 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   stand in for that explanation. For a method without automatic collection,
   state what the person supplies and what AI produces instead of inventing a
   collector. Readers must not need the owner's private memory to understand it.
-- Every project Overview, project module and Skill detail is one column of
-  panels: each panel is a generated picture that carries the explanation,
+- The full Skills page opens with a separate group of connector cards.
+  Each card leads to its own explanation of the service or device, how AI
+  connects, what it can access or change and when it needs confirmation.
+  Skills explain how to complete a task and what the owner gets. Link to the
+  related explanation where the two meet.
+- Every project Overview, project module, connector and Skill detail uses a
+  single column of panels. Each panel has a generated illustration with the explanation,
   a `细节` overlay with the exact facts behind it, and the buttons drawn in
   the picture (see [Layout and interaction](layout-and-interaction.md#项目和技能讲解页画里的按钮)). The
   panels, their `细节` text and buttons live in that project's `content.js`;
@@ -316,7 +321,7 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
 
 手机采集 App 页只讲收什么、怎样交电脑、怎样保活以及出错怎样处理；不发布定位点、使用记录或装机清单内容。
 
-命中后，由当时做这件事的 AI 看这句话自己判断留、改还是删；通常要改，换个说法把功能和事实讲清楚；删只用在这句话本来就不该公开或对读者没用时，不能一有问题就删，也不为了避开某个词把功能从页面上删掉。普通公开词确属误伤时，才以 `file`、`word`、`text`（原句）和 `reason` 登记精确单句例外，不放宽整个词，每处判断列进本轮报告。讲解页、规则页和原理页另有法律相关词提示，已判句子按[发布检查说明](../publish-and-scan.md#扫描与公开词检查)单独登记。
+命中后，由当时做这件事的 AI 看这句话自己判断留、改还是删；通常要改，换个说法把功能和事实讲清楚；删只用在这句话本来就不该公开或对读者没用时，不能一有问题就删，也不为了避开某个词把功能从页面上删掉。普通公开词确属误伤时，才以 `file`、`word`、`text`（原句）和 `reason` 登记精确单句例外，不放宽整个词，每处判断列进本轮报告。讲解页、规则页、原理页和协作手册页另有本机私有词单提示（`site_review_words.json`，含法律与协作手册两类），已判句子按[发布检查说明](../publish-and-scan.md#扫描与公开词检查)单独登记。
 
 Protected-action judgment qualifications remain governed separately by the
 active protection contract; ordinary website editing does not acquire them.
@@ -410,7 +415,7 @@ active protection contract; ordinary website editing does not acquire them.
   project identity or payload that the owner or an applicable higher rule
   actually excludes; a private source, technical depth, long page or the need
   to omit one L3+ value never excludes the remaining project. Apply the
-  [eligibility and card placement rules](../update.md#八新项目新技能) for new projects.
+  [eligibility and card placement rules](../update.md#八新项目新技能和新连接器) for new projects.
   Historical Gemini/Astra construction assignments do
   not constrain current work. Choose authors, implementation and independent
   review through active economy routing and actual ownership; an authorized
