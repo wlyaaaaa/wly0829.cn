@@ -194,5 +194,71 @@
     const ahead = Math.min(v.days_to_full, 60), end = v.days_to_full > 0 && v.free != null && last[1] != null ? last[0] + ahead * 86400 : null;
     return { from: h.from, to: end ? new Date(end * 1000).toISOString() : h.to, series: [{ id: 'free', unit: 'GB', points }, { id: 'forecast', unit: 'GB', points: end ? [[last[0], v.free / 2 ** 30], [end, v.free / 2 ** 30 * (1 - ahead / v.days_to_full)]] : [] }] };
   }
-  window.LiveDataViz = { partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
+  function nextBatch(target, total, shown, advance, nextPage = false) {
+    target.querySelector?.('[data-batch-more]')?.remove();
+    if (shown >= total && !nextPage) return;
+    const button = document.createElement('button'); button.type = 'button'; button.className = 'more fe-l3b-more'; button.setAttribute('data-batch-more', '');
+    button.textContent = nextPage ? '读下一批 ›' : `再看 ${Math.min(5, total - shown)} 条（还有 ${total - shown} 条）`;
+    if (nextPage) button.setAttribute('data-needs-pc', '');
+    button.addEventListener('click', advance); target.append(button);
+  }
+  // 只拆本包按成员和去处拼入的逐件清单。旧包拼去重后的原句，新包只拼统计句。
+  function backupMember(set, rows, kind) {
+    if (!set || !rows?.length) return set;
+    const member = { ...set };
+    for (const target of ['g', 'h']) {
+      const copy = set[target];
+      const items = rows.filter(r => r.target === target && (r.set_id === set.id || set.id === 'recovery-kit' && r.set_id === 'recovery_kit'));
+      if (!copy || !items.length) continue;
+      const count = `跳过记录 ${items.length.toLocaleString('zh-CN')} 条`;
+      let why = U.fieldText(copy.why, kind), status = U.fieldText(copy.status_text, kind);
+      const summary = why.match(/^跳过记录 [\d,]+ 条（[^）]+）/)?.[0];
+      const texts = summary ? [] : items.map(r => U.fieldText(r.text, kind));
+      const block = summary || [...new Set(texts)].join(' ');
+      while (block && (why === block || why.startsWith(block + ' '))) why = why.slice(block.length).trimStart();
+      if (target === 'g' && !copy.source_removals_only && block && (status === block || status.endsWith('。' + block)))
+        status = status.slice(0, -block.length).replace(/。+$/, '');
+      const reasons = new Map();
+      if (!summary) for (const text of texts) {
+        const reason = text.split('跳过了 ', 1)[0].match(/因(目标盘空间不足|文件正在使用|源文件已不存在|源文件拒绝访问|安全软件移除|安全软件拦截|扣除预留后可用空间不足|目标盘写入返回空间不足|目标盘空间检查未通过)$/)?.[1] || '其他';
+        reasons.set(reason, (reasons.get(reason) || 0) + 1);
+      }
+      const byReason = [...reasons].map(([reason, n]) => `${reason} ${n.toLocaleString('zh-CN')} 条`).join('、');
+      const key = JSON.stringify([kind, set.id, target, copy.last_attempt_at, items[0].at]);
+      const field = (raw, value) => U.fieldText(raw, kind) === value ? raw : value || null;
+      const fileNotes = { key, items, count, summary: summary || `${count}（${byReason}）`, slot: `<div data-file-notes="${esc(key)}"></div>` };
+      member[target] = { ...copy, fileNotes, why: field(copy.why, why), status_text: field(copy.status_text, status) };
+    }
+    return member;
+  }
+  // 刷新只续同一批、同一身份的展开范围，正文永远从眼下这份读。
+  function backupTable(root, sets, kind, draw) {
+    const saved = new Map();
+    for (const list of root.querySelectorAll('[data-file-notes]')) {
+      saved.set(list.dataset.fileNotes, { shown: list._shown, open: list.closest('details').open, outer: list.closest('.backup-info')?.open });
+    }
+    draw();
+    const notes = new Map();
+    for (const s of sets) for (const copy of [s.g, s.h]) if (copy?.fileNotes) notes.set(copy.fileNotes.key, copy.fileNotes.items);
+    for (const list of root.querySelectorAll('[data-file-notes]')) {
+      const key = list.dataset.fileNotes, rows = notes.get(key), old = saved.get(key);
+      if (list._rows === rows && list.childElementCount) continue;
+      list.replaceChildren(); list._rows = rows; list._shown = 0;
+      const advance = limit => {
+        if (list._rows !== rows || !list.isConnected) return;
+        list.querySelector('[data-batch-more]')?.remove();
+        const batch = rows.slice(list._shown, limit);
+        list.insertAdjacentHTML('beforeend', batch.map(r => {
+          const at = Number.isFinite(Date.parse(r.at)) ? `${U.date(r.at)} ${U.time(r.at)} · ` : '';
+          return `<div>${esc(at)}${U.fieldHtml(r, { kind, name: '备份说明' })}</div>`;
+        }).join(''));
+        list._shown += batch.length;
+        nextBatch(list, rows.length, list._shown, () => advance(list._shown + 5));
+      };
+      advance(old?.shown || 5);
+      if (old?.outer) list.closest('.backup-info').open = true;
+      list.closest('details').open = !!old?.open;
+    }
+  }
+  window.LiveDataViz = { nextBatch, backupMember, backupTable, partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
 })();

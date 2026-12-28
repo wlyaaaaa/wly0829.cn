@@ -295,10 +295,18 @@
     }
     const dates = Array.isArray(days) && days.length ? days : Array.from({ length: 7 }, (_, i) => ({ date: dateKey(dayStart(now) - (6 - i) * DAY), state: null }));
     const cells = dates.map(day => {
-      if (day.outcome?.running > 0 && day.outcome.running === day.runs)
-        return { ...day, state: 'started', name: '还在跑', started: true };
+      const labels = window.LiveBoard.taskDayLabels(day);
+      const running = day.outcome?.running > 0;
+      if (running && day.outcome.running === day.runs)
+        return { ...day, state: 'started', name: labels.join('、'), started: true };
       const tier = TIER[day.outcome?.state];
-      if (tier) return { ...day, state: tier[0], name: tier[1], key: tier[1], counts: tierCounts(day.outcome), started: true };
+      if (tier) {
+        // 同时有成功、出错时，前两项沿用当天的分档，避免黄格与橙格合成同一句。
+        const name = running && day.outcome.ok && day.outcome.failed ? [tier[1], ...labels.slice(2)].join('，')
+          : (running || tier[0] === 'warn') && labels.length > 1 ? labels.join('、')
+          : day.reason === 'run_result_unknown' ? tier[1] + '，有结果未确认' : tier[1];
+        return { ...day, state: tier[0], name, key: name, counts: tierCounts(day.outcome), started: true };
+      }
       const sawRun = evidence.has(day.date), outcome = evidence.get(day.date);
       const failed = day.state === 'failed' || outcome === 'failed';
       // 当天有部分完成（后台 days7 的 state=warn；旧包从已读到的轮次看出）：同一天先算出错，其次成功，再次部分完成（M676）
@@ -307,14 +315,18 @@
           : day.state === 'skipped' || day.outcome?.state === 'skipped' ? 'skipped' : day.state === 'none' && !sawRun ? 'none' : 'unknown';
       const started = day.started || sawRun || state === 'skipped';
       const reason = !started && ['none', 'unknown'].includes(state) ? dayReason(day) || (state === 'none' && day.coverage_complete === true ? '这天没跑' : '') : '';
-      if (day.runs > 0 && ['none', 'unknown'].includes(state)) return { ...day, state: 'started', name: '跑过，没记下成没成', started: true };
+      if (labels.length && ['none', 'unknown'].includes(state)) {
+        const name = labels[0] === '没记下成没成' ? '跑过，没记下成没成' : labels.join('、');
+        return { ...day, state: 'started', name, started: true };
+      }
       const shown = reason ? 'none' : state === 'unknown' && started ? 'started' : state;
       // 出错和跳过同日时，成败分档可能仍是 unknown。只有这一天的次数核齐才改图例。
       const { ok, failed: errors, skipped } = day.outcome || {};
       const mixed = shown === 'observed-failed' && day.coverage_complete === true && !day.partial &&
         day.reason !== 'run_result_unknown' && [ok, errors, skipped].every(Number.isInteger) &&
         ok >= 0 && errors > 0 && skipped > 0 && ok + errors + skipped === day.runs;
-      const name = mixed ? (ok ? '有成功、出错和跳过' : '有出错和跳过') : reason || weekLabel[shown];
+      const name = mixed ? (ok ? '有成功、出错和跳过' : '有出错和跳过')
+        : (running || ['warn', 'skipped'].includes(shown)) && labels.length > 1 ? labels.join('、') : reason || weekLabel[shown];
       return { ...day, state: shown, name, started };
     });
     if (!cells.some(day => day.state !== 'unknown' || day.started)) return unavailable;

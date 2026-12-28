@@ -423,6 +423,67 @@
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。
   // 经过只画有内容的：后台“登记事项”“核对事项”这类纯流水（和旧的“事项已加入等你的清单”）对这件事没有信息，不画；时间取 occurred_at（M691）
   const detailReads = new Map();
+  // 清单和单件分开刷新。只在当前访客名单内共用同号来源，同版或版本不明时保留受限的说法。
+  let publicOrigins = new Map();
+  function chooseOrigin(it, meta, prior) {
+    const o = it.origin, source = U.itemOrigin(it, 'public');
+    // 整条受限时清单省略来源，单件另给“事项来源仅本人可见”占位，保留这句。
+    const restriction = (field, keys) => {
+      if (U.privateField(o)) return 4;
+      if (!o && U.visitorWholeHidden(it, '$')) return 3;
+      const label = U.visitorFieldKind(o, keys);
+      if (label === 'hidden' || U.privateField(o?.[field]) ||
+          field === 'title' && o?.label === '来源对话标题仅本人可见') return 2;
+      return label === 'rewritten' ? 1 : 0;
+    };
+    const title = restriction('title', ['$', 'title', 'label', 'text', 'name']);
+    const model = restriction('model', 'model');
+    if (title >= 2) source.href = '';
+    const at = Date.parse(meta.at), group = !!meta.visitorAt, seq = meta.seq;
+    const next = { at, group, seq, source, title, model };
+    if (!prior) return next;
+    // 同一限制的两种回包：沿用较新快照的时刻和序号，展开处用单件给的占位。
+    if (title === 3 && prior.title === 4 || title === 4 && prior.title === 3) {
+      const clock = meta.source !== 'fallback' && at > prior.at ? next : prior;
+      return { ...clock, title: 4, model: 4, source: title === 4 ? source : prior.source };
+    }
+    // 两个读口同用事项快照时刻。访客成品和直读不能横比序号，后台重启也会从头数。
+    if (at < prior.at) return prior;
+    const numbered = Number.isSafeInteger(seq) && seq >= 0;
+    const ordered = numbered && Number.isSafeInteger(prior.seq) && prior.seq >= 0;
+    const fresh = meta.source !== 'fallback' && at > prior.at;
+    // 同一路的新序号比旧版小，先只接收收紧；下一份快照和序号都前进才确认恢复。
+    if (fresh && (group !== prior.group || ordered && seq > prior.seq ||
+        numbered && at > prior.checkAt && seq > prior.checkSeq)) return next;
+    // 不能确认换了新批次，分别保留各字段的限制。改写稿同刻冲突时不按到达顺序挑一份。
+    for (const key of ['title', 'model']) {
+      if (next[key] < prior[key]) {
+        next[key] = prior[key];
+        source[key] = prior.source[key];
+        if (key === 'title') source.mark = prior.source.mark;
+      } else if (next[key] === prior[key] && source[key] !== prior.source[key] &&
+          !(fresh && (!ordered || seq === prior.seq))) {
+        source[key] = '';
+        if (key === 'title') source.mark = '';
+      }
+    }
+    if (source.href !== prior.source.href || source.title !== prior.source.title) source.href = '';
+    if (next.title !== prior.title || next.model !== prior.model || source.href !== prior.source.href ||
+        source.title !== prior.source.title || source.model !== prior.source.model || source.mark !== prior.source.mark) return next;
+    return fresh && numbered ? { ...prior, checkAt: at, checkSeq: seq } : prior;
+  }
+  function syncOrigins(rows, meta) {
+    if (!publicOrigins.size || meta.viewer?.kind !== 'public' || meta.source === 'fallback') return;
+    let changed = false;
+    for (const it of rows) {
+      const prior = publicOrigins.get(it.id);
+      if (!prior) continue;
+      const next = chooseOrigin(it, meta, prior);
+      publicOrigins.set(it.id, next);
+      changed ||= U.itemOriginHtml(next.source) !== U.itemOriginHtml(prior.source) || next.source.href !== prior.source.href;
+    }
+    if (changed) redrawItems();
+  }
   const ledgerOnly = h => /^(?:登记事项|核对事项|事项已加入等你的清单)$/u.test(String((h?.text && typeof h.text === 'object' ? h.text.text : h?.text) ?? '').trim());
   function details(ul) {
     for (const [btn, stop] of detailReads) if (!btn.isConnected) stop();
@@ -436,10 +497,11 @@
       };
     }
     for (const btn of ul.querySelectorAll('[data-detail]')) {
-      if (btn._fold) continue;
+      if (btn._fold) { btn._paintOrigin?.(); continue; }
       btn._fold = true;
       const row = btn.closest('.row'), box = document.createElement('div'); box.className = 'fold row__detail'; box.innerHTML = '<div></div>'; row.querySelector('.row__text').append(box);
       U.fold(btn, box, target => new Promise(resolve => {
+        btn._paintOrigin = null;
         U.html(target, '');
         const reading = U.reading(target, { ghost: U.ghost.rows(2) }); let detailWatch;
         const stop = () => { detailReads.delete(btn); detailWatch?.stop(); if (!btn.isConnected) box.remove(); box._loaded = false; resolve(false); };
@@ -450,25 +512,35 @@
             if (!btn.isConnected) { stop(); return; }
             const revoked = U.publicationNote('这件事', s.meta);
             if (s.data == null && (revoked || ['none', 'gone'].includes(s.phase))) {
+                btn._paintOrigin = null;
                 const note = revoked || (s.offline ? '这块没存下来，连上后补上。' : readGap(s.meta, '这件事', s.warming));
                 U.html(target, `<p class="row__sub">${U.fieldHtml(note, { kind: s.meta.status === 403 ? 'public' : viewer })}</p>`, false);
               reading.done(false); resolve(false);
             }
             U.blockNote(target, s);
           },
-          data(d) { if (!d) { U.html(target, '', false); return; }
+          data(d, meta) {
+            btn._paintOrigin = null;
+            if (!d) { U.html(target, '', false); return; }
             // 展开里最后一行“看这件的详情 ›”，进这件事自己的详情页（和“近 7 天下去的”点标题进的是同一页；本人 SHIP10 选 A）。
             // 访客能看到这张卡就能进，那页里只给本人看的照那页原来的权限
             const href = closedHref({ ...d, id: btn.dataset.detail });
             const openLink = href ? `<a class="more item-open" href="${esc(href)}">看这件的详情 ›</a>` : '';
-            const source = U.itemOrigin(d, viewer);
-            const sourceLine = source.href ? U.itemOriginHtml({ ...source, title: source.title || '打开来源' }, title => `<a class="more" href="${esc(route(source.href))}">${title} ›</a>`) : U.itemOriginHtml(source);
+            const id = btn.dataset.detail, prior = publicOrigins.get(id);
+            const shared = prior && (d.origin || U.visitorWholeHidden(d, '$')) && viewer === 'public' && meta.viewer?.kind === viewer && meta.source !== 'fallback' && d.id === id && !d.closed;
+            if (shared) syncOrigins([d], meta);
             let content = (d.detail_text ? `<p class="row__line" style="white-space: pre-line">${U.itemExplanation(d, 'detail_text', U.fieldHtml(d.detail_text, { kind: viewer }), viewer)}</p>` : '') + (Array.isArray(d.questions) ? d.questions : []).map(q => `<p class="row__line" style="white-space: pre-line">${U.labeledHtml(q, ['$', 'text'], '这道待答问题', viewer, U.fieldHtml(U.capText(q.text && typeof q.text === 'object' ? q.text : q, Infinity), { kind: viewer }))} </p><div class="item-options">${optionActions(d, q)}</div>`).join('') + (Array.isArray(d.history) ? d.history : []).filter(h => !ledgerOnly(h)).map(h => `<p class="row__sub">${U.date(h.occurred_at || h.at)} ${U.time(h.occurred_at || h.at)} · ${U.labeledHtml(h, ['$', 'text'], '这一步的处理记录', viewer, U.fieldHtml(h.text, { kind: viewer }))}</p>`).join('');
             if (d.rewrite === 'pending' && itemText(d) != null && itemText(d) !== '') content = `<p class="row__line">${U.fieldHtml(U.itemTitleField(d), { kind: viewer })}${d.at ? ` · ${U.date(d.at)} ${U.time(d.at)}` : ''}</p>` + content;
-            if (sourceLine) content += `<p class="row__sub">${source.href ? '' : '来源：'}${sourceLine}</p>`;
-            if (!row.querySelector('.item-source')) content += runSource(d);
-            if (d.closed) content += `<p class="row__sub">${U.fieldHtml(closedText(d), { kind: viewer })} · ${U.date(d.closed.at)} ${U.time(d.closed.at)}</p>${d.closed.to ? `<a class="more" href="${esc(route('/live/item/?id=' + encodeURIComponent(d.closed.to)))}">看并入的事 ›</a>` : ''}`;
-            U.html(target, content + openLink);
+            let tail = row.querySelector('.item-source') ? '' : runSource(d);
+            if (d.closed) tail += `<p class="row__sub">${U.fieldHtml(closedText(d), { kind: viewer })} · ${U.date(d.closed.at)} ${U.time(d.closed.at)}</p>${d.closed.to ? `<a class="more" href="${esc(route('/live/item/?id=' + encodeURIComponent(d.closed.to)))}">看并入的事 ›</a>` : ''}`;
+            const paint = source => {
+              const line = source.href ? U.itemOriginHtml({ ...source, title: source.title || '打开来源' }, title => `<a class="more" href="${esc(route(source.href))}">${title} ›</a>`) : U.itemOriginHtml(source);
+              U.html(target, content + (line ? `<p class="row__sub">${source.href ? '' : '来源：'}${line}</p>` : '') + tail + openLink);
+            };
+            if (shared) {
+              btn._paintOrigin = () => paint(publicOrigins.get(id)?.source || {});
+              btn._paintOrigin();
+            } else paint(U.itemOrigin(d, viewer));
             reading.done(); resolve(true);
           },
         });
@@ -687,7 +759,7 @@
       : href ? `<a class="row__title" href="${esc(href)}">${titleText}</a>` : !closed && it.detail
       ? `<button class="row__title detail-toggle" type="button" data-detail="${esc(it.id)}">${wrapItemWords(detailTitle(titleText))}</button>`
       : `<span class="row__title">${closed ? titleText : wrapItemWords(titleText)}</span>`;
-    const sourceText = closed ? '' : U.itemOriginHtml(U.itemOrigin(it, viewer));
+    const sourceText = closed ? '' : U.itemOriginHtml(it.origin && publicOrigins.get(it.id)?.source || U.itemOrigin(it, viewer));
     const subtitle = sub.filter(s => s && !(/正在换说法|仅本人可见/.test(sp(s)) && sp(s) === itemText(it)) && !(U.offline?.() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读/.test(sp(s)))).map((s, i, all) => {
       let html = U.itemTextUnits(U.fieldHtml(s, { kind: viewer }));
       if (!closed && i === 0 && s === now) html = U.itemExplanation(it, 'now', html, viewer, true);
@@ -805,11 +877,12 @@
         page.withdrawn = U.publicationNote('后续事项', s.meta);
         if (!failed) {
           const rows = new Map([...page.items, ...s.data.items].map(it => [it.id, it]));
+          for (const it of s.data.items) page.origins.set(it, s.meta);
           page.items = [...rows.values()];
           page.cursor = s.data.next;
           page.follow.stop();
           page.follow = null;
-          if (++page.depth < page.target && page.cursor != null) { readOpen(); return; }
+          if (++page.depth < page.target && page.cursor != null) { syncOrigins(s.data.items, s.meta); readOpen(); return; }
           openRows = page;
         }
         draw(false);
@@ -823,10 +896,11 @@
       const items = Array.isArray(d?.items) ? [...new Map(d.items.map(it => [it.id, it])).values()] : null;
       openReading?.follow?.stop();
       const incomplete = ['partial', 'unknown', 'warming'].includes(d?.q) || d?.counts?.q === 'partial' || d?.partial?.includes('items');
-      openReading = { kind, items, block: d, incomplete, counts: d?.counts, version: d?.source_rev,
+      openReading = { kind, items, origins: new WeakMap(), block: d, incomplete, counts: d?.counts, version: d?.source_rev,
         hidden: d?.hidden, hiddenCounts: d?.hidden_summary?.counts, cursor: items == null ? null : d.next, at: meta.at, sourceAt: d && sourceAt(d), depth: 1, target,
         meta };
       if (!keep || target <= 1 || openReading.cursor == null) { openRows = openReading; draw(replace); }
+      else syncOrigins(items, meta);
       if (items) openReaders.forEach(r => r.done());
       if (target > 1) readOpen();
     };
@@ -968,6 +1042,10 @@
     shownPage = page;
     const embedded = !withdrawn && !page?.items && Object.hasOwn(needs, 'items');
     const rows = embedded ? needs.items : page?.items;
+    const listMeta = embedded ? { ...meta, at: needs.at || meta.at }
+      : page?.header ? { ...page.meta, at: page.block.at || page.meta.at } : page?.meta;
+    publicOrigins = new Map(viewer === 'public' ? (rows || []).map(it =>
+      [it.id, chooseOrigin(it, page?.origins?.get(it) || listMeta, publicOrigins.get(it.id))]) : []);
     // 刷新仍读到旧清单时，按同一份成功回执接回刚移走的那条。
     let restored = false;
     if (viewer === 'owner') for (const item of rows || []) {

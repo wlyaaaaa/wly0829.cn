@@ -186,9 +186,12 @@
       const streak = failed && copy?.failure_streak > 1 && !reason ? `，连续 ${copy.failure_streak} 次` : '';
       const when = c.state === 'stale' && copy?.content_at ? `，停在 ${stamp(copy.content_at)}` : '';
       const problem = c.state === 'unknown' && c.label === '上次确认有副本' ? `${copyNotChecked}（${c.label}）` : c.label;
-      const note = reason && !emptyWord(reason) && !problem.includes(U.fieldText(reason, viewer)) ? `（${U.fieldHtml(reason, {name:'副本说明', kind:viewer})}）` : '';
+      const extra = reason && !emptyWord(reason) && !sp(problem).includes(sp(U.fieldText(reason, viewer))) ? U.fieldHtml(reason, {name:'副本说明', kind:viewer}) : '';
+      const note = extra ? copy?.fileNotes ? `，${extra}` : `（${extra}）` : '';
       const prefix = !skipped && problem.includes(where) ? '' : where;
-      issues.push(esc(`${prefix}${skipped ? '上次记录：' : ''}${problem}${missed}${streak}${when}`) + note);
+      const report = c.skippedFiles ? copy.fileNotes.summary + missed + streak + when
+        : problem + missed + streak + when + (copy?.fileNotes ? ` · ${copy.fileNotes.summary}` : '');
+      issues.push(esc(`${prefix}${skipped ? '上次记录：' : ''}${report}`) + note);
     }
     const state = protection(s), waiting = pendingH || waits.length > 0 || state === 'waiting' || group.waiting_member_ids?.includes(s.id);
     const retired = s.id === 'codex_memory' && retiredG(s) && ['complete','ready'].includes(s.h?.state) && !issues.length;
@@ -289,15 +292,16 @@
         verified_managed_logical_files: '个受管文件' })[copy?.count_basis]
         || (archives || cold && ['devconfig', 'timeaudit'].includes(s.id) ? '个受管文件' : '份');
       const countLabel = unit === '份' ? '份数' : '文件数';
-      const cell = (state, label, lines = [], details = '') => {
+      const cell = (state, label, lines = [], details = '', skippedFiles = false) => {
         const short = { '已确认有原件': '已确认', '上次确认有副本': '上次确认', '只核实部分副本': '部分核实',
           '不适用：以 G 盘那份为准': '以 G 盘为准', '不适用：历史存档只放在 G 盘': '仅存档', '不适用：按系统清单现生成': '按清单生成' };
-        cells.set(`${s.id}:${key}`, { state, label, short: short[label], unit });
+        cells.set(`${s.id}:${key}`, { state, label, short: short[label], unit, skippedFiles });
         const count = key === 'g' && state === 'complete' && label === '齐了' && copy?.count > 1 && copy.count < 100 ? ` ${D.count(copy, 'count')}${unit}` : '';
         const text = cloud ? photoTag(copy, state, label) : tableText((short[label] || label) + count);
         const info = [short[label] && label, ...lines].filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('') + details;
+        const countNote = copy?.fileNotes ? `<small>${esc(copy.fileNotes.count)}</small>` : '';
         const tag = cloud ? 'div' : 'td';
-        return `<${tag} data-copy="${key}" data-state="${state}">${disclose(`<b>${text}</b>`, info)}</${tag}>`;
+        return `<${tag} data-copy="${key}" data-state="${state}">${disclose(`<b>${text}</b>${countNote}`, info)}</${tag}>`;
       };
       if (!retired && (copy?.required === false || cold && U.coldCopyState(copy) === 'none' || original && copy?.original_state === 'not_applicable')) return cell('none', notApplicableLabel(s, key));
       const current = cold ? U.coldCopyState(copy) : copy?.state, complete = ['ready', 'complete', 'completed'], queued = ['waiting', 'queued', 'stable'];
@@ -352,6 +356,14 @@
       const priorText = value => earlier && typeof value === 'string' ? value.replace(/这轮|本轮/g, '上次') : value;
       const causes = [[copy?.why, copy?.gap, D.backupFailureReason(copy?.failure_reason), retired && copy.reason].find(value => value && !emptyWord(value))].filter(Boolean).map(value => textField(priorText(value), '副本说明'))
         .concat(details.filter(line => !emptyWord(line.replace(/<[^>]*>/g, '').replace(/^[^：]*：/, ''))));
+      if (copy?.fileNotes) {
+        for (const value of [copy.gap, D.backupFailureReason(copy.failure_reason)]) {
+          if (!value || emptyWord(value) || U.fieldText(copy.why, viewer).includes(U.fieldText(value, viewer))) continue;
+          const line = textField(priorText(value), '副本说明');
+          if (!causes.includes(line)) causes.push(line);
+        }
+        causes.push(copy.fileNotes.slot);
+      }
       const countReason = copy?.missing?.count, countCode = countReason?.reason_code ?? countReason;
       const lines = [image?.note, earlier && anomaly && '上次冷备结果', cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
         cloud && copy?.sent == null && copy?.total != null && `共 ${D.transferCount(copy, 'total', key)}`,
@@ -382,7 +394,8 @@
         return cell(state, label, [summary !== label && priorText(summary), ...(earlier ? lines : [label === copyNotChecked && lastCheck])], `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`);
       };
       const legacyTier = o?.state === 'warn' && /^本轮大部分成功(?:[，。]|$)/.test(told) && TIER.mostly_successful;
-      const useOutcome = o?.state !== 'success' || state === 'complete' && told;
+      const skippedFiles = copy?.fileNotes && !copy.source_removals_only;
+      const useOutcome = o?.state !== 'success' || !skippedFiles && state === 'complete' && told;
       const tier = !image && !retired && (key === 'g' || cold) && useOutcome && (TIER[o?.state] || legacyTier);
       if (tier) {
         const exactCounts = o?.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
@@ -406,6 +419,11 @@
       }
       // 证据说这一格有缺（如有文件跳过），不因为原状态是齐的就标绿（M382）
       const unchecked = !earlier && (refresh === 'failed' || copy?.read_error || current === 'unknown' || copy?.q === 'unknown');
+      if (copy?.fileNotes && !told && copy.status_text) lines.unshift(priorText(U.fieldText(copy.status_text, viewer)));
+      if (skippedFiles && state === 'complete') {
+        const note = `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>`;
+        return cell('gap', '有文件跳过', [priorText(told), ...lines], note, true);
+      }
       const shownState = told ? 'gap' : gEvidenceOnly || unchecked && state === 'complete' ? 'unknown' : state;
       if (usageSentences.length > 1) return compactUsage(shownState, told ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
       return cell(shownState, priorText(told) || (gEvidenceOnly && evidenceLabel) || (unchecked && state === 'complete' && copyNotChecked) || label, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
@@ -496,7 +514,7 @@
     const more = extra.length ? toggle('extra', `另有 ${extra.length} 类活跃资料全部齐了（点开查看）`, `收起这 ${extra.length} 类活跃资料`) + fold('extra', table(extra.join(''))) : '';
     const archives = groups.filter(g => g.cold && !g.visible).map(groupName).join('、');
     const drawer = cold.length ? `<div class="backup-sheet backup-cold">${toggle('cold', `已折叠 · ${cold.length} 类静态冷档（${archives}） · G/H 一致 · 点开查看 ›`, `收起 ${cold.length} 类静态冷档`)}${fold('cold', table(cold.join(''), head))}</div>` : '';
-    showMatrix(`<div class="backup-sheet">${table(shown.join(''), head)}${more}</div>${drawer}${tierNote()}${history}${countScopeNote}${driveHistory}`, autoOpen);
+    D.backupTable($('backup-matrix'), sets, viewer, () => showMatrix(`<div class="backup-sheet">${table(shown.join(''), head)}${more}</div>${drawer}${tierNote()}${history}${countScopeNote}${driveHistory}`, autoOpen));
   }
   function memberName(g, s) {
     if (g.members.length === 1) return groupName(g);
@@ -634,6 +652,7 @@
     const emptySets = d.summary?.sets === 0 || d.q === 'ok' && d.sets?.length === 0 && !Object.hasOwn(d.summary || {}, 'sets');
     const retainedTime = [d.source_at, d.at].find(at => Number.isFinite(Date.parse(at)));
     const categories = groupSets(d);
+    for (const group of categories) group.members = group.members.map(s => D.backupMember(s, d.file_warnings, viewer));
     const hConfirmed = copy => copy?.retired !== true && U.coldCopyState(copy) === 'complete';
     const hCopies = new Set((d.sets || []).filter(s => hConfirmed(s.h)).map(s => s.id));
     mergedTable(d, categories, hCopies, emptySets, retainedTime);
@@ -694,11 +713,11 @@
   }
   window.Live.watch('backups', null, { phase(s) { if (s.data == null && !s.meta?.publicationRevoked) { homeRead.set(s); detailReads.forEach(r => r.set(s)); } },
     data(d, meta) {
-      const publicNow = viewer !== 'public' && meta.viewer.kind === 'public';
+      const viewerChanged = viewer !== meta.viewer.kind;
       if (viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && data && !inventoryUnknown(data) && inventoryUnknown(d) && !d?.restore?.length) return;
       viewer = meta.viewer.kind; nextAt = meta.nextAt; failedRead = meta.readFailed;
-      if (publicNow) for (const id of ['sets', 'quiet', 'backup-matrix', 'backup-summary', 'points']) U.html($(id), '', false);
-      if (data && !publicNow) U.anchor(() => render(d, meta.publicationRevoked)); else render(d, meta.publicationRevoked);
+      if (viewerChanged) for (const id of ['sets', 'quiet', 'backup-matrix', 'backup-summary', 'points']) U.html($(id), '', false);
+      if (data && !viewerChanged) U.anchor(() => render(d, meta.publicationRevoked)); else render(d, meta.publicationRevoked);
       if (d) detailReads.forEach(r => r.done());
     }, link(s) { const changed = disconnected !== s.offline; nextAt = s.nextAt; failedRead = s.readFailed; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
       if (s.publicPaused) render(null, false, true);

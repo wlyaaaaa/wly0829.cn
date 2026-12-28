@@ -138,7 +138,7 @@
     ? `（${o.exact ? '' : '已读到'}成功 ${o.ok} 次、出错 ${o.failed} 次）` : '';
   function week(d) {
     if (U.offline?.() && !Array.isArray(d.days7)) return '';
-    const labels = { ok: '跑成了', 'observed-ok': '至少一轮成功', mostly: '有出错，大部分成功', partial: '有出错，部分成功', failed: '全部出错', 'observed-failed': observedFailure, warn: '部分完成' }, days = d.days7;
+    const labels = { ok: '跑成了', 'observed-ok': '至少一轮成功', mostly: '有出错，大部分成功', partial: '有出错，部分成功', failed: '全部出错', 'observed-failed': observedFailure, warn: '部分完成', skipped: '跳过' }, days = d.days7;
     const marks = [...days].sort((a, b) => a.date.localeCompare(b.date)).map(day => {
       const counts = window.LiveBoard.taskDayRuns(day);
       const state = dayTier(day) ?? 'unknown';
@@ -929,11 +929,17 @@
     const grays = [...new Set(emptyDays.map(day => dayReason(day) || (day.state === 'none' && day.coverage_complete ? '这天没跑' : day.started ? '' : '没记录')).filter(Boolean))].map(label => ({ 这天不用跑: '不用跑', 等下一轮跑: '还没到运行时间' })[label] || label);
     const tiers = new Set(markedDays.map(dayTier));
     const counted = markedDays.some(day => day.runs > 0);
+    const stripes = markedDays.filter(day => (dayTier(day) ?? 'unknown') === 'unknown').flatMap(window.LiveBoard.taskDayLabels);
+    const yellowError = tiers.has('mostly') || tiers.has('observed-failed') ||
+      markedDays.some(day => dayTier(day) === 'warn' && (day.state === 'failed' || day.outcome?.failed > 0));
+    const yellows = [yellowError && '出过错', tiers.has('warn') && '有部分完成'].filter(Boolean);
+    if (tiers.has('skipped')) grays.push('跳过');
+    const meanings = labels => [...new Set(labels)].join('、').replace(/、(?=[^、]*$)/, '或');
     const legend = markedDays.length && (counted ? '近 7 天跑过的带小方块，点开看次数' : '近 7 天出过事的带小方块') + [
-      markedDays.some(day => day.runs > 0 && !day.outcome?.ok && !day.outcome?.failed && day.state == null) && '斜纹格没记下成没成',
-      (tiers.has('mostly') || tiers.has('observed-failed')) && '黄格出过错',
-      tiers.has('partial') && '橙格多半出错',
-      grays.length && `灰格${grays.join('、').replace(/、(?=[^、]*$)/, '或')}`,
+      stripes.length && `斜纹格${meanings(stripes)}`,
+      yellows.length && `黄格${meanings(yellows)}`,
+      tiers.has('partial') && '橙格出错次数多于成功次数',
+      grays.length && `灰格${meanings(grays)}`,
     ].filter(Boolean).map((s, i) => (i ? '，' : '：') + s).join('');
     const noteField = value => U.fieldHtml(value, { name: '任务说明', place: 'body', kind: viewer });
     const dueCount = counts ? counts.attention : page?.attention_count, dueNames = due.slice(0, 4).map(t => `<span class="task-phrase">${U.fieldHtml(taskName(t), { name: '自动任务', kind: viewer })}</span>`).join('、');

@@ -150,26 +150,37 @@
     ['schedule_pending', '等下一轮跑'],
   ]);
   const taskDayReason = day => taskDayReasons.get(day?.reason) || '';
-  function taskDayRuns(day) {
+  function taskDaySummary(day) {
     const { runs, outcome } = day;
-    if (!Number.isInteger(runs) || runs <= 0) return '';
+    if (!Number.isInteger(runs) || runs <= 0) return { text: '', labels: [] };
     const total = `${day.coverage_complete === true ? '' : '至少'}跑了 ${runs} 次`;
     // 同一日里有出错也有跳过。旧名册没分出跳过次数，不能从总数倒推。
     const { ok = 0, failed = 0, skipped = 0, warn = 0, running = 0 } = outcome || {};
     const partial = !warn && (day.state === 'warn' || outcome?.state === 'warn');
+    // 旧包只给常驻状态，没有分出在跑的次数，照实写状态。
+    const notes = [partial && '有部分完成', !running && day.reason === 'resident_running' && '还在跑'].filter(Boolean);
+    const rest = runs - ok - failed - skipped - warn - running;
+    // 普通任务在跑也会给 run_result_unknown。已读到的每次启动都能对上时，没有额外的未知轮次。
+    const unknown = day.reason === 'run_result_unknown' && !(running > 0 && rest === 0);
     if (!ok && !failed && !skipped && !warn && !running) {
-      if (day.state === 'skipped' || outcome?.state === 'skipped') return total + '，跳过';
-      if (partial) return total + '，有部分完成';
-      return total + '，没记下成没成';
+      if (day.state === 'skipped' || outcome?.state === 'skipped') notes.unshift('跳过');
+      if (!notes.length) notes.push('没记下成没成');
+      else if (unknown) notes.push('有结果未确认');
+      return { text: total + '，' + notes.join('、'), labels: notes };
     }
     const counts = ok || failed ? [`成功 ${ok} 次、出错 ${failed} 次`] : [];
-    if (skipped) counts.push(`跳过 ${skipped} 次`);
-    if (warn) counts.push(`部分完成 ${warn} 次`);
-    if (running) counts.push(`还在跑 ${running} 次`);
-    const rest = runs - ok - failed - skipped - warn - running;
-    const notes = [partial && '有部分完成', day.reason === 'run_result_unknown' && '有结果未确认'].filter(Boolean);
-    return `${total}，${counts.join('、')}` + (rest > 0 ? `，另 ${rest} 次结果未细分` : '') +
+    const labels = [ok && '有成功记录', failed && '有出错记录'].filter(Boolean);
+    for (const [n, word] of [[skipped, '跳过'], [warn, '部分完成'], [running, '还在跑']]) {
+      if (n) { counts.push(`${word} ${n} 次`); labels.push(word); }
+    }
+    if (unknown) notes.push('有结果未确认');
+    labels.push(...notes);
+    if (rest > 0 && !unknown) labels.push('有结果未细分');
+    const text = `${total}，${counts.join('、')}` + (rest > 0 ? `，另 ${rest} 次结果未细分` : '') +
       (notes.length ? '，' + notes.join('、') : '');
+    return { text, labels };
   }
-  window.LiveBoard = { create, icon, taskDayReason, taskDayRuns };
+  const taskDayRuns = day => taskDaySummary(day).text;
+  const taskDayLabels = day => taskDaySummary(day).labels;
+  window.LiveBoard = { create, icon, taskDayReason, taskDayRuns, taskDayLabels };
 })();

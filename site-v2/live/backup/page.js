@@ -25,14 +25,7 @@
     return shown === esc(plain) && /^[a-z]:[\\/]/i.test(plain)
       ? `<span class="backup-locator">${shown.replace(/([\\/])(?=[^\\/])/g, '$1<wbr>')}</span>` : shown;
   };
-  function nextBatch(target, total, shown, advance, nextPage = false) {
-    target.querySelector?.('[data-batch-more]')?.remove();
-    if (shown >= total && !nextPage) return;
-    const button = document.createElement('button'); button.type = 'button'; button.className = 'more fe-l3b-more'; button.setAttribute('data-batch-more', '');
-    button.textContent = nextPage ? '读下一批 ›' : `再看 ${Math.min(5, total - shown)} 条（还有 ${total - shown} 条）`;
-    if (nextPage) button.setAttribute('data-needs-pc', '');
-    button.addEventListener('click', advance); target.append(button);
-  }
+  const nextBatch = D.nextBatch;
   // 档案卡页头：灯放进左上那枚小签里；没有小签（旧样子）就照旧摆在标题前。
   function lampTo(html) { const slot = $('lamp'); if (!slot) return html; U.html(slot, html); slot.hidden = !html; return ''; }
   function evidenceTime(value, absence, name, notApplicableHtml = '—') {
@@ -91,7 +84,7 @@
     const problems = original ? { failed: '原件读取失败', missing: '原件缺失', stale: '原件记录已过期', partial: '只核实部分原件' } : PROTECTION;
     // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state）：少数没备上写“大部分成功”，较多没备上写“部分成功”，和备份总表一个说法（M780）
     const exact = copy?.outcome?.exact === true;
-    const tier = (key === 'g' || key === 'h') && (hState || copy?.state === 'failed' || copy?.failed > 0) && ({
+    const tier = (key === 'g' || key === 'h') && (hState || copy?.fileNotes || copy?.state === 'failed' || copy?.failed > 0) && ({
       mostly_successful: exact ? '大部分成功（没备上的不超过一半）' : '大部分成功（备份程序自己报的，份数没数全）',
       partial_success: exact ? '部分成功（没备上的超过一半）' : '部分成功（备份程序自己报的，份数没数全）',
     })[copy?.outcome?.state];
@@ -122,7 +115,7 @@
     const listedAt = (summary?.target === key ? summary.checked_at : null) ?? copy?.checked_at;
     const checked = cold && (copy.confirmed_at || listedAt) ? `${stamp(copy.confirmed_at || listedAt)} 上次核对`
       : confirmed && copy?.confirmed_at ? `${stamp(copy.confirmed_at)} 核对` : listedAt ? `${stamp(listedAt)} ${image && Date.parse(listedAt) < Date.parse(copy.last_attempt_at) ? '上次清单核对' : '清单核对'}` : '';
-    const rest = [status, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${count(copy, 'archive_count')} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
+    const rest = [status, copy?.fileNotes?.summary, quantity && `${cold ? '上次记录' : archives != null ? '核对过' : '已读'} ${quantity}`, archives != null && `保留 ${count(copy, 'archive_count')} 份归档`, completed].filter(Boolean), lead = [anomaly, ...rest].filter(Boolean).join(' · ');
     const unverified = [['count', unit === '份' ? '份数' : '文件数'], ['bytes', '大小'], ['content_at', '内容日期'], ['checked_at', '核对时间']]
       .filter(([k]) => copy?.[k] == null && !gaps[k] && (k !== 'checked_at' || !checked) && !(k === 'content_at' && evReady) && !(k === 'bytes' && allArchiveSizes)).map(([k, label]) => [k, label, absentReason(copy, k)]).filter(([, , reason]) => reason !== '不适用');
     const unknown = unverified.filter(([key, , reason]) => key !== 'count' && !reason).map(([, label]) => label);
@@ -421,15 +414,17 @@
       const contentGap = key === 'local' && id === 'system_images' ? copy?.missing?.content_at : null;
       const reason = contentGap?.text ?? contentGap?.reason;
       const notApplicableContent = contentGap ? `不适用${reason ? `<small>${said(reason, '内容时间说明')}</small>` : ''}` : '—';
+      const why = copy?.fileNotes && copy.why && copy.why !== copy.gap ? said(copy.why, '副本说明') : '';
+      const warnings = copy?.fileNotes ? `<details class="backup-note"><summary>副本说明</summary>${why}${copy.fileNotes.slot}</details>` : '';
       const note = c.cold && typeof copy?.gap === 'string' ? { ...copy, gap: copy.gap.replace(/这轮|本轮/g, '上次') } : copy;
-      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(note)}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间', notApplicableContent), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
+      return [`${name}${copy?.scope ? `<small>${said(copy.scope === set.id ? set.name : copy.scope, '备份范围')}</small>` : ''}`, [location, project].filter(Boolean).join(' · '), `${c.lead}${detail ? `<small>${detail}</small>` : ''}${gap(note)}${warnings}` || (offline() ? '—' : U.waitMissingHtml(nextAt)), evidenceTime(c.content, absentReason(copy, 'content_at'), '内容时间', notApplicableContent), evidenceTime(c.checked, absentReason(copy, 'checked_at'), '核对时间')];
     });
     if (localPackage) {
       const completed = `<span class="backup-time">${esc(stamp(localPackage.completed_at))}</span>`;
       const path = `<span class="backup-package-path">${U.labeledHtml(localPackage, ['$', 'path'], '本机备份包的位置', viewer, pathHtml(localPackage.path, '备份位置', true))}</span>`;
       rows.splice(1, 0, ['本机备份包', path, `最近一次备好了 · ${U.trafficBytes(localPackage.bytes)}`, completed, completed]);
     }
-    U.html($('copies'), table(['去处', '本地文件夹', '情况', '内容时间', '核对时间'], rows) + backupHistory(runs));
+    D.backupTable($('copies'), [set], viewer, () => U.html($('copies'), table(['去处', '本地文件夹', '情况', '内容时间', '核对时间'], rows) + backupHistory(runs)));
     const clouds = targets.filter(key => set[key]);
     $('cloud-section').hidden = !targets.length;
     const fullDate = at => at ? `${new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(at))} ${U.time(at)}` : '';
@@ -748,7 +743,11 @@
         if (viewer !== meta.viewer.kind || (next && set ? notApplicable(next[filesTarget]) !== notApplicable(set[filesTarget])
           : !meta.publicationRevoked && !mainRevoked)) resetFiles();
         if (!next && set && viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && !Array.isArray(data?.sets)) return;
-        viewer = meta.viewer.kind; bundle = data; set = next;
+        if (viewer !== meta.viewer.kind || meta.withdrawn || meta.publicationRevoked) {
+          U.html($('copies'), '', false);
+          U.html($('copy-overview').querySelector('div'), '', false);
+        }
+        viewer = meta.viewer.kind; bundle = data; set = D.backupMember(next, data?.file_warnings, viewer);
       },
       link(state) {
         bundleSource = state.meta?.source; nextAt = state.nextAt; disconnected = state.offline; bar?.set(state); Light.offline(state.offline);

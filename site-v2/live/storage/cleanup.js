@@ -106,7 +106,7 @@
     const hours = c.interval_hours > 0 ? num(c.interval_hours) : null;
     const running = runs[0]?.result === 'running' ? runs[0] : null;
     let next = at(c.next_run_at), estimated = false;
-    if (!next && last && !interrupted(last) && hours && !running) { next = at(last.finished_at) + hours * 3600000; estimated = true; }
+    if (!next && last && !interrupted(last) && hours && c.interval_source !== 'fallback' && !running) { next = at(last.finished_at) + hours * 3600000; estimated = true; }
     const overdue = !!(!running && hours && last && !interrupted(last) && now - at(last.finished_at) > lateHours(hours) * 3600000);
     return { c, runs, last, week, days, total, partial, errors, deleted, unknownProtected, hours, next, estimated, overdue, running };
   }
