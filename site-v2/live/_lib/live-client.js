@@ -1845,9 +1845,25 @@
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
+  const exitList = e => directGroup === 'items' && e.path === 'items/closed';
   function emit(e, onlyPhase = false, confirmed = false, homeChats) {
     const usingBackup = !!backupAllowed();
     const state = present(e);
+    // 配对设备首开也可能先看到整组公开备用。页眉先接通时，退出记录还没收到自己的首份正文。
+    if (usingBackup && exitList(e) && e.token && e.token === device()) {
+      const last = fallbackFile.groups?.get(mainGroup)?.last;
+      const until = last?.value.valid_until * 1000 - last?.clock.upper;
+      const previous = e.publicFallback?.until;
+      e.publicFallback = last?.value.state === 'ready' && until > performance.now() && !Array.isArray(e.data?.items) && !restricted(e.data) &&
+        !state.meta.withdrawn && !state.meta.publicationRevoked && state.meta.source === 'fallback' && state.viewer.kind === 'public' && Array.isArray(state.data?.items) && !restricted(state.data)
+        ? { data: state.data, at: state.meta.at, rev: state.meta.rev, seq: state.meta.seq, viewer: state.viewer, until, rules: last.value.rules } : null;
+      if (e.publicFallback && previous !== until) later(() => {
+        if (e.publicFallback?.until === until && e.listeners.size && e.token === device() && !backupAllowed()) {
+          delete e.publicFallback;
+          emit(e);
+        }
+      }, Math.ceil(until - performance.now()));
+    }
     if (livePage && usingBackup && !e.token && !itemDetail(e) && e.token === device()) {
       if (state.meta.withdrawn && !e.withdrawn && e.data) forgetData(e);
       e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
@@ -1966,7 +1982,11 @@
     const ownerConfirmed = viewer.kind === 'owner' && (viewerToken !== e.token || viewerKind !== 'owner');
     viewerToken = e.token; viewerKind = viewer.kind;
     storedViewer(e.identity, viewer);
-    if (viewer.kind !== (e.awaitingPairing?.viewer || e.viewer).kind) forgetData(e);
+    if (viewer.kind !== (e.awaitingPairing?.viewer || e.viewer).kind) {
+      const first = !e.answeredViewer && e.warming && viewer.kind === 'owner' && e.publicFallback;
+      forgetData(e);
+      if (first?.until) e.publicFallback = first;
+    }
     if (viewer.device === 'invalid' || e.status === 404) delete e.awaitingPairing;
     e.viewer = viewer;
     // 这一份自己回包说的受众；右上角的版本只认它，别的读口代填的、上次存下的都不算（M1619）
@@ -2327,6 +2347,8 @@
           !main.withdrawn && !main.publicationRevoked && main.viewer.device !== 'invalid' && !missedReading(main.data) &&
           !main.data.withdrawn && file.resources[main.path] && !file.resources[main.path].data.withdrawn);
       if (directGroup === 'items') for (const item of currentEntries()) {
+        if (item.publicFallback?.until && (item.publicFallback.rules !== file.groups?.get(mainGroup)?.last.value.rules ||
+            !file.resources?.[item.path] || restricted(file.resources[item.path].data))) delete item.publicFallback;
         if (!itemDetail(item) || !item.data || item.viewer.kind !== 'public') continue;
         const row = listedDetail(item, file);
         if (!row || row.detail_text_sha256 && row.detail_text_sha256 !== item.descriptionHash ||
@@ -2376,8 +2398,11 @@
     if (!backupAllowed()) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
       const held = e.publicFallback;
-      return held && !e.token && e.viewer.kind === 'public' && e.viewer.device !== 'invalid' && !publicPaused
-        ? { ...e, ...held, source: 'fallback', visitorAt: null, fallbackNote: '' } : e;
+      const waiting = held?.until > performance.now() && !Array.isArray(e.data?.items) && e.token === device() &&
+        e.token !== rejectedToken && !e.awaitingPairing;
+      return held && (waiting || !e.token && e.viewer.kind === 'public') && e.viewer.device !== 'invalid' && !publicPaused
+        ? { ...e, ...held, source: 'fallback', visitorAt: null, fallbackNote: exitList(e)
+          ? `这是 ${shortStamp(held.at)} 的公开备用数据` : '' } : e;
     }
     if (directGroup === 'items' && itemDetail(e)) {
       const row = listedDetail(e, fallbackFile), group = fallbackFile.groups?.get(mainGroup);
@@ -2849,6 +2874,10 @@
         e.source = fixture === null ? 'net' : 'fixture';
       } else if (response.ok) {
         freshArrived(e); e.missCount = 0;
+        const priorRules = e.publicFallback?.rules || e.detailRules;
+        if (directGroup === 'items' && e.resource === 'items/closed' && !paged(e) && (e.publicFallback || e.data) &&
+            body && !Array.isArray(body.data?.items) && !(detailRules && priorRules && detailRules !== priorRules) &&
+            !restricted(body.data) && !takesPriority(body.data, e.publicFallback?.data || e.data)) body = { ...body, q: 'warming', data: null };
         e.warming = response.status === 202 || body?.q === 'warming';
         waitingOnData = e.warming && (body?.data == null || !!e.awaitingPairing && response.status === 202);
         if (waitingOnData) noteReadFailure(e);
