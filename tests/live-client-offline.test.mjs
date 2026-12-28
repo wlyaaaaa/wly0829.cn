@@ -311,6 +311,42 @@ test('首开主读口一直不回头，先用已核准的公开稿，原请求�
   }
 });
 
+test('一项在线读不到时独立核准末份，撤回后不留旧稿，恢复后接回原身份', async () => {
+  const { harness } = await import('./live-client-harness.mjs');
+  const at = new Date(Date.now() - 25 * 60_000).toISOString(), policy = 'policy-11';
+  const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), audience = 'c'.repeat(64);
+  const viewer = { kind: 'public', device: 'none' }, link = { state: 'online' };
+  const packet = { v: 1, seq: 1, at, viewer, link, data: { text: '公开稿' } };
+  for (const owner of [false, true]) {
+    const { live, env } = harness('backups/', owner, source, 'wly0829.cn');
+    let shown, good, withdrawn = false, recovered = false, read = false;
+    env.fetch = async url => {
+      if (url === directory) return Response.json({ v: 1, policy, rules, offline_generation: id,
+        generations: [{ id, at, routes: read && withdrawn ? {} : { backups: file } }] },
+        { headers: { Date: new Date().toUTCString(), 'Cache-Control': 'no-store' } });
+      if (url.endsWith('/fallback.json')) return Response.json({ v: 1, seq: 2, at, metadata_only: true, publication: { policy, rules, audience } });
+      if (url.endsWith(file + '.json.gz')) { read = true; return Response.json(packet); }
+      if (String(url).split('?')[0].endsWith('/backups') && !recovered) return Response.json({ error: 'live_source_unavailable' }, { status: 503 });
+      return Response.json({ ...packet, seq: 2, rev: 'net', at: new Date().toISOString(),
+        viewer: owner ? { kind: 'owner', device: 'ok' } : viewer, data: { text: '在线' } });
+    };
+    live.watch('home', { view: 'header' }, { link: state => good = state });
+    live.watch('backups', null, { link: state => shown = state });
+    await new Promise(setImmediate);
+    assert.deepEqual([shown.data.text, shown.meta.source, shown.meta.at, shown.viewer.kind, shown.offline, shown.readFailed],
+      ['公开稿', 'fallback', at, 'public', false, true]);
+    assert.equal(good.data.text, '在线');
+    read = false; withdrawn = true;
+    await live.refreshPath('backups', true); await new Promise(setImmediate);
+    assert.equal(shown.data, null);
+    assert.equal(good.data.text, '在线');
+    recovered = true;
+    await live.refreshPath('backups', true);
+    assert.equal(shown.data.text, '在线');
+    assert.equal(shown.viewer.kind, owner ? 'owner' : 'public');
+  }
+});
+
 test('only a confirmed shutdown shows the banner and uses the authorized offline generation', async t => {
   const at = '2026-12-01T00:00:00.000Z', now = Date.parse(at) + 20 * 60_000;
   const policy = 'policy-11', rules = 'a'.repeat(64), audience = 'b'.repeat(64);
