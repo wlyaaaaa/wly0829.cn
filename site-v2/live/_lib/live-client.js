@@ -3790,11 +3790,16 @@
     },
     canOwnerAct(item) {
       const token = device();
-      const rows = currentEntries().filter(row => itemKeys.includes(row.path) && row.listeners.size);
+      const rows = currentEntries().filter(row => row.listeners.size &&
+        (itemKeys.includes(row.path) || liveHome && row.path === 'home' && (row.publicFallback?.data || row.data)?.needs));
       return (site || Boolean(lanBase)) && fixture === null && !publicView && !offline() &&
         viewerKind === 'owner' && !!token && token === viewerToken &&
-        !rows.some(row => row.publicFallback?.section && (item && row.publicFallback.data.items?.some(it => it.id === item.id) ||
-          !rows.some(other => other.data && other.viewer.kind === 'owner')));
+        !rows.some(row => {
+          if (!row.publicFallback?.section) return false;
+          const data = row.publicFallback.data, list = row.path === 'home' ? data.needs : data;
+          const items = list.items?.length ? list.items : list.waiting;
+          return item && items?.some(it => it.id === item.id) || !rows.some(other => other.data && other.viewer.kind === 'owner');
+        });
     },
     async applyOwnerItems(items, action, followReceipt = false, resume = false, onAccepted) {
       const saved = [], receipts = {};
