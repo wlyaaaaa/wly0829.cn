@@ -610,13 +610,14 @@
     }
     return true;
   }
-  async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup) {
+  async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup, inspect) {
     const first = await (screenHistory ? groupState(signal, screenHistory, group) : startGroup(signal, group));
     if (first.emptyToday) return first;
     const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
     if (!screenHistory && group !== restartGroup && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
+    inspect?.(id, rules);
     const url = groupUrl(group, '-' + id);
     // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
     const packet = smoothKey && fetchPacket && await fetchPacket(url, signal, null, null, null, true);
@@ -1303,6 +1304,8 @@
       cols.working?.total === 0 && cols.waiting?.total === 0 && window.LiveUI?.chatFields?.hasChatList(row.board);
   };
   function noteReadSuccess(e, body) {
+    delete e.sectionRead; delete e.sectionMissing;
+    if (!body && e.publicFallback?.section) delete e.publicFallback;
     e.freshAt = Date.now(); e.failSince = 0;
     // 别的读口成功只打断当时的连续失败，不解除主口已确认的断线。
     for (const main of entries.values()) {
@@ -2005,6 +2008,7 @@
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
   }
   function forgetData(e) {
+    delete e.sectionRead; delete e.sectionMissing;
     if (e.awaitingPairing) e.awaitingPairing = {};
     sampleClock(e.path, null);
     delete e.publicFallback;
@@ -2076,9 +2080,9 @@
       e.withdrawn = true;
       forgetData(e);
       e.source = fixture === null ? 'net' : 'fixture';
-      if (liveHome && homeCard(e) && backupAllowed()) for (const row of connectionEntries())
-        if (row.path === 'home' && row.listeners.size) emit(row);
     }
+    if (e.withdrawn && liveHome && homeCard(e)) for (const row of connectionEntries())
+      if (row.resource === 'home' && row.listeners.size && (backupAllowed() || row.publicFallback?.section)) emit(row);
     if (status === 401 || status === 403) {
       audience(e, { kind: 'public', device: 'invalid' });
     }
@@ -2097,6 +2101,11 @@
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
     e.sectionUnavailable = pending;
+    if (pending && body.viewer?.device === 'invalid') audience(e, { kind: 'public', device: 'invalid' });
+    else if (pending && !off) {
+      if (body.viewer?.kind === 'public' && e.viewer.kind === 'owner') audience(e, body.viewer);
+      readSection(e);
+    }
     const remaining = sectionWaiting(e) && sectionDeadline(e) - Date.now();
     if (remaining > 0 && !e.sectionTimer) e.sectionTimer = later(() => {
       e.sectionTimer = null;
@@ -2215,8 +2224,6 @@
     e.source = 'net';
     failed(e, 503, body);
     settle(e);
-    if (separate && backupAllowed()) for (const item of connectionEntries())
-      if (item.resource === 'home' && item.listeners.size) emit(item);
   }
   function retryFailure(e, notListening = false, immediate = false) {
     if (publicPaused || paged(e) || sessionDetail(e)) return;
@@ -2236,8 +2243,55 @@
     (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
-  async function lastPublic(signal, restrict, apply) {
-    const active = connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
+  // 主机仍应答，按这一项的路径独立核末份。不给全页置断线，也不把公开数写进本人的条件请求。
+  async function readSection(e) {
+    const group = readingGroup(e), grouped = boardRoute(e) || directGroup;
+    if (e.sectionRead || !cloudPage() || itemDetail(e) || detailReadPath.test(e.path) ||
+        [ACCESS, HARDWARE].includes(e.path) || grouped && !group.keys.has(e.path) &&
+        !(tableGroup === 'automation' && e.path === boardSummary)) return;
+    const allowed = () => e.sectionUnavailable && !e.stopped && e.listeners.size && !publicPaused &&
+      !e.withdrawn && !e.publicationRevoked && !e.awaitingPairing && e.token === device() &&
+      e.viewer.device !== 'invalid' && !(e.token && e.token === rejectedToken) && !keepPairedList(e) &&
+      !(e.data && e.viewer.kind === 'owner') && !backupAllowed();
+    if (!allowed()) return;
+    const signal = AbortSignal.timeout(15000), check = e.sectionRead = {}, issued = e.readId;
+    const current = () => e.sectionRead === check && allowed();
+    function discard() {
+      if (!current()) return;
+      forgetData(e); e.sectionMissing = true; emit(e);
+    }
+    function inspect(id, rules, audience, file) {
+      const held = e.publicFallback;
+      if (current() && held?.section && (held.rules !== rules || held.section !== id ||
+          held.file !== file || audience && held.audience !== audience)) {
+        forgetData(e); e.sectionRead = check; e.sectionMissing = true; emit(e);
+      }
+    }
+    try {
+      const file = grouped ? await groupObject(signal, 'last', null, group, inspect)
+        : await lastPublic(signal, (row, rules, audience) =>
+          inspect(row.id, rules, audience, row.routes?.[e.path]), null, e);
+      if (!current()) return;
+      const path = tableGroup === 'automation' && e.path === boardSummary ? 'automation' : e.path;
+      const packet = (file.routes || file.resources)[path], data = packet?.data;
+      if (!packet || packet.viewer.device != null && packet.viewer.device !== 'none' || missedReading(data) || restricted(data) || data.hidden ||
+          data.audience && data.audience !== 'public' || chatResource(e) && (restricted(data.board) ||
+          visibility && visibilityRevision(packet) !== visibility || !acceptVisibility(packet, issued, e))) return discard();
+      const section = grouped ? file.value.generation : file.last;
+      e.sectionMissing = false;
+      e.publicFallback = { section, rules: (file.proof || file.value).rules, file: file.selected?.get(path)?.file,
+        audience: file.proof?.audience, data: data.next == null ? data : { ...data, next: null },
+        viewer: packet.viewer, seq: packet.seq, at: stampOf(packet.at),
+        rev: `fallback-release-${section}:${packet.seq}` };
+      for (const page of currentEntries()) if (firstPage(page) === e) {
+        forgetData(page); resetReadStatus(page); if (page.listeners.size) emit(page);
+      }
+      emit(e);
+    } catch { discard(); }
+    finally { if (e.sectionRead === check) delete e.sectionRead; }
+  }
+  async function lastPublic(signal, restrict, apply, only) {
+    const active = only ? [only] : connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
     if (directGroup) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
       if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
@@ -2263,7 +2317,7 @@
     restrict(row, before.rules, before.audience);
     const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
     const reserve = new Set();
-    if (liveHome) {
+    if (liveHome && !only) {
       paths.add('computer'); paths.add('computer/traffic');
       for (const item of currentEntries().filter(homeCard)) {
         if (item.withdrawn || item.publicationRevoked) paths.delete(item.path);
@@ -2317,7 +2371,7 @@
       const all = Promise.all(jobs).then(() => done = true);
       // 首页两路都没列出时，不能让一张慢卡挡住其它组的核验。
       const missingHome = homePackPage && batch.length && !selected.has('home') && !selected.has('home?view=header');
-      if (liveHome && (jobs.length > 1 || missingHome)) {
+      if (liveHome && !only && (jobs.length > 1 || missingHome)) {
         if (missingHome) ready();
         await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
         clearTimeout(timer);
@@ -2617,7 +2671,18 @@
   function visibleReading(e) {
     e = currentReading(e);
     if (e.awaitingPairing && e.token !== device()) return e;
-    if (e.withdrawn || e.publicationRevoked || pairedChats(e) && !backupAllowed()) return e;
+    if (e.withdrawn || e.publicationRevoked) return e;
+    if (!backupAllowed()) {
+      if (e.sectionMissing) return { ...e, data: null, withdrawn: true };
+      const held = e.publicFallback;
+      if (held?.section) {
+        if (publicPaused || e.awaitingPairing || e.token !== device() || keepPairedList(e) ||
+            e.viewer.device === 'invalid' || e.token && e.token === rejectedToken) return e;
+        const shown = { ...e, ...held, source: 'fallback', visitorAt: null, sectionUnavailable: false };
+        return { ...shown, fallbackNote: `这是 ${stamp(readingAt(shown) || held.at, true)} 的公开备用数据` };
+      }
+      if (pairedChats(e)) return e;
+    }
     const missing = fallbackFile?.directoryMissing && fallbackFile.wait && (e.data || e.publicFallback) && !(homeLiveFor(e) > 0);
     if (!backupAllowed() && !missing) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
@@ -2680,6 +2745,7 @@
     : liveRoute === '/live/backup' ? e.path === 'backups'
     : liveRoute === '/live/agents' && e.path === 'agents';
   function read(e, isInitial = false, card, replace = false, readOptions) {
+    if (firstPage(e)?.publicFallback?.section) return Promise.resolve(emit(e));
     const originSync = Boolean(readOptions?.originSync);
     if (originSync) replace = true;
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
@@ -3466,6 +3532,7 @@
   function get(resource, query, card, fresh = false, partAt, options) {
     if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt, options));
     const e = entry(resource, query);
+    if (firstPage(e)?.publicFallback?.section) return Promise.resolve(present(e));
     if (publicPaused || backupAllowed() && (pairedChats(e) || pairedLedger(e)) &&
         (paged(e) || /^(?:chats|ledger)\//.test(e.resource))) return Promise.resolve(present(e));
     // 续页只复用与指定首批配套的正文和条件标签。未接入清单的另一批也不能拿来拦截同批回包。
@@ -3721,10 +3788,13 @@
         decline: '这次不办。', later: '稍后再办。' }[intent] || '请说明现在的情况。';
       return '请看实况 ' + item.id + '：' + (text ? text + '，' : '') + ending;
     },
-    canOwnerAct() {
+    canOwnerAct(item) {
       const token = device();
+      const rows = currentEntries().filter(row => itemKeys.includes(row.path) && row.listeners.size);
       return (site || Boolean(lanBase)) && fixture === null && !publicView && !offline() &&
-        viewerKind === 'owner' && !!token && token === viewerToken;
+        viewerKind === 'owner' && !!token && token === viewerToken &&
+        !rows.some(row => row.publicFallback?.section && (item && row.publicFallback.data.items?.some(it => it.id === item.id) ||
+          !rows.some(other => other.data && other.viewer.kind === 'owner')));
     },
     async applyOwnerItems(items, action, followReceipt = false, resume = false, onAccepted) {
       const saved = [], receipts = {};
@@ -3741,7 +3811,7 @@
       return { saved, pending, unconfirmed, message, error, receipts };
     },
     async ownerBatch(plan, resume, onAccepted) {
-      if (!window.Live.canOwnerAct()) return Object.fromEntries(plan.map(({ item }) =>
+      if (plan.some(({ item }) => !window.Live.canOwnerAct(item))) return Object.fromEntries(plan.map(({ item }) =>
         [item.id, { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' }]));
       const token = device(), kept = keptWrites(), actions = [];
       const writes = plan.map(({ item, action }) => {
@@ -3772,7 +3842,7 @@
       })));
     },
     async ownerAction(item, action, followReceipt = false, resume = false, onAccepted) {
-      if (!window.Live.canOwnerAct()) return { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' };
+      if (!window.Live.canOwnerAct(item)) return { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' };
       const token = device();
       const key = writeKey(token, item, action);
       let write = ownerWrites.get(key);
