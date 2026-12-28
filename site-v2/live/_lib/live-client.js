@@ -305,11 +305,12 @@
   const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
+  const itemKeys = ['items', 'items/closed', 'reports'], chatKeys = ['chats', 'chats?window=72h'];
   const groupKeys = new Set(screenGroup ? ['screen']
     : smoothKey ? [smoothKey] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
-    : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
+    : directGroup === 'items' ? itemKeys : chatKeys);
   const groupTag = '"visitor-group-';
   const restartGroup = { name: 'restart', keys: new Set(['computer/restart']) };
   const mainGroup = { name: directGroup, keys: groupKeys };
@@ -561,13 +562,13 @@
     });
   }
   const projectMetric = (d, id) => d.sections?.flatMap(s => s.metrics || []).find(m => m.id === id);
-  function completeDetail(routes) {
-    if (tableGroup === 'projects') {
+  function completeDetail(routes, table = tableGroup) {
+    if (table === 'projects') {
       const roster = routes[activeProjects].data;
       return Object.keys(routes).length === 1 && Array.isArray(roster.items) && roster.items.length === roster.total && !roster.next;
     }
-    if (tableGroup) {
-      const data = routes[tableGroup].data;
+    if (table) {
+      const data = routes[table].data;
       return Object.keys(routes).length === 1 && Array.isArray(data.categories);
     }
     if (smoothKey && Object.hasOwn(routes, smoothWeekKey)) {
@@ -620,7 +621,7 @@
     // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
     const packet = smoothKey && fetchPacket && await fetchPacket(url, signal, null, null, null, true);
     if (packet && packet.response.status !== 200) throw Error('group-body');
-    const previous = screenHistory === 'last' && fallbackFile?.groups?.get(group)?.value;
+    const previous = screenHistory === 'last' && (group.previous?.(id, rules) || fallbackFile?.groups?.get(group)?.value);
     const value = previous?.generation === id && previous.rules === rules ? previous
       : packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
     const routes = group === boardGroup ? value?.board : value?.routes;
@@ -1814,14 +1815,17 @@
       const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
       if (liveHome && usingBackup && !visibleMain?.data && !pageQuery.has('project')) {
         // 页面收过整包后可能已退订独立卡。只交本次核准的公开正文，不借卡片的时刻给首页。
-        const homeCards = {};
-        for (const item of currentEntries().filter(homeCard)) {
-          const saved = fallbackBlock(item.path);
-          if (!saved || item.withdrawn || item.publicationRevoked || missedReading(saved.block.data) || restricted(saved.block.data)) continue;
-          const { data, viewer } = saved.block, at = saved.at;
-          const meta = { at, viewer, source: 'fallback', addressKind: publicView ? 'public' : item.viewer.kind };
-          homeCards[item.path] = { data, viewer, meta, offline: true, shownAt: at, now: at,
-            readingAt: readingAt({ resource: item.resource, data, at }) };
+        const homeCards = {}, rows = currentEntries(), groups = fallbackFile.homeGroups || {};
+        const paths = new Set([...rows.filter(homeCard).map(row => row.path), ...Object.keys(groups)]);
+        for (const path of paths) {
+          const item = rows.find(row => row.path === path);
+          const block = fallbackBlock(path)?.block || groups[path]?.routes[path];
+          if (path === 'chats' && visibilityRevision(block) !== visibility) continue;
+          if (!block || item?.withdrawn || item?.publicationRevoked || missedReading(block.data) || restricted(block.data)) continue;
+          const { data, viewer } = block, at = stampOf(block.at);
+          const meta = { at, viewer, source: 'fallback', addressKind: publicView ? 'public' : (item || main).viewer.kind };
+          homeCards[path] = { data, viewer, meta, offline: true, shownAt: at, now: at,
+            readingAt: readingAt({ resource: path.split('?')[0], data, at }) };
         }
         if (Object.keys(homeCards).length) return { stage: off ? 'off' : 'lost', homePartial: true, homeCards,
           say: connectionTitle(off) + offTime + ' · 部分卡片显示公开备用数据', emptyHome: false, bannerAt: null };
@@ -2059,6 +2063,8 @@
     e.invalidCursor = status === 400 && body?.error === 'live_invalid_cursor' && paged(e);
     if (e.invalidCursor) { forgetData(e); settle(e); }
     e.publicationRevoked = status === 503 && body?.error === 'live_publication_revoked';
+    if (fallbackFile?.homeGroups && (e.publicationRevoked || [401, 403, 410].includes(status) ||
+        status === 404 && body?.error === 'live_missing')) delete fallbackFile.homeGroups[e.path];
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
@@ -2070,6 +2076,8 @@
       e.withdrawn = true;
       forgetData(e);
       e.source = fixture === null ? 'net' : 'fixture';
+      if (liveHome && homeCard(e) && backupAllowed()) for (const row of connectionEntries())
+        if (row.path === 'home' && row.listeners.size) emit(row);
     }
     if (status === 401 || status === 403) {
       audience(e, { kind: 'public', device: 'invalid' });
@@ -2199,7 +2207,7 @@
   // 一样资源回“公开判定更新中”（live_publication_revoked）：只空这一块、写明为什么，
   // 别的块照常显示、照常读，不清整页（M970；主控按工程卡“访客口径”定：只放宽不收紧，藏太多才是毛病）。
   function revokePublication(e, body) {
-    const separate = liveHome && homeCard(e) && (lastReading || fallbackFile?.selected);
+    const separate = liveHome && homeCard(e) && (lastReading || fallbackFile?.selected || fallbackFile?.homeGroups);
     if (!separate && (!fallbackFile?.directoryMissing || isMain(e))) resetFallback();
     forgetData(e);
     clearFailure(e);
@@ -2293,7 +2301,10 @@
         approved.set(path, item);
         parts[path] = resources[path];
       }
-      return { last: row.id, resources: parts, selected: approved, proof: after };
+      return { last: row.id, resources: parts, selected: approved, proof: after,
+        noHome: liveHome && index.rules === after.rules && last.value.rules === after.rules &&
+          currentRow.routes && !Object.hasOwn(currentRow.routes, 'home') && !Object.hasOwn(currentRow.routes, 'home?view=header'),
+        listedItems: Object.hasOwn(row.routes || {}, 'items') };
     }
     // 一次最多补取一组退订过的独立卡。与在途慢卡共用原时限，已核准的先交。
     let batch = [...selected].filter(([path]) => paths.has(path)), outstanding;
@@ -2442,17 +2453,59 @@
         (chats === window.LiveUI?.chatFields?.shownHome || chatListAvailable(chats) && window.LiveUI?.chatFields?.hasChatList(chats.board));
     });
   }
+  // 独立卡只认本组前后两次许可，不借共享页、不替首页或另一组作证。各自交付，不等慢组。
+  function homeGroupReadings(signal, cards, issued, token, file) {
+    const groups = { items: itemKeys, chats: chatKeys, automation: ['automation'], backups: ['backups'], projects: [activeProjects] };
+    for (const [name, keys] of Object.entries(groups)) {
+      const path = keys[0];
+      if (name === 'items' && file.listedItems) { delete cards[path]; continue; }
+      const current = () => fallbackFile?.homeGroups === cards && device() === token && !publicPaused && backupAllowed() &&
+        !currentEntries().some(row => (row.path === path || row.path === 'home') && (row.withdrawn || row.publicationRevoked));
+      if (!current()) { delete cards[path]; continue; }
+      const notify = () => {
+        for (const row of connectionEntries()) if (row.path === 'home' && row.listeners.size) emit(row);
+      };
+      const discard = () => {
+        if (cards[path] && current()) { delete cards[path]; notify(); }
+      };
+      // 原稿在本次核对期间继续显示。同代同规则复用已核正文，换代先撤旧稿再等新正文。
+      const previous = (id, rules) => {
+        const held = cards[path];
+        if (held?.generation === id && held.rules === rules) return held;
+        discard();
+      };
+      groupObject(signal, 'last', null, { name, keys: new Set(keys), previous }).then(({ routes, value }) => {
+        if (!current() || file.proof && value.rules !== file.proof.rules ||
+            !keys.every(key => routes[key].viewer.device === 'none') ||
+            ['automation', 'projects'].includes(name) && !completeDetail(routes, name)) return;
+        const packet = routes[path], data = packet.data;
+        if (missedReading(data) || restricted(data) || data.audience && data.audience !== 'public') return;
+        if (name === 'chats') {
+          const revision = visibilityRevision(value);
+          if (!revision || visibility && revision !== visibility || restricted(data.board) ||
+              !keys.every(key => visibilityRevision(routes[key]) === revision) ||
+              !acceptVisibility(packet, issued) || !current()) return;
+        }
+        if (name === 'projects') projectReadings({ resource: name, viewer: packet.viewer }, data);
+        if (cards[path] === value) return;
+        cards[path] = value;
+        notify();
+      }, error => { if (!cloudReadFailed(error)) discard(); });
+    }
+  }
   function readLast(e) {
     if (lastReading || publicPaused || document.hidden || keepPairedList(e)) return;
     const issued = chatPage ? ++readSequence : 0;
-    const request = lastReading = lastPublic(AbortSignal.timeout(15000), (row, rules, audience) => {
+    const signal = AbortSignal.timeout(15000);
+    let homeGroups;
+    const request = lastReading = lastPublic(signal, (row, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
       const old = fallbackFile;
       if (!old?.selected) return;
       const same = old.proof.rules === rules && (!audience || old.proof.audience === audience);
       const selected = new Map([...old.selected].filter(([path, part]) => same && (liveHome
         ? old.last === row.id && part.at === row.at && row.routes?.[path] === part.file : validAudience(row.routes?.[path]))));
-      if (selected.size !== old.selected.size) apply({ ...old, selected,
+      if (selected.size !== old.selected.size || old.homeGroups && !same) apply({ ...old, selected, homeGroups: null, noHome: false,
         resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
     }, apply).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
       directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory' });
@@ -2498,12 +2551,20 @@
         if (!row || row.detail_text_sha256 && row.detail_text_sha256 !== item.descriptionHash ||
             !row.detail_text_sha256 && listedDetail(item, fallbackFile)?.detail_text_sha256) forgetData(item);
       }
-      const removed = new Set(fallbackFile?.removed);
+      const prior = fallbackFile, removed = new Set(prior?.removed);
       for (const path of Object.keys(fallbackFile?.resources || {})) if (!Object.hasOwn(file.resources, path)) removed.add(path);
       clearTimeout(fallbackFile?.expiry);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
       fallbackFile.removed = removed;
       fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
+      if (homePackPage && backupAllowed() && (file.directoryMissing || file.noHome)) {
+        if (homeGroups) file.homeGroups = homeGroups;
+        else {
+          const same = prior?.proof?.rules === file.proof?.rules && prior?.proof?.audience === file.proof?.audience;
+          homeGroups = file.homeGroups = same ? { ...prior?.homeGroups } : {};
+          homeGroupReadings(signal, homeGroups, issued, e.token, file);
+        }
+      }
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
       return request === lastReading;
     }
