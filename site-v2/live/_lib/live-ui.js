@@ -2612,19 +2612,29 @@
     plot.style.touchAction = 'pan-y pinch-zoom';
     plot.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse') return;
+      const control = e.target.closest?.('.vz-chip-cell,button,a,input,select,textarea,summary,[role="button"]');
+      touch = { id: e.pointerId, x: e.clientX, y: e.clientY, was: pinned, moved: false, control };
+      // 小图在按钮里面。轻点交给按钮，确认横拖后才让图接管。
+      if (control) return;
       e.preventDefault();
-      touch = { id: e.pointerId, x: e.clientX, y: e.clientY, was: pinned, moved: false };
       pinned = true; pinnedPlot = { plot, clear }; at(e); plot.setPointerCapture(e.pointerId);
     });
     plot.addEventListener('pointermove', e => {
       if (e.pointerType === 'mouse') { pinned = false; if (pinnedPlot?.plot === plot) pinnedPlot = null; at(e); }
       else if (touch?.id === e.pointerId) {
-        touch.moved ||= Math.hypot(e.clientX - touch.x, e.clientY - touch.y) * (window.visualViewport?.scale || 1) > 6;
+        const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+        const moved = Math.hypot(dx, dy) * (window.visualViewport?.scale || 1) > 6;
+        if (touch.control && !touch.moved) {
+          if (!moved || Math.abs(dx) <= Math.abs(dy)) return;
+          pinned = true; pinnedPlot = { plot, clear }; plot.setPointerCapture(e.pointerId);
+        }
+        touch.moved ||= moved;
         at(e);
       }
     });
     plot.addEventListener('pointerup', e => {
       if (touch?.id !== e.pointerId) return;
+      if (touch.control && !touch.moved) { touch = null; return; }
       const close = touch.was && !touch.moved;
       touch = null;
       if (close) clear(); else at(e);

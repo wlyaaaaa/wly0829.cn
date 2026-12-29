@@ -177,6 +177,7 @@ test('live-client originSync bypasses browser-direct OSS, strips stale ETag/gene
   };
   vm.runInNewContext(clientSource, ownerSandbox);
   await ownerSandbox.window.Live.get('ledger', {}, undefined, true, undefined, { originSync: true });
+  assert.equal(ownerSeen[0].url, ORIGIN_PREFIX + 'ledger?opened=page/ledger');
   assert.equal(ownerSeen[0].headers['X-Cockpit-Device'], ownerToken);
   assert.equal(ownerSeen[0].headers['X-Live-Origin-Sync'], undefined);
 });

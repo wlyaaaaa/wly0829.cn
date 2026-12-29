@@ -93,7 +93,8 @@ test('分组失败、七天摘要与明细、旧接口共用首次读取的 28 �
     env.AbortSignal = { timeout: delay => ({ end: ms + delay }), any: signals => signals.reduce((a, b) => a.end < b.end ? a : b) };
     env.fetch = async (url, { signal }) => {
       if (url.startsWith('/release-identity.json')) return Response.json({});
-      const route = url.startsWith(base) ? url.slice(base.length).split('&opened=')[0] : url.split('/').at(-1);
+      const endpoint = group ? base : base.replace('live.', 'mcp.');
+      const route = url.startsWith(endpoint) ? url.slice(endpoint.length).split('&opened=')[0] : url.split('/').at(-1);
       calls.push([route, signal.end]);
       if (route.endsWith('.state.json')) { ms += 4200; throw Error('timeout'); }
       if (route === 'automation?view=summary') { ms += 12000; return new Response(null, { status: 404 }); }

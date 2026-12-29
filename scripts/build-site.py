@@ -39,6 +39,7 @@ LEGACY_REDIRECTS = {
 }
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'scripts/content-refresh'))
+import oss_origins
 import rules_snapshot
 from selected_publish import private_repos, strip_private_sources
 
@@ -301,16 +302,23 @@ def connect_cockpit(dist, live_ids=None):
 def visitors(dist, runtime, redirects):
     """Keep the existing visitor and email behavior in byte-identical OSS assets."""
     scripts = {'data-site-visitors': 'visitor-beacon.js', 'data-footer-email-copy': 'footer-email-copy.js'}
+    origin = oss_origins.configured_base()
+    hint = f'<link rel="preconnect" href="{origin}" crossorigin>'
     for name in scripts.values():
         runtime.copy(ROOT / 'scripts' / name, dist / '_site' / name)
     for path in dist.rglob('*.html'):
         relative = path.relative_to(dist).as_posix()
-        if relative in CV_ENTRIES or relative in redirects or relative == 'baidu_verify_codeva-DRgaQnAmTK.html':
+        if relative == 'baidu_verify_codeva-DRgaQnAmTK.html':
             continue
-        body = runtime.visitor_html(path.read_text(encoding='utf-8'))
-        for marker, name in scripts.items():
-            body = re.sub(r'<script ' + marker + r'>[\s\S]*?</script>',
-                          f'<script {marker} src="/_site/{name}"></script>', body)
+        body = path.read_text(encoding='utf-8')
+        if relative not in CV_ENTRIES and relative not in redirects:
+            body = runtime.visitor_html(body)
+            for marker, name in scripts.items():
+                body = re.sub(r'<script ' + marker + r'>[\s\S]*?</script>',
+                              f'<script {marker} defer src="/_site/{name}"></script>', body)
+        if not re.search(r'<link\b(?=[^>]*\brel=["\x27]preconnect["\x27])[^>]*\bhref=["\x27]' +
+                         re.escape(origin) + r'/?["\x27]', body, re.I):
+            body = re.sub(r'<head\b[^>]*>', lambda m: m[0] + hint, body, count=1, flags=re.I)
         path.write_text(body, encoding='utf-8', newline='')
 
 

@@ -242,7 +242,7 @@ def preserve_html(dist, source, previous, changes, allowed, read_previous, root,
     def compare_beacon(page, body):
         if not check_beacon or page.startswith("live/") or page in ENTRIES:
             return body
-        tag = re.search(rb'<script data-site-visitors src="([^"]+)"></script>', body)
+        tag = re.search(rb'<script data-site-visitors(?: defer)? src="([^"]+)"></script>', body)
         if not tag or old_index.get(tag[1]) != BEACON or tag[1] == new_objects[BEACON]["url"].encode():
             return body
         ids = added_ids(tag[1])

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { harness, src } from './live-client-harness.mjs';
 
-const host = 'wly0829.cn', base = 'https://live.wly0829.cn/';
+const host = 'wly0829.cn', base = 'https://live.wly0829.cn/', direct = 'https://mcp.wly0829.cn/';
 const policy = 'policy-11', rules = 'a'.repeat(64), audience = 'b'.repeat(64), id = 'c'.repeat(32), file = 'd'.repeat(64);
 const quota = () => new Response('<html>Edge function quota exceeded</html>', { status: 429, headers: { 'Content-Type': 'text/html' } });
 const flush = () => new Promise(setImmediate);
@@ -28,7 +28,7 @@ test('429 HTML and opaque CORS failures use only approved public data and recove
       env.setTimeout = (fn, ms) => { waits.push(ms); return 1; };
       env.fetch = async (url, init) => {
         if (url.startsWith('/release-identity')) return Response.json({});
-        if (url.startsWith(base)) {
+        if (url.startsWith(owner ? direct : base)) {
           if (recovered) return Response.json(reading(new Date().toISOString(), owner));
           if (opaque) throw new TypeError('Failed to fetch');
           return quota();
@@ -66,7 +66,7 @@ test('paired public view retains a slow first directory even when the parallel e
   const { live, env } = harness('backups/', true, script, host);
   const at = new Date(Date.now() - 5000).toISOString(), pending = Promise.withResolvers();
   let hedge, shown, requests = 0, sent;
-  env.setTimeout = (fn, ms) => { if (ms === 1250) hedge = fn; if (ms === 16) queueMicrotask(fn); return 1; };
+  env.setTimeout = (fn, ms) => { if (ms === 2800) hedge = fn; if (ms === 16) queueMicrotask(fn); return 1; };
   env.fetch = async (url, init) => {
     if (url.startsWith(base)) { requests++; sent = init.headers; return quota(); }
     if (url.endsWith('/index.json')) { await pending.promise; return directory('backups', at, false); }
@@ -89,7 +89,7 @@ test('429 retries a cursor and a bounded detail, and puts the root screen in his
     env.Date = class extends Date { static now() { return now; } };
     let n = 0;
     env.setTimeout = (fn, ms) => { if (ms === 60000) queueMicrotask(fn); return 1; };
-    env.fetch = async url => !url.startsWith(base) ? Response.json({})
+    env.fetch = async url => !url.startsWith(direct) ? Response.json({})
       : ++n === 1 ? quota() : Response.json(reading(new Date().toISOString(), true));
     if (!cursor) live.watch('items/demo', null, { retrying() {} });
     const result = await live.get(cursor ? 'items/closed' : 'items/demo', cursor ? { cursor: '50' } : null);
@@ -97,7 +97,7 @@ test('429 retries a cursor and a bounded detail, and puts the root screen in his
     assert.equal(n, 2);
   }
   const { live, env } = harness('../', true);
-  env.fetch = async url => url.startsWith(base) ? quota() : Response.json({ v: 1, group: 'screen',
+  env.fetch = async url => url.startsWith(direct) ? quota() : Response.json({ v: 1, group: 'screen',
     state: 'ready', generation: id, rules }, clock());
   const state = await live.get('screen');
   assert.ok(state.offline && !state.hostOff);
@@ -110,7 +110,7 @@ test('connect and access treat 408 and 429 as unavailable, and manual refresh by
     let calls = 0, shown;
     const waits = [];
     env.setTimeout = (fn, ms) => { waits.push(ms); return 1; };
-    env.fetch = async url => !url.startsWith(base) ? Response.json({}) : ++calls > 1
+    env.fetch = async url => !url.startsWith(direct) ? Response.json({}) : ++calls > 1
       ? Response.json(reading(new Date().toISOString(), true)) : status === 429 ? quota() : new Response(null, { status });
     live.watch(path, null, { link: state => shown = state });
     await flush();
@@ -159,7 +159,7 @@ test('408 ignores an unconfirmed online response and retains an approved backup 
   const at = new Date(Date.now() - 65 * 60_000).toISOString();
   let shown, unavailable = false;
   env.fetch = async url => {
-    if (url.startsWith(base)) return timeout();
+    if (url.startsWith(direct)) return timeout();
     if (url.endsWith('/index.json')) return unavailable ? timeout() : directory('backups', at);
     if (url.endsWith('/fallback.json')) return proof(at);
     return Response.json(reading(at));
@@ -173,7 +173,7 @@ test('408 ignores an unconfirmed online response and retains an approved backup 
   assert.equal(shown.viewer.kind, 'public');
 });
 
-test('only Antigravity live tabs pause after 15 idle minutes and resume without duplicate polls', async () => {
+test('ordinary and embedded tabs pause after 15 idle minutes and resume without duplicate polls', async () => {
   for (const embedded of [true, false]) {
     const setup = `globalThis.navigator = {userAgent: "${embedded ? 'Chrome/134 Antigravity/1' : 'Chrome/134'}"};
       document.hidden = false; document.events = {};
@@ -184,7 +184,7 @@ test('only Antigravity live tabs pause after 15 idle minutes and resume without 
     env.setInterval = fn => { assert.ok(!tick); return tick = fn; };
     env.clearInterval = () => { tick = null; };
     env.fetch = async url => {
-      if (url.startsWith(base)) calls++;
+      if (url.startsWith(direct)) calls++;
       return Response.json(reading(new Date(now).toISOString(), true));
     };
     live.watch('computer/hardware', null, {});
@@ -192,11 +192,10 @@ test('only Antigravity live tabs pause after 15 idle minutes and resume without 
     assert.equal(calls, 1);
     now += 899000; tick(); await flush();
     assert.equal(calls, 2);
-    if (!embedded) { now += 10000; tick(); await flush(); assert.equal(calls, 3); continue; }
     env.document.events.scroll();
     now += 899000; tick(); await flush();
     assert.equal(calls, 3);
-    for (const event of ['wheel', 'keydown', 'pointerdown', 'scroll', 'manual']) {
+    for (const event of ['wheel', 'keydown', 'pointerdown', 'pointermove', 'touchstart', 'scroll', 'manual']) {
       const before = calls;
       now += 900000; tick(); await flush();
       assert.equal(tick, null);
