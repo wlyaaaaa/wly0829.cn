@@ -743,7 +743,7 @@
   };
 
   // 停等条：哪几类因为登录过期、额度用完停着，几点起，期间看了几次（后台 check_count）；
-  // 接上以后读 feed 里 kind=resumed 的那行（provider＋started_at 对上同一段等待），写“几点接上”，24 小时后不再出
+  // 接上后 24 小时内从 feed 里读恢复时间。同一家再次停等时，顶部只显示当前停等。
   // 后台的 text 里已经写了“期间看了 N 次”就不再补一遍
   const checks = (n, said = '') => known(n) && !said.includes('期间看了') ? ` · 期间看了 ${int(n)} 次` : '';
   function pauses(d) {
@@ -754,9 +754,9 @@
       const body = pauseText(p), what = list(p.categories).length ? `${esc(names(p.categories))}停着：${body}` : body;
       return `<p class="tp-note au-pause" data-tone="warn">${what}${checks(p.check_count, body)}${backup ? '；' + backup : p.fallback_works ? '；有任务由后备模型接手' : ''}${copyLogin(p)}</p>`;
     });
-    const waiting = new Set(list(d.provider_pauses).map(p => `${p.provider}|${p.started_at}`));
+    const pausedProviders = new Set(list(d.provider_pauses).map(p => p.provider));
     const back = list(d.feed).filter(f => f.kind === 'resumed' && f.provider && T.stamp(f.started_at) && T.stamp(f.resumed_at || f.at) > Date.now() - 86400000
-      && !waiting.has(`${f.provider}|${f.started_at}`)).map(f => {
+      && !pausedProviders.has(f.provider)).map(f => {
       const why = !f.reason ? '' : f.reason === 'login' ? '登录过期' : '额度用完';
       const who = names(f.categories) || U.fieldText(f.actor, viewer);
       return `<p class="tp-note au-pause" data-tone="ok">${esc(who)}：${esc(when(f.started_at))} 起${why ? `${why}停等` : '停等'}，${esc(when(f.resumed_at || f.at))} 接上${checks(f.check_count)}</p>`;
