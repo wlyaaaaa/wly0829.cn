@@ -646,7 +646,9 @@ def web_fonts():
     core = codepoints(core_text)
     latin = by_alias['SiteHomeLatin'][0]
     latin_points = fonts.source_cmap(original / latin['file'], cache, latin.get('font_number', -1))
-    assets, jobs, declarations = [], [], {name: [] for name in ('ui', 'article', 'live', 'home', 'mono')}
+    assets, jobs, declarations = [], [], {name: [] for name in ('ui', 'article', 'home', 'mono')}
+    # 六个连续的 128 码位字库共用一份小样式表。保留各字重原有的字形和精确范围。
+    block_size, supplements = 6 * 128, {}
     missing = {}
     for record in records:
         source = original / record['file']
@@ -697,31 +699,42 @@ def web_fonts():
         ref = '/' + target.relative_to(SITE).as_posix()
         group = ('ui' if name == 'core' else 'live') if alias == 'SiteSans' else name
         families = [alias] + (['SiteSansBlack'] if alias == 'SiteSans' and record['css_weight'] == '800 900' else [])
+        faces = supplements.setdefault(min(actual) // block_size, []) if group == 'live' else declarations[group]
         for family in families:
-            declarations[group].append(f'@font-face{{font-family:"{family}";src:url("{ref}") format("woff2");'
+            faces.append(f'@font-face{{font-family:"{family}";src:url("{ref}") format("woff2");'
                                        f'font-weight:{record["css_weight"]};font-style:{record["css_style"]};'
                                        f'font-display:swap;unicode-range:{fonts.unicode_range(actual)}}}')
         if group == 'home':
             home_preloads.append(f'<link rel="preload" href="{ref}" as="font" type="font/woff2" crossorigin="anonymous">')
         assets.append(dict(file=ref, bytes=target.stat().st_size, characters=len(actual), group=group,
                            source=record['file'], part=name))
-    links, async_links = {}, {}
-    for group, faces in declarations.items():
-        payload = ('\n'.join(faces) + '\n').encode('utf-8')
-        target = css_folder / (group + '-' + hashlib.sha256(payload).hexdigest()[:16] + '.css')
+    def write_asset(group, text, suffix='.css'):
+        payload = text.encode('utf-8')
+        target = css_folder / (group + '-' + hashlib.sha256(payload).hexdigest()[:16] + suffix)
         target.write_bytes(payload)
         href = '/' + target.relative_to(SITE).as_posix()
+        assets.append(dict(file=href, bytes=len(payload), group=group))
+        return href
+
+    sheets = {key: write_asset('live', '\n'.join(faces) + '\n') for key, faces in supplements.items()}
+    loader = (HERE / 'live-fonts.js').read_text(encoding='utf-8')
+    loader = loader.replace('__BLOCK__', str(block_size)).replace('__SHEETS__', json.dumps(sheets, ensure_ascii=False))
+    loader = loader.replace('__CORE__', json.dumps(''.join(map(chr, sorted(core))), ensure_ascii=False))
+    script = write_asset('live', loader, '.js')
+    links, async_links = {}, {}
+    for group, faces in declarations.items():
+        href = write_asset(group, '\n'.join(faces) + '\n')
         links[group] = f'<link rel="stylesheet" href="{href}">'
         async_links[group] = (f'<link rel="stylesheet" href="{href}" media="print" data-async-font>'
                               f'<noscript><link rel="stylesheet" href="{href}"></noscript>')
-        assets.append(dict(file=href, bytes=len(payload), group=group))
     for page, (raw, article, second_layer) in pages.items():
         relative = page.relative_to(SITE).as_posix()
         groups = ['ui'] if '/header/topbar.css' in raw else []
         if article:
             groups += ['article', 'mono']
-        if relative.startswith(('live/', 'mcp/', 'computer-access/')):
-            groups += ['live', 'mono']
+        dynamic = relative.startswith(('live/', 'mcp/', 'computer-access/'))
+        if dynamic:
+            groups += ['mono']
         if second_layer:
             groups += ['mono']
         if relative == 'index.html':
@@ -729,6 +742,8 @@ def web_fonts():
         use_async = '/motion/motion.js' in raw or '/header/topbar.js' in raw
         table = async_links if use_async else links
         head = '\n'.join(table[group] for group in groups)
+        if dynamic:
+            head += f'\n<script defer src="{script}"></script>'
         if relative == 'index.html':
             head += '\n' + '\n'.join(home_preloads)
         page.write_text(raw.replace('</head>', head + '\n</head>', 1), encoding='utf-8')
@@ -736,7 +751,7 @@ def web_fonts():
     report.parent.mkdir(exist_ok=True)
     atomic_cache_write(report, json.dumps(dict(assets=assets, source_missing=missing,
         core_characters=len(core), article_characters=len(codepoints(article_text))), ensure_ascii=False, indent=2).encode())
-    print(f'网页字体：{len(jobs)} 份 WOFF2，{len(links)} 份 CSS，源外字符见 {report}', flush=True)
+    print(f'网页字体：{len(jobs)} 份 WOFF2，{len(links)} 份公共 CSS，{len(sheets)} 份按需补字 CSS，源外字符见 {report}', flush=True)
 
 
 def list_thumbnails(card):
