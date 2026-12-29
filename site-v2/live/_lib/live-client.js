@@ -332,8 +332,11 @@
       (e.path === 'home?view=header' || directGroup === 'chats' && e.path === 'home');
   }
   const visitorHost = location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn';
+  const edgeLimited = status => status === 429 && (livePage || screenGroup) && visitorHost && fixture === null;
+  const limitText = '实况访问已达上限';
+  // 配对设备切到公开版时仍按设备隔开本页记录，但读口本身是匿名的。
   const directVisitor = e => fixture === null && visitorHost &&
-    !e.variantBase && !e.token && !pairing && !publicPaused;
+    !e.variantBase && !opened.headers(e.token)['X-Cockpit-Device'] && !pairing && !publicPaused;
   const directQA = globalThis.navigator?.webdriver && window.__visitorDirectQA;
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
@@ -871,7 +874,9 @@
         reason = why;
         clearTimeout(timer);
         original(cancelOriginal.signal).then(async packet => {
-          resolve(usableOriginal(packet, generation) || directSwitch !== true ? { packet } : await direct || { packet });
+          // 目录还在路上时，边缘的限流页不能抢先取消上海直读。
+          const waitForDirect = directSwitch === true || edgeLimited(packet?.response.status);
+          resolve(usableOriginal(packet, generation) || !waitForDirect ? { packet } : await direct || { packet });
         }, async error => { const result = await direct; if (result) resolve(result); else reject(error); });
       };
       timer = setTimeout(() => startOriginal('direct-slow'), directHedge);
@@ -991,6 +996,7 @@
     if (offlinePage) return connectionTitle(hostOffline(link));
     const seen = link?.basis === 'heartbeat' && (link.seen || link.since);
     return hostOffline(link) || heartbeatStopped(link) ? (Number.isFinite(Date.parse(seen)) ? `电脑自 ${shortStamp(seen)} 起连不上` : '电脑不在线')
+      : link?.reason === 'rate-limit' ? limitText
       : link?.reason === 'service' ? '实况服务暂不可用'
       : link?.reason === 'owner-read' ? '本人实况正在重试'
       : link?.basis === 'browser' ? (globalThis.navigator?.onLine === false ? '当前设备未连接网络' : '连不上实况服务') : '连不上电脑';
@@ -1837,6 +1843,8 @@
     const active = connectionEntries().map(currentReading);
     const main = active.find(e => isMain(e) && e.listeners.size) || active.find(isMain);
     const visibleMain = main && visibleEntry(main);
+    const limited = edgeLimited(main?.status) && globalThis.navigator?.onLine !== false && !heartbeatStopped(latestConnection())
+      ? limitText + (main.failure ? '，稍后自动重试' : '，请稍后再试') : '';
     const smoothMissing = smoothKey && main?.path === smoothKey && main.failure && !main.withdrawn &&
       !main.publicationRevoked && globalThis.navigator?.onLine !== false && !heartbeatStopped(latestConnection())
       ? (main.token ? '本人版' : '') + '卡顿和游戏帧率没读到，会自动重试' : '';
@@ -1869,14 +1877,18 @@
             readingAt: readingAt({ resource: path.split('?')[0], data, at }) };
         }
         if (Object.keys(homeCards).length) return { stage: off ? 'off' : 'lost', homePartial: true, homeCards,
-          say: connectionTitle(off) + offTime + ' · 部分卡片显示公开备用数据', emptyHome: false, bannerAt: null };
+          say: (!off && limited || connectionTitle(off)) + offTime + ' · 部分卡片显示公开备用数据', emptyHome: false, bannerAt: null };
       }
       const missing = !visibleMain?.data && !offlineLoading();
       const checked = missing && main && !main.withdrawn && (usingBackup || off);
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${displayTime(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
-      const title = !off && smoothMissing || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
+      const title = !off && (limited || smoothMissing) || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
+    }
+    if (limited) {
+      const shownAt = readingAt(visibleMain);
+      return { stage: 'retrying', say: limited + (shownAt ? ` · 上次 ${shortStamp(shownAt)} 的数据` : ''), shownAt, readMissing: true };
     }
     if (smoothMissing && !visibleMain.data) return { stage: 'retrying', say: smoothMissing, readMissing: true };
     if (compactHome && main.publicationRevoked) {
@@ -2108,7 +2120,8 @@
     if (fallbackFile?.homeGroups && (e.publicationRevoked || [401, 403, 410].includes(status) ||
         status === 404 && body?.error === 'live_missing')) delete fallbackFile.homeGroups[e.path];
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
-    const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
+    // 公开入口可能直接返回 429 HTML，不能据此认定电脑已应答或撤掉已核准的备用。
+    const reachable = status >= 400 && status < 500 && !edgeLimited(status) || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
     if (![401, 403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
     if (livePage && reachable && isMain(e)) {
@@ -2125,7 +2138,7 @@
       audience(e, { kind: 'public', device: 'invalid' });
     }
     e.error = [401, 403].includes(status) ? ownerOnlyText : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
-      : [404, 410, 503].includes(status) ? '正在重试' : body?.text || '';
+      : edgeLimited(status) ? limitText : [404, 410, 503].includes(status) ? '正在重试' : body?.text || '';
     const shutdownBasis = body?.host_off_basis;
     const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(shutdownBasis) &&
       typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
@@ -2134,7 +2147,7 @@
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
     if (!reachable && cloudPage() && (off || isMain(e) || pairedChats(e) && e.path === 'chats') && !e.withdrawn) readLast(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
-    const reason = via || (body?.error === 'owner_read_failed' ? 'owner-read' :
+    const reason = via || (edgeLimited(status) ? 'rate-limit' : body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
@@ -2151,7 +2164,10 @@
     }, remaining);
     if (reachable) e.lagging = pending && isMain(e);
     if (pending) settle(e);
-    if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink)) {
+    // 副屏首次跨域请求被拦时浏览器看不到 429，连补读也失败就立即查当天读数。
+    const screenFailed = screenGroup && visitorHost && fixture === null && e.path === 'screen' &&
+      (edgeLimited(status) || status === 0 && !e.data);
+    if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink) && !screenFailed) {
       e.missReason = reason; e.missStatus = status;
       e.missCount = (e.missCount || 0) + 1;
       if (globalThis.navigator?.onLine !== false) {
@@ -2211,6 +2227,9 @@
     return Date.now() - e.requestedAt >= pollEvery(e) * 1000 - (resume ? 0 : 1000);
   }
   const healthy = e => !e.failure && e.validatedLink?.state !== 'offline';
+  // 跨域预检被拦时只有网络错误。连续失败且已经看到了公开备用，才放慢这条原路。
+  const opaqueOutage = e => visitorHost && livePage && e.status === 0 && e.failure?.tries >= 2 &&
+    backupAllowed() && !!fallbackFile.resources[e.path];
   function startPolling() {
     if (!timer && !publicPaused && currentEntries().some(e => e.listeners.size)) {
       // 每 5 秒看一眼哪些到期；读不到、连不上的另有补读，整分钟再看一次。页面藏起来时不取。
@@ -2218,6 +2237,11 @@
       timer = setInterval(() => {
         ticks++;
         if (!document.hidden) {
+          // 限流只放慢边缘请求。公开备用的撤回、换批仍及时向上海核对。
+          if (cloudPage()) {
+            const limited = connectionEntries().find(e => e.listeners.size && isMain(e) && (edgeLimited(e.status) || opaqueOutage(e)));
+            if (limited && !limited.withdrawn && !limited.publicationRevoked) readLast(limited);
+          }
           if (backupAllowed()) {
             if (livePage && !pageUsingBackup) {
               const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
@@ -2269,7 +2293,8 @@
     clearTimeout(f.retry);
     // 短时断流已在同一次读取里补过一次。仍失败再退避，隐藏时停。
     const delays = notListening ? [2000, 2000, 2000, 2000, 6000] : [2000, 4000];
-    const delay = immediate ? 0 : f.tries < delays.length ? delays[f.tries] : RETRY_MS;
+    const delay = edgeLimited(e.status) ? (f.tries ? 60000 : 30000) : opaqueOutage(e) ? 30000
+      : immediate ? 0 : f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
     f.retryAt = Date.now() + delay;
     f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
@@ -2910,7 +2935,7 @@
           }
           const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
           if (response.status === 200) receivedHead = true;
-          else clearTimeout(backupTimer);
+          else if (!edgeLimited(response.status)) clearTimeout(backupTimer);
           onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
           if (response.status === 304 && e.awaitingPairing) {
@@ -2943,7 +2968,8 @@
               return fetchPacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);
             } finally { clearTimeout(timer); }
           }
-          const body = [204, 205, 304].includes(response.status) ? null
+          const body = [204, 205, 304].includes(response.status) ||
+            edgeLimited(response.status) && /^text\/html\b/i.test(response.headers.get('Content-Type')) ? null
             : await response.json().catch(error => { if (response.ok) throw error; return null; });
           return { response, body };
         };
@@ -3042,7 +3068,8 @@
               error = failure; response = body = null;
             }
             if (obsolete() || e.stopped) return discarded();
-            const transient = error || response.status === 408 || response.status >= 500 || response.headers.get('X-Live-Source') === 'oss';
+            const transient = error || response.status === 408 || edgeLimited(response.status) ||
+              response.status >= 500 || response.headers.get('X-Live-Source') === 'oss';
             if (!transient || retriedGeneration || publicPaused || ['live_publication_revoked', 'live_public_paused'].includes(body?.error)) break;
             if (Date.now() >= deadline) { e.retryExhausted = true; break; }
             // 这一笔已经失败。手点只等到这里，自动重读沿用本轮截止时间。
@@ -3120,7 +3147,10 @@
               if (lagging() && boardRoute(e)) ({ response, body } = boardUnavailable());
               else if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');
             }
-          } finally { clearTimeout(backupTimer); quiet.forEach(clearTimeout); }
+          } finally {
+            if (!edgeLimited(response?.status)) clearTimeout(backupTimer);
+            quiet.forEach(clearTimeout);
+          }
           if (obsoleteBody()) await replaceBody(readSignal);
         }
         if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return discarded();
@@ -3601,7 +3631,8 @@
       let state = await read(e, true, card, originSync || archive, options);
       for (const wait of [2000, 5000]) {
         if (state.data != null && state.meta?.status >= 200 && state.meta.status < 400 || state.meta?.publicationRevoked ||
-            state.discarded || state.meta?.generationRetryFailed || state.meta?.status >= 400 && state.meta.status < 500 || e.stopped) break;
+            state.discarded || state.meta?.generationRetryFailed ||
+            state.meta?.status >= 400 && state.meta.status < 500 && !edgeLimited(state.meta.status) || e.stopped) break;
         const attempt = e.readId;
         options?.onPageRetry?.(state);
         await new Promise(resolve => later(resolve, wait));

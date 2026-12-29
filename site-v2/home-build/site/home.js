@@ -983,7 +983,8 @@ function paintOfflineScreen(state) {
   const screen = renderScreen(state.data, state.meta, state.warming);
   const offSince = state.link?.offSince;
   const offAt = state.hostOff && Number.isFinite(Date.parse(offSince)) ? cutoffText(offSince, null, '').trim() : '';
-  const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了' : '连不上电脑，正在重连';
+  const reason = offAt ? `电脑 ${offAt} 关机了` : state.hostOff ? '电脑关机了'
+    : state.meta?.status === 429 ? '实况访问已达上限，稍后自动重试' : '连不上电脑，正在重连';
   connectionTip(true, reason, screen.cutoff, state.hostOff ? '开机后换成最新的' : '连上就换成最新的', '', screen);
 }
 function refreshScreenHistory() {

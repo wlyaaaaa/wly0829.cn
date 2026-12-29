@@ -400,7 +400,7 @@
   }
   function lightUp() { if (lit) return; lit = true; L.lightUp([hero, $('plan-box'), $('now-box'), $('think-box'), $('helpers-box'), $('log-box'), $('notices')]); }
   function showLoading(state) {
-    const phase = !state.warming && !state.data && (state.meta?.status >= 500 || state.phase === 'none' && (state.readFailed || state.conn?.stage === 'retrying'))
+    const phase = !state.warming && !state.data && (state.meta?.status === 429 || state.meta?.status >= 500 || state.phase === 'none' && (state.readFailed || state.conn?.stage === 'retrying'))
       ? 'retry' : ['idle', 'wait', 'slow'].includes(state.phase) ? state.phase : 'slow';
     loadingRead.set({ ...state, phase });
     back.hidden = hero.hidden = automationEntry;
@@ -568,7 +568,7 @@
         const status = state.meta?.status;
         const absent = status === 410 || status === 404 && state.meta?.withdrawn;
         const retry = !state.offline && !state.publicPaused && !state.meta?.publicationRevoked
-          && (state.warming || state.data?.q === 'warming' || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
+          && (state.warming || state.data?.q === 'warming' || status === 429 || status >= 500 || status === 404 && !absent || state.conn?.stage === 'retrying');
         const notFound = '没有找到这场对话';
         const pill = chat && retry ? { ...state, phase: 'ready', conn: { ...state.conn, stage: 'online' } }
           : absent ? { ...state, text: notFound } : state;
