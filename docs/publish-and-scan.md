@@ -70,6 +70,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 构建、组装检查和发布另用本机私有词单（环境变量 `WLY_SITE_REVIEW_WORDS` 指向 JSON 文件，默认 `E:/PCConfig/registries/site_review_words.json`，也可放在工作副本的 `.publish/private/site_review_words.json`；`legal` 和 `guide` 分别是提示词与协作手册检查词的字符串数组，未配置时跳过这两项）。其中 `legal` 只查成品里的项目与技能讲解页（含内容脚本）、规则页和原理页。构建日志和发布报告的 `legal_review` 给出页面及命中的整句。负责发版或更新网页的 AI 按公开边界读整句判断；确认可以原样保留的公开句子，逐句原样记入 [已判清单](../config/legal-reviewed-sentences.txt)，每行一句，同一句下次不再提示。这份检查只提示，不拦截或自动改字；实况不读这两份表。
 
+按需复查界面质感可运行 `node tools/audit-ui-impeccable.mjs --dist dist --pages "/,/live/" --json`。省略 `--pages` 查全部 HTML，也可传本地 HTML、CSS 或每行一个路由的文本文件。
+工具只读本地页面和样式，按 `errors` 和 `advisories` 分列硬性问题与建议，`skippedStylesheets` 列出未读到的样式。它不运行页面脚本，不接入发布流程，也不阻塞日常发布。
+
 ## 发布前浏览器检查
 
 发布前用浏览器核直达路由、自定义 404、键盘导航、电脑和手机无横向溢出、控制台无错。驾驶舱等分本人版和公开版的页面，用本人默认 Chrome 的新标签页核本人版，检查首屏、下一屏和实时数据，用完关闭本任务标签页；无头浏览器只检查公开版。授权与状态页同时核与驾驶舱的联动，不代本人提交授权、解锁或锁屏。本人只用截图报界面毛病时，修的人看原图，先从前端查；本人点明是数据问题，沿该读数查接口和来源。试「等你的事」的按钮用隔离登记，正式登记只写真事。预看页面用 PCConfig 的合成预览（怎么起见 PCConfig `tools/remote-computer-mcp/README.md`「实况合成事实开发实例」，只有读口），本仓库 `tools/preview_site.py --upstream-port <它打印的端口>` 接上后，实况页从这个本机测试实例读数；验写回只能在 PCConfig 后台测试的隔离实例里验（`tools/remote-computer-mcp/test_public_access_http.py`），写回怎么走见 PCConfig `docs/runtime/dashboard-api-contract.md`「事项办理 /computer-access/api/cockpit/actions」。
