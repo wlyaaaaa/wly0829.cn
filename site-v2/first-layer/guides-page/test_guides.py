@@ -180,7 +180,7 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual([s['id'] for s in d.select('article section')], [f'part-{i:02}' for i in range(1, 7)])
         self.assertEqual(d.select_one('.switcher [aria-current]')['href'], '/guides/shortcuts/')
         self.assertEqual(len(d.select('.shortcut')), self.shortcut_count)
-        for keys in ('Ctrl+Win+/', 'Ctrl+Win+B', 'Ctrl+Win+V', 'Shift+Win+H', 'Shift+Win+F3',
+        for keys in ('Ctrl+Win+/', 'Ctrl+Win+B', 'Ctrl+Alt+V', 'Shift+Win+H', 'Shift+Win+F3',
                      'Ctrl+Win+F1', 'Ctrl+Win+F2', 'Ctrl+Win+F3'):
             self.assertIn(keys, d.article.text)
 
@@ -438,8 +438,7 @@ class GuideBuild(unittest.TestCase):
         for key in ['image_generation', 'sound_generation']:
             self.assertNotEqual(sync['routing_sha']({**data, key: {**data[key], 'dispatch': 'changed'}}), before)
         routing['automation_roles']['excerpt'].update(model_family='astra', effort='medium',
-                                                      fallbacks=[dict(model_family='opus_56', effort='xhigh'),
-                                                                 dict(model_family='astra', effort='high')])
+                                                      fallback=dict(model_family='opus_56', effort='xhigh'))
         for args in [('--check',), (), ('--check',)]:
             result = run(*args)
             self.assertEqual(result.returncode, 1)
@@ -449,9 +448,28 @@ class GuideBuild(unittest.TestCase):
         run('--check').check_returncode()
         doc = BeautifulSoup((self.root / 'body.html').read_text('utf-8'), 'html.parser')
         self.assertEqual([td.text for td in doc.select('.automation tbody td')][-2:],
-                         ['Astra 6.3 medium', 'Opus 5.6 xhigh → Astra 6.3 high'])
+                         ['Astra 6.3 medium', 'Opus 5.6 xhigh'])
         self.assertIn('medium', doc.select_one('.matrix tbody tr:last-child .branch').text)
-        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh → Astra 6.3 high', doc.select_one('#roster-matrix')['data-copy-text'])
+        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#roster-matrix')['data-copy-text'])
+
+    def test_ordered_automation_fallbacks(self):
+        sync, template, data = self.ai_fixture()
+        roles = data['routing']['automation_roles']
+        neon = dict(model_family='gemini_neon', effort='high')
+        opus = dict(model_family='opus_56', effort='medium')
+        roles['owner-condition-review'] = dict(model_family='astra', effort='medium', fallbacks=[neon, opus])
+        roles['weekly-laptop'] = dict(model_family='astra', effort='high', fallbacks=[], fallback=opus)
+        roles['message-review'] = dict(opus, fallbacks=[neon])
+        _, names = sync['substitutions'](data)
+        self.assertEqual((names['JOBS_WITH_BACKUP'], names['JOBS_NO_BACKUP']), ('2', '2'))
+        doc = BeautifulSoup(sync['render'](template, data), 'html.parser')
+        chains = [row.select('td')[-1].text for row in doc.select('.automation tbody tr')]
+        self.assertEqual(chains, ['未设 · 超时交原文', 'Neon 4 high → Opus 5.6 medium', '未设 · 等恢复', 'Neon 4 high'])
+        self.assertIn(chains[1], doc.section['data-copy-text'])
+        button = doc.select_one('.matrix [data-proof="jobs"] button[aria-label*="Opus 5.6"]')
+        self.assertEqual(button['data-backup'], 'medium')
+        self.assertIn('消息分拣', button['data-reason'])
+        self.assertRegex(button['data-reason'], r'条件复核[^。]*2')
 
     def test_generation_change_drops_old_evidence(self):
         sync, template, data = self.ai_fixture()

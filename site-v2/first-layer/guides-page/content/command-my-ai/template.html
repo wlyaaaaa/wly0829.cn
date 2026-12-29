@@ -45,8 +45,8 @@
   </div>
 
   <div class="basis-section" id="job-list">
-    <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备</h3>
-    <p>主选不可用时，沿箭头依次找后备，跳过已暂停或不可用的。主选恢复后自动切回。登录时每轮只派一位可用的助手。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
+    <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有有序后备，{{JOBS_NO_BACKUP}} 项未设</h3>
+    <p>主选不可用时，沿箭头依次找后备，跳过暂停或确认不可用的厂商。没设后备或整条链都不可用，才提醒并暂挂。链上哪家先恢复就由哪家接续，主选恢复后自动切回，已办的不重做。后台不随对话换号。登录每轮只试首个可用者，短摘要超时直接交原文。</p>
     {{AUTOMATION}}
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/automation/">自动任务</a>再选类别。</p>
   </div><!-- end job-list -->
@@ -117,12 +117,12 @@
         <desc>示意片长 6 秒。{{IMAGE_PRIMARY}} 由 Codex 直出或 @L* 转交。{{IMAGE_FALLBACK}} 由 Antigravity 直出或 @N* 转交。店招原字不动，只改雨地反光，优先用后者。重要正式成品默认两家各出一张。@N* 或 @A medium 核保留区，@O medium 审美。画面 4.0 秒合门。{{SOUND_SHORT}} 分出全段雨声、整段脚步和一次关门，48 kHz 浮点混音。@N* 未看脚本，先盲听报秒再对稿。正常门响在 4.0 秒，听到 4.3 秒就晚了 0.3 秒。只把门声移回 4.0 秒，店招、雨声和脚步保持原样。交付 24 位无损 WAV。</desc>
         <defs>
           <g id="night-shop">
-            <rect x="-68" y="-3" width="136" height="86" rx="8" fill="#e7ede6"/>
-            <path fill="none" stroke="#a4ada2" stroke-linecap="round" d="M-61 9l-3 7m12 25-4 9m20-46-3 7m74 29-3 8m18-37-4 10m-3 24-4 10M-65 60H64"/>
-            <rect x="-39" y="5" width="78" height="22" rx="3" fill="#19231d"/>
-            <text y="21" fill="#fffefb" font-size="14" text-anchor="middle">雨巷书店</text>
-            <path fill="none" stroke="#19231d" stroke-width="1.25" stroke-linecap="round" d="M-34 60V28H34V60M-27 28V60M27 28V60"/>
-            <path fill="none" stroke="#a4ada2" stroke-linecap="round" d="M-53 69h23m49 8h31M-16 74H7M44 66h12"/>
+            <rect x="0" y="-3" width="136" height="86" rx="8" fill="#e7ede6"/>
+            <path fill="none" stroke="#a4ada2" stroke-linecap="round" d="M7 9l-3 7m12 25-4 9m20-46-3 7m74 29-3 8m18-37-4 10m-3 24-4 10M3 60H132"/>
+            <rect x="29" y="5" width="78" height="22" rx="3" fill="#19231d"/>
+            <text x="68" y="21" fill="#fffefb" font-size="14" text-anchor="middle">雨巷书店</text>
+            <path fill="none" stroke="#19231d" stroke-width="1.25" stroke-linecap="round" d="M34 60V28H102V60M41 28V60M95 28V60"/>
+            <path fill="none" stroke="#a4ada2" stroke-linecap="round" d="M15 69h23m49 8h31M52 74H75M112 66h12"/>
           </g>
         </defs>
         <g class="line fine"><path d="M273 16V270M926 98V270M20 159H1180"/></g>
@@ -135,15 +135,15 @@
         <g class="line"><path d="M300 31H900M365 27V36M539 27V36M713 27V36M887 27V36"/></g>
         <g class="center scale" text-anchor="middle"><text x="365" y="21">0.0s</text><text x="539" y="21">2.0s</text><text x="713" y="21" class="green bold">4.0s · 合门帧</text><text x="887" y="21">6.0s</text></g>
         <g transform="translate(365 45)">
-          <use href="#night-shop"/><path class="door" d="M-26 29H-19V59H-26ZM26 29H19V59H26Z"/>
+          <use href="#night-shop" x="-68"/><path class="door" d="M-26 29H-19V59H-26ZM26 29H19V59H26Z"/>
           <path class="line fine" d="M-21 65H5m0 4h14"/>
         </g>
         <g transform="translate(539 45)">
-          <use href="#night-shop"/><path class="door" d="M-26 29H-19V59H-26ZM26 29H19V59H26Z"/>
+          <use href="#night-shop" x="-68"/><path class="door" d="M-26 29H-19V59H-26ZM26 29H19V59H26Z"/>
           <path class="line accent" d="M-33 65H15m-27 4h40m-52 4H4m-10 5h23"/>
         </g>
         <g transform="translate(713 45)">
-          <use href="#night-shop"/><path class="door" d="M-26 29H26V59H-26Z"/><path class="line" d="M-7 44v5M7 44v5"/>
+          <use href="#night-shop" x="-68"/><path class="door" d="M-26 29H26V59H-26Z"/><path class="line" d="M-7 44v5M7 44v5"/>
           <path class="line accent" d="M-33 65H15m-27 4h40m-52 4H4m-10 5h23"/>
         </g>
         <g class="center body-label" text-anchor="middle"><text x="365" y="148">店招锁定原字</text><text x="539" y="148">只改路面反光</text><text x="767" y="148">门扇合拢</text></g>
@@ -202,7 +202,7 @@
       <div class="duo">
         <div>
           <h4>改图时怎样保住原样</h4>
-          <p>三家桌面 AI 都按用途选图。普通图、临时效果图、文字多的界面草图和从零创作先用 {{IMAGE_PRIMARY}}。要严格保留原图、只改局部、抠图换背景或融合多张图时，优先用 {{IMAGE_FALLBACK}}。重要正式成品、本人要求惊艳的设计和供本人选方向的图，先合并重复构思，再让两家按每个构思同时各画一张，择优给本人看。前端效果图和选定后还要重画的候选图也按比选办。改图后对照字形、位置和构图。指定保留的店招逐字核对，普通生成图在 300 字以内且字号够大时免逐字校对。对外作证的截图和单据保留原件，只做排版和打码。</p><p>网页先量裁切、溢出和缺图。@A medium 或 @N* 核对要求，争议处由 @A* 复看。明说 Gemini 额度多时先交 @N*。改提示或参考图重试仍做不到，或等不起 2～3 分钟时，可以改用代码。</p>
+          <p>三家桌面 AI 都按用途选图。普通图、临时效果图、文字多的界面草图、从零创作，以及日常小界面效果图，默认只用 {{IMAGE_PRIMARY}}（改提示和底图仍画坏时可改用 {{IMAGE_FALLBACK}}）。要严格保留原图、只改局部、抠图换背景或融合多张图时，优先用 {{IMAGE_FALLBACK}}。重要正式成品、本人要求惊艳的设计、多构思方向比选及非前端定方向候选图（含选定后还要重画的候选图），先合并重复构思，再让两家按每个构思同时各画一张，择优给本人看。改图后对照字形、位置和构图。指定保留的店招逐字核对，普通生成图在 300 字以内且字号够大时免逐字校对。对外作证的截图和单据只用原件，排版和打码用代码处理。只给本人看的原件和证据可以另生成示意图。</p><p>网页先量裁切、溢出和缺图。@A medium 或 @N* 核对要求，争议处由 @A* 复看。明说 Gemini 额度多时先交 @N*。改提示或参考图重试仍做不到，或等不起 2～3 分钟时，可以改用代码。</p>
           <p>两版先去名、再换序评观感，难分请本人挑。网页用正绿 #00A650 强调，动效、精确数字和密集图表可用代码。短动图先做 6 格，@A medium 拼装，多帧用首图作参照。原生动图由 @A* 在 ChatGPT 网页操作。</p>
         </div>
         <div>
@@ -620,12 +620,12 @@
       <tbody>
         <tr data-kind="connection"><th>连接异常<br>429 / 5xx / 401</th><td>无额度标记的 429、满载或 5xx 按提示重试。401 先修登录。</td><td>保留原型号原档。同额度主持仍能用、只有子任务报耗尽时，接续原线程。</td><td>提交结果未知先核实，只接未完部分。</td></tr>
         <tr data-kind="account"><th>只有 @A 不可用</th><td>账号仍可用时，按任务转给 @R。机械活 low 或 medium，单页只读、规格和改法明确的小单 medium。</td><td>@R xhigh 接开发、多步网页和一般复核，复杂设计、架构评审与深查用 max。定稿新页先 @W high 再 @O*。惊艳样板和视觉构思保留 @O*。3D 和重交互先 @R max。</td><td>3D 也缺 @R 时，纯施工先 @W high 再 @O*，仍需定样用 @O*。限定型号或 @A max 不自动替代。</td></tr>
-        <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。定稿新页和普通代码查错先 @W high，再 @O*。重要查证交 @O*，大库交 @N xhigh。可安全重做的网页交 @N*，用 Antigravity 命令行 <code>/browser</code> 连本人 Chrome，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
+        <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。定稿新页和普通代码查错先 @W high，再 @O*。重要查证交 @O*，大库交 @N xhigh。本人 Chrome 的操作先核实上一位已停、网站记录确认能安全重做，再用台式机 OpenCLI 自动接手。它接不住时才由 @N* 用 Antigravity 命令行 <code>/browser</code> 连接，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
         <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>单独转交且生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，能安全重派才自动换。仅超时或 429 先核实。</td><td>@N* 原样转给 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调不自动换，两家已并行时也不重复派。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
         <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>
         <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本离线、报错、缺额度或型号，回执允许才转台式机 @H 同档做只读快筛。其他端缺型号先问换 Antigravity 账号，等答。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>没人能复听时，先不确认音频通过，其他部分继续。指定验收等原机。额度恢复，快筛先用笔记本。</td></tr>
-        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>依次找可用的后备。无人接手时，说明原因，提醒并暂停该项。</td><td>谁先恢复谁接手，主选恢复后切回。</td></tr>
+        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">有序后备表</a>，不随对话换号。</td><td>主选不可用就按顺序切换，跳过暂停或确认不可用的厂商。没设后备或整条链都不可用才提醒并暂挂。</td><td>链上哪家先恢复就由哪家接续。主选恢复后自动切回，已办的不重做。</td></tr>
       </tbody>
     </table>
     <p class="note">由接手者把这单做完。原入口实际能接单后，新任务才回去。其他独立工作继续。</p>
