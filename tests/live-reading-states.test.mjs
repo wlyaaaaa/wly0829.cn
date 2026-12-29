@@ -84,20 +84,38 @@ test('missing app samples use Beijing days with exclusive interval ends', () => 
   assert.doesNotMatch(coverage({}), /06|07|12/);
 });
 
-test('H failures, waiting and unverified copies agree across detail, attention rows and grouped totals', () => {
-  const D = {imageBackupResult: () => null, imageBackupGaps: () => ({}), backupFailureReason: () => null, backupTotals: () => ({})};
-  const vars = {D, viewer: 'public', id: 'x', sp: U.sp, stamp: String, nextAt: null, missing: String, said: String};
+vm.runInNewContext(src('_lib/live-viz-grid'), env);
+const D = window.LiveDataViz;
+function backupPanel() {
+  const BAD = part('backups/page', 'const BAD =', 'const plain =', 'BAD');
+  const vars = {D, BAD, viewer: 'public', id: 'x', sp: U.sp, stamp: String, nextAt: null, missing: String, said: String, count: D.count, emptyWord: () => false};
   const detail = part('backup/page', 'const PROTECTION =', 'const STATE =', 'copySummary', vars);
   const cells = new Map(), confirmedH = new Set(), hMedia = h => h?.h_media, hSkipped = () => false;
   const copyCell = part('backups/page', 'const copyCell =', 'cells.clear()', 'copyCell', {...vars, cells, hMedia, hSkipped,
     confirmedH, d: {}, batchFailed: false, copyNotChecked: '待确认', receiptField: () => '', tierSeen: false,
-    TIER: part('backups/page', 'const TIER =', 'const legacy =', 'TIER'), tableText: String, disclose: String});
+    ...part('backups/page', 'const waiting = cloud', 'const gap = (item', '({waiting,photoWait})', vars),
+    photoTag: part('backups/page', 'function photoCounts', 'const toggle =', 'photoTag', {D, BAD, tableText: String}),
+    refreshLabels: {}, retiredG: () => false, textField: U.esc,
+    TIER: part('backups/page', 'const TIER =', 'const legacy =', 'TIER'), tableText: String, disclose: (a,b) => a+b});
   const qualify = part('backups/page', 'function qualify', 'const disclose', 'qualify', {...vars,
-    names: {h: 'H 盘'}, BAD: ['gap', 'failed'], cellOf: (id, key) => cells.get(id + ':' + key),
+    names: {g: 'G 盘', h: 'H 盘', photos: '照片云'}, cellOf: (id, key) => cells.get(id + ':' + key),
     hMedia, hSkipped, protection: () => 'complete', hasBackupProblem: () => false});
   const note = {}, head = {};
   const summary = part('backups/page', 'function summary(d, groups', 'const notice = ({s, g', '\n}\nsummary', {...vars,
     $: key => key === 'note' ? note : head, wrapSummary: String, headline: '', L: {tone() {}}, hero: {}, homeRead: {done() {}}});
+  return {detail, row(s, key) {
+    cells.clear(); confirmedH.clear();
+    if (U.coldCopyState(s.h) === 'complete') confirmedH.add(s.id);
+    const html = copyCell(s, key);
+    const item = qualify({members: [s]}, s, {}), problems = item.tone ? [item] : [];
+    const why = '1类资料 · 0类齐了 · 0类在等 · 0类有备份问题 · 1类备份结果待确认';
+    summary({sets: [s], level: 'yellow', why, summary: {local_only: 0}}, [{problems, fault: item.fault, waiting: item.waiting}]);
+    assert.doesNotMatch(note.html, /类有备份问题/);
+    return note.html + html;
+  }};
+}
+test('H failures, waiting and unverified copies agree across detail, attention rows and grouped totals', () => {
+  const {row, detail} = backupPanel();
   for (const [h, expected, tone, reason] of [
     [{state: 'complete', outcome: {state: 'failed'}, h_media: 'offline'}, '1 故障', 'red', /上次记录.*失败/],
     [{state: 'complete', h_media: 'offline'}, '1 齐了', 'green', /上次确认/],
@@ -105,17 +123,49 @@ test('H failures, waiting and unverified copies agree across detail, attention r
     [{state: 'unknown', h_media: 'locked'}, '1 在等 · 0 故障', 'gray', /解锁/],
   ]) {
     const s = {h, id: U.coldCopyState(h), g: {required: false}, local: {required: false}, level: 'green'};
-    if (s.id === 'complete') confirmedH.add(s.id);
-    copyCell(s, 'h');
-    const item = qualify({members: [s]}, s, {}), problems = item.tone ? [item] : [];
-    const why = '1类资料 · 0类齐了 · 0类在等 · 0类有备份问题 · 1类备份结果待确认';
-    summary({sets: [s], level: 'yellow', why, summary: {local_only: 0}}, [{problems, fault: item.fault, waiting: item.waiting}]);
-    assert.ok(note.html.includes(expected), note.html);
-    assert.doesNotMatch(note.html, /类有备份问题/);
+    assert.ok(row(s, 'h').includes(expected));
     const card = detail(s);
     assert.equal(card.tone, tone);
     assert.match(card.text, reason);
   }
+});
+
+test('账本副本按各盘证据计数，待收说明照留，云端核对与实际失败分开', () => {
+  const {row, detail} = backupPanel();
+  for (const key of ['g','h']) {
+    const ledger = copy => row({id: 'ai_usage_ledger', [key]: {state: 'complete', copy_evidence: {state: 'ready'},
+      status_text: '使用记录还没收齐', why: '本轮热备正在补收', ...copy}}, key);
+    assert.match(ledger(), /1 齐了.*0 故障.*使用记录还没收齐.*本轮热备正在补收/);
+    assert.match(ledger({outcome: {state: 'success'}, status_text: '冷备时没确认使用记录收齐'}), /1 齐了.*冷备时没确认/);
+    assert.match(ledger({outcome: {state: 'failed'}}), /1 故障.*备份失败/);
+    assert.match(ledger({outcome: {state: 'partial_success'}}), /1 故障.*部分成功/);
+    assert.match(ledger({copy_evidence: {state: 'gap'}}), /1 故障/);
+  }
+  const photos = {state: 'partial', sent: 7, total: 7, unconfirmed: 0, failed: 0, copy_evidence: {state: 'unknown', reason: 'inventory_unverified'}};
+  const media = {id: 'personal_media', photos, h: {required: false}, g: {required: false}, local: {required: false}};
+  assert.match(row(media, 'photos'), /0 故障 · 1 待确认.*副本待确认.*已传 7 \/ 7/);
+  assert.match(detail(media).text, /副本待确认/);
+  photos.status_text = '仅核对了所选范围，整轮上传待确认';
+  assert.match(detail(media).text, /仅核对了所选范围，整轮上传待确认/);
+  photos.failed = 1;
+  assert.match(row(media, 'photos'), /1 故障.*上传失败/);
+});
+
+test('开发配置分开标记包生成与整轮结果，媒体大小区分小计、未记录和重读', () => {
+  const vars = {id: 'devconfig', D, stamp: at => U.time(at), viewer: 'public', said: U.esc, offline: () => false, nextAt: new Date(Date.now()+30000).toISOString()};
+  const {backupHistory, pointTime} = part('backup/page', 'const backupTime =', 'const RUN_KIND =', '({backupHistory, pointTime})', vars);
+  const at = '2026-01-01T08:08:46+08:00', failed = {at, status: 'failed', reason_code: 'backup_io_or_dependency_failure'};
+  assert.match(pointTime(at.replace('46+', '38+')), /包生成于 08:08:38/);
+  assert.match(backupHistory([failed]), /08:08:46.*整轮失败.*文件读写或依赖出错/);
+  assert.match(backupHistory([{...failed, failure_stage: 'package'}]), /打包时出错.*文件读写或依赖出错/);
+  assert.match(backupHistory([{...failed, reason_text: '打包时文件被占用'}, {at, status:'complete', package_reused:true}]), /打包时文件被占用.*复用已有包/);
+  assert.match(D.backupFailureReason('backup_source_selection_changed_during_collection'), /源文件清单变化/);
+  assert.doesNotMatch(U.fieldText(D.backupFailureReason({value: 'new_unknown_error'})), /new_unknown_error/);
+  const size = part('backup/page', 'const count =', 'const gap = item', 'mediaSize', vars);
+  assert.match(size({count: 3, bytes_count: 2, bytes: 1024}), /已统计 2 \/ 3 件.*小计 1 KB/);
+  assert.match(size({count: 3, bytes: null}, {refresh_state: 'read', missing: {bytes: 'not_recorded'}}), /大小记录/);
+  assert.ok(window.LiveWait.hasAgainMark(size({count: null, bytes: null})));
+  assert.ok(window.LiveWait.hasAgainMark(size({count: 3, missing: {bytes: 'read_failed'}})));
 });
 
 test('translator explains known errors and does not leak unknown error identifiers', () => {

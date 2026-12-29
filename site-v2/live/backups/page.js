@@ -189,13 +189,14 @@
       const failed = c.state === 'failed' || /失败/.test(c.label);
       red ||= failed;
       const o = copy?.outcome, missed = o?.exact && o.failed > 0 ? `，${o.failed} ${c.unit || '份'}没备上` : '';
-      const reason = copy?.why || D.backupFailureReason(copy?.failure_reason) || copy?.gap || (failed && copy?.status_text);
+      const reason = (key === 'photos' && c.state === 'unknown' && copy?.status_text) || copy?.why || D.backupFailureReason(copy?.failure_reason) || copy?.gap || (failed && copy?.status_text);
       const streak = failed && copy?.failure_streak > 1 && !reason ? `，连续 ${copy.failure_streak} 次` : '';
       const when = c.state === 'stale' && copy?.content_at ? `，停在 ${stamp(copy.content_at)}` : '';
       const problem = c.state === 'unknown' && c.label === '上次确认有副本' ? `${copyNotChecked}（${c.label}）` : c.label;
       const extra = reason && !emptyWord(reason) && !sp(problem).includes(sp(U.fieldText(reason, viewer))) ? U.fieldHtml(reason, {name:'副本说明', kind:viewer}) : '';
       const note = extra ? copy?.fileNotes ? `，${extra}` : `（${extra}）` : '';
-      const prefix = !skipped && problem.includes(where) ? '' : where;
+      const place = key === 'photos' && copy?.provider_name || where;
+      const prefix = !skipped && problem.includes(place) ? '' : place;
       const report = c.skippedFiles ? copy.fileNotes.summary + missed + streak + when
         : problem + missed + streak + when + (copy?.fileNotes ? ` · ${copy.fileNotes.summary}` : '');
       issues.push(esc(`${prefix}${skipped ? '上次记录：' : ''}${report}`) + note);
@@ -289,9 +290,9 @@
       const copy = s[key], retired = key === 'g' && retiredG(s);
       const cloud = key === 'photos', original = key === 'local', cold = key === 'h';
       const earlier = cold && (hMedia(copy) || hMedia(d.summary) || hSkipped(copy) || hSkipped(d.summary));
-      // G、H 盘这一格自己的副本证据（copy_evidence，M382）：只看同一去处的，不拿 H 盘的证据说 G 盘有副本；
+      // G、H 盘和云端各格自己的副本证据（copy_evidence，M382）：只看同一去处的，不拿 H 盘的证据说 G 盘有副本；
       // latest_usable.basis=backup_completed 是备份完成的时刻，不当内容日期；旧随站包没有这个字段时照原来的判法
-      const ev = !cloud && !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
+      const ev = !original ? copy?.copy_evidence : null, evReady = ev?.state === 'ready';
       const usable = ev?.latest_usable?.place === key && Number.isFinite(Date.parse(ev.latest_usable.at)) ? ev.latest_usable : null;
       // count 和 archive_count 是两种数量。前者按这一格清单的口径读，后者才是保留的归档数。
       const archives = Number.isInteger(copy?.archive_count);
@@ -299,7 +300,7 @@
         verified_managed_logical_files: '个受管文件' })[copy?.count_basis]
         || (archives || cold && ['devconfig', 'timeaudit'].includes(s.id) ? '个受管文件' : '份');
       const countLabel = unit === '份' ? '份数' : '文件数';
-      const cell = (state, label, lines = [], details = '', skippedFiles = false) => {
+      const cell = (state, label, lines = [], details = '', skippedFiles = false, coverage = '') => {
         const short = { '已确认有原件': '已确认', '上次确认有副本': '上次确认', '只核实部分副本': '部分核实',
           '不适用：以 G 盘那份为准': '以 G 盘为准', '不适用：历史存档只放在 G 盘': '仅存档', '不适用：按系统清单现生成': '按清单生成' };
         cells.set(`${s.id}:${key}`, { state, label, short: short[label], unit, skippedFiles });
@@ -307,8 +308,9 @@
         const text = cloud ? photoTag(copy, state, label) : tableText((short[label] || label) + count);
         const info = [short[label] && label, ...lines].filter(Boolean).map(text => `<small>${tableText(text)}</small>`).join('') + details;
         const countNote = copy?.fileNotes ? `<small>${esc(copy.fileNotes.count)}</small>` : '';
+        const coverageNote = coverage ? `<small>${tableText(coverage)}</small>` : '';
         const tag = cloud ? 'div' : 'td';
-        return `<${tag} data-copy="${key}" data-state="${state}">${disclose(`<b>${text}</b>${countNote}`, info)}</${tag}>`;
+        return `<${tag} data-copy="${key}" data-state="${state}">${disclose(`<b>${text}</b>${countNote}${coverageNote}`, info)}</${tag}>`;
       };
       if (!retired && (copy?.required === false || cold && U.coldCopyState(copy) === 'none' || original && copy?.original_state === 'not_applicable')) return cell('none', notApplicableLabel(s, key));
       const current = cold ? U.coldCopyState(copy) : copy?.state, complete = ['ready', 'complete', 'completed'], queued = ['waiting', 'queued', 'stable'];
@@ -318,9 +320,11 @@
         gap: '副本有缺', stale: original ? '原件记录已过期' : '副本旧了', partial: original ? '只核实部分原件' : '只核实部分副本',
       })[state];
       const photoCounts = cloud && Number.isFinite(copy?.unconfirmed);
-      const awaitingConfirmation = photoCounts && copy.unconfirmed > 0 && current === 'partial';
-      const anomaly = problem(copy?.failed > 0 && !['missing', 'stale'].includes(current) || !cold && copy?.error || copy?.outcome?.state === 'failed'
-        ? 'failed' : awaitingConfirmation ? '' : current);
+      const awaitingConfirmation = cloud && D.cloudPending(copy);
+      const usage = (key === 'g' || cold) && s.id === 'ai_usage_ledger';
+      const failed = copy?.failed > 0 && !['missing', 'stale'].includes(current) || !cold && copy?.error || copy?.outcome?.state === 'failed'
+        || usage && (copy?.failure_reason || copy?.outcome?.failed > 0);
+      const anomaly = problem(failed ? 'failed' : awaitingConfirmation ? '' : current);
       const refresh = batchFailed && !retainedAt ? 'failed' : copy?.refresh_state ?? (s.read_error === true ? 'failed' : '');
       const prior = refresh === 'failed' || refresh === 'not_recorded' || refresh === 'not_applicable';
       const originalConfirmed = original && (copy?.original_state ?? (current === 'ready' ? 'confirmed' : 'unverified')) === 'confirmed';
@@ -330,12 +334,12 @@
       const confirmed = cold ? confirmedH.has(s.id) : complete.includes(historical);
       const showConfirmation = cold ? confirmed : cloud ? historical && historical !== 'unknown'
         : key === 'g' && copy?.confirmed_state === 'complete' && (copy.count == null || stamp(copy.checked_at) !== stamp(confirmedAt));
-      const historicalProblem = prior && problem(historical), currentState = current === 'stale' ? 'stale' : anomaly ? 'gap' : '';
-      const pending = cloud ? waiting(copy) : null, inQueue = cloud && (pending.count > 0 || queued.includes(current) || prior && queued.includes(historical));
-      const knownCloud = cloud && (confirmed || !prior && complete.includes(current));
+      const historicalProblem = prior && !(awaitingConfirmation && historical === 'partial') && problem(historical), currentState = current === 'stale' ? 'stale' : anomaly ? 'gap' : '';
+      const pending = cloud ? waiting(copy) : null, inQueue = cloud && (ev?.state === 'transferring' || pending.count > 0 || queued.includes(current) || prior && queued.includes(historical));
+      const knownCloud = cloud && (evReady || confirmed || !prior && complete.includes(current));
       const knownState = originalConfirmed || cold && confirmed || knownCloud ? 'complete' : '';
       const state = retired ? 'retired' : currentState || (ev?.state === 'gap' ? 'gap' : '') || (historicalProblem ? (historical === 'stale' ? 'stale' : 'gap') : '')
-        || (inQueue ? 'waiting' : knownState) || (awaitingConfirmation ? 'unknown' : '')
+        || (awaitingConfirmation ? 'unknown' : inQueue ? 'waiting' : knownState)
         || (key === 'g' && (evReady ? 'complete' : ev?.state === 'unknown' ? 'unknown' : ''))
         || (original || cold ? 'unknown' : D.copyState(copy));
       const uploads = cloud && copy?.sent != null ? `已传 ${copy.total != null ? D.pair(copy, key) : D.transferCount(copy, 'sent', key)}` : '';
@@ -347,7 +351,8 @@
       const hLabel = confirmed ? '上次确认有副本' : earlier ? '副本尚未核实' : '副本待确认';
       const image = D.imageBackupResult(s.id, key, copy, stamp), gaps = key === 'g' ? D.imageBackupGaps(s) : {};
       const label = retired ? 'G 盘已停用，保留旧副本' : image?.label || anomaly || (original ? (originalConfirmed ? '已确认有原件' : '没核实原件')
-        : cold ? (state === 'gap' ? '副本有缺' : hLabel) : (historicalProblem && `上次记录：${historicalProblem}`) || waitNote || uploadNote
+        : cold ? (state === 'gap' ? '副本有缺' : hLabel) : (historicalProblem && `上次记录：${historicalProblem}`)
+          || (cloud && ev?.state === 'gap' && '副本有缺') || (awaitingConfirmation && '副本待确认') || waitNote || uploadNote
           || ({ complete: '齐了', gap: '有缺', stale: '副本旧了', waiting: '在等', unknown: copyNotChecked })[state]);
       const showLastCheck = label === copyNotChecked || (earlier || showConfirmation) && (cloud || copy?.count == null || Date.parse(confirmedAt) !== Date.parse(copy.checked_at));
       const lastCheck = confirmedAt && showLastCheck && `上次核对 ${stamp(confirmedAt).trim()}`;
@@ -372,7 +377,8 @@
         causes.push(copy.fileNotes.slot);
       }
       const countReason = copy?.missing?.count, countCode = countReason?.reason_code ?? countReason;
-      const lines = [image?.note, earlier && anomaly && '上次冷备结果', cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
+      const lines = [image?.note, awaitingConfirmation && U.fieldText(copy.status_text, viewer),
+        s.id === 'devconfig' && key === 'g' && U.fieldText(copy?.status_note, viewer), earlier && anomaly && '上次冷备结果', cold && confirmed && anomaly && hLabel, uploadNote !== label && uploadNote, waitNote !== label && waitNote, unconfirmed, cloud && D.photoReadFailure(copy),
         cloud && copy?.sent == null && copy?.total != null && `共 ${D.transferCount(copy, 'total', key)}`,
         archives && `保留 ${D.count(copy, 'archive_count')} 份归档`,
         !cloud && copy?.count != null && `${D.count(copy, 'count')} ${unit}`,
@@ -386,24 +392,29 @@
         !cloud && !original && copy?.content_at == null && (gaps.content_at || (evReady ? '副本内容是哪天的，没记下' : receiptField('副本日期', copy?.missing?.content_at))),
         !cloud && !original && copy?.content_at == null && usable?.basis === 'backup_completed' && `备份完成 ${stamp(usable.at).trim()}`,
         cloud && !(batchFailed && refresh === 'failed') && refreshLabels[refresh]];
-      // 后台给了这份副本这一轮的状态（如“本轮大部分成功，有文件跳过”）就照它写、不再绿色“齐了”；没给照旧（M607）
+      // 旧回包可能只用状态句说明跳过文件。账本的收集进度另列，不能据此推断副本有缺。
       const told = state === 'complete' && copy?.status_text != null && sp(U.fieldText?.(copy.status_text, viewer) ?? copy.status_text).trim();
       // G、H 盘这一轮按备上、没备上的份数分了档（outcome.state，M780）：少数没备上写“大部分成功”（黄）、较多没备上写“部分成功”（橙）、全没备上才是“备份失败”（红），
       // 和计划任务同一套颜色；后台没给分档或分不出的照旧
       const o = copy?.outcome;
       // AI 使用记录的 status_text 也会带两家账本进度和补收安排，表里只取一句。
-      const usageNote = (key === 'g' || cold) && s.id === 'ai_usage_ledger' && copy?.status_text;
+      const usageNote = usage && copy?.status_text;
       const usageSentences = usageNote ? sp(U.fieldText(usageNote, viewer)).split(/[。；\n]+/).map(s => s.trim()).filter(Boolean) : [];
       const compactUsage = (state, label) => {
         const failure = label === '备份失败' && U.fieldText(D.backupFailureReason(copy.failure_reason), viewer);
-        const summary = failure || usageSentences[1];
+        const summary = failure || usageSentences[1] || usageSentences[0];
         const note = [...new Set([textField(priorText(usageNote), '副本说明'), ...causes])];
-        return cell(state, label, [summary !== label && priorText(summary), ...(earlier ? lines : [label === copyNotChecked && lastCheck])], `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`);
+        const details = `<details class="backup-note"><summary>副本说明</summary><div>${note.join('<br>')}</div></details>`;
+        if (state === 'complete') return cell(state, label, lines, details, false, priorText(summary));
+        return cell(state, label, [summary !== label && priorText(summary), ...(earlier ? lines : [label === copyNotChecked && lastCheck])], details);
       };
       const legacyTier = o?.state === 'warn' && /^本轮大部分成功(?:[，。]|$)/.test(told) && TIER.mostly_successful;
       const skippedFiles = copy?.fileNotes && !copy.source_removals_only;
       const useOutcome = o?.state !== 'success' || !skippedFiles && state === 'complete' && told;
       const tier = !image && !retired && (key === 'g' || cold) && useOutcome && (TIER[o?.state] || legacyTier);
+      // 收集进度单列。账本副本有核对依据时，不把待收说明当成漏备文件。
+      if (usageNote && state === 'complete' && !skippedFiles && (!tier || tier[0] === 'complete'))
+        return compactUsage('complete', earlier ? hLabel : '副本齐了');
       if (tier) {
         const exactCounts = o?.exact === true && Number.isInteger(o.ok) && Number.isInteger(o.failed);
         const split = ['mostly', 'partial'].includes(tier[0]) && exactCounts;
@@ -620,7 +631,9 @@
       issue(hIssues) + (hUnknown.length ? `<small>${hUnknown.length} 项待确认</small>` : '') + hCounts + [skipped, media && run].filter(Boolean).map(t => `<small>${esc(t)}</small>`).join('')));
     const pending = waiting(photos), readError = d.read_error === true;
     const pair = D.pair(photos), known = photos.sent != null && photos.total != null;
-    const notes = [pending.count == null && offline() ? '' : photoWait(photos, pending).join(' · '),
+    const cloud = supplied.photos?.copy_evidence ? supplied.photos : sets.find(s => s.id === 'personal_media')?.photos;
+    const notes = [D.cloudPending(cloud) && !photos.unconfirmed && (U.fieldText(cloud.status_text, viewer) || '云端副本待确认'),
+      pending.count == null && offline() ? '' : photoWait(photos, pending).join(' · '),
       photos.failed > 0 && `上传失败 ${D.count(photos,'failed')} 项`, D.photoReadFailure(photos)].filter(Boolean);
     const compact = photoCounts(photos);
     cards.push(card('photos', `${photos.provider_name || '照片云'}（${photos.scope || '照片视频'}）`, big(known ? `${pair} 项` : pair, known),
