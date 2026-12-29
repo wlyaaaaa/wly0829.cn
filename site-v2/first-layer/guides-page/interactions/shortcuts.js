@@ -33,7 +33,7 @@ stream.insertAdjacentHTML('beforeend', '<div class="g3-remote" data-demo>'+remot
 const moon = key => actions.find(a => a.combo === 'Ctrl+Alt+Shift+' + key);
 const cancel = actions.find(a => a.extra && stream.contains(a.row));
 const quick = [moon('D'), moon('Z'), moon('Q'), cancel];
-const pairs = ['D','S','M'].map(k => [moon(k), actions.find(a => a.combo === 'Ctrl+Alt+' + k)]);
+const pairs = ['D','S','M','V'].map(k => [moon(k), actions.find(a => a.combo === 'Ctrl+Alt+' + k)]);
 const panel = document.createElement('div');
 panel.dataset.demo = '';
 panel.className = 'g3-stream';

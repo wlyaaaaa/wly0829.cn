@@ -59,7 +59,7 @@
         {"keys": [["Ctrl", "Alt", "Shift", "S"]], "name": "看串流统计", "text": "查看延迟、帧率和网络丢帧率，再按一次收起。少按 Shift，Ctrl+Alt+S 是划词翻译。", "device": "laptop", "tip": "查看延迟、帧率和网络丢帧率，再按一次收起。", "example": 4, "short": "串流统计", "remote": "stream-blackout"},
         {"keys": [["Ctrl", "Alt", "Shift", "M"]], "name": "切换游戏鼠标", "text": "进游戏自动改为相对移动，切回桌面时恢复。点不到菜单底边时，松开鼠标键，让串流窗口处在前台再按。当前游戏里保留手动选择，再按可切回。少按 Shift，Ctrl+Alt+M 是台式机麦克风静音。", "device": "laptop", "tip": "进出游戏自动切换。点不到菜单底边时，松开鼠标键，在串流窗口里手动切换。本场游戏内有效，再按恢复。", "remote": "input-hotkeys"},
         {"keys": [["Ctrl", "Alt", "Shift", "X"]], "name": "切换全屏", "text": "分不清正在操作哪台电脑时，先切到窗口。画面里是台式机，外面是笔记本。再按一次回全屏。", "device": "laptop", "remote": "input-hotkeys"},
-        {"keys": [["Ctrl", "Alt", "Shift", "V"]], "name": "把文字键入台式机", "text": "先在笔记本复制文字，点准台式机上的输入框再按。只能输入文字，不能传图片或文件。", "device": "laptop", "remote": "input-hotkeys"},
+        {"keys": [["Ctrl", "Alt", "Shift", "V"]], "name": "把文字键入台式机", "text": "先在笔记本复制文字，点准台式机上的输入框再按。只能输入文字，不能传图片或文件。少按 Shift，Ctrl+Alt+V 是台式机快捷剪贴板。", "device": "laptop", "tip": "先在笔记本复制文字，点准台式机输入框再按，只能键入文字。", "remote": "input-hotkeys"},
         {"keys": [["Ctrl", "Alt", "Shift", "C"]], "name": "显示本地鼠标指针", "text": "桌面鼠标模式下，再按一次隐藏笔记本指针。要释放键鼠，用 Ctrl+Alt+Shift+Z。", "device": "laptop", "remote": "input-hotkeys"},
         {"keys": [["Ctrl", "Alt", "Shift", "L"]], "name": "锁定鼠标范围", "text": "桌面鼠标模式下，把指针限制在串流画面内，再按一次解除。", "device": "laptop", "remote": "input-hotkeys"}
       ]

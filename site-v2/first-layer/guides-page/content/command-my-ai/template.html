@@ -448,7 +448,7 @@
       <tr><th>以上两卡共用</th><td>「问情况」复制编号和问题。「不办了」有后续只复制，仍要粘回发送，无后续才确认撤下。「晚点提醒」移到「你放着」。</td></tr>
       <tr><th>要你知道</th><td>点「<code>我知道了</code>」确认收起，也可勾选多条批量关。明确说同类通知以后别提醒，可设同源免扰。</td></tr>
       <tr><th>你放着</th><td>有日期到点转卡并推手机，没日期留在原处。约了条件，由负责的 AI 核实条件再办。</td></tr>
-      <tr><th>台式机水冷屏</th><td><code>Win+F3</code> 显示待答 15 秒，再按翻页。<code>Win+F1</code> 清临时通知、系统事件、游戏总结和待答提醒，保留音乐、游戏、传输和来电。「手机桥未连接」会留到重新连上。外出看<a href="/live/items/">实况待办</a>，清屏不撤待办。</td></tr>
+      <tr><th>台式机水冷屏</th><td><code>Win+F3</code> 显示待答 15 秒并给可跳转题标 1–3 号，再按翻页；<code>Shift+Win+F3</code> 直达最新未答题，<code>Ctrl+Win+F1/F2/F3</code> 直跳 1–3 号原页题（打开前实时复核仍未答，只看提醒不弹浏览器）。<code>Win+F1</code> 清临时通知、系统事件、游戏总结和待答提醒，保留音乐、游戏、传输和来电。「手机桥未连接」会留到重新连上。外出看<a href="/live/items/">实况待办</a>，清屏不撤待办。</td></tr>
     </tbody>
   </table>
   <h3>手机推送<small>先看标签，再决定去哪处理</small></h3>
@@ -463,7 +463,7 @@
       <ul><li><code>已回复</code>回原对话看结果。正在看这段对话时静音，离桌即发。切到别处最多等一分钟，仍没看就发。反问和待批准照常提醒。</li><li><code>要你知道</code>读完确认收起</li><li><code>汇报页更新</code>到原页看进展</li><li><code>AI 留言</code>看补充信息</li><li><code>你放着</code>有日期的等到点转卡</li></ul>
     </div>
   </div>
-  <p class="strip steps"><b>三层提醒</b>　<span>手机实况 App 直达</span> → <span>手机失败或无声转飞书</span> → <span>通常从首次尝试起满 2 分钟，两路都没确认才补邮件</span>　<em>无声通知转飞书，飞书未确认或未配置就补邮件。急件、待选和待办也可同时发邮件。</em></p>
+  <p class="strip steps"><b>三层提醒</b>　<span>手机实况 App 直达</span> → <span>未确认或无声补飞书自建应用</span> → <span>从首次尝试起满 2 分钟，两路都没确认才补邮件</span>　<em>急件和大问题满 8 秒补飞书（手机明确离线时急件和等回答对话首轮就补），普通件与待办满 30 秒，退回无声通知立即补飞书；邮件一律仅作满 2 分钟双未确认兜底。</em></p>
 
   <h3>八组中文口令<small>原话示例 · 只在本人实际下达时生效　<a href="#changelog-appendix">查四个入口与常用命令</a></small></h3>
   <table class="sheet commands">
@@ -658,7 +658,7 @@
       <tr id="cmd-back"><th>回退</th><td><code>/rewind</code> 选检查点</td><td>审阅面板看改动，回原对话指定撤哪一项</td><td>消息菜单回退，已外发的撤不回</td></tr>
       <tr id="cmd-plan"><th>先拟方案</th><td><code>/plan</code> 后写目标</td><td><code>/plan</code> 开规划，批准另算</td><td><code>/plan</code>，需逐题澄清可加 <code>/grill-me</code></td></tr>
       <tr id="cmd-review"><th>看改动</th><td><code>/diff</code> 查看差异</td><td>审阅面板或 <code>/review</code> 查未提交或分支差异</td><td>右侧 Review（审阅）面板</td></tr>
-      <tr id="cmd-long"><th>长任务</th><td><code>ultracode</code> 本轮编排多代理，保留原档</td><td>本人选「持续」（persistent），子任务另定</td><td><code>/goal</code> 定目标，<code>/teamwork</code> 协作</td></tr>
+      <tr id="cmd-long"><th>长任务</th><td><code>ultracode</code> 本轮编排多代理，保留原档</td><td>本人选「持续」（persistent），仅本人当场点名时根主持可经原入口派该档，子代理不自派</td><td><code>/goal</code> 定目标，<code>/teamwork</code> 协作</td></tr>
       <tr id="cmd-compact"><th>压缩</th><td><code>/compact</code> 可附保留重点</td><td><code>/compact</code> 压缩长对话</td><td><code>/compact</code> 腾出对话空间</td></tr>
       <tr><th>分支与接续</th><td><code>/branch</code> 另试一路，<code>/fork</code> 复制到后台，<code>/clear</code> 清上下文，<code>/resume</code> 接旧线</td><td><code>/fork</code> 分支，<code>/new</code> 新开，历史会话里续办</td><td>消息菜单开分支，或新建对话</td></tr>
       <tr><th>型号与状态</th><td><code>/model</code> 型号 <code>/effort</code> 档位 <code>/context</code> 窗口 <code>/tasks</code> 任务</td><td><code>/model</code> 型号 <code>/reasoning</code> 档位 <code>/status</code> 状态</td><td>底部选档，右侧看任务与子代理</td></tr>
