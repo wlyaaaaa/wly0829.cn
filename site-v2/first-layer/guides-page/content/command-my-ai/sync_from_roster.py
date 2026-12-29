@@ -51,7 +51,7 @@ SCENES = {
     '写给本人': ('日常 @W*，高价值分析 @O*，齐料对比初稿 @H xhigh', '短稿主持直写。指定 Gemini 润色交 @H*，确因额度被拒可转 @O medium。Claude 缺席用 @A*，图表影音交 @N*。', '按材料是否齐全、是否需要重要判断来选。短答交接一趟反而更慢。'),
     '正式': ('高风险正式书面材料由 Claude 根主持或 @O* 主笔', '错过法定期限无法补救，动笔前由根主持派 @A max 做一次核心构思。正文后备 @N xhigh 或 high。本人最终确认前由 @A* 独立核对原件、事实与条文。', '重点是说法一致、事实可追溯。主笔与原件核对分开，各自查漏。'),
     '凡是看得见': ('{{IMAGE_PRIMARY}} 由 Codex 直出或 @L* 转交。{{IMAGE_FALLBACK}} 由 Antigravity 直出或 @N* 转交。', '重要正式成品和本人明说要惊艳的设计，默认两家同时各画一张。比选方向时，去重后每个构思也优先两家并画、看图择优。自动接替另见第 04 节。动态数据和精密排版可用代码。', '转交提示和生成图片是两件事。转交者的能力分不能评价图像质量。'),
-    '抠图': ('优先保留原图时首选 {{IMAGE_FALLBACK}}，明确能改和要保留的区域。', '局部返修只改错处。对外证据用原件。系列图沿用定稿风格。', '以保留原图为先，核对边缘、字形和指定区域，其他地方尽量不变。'),
+    '抠图': ('优先保留原图时首选 {{IMAGE_FALLBACK}}，明确能改和要保留的区域。', '局部返修只改错处。给别人的证据只用原件，不生图。只给本人看的原件和证据可以另画示意图。系列图沿用定稿风格。', '以保留原图为先，核对边缘、字形和指定区域，其他地方尽量不变。'),
     '表情包': ('@L* 转 {{IMAGE_PRIMARY}} 出 6 格图，@A medium 拼装。', '多帧沿用首图作参照。拼装后备 @R medium。GPT 不可用且无号可换时用 @W*。原生动图由 @A* 操作 ChatGPT 网页。', '先保证各帧画面一致，再按固定位置与时长拼装。'),
     '声音生成': ('Codex 直调 {{SOUND_PRIMARY}}，其他入口派 @A* 生成、初听与精修。', '复杂音效或对时要求高时分轨混音。生成服务不可用时先问备用账号，再找本地素材，缺口标出时间段。', '生成、调时间和独立复听分别看结果。干轨便于单独修改某个声响。'),
     '听音查错': ('关键成品、视频粗剪与疑难原音复听交未参与的 @N*（先盲听报秒再对稿）', '初筛可用 @H* 或生成当下由 @A* 拦硬伤。不可用换 @H* 或全新 @A*，均缺则停终签。', '先听原音再看脚本，减少照着文字猜声音。语音识别成绩只支持部分判断。'),
@@ -64,8 +64,12 @@ SCENES = {
     '操作电脑': ('@A* 走指定设备与本人 Chrome。Antigravity 可用内置浏览器自查免登录公开页和普通本地预览，汇报页除外。', '后备 @R medium 读单页、xhigh 多步。GPT 不可用、无号可换且操作可安全重做，网页才转 @N*，新连接要本人允许。桌面等恢复。', '接得上指定设备和当前窗口，才能确认操作真正生效。'),
     '照清单': ('程序先量，再交 @A medium 或 @N*', '两家互备。只缺 @A 可用 @R medium。争议处 @A* 复看，审美单交 @O medium。', '可测的尺寸先量。识字、判断美感和发现整页错位是三种不同任务。'),
     '内容已定': ('@H xhigh 出分页、图表、常规对比初稿', '笔记本优先，允许时台式机同档接。仍不可用由原负责人完成。', '文字与数字齐全时侧重图表和分页，原负责人保留核数与定稿责任。'),
-    '文档、图文': ('@A medium 核清单、high 深查。@O medium 试读', '密集图表与音视频 @N*。读者后备 @N* 再 @A*，常规纯文字对照后备 @W*。', '查对错需看原件。试读只给成品，才能发现缺少背景的读者会在哪里误解。'),
-    '复核': ('查代码、技术方案和架构对不对交 @A*，按清单核对用 medium。看取舍好不好，非 Claude 写的纯技术方案交 @W high，产品体验交 @O*。Claude 写的方案交 @A*（重大 xhigh），第三家 @N*。高危完整复核根派 @A max。', '仅缺 @A 时一般复核 @R*，深查 @R max。确认 GPT 整家不可用时，普通代码查错先 @W high 再 @O*。其他一般正确性复核用 @O*。完整复核仅 GPT 不可用或本人明确排除 @A，且可回退时，用 @W max。', '按错误类型和后果选择独立检查者。看见问题要能指出证据和触发条件。'),
+    '文档、图文': ('@A medium 核清单、high 深查。密集图表与音视频交 @N*。对外成品的独立读懂检验、非技术长方案和重要汇报页的最简版对比，分别交全新对话的 @O medium。',
+               'Claude 不可用，试读和非技术对比先交 @N*，再交 @A*。常规纯文字对照后备 @W*。汇报页里写的是技术方案，按「复核」一行选人。',
+               '试读只给成品，看读者会怎样理解。对比先按必办清单列最简结构，再读原稿找冗余和歧义。两项各做一轮，事实另对原件。'),
+    '复核': ('查代码、技术方案和架构对不对交 @A*，按清单核对用 medium。看取舍好不好，非 Claude 写的纯技术方案交 @W high，产品体验交 @O*。Claude 写的方案交 @A*（重大 xhigh），第三家 @N*。高危完整复核根派 @A max。代码、脚本、工具、技术长方案与规则重构的最简版对比交全新对话的 @A* 或 @N high/xhigh。',
+           '仅缺 @A 时一般复核 @R*，深查 @R max。确认 GPT 整家不可用时，技术与规则的最简版对比交 @N high/xhigh，普通代码查错先 @W high 再 @O*。其他一般正确性复核用 @O*。完整复核仅 GPT 不可用或本人明确排除 @A，且可回退时，用 @W max。',
+           '按错误类型和后果选择独立检查者。最简版对比只查满足需求必须保留什么。混合交付按主要内容和风险对比一次，照常核事实、查风险、试读对外成品，发布规则前另查冲突。'),
     '笔记本和台式机': ('笔记本实操验收优先 @H*，台式机也可用。只核路径或版本可用 medium。', '在要求的电脑和应用上实操。远程操作指定电脑可以，只读材料筛选不能代验。专属入口按各自分工。', '调用记录只能证明发过指令，指定设备上的实际结果才能说明能用。'),
     '复杂自动化': ('跨应用多步流程首选 @N xhigh。需本人 Chrome、桌面或重代码终端交 @A*', '原负责人继续。跨应用后备 @W high，再回 @A*，专属入口照原场景。', '看整条流程多次都完成的比例。能否使用指定应用，优先于模拟成绩。'),
     '批量标准化': ('固定步骤交 @S*，程序能一次完成则直接执行', '后备 @A medium，需读写代码升 high。指定入口验收例外。', '步骤固定后，重复判断的收益小。遇到新分支就按实际任务分派。'),
@@ -85,13 +89,13 @@ ROWS = [
          'A': ('-*', '主笔不可用时用 high 接手综合分析，把判断逐条核回原材料。'),
          'N': ('-*', '主选缺席，资料以图表、录音或视频为主时直接由它接手。平常也可核原件。'),
          'H': ('~high', '只需要顺句或非正式摘要时可帮忙。材料齐全的比较初稿另用 xhigh。')}),
-    (4, 'reader', '试读文稿', '另请没看过草稿的人试读，才容易看出哪里需要读者自己猜。',
-     '每篇只试读一轮，事实和规格另派核对。',
-     'Claude 无法承接时先 @N*，Gemini 也不可用才换 @A*。三者都要用未参与写作的新对话。',
-     '指出卡住的句子和读者可能误会的意思。', '第一次读这份稿子，哪些句子要看两遍？标出原句和容易误会的地方。', {
-         'O': ('+medium', '另开没参与写作的对话，只给成稿。请它复述主张，标出容易误解的原句。'),
-         'N': ('1*', 'Claude 无法试读时，先用它另开对话，只看最终稿。'),
-         'A': ('2*', '前两家都不能接才用它试读。需要查事实时另开核对任务。')}),
+    (4, 'reader', '试读与文稿精简', '对外成品只给没参与写作的读者看原稿，检验能否独立读懂。非微小产出在交付前另开新对话，按必办清单做一轮最简版对比。',
+     '本行顺序适用于对外成品试读、非技术长方案和重要汇报页的最简版对比。代码、脚本、工具、技术长方案和规则重构另选 @A* 或 @N high/xhigh，GPT 不可用时交 @N high/xhigh。普通修错、小改和十分钟内自做的小脚本免对比。',
+     '试读和非技术对比由 @O medium 主接，Claude 不可用时先 @N* 再 @A*。事实和风险仍单独核对。',
+     '试读指出可能误解的原句。对比说明保住全部要求后还可以省掉什么。', '只看成稿复述主张，标出读不懂或有两种理解的句子。', {
+         'O': ('+medium', '试读只看成稿，复述主张。另做非技术对比时，先列最简结构，再读原稿找多余和难懂的地方。'),
+         'N': ('1*', 'Claude 不可用时，另开对话接手试读或非技术对比。技术与规则对比可直接选它。'),
+         'A': ('2*', '前两家都不能接才用它试读或做非技术对比。技术与规则对比可直接选它，按必办清单和必须保留的接口、规则列出最小设计。')}),
     (4, 'beauty', '看图挑风格', '隐藏作者、交换顺序再看两版，尽量减少先入为主。最终风格由本人选。',
      '要查错字、挤字和缺图时，改看「照清单看图找错」。',
      '@O 缺席由 @N* 接。两者均不可用时，先量尺寸和裁切，审美意见等能看图的人补。',
@@ -282,6 +286,12 @@ def display(model):
     return model
 
 
+def fallbacks(role):
+    if 'fallbacks' in role:
+        return role['fallbacks']
+    return [role['fallback']] if role.get('fallback') else []
+
+
 def substitutions(roster):
     routing = roster['routing']
     families = routing['model_families']
@@ -291,7 +301,7 @@ def substitutions(roster):
     image = roster['image_generation']
     sound = re.sub(r'\s*\(([^()]*)\)', r'（\1）', roster['sound_generation']['preferred_model_label']).strip()
     jobs = routing['automation_roles']
-    backups = sum(bool(role.get('fallback')) for role in jobs.values())
+    backups = sum(bool(fallbacks(role)) for role in jobs.values())
     total = len(ROWS) + 1  # 含按清单汇总的后台任务行
     actions = sum(bool(cells.get('U', ('',))[0]) for *_, cells in ROWS)
     names.update(IMAGE_PRIMARY=image['preferred_model_label'].strip(), IMAGE_FALLBACK=image['fallback_model_label'].strip(),
@@ -332,11 +342,11 @@ def scenes(routing):
     return table('scenarios', ('场景', '主接与档位', '切换与后备', '为什么这样分'), rows)
 
 
-# 后台任务按清单逐项取主选与固定后备。交互区复用「全部依据」的表，不把不同任务画成同时派发。
+# 后台任务按清单逐项取主选与有序后备。交互区复用「全部依据」的表，不把不同任务画成同时派发。
 JOB_WHY = {
     'auto-repair': '要在实际环境修复和复测，不能只读日志。',
     'auto-repair-verify': '另开对话独立确认原故障消失，避免照抄修复者的判断。',
-    'message-review': '先辨别哪些消息要办，只有接不了时才换固定后备。',
+    'message-review': '主选接不了就按顺序找后备，跳过暂停或确认不可用的厂商，只接着办剩下的消息。',
     'translator': '合并长对话里的补充和纠正，保留原话供核对。',
     'weekly-rules': '跨多份约定检查矛盾，不能只看最后一处修改。',
     'weekly-cross': '查同一改动在不同项目中有没有漏接。',
@@ -345,7 +355,7 @@ JOB_WHY = {
     'ai-commitments': '到点还要动手执行，最后核对回执。',
     'ai-commitments-analysis': '要综合多个来源，回到材料核对结论。',
     'ai-commitments-command': '命令由程序执行，这里只读回执。',
-    'owner-condition-review': '读回执、改提醒用 medium。普通判断还可按平台可用情况选 @W*。登录每轮只试首个可用者。仅 @A 亲自做网站多步恢复才用 high，已有执行人不重复派。',
+    'owner-condition-review': '@A 读回执、改提醒用 medium，亲自做网站多步恢复才用 high。登录每轮只试首个可用者，已有执行人不重复派。',
     'excerpt': '只摘一句，超时交原文，不等第二个模型。',
 }
 
@@ -354,35 +364,36 @@ def automation(routing, names):
     aliases = {FAMILIES[k]: a for a, k in KEYS.items()}
     primary, backup, rows = {}, {}, []
 
-    def describe(job, role, group):
+    def describe(job, role, group, rank=0):
         alias = aliases[role['model_family']]
         level = role['effort']
-        group.setdefault(alias, {}).setdefault(level, []).append(job)
+        group.setdefault(alias, {}).setdefault(level, {}).setdefault(rank, []).append(job)
         return names[KEYS[alias]] + ' ' + level
 
     for code, role in routing['automation_roles'].items():
         label, purpose = JOBS[code]
         main = describe(label, role, primary)
-        other = describe(label, role['fallback'], backup) if role.get('fallback') else '未设 · 等恢复'
-        if code == 'excerpt' and not role.get('fallback'):
-            other = '未设 · 超时交原文'
+        other = ' → '.join(describe(label, choice, backup, rank)
+                           for rank, choice in enumerate(fallbacks(role), 1))
+        if not other:
+            other = '未设 · 超时交原文' if code == 'excerpt' else '未设 · 等恢复'
         rows.append((label, purpose + '。' + JOB_WHY[code], main, other))
     cells = {}
     for alias in primary.keys() | backup.keys():
         notes = []
-        for group, kind in [(primary, '主接'), (backup, '后备')]:
-            for level, jobs in group.get(alias, {}).items():
-                notes.append(f'{level} {kind}{"、".join(jobs)}。')
-        if alias == 'W':
-            notes.append('普通条件复核也可能临时选它补位，仅限判断。')
+        for group in (primary, backup):
+            for level, ranks in group.get(alias, {}).items():
+                for rank, jobs in ranks.items():
+                    kind = f'第 {rank} 顺位后备' if rank else '主选'
+                    notes.append(f'用 {level} 档担任{"、".join(jobs)}的{kind}。')
         levels = '/'.join(primary.get(alias, {}))
         other = '/'.join(backup.get(alias, {}))
         cells[alias] = (('=' + levels if levels else '-' + other), ''.join(notes), other if levels else '')
     row = (4, 'jobs', f'无人值守后台（{len(rows)} 项）', '各项独立到点运行。每一项只找自己的主选，下表列出每项的安排。',
-           '只判回执用 medium。仅当 @A 亲自操作网站完成多步恢复时才升 high，已有执行人就不另派。',
-           '按每项找后备。普通条件复核还可按平台补选，登录每轮只试一位。没有可用人选就等恢复，短摘要超时直接交原文。',
+           '条件复核由 @A 读回执用 medium，亲自操作网站完成多步恢复才升 high。已有执行人就不另派。',
+           '主选不可用就按表从左到右找后备，跳过暂停或确认不可用的厂商。未设后备或全都不可用才提醒并暂挂。谁先恢复谁接续，主选恢复后自动切回，已办的不重做。不随对话换号。短摘要超时直接交原文。',
            '逐项记录实际执行、卡点和恢复结果。', '列出这项后台任务由谁接、何时换人，再给最近一次实际运行的结果。', cells)
-    return table('automation', ('自动任务', '负责什么，为什么这样派', '主选型号与档位', '固定后备'), rows), row
+    return table('automation', ('自动任务', '负责什么，为什么这样派', '主选型号与档位', '有序后备（从左到右）'), rows), row
 
 
 KINDS = {
