@@ -297,7 +297,8 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         'projects/pcconfig/records': file, 'tasks?section=daily': file,
         'computer/charts?group=cpu&points=480&range=30d': file,
         'computer/charts?points=480&range=24h': file,
-        'computer/charts?group=%E9%95%BF%E6%9C%9F&points=480&range=24h': file,
+        'computer/charts?group=%E9%95%BF%E6%9C%9F&points=960&range=24h': file,
+        'computer/charts?group=%E9%95%BF%E6%9C%9F&points=960&range=7d': file,
       }}]},
         {headers: etag ? {ETag: '"renewed-directory"'} : directoryHeaders});
     }
@@ -314,6 +315,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   assert.equal(ready.headers.get(header), id);
   assert.equal((await ready.json()).data.via, 'oss');
   for (const route of ['computer/charts?range=24h&points=480&group=cpu',
+    'computer/charts?group=长期&points=960&range=24h',
     'phone/charts?range=7d&points=960&group=usage']) {
     assert.equal((await (await call(route)).json()).data.via, 'oss', route);
   }
@@ -325,7 +327,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   for (const route of ['computer/charts?range=24h&points=481&group=cpu',
     'computer/charts?range=24h&points=240&group=cpu', 'computer/charts?range=24h&points=480&group=cpu&since=1700000000',
     'computer/charts?group=cpu&points=480&range=30d', 'computer/charts?points=480&range=24h',
-    'computer/charts?group=%E9%95%BF%E6%9C%9F&points=480&range=24h',
+    'computer/charts?group=长期&points=960&range=7d',
     'projects/pcconfig/records', 'tasks?section=daily']) {
     assert.deepEqual(await (await call(route)).json(), direct, route);
   }
@@ -334,11 +336,12 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   directoryRenewed = true;
   assert.equal((await (await call(route)).json()).data.via, 'oss');
   directoryRenewed = false;
+  const readsBeforeWithdrawal = bodyReads;
   withdrawDuringBody = true;
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.deepEqual(await (await call(route)).json(), direct);
   assert.equal((await call(route, 'GET', pinned)).status, 409);
-  assert.equal(bodyReads, 8);
+  assert.equal(bodyReads, readsBeforeWithdrawal + 1);
   withdrawDuringBody = invalidated = false;
   for (const path of ['home', 'home?view=header', 'pages/home-v1']) {
     const reading = path === 'home' ? at => ({root_counts: {at}}) : as_of => ({board: {as_of}});

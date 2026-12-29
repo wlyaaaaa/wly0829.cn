@@ -1782,7 +1782,7 @@
       const r = e.reading ||= { timers: [], tries: 0 };
       const wait = Math.min(15000, 2000 * 2 ** r.tries++);
       r.retryAt = Date.now() + wait;
-      r.retry = later(() => { if (!document.hidden && e.reading === r && e.token === device()) read(e); }, wait);
+      r.retry = later(() => { if (canPoll() && e.reading === r && e.token === device()) read(e); }, wait);
       return;
     }
     e.answered = true;
@@ -2124,7 +2124,7 @@
     if (fallbackFile?.homeGroups && (e.publicationRevoked || [401, 403, 410].includes(status) ||
         status === 404 && body?.error === 'live_missing')) delete fallbackFile.homeGroups[e.path];
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
-    // 公开入口可能直接返回 429 HTML，不能据此认定电脑已应答或撤掉已核准的备用。
+    // 408 超时或公开入口的 429 不能证明电脑已应答，也不能撤掉已核准的备用。
     const reachable = !transient4xx(status) && (status >= 400 && status < 500 ||
       /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || ''));
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
@@ -2143,7 +2143,7 @@
       audience(e, { kind: 'public', device: 'invalid' });
     }
     e.error = [401, 403].includes(status) ? ownerOnlyText : e.publicationRevoked ? '这块正在更新访客版，稍后自动补上。'
-      : edgeLimited(status) ? limitText : [404, 410, 503].includes(status) ? '正在重试' : body?.text || '';
+      : edgeLimited(status) ? limitText : [404, 408, 410, 503].includes(status) ? '正在重试' : body?.text || '';
     const shutdownBasis = body?.host_off_basis;
     const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(shutdownBasis) &&
       typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
@@ -2235,11 +2235,29 @@
   // 跨域预检被拦时只有网络错误。连续失败且已经看到了公开备用，才放慢这条原路。
   const opaqueOutage = e => visitorHost && livePage && e.status === 0 && e.failure?.tries >= 2 &&
     backupAllowed() && !!fallbackFile.resources[e.path];
+  // Antigravity 的嵌入页退到后台也可能一直报告可见。只让这类实况页按交互时间休眠。
+  const embedded = livePage && /Antigravity\//i.test(globalThis.navigator?.userAgent || '');
+  let lastActivity = Date.now();
+  const embeddedIdle = () => embedded && Date.now() - lastActivity >= 15 * 60_000;
+  const canPoll = () => !document.hidden && !embeddedIdle();
+  function wakePolling() {
+    if (!embedded) return false;
+    const resume = embeddedIdle();
+    lastActivity = Date.now();
+    if (resume) startPolling();
+    return resume;
+  }
+  if (embedded) {
+    const interact = () => { if (wakePolling() && !publicPaused) refresh('resume'); };
+    for (const event of ['pointerdown', 'keydown', 'scroll', 'wheel'])
+      document.addEventListener(event, interact, { capture: true, passive: true });
+  }
   function startPolling() {
-    if (!timer && !publicPaused && currentEntries().some(e => e.listeners.size)) {
+    if (!timer && !publicPaused && !embeddedIdle() && currentEntries().some(e => e.listeners.size)) {
       // 每 5 秒看一眼哪些到期；读不到、连不上的另有补读，整分钟再看一次。页面藏起来时不取。
       let ticks = 0;
       timer = setInterval(() => {
+        if (embeddedIdle()) return stopPolling();
         ticks++;
         if (!document.hidden) {
           // 限流只放慢边缘请求。公开备用的撤回、换批仍及时向上海核对。
@@ -2302,7 +2320,7 @@
       : immediate ? 0 : f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
     f.retryAt = Date.now() + delay;
-    f.retry = later(() => { if (!document.hidden && e.token === device() && e.failure === f) read(e); }, delay);
+    f.retry = later(() => { if (canPoll() && e.token === device() && e.failure === f) read(e); }, delay);
     if (backupPages && offline()) emit(e);
   }
   // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
@@ -3455,6 +3473,7 @@
   }
   let refreshOnShow = 'resume';
   async function refresh(onlyDue, fresh = false, path) {
+    if (fresh === 'manual') wakePolling();
     if (pairing) return pairing.then(() => refresh(onlyDue, fresh, path));
     const resume = onlyDue === 'resume', polling = onlyDue === true || onlyDue === 'due';
     const online = onlyDue === 'online' || onlyDue === 'reconnect';
@@ -3530,6 +3549,7 @@
   }
   const refreshPath = (path, fresh = false) => refresh(false, fresh, path);
   function reconnectMain() {
+    wakePolling();
     const active = connectionEntries(), main = active.find(e => isMain(e) && e.listeners.size);
     if (listPage && main?.resource === 'home' && !main.withdrawn && !main.publicationRevoked &&
         !confirmedHostOff && !heartbeatStopped(latestConnection()) && globalThis.navigator?.onLine !== false) {

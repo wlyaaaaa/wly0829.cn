@@ -186,7 +186,7 @@ function visitorRoute(url, pinned) {
   if (query.has('points') && (!['computer/charts', 'phone/charts'].includes(resource) ||
       !['240', '480', '960', '1920', '2560'].includes(query.get('points')) ||
       !['24h', '7d'].includes(query.get('range')) ||
-      !query.get('group') || resource === 'computer/charts' && query.get('group') === '长期' ||
+      !query.get('group') || resource === 'computer/charts' && query.get('group') === '长期' && query.get('range') !== '24h' ||
       Array.from(query.keys()).some(key => !['group', 'range', 'points'].includes(key)))) return null;
   const projectRecords = /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/records$/.test(resource);
   if ((projectRecords || query.has('section')) &&

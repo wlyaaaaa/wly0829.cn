@@ -89,6 +89,32 @@ test('首页展开两批变化后按原深度整批更新，失败可重试，�
   assert.ok(!box._loaded && more.hidden);
 });
 
+test('项目日图只画读全的序列，遇到重复游标或失败回包就保留旧图', async () => {
+  const script = source('project/page.js');
+  const code = section(script, 'async function retryPage(', 'async function readChanges(')
+    + section(script, 'async function loadGraph(', 'const cards = new Map()');
+  for (const [pages, error] of [[['a', 'a']], [['a', 'b', 'a']], [['a', 'b'], {readFailed: true}],
+    [['a', 'b'], {meta: {status: 503}}], [['a', 'b', null]]]) {
+    const b = {chartLoaded: true, chartRequest: {viewerEpoch: 1, sourceAt: 'old'}, note: {}, explain: {}};
+    let calls = 0, drawn;
+    const Live = {get(_, {cursor}) {
+      assert.ok(calls < pages.length);
+      assert.equal(cursor, pages[calls - 1] ?? null);
+      const data = {items: [calls], next: pages[calls++], at: 'new'};
+      return {data, meta: {status: 200}, ...(calls === pages.length && error)};
+    }};
+    const load = vm.runInNewContext(code + 'loadGraph', {audience: 1, id: 'site', params: new URLSearchParams(),
+      enc: encodeURIComponent, window: {Live, LiveProjectViz: {chart: (_, id, rows) => drawn = rows.join()}},
+      sameViewer: () => true, isStale: () => false, lineOf: () => ({extra: []}), U: {html: noop},
+      drawRecordCutoff: noop, balance: noop});
+    await load(b, {id: 'daily', section: 'visits'});
+    assert.equal(calls, pages.length);
+    assert.equal(b.chartLoaded, !pages.at(-1));
+    assert.equal(b.recordStaleAt, b.chartLoaded ? null : 'old');
+    assert.equal(drawn, b.chartLoaded ? '0,1,2' : undefined);
+  }
+});
+
 test('项目提交图在准备、失败和不完整名册时保留原采时，完整名册移除项目后撤图', async () => {
   const script = source('project/page.js'), days = ['2026-12-25'], at = days[0] + 'T12:00:00+08:00';
   const table = items => ({ at, activity: { days, items } }), row = { id: 'example', commits: [8] };

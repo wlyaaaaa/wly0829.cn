@@ -1194,18 +1194,22 @@
     const cutoff = at => { b.recordStaleAt = at; drawRecordCutoff(b); };
     const paged = m.id === 'top_pages' && window.ProjectSiteReadings?.pagedRank;
     const read = cursor => window.Live.get(`projects/${enc(id)}/records${params.has('fixture') ? `-${enc(m.section)}` : ''}`, { section: m.section, cursor });
-    let rows = [], cursor = null, result, staleAt = null;
+    const seen = new Set(), rows = [];
+    let cursor = null, result, staleAt = null;
     do {
       result = await retryPage(() => read(cursor), current, () => cutoff(request.sourceAt));
       if (!current()) return;
-      if (!sameViewer(result?.meta) || !Array.isArray(result?.data?.items)) {
+      const next = result?.data?.next;
+      if (!sameViewer(result?.meta) || !Array.isArray(result?.data?.items) || result.readFailed ||
+          result.meta?.status >= 400 || !paged && next && (next === cursor || seen.has(next))) {
         b.chartLoaded = false;
         if (request.sourceAt && (!result?.meta || sameViewer(result.meta))) cutoff(request.sourceAt);
         else b.viz.innerHTML = `<p class="pj-note">${readingHtml(missingText(result))}</p>`;
         balance(); return;
       }
       if (isStale(result.data)) staleAt ||= result.data.at || result.meta.at;
-      rows.push(...(result.data.items || [])); cursor = result.data.next;
+      if (cursor) seen.add(cursor);
+      rows.push(...result.data.items); cursor = next;
     } while (cursor && !paged);
     request.sourceAt = result.data.source_at || result.data.at || result.meta?.at;
     cutoff(staleAt);
