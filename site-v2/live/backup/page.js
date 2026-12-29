@@ -123,7 +123,7 @@
       && archiveDates.every(at => Number.isFinite(archiveBytes.get(at)));
     const unit = ({ archive_payload_files: '个包内文件', verified_chain_files: '个镜像链文件',
       verified_managed_logical_files: '个受管文件' })[copy?.count_basis]
-      || (archives != null || key === 'h' && ['devconfig', 'timeaudit'].includes(id) ? '个受管文件' : '份');
+      || (archives != null || key === 'h' && ['devconfig', 'timeaudit'].includes(id) || id === 'wechat' && ['g', 'h'].includes(key) ? '个受管文件' : '份');
     const quantity = copy?.count == null ? '' : `${count(copy, 'count', n => n.toLocaleString('en-US'))} ${unit}`;
     const missingFields = [gaps.count, gaps.bytes].filter(Boolean).join(' · ').replace(/。 · /g, '。');
     const content = gaps.content_at || (copy?.content_at ? `${stamp(copy.content_at)} ${published ? '恢复集发布' : original ? '原件记录日期' : id === 'system_images' ? '镜像文件写入' : '内容日期'}` : evReady && absentReason(copy, 'content_at') !== '不适用' ? '副本内容是哪天的，没记下' : '');

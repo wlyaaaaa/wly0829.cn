@@ -60,14 +60,22 @@
   const DAY = 86400000, WINDOW = 14, HORIZON = 60;
   const fullness = left => left <= HORIZON ? `${left < 1 ? '' : '约 '}${days(left)}满` : `${HORIZON} 天内不会满`;
   const pointMs = t => Math.abs(t) >= 1e11 ? t : t * 1000;
-  function trail(v, d) {
-    const pts = new Map((v.space_history?.points || [])
+  function trail(v, d, compare = false) {
+    const history = v.space_history || {};
+    const pts = new Map((history.points || [])
       .filter(p => Number.isFinite(p?.[0]))
       .map(([t, n]) => [pointMs(t), Number.isFinite(n) && n >= 0 ? n : null]));
+    // 清理回执只有盘符和空闲量。不能拿扩缩容或换盘前的空闲量计算变化。
+    let since = -Infinity;
+    if (compare) {
+      since = history.basis_total === v.total && Number.isFinite(history.comparable_since)
+        ? pointMs(history.comparable_since) : Infinity;
+      for (const t of pts.keys()) if (t < since) pts.delete(t);
+    }
     for (const run of d?.cleanup?.runs || []) {
       const start = Date.parse(run.started_at), end = Date.parse(run.finished_at);
       const row = run.volumes?.find(x => letter(x) === letter(v));
-      if (!Number.isFinite(start) || !Number.isFinite(end) || !Number.isFinite(row?.free_before) ||
+      if (!Number.isFinite(start) || start < since || !Number.isFinite(end) || !Number.isFinite(row?.free_before) ||
           !Number.isFinite(row?.free_after) || row.free_before === row.free_after) continue;
       for (const t of pts.keys()) if (t > start && t < end) pts.delete(t);
       pts.set(start, row.free_before).set(end, row.free_after);
@@ -79,7 +87,7 @@
   function forecast(v, d) {
     if (v?.state === 'offline') return { text: '离线' };
     if (!(v?.total > 0) || !Number.isFinite(v.free)) return { text: '没有当前容量读数' };
-    const pts = trail(v, d).filter(p => p[1] != null);
+    const pts = trail(v, d, true).filter(p => p[1] != null);
     if (!pts.length) return { text: '没有走势记录' };
     const end = pts.at(-1), start = pts.find(p => p[0] >= end[0] - (WINDOW + 0.5) * DAY), span = (end[0] - start[0]) / DAY;
     if (span < 3) return { text: '数据还不够预测', start, end, span };
