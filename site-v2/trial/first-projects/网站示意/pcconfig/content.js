@@ -636,7 +636,7 @@ window.PAGE_DATA = {
       "id": "project-14",
       "buttonsBelow": true,
       "title": "几处小机关",
-      "image": "assets/总览-14-v5.webp",
+      "image": "assets/总览-14-v6.webp",
       "width": 1983,
       "height": 793,
       "detail": [

@@ -519,7 +519,7 @@ window.PAGE_DATA = {
     {
       "id": "skill-03",
       "title": "读完交代清楚，拿不准的不替用户拍板",
-      "image": "assets/看图识字-03-v7.webp",
+      "image": "assets/看图识字-03-v8.webp",
       "width": 1774,
       "height": 887,
       "detail": [
