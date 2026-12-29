@@ -53,7 +53,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d932d069f617128ed81ba3ec3a22a56a41f0c307db392e72df818d24369f8d66/%E5%85%AC%E7%94%A8/fonts/ui-620b2c9a9bf436cc.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d932d069f617128ed81ba3ec3a22a56a41f0c307db392e72df818d24369f8d66/%E5%85%AC%E7%94%A8/fonts/ui-620b2c9a9bf436cc.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/62f5bbfa182028203d9026c381daa60309d73717cdeab4548a0bf3de5d433da6/%E5%85%AC%E7%94%A8/fonts/article-3807eb427e7e4b21.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/62f5bbfa182028203d9026c381daa60309d73717cdeab4548a0bf3de5d433da6/%E5%85%AC%E7%94%A8/fonts/article-3807eb427e7e4b21.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/898bac521d4c9f91b5333cab15ee08f7516e909e52a86891897bfb1ca3bf4479/%E5%85%AC%E7%94%A8/fonts/article-dd919f870a85957b.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/898bac521d4c9f91b5333cab15ee08f7516e909e52a86891897bfb1ca3bf4479/%E5%85%AC%E7%94%A8/fonts/article-dd919f870a85957b.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E723" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E724" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -170,7 +170,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <h2 id="浏览器">浏览器</h2>
 <p>遵循<a href="topic-capabilities-runtime.html#%E6%B5%8F%E8%A7%88%E5%99%A8">能力与运行方式「浏览器」</a>总原则，Antigravity 特有边界如下：</p>
 <ul>
-<li>AI 自查或免登录操作且不需本人 Chrome 状态的页（免登录公开页、本地汇报页自查、本地 HTML 与任务自有本地预览），直接用自带浏览器和 <code>browser</code> 子代理（本人 2026-11-18 同意免登录网页，2026-12-23 扩到含本地汇报页与本地预览）；不在自带浏览器登录账号。正式给本人看和答题的汇报页仍由 <code>New-ReportPage.ps1</code> 打开本人外部 Chrome。</li>
+<li>AI 自查或免登录操作且不需本人 Chrome 状态的页（免登录公开页、普通本地 HTML 与任务自有本地预览，不含汇报页），直接用自带内置浏览器（含经 <code>browser</code> 子代理调用）；不在自带浏览器登录账号。汇报页一律遵守总原则的禁内浏览器禁令：禁止用宿主内置浏览器打开（含经 <code>browser</code> 子代理），给本人展示与答题由 <code>New-ReportPage.ps1</code> 直接打开外部 Chrome，确需看版面或巡看时走汇报页技能的只读截图。</li>
 <li>需要本人 Chrome 的操作默认经包装器派 GPT（型号和档位按模型清单「操作电脑和浏览器、截图」一行）。GPT 因额度、订阅或账号用不了时，按模型清单 <code>model_unavailable</code> 先停下问换号；本人说没有，主持确认可安全重做后，改走 Antigravity CLI 的 <code>/browser</code> 接本人当前 Chrome（每次新连接要本人在 Chrome 点“允许”），连不上的交接见 <code>browser-control-continuity</code> 技能。</li>
 </ul>
 <h2 id="生图">生图</h2>
@@ -203,8 +203,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E723</dd></div>
-        <div><dt>发布</dt><dd>2026-12-29 08:21 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E724</dd></div>
+        <div><dt>发布</dt><dd>2026-12-29 18:08 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅 Antigravity 桌面版</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -218,7 +218,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 19,382 字<br>Antigravity 适配 7,938 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,003 字<br>Antigravity 适配 7,963 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
