@@ -48,6 +48,39 @@ test('online directory and group references keep each route’s original approva
   }
 });
 
+test('事项页没有页眉时仍用已核准的上海清单及跨日采时，撤回后清空', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const at = '2026-01-02T03:40:00Z', generation = 'd'.repeat(32);
+  const head = {v: 1, state: 'ready', group: 'items', rules: 'b'.repeat(64), generation};
+  const routes = Object.fromEntries(['items', 'items/closed', 'reports'].map(key => [key, {
+    v: 1, seq: 1, at, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'},
+    data: {at, source_at: '2025-12-31T17:08:00Z', items: key === 'items' ? [{id: 'kept', kind: 'do'}] : []},
+  }]));
+  for (const owner of [false, true]) {
+    const {live, env} = harness('items/', owner, source, 'wly0829.cn');
+    let approved = true, header, list;
+    env.fetch = async url => {
+      if (url.endsWith('items.state.json')) return Response.json({...head, offline_generation: approved ? generation : null},
+        {headers: {Date: new Date().toUTCString(), 'Cache-Control': 'no-store'}});
+      if (url.endsWith('items-' + generation + '.json')) return Response.json({...head, prepared_at: at, routes});
+      return Response.json({}, {status: 502});
+    };
+    live.watch('home', {view: 'header'}, {link: s => header = s});
+    live.watch('items', {}, {link: s => list = s});
+    await new Promise(setImmediate);
+    assert.equal(header.data, null);
+    assert.equal(list.meta.source, 'fallback');
+    assert.equal(list.data.items[0].id, 'kept');
+    assert.match(header.conn.say, /2026-01-01 01:08/);
+    assert.doesNotMatch(header.conn.say, /暂无可用的缓存/);
+    approved = false;
+    await live.refreshPath('home?view=header', true);
+    await new Promise(setImmediate);
+    assert.equal(list.data, null);
+    assert.equal(header.conn.bannerAt, null);
+  }
+});
+
 test('items confirmation has only the applicable disabled hint', () => {
   const page = readFileSync(new URL('../site-v2/live/items/page.js', import.meta.url), 'utf8');
   const render = page.slice(page.indexOf('function renderSelection()'), page.indexOf('function markPicks()'));

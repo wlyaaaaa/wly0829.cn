@@ -177,8 +177,9 @@
   pointer-events: none;
 }
 .page--items .lb-card[data-read] .lb-count { display: none; }
-.page--items .lb-card[data-read] .lb-card__art { filter: blur(5px); }
-.page--items .lb-card[data-read="wait"] > .fog > .fog__slow { display: block; }
+.page--items .lb-card[data-read="gone"] > .fog > .fog__say { margin: 0; padding: 12px 20px 14px 95px; }
+.page--items #hero [data-read="gone"] > .fog > .fog__say { margin: 0; color: var(--muted); }
+.page--items .lb-card[data-read] .wait[data-mode="read"] .wait__words { position: absolute; clip-path: inset(50%); }
 
 /* 列名一行：和每一行用同一套列宽 */
 .lb-card__cols {
