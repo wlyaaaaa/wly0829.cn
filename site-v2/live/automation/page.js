@@ -26,7 +26,7 @@ window.LegacyAutomation = function (bar) {
   let packet, shownAt, viewer = 'public', connection;
   const readings = new Map();
   const retained = (value, at) => at
-    ? `<span class="automation-gap">${value}<small>（<span class="live-unit">${esc(U.time(at))}</span><wbr> 的数）</small></span>` : value;
+    ? `<span class="automation-gap">${value}<small>（<span class="live-unit">${esc(U.cutoffStamp(at))}</span><wbr> 的数）</small></span>` : value;
   function cell(key, current, at = shownAt, empty = rosterGap('', false)) {
     const [value, previousAt] = P.reading(readings, key, current, at);
     return value == null ? empty : retained(value, previousAt);

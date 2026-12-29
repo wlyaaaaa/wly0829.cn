@@ -31,7 +31,7 @@
   const you = () => T.you(viewer);
   const mode = c => c?.setting?.mode;
   const catOf = d => R.activeCategories(d).find(c => c.id === id);
-  const today = () => T.dayKey(new Date().toISOString());
+  const today = () => T.dayKey(Live?.clock?.() ?? new Date().toISOString());
   const untilIso = v => { const t = typeof v === 'number' ? v * 1000 : T.stamp(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
   const pausedText = (v, brk = ' ') => {
     const at = untilIso(v);
@@ -181,7 +181,7 @@
       const problem = F(pr.headline || pr.title || pr.text, '哪里坏了');
       return ['warn', `出毛病 —— ${problem}${handler ? `<wbr><span class="au-nobr ak-hero__handler${id === 'auto-repair' ? ' ak-hero__handler--repair' : ''}">（${handler}）</span>` : ''}`];
     }
-    if (c.running || st.kind === 'running' || live) return ['run', `正在跑${live && T.stamp(live.startedAt) ? `，${esc(T.clock(live.startedAt))} 起` : ''}${live?.activity ? ` —— ${F(live.activity, '正在干什么')}` : ''}`];
+    if (c.running || st.kind === 'running' || live) return ['run', `正在跑${live && T.stamp(live.startedAt) ? `，${esc(U.cutoffStamp(live.startedAt))} 起` : ''}${live?.activity ? ` —— ${F(live.activity, '正在干什么')}` : ''}`];
     const waiting = F(st.waiting_for ?? c.waiting_for, '在等什么');
     if (m === 'off') return ['off', waiting ? `关着 · ${waiting}` : '关着'];
     if (m === 'paused') return ['off', esc(pausedText(c.setting?.until_at) || '暂停中')];
@@ -316,7 +316,7 @@
     const working = n => n > 0 ? `<span class="ak-working">另有 ${int(n)} 件在修</span>` : '';
     const row = day => {
       const current = day.date === now;
-      const date = current ? `今天 <span>截至 ${esc(T.clock(at))}</span>` : esc(T.day(day.date));
+      const date = current ? `今天 <span>截至 ${esc(U.cutoffStamp(at))}</span>` : esc(T.day(day.date));
       const incoming = known(day.opened) && known(day.reopened) ? day.opened + day.reopened : null;
       return `<tr${current ? ' class="is-today"' : ''}><th scope="row">${date}</th>
         <td>${count(day.waiting_before)}${working(day.working_before)}</td><td>${count(incoming)}</td>

@@ -16,11 +16,12 @@
     try { return sessionStorage.getItem(key) === 'public'; }
     catch { return fallback; }
   }
-  const publicView = selectedPublic();
+  let publicView = selectedPublic(), retryNotice;
   let owner = false, invalid = false, backup = false, shown = null, button, label;
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
   const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - (v.clicked ?? v.at) < 20000 ? v : null; } catch { return null; } })();
+  let notifyOnFailure = !!resume && !publicView;
   const navigation = window.performance?.getEntriesByType?.('navigation')[0]?.type;
   const switched = live && navigation === 'navigate' && window.history?.state?.liveUI?.switched;
   let spinning = (switched || navigation === 'reload') && resume?.at || 0, stopping = 0, nextView, finished;
@@ -36,6 +37,13 @@
     + `#wly-preview-view.is-switching svg{animation:wly-view-turn ${TURN}ms cubic-bezier(.45,.1,.45,.9) var(--wly-view-at,0ms) infinite}`
     + '@keyframes wly-view-turn{to{transform:rotate(1turn)}}';
   document.head.append(style);
+  function turn(clicked) {
+    clearTimeout(stopping);
+    stopping = 0;
+    if (spinning) return;
+    spinning = clicked;
+    button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
+  }
   // 第一份结果到了：至少再转半圈，停在整圈（像“几点读到”那颗一样不停在半路）
   function settle() {
     if (!spinning || stopping || nextView) return;
@@ -45,8 +53,16 @@
   const paired = () => { try { return /^[A-Za-z0-9_-]{43}$/.test(localStorage.getItem('wly-cockpit-device') || ''); } catch { return false; } };
   // 正文还没报到时：主动看公开版、正式站上没配对的设备，读口只会给公开版，直接写公开版；其余写“确认中”
   const version = () => shown || (publicView || site && !paired() && !location.hash.startsWith('#pair=') ? 'public' : null);
-  // 配对过、没被判失效的设备看着公开版（断连用随站正文、本人版暂时读不到）：点一下重读本人版，不弹可信设备说明
+  // 配对过、没被判失效的设备看着公开版（断连用公开备用、本人版暂时读不到）：点一下重读本人版，不弹可信设备说明
   const mine = () => owner || paired() && !invalid;
+  function explain(limited, switchedBack) {
+    notifyOnFailure = false;
+    const reason = limited ? '实况触发限流，稍后自动重试' : '暂时连不上电脑';
+    const data = shown === 'public' ? live && backup ? '暂时显示公开备用数据。' : '暂时显示公开版。' : '';
+    const title = (switchedBack ? '已切回本人模式' : '当前已是本人模式') + '，' + reason;
+    retryNotice = window.SiteNotice?.(title, '本人数据只在电脑上，不上传云端。' + data + '连上后自动恢复本人版。');
+    retryNotice?.set('ok', title);
+  }
   function render() {
     const group = bar?.querySelector('.topbar__group--right');
     if (!group) return;
@@ -66,6 +82,25 @@
         const now = version();
         // 看本人版只有可信设备能做：不是本人（访客、配对已失效）就弹现成的说明框，不切换、不转
         if (now !== 'owner' && !mine()) return void window.TrustModal?.show();
+        const limited = window.Live?.rateLimited?.();
+        const disconnected = backup || limited && now !== 'owner' || window.LiveUI?.offline?.() || window.Live?.offline?.() ||
+          globalThis.navigator?.onLine === false || !shown && finished;
+        if (!nextView && mine() && (disconnected && (live || now !== 'owner') ||
+            !live && publicView && window.LiveView.retryOwner)) {
+          const switchedBack = publicView;
+          try { sessionStorage.setItem(key, 'owner'); } catch { if (publicView) return; }
+          publicView = false;
+          if (switchedBack) window.Live?.resumeOwner?.();
+          turn(Date.now());
+          if (disconnected) { explain(limited, switchedBack); settle(); }
+          else notifyOnFailure = true;
+          render();
+          if (!limited) {
+            if (live) window.Live?.refresh?.(false, 'manual');
+            else window.LiveView.retryOwner?.();
+          }
+          return;
+        }
         // 确认中可直接看公开版。重载前再点就反转已选的目标，仍由同一次重载接过去。
         const reloadPending = Boolean(nextView);
         const target = (nextView || now) === 'public' ? 'owner' : 'public';
@@ -74,12 +109,8 @@
         nextView = target;
         if (nextView === 'public') window.Live?.clearPrevious?.();
         if (reloadPending) return;
-        clearTimeout(stopping);
         const clicked = Date.now(); // 再点从本次算交接时限，原来的起转时刻只用来接上角度。
-        if (!spinning) {
-          spinning = clicked;
-          button.style.setProperty('--wly-view-at', '0ms'); button.classList.add('is-switching'); button.setAttribute('aria-busy', 'true');
-        }
+        turn(clicked);
         setTimeout(() => {
           // 两版各自在新文档取数，展开区只交接位置，不复用上一版正文。
           try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning, clicked })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
@@ -99,10 +130,11 @@
       };
     }
     // 字写现在这一版；点了怎么办写在提示里。配对失效的设备照样写公开版，失效的原因放提示（点了弹可信设备说明框）
-    const [text, tip] = !now ? ['确认中', '正在确认这台设备可以查看哪一版']
+    const [text, tip] = !now && finished ? ['未连接', '暂时连不上电脑，点一下重试本人版']
+      : !now ? ['确认中', '正在确认这台设备可以查看哪一版']
       : now === 'owner' ? ['本人版', '现在是本人版，点一下切到公开版，看访客看到的样子']
       : invalid ? ['公开版', '这台设备配对已失效，当前是' + (backup ? '公开备用数据，只能查看' : '公开版') + '。重新配对后才能看本人版']
-      : backup ? ['公开版', '当前显示公开备用数据，只能查看。' + (mine() ? '点一下重读本人版' : '连上后自动更新')]
+      : backup && live ? ['公开版', '当前显示公开备用数据，只能查看。' + (mine() ? '点一下重读本人版' : '连上后自动更新')]
       : publicView && mine() ? ['公开版', '现在是公开版，点一下切回本人版']
       : mine() ? ['公开版', '本人版暂时读不到，现在是公开版，只能查看。点一下重读本人版']
       : ['公开版', '现在是公开版，本人版只有可信设备能看'];
@@ -131,11 +163,15 @@
     // 正文画的是哪一版：'owner'／'public'；null 是还没有能显示的那一版
     shown: (kind, done = !!kind, fallback = false) => {
       // 版本文字和这次切换是否结束分开。重试中可仍是 null，明确失败也可能没有版本。
+      const wasDone = finished;
       finished = done;
       if (finished) settle();
       const next = kind === 'owner' || kind === 'public' ? kind : null;
-      if (next === shown && backup === fallback) return;
+      if (next === 'owner') { retryNotice?.close(); retryNotice = null; notifyOnFailure = false; }
+      if (next === shown && backup === fallback && !notifyOnFailure && wasDone === done) return;
       shown = next; backup = fallback;
+      if (notifyOnFailure && mine() && (backup || !shown && done)) explain(window.Live?.rateLimited?.(), true);
+      else if (done) notifyOnFailure = false;
       if (button) render();
     }
   };

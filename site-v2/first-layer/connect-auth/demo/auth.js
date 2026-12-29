@@ -85,6 +85,7 @@
   // 照定稿样板：到今天 18:30／到明天 10:04／到周一 10:04，按北京时间换日。
   const BJ = 8 * 3600e3;
   const dayOf = ms => Math.floor((ms + BJ) / 86400e3);
+  const readingStamp = ms => window.Live.stamp(ms).slice(online && dayOf(ms) === dayOf(clock() * 1000) ? -5 : 0);
   const pad = n => String(n).padStart(2, '0');
   function untilText(ms, now = clock()) {
     const d = new Date(ms + BJ), diff = dayOf(ms) - dayOf(now * 1000);
@@ -101,7 +102,7 @@
     if (!own) return null;
     note.className = text && !freshRead ? 'cell__observation is-old' : 'cell__observation';
     reading.textContent = previous ? window.Live.automaticTime(new Date(own).toISOString())
-      : freshRead ? text.slice(-5) + ' 读到' : `${text} 的状态`;
+      : freshRead ? readingStamp(own) + ' 读到' : `${text} 的状态`;
     note.append(reading);
     return note;
   }
@@ -998,7 +999,7 @@
         const sampled = grant?.observed_at_unix;
         if (why === staleStatus && Number.isFinite(sampled) && sampled > 0 && Math.abs(now - sampled) > 120) {
           const note = document.createElement('span'); note.className = 'cell__stale-note';
-          note.textContent = `${window.Live.stamp(sampled * 1000).slice(-5)} 的状态，等更新后再办`;
+          note.textContent = `${readingStamp(sampled * 1000)} 的状态，等更新后再办`;
           acts.append(note);
         }
         // 配对设备点锁定个人资料也开码格（要输码），只有结束授权、锁屏还是“再点一下确认”
@@ -1171,7 +1172,7 @@
       let card = cards.get(id);
       if (!card) {
         const node = document.getElementById('temporary-tpl').content.firstElementChild.cloneNode(true);
-        node.querySelector('[data-origin]').textContent = [row.source, row.target, window.Live.stamp(row.issued_at_unix * 1000).slice(-5) + ' 发起'].join('　·　');
+        node.querySelector('[data-origin]').textContent = [row.source, row.target, readingStamp(row.issued_at_unix * 1000) + ' 发起'].join('　·　');
         card = { node, sending: false }; cards.set(id, card); anchor.before(node);
         ticker ||= setInterval(() => { for (const item of cards.values()) tick(item); }, 1000);
       }

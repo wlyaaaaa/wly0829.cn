@@ -268,7 +268,7 @@
     return `${label}${meta?.q || meta?.state || missing ? '这次没读到' : '加载中'}`;
   }
   const isStale = data => data?.stale === true || data?.q === 'stale' || data?.state === 'stale';
-  function cutoffStamp(at, precision, now = Date.now(), full = offline()) {
+  function cutoffStamp(at, precision, now = window.Live?.clock?.() ?? Date.now(), full = offline()) {
     const parsed = typeof at === 'number' ? at : Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}${at?.length === 10 ? 'T00:00:00' : ''}+08:00`);
     if (!Number.isFinite(parsed)) return '';
     const beijing = n => new Date((typeof n === 'number' ? n : Date.parse(n)) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' '), stamp = beijing(parsed);
@@ -314,7 +314,7 @@
   // 多久以前：按后端给的 now 算，不按这台电脑的钟
   function ago(at, now) {
     if (!at) return '';
-    if (offline()) return time(at);
+    if (offline()) return cutoffStamp(at);
     const end = now ? new Date(now).getTime() : Date.now();
     const elapsed = (end - Date.parse(at)) / 60000;
     const m = elapsed < 60 ? Math.round(elapsed) : Math.floor(elapsed);
@@ -365,7 +365,7 @@
   function chatActivity(c, now) {
     const helpers = Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const at = [c.at, ...helpers.map(h => h.at)].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-    if (offline()) return `${c.state === 'waiting' ? '最后提问' : '最后活动'} ${time(at)}`;
+    if (offline()) return `${c.state === 'waiting' ? '最后提问' : '最后活动'} ${cutoffStamp(at)}`;
     const m = ((now ? Date.parse(now) : Date.now()) - Date.parse(at)) / 60000;
     return c.state === 'running' && !helpers.some(h => h.state === 'running') && !c.helpers?.running && m >= 30 ? `已经 ${m >= 60 ? `${Math.floor(m / 60)} 小时` : `${Math.floor(m)} 分钟`}没动静` : `${ago(at, now)}${c.state === 'waiting' ? '问的' : '在动'}`;
   }
@@ -1273,9 +1273,9 @@
     const word = INTENT[entry?.intent];
     if (!word) return '';
     const at = offline() && window.Live?.upTo?.(); if (at) now = Date.parse(at);
-    const copied = `${time(entry.at)} 已复制「${word}」`;
+    const copied = `${cutoffStamp(entry.at)} 已复制「${word}」`;
     return now - entry.at >= 2 * 3600000
-      ? `${copied}，${at ? `截至 ${time(at)} 仍在清单里` : '这件事仍在清单里'}`
+      ? `${copied}，${at ? `截至 ${cutoffStamp(at)} 仍在清单里` : '这件事仍在清单里'}`
       : `${copied}，粘贴到 AI 对话发送`;
   }
   function refreshReceipts() {
@@ -1667,7 +1667,7 @@
         if (c.homePublication && say.textContent !== c.say) {
           say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
         } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
-          say.innerHTML = esc(c.say).replace(/这是 (?:(?:\d{4}-)?\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据$/, '<span class="live-conn__data">$&</span>');
+          say.innerHTML = esc(c.say).replace(/这是 (?:(?:\d{4}-)?\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据(?= · |$)/, '<span class="live-conn__data">$&</span>');
         } else if (c.say === '加载中') {
           link.classList.add('is-reading-live');
           if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
@@ -1689,7 +1689,7 @@
       link.dataset.stage = 'back';
       const upTo = c.shownAt;
       put(link.querySelector('b'), refreshed ? '已刷新' : '已连上');
-      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${c.shownAtText || time(upTo)}` : '');
+      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${c.shownAtText || cutoffStamp(upTo)}` : '');
       connBack = setTimeout(() => { connBack = 0; if (link.isConnected && link.classList.contains('is-back')) close(link); }, 2000);
     }
     const pair = state.publicPaused ? '' : state.pairNotice || '';
@@ -1960,7 +1960,7 @@
         const stamp = shown ? shown.at : primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
         if (stamp) readingPath = shown ? shown.path : primary ? state.conn.primaryPath : state.readingPath;
         readingAt = stamp || (!shown && state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
-        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt, disconnected || state.meta?.source === 'fallback') || time(readingAt)} 读到` : '';
+        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt, disconnected || state.meta?.source === 'fallback') || cutoffStamp(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
@@ -3088,5 +3088,5 @@
   }
   window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink, artifactOpenNote,
     detailFailure, reconnectDetail, rememberList,
-    lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+    lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, cutoffStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

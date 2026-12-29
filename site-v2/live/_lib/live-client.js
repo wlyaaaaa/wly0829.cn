@@ -8,7 +8,7 @@
   const fixture = new URLSearchParams(location.search).get('fixture');
   // “看公开版”只管实况页（/live/ 下面）；根首页、授权与状态、连接电脑等没有访客版，本人设备上始终按本人读（本人 11-22 09:29，M518）。
   const livePage = /^\/live(?:\/|$)/.test(location.pathname);
-  const publicView = livePage && (() => {
+  let publicView = livePage && (() => {
     if (window.LiveView) return window.LiveView.isPublic();
     try { return window.sessionStorage?.getItem('wly-live-view') === 'public'; }
     catch { return false; } // 浏览器禁用会话存储时没有已保存的选择。
@@ -24,7 +24,7 @@
       credentials: lan || site ? 'omit' : 'same-origin' };
   }
   // 受众与设备标记照旧；此前保存的正文开页即清。
-  const prefix = 'wly-live-v2:' + (fixture === null ? 'net' : 'fixture:' + fixture) + ':' + (publicView ? 'public:' : '');
+  const prefix = () => 'wly-live-v2:' + (fixture === null ? 'net' : 'fixture:' + fixture) + ':' + (publicView ? 'public:' : '');
   const oldBrowserCopy = /^wly-live-v2:(?:net|fixture:.*?):(?:public:)?(?:none|[a-f0-9]+):(?:owner|public):/;
   const visitorPolicy = 'policy-11'; // 与后端导出和云端接口的访客规则代号一致。
   const liveHome = /^\/live(?:\/(?:index\.html)?)?$/.test(location.pathname);
@@ -306,9 +306,12 @@
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
   const itemKeys = ['items', 'items/closed', 'reports'], chatKeys = ['chats', 'chats?window=72h'];
+  // 新组可附带其余时段或名单。旧组仍能独立交付主表，缺的读口另核普通目录。
+  const extraKeys = new Set(tableGroup === 'projects' ? ['projects?state=frozen', 'projects/changes']
+    : detailGroup === 'security' ? ['computer/security?range=24h', 'computer/security?range=7d'] : []);
   const groupKeys = new Set(screenGroup ? ['screen']
-    : smoothKey ? [smoothKey] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
-    : detailGroup === 'security' ? ['computer/security']
+    : smoothKey ? [smoothKey] : tableGroup === 'projects' ? [activeProjects, ...extraKeys] : standaloneGroup ? [standaloneGroup]
+    : detailGroup === 'security' ? ['computer/security', ...extraKeys]
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
     : directGroup === 'items' ? itemKeys : chatKeys);
   const groupTag = '"visitor-group-';
@@ -326,6 +329,7 @@
   let groupSeen = false, groupRetryAt = 0;
   function groupRoute(e) {
     if (!directGroup || performance.now() < groupRetryAt) return false;
+    if (extraKeys.has(e.path)) return mainGroup.available?.has(e.path) || false;
     if (screenGroup) return e.path === 'screen' && (!screenViaOriginAfterFirst || !e.answered);
     if (detailGroup === 'blackbox') return timePair ? e.path === timeProject || e.path === week : e.path === 'projects/pcconfig';
     return readingGroup(e).keys.has(e.path) || !detailGroup &&
@@ -337,6 +341,18 @@
   const transient4xx = status => status === 408 || edgeLimited(status);
   const LIMIT_RETRY_MS = 60000;
   const backingOff = e => edgeLimited(e.status) && e.failure?.retryAt > Date.now() && e.token === device();
+  const rateLimited = () => connectionEntries().some(e => e.listeners.size && (backingOff(e) || e.itemRetry?.limitedUntil > Date.now()));
+  function resumeOwner() {
+    if (!publicView || !device()) return;
+    publicView = false;
+    for (const e of currentEntries()) {
+      // 公开版的标签不能用于本人读口。限流倒数保留到期，再按新选择发出请求。
+      e.etag = e.visitorGeneration = null;
+      if (e.pending && !backingOff(e) && !e.itemRetry?.limitedUntil) resetReadStatus(e);
+    }
+    const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
+    if (main && backupAllowed()) window.LiveUI?.connection?.(present(main));
+  }
   const limitText = '实况访问已达上限';
   // 配对设备切到公开版时仍按设备隔开本页记录，但读口本身是匿名的。
   const directVisitor = e => fixture === null && visitorHost &&
@@ -585,7 +601,8 @@
   function completeDetail(routes, table = tableGroup) {
     if (table === 'projects') {
       const roster = routes[activeProjects].data;
-      return Object.keys(routes).length === 1 && Array.isArray(roster.items) && roster.items.length === roster.total && !roster.next;
+      return Object.keys(routes).every(path => path === activeProjects || extraKeys.has(path)) &&
+        Array.isArray(roster.items) && roster.items.length === roster.total && !roster.next;
     }
     if (table) {
       const data = routes[table].data;
@@ -648,7 +665,7 @@
     const routes = group === boardGroup ? value?.board : value?.routes;
     if (value?.v !== 1 || value.state !== 'ready' || value.group !== group.name ||
         value.generation !== id || value.rules !== rules || !stampOf(value.prepared_at) ||
-        ![...group.keys].every(key => Object.hasOwn(routes || {}, key) &&
+        ![...group.keys].every(key => !Object.hasOwn(routes || {}, key) ? extraKeys.has(key) :
           publicReading(routes[key]) && routes[key].link?.state === 'online' && (!detailGroup || routes[key].viewer.device === 'none')) ||
         (group === boardGroup ? !completeBoard(value) : detailGroup && !completeDetail(routes))) throw Error('group-body');
     const last = await groupState(signal, screenHistory, group);
@@ -657,6 +674,7 @@
         first.reading && confirmed.at !== first.reading.at) throw Error('group-changed');
     if (screenGroup && (routes.screen.viewer.device !== 'none' ||
         !screenHistory && !completeScreen(routes.screen, last.clock.upper + performance.now()))) throw Error('screen-incomplete');
+    if (group === mainGroup && extraKeys.size) group.available = new Set(Object.keys(routes));
     const revision = visibilityRevision(value);
     if (directGroup === 'chats' && revision)
       for (const route of Object.values(routes)) route.visibility_revision = visibilityRevision(route) || revision;
@@ -735,7 +753,7 @@
         (timePair && path === week) || liveRoute === '/live/records' && path.includes('/records?section=') ||
         liveRoute === '/live/automation' && path === 'automation?view=summary' ||
         liveRoute === '/live/projects' && [activeProjects, 'home', 'home?view=header'].includes(path))) return;
-    const key = prefix + 'sample:' + path;
+    const key = prefix() + 'sample:' + path;
     try {
       if (at === null) return localStorage.removeItem(key);
       if (at) return localStorage.setItem(key, at);
@@ -798,6 +816,7 @@
       return next && (earlierReading(held, next) || Date.parse(next.at) < Date.parse(held.at) || (!instance || instance === held.instance) && next.seq < held.seq);
     });
     if (original) return { ...original[e.path], pairOlder };
+    if (routes && extraKeys.has(e.path) && !Object.hasOwn(routes, e.path)) return readDirect(e, signal, allowed);
     const unchanged = e.data !== null && e.etag === version.etag;
     if (!unchanged && !routes) return readGroup(e, allowed, fetchPacket, readSignal);
     const packet = directPacket(last, { ...version, at: unchanged ? e.visitorAt : version.at }, version.etag,
@@ -1650,7 +1669,7 @@
   }
   window.addEventListener?.('pagehide', coverPrevious);
   function storedViewer(identity, value) {
-    const key = prefix + 'viewer:' + identity;
+    const key = prefix() + 'viewer:' + identity;
     try {
       if (value === undefined) return JSON.parse(localStorage.getItem(key) || 'null');
       // 仅标记这台设备的只读副本可否先画。实际身份和操作权限仍只认本轮回应。
@@ -1859,6 +1878,8 @@
       // 断连、关机时先写主数自己的时刻；存下来的数没带自己时刻的，写这份数据存下来的时刻。
       const reading = e => livePage && readingAt(e) || dataAt(e);
       const usingBackup = backupAllowed();
+      const ownerBackup = livePage && usingBackup && !publicView && device() && device() !== rejectedToken;
+      const recovery = ownerBackup ? ' · 本人数据只在电脑上，连上后自动恢复本人版' : '';
       // 名单也可能提供主数。换到公开备用正文时，从同时换过去的名单选时刻（M918）。
       const selected = pageReadingEntry(visibleMain, active, livePage && usingBackup);
       const detail = detailReadPath.test(selected?.resource);
@@ -1881,14 +1902,14 @@
             readingAt: readingAt({ resource: path.split('?')[0], data, at }) };
         }
         if (Object.keys(homeCards).length) return { stage: off ? 'off' : 'lost', homePartial: true, homeCards,
-          say: (!off && limited || connectionTitle(off)) + offTime + ' · 部分卡片显示公开备用数据', emptyHome: false, bannerAt: null };
+          say: (!off && limited || connectionTitle(off)) + offTime + ' · 部分卡片显示公开备用数据' + recovery, emptyHome: false, bannerAt: null };
       }
       const missing = !visibleMain?.data && !offlineLoading();
       const checked = missing && main && !main.withdrawn && (usingBackup || off);
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${displayTime(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = !off && (limited || smoothMissing) || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
-      return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
+      return { stage: off ? 'off' : 'lost', say: title + offTime + suffix + recovery, emptyHome: compactHome, bannerAt: shownAt };
     }
     if (limited) {
       const shownAt = readingAt(visibleMain);
@@ -2150,7 +2171,7 @@
     const link = transient4xx(status) || offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
-    if (!reachable && cloudPage(e) && (off || isMain(e) || pairedChats(e) && e.path === 'chats') && !e.withdrawn) readLast(e);
+    if (!reachable && cloudPage(e) && (off || isMain(e) || pairedChats(e) && e.path === 'chats' || directGroup && backupAllowed() && directoryExtra(e)) && !e.withdrawn) readLast(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (edgeLimited(status) ? 'rate-limit' : body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
@@ -2326,15 +2347,15 @@
   // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
   const cloudPage = e => livePage && visitorHost && fixture === null &&
     !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource || e?.resource)) &&
-    (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
+    (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|agents\/startup$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource || e?.resource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
   // 主机仍应答，按这一项的路径独立核末份。不给全页置断线，也不把公开数写进本人的条件请求。
   async function readSection(e) {
-    const group = readingGroup(e), grouped = boardRoute(e) || directGroup;
+    const group = readingGroup(e), grouped = boardRoute(e) || directGroup &&
+      (group.keys.has(e.path) && (!extraKeys.has(e.path) || group.available?.has(e.path)) || tableGroup === 'automation' && e.path === boardSummary);
     if (e.sectionRead || !cloudPage(e) || itemDetail(e) || detailReadPath.test(e.path) ||
-        [ACCESS, HARDWARE].includes(e.path) || grouped && !group.keys.has(e.path) &&
-        !(tableGroup === 'automation' && e.path === boardSummary)) return;
+        [ACCESS, HARDWARE].includes(e.path) || directGroup && !grouped && !directoryExtra(e)) return;
     const allowed = () => e.sectionUnavailable && !e.stopped && e.listeners.size && !publicPaused &&
       !e.withdrawn && !e.publicationRevoked && !e.awaitingPairing && e.token === device() &&
       e.viewer.device !== 'invalid' && !(e.token && e.token === rejectedToken) && !keepPairedList(e) &&
@@ -2376,14 +2397,17 @@
     } catch { discard(); }
     finally { if (e.sectionRead === check) delete e.sectionRead; }
   }
+  const directoryExtra = e => (!readingGroup(e).keys.has(e.path) || extraKeys.has(e.path)) &&
+    ![ACCESS, HARDWARE, 'home'].includes(e.resource) && !onlineOnly(e) && !sessionDetail(e) &&
+    !detailReadPath.test(e.path) && !e.withdrawn && !e.publicationRevoked && !paged(e);
   async function lastPublic(signal, restrict, apply, only) {
     const active = only ? [only] : connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
-    if (directGroup) {
+    if (directGroup && !only) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
       if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
       const ids = await Promise.all(requested.map(async group => {
         const result = await groupObject(signal, 'last', null, group).catch(error => {
-          if (group === mainGroup) throw error;
+          if (group === mainGroup && !active.some(directoryExtra)) throw error;
           if (cloudReadFailed(error)) return fallbackFile?.groups?.get(group);
         });
         if (!result) return '';
@@ -2392,10 +2416,26 @@
         for (const path of group.keys) if (Object.hasOwn(routes, path)) resources[path] = routes[path];
         return version.etag;
       }));
-      if (timePair && liveRoute === '/live/project') resources[timeProject].data.visitorDays = resources[week].data;
-      if (tableGroup === 'automation') resources['automation?view=summary'] = resources.automation;
-      return { last: ids.join(':'), resources, groups };
+      if (timePair && liveRoute === '/live/project' && resources[timeProject]) resources[timeProject].data.visitorDays = resources[week].data;
+      if (tableGroup === 'automation' && resources.automation) resources[boardSummary] = resources.automation;
+      const file = { last: ids.join(':') || 'missing', resources, groups };
+      const missing = active.filter(e => directoryExtra(e) && !resources[e.path]);
+      if (!missing.length) return file;
+      if (!fallbackFile && groups.size && !apply(file, true)) return file;
+      const extra = await lastDirectory(signal, restrict, apply, missing).catch(error => {
+        // 暂时连不上目录时只沿用仍在原许可里的明细，不覆盖本轮从分组取到的读数。
+        const old = fallbackFile;
+        if (!cloudReadFailed(error) || !old?.selected) return;
+        const selected = new Map([...old.selected].filter(([path]) => missing.some(e => e.path === path)));
+        if (selected.size) return { selected, proof: old.proof, last: selected.values().next().value.id,
+          resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) };
+      });
+      if (!extra || [...groups.values()].some(g => g.value.rules !== extra.proof.rules)) return file;
+      return { ...extra, groups, resources: { ...resources, ...extra.resources }, last: file.last + ':' + extra.last };
     }
+    return lastDirectory(signal, restrict, apply, active, only);
+  }
+  async function lastDirectory(signal, restrict, apply, active, only) {
     const first = await directJson(directDir, signal, 'initial-directory'), index = first.value, row = index?.generations?.[0];
     if (!row?.id || index.offline_generation !== row.id || index.v !== 1 || index.policy !== visitorPolicy) throw Error('public-rules');
     restrict(row, index.rules);
@@ -2419,13 +2459,13 @@
     let ready;
     async function load([path, { id, file }]) {
       try {
-        const cached = fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file && fallbackFile.resources[path];
+        const cached = fallbackFile?.selected?.get(path)?.id === id && fallbackFile.selected.get(path).file === file && fallbackFile.resources[path];
         const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
         const body = cached || (await directJson(url.href, signal, 'visitor-body')).value;
         if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
         resources[path] = body;
         if (path === 'home' || homeCard({ path })) ready();
-      } catch (error) { if (!liveHome) throw error; }
+      } catch (error) { if (!liveHome && !directGroup) throw error; }
     }
     async function confirm() {
       // 只核对发出末检之前已到的正文。单路撤回不能在后半批复现。
@@ -2434,7 +2474,7 @@
       const currentRow = last.value?.generations?.[0];
       if (last.value?.offline_generation !== row.id || currentRow?.id !== row.id) throw Error('directory-changed');
       for (const [path, item] of selected) {
-        if (liveHome && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
+        if ((liveHome || directGroup) && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
         if (!arrived.includes(path)) continue;
         const current = directListed(last.value, after, path, time, true);
         if (current.at !== item.at || current.file !== item.file || current.published < item.published) throw Error('directory-changed');
@@ -2518,7 +2558,7 @@
       !row.withdrawn && row.visibility === d.visibility && row.visibility !== 'pending' &&
       !window.LiveUI?.privateField?.(row) && !window.LiveUI?.visitorWholeHidden?.(row));
   }
-  // 页眉、展开的单件、冻结名单和变化各有读口，不在清单备用组里。读到主清单后仍按连续三次失败判断断连。
+  // 页眉、展开的单件和另查目录的读数各自核准。读到主清单后仍按连续三次失败判断断连。
   function keepListReads(file) {
     if (liveRoute !== '/live/items' && liveRoute !== '/live/projects' && liveRoute !== '/live/chats' ||
         file?.groups?.get(mainGroup)?.last.value.state !== 'ready' ||
@@ -2646,10 +2686,11 @@
       const old = fallbackFile;
       if (!old?.selected) return;
       const same = old.proof.rules === rules && (!audience || old.proof.audience === audience);
-      const selected = new Map([...old.selected].filter(([path, part]) => same && (liveHome
+      const selected = new Map([...old.selected].filter(([path, part]) => same && (directGroup
+        ? part.id === row.id && row.routes?.[path] === part.file : liveHome
         ? old.last === row.id && part.at === row.at && row.routes?.[path] === part.file : validAudience(row.routes?.[path]))));
       if (selected.size !== old.selected.size || old.homeGroups && !same || old.homeRest && (!same || old.last !== row.id)) apply({ ...old, selected, homeRest: null, homeGroups: null, noHome: false,
-        resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
+        resources: Object.fromEntries(Object.entries(old.resources).filter(([path]) => selected.has(path) || old.groups && !old.selected.has(path))) }, true);
     }, apply).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
       directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory' });
     request.then(apply);
@@ -3104,6 +3145,7 @@
             if (limited && !itemRetry) e.itemRetry = itemRetry = {}; // 手点刷新也能提前结束限流等待。
             const immediate = !limited && itemRetry && longFailure(error);
             const due = Date.now() + (limited ? LIMIT_RETRY_MS : immediate ? 0 : delay);
+            if (itemRetry) itemRetry.limitedUntil = limited ? due : 0;
             if (!immediate) notifyRetry(e, true, false, itemRetry && due < deadline ? new Date(due).toISOString() : null);
             await new Promise(resolve => {
               const timer = later(resolve, Math.max(0, Math.min(due, deadline) - Date.now()));
@@ -3114,6 +3156,7 @@
             if (obsolete() || e.stopped || publicPaused) return discarded();
             if (Date.now() >= deadline) { e.retryExhausted = true; break; }
             if (itemRetry) notifyRetry(e, true);
+            if (!publicView && e.token && !target.headers['X-Cockpit-Device']) Object.assign(target, readRequest(e.path, e.token));
           }
           notifyRetry(e, false, e.retryExhausted);
           if (error) throw error;
@@ -3856,7 +3899,7 @@
   // 页面上调 Live.refresh(false, true) 的只有页眉重读按钮；重连按钮和授权写完走内部的 true。
   const manualRefresh = (onlyDue, fresh = false, path) => refresh(onlyDue, fresh === true ? 'manual' : fresh, path);
   window.Live = { olderBlock, takesPriority, rememberTicker, previousAt: () => previousAt, previousParts, clearPrevious, release: () => currentRelease, reload: reloadPage, watch, refresh: manualRefresh, open, paired, offline, offlineCardText, offlineLoading, fallbackResource, fallbackLoading, readRequest, automationSetting, upTo: shownUpTo, stamp, automaticResult, automaticTime, returningHome, clock, viewerKind: () => viewerKind,
-    get, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
+    get, rateLimited, resumeOwner, refreshPath, reconnectMain, detailReadTime, readSequence: () => readSequence, afterReady, markOpened: opened.card, mergeHardware, readWait: READ_WAIT_MS,
     navigationAudience() {
       const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
       const viewer = main && currentReading(main).viewer;

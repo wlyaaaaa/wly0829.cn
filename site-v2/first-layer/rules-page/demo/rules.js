@@ -147,9 +147,9 @@
     }
     entryHash = '';
   }
-  function render(parts, original) {
+  function render(parts, original, disconnected = false) {
     // 右上角写现在这页是哪一版，跟着正文走（本人 12-03 02:25，M1619）
-    window.LiveView?.shown?.(original ? 'owner' : 'public');
+    window.LiveView?.shown?.(original ? 'owner' : 'public', true, disconnected);
     if (owner === original) {
       if (classes.contains(pending)) { reveal(); update(); }
       return;
@@ -177,7 +177,7 @@
     const { official, token, lanPort } = access;
     if (owner && token !== ownerDevice) render(publicParts, false);
     if (!navigator.onLine || event?.type === 'offline') {
-      if (!owner) render(publicParts, false);
+      if (!owner) render(publicParts, false, true);
       return;
     }
     if (event?.persisted && !owner) classes.add(pending);
@@ -202,7 +202,7 @@
         ? new DOMParser().parseFromString(value.source_title, 'text/html').querySelector('[data-source-title]') : null;
       if (revoked || !heading || token !== window.ruleAccess()?.token || value.release !== releaseId || value.error
           || value.viewer?.kind === 'public' || typeof value.body !== 'string' || !value.body || typeof value.toc !== 'string') {
-        render(publicParts, false);
+        render(publicParts, false, [408, 429].includes(response.status) || response.status >= 500);
       } else {
         window.LiveView?.owner?.({ kind: 'owner' });
         ownerDevice = token;
@@ -210,7 +210,7 @@
       }
     } catch (error) {
       // 读到损坏的 JSON 要撤回，传输中断则等下一轮再核。
-      if (active === request && (error instanceof SyntaxError || !sameOwner())) render(publicParts, false);
+      if (active === request && (error instanceof SyntaxError || !sameOwner())) render(publicParts, false, !(error instanceof SyntaxError));
     } finally {
       if (active === request) {
         classes.remove(pending);
@@ -219,6 +219,7 @@
       }
     }
   }
+  if (window.LiveView) window.LiveView.retryOwner = readOwner;
   document.addEventListener('visibilitychange', readOwner);
   document.addEventListener('click', event => {
     if (event.target.closest?.('#wly-preview-view') && !window.ruleAccess()) readOwner();

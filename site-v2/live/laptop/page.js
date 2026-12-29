@@ -21,8 +21,7 @@
     return days ? `${days} 天${rest ? ' ' + U.minutes(rest) : ''}` : U.minutes(rest);
   };
   const at = value => Number.isFinite(Date.parse(value)) ? value : null;
-  const time = (value, now = Date.now()) => at(value)
-    ? [U.date(value) !== U.date(now) && U.date(value), U.time(value)].filter(Boolean).join(' ') : '';
+  const time = value => U.cutoffStamp(value);
   const status = (value, good) => `<span${good ? ' class="laptop-good"' : ''}>${U.esc(value)}</span>`;
   const truth = (value, yes, no, name, green = false) => typeof value === 'boolean'
     ? status(value ? yes : no, green && value) : field(value, name);
@@ -174,7 +173,7 @@
   }
   function drawProc() {
     const rows = proc.prev || proc.rows, open = proc.shown > PROC_FIRST && rows;
-    const stamp = open && proc.prev && proc.x ? time(proc.prevAt, proc.now) : proc.oldAt;
+    const stamp = open && proc.prev && proc.x ? time(proc.prevAt) : proc.oldAt;
     const title = stamp ? '当时在跑的程序 ' : '正在跑的程序 ';
     if (procTitle.nodeValue !== title) procTitle.nodeValue = title;
     U.html(procSort, stamp ? `（${keepSpan(stamp)} · 按 CPU 占用）` : '（按 CPU 占用）');
@@ -214,7 +213,7 @@
     readState = { ...state, laptopOffline: x?.state === 'offline' };
     const updating = !state.offline && (state.warming || state.conn?.stage === 'retrying');
     const pending = !x && !state.offline && !state.readFailed && (updating || !state.phase || ['idle', 'wait', 'slow'].includes(state.phase));
-    const last = time(x?.at, now);
+    const last = time(x?.at);
     // 三页用同一份笔记本连接回执；库存那组（at、read_error）只说下面读数是几点的，电量和 MCP 各看自己的时间（M253、M319）。
     const fresh = (stamp, limit, current = now) => !!at(stamp) && !(finite(limit) && (current - Date.parse(stamp)) / 1000 > limit);
     const seen = at(x?.observed_at);
@@ -230,7 +229,7 @@
     // 笔记本确认离线时：写从几点起连不上（后台 offline_since，M918）；observed_at 这时是确认离线那次探测，
     // 不能当“最后确认在线”，改用 last_online，不然会出现“自 22:10 起连不上 · 最后确认在线 22:40”打架
     const offSince = laptopOff ? U.laptopOfflineSince(x.offline_since, now) : '';
-    const confirmed = time(checked ? seen : x?.last_online, now);
+    const confirmed = time(checked ? seen : x?.last_online);
     const confirmation = checked ? '最近确认' : '<span class="laptop-state-unit">最后确认在线</span>';
     const stamp = (offSince ? ` · 自 ${U.esc(offSince)} 起` : '') + (confirmed ? ` · ${confirmation} ${U.esc(confirmed)}` : disconnected && !last ? ' · 没有留存读数' : '');
     const readings = last && (unconfirmed || (readingsOld || updating) && last !== confirmed) ? ` · ${last} 的数` : '';
@@ -260,13 +259,13 @@
     U.html($('laptop-hardware'), tie([display(cpuName(x?.cpu_model), 'CPU 型号'), capacity(memory?.total, '系统识别内存', gb),
       capacity(x?.disk_capacity_bytes, '硬盘', gb)].join(' · ')));
     U.html($('laptop-system'), tie(`${display(osName(x?.os), '系统版本')} · ${Number.isFinite(uptime) && uptime >= 0 ? `已开机 ${U.esc(elapsed(Math.floor(uptime)))}` : display(null, '开机时长')}`));
-    const batteryAt = time(battery?.at, now), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
+    const batteryAt = time(battery?.at), batteryOld = !checked || battery?.q === 'stale' || battery?.stale === true || !fresh(battery?.at, battery?.stale_after);
     read('battery', metric(battery?.percent, '电量', pct), pending ? '' : [truth(battery?.charging, '已接电源', '未接电源', '供电状态'),
       batteryAt && U.esc(`${batteryAt}${batteryOld ? ' 的数' : ''}`)].filter(Boolean).join(' · '));
     // 在线探测和库存可以先更新，CPU 和进程榜仍是前一次采样。
     const cpuOldAt = sampled && (!checked || state.offline || state.meta?.source === 'fallback' ||
       readingsOld || x.q === 'stale' || x.stale === true || !fresh(x.cpu_sample_at, x.stale_after))
-      ? time(x.cpu_sample_at, now) : '';
+      ? time(x.cpu_sample_at) : '';
     read('cpu', metric(sampled ? x.cpu_pct : null, 'CPU 占用', pct), cpuOldAt && finite(x.cpu_pct) ? `${cpuOldAt} 的数` : '');
     read('memory', metric(memoryRatio, '内存占用', pct), memory ? `已用 ${metric(memory.used, '内存用量', gb)} / ${metric(memory.total, '总内存', gb)}` : '');
     read('disk', metric(diskFree, '系统盘余量', gb), x?.system_drive ? `系统盘 ${field(x.system_drive, '系统盘')}` : '');
@@ -284,7 +283,7 @@
     const remote = state.data?.remote || [];
     const mcp = remote.find(row => row.role === 'primary' && row.id === 'secondary-mcp') ||
       remote.find(row => row.id === 'secondary-mcp' && !row.role);
-    const mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at, now);
+    const mcpAt = time(mcp?.state === 'online' && mcp.authenticated_at || mcp?.at);
     const mcpOld = ['online', 'offline'].includes(mcp?.state) && (unconfirmed || state.meta?.source === 'fallback' ||
       mcp.q === 'stale' || mcp.stale === true || mcp.stale_after > 0 && !fresh(mcp.at, mcp.stale_after, now));
     // 缺读提示仍用远程连接的大字。末词比 900 宽下的格子内宽略长，给它借 4px 右留白。

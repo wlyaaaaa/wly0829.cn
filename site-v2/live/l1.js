@@ -603,9 +603,9 @@
   // 是不是今天按眼下的时刻比，不拿数据包自己的时刻比：首屏先画和数据到了以后再画，写法一样；不是今天的一定带日期。
   const recordStamp = (value, precision) => {
     if (!timed(value)) return '';
-    if (source === 'fallback' || !home && (lastState?.offline || lastState?.meta?.source === 'fallback'))
+    if (source === 'fallback' || lastState?.offline || !home && lastState?.meta?.source === 'fallback')
       return U.time(value, precision) ? window.Live.stamp(value, true) : day(value);
-    return join([day(value) !== day(lastState?.now || Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value);
+    return join([day(value) !== day(window.Live?.clock?.() ?? Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value);
   };
   const reconnecting = '连不上，正在重连';
   const cardBody = id => cards[id].querySelector('.card__body');
@@ -872,7 +872,7 @@
   });
   // 返回时先把列表放到完整高度，再恢复位置；逐行长高会把目标位置夹住。
   const paintList = (ul, rows, options) => U.list(ul, rows, { format: html => unitsFor(ul, html), animate: entered && restoreY == null && (focused || !(focusId || home?.focus)), ...options });
-  const elapsed = value => lastState?.offline ? U.time(value) : U.ago(value, at);
+  const elapsed = value => lastState?.offline ? recordStamp(value) : U.ago(value, at);
 
   // —— 等你的事 ——
   function needRow(it, detail = '', end) {
@@ -1582,7 +1582,7 @@
         ? `<strong>${fileGrowth(growthTop.name)}</strong> ${bigNumber('+' + U.trafficBytes(growthTop.bytes))}`
         : '已比较的类别都没有增加';
     // 读数不是今天的（离线旧页过了半夜）写日期，不叫“今天”（M062）
-    const trafficAt = traffic?.from || traffic?.to, trafficDay = timed(trafficAt) && day(trafficAt) !== day(!lastState?.offline && lastState?.now || Date.now()) ? U.date(trafficAt) : '今天';
+    const trafficAt = traffic?.from || traffic?.to, trafficDay = timed(trafficAt) && day(trafficAt) !== day(window.Live?.clock?.() ?? Date.now()) ? U.date(trafficAt) : '今天';
     const trafficReading = traffic?.upload != null && traffic?.download != null
       ? `<span class="kv-lead">${trafficDay}</span> ${bigNumber(quantity({ value: traffic.upload + traffic.download, q: isLower(traffic, 'upload') || isLower(traffic, 'download') ? 'partial' : 'ok' }, 'value', trafficBytes))}`
       : traffic?.upload != null || traffic?.download != null ? textPhrases([`上传 ${quantity(traffic, 'upload', trafficBytes)}`, `下载 ${quantity(traffic, 'download', trafficBytes)}`]) : '';
@@ -2130,7 +2130,7 @@
       if (last) return [unit(`卡顿上次有效帧 ${recordStamp(last)}`)];
     } else if (noStutterFrames(row, unread)) {
       const reason = '<span class="stutter-frame-note">卡顿判不了：<wbr>这段前台程序<wbr>没出合格的帧</span>';
-      return until ? [reason, unit(`数据到 ${U.time(until)}`)] : [];
+      return until ? [reason, unit(`数据到 ${recordStamp(until)}`)] : [];
     } else if (last || until) return [];
     return ['卡顿', row?.read_error || unread?.read_error ? U.againWord : U.waitWord];
   }
@@ -2523,7 +2523,7 @@
     }
     if (home?.network?.length) {
       const first = home.network.map((n) => n.at).filter(Boolean).sort()[0];
-      const text = `AI 出口：${home.network.map((n) => `${NET[n.id] || n.id} 不通`).join('、')}${first ? ` · ${U.time(first)} 起` : ''}`;
+      const text = `AI 出口：${home.network.map((n) => `${NET[n.id] || n.id} 不通`).join('、')}${first ? ` · ${recordStamp(first)} 起` : ''}`;
       const item = { id: 'network', text, actions: [{ kind: 'copy', label: '问情况', intent: 'ask' }] };
       rows.push({ key: 'net', cls: 'notice glass', html: `${lamp('red')}<a class="head__tail--link" href="${esc(route('/live/computer/#exits'))}">${esc(text)} <span class="more__chev">›</span></a>${U.actions(item, item.actions)}` });
     }
@@ -2541,7 +2541,7 @@
       k === 'phone' ? parts.phone.head.dataset.ask || parts.phone.head.textContent.replace(/›/g, '').trim()
         : TASK_PAGES.some(page => page.id === k) ? join([NAME[k], parts[k].status.textContent]) : home[k]?.text
     ).filter(Boolean).map(sp);
-    return `请看实况${at ? `（${U.time(at)} 的数）` : ''}：${said.join('；')}。请说明现在的情况。`;
+    return `请看实况${at ? `（${recordStamp(at)} 的数）` : ''}：${said.join('；')}。请说明现在的情况。`;
   }
   const bar = U.topbar({ ask });
 

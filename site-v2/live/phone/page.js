@@ -154,7 +154,7 @@
   function idleToday() {
     const on = metric('screen_on'), un = metric('unlocks'), until = on?.coverage?.to || on?.source_at || on?.at;
     return [on, un].every(m => m && !chartPrivate(m) && readingDay(m.id, false, m) === '今天') && ['online', 'partial'].includes(phone?.state) && on?.value === 0 && un?.value === 0 && !isPartial(on, 'value') && !isPartial(un, 'value') && until
-      ? `今天还没用过（统计到 ${U.time(until)}）` : '';
+      ? `今天还没用过（统计到 ${U.cutoffStamp(until)}）` : '';
   }
   // 本人版给完整版，不挂“仅你可见”；对外换了说法的照旧提一句。
   const note = (item, what = '应用名') => viewer === 'owner' && item?.visibility === 'owner' ? '' : U.visibilityNote(item, viewer, item?.hidden_what || what) ? fh(item?.visibility === 'rewritten' ? '对外换了说法' : item, what) : '';
@@ -389,7 +389,7 @@
       if (a - end >= 0.001) { gaps++; missing += a - end; }
       end = Math.max(end, Math.min(b, to));
     }
-    const at = U.time(iso(end)), gap = gaps ? `有 ${gaps} 段没记录（合计 ${V.dur(missing)}）` : '';
+    const at = U.cutoffStamp(iso(end)), gap = gaps ? `有 ${gaps} 段没记录（合计 ${V.dur(missing)}）` : '';
     if (value > 0 || unpaired) return [unpaired && unknown, `记录只到 ${at}`, gap].filter(Boolean).join(' · ');
     if (gap) return gap;
     return ranges[0][0] < from + 0.001 && Array.isArray(spans)
@@ -1411,7 +1411,7 @@
         if (id === 'runs24h' && typeof n === 'number') label += runsCutoff(m);
         const value = typeof n === 'number' && m?.unit && m.unit !== '℃' && !isPartial(m, 'value') && !(m.unit === 'B' && Math.abs(n) < 1024 && n !== 0) ? { value: n, unit: m.unit } : { text: reading(id) };
         if (id === 'apps_count' && n != null) value.text = lowerText(m, 'value', `${sp(n)} 个应用`);
-        if (id === 'last_received') value.text = phone?.received?.last_at ? U.time(phone.received.last_at) : unread();
+        if (id === 'last_received') value.text = phone?.received?.last_at ? U.cutoffStamp(phone.received.last_at) : unread();
         const gap = /没有记录|还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|没读全|没记录|未记录|数据缺口|暂时读不到/.test(value.text || '') ? value.text : '';
         if (gap) { delete value.value; delete value.unit; value.text = ''; }
         const timed = id === 'battery' && n != null && batteryAt();

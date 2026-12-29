@@ -164,17 +164,18 @@
     const read = hosts.filter(h => known(t.today.v[h.id]));
     const lastAt = f ? t.last[f] : Object.values(t.last).filter(Boolean).sort().at(-1);
     const to = f ? `跟 ${fam(f).name} ` : '';
-    const now = T.dayKey(new Date().toISOString()), cutoff = T.dayKey(t.at);
+    const now = T.dayKey(window.Live?.clock?.() ?? new Date().toISOString()), cutoff = T.dayKey(t.at);
     const fallback = Object.values(t.today.dates).some(Boolean) ? '' : cutoff;
     const dateOf = h => t.today.dates[h.id] || fallback;
     const daysRead = new Set((read.length ? read : hosts).map(dateOf));
     const date = daysRead.size === 1 && [...daysRead][0];
     const label = day => day === now ? '今天' : day ? md(day) : '日期未确认';
     const todayN = date && read.length ? sum(t.today.v, read) : null;
-    const cutoffText = cutoff === date ? (date === now ? '到 ' : ' 截至 ') + T.clock(t.at) : '';
+    const cutoffText = cutoff !== date ? label(date)
+      : (date === now && !U.offline?.() ? '今天到 ' : '截至 ') + U.cutoffStamp(t.at);
     const todayText = !date ? hosts.map(h => known(t.today.v[h.id])
       ? `${h.name} ${label(dateOf(h))} ${int(t.today.v[h.id])} 句` : `${h.name} 的句数没读到`).join('，')
-      : `${label(date)}${cutoffText} ` + (missing.length
+      : `${cutoffText} ` + (missing.length
         ? `${read.length ? `${read.map(h => h.name).join('、')} ${read.length > 1 ? '共 ' : ''}${int(todayN)} 句，` : ''}${missing.join('、')} 的句数没读到`
         : todayN > 0 || date !== now ? `${to}说了 ${int(todayN)} 句` : `还没${to}说${lastAt ? ` · ${lastText(lastAt)}` : ''}`);
     return `<section class="tp-panel ag-moved" id="talk">${head(key, `${you()}跟三家说了多少`, t.win.all.start, asof(t.at, summaryAt))}
@@ -219,7 +220,7 @@
     if (s.refresh > 0) lastRefresh = { seconds: s.refresh, at: s.readAt };
     const seconds = lastRefresh?.seconds;
     const interval = seconds > 0 && (seconds % 60 ? `${seconds} 秒` : `${int(seconds / 60)} 分钟`);
-    const old = (stale || !(s.refresh > 0)) && T.clock(lastRefresh?.at);
+    const old = (stale || !(s.refresh > 0)) && U.cutoffStamp(lastRefresh?.at);
     const cadence = interval ? `每 ${interval}汇总一次${old ? `（按 ${old} 的设置）` : ''}` : '';
     const latest = f ? w.last[f] : Object.values(w.last).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
     const reading = [asof(s.readAt, summaryAt), cadence, latest && `${f ? fam(f).name + ' ' : ''}最近一条技能记录在 ${T.when(latest)}`].filter(Boolean).join(' · ');

@@ -60,7 +60,8 @@
     kind === 'frame_unmeasured' ? '设备在采集，未测到帧率' :
     kind === 'pre_login' ? '还没登录' : kind === 'sleep' ? '睡眠' : '关机';
   const spanText = ([from, to, , kind], step) => spanLabel(kind) + ' ' + gapRange(from, to, step);
-  const dayKey = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
+  const dayKey = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const today = d => !window.LiveUI?.offline?.() && dayKey.format(d) === dayKey.format(new Date(window.Live?.clock?.() ?? Date.now()));
   const spaced = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2').replace(/([0-9A-Za-z%℃])([一-鿿])/g, '$1 $2');
   const esc = (s) => (window.LiveUI?.fieldText?.(s) ?? (typeof s === 'object' ? '' : String(s ?? ''))).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
@@ -490,7 +491,7 @@
     const d = new Date(t * 1000), text = clock.format(d), span = data.t1 - data.t0;
     if (data.daily || span > 20 * 86400) return md(d);
     if (span > 36 * 3600) return `${md(d)} ${text}`;
-    return dayKey.format(d) !== dayKey.format(new Date(data.t1 * 1000)) ? `${md(d)} ${text}` : text;
+    return !today(d) || dayKey.format(d) !== dayKey.format(new Date(data.t1 * 1000)) ? `${md(d)} ${text}` : text;
   }
   // 竖的刻度：24 小时内每 6 小时，几天内每天零点，更长每 15 天
   function timeTicks(t0, t1) {
@@ -747,7 +748,7 @@
           grid.append(el('line', { x1: pad.left, x2: W, y1: yy, y2: yy, class: v === sc.ticks[0] ? 'is-base' : '' }));
         }
         if (data.hasValues) for (const v of [...new Set(ys)]) labels.push(`<span class="chart__y" style="top:${y(v).toFixed(1)}px;width:${pad.left - 10}px">${esc(view.axisUnit === '' ? trim(v, 2) : v === 0 && unit !== 'GB' ? '0' : formatValue(v, unit))}</span>`);
-        const freshEnd = !data.daily && drawnMode === 2;
+        const freshEnd = !data.daily && drawnMode === 2 && today(new Date(data.t1 * 1000));
         const endText = freshEnd && on.some((l) => !l.series.stale && l.series.state !== 'stale' && l.series.points.at(-1)?.[1] != null && Math.abs(l.series.points.at(-1)[0] - data.t1) < 60) ? '现在' : when(data.t1, data);
         const endWidth = [...endText].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0) + 14;
         const startText = (data.daily || opts.showStartDate) && data.t1 - data.t0 > 36 * 3600 ? md(new Date(data.t0 * 1000)) : '';

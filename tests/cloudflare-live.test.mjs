@@ -73,6 +73,10 @@ test('Worker cancels an unresponsive origin and honors the original client gzip 
   });
   assert.equal((await worker.fetch(request, env)).status, 503);
   assert.ok(cancelled);
+  request.cf = {};
+  const plain = await worker.fetch(request, env);
+  assert.equal(plain.headers.get('Content-Encoding'), null);
+  assert.deepEqual(await plain.json(), { ok: true });
   request.cf = { clientAcceptEncoding: 'identity' };
   assert.deepEqual(await (await worker.fetch(request, env)).json(), { ok: true });
   request.cf.clientAcceptEncoding = 'gzip';

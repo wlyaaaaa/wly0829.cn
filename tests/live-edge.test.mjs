@@ -297,13 +297,16 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         'projects/pcconfig/records': file, 'tasks?section=daily': file,
         'computer/charts?group=cpu&points=480&range=30d': file,
         'computer/charts?points=480&range=24h': file,
-        'computer/charts?group=%E9%95%BF%E6%9C%9F&points=960&range=24h': file,
+        ...Object.fromEntries(['', ...[240, 480, 960, 1920, 2560].map(n => 'points=' + n + '&')].map(p =>
+          ['computer/charts?group=%E9%95%BF%E6%9C%9F&' + p + 'range=24h', file])),
+        'computer/charts?group=%E9%95%BF%E6%9C%9F&range=7d': file,
         'computer/charts?group=%E9%95%BF%E6%9C%9F&points=960&range=7d': file,
       }}]},
         {headers: etag ? {ETag: '"renewed-directory"'} : directoryHeaders});
     }
     if (url.includes('/visitor-content/generations/')) {
       bodyReads++;
+      if (partial) return new Response('{', { status: 206 });
       if (withdrawDuringBody) invalidated = true;
       const home = {data: {chats: {source_at: at, board: {as_of: at}, ...homeReading}}};
       return Response.json({viewer: {kind: 'public'}, data: {...home.data, via: 'oss', resources: {home, 'home?view=header': home}}});
@@ -311,11 +314,14 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     return Response.json(direct);
   });
   const header = 'X-Live-Visitor-Content-Generation', pinned = {[header]: id};
+  let partial = true;
+  assert.deepEqual(await (await call(route)).json(), direct);
+  partial = false;
   const ready = await call(route);
   assert.equal(ready.headers.get(header), id);
   assert.equal((await ready.json()).data.via, 'oss');
   for (const route of ['computer/charts?range=24h&points=480&group=cpu',
-    'computer/charts?group=长期&points=960&range=24h',
+    'computer/charts?group=长期&range=24h', ...[240, 480, 960, 1920, 2560].map(n => 'computer/charts?group=长期&points=' + n + '&range=24h'),
     'phone/charts?range=7d&points=960&group=usage']) {
     assert.equal((await (await call(route)).json()).data.via, 'oss', route);
   }
@@ -327,7 +333,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
   for (const route of ['computer/charts?range=24h&points=481&group=cpu',
     'computer/charts?range=24h&points=240&group=cpu', 'computer/charts?range=24h&points=480&group=cpu&since=1700000000',
     'computer/charts?group=cpu&points=480&range=30d', 'computer/charts?points=480&range=24h',
-    'computer/charts?group=长期&points=960&range=7d',
+    'computer/charts?group=长期&range=7d', 'computer/charts?group=长期&points=960&range=7d',
     'projects/pcconfig/records', 'tasks?section=daily']) {
     assert.deepEqual(await (await call(route)).json(), direct, route);
   }
