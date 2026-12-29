@@ -63,7 +63,7 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| index.html:11 | 通常先推手机，按缓急补飞书，两边都没确认才补备用邮件 | 手机重试、飞书补发、备用邮件和主动双发 | PCConfig `registries/cockpit_notify.json`、`tools/remote-computer-mcp/cockpit_notify.py` 和 `docs/runtime/cockpit-notify.md`。核首轮即可补飞书的类别、普通件 30 秒、首次尝试后 120 秒、无声提醒的例外与指定渠道。 |
+| index.html:11 | 大问题、急事、待办和有题等答的汇报优先发手机与飞书自建应用，两边都未确认满 2 分钟才补发备用邮件 | 手机重试、飞书补发、备用邮件和指定渠道 | PCConfig `registries/cockpit_notify.json`、`tools/remote-computer-mcp/cockpit_notify.py` 和 `docs/runtime/cockpit-notify.md`。核飞书首轮补送条件、急件 8 秒、普通件 30 秒、指定渠道和 mail_fallback_only。无声提醒也从首次尝试起等满 120 秒再判断是否补邮件。 |
 
 ## 电脑（`site-v2/live/computer/`）
 
