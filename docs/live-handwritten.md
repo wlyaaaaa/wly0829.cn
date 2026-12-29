@@ -49,7 +49,7 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| backups/page.js:512 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。 | 两盘计数口径和核对状态 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1` 的 `Get-ColdExcludedDirectoryNames` 和 `tools/PersonalReplica.Cold.ps1` 的 `Invoke-PersonalReplicaColdSet`。两盘份数看 `tools/remote-computer-mcp/public_dashboard_storage.py`，G 盘核 `personal_hot_receipt` 的 `post_destination_files`，H 盘核 `collect_storage` 里的 `verified_root_count` 和 `auxiliary` |
+| backups/page.js:529、536 | G、H 两盘的份数算的范围不一样：G 盘是热镜像，中转区（_staging）里还没归档的文件也一起数；H 盘冷备照规则不收中转区，另外还数了手机恢复包、留存包这些 G 盘这一格没算进来的文件。所以两边份数不一样，不等于 H 盘少备了；H 盘备没备全，看它那一格的状态。微信保留上次完整副本时单独说明两盘文件数来自不同批次，不触发前面的通用说明。 | 两盘计数口径、核对状态和微信保留旧副本的回执 | PCConfig `tools/Invoke-CoreRecoveryMaintenance.ps1` 的 `Get-ColdExcludedDirectoryNames` 和 `tools/PersonalReplica.Cold.ps1` 的 `Invoke-PersonalReplicaColdSet`（含 H 冷备排除与微信保留上次完整副本规则）。两盘份数看 `tools/remote-computer-mcp/public_dashboard_storage.py`，G 盘核 `personal_hot_receipt` 的 `post_destination_files`，H 盘核 `collect_storage` 里的 `verified_root_count`、`auxiliary` 和微信保留旧套时的 `retained_wechat_manifest` |
 | backups/page.js:635 | “云盘剩余”里夸克标“主盘”，Google 标“云盘、邮件和相册共用” | 夸克的用途、Google 账号共用容量的范围 | 对照个人云盘技能 `personal-cloud/SKILL.md` 和 PCConfig `docs/runtime/dashboard-api-contract.md` 的 `/backups`、`/computer/storage` 共用配额说明，核 `quark` 和 `google_drive` 各自的读数 |
 
 ## 自动任务（`site-v2/live/automation/`）

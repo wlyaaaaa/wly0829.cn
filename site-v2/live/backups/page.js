@@ -35,6 +35,7 @@
     return groups;
   }
   const retiredG = s => s.g?.retired === true || s.id === 'codex_memory' && s.g?.state === 'disabled';
+  const keptWechat = s => s.id === 'wechat' && s.h?.receipt_status === 'retained_previous';
   const detail = s => esc(route(`/live/backup/?id=${encodeURIComponent(s.id)}`));
   const label = (s, name = s.name || s.id) => U.fieldHtml(U.privateField(s.name) || s.name?.visibility === 'pending' ? s.name : name,
     { name: '备份资料', place: 'title', kind: viewer });
@@ -299,7 +300,7 @@
       const archives = Number.isInteger(copy?.archive_count);
       const unit = ({ archive_payload_files: '个包内文件', verified_chain_files: '个镜像链文件',
         verified_managed_logical_files: '个受管文件' })[copy?.count_basis]
-        || (archives || cold && ['devconfig', 'timeaudit'].includes(s.id) ? '个受管文件' : '份');
+        || (archives || cold && ['devconfig', 'timeaudit'].includes(s.id) || s.id === 'wechat' && (key === 'g' || cold) ? '个受管文件' : '份');
       const countLabel = unit === '份' ? '份数' : '文件数';
       const cell = (state, label, lines = [], details = '', skippedFiles = false, coverage = '') => {
         const short = { '已确认有原件': '已确认', '上次确认有副本': '上次确认', '只核实部分副本': '部分核实',
@@ -443,9 +444,11 @@
         const note = `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>`;
         return cell('gap', '有文件跳过', [priorText(told), ...lines], note, true);
       }
-      const shownState = told ? 'gap' : gEvidenceOnly || unchecked && state === 'complete' ? 'unknown' : state;
+      const retained = cold && keptWechat(s) && copy.state === 'waiting' && state === 'complete' && !unchecked;
+      const shownState = retained ? 'waiting' : told ? 'gap' : gEvidenceOnly || unchecked && state === 'complete' ? 'unknown' : state;
       if (usageSentences.length > 1) return compactUsage(shownState, told ? '有缺' : gEvidenceOnly ? evidenceLabel : label);
-      return cell(shownState, priorText(told) || (gEvidenceOnly && evidenceLabel) || (unchecked && state === 'complete' && copyNotChecked) || label, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
+      const shownLabel = retained ? '保留上次完整副本，等 G 盘备齐' : priorText(told) || (gEvidenceOnly && evidenceLabel) || (unchecked && state === 'complete' && copyNotChecked) || label;
+      return cell(shownState, shownLabel, lines, causes.length ? `<details class="backup-note"><summary>副本说明</summary><div>${causes.join('<br>')}</div></details>` : '');
     };
     cells.clear();
     const sets = groups.flatMap(g => g.members), autoOpen = new Set();
@@ -518,10 +521,12 @@
     }
     shown.splice(3, 0, ...flagged);
     if (!sets.length) return U.html($('backup-matrix'), `<p class="pj-note">${esc(emptySets ? '没有备份资料' : missing('各类资料在各去处的副本'))}</p>`);
-    // 按需更新快核（M1332）：PCConfig 的 Invoke-CoreRecoveryMaintenance.ps1:1296–1311 排除 _staging，PersonalReplica.Cold.ps1:206–213、246–252 应用到 H 冷备。
-    // G 热镜像的份数由 public_dashboard_storage.py:303–318 汇总选中映射的 post_destination_files，H 盘的核对份数在同文件 1287–1307 汇总。
-    const differentCounts = sets.some(({ private_count, g, h }) => !private_count && (g?.required !== false || g.retired === true) && h?.required !== false
+    // 按需更新快核（M1332）：Get-ColdExcludedDirectoryNames 排除 _staging，PersonalReplica.Cold.ps1 应用到 H 冷备。
+    // 微信保留旧套时，public_dashboard_storage.py 的 retained_wechat_manifest 读的是上次完整清单。
+    const differences = sets.filter(({ private_count, g, h }) => !private_count && (g?.required !== false || g.retired === true) && h?.required !== false
       && Number.isFinite(g?.count) && Number.isFinite(h?.count) && g.count !== h.count);
+    const differentCounts = differences.some(s => !keptWechat(s));
+    const wechatNote = differences.some(keptWechat) ? '<p class="pj-note">微信的 G 盘和 H 盘文件数来自不同批次。H 盘保留上次的完整副本，等 G 盘备齐再换。</p>' : '';
     const history = d.task_history?.gap ? `<p class="pj-note">${textField(d.task_history.gap, '备份任务历史')}</p>` : '';
     const retired = (d.retired_drive || []).filter(row => ['devconfig', 'wechat'].includes(row.id));
     const driveDate = at => at ? new Date(at).toLocaleDateString('zh-CN', { timeZone: 'Asia/Shanghai', dateStyle: 'long' }) : '日期未核实';
@@ -533,7 +538,7 @@
     const more = extra.length ? toggle('extra', `另有 ${extra.length} 类活跃资料全部齐了（点开查看）`, `收起这 ${extra.length} 类活跃资料`) + fold('extra', table(extra.join(''))) : '';
     const archives = groups.filter(g => g.cold && !g.visible).map(groupName).join('、');
     const drawer = cold.length ? `<div class="backup-sheet backup-cold">${toggle('cold', `已折叠 · ${cold.length} 类静态冷档（${archives}） · G/H 一致 · 点开查看 ›`, `收起 ${cold.length} 类静态冷档`)}${fold('cold', table(cold.join(''), head))}</div>` : '';
-    D.backupTable($('backup-matrix'), sets, viewer, () => showMatrix(`<div class="backup-sheet">${table(shown.join(''), head)}${more}</div>${drawer}${tierNote()}${history}${countScopeNote}${driveHistory}`, autoOpen));
+    D.backupTable($('backup-matrix'), sets, viewer, () => showMatrix(`<div class="backup-sheet">${table(shown.join(''), head)}${more}</div>${drawer}${tierNote()}${history}${countScopeNote}${wechatNote}${driveHistory}`, autoOpen));
   }
   function memberName(g, s) {
     if (g.members.length === 1) return groupName(g);

@@ -1,13 +1,13 @@
 (() => {
   const U = window.LiveUI, K = window.StorageKit, { size } = K;
   function growthDays(item, volume, d) {
-    const daily = new Map(volume ? K.trail(volume, d).filter(p => p[1] != null).map(p => [K.dayId(p[0]), p]) : []);
+    const daily = new Map(volume ? K.trail(volume, d, true).filter(p => p[1] != null).map(p => [K.dayId(p[0]), p]) : []);
     return (item.days || []).map(day => {
       if (day.growth != null) return day;
       const previousDate = K.dayId(Date.parse(day.date + 'T00:00:00+08:00') - K.DAY);
       const current = daily.get(day.date), previous = daily.get(previousDate);
       if (!current || !previous) return { ...day,
-        gap: current ? '缺前一天的空闲读数' : '缺当天的空闲读数',
+        gap: current ? '缺前一天可比的空闲读数' : '缺当天可比的空闲读数',
         missing: [!previous && previousDate, !current && day.date].filter(Boolean) };
       return { ...day, at: new Date(current[0]).toISOString(), growth: previous[1] - current[1], fromFree: true };
     });
@@ -40,7 +40,7 @@
     const cell = (x, date) => {
       const day = x.days.find(row => row.date === date);
       if (!day) return '<td><small>当天没有记录</small></td>';
-      const gap = day.missing?.length === 2 ? '两天都没有空闲读数' : day.gap;
+      const gap = day.missing?.length === 2 ? '两天都没有可比的空闲读数' : day.gap;
       const value = day.growth == null ? `<small>${U.esc(gap)}${day.missing ? `（${U.esc(day.missing.join('、'))}）` : ''}</small>` : signed(day.growth);
       return `<td>${day.fromFree ? '<small>推算</small>' : ''}${value}${day.at ? `<small class="st-time">截至 ${U.esc(U.cutoffStamp(day.at))}</small>` : ''}</td>`;
     };

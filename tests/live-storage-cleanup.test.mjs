@@ -54,13 +54,13 @@ test('逐盘本人版列出全部用途，公开版不再合成“另有 N 条�
 test('每日净增用同一盘的相邻北京时间日期补值，缺日不跨过', () => {
   const { StorageGrowth: G } = load();
   const day = n => Date.parse(`2026-11-${n}T20:00:00+08:00`) / 1000;
-  const volume = { id: 'C:', space_history: { points: [[day(19), 200 * GiB], [day(20), 190 * GiB], [day(22), 160 * GiB]] } };
+  const volume = { id: 'C:', total: 500 * GiB, space_history: { basis_total: 500 * GiB, comparable_since: day(19), points: [[day(19), 200 * GiB], [day(20), 190 * GiB], [day(22), 160 * GiB]] } };
   const item = { days: [{ date: '2026-11-20' }, { date: '2026-11-21' }, { date: '2026-11-22' }, { date: '2026-11-23', growth: 0 }] };
   const rows = G.growthDays(item, volume);
   assert.equal(rows[0].growth, 10 * GiB);
   assert.equal(rows[0].fromFree, true);
-  assert.equal(rows[1].gap, '缺当天的空闲读数');
-  assert.equal(rows[2].gap, '缺前一天的空闲读数');
+  assert.equal(rows[1].gap, '缺当天可比的空闲读数');
+  assert.equal(rows[2].gap, '缺前一天可比的空闲读数');
   assert.equal(rows[3].growth, 0);
 });
 
@@ -187,16 +187,20 @@ test('自动清理回执：近 7 天合计、页首轻重顺序', () => {
 test('多久满：按近 14 天空闲的实际变化算，60 天内会满才写天数', () => {
   const { StorageKit: K } = load();
   const DAY = 86400, end = Date.parse('2026-11-22T00:00:00+08:00') / 1000;
-  const history = (freeAt) => ({ points: Array.from({ length: 21 }, (_, i) => [end - (20 - i) * DAY, freeAt(20 - i)]) });
+  const history = (total, freeAt) => ({ basis_total: total, comparable_since: end - 20 * DAY, points: Array.from({ length: 21 }, (_, i) => [end - (20 - i) * DAY, freeAt(20 - i)]) });
   const at = new Date(end * 1000).toISOString();
   // 空闲每天少 10 GB，还剩 200 GB：约 20 天满（后台的 days_to_full 不再用）
-  const shrinking = { total: 1000 * GiB, free: 200 * GiB, at, days_to_full: 500, space_history: history(d => (200 + d * 10) * GiB) };
+  const shrinking = { total: 1000 * GiB, free: 200 * GiB, at, days_to_full: 500, space_history: history(1000 * GiB, d => (200 + d * 10) * GiB) };
   assert.equal(K.outlook(shrinking), '约 20 天满');
+  // 缺少原容量依据的旧记录仍保留曲线，不拿来推算写满时间
+  const legacy = { ...shrinking, space_history: { points: shrinking.space_history.points } };
+  assert.equal(K.outlook(legacy), '数据还不够预测');
+  assert.equal(K.trail(legacy).length, 21);
   // 中间腾出过一大块，14 天里空闲净增：60 天内不会满
-  const cleaned = { total: 3000 * GiB, free: 987 * GiB, at, space_history: history(d => (d < 1 ? 987 : 400 + d * 5) * GiB) };
+  const cleaned = { total: 3000 * GiB, free: 987 * GiB, at, space_history: history(3000 * GiB, d => (d < 1 ? 987 : 400 + d * 5) * GiB) };
   assert.equal(K.outlook(cleaned), '60 天内不会满');
   // 只有两天读数：数据还不够预测
-  assert.equal(K.outlook({ total: 322 * GiB, free: 298 * GiB, at, space_history: { points: [[end - DAY, 300 * GiB], [end, 299 * GiB]] } }), '数据还不够预测');
+  assert.equal(K.outlook({ total: 322 * GiB, free: 298 * GiB, at, space_history: { basis_total: 322 * GiB, comparable_since: end - DAY, points: [[end - DAY, 300 * GiB], [end, 299 * GiB]] } }), '数据还不够预测');
   assert.equal(K.outlook({ state: 'offline' }), '离线');
   const finish = end * 1000 + 3600000;
   const data = { volumes: [shrinking], cleanup: { runs: [{

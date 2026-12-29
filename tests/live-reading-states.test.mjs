@@ -98,7 +98,7 @@ function backupPanel() {
     confirmedH, d: {}, batchFailed: false, copyNotChecked: '待确认', receiptField: () => '', tierSeen: false,
     ...part('backups/page', 'const waiting = cloud', 'const gap = (item', '({waiting,photoWait})', vars),
     photoTag: part('backups/page', 'function photoCounts', 'const toggle =', 'photoTag', {D, BAD, tableText: String}),
-    refreshLabels: {}, retiredG: () => false, textField: U.esc,
+    refreshLabels: {}, retiredG: () => false, keptWechat: part('backups/page', 'const keptWechat =', 'const detail =', 'keptWechat'), textField: U.esc,
     TIER: part('backups/page', 'const TIER =', 'const legacy =', 'TIER'), tableText: String, disclose: (a,b) => a+b});
   const qualify = part('backups/page', 'function qualify', 'const disclose', 'qualify', {...vars,
     names: {g: 'G 盘', h: 'H 盘', photos: '照片云'}, cellOf: (id, key) => cells.get(id + ':' + key),
@@ -131,6 +131,8 @@ test('H failures, waiting and unverified copies agree across detail, attention r
     assert.equal(card.tone, tone);
     assert.match(card.text, reason);
   }
+  const wechat = {id: 'wechat', h: {state: 'waiting', receipt_status: 'retained_previous', copy_evidence: {state: 'ready'}, count: 120, status_text: '保留上次完整副本'}, g: {required: false}, local: {required: false}, level: 'green'};
+  assert.match(row(wechat, 'h'), /1 在等 · 0 故障.*保留上次完整副本，等 G 盘备齐.*120 个受管文件/);
 });
 
 test('账本副本按各盘证据计数，待收说明照留，云端核对与实际失败分开', () => {
