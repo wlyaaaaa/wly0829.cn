@@ -340,6 +340,17 @@
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
   const directAge = (row, path) => row?.max_age_seconds?.[path] === 3600 &&
     !['home', 'home?view=header', 'pages/home-v1'].includes(path) ? 3_600_000 : 1_800_000;
+  function routeTimestamp(value) {
+    if (typeof value !== 'string' ||
+        !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)) return NaN;
+    const time = Date.parse(value), day = value.slice(0, 10);
+    // Date.parse 会把二月三十日归到三月。
+    return Number.isFinite(time) && new Date(day).toISOString().startsWith(day) ? time : NaN;
+  }
+  function routePublication(row, path, now, published = Date.parse(row.published_at ?? row.at)) {
+    const routeAt = Object.hasOwn(row.route_at || {}, path) ? routeTimestamp(row.route_at[path]) : published;
+    return published <= now && routeAt <= now ? Math.min(published, routeAt) : NaN;
+  }
   const groupAge = name => name === 'restart' ? 120_000 :
     ['security', 'smooth', 'smooth7d', 'backups', 'projects', 'blackbox'].includes(name) ? 3_600_000 : 1_800_000;
   const directHedge = 1_250, directBudget = 4_200;
@@ -408,9 +419,9 @@
     const row = index.generations[0];
     const file = Object.hasOwn(row?.routes || {}, path) ? row.routes[path] : null;
     if (!/^[a-f0-9]{32}$/.test(row?.id || '') || !validAudience(file)) throw Error('route-not-listed');
-    const now = performance.now(), published = Date.parse(row.published_at ?? row.at);
-    const lower = time.lower + now, upper = time.upper + now;
-    if (!(Date.parse(row.at) <= lower && published <= lower &&
+    const now = performance.now(), lower = time.lower + now, upper = time.upper + now;
+    const published = routePublication(row, path, lower);
+    if (!(Date.parse(row.at) <= lower && Number.isFinite(published) &&
         (last ? index.offline_generation === row.id : upper - published < directAge(row, path)))) throw Error('publication-time');
     return { id: row.id, at: row.at, file, published };
   }
@@ -423,7 +434,8 @@
     if (generation && row?.id !== generation) throw Error('directory-changed');
     if (!Object.hasOwn(row?.routes || {}, e.path)) throw Error('route-not-listed');
     // 在线目录已过期就直接回源。仍在有效期内的读口照旧在正文前后核准。
-    if (first.clock.upper + performance.now() - Date.parse(row.published_at ?? row.at) >= directAge(row, e.path))
+    const upper = first.clock.upper + performance.now();
+    if (!(upper - routePublication(row, e.path, upper) < directAge(row, e.path)))
       throw Error('publication-time');
     // 共用同一份起始目录的读口也共用它后面的首次在线核对。
     const before = await (first.proof ||= directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata')
@@ -668,11 +680,13 @@
   }
   function sharedGroupRoute(state, path) {
     const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
-    const now = performance.now(), published = Date.parse(publishedAt);
+    // 共享引用的第四项已经按该路的原获准时刻取早，组状态续期不能给它续期。
+    const now = performance.now(), lower = state.clock.lower + now;
+    const published = routePublication(state.value, path, lower, routeTimestamp(publishedAt));
     if (!/^[a-f0-9]{32}$/.test(id || '') || !validAudience(file) || !stampOf(at) ||
-        !(Date.parse(at) <= state.clock.lower + now && published <= state.clock.lower + now &&
+        !(Date.parse(at) <= lower &&
           state.clock.upper + now - published < directAge(state.value, path))) throw Error('group-shared');
-    return { id, at, file };
+    return { id, at, file, published };
   }
   async function readGroupShared(e, signal, allowed) {
     const first = await startGroup(signal), selected = sharedGroupRoute(first, e.path);
@@ -687,7 +701,8 @@
     if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
     const last = await groupState(signal), confirmed = sharedGroupRoute(last, e.path);
     if (!allowed() || last.value.rules !== first.value.rules ||
-        confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at) throw Error('group-shared-changed');
+        confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at ||
+        confirmed.published < selected.published) throw Error('group-shared-changed');
     return directPacket(last, selected, etag, false, body);
   }
   // 分组未就绪时在线读同批摘要和明细。旧回包带目录代号时沿用，换代则整对重读一次。

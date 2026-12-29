@@ -615,8 +615,8 @@
     const signature = JSON.stringify([picked, planWriting]);
     if (selectionActions.dataset.signature === signature) return;
     selectionActions.dataset.signature = signature;
-    U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"' + (picked ? '' : ' title="勾上的几行还没点办法"')
-      + (planWriting ? ' disabled title="正在保存选择"' : !picked ? ' disabled title="请先选择要办理的事项"' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
+    U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"'
+      + (planWriting ? ' disabled title="正在保存选择"' : !picked ? ' disabled title="勾上的几行还没点办法"' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
   }
   // 勾上的行里，选中的那颗办法按钮标成按下（绿字绿边）；行重画以后跟着 renderSelection 再标一遍
   function markPicks() {

@@ -417,13 +417,14 @@ test('origin fetch forwards allowed Origin and safe Sec-Fetch-Mode for REL2 view
 function visitorFixture(t, route, age = 0) {
   const start = Date.parse(at) + age, rules = 'd'.repeat(64);
   const generation = {id: '1'.repeat(32), at, routes: {[route]: 'f'.repeat(64)}};
-  const state = {start, marker: {}, reads: [], origin: () => Response.json({via: 'origin'})};
+  const state = {start, generation, marker: {}, reads: [], origin: () => Response.json({via: 'origin'})};
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: start});
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const step = url === oss ? 'metadata' : isProbe(url) ? 'probe' :
       url === index ? init.headers['If-None-Match'] ? 'confirm' : 'index' :
       url.includes('/generations/') ? 'body' : 'origin';
     state.reads.push(step);
+    if (step === 'origin') state.budget = init.headers['X-Live-Origin-Budget-Ms'];
     const reply = await state.onFetch?.(step, init.signal);
     if (init.signal.aborted) throw Error('aborted');
     if (reply instanceof Response) return reply;
@@ -438,11 +439,64 @@ function visitorFixture(t, route, age = 0) {
     const headers = {ETag: '"directory"'};
     if (step === 'confirm' && !state.renew) return new Response(null, {status: 304, headers});
     if (step === 'confirm') headers.ETag = '"renewed"';
-    const listed = step === 'confirm' ? {...generation, published_at: new Date().toISOString()} : generation;
+    const listed = step === 'confirm' ? {...generation, published_at: new Date().toISOString(), ...state.renew} : generation;
     return Response.json({v: 1, policy, rules, generations: [listed]}, {headers});
   });
   return state;
 }
+
+test('a renewed directory cannot extend a carried route or admit an invalid approval time', async t => {
+  const f = visitorFixture(t, 'home', 31 * 60_000), row = f.generation;
+  const recent = '2026-11-17T12:30:00Z';
+  row.published_at = recent;
+  const via = async () => (await (await call('home')).json()).via;
+  for (row.route_at of [undefined, {other: at}, {home: recent}, {home: '2026-11-17T12:30:00+00:00'},
+    {home: '2026-11-17T20:30:00.000001+08:00'}]) assert.equal(await via(), 'visitor');
+  for (const home of [at, null, 1, 'bad', '2026-11-17T12:30:00', '2026-11-17T20:31:01+08:00']) {
+    row.route_at = {home};
+    assert.equal(await via(), 'origin', String(home));
+  }
+  row.route_at = {home: recent};
+  row.published_at = at;
+  assert.equal(await via(), 'origin');
+  row.published_at = recent;
+  f.renew = {route_at: {home: at}};
+  for (const [method, headers] of [['GET'], ['HEAD'], ['GET', {'If-None-Match': '*'}]])
+    assert.equal((await call('home', method, headers)).headers.get('X-Live-Source'), null);
+});
+
+test('a 40-minute backup survives a transport retry only with a current approval and matching final check', async t => {
+  const f = visitorFixture(t, 'backups', 40 * 60_000), row = f.generation;
+  row.max_age_seconds = {backups: 3600};
+  f.origin = () => new Response(null, {status: 502});
+  const retry = () => call('backups', 'GET', {'X-Live-Origin-Sync': '1'});
+  assert.deepEqual(await (await retry()).json(), {via: 'visitor'});
+  row.published_at = new Date().toISOString();
+  row.route_at = {backups: at};
+  assert.equal((await retry()).status, 200);
+  const expired = new Date(Date.now() - 3_600_000).toISOString();
+  f.renew = {route_at: {backups: expired}};
+  assert.equal((await retry()).status, 503);
+  assert.equal(f.reads.at(-1), 'confirm');
+  f.renew = false;
+  row.route_at.backups = expired;
+  assert.equal((await retry()).status, 503);
+  assert.equal(f.reads.at(-1), 'index');
+
+  // Body arrives first. A delayed, different publication must still veto delivery.
+  row.route_at.backups = at;
+  f.reads.length = 0;
+  let release;
+  f.onFetch = step => step === 'metadata' ? new Promise(resolve => { release = resolve; }) : undefined;
+  const pending = retry();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(1000);
+  await new Promise(setImmediate);
+  assert.equal(f.reads.at(-1), 'body');
+  release(Response.json({v: 1, seq: 1, metadata_only: true, at, publication: {policy, audience, rules: audience}}));
+  assert.equal((await pending).status, 503);
+  assert.ok(!f.reads.includes('confirm'));
+});
 
 // Advance the actual abort timers and allow each resulting fetch/read to settle.
 async function timedResponse(t, pending) {
@@ -472,13 +526,17 @@ test('visitor retries finish before the browser deadline even after slow directo
   };
   for (const sync of [false, true]) {
     const began = Date.now();
-    const response = await timedResponse(t, request('chats', 'GET', sync ? {'X-Live-Origin-Sync': '1'} : {}));
+    const response = await timedResponse(t, request('chats', 'GET',
+      {'X-Live-Origin-Budget-Ms': '99999', ...(sync ? {'X-Live-Origin-Sync': '1'} : {})}));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {via: 'visitor'});
     assert.deepEqual(f.reads, [...(sync ? [] : ['metadata', 'index']), 'origin', 'probe', 'metadata', 'index', 'body', 'confirm']);
-    assert.ok(Date.now() - began < 28_000, 'elapsed ' + (Date.now() - began));
+    assert.ok(Date.now() - began < 26_000, 'elapsed ' + (Date.now() - began));
     const originMs = aborted.pop() - began - (sync ? 0 : 6500);
-    assert.ok(originMs > 0);
+    assert.equal(originMs, sync ? 18_000 : 11_500);
+    assert.equal(f.budget, String(originMs));
+    for (const key of ['Access-Control-Allow-Headers', 'Access-Control-Expose-Headers', 'Vary'])
+      assert.doesNotMatch(response.headers.get(key), /X-Live-Origin-Budget-Ms/i);
     t.diagnostic(`${sync ? 'sync' : 'unavailable directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
   }
   for (const [path, headers, limit, method = 'GET'] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
@@ -488,7 +546,7 @@ test('visitor retries finish before the browser deadline even after slow directo
     assert.equal(aborted.pop() - began - (method === 'HEAD' ? 6500 : 0), limit, path);
     assert.equal(f.reads.includes('index'), method === 'HEAD');
   }
-  for (const [delay, wait] of [[13_995, 5], [14_020, 1]]) {
+  for (const [delay, wait] of [[17_995, 5], [18_020, 1]]) {
     const pending = request('chats');
     await new Promise(setImmediate);
     t.mock.timers.tick(delay); // Late event loop resumes after the directory timer has fired.
@@ -496,6 +554,7 @@ test('visitor retries finish before the browser deadline even after slow directo
     const began = Date.now();
     t.mock.timers.tick(wait);
     assert.equal(aborted.pop() - began, wait);
+    assert.equal(f.budget, '1000');
     assert.equal((await timedResponse(t, pending)).status, 200);
   }
 });

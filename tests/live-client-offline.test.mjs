@@ -6,6 +6,67 @@ import edge from '../edge/edgeone/edge-functions/[[path]].js';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
 const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
 
+test('online directory and group references keep each route’s original approval through confirmation', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const now = Date.parse('2026-11-17T12:31:00Z'), at = '2026-11-17T12:30:00Z';
+  const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), policy = 'policy-11';
+  const headers = {Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store'};
+  const packet = {v: 1, seq: 1, at, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'}};
+  for (const group of [false, true]) {
+    const path = group ? 'home?view=header' : 'backups';
+    const read = async (approved, confirmed = approved, slow = false) => {
+      const {live, env} = harness(group ? 'items/' : 'backups/', false, source, 'wly0829.cn');
+      let bodies = 0;
+      env.setTimeout = (fn, ms) => { if (ms === 16) queueMicrotask(fn); return 1; };
+      env.fetch = async url => {
+        const stamp = bodies ? confirmed : approved;
+        if (url === directory) return Response.json({v: 1, policy, rules, direct_read: true, generations: [{
+          id, at, routes: {[path]: file}, published_at: at, max_age_seconds: slow ? {[path]: 3600} : {},
+          route_at: stamp === undefined ? {other: 'bad'} : {[path]: stamp},
+        }]}, {headers});
+        if (url.endsWith('items.state.json')) return Response.json({v: 1, state: 'ready', group: 'items',
+          generation: id, rules, valid_until: now / 1000 + 300, shared: {[path]: [id, file, at, stamp]}}, {headers});
+        if (url.endsWith('/fallback.json')) return Response.json({v: 1, seq: 1, metadata_only: true, at,
+          publication: {policy, rules, audience: file}});
+        if (url.endsWith(file + '.json.gz')) { bodies++; return Response.json({...packet, data: {via: 'cloud'}}); }
+        return Response.json({...packet, data: {via: 'origin'}});
+      };
+      const result = group ? await live.get('home', {view: 'header'}) : await live.get(path);
+      return [result.data.via, bodies];
+    };
+    const old = '2026-11-17T12:00:00Z';
+    for (const stamp of [at, '2026-11-17T12:30:00+00:00', '2026-11-17T20:30:00.123456+08:00'])
+      assert.deepEqual(await read(stamp), ['cloud', 1], path);
+    for (const stamp of [old, null, 'bad', '2026-11-17T12:30:00', '2026-11-17T12:32:00Z']) {
+      assert.deepEqual(await read(stamp), ['origin', 0], path);
+      assert.deepEqual(await read(at, stamp), ['origin', 1], path);
+    }
+    if (!group) {
+      assert.deepEqual(await read(undefined), ['cloud', 1]);
+      assert.deepEqual(await read(old, old, true), ['cloud', 1]);
+    }
+  }
+});
+
+test('items confirmation has only the applicable disabled hint', () => {
+  const page = readFileSync(new URL('../site-v2/live/items/page.js', import.meta.url), 'utf8');
+  const render = page.slice(page.indexOf('function renderSelection()'), page.indexOf('function markPicks()'));
+  for (const [picked, planWriting, title] of [[0, false, '勾上的几行还没点办法'], [0, true, '正在保存选择'],
+    [1, true, '正在保存选择'], [1, false, '']]) {
+    const selectionActions = {dataset: {}};
+    vm.runInNewContext(render + '\nrenderSelection()', {
+      selected: new Map([['one', true]]), selectable: new Map([['one', {}]]), planWriting, selectionActions,
+      planPicks: new Map(picked ? [['one', 'ack']] : []), rowIntents: () => ['ack'], markPicks() {},
+      selection: {classList: {toggle() {}}, setAttribute() {}}, KIND: {}, reportCount: 0,
+      document: {querySelectorAll: () => [{dataset: {selectItem: 'one'}}]},
+      $: () => ({}), U: {html: (node, value) => { node.html = value; }},
+    });
+    const {html} = selectionActions;
+    assert.deepEqual([...html.matchAll(/\btitle="([^"]*)"/g)].map(m => m[1]), title ? [title] : []);
+    assert.equal(/\bdisabled\b/.test(html), !!title);
+  }
+});
+
 test('after an access write, only a new access read can update subscribers and the ETag', async () => {
   const at = new Date().toISOString(), viewer = {kind: 'owner', device: 'ok'}, token = 'a'.repeat(43);
   const requests = [], replies = [], events = {}, shown = [];
