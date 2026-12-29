@@ -29,6 +29,8 @@ def capture(release_id=None):
         (snapshot / 'docs/contracts').mkdir(parents=True)
         for path in [source / 'release.json', source / 'AGENTS.md', *(source / 'docs/contracts').glob('agents.*.md')]:
             copyfile(path, snapshot / path.relative_to(source))
+        if (source / 'rules-catalog.json').is_file():
+            copyfile(source / 'rules-catalog.json', snapshot / 'rules-catalog.json')
         yield snapshot
 
 
