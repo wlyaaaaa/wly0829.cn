@@ -84,6 +84,9 @@ test('paired public view retains a slow first directory even when the parallel e
 test('429 retries a cursor and a bounded detail, and puts the root screen in history mode', async () => {
   for (const cursor of [false, true]) {
     const { live, env } = harness('item/', true);
+    // The bounded retry subtracts elapsed time before scheduling. Hold the clock still for the exact delay.
+    const now = Date.now();
+    env.Date = class extends Date { static now() { return now; } };
     let n = 0;
     env.setTimeout = (fn, ms) => { if (ms === 60000) queueMicrotask(fn); return 1; };
     env.fetch = async url => !url.startsWith(base) ? Response.json({})
@@ -128,10 +131,12 @@ test('connect and access treat 408 and 429 as unavailable, and manual refresh by
 test('a timed-out cursor retries, and a filtered 503 never substitutes the unfiltered cloud list', async () => {
   const {live, env} = harness('items/?project=agents', true);
   let calls = 0;
-  env.setTimeout = (fn, ms) => { if (ms === 2000) queueMicrotask(fn); return 1; };
-  env.fetch = async () => ++calls === 1 ? new Response(null, {status: 408}) : Response.json(reading(new Date().toISOString(), true));
+  const waits = [];
+  env.setTimeout = (fn, ms) => { if ([2000, 5000].includes(ms)) { waits.push(ms); queueMicrotask(fn); } return 1; };
+  env.fetch = async () => ++calls <= 2 ? new Response(null, {status: 408}) : Response.json(reading(new Date().toISOString(), true));
   assert.equal((await live.get('items/closed', {cursor: '50'})).meta.status, 200);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
+  assert.deepEqual(waits, [2000, 5000]);
   const filtered = harness('tasks/?project=agents', true);
   const urls = [];
   filtered.env.fetch = async url => { urls.push(url); return new Response(null, {status: 503}); };
@@ -141,4 +146,67 @@ test('a timed-out cursor retries, and a filtered 503 never substitutes the unfil
   assert.equal(state.readFailed, true);
   assert.equal(urls.length, 1);
   assert.match(urls[0], /tasks\?project=agents/);
+});
+
+test('408 ignores an unconfirmed online response and retains an approved backup during a directory timeout', async () => {
+  const timeout = () => Response.json({text: 'timed out', link: {state: 'online'}}, {status: 408});
+  const filtered = harness('items/?project=agents', true);
+  filtered.env.fetch = async () => timeout();
+  const failed = await filtered.live.get('items', {project: 'agents'});
+  assert.equal(failed.text, '正在重试');
+  assert.notEqual(failed.link.state, 'online');
+  const {live, env} = harness('backups/', true);
+  const at = new Date(Date.now() - 65 * 60_000).toISOString();
+  let shown, unavailable = false;
+  env.fetch = async url => {
+    if (url.startsWith(base)) return timeout();
+    if (url.endsWith('/index.json')) return unavailable ? timeout() : directory('backups', at);
+    if (url.endsWith('/fallback.json')) return proof(at);
+    return Response.json(reading(at));
+  };
+  live.watch('backups', null, {link: state => shown = state});
+  await flush();
+  assert.equal(shown.meta.source, 'fallback');
+  unavailable = true;
+  await live.refreshPath('backups', true); await flush();
+  assert.equal(shown.data?.at, at);
+  assert.equal(shown.viewer.kind, 'public');
+});
+
+test('only Antigravity live tabs pause after 15 idle minutes and resume without duplicate polls', async () => {
+  for (const embedded of [true, false]) {
+    const setup = `globalThis.navigator = {userAgent: "${embedded ? 'Chrome/134 Antigravity/1' : 'Chrome/134'}"};
+      document.hidden = false; document.events = {};
+      document.addEventListener = (type, fn) => { document.events[type] = fn; };`;
+    const {live, env} = harness('', true, setup + src('_lib/live-client'));
+    let now = Date.now(), calls = 0, tick;
+    env.Date = class extends Date { static now() { return now; } };
+    env.setInterval = fn => { assert.ok(!tick); return tick = fn; };
+    env.clearInterval = () => { tick = null; };
+    env.fetch = async url => {
+      if (url.startsWith(base)) calls++;
+      return Response.json(reading(new Date(now).toISOString(), true));
+    };
+    live.watch('computer/hardware', null, {});
+    await flush();
+    assert.equal(calls, 1);
+    now += 899000; tick(); await flush();
+    assert.equal(calls, 2);
+    if (!embedded) { now += 10000; tick(); await flush(); assert.equal(calls, 3); continue; }
+    env.document.events.scroll();
+    now += 899000; tick(); await flush();
+    assert.equal(calls, 3);
+    for (const event of ['wheel', 'keydown', 'pointerdown', 'scroll', 'manual']) {
+      const before = calls;
+      now += 900000; tick(); await flush();
+      assert.equal(tick, null);
+      assert.equal(calls, before);
+      if (event === 'manual') await live.refresh(false, true);
+      else env.document.events[event]();
+      await flush();
+      assert.equal(calls, before + 1);
+      now += 5000; tick(); await flush();
+      assert.equal(calls, before + 2);
+    }
+  }
 });
