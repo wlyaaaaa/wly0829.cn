@@ -63,8 +63,8 @@ test('初查、502 和同步 504 重读按解析完成时刻判龄，仍拒未�
     if (url.includes('host-watch')) return Response.json({ state: 'online', checked_at: iso(now) });
     if (url.includes('/generations/')) return ok();
     if (!url.endsWith('index.json')) { origin++; return new Response(null, { status: status || 503 }); }
-    const headers = { ETag: '"index"' };
-    if (init.headers['If-None-Match']) { confirms++; return new Response(null, { status: 304, headers }); }
+    const headers = { ETag: `"index-${status}-${future}-${origin}"` };
+    if (init.headers['If-None-Match'] === headers.ETag) { confirms++; return new Response(null, { status: 304, headers }); }
     const stamp = iso(now + (future ? 1201 : 200)), listed = !status || origin;
     const index = Response.json({ v: 1, ...publication, generations: [{ id: '1'.repeat(32), at: stamp,
       published_at: stamp, routes: listed ? { items: 'f'.repeat(64) } : {} }] }, { headers });

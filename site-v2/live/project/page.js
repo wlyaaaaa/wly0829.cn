@@ -1718,8 +1718,9 @@
     const supply = d.id === 'agents';
     const skillsHref = d.skills_href || ((d.sections || []).some(s => s.id === 'skills') ? '#skills' : '');
     const visible = skillGuides(d);
-    if (visible && (supply || visible !== c.skills || partial('skills')) && Number.isFinite(c.skills)) {
-      const label = `${supply ? '提供' : '名下'} ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能`;
+    if (visible && (supply || visible !== c.skills || partial('skills'))) {
+      const label = Number.isFinite(c.skills)
+        ? `${supply ? '提供' : '名下'} ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能` : '技能讲解';
       const title = esc(`${label}，可看 ${visible} 篇讲解`);
       out.push(`<a href="${esc(route(skillsHref))}" class="pj-cell" title="${title}" aria-label="${title}"><span class="pj-cell__k">${esc(label)}${metricArrow}</span><span class="pj-cell__v"><small class="pj-atleast">可看</small><b>${visible}</b><small>篇讲解</small></span></a>`);
     } else go(c.skills, supply ? '提供' : '名下技能', supply ? '个技能' : '个', skillsHref, 'skills');

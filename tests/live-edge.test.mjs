@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {gzipSync, gunzipSync} from 'node:zlib';
+import {gzipSync} from 'node:zlib';
 import handle from '../edge/edgeone/edge-functions/[[path]].js';
 
 const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
@@ -13,6 +13,14 @@ const audience = 'a'.repeat(64);
 const call = (path = 'home', method = 'GET', headers = {}) =>
   handle({request: new Request(origin + path, {method, headers})});
 
+// Both directory reads may now be conditional. Each visitor attempt has its own signal.
+const started = new WeakSet();
+function confirming({signal}) {
+  if (started.has(signal)) return true;
+  started.add(signal);
+  return false;
+}
+
 test('computer response wins; an unverifiable cloud bundle only gives the public timestamp', async () => {
   const restore = globalThis.fetch;
   let online = true, cloudReads = 0, generation = audience;
@@ -24,7 +32,7 @@ test('computer response wins; an unverifiable cloud bundle only gives the public
     if (url === oss) {
       cloudReads++;
       assert.equal(init.cache, 'no-store');
-      assert.equal(init.headers, undefined);
+      assert.deepEqual(init.headers, {'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'});
       return Response.json({metadata_only: true, at, publication: {policy, audience: generation},
         resources: {'chats/synthetic': packet}});
     }
@@ -194,7 +202,7 @@ test('initial and renewed directories accept plain or precompressed JSON across 
     if (url !== index) return Response.json({via: url.includes('/generations/') ? 'oss' : 'origin'});
     const confirm = reads++ === 1;
     assert.equal(options.headers['Accept-Encoding'], 'identity');
-    assert.equal(options.headers['If-None-Match'], confirm ? '"first"' : undefined);
+    if (confirm) assert.equal(options.headers['If-None-Match'], '"first"');
     const routes = confirm && withdrawn ? {} : {items: file};
     const body = JSON.stringify({v: 1, policy, rules, generations: [{id, at, routes}]});
     const headers = {ETag: confirm ? '"next"' : '"first"'};
@@ -207,6 +215,53 @@ test('initial and renewed directories accept plain or precompressed JSON across 
     assert.equal(response.headers.get('X-Live-Edge-Error'), null);
     assert.equal((await response.json()).via, withdrawn ? 'origin' : 'oss');
     assert.equal(reads, 2);
+  }
+});
+
+test('OSS revalidates both versions on every read, replaces a changed directory and drops failed proofs', async t => {
+  const rules = 'rules', file = 'f'.repeat(64), seen = [], reads = [];
+  let version = 1, fail, revoke = false;
+  t.mock.method(Date, 'now', () => Date.parse(at) + 1000);
+  t.mock.method(globalThis, 'fetch', async (url, init) => {
+    if (url.includes('/generations/')) {
+      if (revoke) version++;
+      return Response.json({id: url.split('/').at(-2)});
+    }
+    if (url !== oss && url !== index) return Response.json({via: 'origin'});
+    const meta = url === oss, key = meta ? 'meta' : 'dir', tag = '"' + key + (meta ? 0 : version) + '"';
+    const prior = init.headers['If-None-Match'];
+    seen.push([key, init.cache, prior]);
+    if (fail === key) return new Response(null, {status: 404});
+    if (fail === key + '-network') throw TypeError('fetch failed');
+    if (fail === key + '-wrong') return new Response(null, {status: 304, headers: {ETag: '"wrong"'}});
+    if (prior === tag) return new Response(null, {status: 304, headers: {ETag: tag}});
+    const value = meta ? {at, metadata_only: true, publication: {policy, rules, audience}} :
+      {v: 1, policy, rules, generations: [{id: String(version).repeat(32), at, routes: {home: file}}], pad: 'x'.repeat(143 * 1024)};
+    const result = new Response(gzipSync(JSON.stringify(value)), {headers: {ETag: tag}});
+    const read = result.arrayBuffer.bind(result);
+    result.arrayBuffer = () => { reads.push(tag); return read(); };
+    return result;
+  });
+  const via = async () => (await call()).json();
+  assert.equal((await via()).id, '1'.repeat(32));
+  seen.length = 0;
+  assert.equal((await via()).id, '1'.repeat(32));
+  assert.deepEqual(seen, [['meta', 'no-store', '"meta0"'], ['dir', 'no-store', '"dir1"'], ['dir', 'no-store', '"dir1"']]);
+  assert.deepEqual(reads, ['"meta0"', '"dir1"']);
+  version++;
+  assert.equal((await via()).id, '2'.repeat(32));
+  revoke = true;
+  assert.equal((await via()).via, 'origin');
+  revoke = false;
+  assert.equal((await via()).id, '3'.repeat(32));
+  assert.deepEqual(reads.slice(2), ['"dir2"', '"dir3"']);
+  for (const key of ['dir', 'meta']) for (const reason of ['', '-network', '-wrong']) {
+    fail = key + reason;
+    assert.equal((await via()).via, 'origin', fail);
+    seen.length = 0;
+    fail = null;
+    assert.equal((await via()).id, '3'.repeat(32));
+    assert.equal(seen.find(([name]) => name === key)[2], undefined, 'no validator after failure');
   }
 });
 
@@ -225,7 +280,7 @@ test('a missing route goes to the origin; an unavailable generation asks for the
       assert.equal(options.headers['Cache-Control'], 'no-cache');
       assert.equal(options.headers['Accept-Encoding'], 'identity');
       if (invalidated) return new Response(null, {status: 404});
-      const etag = options.headers['If-None-Match'];
+      const etag = confirming(options) && options.headers['If-None-Match'];
       assert.notEqual(options.method, 'HEAD');
       if (etag && !directoryRenewed) {
         assert.equal(etag, directoryHeaders.ETag);
@@ -331,7 +386,8 @@ test('only a transport failure with matching, still published visitor content ca
     }
     if (url === index) {
       const headers = {ETag: '"version"'};
-      if (init.headers['If-None-Match']) {
+      if (confirming(init)) {
+        assert.equal(init.headers['If-None-Match'], headers.ETag);
         calls.confirm++;
         if (scenario.expires) time += 10 * 60_000;
         return new Response(null, {status: scenario.revoked ? 404 : 304, headers});
@@ -421,7 +477,7 @@ function visitorFixture(t, route, age = 0) {
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: start});
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const step = url === oss ? 'metadata' : isProbe(url) ? 'probe' :
-      url === index ? init.headers['If-None-Match'] ? 'confirm' : 'index' :
+      url === index ? confirming(init) ? 'confirm' : 'index' :
       url.includes('/generations/') ? 'body' : 'origin';
     state.reads.push(step);
     if (step === 'origin') state.budget = init.headers['X-Live-Origin-Budget-Ms'];
@@ -559,12 +615,13 @@ test('visitor retries finish before the browser deadline even after slow directo
   }
 });
 
-for (const route of ['chats', 'automation']) test(`${route} streams large JSON from both sources without buffering`, async t => {
+for (const route of ['chats', 'automation', 'home', 'home?view=header', 'pages/home-v1']) test(`${route} streams large JSON without buffering`, async t => {
   const f = visitorFixture(t, route);
   const json = JSON.stringify({route, text: '大'.repeat(route === 'chats' ? 1_981_970 : 367_345)});
   assert.ok(Buffer.byteLength(json) > 1024 * 1024);
   let buffered = 0;
   for (const source of ['origin', 'body']) for (const gzip of [false, true]) {
+    if (route === 'pages/home-v1' && source === 'origin') continue;
     f.reads.length = 0;
     f.onFetch = step => {
       if (step !== source) return;
@@ -581,10 +638,10 @@ for (const route of ['chats', 'automation']) test(`${route} streams large JSON f
     assert.equal(response.status, 200);
     assert.deepEqual(f.reads, source === 'origin' ? ['origin'] : ['metadata', 'index', 'body', 'confirm']);
     assert.match(response.headers.get('Server-Timing'), source === 'origin' ? /live_upstream_headers;/ : /live_body_headers;/);
-    assert.equal(response.headers.get('Content-Encoding'), gzip ? 'gzip' : null);
-    assert.equal(response.headers.get('X-Live-Compression'), gzip ? 'gzip-stream' : 'identity-stream');
+    assert.equal(response.headers.get('Content-Encoding'), null);
+    assert.equal(response.headers.get('X-Live-Compression'), 'identity-stream');
     const bytes = Buffer.from(await response.arrayBuffer());
-    assert.ok((gzip ? gunzipSync(bytes) : bytes).equals(Buffer.from(json)), 'complete original JSON');
+    assert.ok(bytes.equals(Buffer.from(json)), 'complete original JSON');
   }
 });
 
@@ -606,10 +663,11 @@ test('visitor gzip without a header is recognized even across chunk boundaries',
   }
 });
 
-test('an unavailable gzip encoder leaves the original JSON stream readable', async t => {
+test('decoded JSON never starts a gzip encoder', async t => {
   visitorFixture(t, 'automation');
-  t.mock.method(globalThis, 'CompressionStream', class { constructor() { throw Error('unavailable'); } });
+  const encoder = t.mock.method(globalThis, 'CompressionStream');
   const response = await call('automation', 'GET', {'Accept-Encoding': 'gzip'});
+  assert.equal(encoder.mock.callCount(), 0);
   assert.equal(response.headers.get('Content-Encoding'), null);
   assert.equal(response.headers.get('X-Live-Compression'), 'identity-stream');
   assert.deepEqual(await response.json(), {via: 'visitor'});
@@ -640,7 +698,7 @@ for (const route of ['computer/charts', 'chats']) test(`failed confirmation canc
     };
     const response = await call(route, 'GET', route === 'chats' ? {'Accept-Encoding': 'gzip'} : {});
     assert.equal(response.headers.get('X-Live-Source'), null);
-    assert.deepEqual(route === 'chats' ? JSON.parse(gunzipSync(await response.arrayBuffer())) : await response.json(), {via: 'origin'});
+    assert.deepEqual(await response.json(), {via: 'origin'});
     assert.deepEqual(f.reads.slice(-2), ['confirm', 'origin']);
     assert.ok(cancelled && signal.aborted);
   }
@@ -665,8 +723,7 @@ test('curve first byte must arrive before committing origin headers or bypassing
         assert.equal((await response.json()).error, 'snapshot_unavailable');
       } else {
         assert.equal(response.headers.get('X-Live-Source'), 'visitor-content');
-        const bytes = Buffer.from(await response.arrayBuffer());
-        assert.deepEqual(JSON.parse(accept['Accept-Encoding'] ? gunzipSync(bytes) : bytes), {via: 'visitor'});
+        assert.deepEqual(await response.json(), {via: 'visitor'});
       }
     }
   }
@@ -743,7 +800,7 @@ test('X-Live-Origin-Sync bypasses initial OSS visitor content without leaking up
     if (isProbe(url)) return Response.json({state: 'online', checked_at: new Date(now).toISOString()});
     if (url === index) {
       calls.directory++;
-      if (init?.headers?.['If-None-Match']) return new Response(null, {status: 304, headers: {ETag: '"dir"'}});
+      if (init.headers['If-None-Match'] === '"dir"') return new Response(null, {status: 304, headers: {ETag: '"dir"'}});
       return Response.json({v: 1, policy, rules, generations: [{id, at, published_at: at, routes: {
         ledger: file, 'pages/home-v1': file,
       }}]}, {headers: {ETag: '"dir"'}});

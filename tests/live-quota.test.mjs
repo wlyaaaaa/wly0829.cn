@@ -46,7 +46,7 @@ test('429 HTML and opaque CORS failures use only approved public data and recove
       assert.equal(shown.meta.source, 'fallback');
       assert.equal(leaked, false);
       assert.match(shown.conn.say, /公开备用/);
-      if (!opaque) { assert.match(shown.conn.say, /访问已达上限/); assert.ok(waits.includes(30000)); }
+      if (!opaque) { assert.match(shown.conn.say, /访问已达上限/); assert.ok(waits.includes(60000)); }
       await live.refreshPath(path, true); await flush();
       assert.equal(shown.data?.at, at, 'a second failure must not clear the approved backup');
       assert.equal(shown.viewer.kind, 'public');
@@ -85,7 +85,7 @@ test('429 retries a cursor and a bounded detail, and puts the root screen in his
   for (const cursor of [false, true]) {
     const { live, env } = harness('item/', true);
     let n = 0;
-    env.setTimeout = (fn, ms) => { if ([2000, 5000].includes(ms)) queueMicrotask(fn); return 1; };
+    env.setTimeout = (fn, ms) => { if (ms === 60000) queueMicrotask(fn); return 1; };
     env.fetch = async url => !url.startsWith(base) ? Response.json({})
       : ++n === 1 ? quota() : Response.json(reading(new Date().toISOString(), true));
     if (!cursor) live.watch('items/demo', null, { retrying() {} });
@@ -99,4 +99,46 @@ test('429 retries a cursor and a bounded detail, and puts the root screen in his
   const state = await live.get('screen');
   assert.ok(state.offline && !state.hostOff);
   assert.equal((await live.screenHistory()).emptyToday, true);
+});
+
+test('connect and access treat 408 and 429 as unavailable, and manual refresh bypasses backoff', async () => {
+  for (const [page, path] of [['../mcp/', 'connect'], ['../computer-access/', 'access']]) for (const status of [408, 429]) {
+    const { live, env } = harness(page, true);
+    let calls = 0, shown;
+    const waits = [];
+    env.setTimeout = (fn, ms) => { waits.push(ms); return 1; };
+    env.fetch = async url => !url.startsWith(base) ? Response.json({}) : ++calls > 1
+      ? Response.json(reading(new Date().toISOString(), true)) : status === 429 ? quota() : new Response(null, { status });
+    live.watch(path, null, { link: state => shown = state });
+    await flush();
+    assert.equal(shown.meta.status, status);
+    assert.equal(shown.offline, true);
+    if (status === 429) {
+      assert.ok(waits.includes(60000));
+      await live.refresh(true);
+      await live.refresh();
+      assert.equal(calls, 1);
+    }
+    await live.refresh(false, true);
+    assert.equal(calls, 2);
+    assert.equal(shown.offline, false);
+  }
+});
+
+test('a timed-out cursor retries, and a filtered 503 never substitutes the unfiltered cloud list', async () => {
+  const {live, env} = harness('items/?project=agents', true);
+  let calls = 0;
+  env.setTimeout = (fn, ms) => { if (ms === 2000) queueMicrotask(fn); return 1; };
+  env.fetch = async () => ++calls === 1 ? new Response(null, {status: 408}) : Response.json(reading(new Date().toISOString(), true));
+  assert.equal((await live.get('items/closed', {cursor: '50'})).meta.status, 200);
+  assert.equal(calls, 2);
+  const filtered = harness('tasks/?project=agents', true);
+  const urls = [];
+  filtered.env.fetch = async url => { urls.push(url); return new Response(null, {status: 503}); };
+  const state = await filtered.live.get('tasks', {project: 'agents'});
+  assert.equal(state.meta.status, 503);
+  assert.equal(state.data, null);
+  assert.equal(state.readFailed, true);
+  assert.equal(urls.length, 1);
+  assert.match(urls[0], /tasks\?project=agents/);
 });

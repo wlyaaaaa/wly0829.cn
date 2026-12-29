@@ -162,6 +162,7 @@ window.PROJECT_CONFIG = {
     "一人制片厂": "/video-scaffold/project.html",
     "一本规矩": "/agents/一本规矩.html",
     "一页说清": "/agents/report-page.html",
+    "个人云盘": "/pcconfig/personal-cloud.html",
     "中文速记员": "/chinese-asr/project.html",
     "云端中转": "/agents/cloud-asset-channel.html",
     "云端存底": "/personal-media/云端存底.html",

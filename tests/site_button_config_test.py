@@ -125,6 +125,20 @@ class ButtonConfigTests(unittest.TestCase):
             self.assertEqual(ids['project'], ids['same'])
             self.assertNotEqual(ids['project'], ids['solo'])
 
+    def test_source_without_a_live_cover(self):
+        build = runpy.run_path(str(Path(__file__).resolve().parents[1] / 'scripts' / 'build-site.py'))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            project = root / 'no-live-cover'
+            project.mkdir()
+            (project / 'project.html').touch()
+            page = project / 'content.js'
+            page.write_text('window.PROJECT_CONFIG = {"repository":"org/demo"};\nwindow.PAGE_DATA = {"project":[{}]};')
+            self.assertEqual(build['connect_cockpit'](root, set()), 1)
+            self.assertEqual(build['connect_cockpit'](root, set()), 0)
+            self.assertIn('https://github.com/org/demo', page.read_text('utf8'))
+            self.assertNotIn('/live/project/', page.read_text('utf8'))
+
     def test_registry_flip_removes_source_buttons_and_details_without_touching_live_links(self):
         scripts = Path(__file__).resolve().parents[1] / 'scripts'
         build = runpy.run_path(str(scripts / 'build-site.py'))

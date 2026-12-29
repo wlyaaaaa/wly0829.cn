@@ -12,6 +12,10 @@ const VISITOR_WAIT = 7000, SNAPSHOT_WAIT = 5000, RECOVERY_WAIT = 8000;
 const remaining = (limit, deadline = Infinity) => Math.max(1, Math.min(limit, deadline - Date.now()));
 const FALLBACK_POLICY = 'policy-11'; // Same generation as the PCConfig exporter and live client.
 const HOST_WATCH_URL = 'https://wly-host-watch.password-factor-service.workers.dev/';
+const decoder = new TextDecoder();
+const directoryUrl = VISITOR_CONTENT + 'index.json';
+// Only two fixed URLs. Keep parsed data, never a response, stream or request.
+const ossVersions = new Map();
 async function transformBytes(stream, bytes) {
   const writer = stream.writable.getWriter(), reader = stream.readable.getReader();
   const reading = async () => {
@@ -48,7 +52,7 @@ function acceptsGzip(header) {
 
 // EdgeOne limits arrayBuffer() to 1 MB. OSS can omit the gzip header and
 // fetch can retain it after decoding, so check the bytes before forwarding.
-async function jsonStream(response, request, headers, signal) {
+async function jsonStream(response, clientEncoding, headers, signal) {
   const [probe, stream] = response.body.tee();
   const reader = probe.getReader();
   // Cancellation of one tee branch need not settle until the other finishes.
@@ -67,15 +71,10 @@ async function jsonStream(response, request, headers, signal) {
     };
     const first = await nextChunk();
     const packed = first[0] === 0x1f && (first[1] ?? (await nextChunk())[0]) === 0x8b;
-    const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
+    // Leave already decoded JSON to the gateway's native compression.
     if (packed) {
-      if (gzip) headers.set('Content-Encoding', 'gzip');
+      if (acceptsGzip(clientEncoding)) headers.set('Content-Encoding', 'gzip');
       else body = stream.pipeThrough(new DecompressionStream('gzip'));
-    } else if (gzip) {
-      try {
-        body = stream.pipeThrough(new CompressionStream('gzip'));
-        headers.set('Content-Encoding', 'gzip');
-      } catch { /* Keep the plain stream if the runtime cannot start gzip. */ }
     }
   } catch (error) {
     stream.cancel().catch(() => {});
@@ -92,7 +91,51 @@ async function readOssJson(response) {
   // OSS 预压缩对象即使请求 identity 也可能返回 gzip；运行时解压后仍可能保留响应头。
   const bytes = new Uint8Array(await response.arrayBuffer());
   const plain = bytes[0] === 0x1f && bytes[1] === 0x8b ? await gunzip(bytes) : bytes;
-  return JSON.parse(new TextDecoder().decode(plain));
+  return JSON.parse(decoder.decode(plain));
+}
+
+async function readVersion(url, signal, debug, confirm) {
+  // Always revalidate. Confirm against this request's original version even if
+  // another request has replaced the isolate's copy while the body was opening.
+  const prior = confirm || ossVersions.get(url);
+  const headers = {'Cache-Control': 'no-cache', 'Accept-Encoding': 'identity'};
+  if (prior) headers['If-None-Match'] = prior.etag;
+  try {
+    const get = () => fetch(url, {cache: 'no-store', signal, headers});
+    const response = debug ? await visitorTimed(debug, 'live_directory', get) : await get();
+    const {status} = response, etag = response.headers.get('ETag');
+    if (status === 304 && prior && etag === prior.etag && !signal.aborted) {
+      const modified = response.headers.get('Last-Modified');
+      return modified ? {...prior, modified} : prior;
+    }
+    if (status !== 200 || url === directoryUrl && !etag || signal.aborted) {
+      ossVersions.delete(url);
+      response.body?.cancel().catch(() => {});
+      return {status};
+    }
+    if (confirm && etag === confirm.etag) {
+      response.body?.cancel().catch(() => {});
+      return confirm;
+    }
+    if (debug) debug.step = 'parse-directory';
+    const value = debug ? await visitorTimed(debug, 'live_directory_json', () => readOssJson(response))
+      : await readOssJson(response);
+    const row = {status, etag, value, modified: response.headers.get('Last-Modified')};
+    if (signal.aborted) throw Error('snapshot');
+    if (etag && (url === directoryUrl ? validVisitorDirectory(value) : validSnapshot(value))) ossVersions.set(url, row);
+    else ossVersions.delete(url);
+    return row;
+  } catch (error) {
+    ossVersions.delete(url);
+    throw error;
+  }
+}
+
+function validSnapshot(value) {
+  const proof = value?.publication;
+  return value?.metadata_only === true && proof?.policy === FALLBACK_POLICY &&
+    typeof proof.audience === 'string' && /^[a-f0-9]{64}$/.test(proof.audience) &&
+    typeof value.at === 'string' && Number.isFinite(Date.parse(value.at));
 }
 
 async function cloudSnapshot(resource, deadline) {
@@ -101,15 +144,10 @@ async function cloudSnapshot(resource, deadline) {
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), remaining(SNAPSHOT_WAIT, deadline));
   let value, modified;
   try {
-    const response = await fetch(OSS_FALLBACK_URL, {cache: 'no-store', signal: controller.signal});
-    if (!response.ok) throw Error('snapshot');
-    modified = response.headers.get('Last-Modified');
-    value = await readOssJson(response);
+    ({value, modified} = await readVersion(OSS_FALLBACK_URL, controller.signal));
   } finally { clearTimeout(timer); }
-  const proof = value?.publication;
-  if (value?.metadata_only !== true || proof?.policy !== FALLBACK_POLICY ||
-      typeof proof.audience !== 'string' || !/^[a-f0-9]{64}$/.test(proof.audience) ||
-      typeof value.at !== 'string' || !Number.isFinite(Date.parse(value.at))) throw Error('snapshot');
+  if (!validSnapshot(value)) throw Error('snapshot');
+  const proof = value.publication;
   const observed = value.resources?.[resource]?.at;
   const at = typeof observed === 'string' && Number.isFinite(Date.parse(observed)) ? new Date(observed).toISOString() : null;
   const instant = Date.now(), received = Date.parse(modified);
@@ -216,7 +254,7 @@ function visitorPublicationTime(generation, route, now, maxAge) {
   return published <= now && routeAt <= now && now - start < maxAge ? start : NaN;
 }
 
-async function visitorReadout(request, headers, instant, debug, {route, recovery, deadline = Infinity}) {
+async function visitorReadout(request, headers, instant, debug, {route, clientEncoding, recovery, deadline = Infinity}) {
   const maxAge = row => Math.max(recovery ? 30 * 60_000 : 0, visitorAge(row, route));
   const pinned = request.headers.get(VISITOR_GENERATION);
   const expired = () => {
@@ -231,9 +269,6 @@ async function visitorReadout(request, headers, instant, debug, {route, recovery
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(),
     remaining(recovery ? RECOVERY_WAIT : VISITOR_WAIT, deadline));
   const options = {cache: 'no-store', signal: controller.signal, headers: {'Cache-Control': 'no-cache'}};
-  // OSS's automatic gzip representation drops the stored object's ETag.
-  const directoryOptions = {...options, headers: {...options.headers, 'Accept-Encoding': 'identity'}};
-  const directoryUrl = VISITOR_CONTENT + 'index.json';
   let body = null;
   const discard = () => {
     body?.cancel?.().catch(() => {});
@@ -258,15 +293,12 @@ async function visitorReadout(request, headers, instant, debug, {route, recovery
       clearTimeout(start);
       if (controller.signal.aborted) return null;
     }
-    const index = await visitorTimed(debug, 'live_directory', () =>
-      fetch(directoryUrl, directoryOptions));
-    if (!index.ok && !await online) return null;
+    const index = await readVersion(directoryUrl, controller.signal, debug);
+    if (index.status !== 200 && !await online) return null;
     if (index.status === 404) return expired();
-    if (!index.ok) return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
-    const indexVersion = index.headers.get('ETag');
-    if (!indexVersion) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
-    debug.step = 'parse-directory';
-    const manifest = await visitorTimed(debug, 'live_directory_json', () => readOssJson(index));
+    if (index.status !== 200) return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
+    if (!index.etag) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
+    const manifest = index.value;
     if (!validVisitorDirectory(manifest)) return null;
     if (controller.signal.aborted || recoveryRules && manifest.rules !== recoveryRules) return null;
     const admitted = online.then(status => status?.rules === manifest.rules);
@@ -282,57 +314,33 @@ async function visitorReadout(request, headers, instant, debug, {route, recovery
     const conditional = !recovery && (request.headers.get('If-None-Match') || '').split(',')
       .some(value => ['*', etag].includes(value.trim().replace(/^W\//, '')));
     const sendBody = !conditional && request.method === 'GET';
-    const homePack = route === 'pages/home-v1';
-    const checkHome = route === 'home' || route === 'home?view=header' || homePack;
-    let encoding = null;
     if (sendBody) {
       debug.step = 'read-body';
-      const bodyRead = visitorTimed(debug, checkHome ? 'live_body' : 'live_body_headers', async () => {
-        const snapshot = await fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options);
-        return [snapshot.status, !snapshot.ok ? null : checkHome ? await snapshot.arrayBuffer() : snapshot];
-      }).then(packet => ({packet}), error => ({error}));
+      const bodyRead = visitorTimed(debug, 'live_body_headers', () =>
+        fetch(VISITOR_CONTENT + 'generations/' + selected.id + '/' + file + '.json.gz', options)
+      ).then(packet => ({packet}), error => ({error}));
       // Read the selected object while metadata is still in flight. Nothing can
       // be sent until the rules match and the final directory check succeeds.
       if (!await admitted) {
         controller.abort();
-        bodyRead.then(({packet}) => packet?.[1]?.body?.cancel()).catch(() => {});
+        bodyRead.then(({packet}) => packet?.body?.cancel()).catch(() => {});
         return null;
       }
       const {packet, error} = await bodyRead;
       if (error) throw error;
-      const [code, wire] = packet;
-      if (!wire) return visitorFailure(debug, 'read-body', 'HTTPError', String(code));
-      if (!checkHome) {
-        body = await jsonStream(wire, request, headers, controller.signal);
-      } else {
-        let bytes = new Uint8Array(wire);
-        const compressed = bytes[0] === 0x1f && bytes[1] === 0x8b;
-        // 全页按目录发布时刻判龄。单卡保留自己的采时，由页面独立更新。
-        const gzip = acceptsGzip(request.headers.get('Accept-Encoding'));
-        if (compressed) {
-          if (gzip) encoding = 'gzip';
-          else bytes = await gunzip(bytes);
-        } else if (gzip && bytes.length) {
-          try {
-            bytes = await transformBytes(new CompressionStream('gzip'), bytes);
-            encoding = 'gzip';
-          } catch { /* The fetch may already have decoded the body; it is safe to send as-is. */ }
-        }
-        body = bytes;
+      if (!packet.ok) {
+        packet.body?.cancel().catch(() => {});
+        return visitorFailure(debug, 'read-body', 'HTTPError', String(packet.status));
       }
+      body = await jsonStream(packet, clientEncoding, headers, controller.signal);
     } else if (!await admitted) return null;
     // Confirm last. A conditional GET returns either the same ETag without a body
     // or the renewed directory itself, without another OSS round trip.
     debug.step = 'confirm-directory';
     let confirmed = selected;
     const stillListed = await visitorTimed(debug, 'live_confirm', async () => {
-      const refresh = await fetch(directoryUrl, {...directoryOptions,
-        headers: {...directoryOptions.headers, 'If-None-Match': indexVersion}});
-      const refreshedVersion = refresh.headers.get('ETag');
-      if (refresh.status === 304) return refreshedVersion === indexVersion;
-      if (!refresh.ok || !refreshedVersion) return false;
-      if (refreshedVersion === indexVersion) return true;
-      const latest = await readOssJson(refresh);
+      const {value: latest} = await readVersion(directoryUrl, controller.signal, null, index);
+      if (latest === manifest) return true;
       if (!validVisitorDirectory(latest) || latest.rules !== manifest.rules) return false;
       confirmed = visitorGeneration(latest, pinned);
       return confirmed?.id === selected.id && Date.parse(confirmed.at) === at && visitorFile(confirmed, route) === file;
@@ -350,7 +358,6 @@ async function visitorReadout(request, headers, instant, debug, {route, recovery
     headers.set(VISITOR_AT, new Date(at).toISOString());
     headers.set(VISITOR_GENERATION, selected.id);
     visitorTiming(headers, debug, instant);
-    if (encoding) headers.set('Content-Encoding', encoding);
     return new Response(body, {status: conditional ? 304 : 200, headers});
   } catch (error) {
     discard();
@@ -377,7 +384,7 @@ async function externalShutdown(deadline) {
   finally { clearTimeout(timer); }
 }
 
-export default async function onRequest({request, env = {}}) {
+export default async function onRequest({request, env = {}, clientEncoding = request.headers.get('Accept-Encoding')}) {
   const url = new URL(request.url), old = url.pathname === '/computer-access/state';
   const screen = url.pathname === prefix + 'screen';
   const homePack = url.pathname === prefix + 'pages/home-v1';
@@ -401,7 +408,7 @@ export default async function onRequest({request, env = {}}) {
     try {
       route = visitorRoute(url, request.headers.get(VISITOR_GENERATION));
       if (route && request.headers.get(ORIGIN_SYNC) !== '1') {
-        const visitor = await visitorReadout(request, new Headers(Array.from(headers.entries())), instant, debug, {route});
+        const visitor = await visitorReadout(request, new Headers(Array.from(headers.entries())), instant, debug, {route, clientEncoding});
         if (visitor) return visitor;
       }
     } catch (error) {
@@ -459,7 +466,7 @@ export default async function onRequest({request, env = {}}) {
     const gzipBytes = bytes?.[0] === 0x1f && bytes[1] === 0x8b;
     const packed = gzipBytes && /gzip/i.test(upstream.headers.get('Content-Encoding') || '');
     if (!old && upstream.status >= 500) {
-      const plain = async () => JSON.parse(new TextDecoder().decode(packed ? await gunzip(bytes) : bytes));
+      const plain = async () => JSON.parse(decoder.decode(packed ? await gunzip(bytes) : bytes));
       // 源站答了、只是这一项读不到（live_source_unavailable、live_variant_unavailable）也原样转：浏览器按“在线、这一项暂时读不到”显示，不当整个服务掉线（M813）。
       const preserve503 = upstream.status === 503 && (request.method === 'HEAD' ||
         ['live_public_paused', 'live_publication_revoked', 'live_detail_unavailable', 'live_source_unavailable',
@@ -473,13 +480,12 @@ export default async function onRequest({request, env = {}}) {
     }
     let body = empty ? null : old ? upstream.body : bytes;
     if (stream && !old) {
-      try { body = await jsonStream(upstream, request, headers, controller.signal); }
+      try { body = await jsonStream(upstream, clientEncoding, headers, controller.signal); }
       catch (error) { transportFailure = true; throw error; }
     }
     for (const key of ['Content-Type', 'ETag', 'Date']) if (upstream.headers.has(key)) headers.set(key, upstream.headers.get(key));
     if (stream && !old) return new Response(body, {headers});
-    const encoding = request.headers.get('Accept-Encoding');
-    if (packed && encoding !== null && !acceptsGzip(encoding)) body = await gunzip(bytes);
+    if (packed && clientEncoding !== null && !acceptsGzip(clientEncoding)) body = await gunzip(bytes);
     else if (packed) headers.set('Content-Encoding', 'gzip');
     return new Response(body, {status: upstream.status, headers});
   } catch { if (old) return new Response('Upstream unavailable', {status: 504, headers}); }
@@ -503,7 +509,7 @@ export default async function onRequest({request, env = {}}) {
       const retryHeaders = new Headers(Array.from(headers.entries()));
       retryHeaders.delete(VISITOR_ERROR);
       retryHeaders.set('Date', new Date(Date.now()).toUTCString());
-      const visitor = await visitorReadout(request, retryHeaders, instant, debug, {route, deadline, recovery});
+      const visitor = await visitorReadout(request, retryHeaders, instant, debug, {route, clientEncoding, deadline, recovery});
       if (visitor?.status === 200) return visitor;
     } catch { /* Keep the original disconnection response. */ }
   }
