@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import re
+import sys
 import time
 from urllib.error import HTTPError
 from urllib.parse import quote, urlencode, urljoin, urlsplit
@@ -21,6 +22,8 @@ TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_API = "https://www.googleapis.com/webmasters/v3/sites/" + quote(PROPERTY, safe="") + "/searchAnalytics/query"
 INSPECT_API = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
 GOOGLE_INDEX = "https://search.google.com/search-console/index?resource_id=" + quote(PROPERTY, safe="")
+GOOGLE_UNCONFIGURED = (r"未配置：请提供本机加密副本 E:\Data\VendorKeys\google-search-console.dpapi "
+                       "或设置 WLY_SEARCH_GOOGLE_JSON")
 NOTES = ["Google 使用太平洋日期，数据通常晚 2–3 天；默认截止日期为当地今天减 3 天。",
          "Google 低频词会被隐去，API 也只返回可用的主要词；词表之和不能代替无维度的网站总量。",
          "Bing 词统计每周更新；Date 代表的周覆盖区间未知，仅按返回 Date 筛选，不能保证完整覆盖所选天数。",
@@ -29,6 +32,27 @@ NOTES = ["Google 使用太平洋日期，数据通常晚 2–3 天；默认截�
 def request(url, data=None, headers=None):
     with urlopen(Request(url, data=data, headers=headers or {}), timeout=45) as response:
         return json.load(response)
+
+def google_credential():
+    raw = os.environ.get("WLY_SEARCH_GOOGLE_JSON")
+    if raw is not None:
+        return raw
+    sys.path.insert(0, r"E:\PCConfig\tools")
+    try:
+        from vendor_key_copy import load_key
+    except ModuleNotFoundError as error:
+        if error.name == "vendor_key_copy":
+            return None
+        raise
+    finally:
+        sys.path.pop(0)
+    try:
+        return load_key("google-search-console")
+    except Exception as error:
+        if getattr(error, "code", None) == "key_copy_missing":
+            return None
+        raise
+
 def google_token(raw):
     credential = json.loads(raw)
     if credential.get("type") == "authorized_user":
@@ -218,11 +242,11 @@ def inspect_google(args, start, end):
         result["error"] = "请检查本站网址或站点地图（需可读的 urlset XML，含网页 loc）；原始错误未输出"
         return result
     result["skipped"] = max(0, len(urls) - args.max_urls)
-    raw = os.environ.get("WLY_SEARCH_GOOGLE_JSON")
-    if not raw:
-        result.update(status="unconfigured", error="未配置：需由密码中心登记程序注入 WLY_SEARCH_GOOGLE_JSON")
-        return result
     try:
+        raw = google_credential()
+        if not raw:
+            result.update(status="unconfigured", error=GOOGLE_UNCONFIGURED)
+            return result
         headers = {"Authorization": "Bearer " + google_token(raw), "Content-Type": "application/json"}
     except Exception as error:
         result["error"] = safe_error(error)
@@ -280,14 +304,17 @@ def main(argv=None):
             for note in output["notes"]: print("提示：" + note)
         return int(output["Google"]["status"] != "ok")
 
-    for name, variable, fetch in (("Google", "WLY_SEARCH_GOOGLE_JSON", google), ("Bing", "WLY_SEARCH_BING_KEY", bing)):
-        credential = os.environ.get(variable)
-        result = {"status": "unconfigured", "error": "未配置：需由密码中心登记程序注入 " + variable, "indexed_pages": "Unknown"}
-        if credential:
-            try:
+    for name, load, fetch, missing in (
+            ("Google", google_credential, google, GOOGLE_UNCONFIGURED),
+            ("Bing", lambda: os.environ.get("WLY_SEARCH_BING_KEY"), bing, "未配置：需由密码中心登记程序注入 WLY_SEARCH_BING_KEY")):
+        try:
+            credential = load()
+            if credential:
                 result = fetch(start, end, args.limit, credential)
-            except Exception as error:
-                result = {"status": "error", "error": safe_error(error), "indexed_pages": "Unknown"}
+            else:
+                result = {"status": "unconfigured", "error": missing, "indexed_pages": "Unknown"}
+        except Exception as error:
+            result = {"status": "error", "error": safe_error(error), "indexed_pages": "Unknown"}
         if name == "Google": result["index_url"] = GOOGLE_INDEX
         output[name] = result
     if args.google_index_snapshot:

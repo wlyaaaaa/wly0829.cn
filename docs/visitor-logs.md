@@ -49,11 +49,15 @@
 
 ## 搜索词、点击和收录
 
-这类数据来自搜索平台。本人问网站搜索词、点击、展示、平均排名或收录时，查询入口是 `python -B -X utf8 tools/query-search-terms.py --days 28`（默认 28 天，可改天数或用 `--end YYYY-MM-DD`；凭据须经密码中心登记程序供给，未配置或读取失败会明确报错）；Google 按太平洋日期切日、默认截止到当地三天前，数据通常晚 2–3 天且低频词会被隐去，网站总量与可见词表分开，Bing 词统计按返回日期筛选但每周更新且周覆盖区间未知，Google 全站收录需另读 Page Indexing 或通过 `--google-index-snapshot <本机快照.json>` 显示带日期的非实时快照，Bing 显示最新可取得的收录快照，空记录不等于无人搜索。
+这类数据来自搜索平台。本人问网站搜索词、点击、展示、平均排名或收录时，在仓库根目录运行 `python -B -X utf8 tools/query-search-terms.py --days 28`（默认 28 天，可改天数或用 `--end YYYY-MM-DD`）。
+
+Google 默认读取本机加密副本 `E:\Data\VendorKeys\google-search-console.dpapi`，只在内存中解密。进程已设置环境变量 `WLY_SEARCH_GOOGLE_JSON` 时，优先使用该值。没有环境变量且缺少读取模块或副本时，返回 `unconfigured`（未配置）。读取或解密失败时，返回 `error`（读取失败），不输出凭据或原始错误。Bing 仍读取 `WLY_SEARCH_BING_KEY`。
+
+Google 按太平洋日期切日，默认截止到当地三天前，数据通常晚 2–3 天且低频词会被隐去，网站总量与可见词表分开。Bing 词统计按返回日期筛选，但每周更新且周覆盖区间未知。Google 全站收录需另读 Page Indexing 或通过 `--google-index-snapshot <本机快照.json>` 显示带日期的非实时快照，Bing 显示最新可取得的收录快照，空记录不等于无人搜索。
 
 ### 某一页为什么搜不到
 
-用同一份 Google 搜索只读授权（`webmasters.readonly`）检查单页。可重复指定网址，也可读本地或线上的站点地图。以下命令在仓库根目录、由密码中心供给 `WLY_SEARCH_GOOGLE_JSON` 的进程中运行。
+单页检查和站点地图查询使用同一份 Google 搜索只读授权（`webmasters.readonly`）。默认读取本机加密副本 `E:\Data\VendorKeys\google-search-console.dpapi`，可用环境变量 `WLY_SEARCH_GOOGLE_JSON` 覆盖。以下命令在仓库根目录运行，可重复指定网址，也可读本地或线上的站点地图。
 
 ```powershell
 python -B -X utf8 tools/query-search-terms.py --inspect-url / --inspect-url https://wly0829.cn/live/

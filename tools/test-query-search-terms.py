@@ -7,11 +7,21 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import mock_open, patch
+from unittest.mock import Mock, mock_open, patch
 spec = importlib.util.spec_from_file_location("search_terms", Path(__file__).with_name("query-search-terms.py"))
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+
+class KeyCopyError(RuntimeError):
+    def __init__(self, code):
+        super().__init__("secret-test-marker")
+        self.code = code
+
 class SearchTermsTests(unittest.TestCase):
+    def setUp(self):
+        self.load_key = Mock(side_effect=KeyCopyError("key_copy_missing"))
+        self.enterContext(patch.dict("sys.modules", vendor_key_copy=Mock(load_key=self.load_key)))
+
     def test_google_pagination_keeps_website_total(self):
         calls, row = [], {"keys": ["网站"], "clicks": 1, "impressions": 3, "position": 2}
         def response(url, data, headers):
@@ -39,7 +49,7 @@ class SearchTermsTests(unittest.TestCase):
             self.assertEqual(json.loads(saved.call_args.args[0]), result)
             self.assertEqual((result["Google"]["indexed_pages"], result["Bing"]["status"]), (count, "unconfigured"))
 
-    def run_query(self, args, responses, code=0, env=None):
+    def run_query(self, args, responses, code=0, env=None, expected_credential=None):
         output = io.StringIO()
         if env is None:
             env = {"WLY_SEARCH_GOOGLE_JSON": "secret-test-marker"}
@@ -48,7 +58,45 @@ class SearchTermsTests(unittest.TestCase):
             self.assertEqual(m.main(["--json", "--end", "2026-10-28", *args]), code)
         self.assertNotIn("secret-test-marker", output.getvalue())
         self.assertLessEqual(token.call_count, 1)
+        if expected_credential is not None:
+            token.assert_called_once_with(expected_credential)
         return json.loads(output.getvalue()), [(c.args[0], json.loads(c.args[1])) for c in request.call_args_list]
+
+    def test_google_environment_overrides_copy_in_both_modes(self):
+        local = json.dumps({"type": "authorized_user", "refresh_token": "secret-test-marker-copy"})
+        override = json.dumps({"type": "authorized_user", "refresh_token": "secret-test-marker-env"})
+        self.load_key.side_effect = None
+        self.load_key.return_value = local
+        index = {"inspectionResult": {"indexStatusResult": {"verdict": "PASS"}}}
+        for args, responses in (([], [{}, {}]), (["--inspect-url", "/"], [index, {}])):
+            for env, expected in (({"WLY_SEARCH_GOOGLE_JSON": override}, override), ({}, local)):
+                with self.subTest(args=args, override=bool(env)):
+                    self.load_key.reset_mock()
+                    # Full-site mode returns 1 because Bing is intentionally unconfigured.
+                    out, _ = self.run_query(args, responses, code=0 if args else 1, env=env, expected_credential=expected)
+                    self.assertEqual(out["Google"]["status"], "ok")
+                    if env:
+                        self.load_key.assert_not_called()
+                    else:
+                        self.load_key.assert_called_once_with("google-search-console")
+
+    def test_google_copy_failures_are_safe_in_both_modes(self):
+        for args in ([], ["--inspect-url", "/"]):
+            for code, status in (("key_copy_missing", "unconfigured"), ("key_copy_decryption_failed", "error")):
+                with self.subTest(args=args, code=code):
+                    self.load_key.side_effect = KeyCopyError(code)
+                    out, calls = self.run_query(args, [], code=1, env={})
+                    self.assertEqual((out["Google"]["status"], calls), (status, []))
+                    if status == "unconfigured":
+                        self.assertIn(r"E:\Data\VendorKeys\google-search-console.dpapi", out["Google"]["error"])
+                        self.assertIn("WLY_SEARCH_GOOGLE_JSON", out["Google"]["error"])
+                    else:
+                        self.assertIn("读取失败", out["Google"]["error"])
+
+    def test_google_copy_module_absent(self):
+        with patch.dict("sys.modules", vendor_key_copy=None):
+            out, calls = self.run_query(["--inspect-url", "/"], [], code=1, env={})
+        self.assertEqual((out["Google"]["status"], calls), ("unconfigured", []))
 
     def test_inspect_relative_and_canonical_conflict(self):
         url = m.SITE + "live/"
