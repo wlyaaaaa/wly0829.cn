@@ -647,7 +647,7 @@ window.PAGE_DATA = {
         "台式机的键盘和鼠标垫由 SignalRGB 管灯光。键盘反复断开时，先关灯恢复打字，重新连好再恢复灯效。",
         "两台电脑上单按 F5 就能刷新网页，要用键帽上另一项功能才按住 Fn。",
         "桌面快捷键速查卡：按 `Ctrl+Win+/` 打开快捷键速查卡，再按一次、按 Esc 或点卡外区域关闭，串流桌面也能呼出。语音听写期间按 Esc 每次只消一层：优先关前台速查卡，其次关鼠标悬停的局部实时小窗，两者都没开时才取消还没输入的听写段落。",
-        "台式机突然卡顿时按 `Ctrl+Win+B`，后台会悄悄存下刚过去 2 分钟的现场。按 `Win+V` 打开快捷剪贴板，搜文字或截图，选好就能贴回原窗口。用法见〔电脑心电图〕总览第 8 屏和网站手册《台式机与笔记本快捷键》。",
+        "台式机突然卡顿时按 `Ctrl+Win+B`，后台会悄悄存下刚过去 2 分钟的现场。按 `Ctrl+Win+V` 打开快捷剪贴板，搜文字或截图，选好就能贴回原窗口。用法见〔电脑心电图〕总览第 8 屏和网站手册《台式机与笔记本快捷键》。",
         "仅我自己的桌面自启：QuickLook 与 Moonlight 这类桌面预览与串流交互工具限定只在我登录自己的控制台桌面时自启，AI 后台桌面不会重复拉起。",
         "颜色：同一台电脑按原来的颜色和 HDR（高动态范围显示）设置恢复；换了显示器按新屏的能力重选。",
         "出处：`docs/recovery/primary_oled_blackout.md`、`docs/contracts/pcconfig.scheduled-tasks.md`、`docs/runtime/dashboard-api-contract.md`；`tools/PrimaryOledBlackout/`、`tools/DesktopIconController/`、`tools/Invoke-DisplayTopologyRecovery.ps1`、`tools/Release-StuckModifierKeys.ps1`、`docs/recovery/known_issues.md`（雷蛇键盘）、〔电脑心电图〕`TimeAudit.ahk`、`diagnostics/stutter_blackbox.py`、`clipboard_history/README.md`"
