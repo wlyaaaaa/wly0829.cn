@@ -682,13 +682,13 @@ window.PAGE_DATA = {
       "detail": [
         "正在进行的也认得：导航、计时、倒计时、配送中、行程中、录音中、运动中这类通知单独认成一类，和普通消息一样显示 60 秒。",
         "差不多一样怎么算：先把全角半角、大小写统一，空格和标点不算，再比；数字一样、字面又很接近，才算同一条。",
-        "断了会说：手机桥断开时，屏上挂一张“手机桥未连接”，程序自己隔一会儿再去连，连上就撤掉；中途用 Win+F1 清掉了，同一次断线里不会再挂回来。",
+        "断了会说：手机桥断开时，屏上挂一张“手机桥未连接”常驻状态，不占三条普通通知队列，也不参与临时通知去重，按 Win+F1 不会被清掉；程序自己隔一会儿再去连，连上后自动撤掉。",
         "连上先补最近的：重新连上时，手机桥会把最近五分钟的消息再送一遍，已经显示过的不再重复上屏。",
         "正文不存盘：消息正文只在程序开着时记着，不存到硬盘上。",
         "来电先写号码，再补联系人、单位，或手机识别出的广告、诈骗等标记。只在旧通话记录里找到的标记注明“上次识别”。电脑一通电话只弹一次，关掉的弹窗不会重开。重连只补还在响铃的电话。",
         "真来电和提到通话的消息分开：只有真正响铃的来电才挂高优先来电卡并随接听、挂断撤掉；正文里只是提到通话或来电的普通消息仍按普通通知显示，可以按 Win+F1 收掉。",
         "传输和来电分开处理：文件传输完成就撤卡，持续失联时等 5 分钟再收起传输卡。只有“你有一条新消息”这类占位文字的通知不上屏。",
-        "出处：`docs/hs2-crystal-overlay.md`“已实现的信息与寿命”“优先级与恢复”、〔电脑大本营〕的 `docs/recovery/phone-link.md`“来电显示”；`tools/hs2_crystal_overlay/src/HS2.CrystalOverlay.Core/` 下的 `PhoneNotificationClassification.cs`、`PhoneNotificationReconciler.cs`、`PhoneBridgeNotificationClient.cs`。"
+        "出处：`docs/hs2-crystal-overlay.md`“已实现的信息与寿命”“优先级与恢复”、〔电脑大本营〕的 `docs/recovery/phone-link.md`“来电显示”；`tools/hs2_crystal_overlay/src/HS2.CrystalOverlay.Core/` 下的 `PhoneNotificationClassification.cs`、`PhoneNotificationReconciler.cs`、`PhoneBridgeNotificationClient.cs`；`OverlayScheduler.cs`"
       ],
       "buttons": [
         {
@@ -749,7 +749,7 @@ window.PAGE_DATA = {
         "清场：Win 是键盘上的 Windows 标志键。按 Win+F1 清掉手机消息、验证码、耳机和网络提醒、切歌提示、游戏总结和待答提醒，按住不连清。清掉的消息即使换个编号重发，短时间内也不会再冒出来，真正的新消息照常来。",
         "待答题：弯屏只看实况和已登记的答题页。启动前就有的题按 Win+F3 查，新题自动提醒，累计显示 15 秒。收起提醒不会替我作答，答完的题不再出现。",
         "翻页和回看：Win+F3 调出的题目每 5 秒自动翻页，也可以再按一次翻页。Win+F3 和 Win+F4 调出的内容都在 15 秒后收起。通知只在内存里暂存。",
-        "断线提示也能清：“手机桥未连接”那张也能清掉；清掉只是不显示，手机桥照样接着去连。",
+        "断线提示不归 Win+F1 清：“手机桥未连接”属于常驻连接状态，不占三条普通通知队列，也不参与临时通知去重；按 Win+F1 清临时消息和提醒时会保留它，直到手机桥重新连上后自动撤掉，同名普通通知仍能正常显示和清除。",
         "键被占了也能用：Win+F1 被别的程序先占了，程序就改为自己留意这组按键，照样能清。",
         "出处：`docs/hs2-crystal-overlay.md`“快捷键”“优先级与恢复”；`tools/hs2_crystal_overlay/src/HS2.CrystalOverlay.Core/OverlayScheduler.cs`、`GlobalHotkeyGestureState.cs`、`tools/hs2_crystal_overlay/src/HS2.CrystalOverlay/GlobalHotkeyCoordinator.cs`。"
       ],
