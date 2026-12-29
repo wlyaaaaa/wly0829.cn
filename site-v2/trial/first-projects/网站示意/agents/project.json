@@ -340,15 +340,37 @@
       "imagePrefix": "快下文件",
       "optionalArt": true,
       "background": "assets/file-download-bg-v1.webp",
-      "detailArt": ["detail-file-download-v1.webp", "4rem"],
+      "detailArt": [
+        "detail-file-download-v1.webp",
+        "4rem"
+      ],
       "buttonArt": {
-        "回〔AI 百工谱〕项目页": ["btn-file-download-01-v1.webp", "14.1rem"],
-        "去〔手机直取〕技能页": ["btn-file-download-02-v1.webp", "14.1rem"],
-        "去〔网页跑腿〕技能页": ["btn-file-download-03-v1.webp", "14.1rem"],
-        "去〔收信取码〕技能页": ["btn-file-download-04-v1.webp", "14.3rem"]
+        "回〔AI 百工谱〕项目页": [
+          "btn-file-download-01-v1.webp",
+          "14.1rem"
+        ],
+        "去〔手机直取〕技能页": [
+          "btn-file-download-02-v1.webp",
+          "14.1rem"
+        ],
+        "去〔网页跑腿〕技能页": [
+          "btn-file-download-03-v1.webp",
+          "14.1rem"
+        ],
+        "去〔收信取码〕技能页": [
+          "btn-file-download-04-v1.webp",
+          "14.3rem"
+        ]
       },
-      "glow": {"mode": "ink"},
-      "theme": {"p": "#1f2326", "soft": "#eaece9", "accent": "#507265", "bg": "#f4f3ee"}
+      "glow": {
+        "mode": "ink"
+      },
+      "theme": {
+        "p": "#1f2326",
+        "soft": "#eaece9",
+        "accent": "#507265",
+        "bg": "#f4f3ee"
+      }
     },
     "音效配乐": {
       "slug": "sound-generation",
@@ -359,17 +381,45 @@
       "imagePrefix": "音效配乐",
       "optionalArt": true,
       "background": "assets/sound-generation-bg-v1.webp",
-      "detailArt": ["detail-sound-generation-v1.webp", "4rem"],
+      "detailArt": [
+        "detail-sound-generation-v1.webp",
+        "4rem"
+      ],
       "buttonArt": {
-        "回〔AI 百工谱〕项目页": ["btn-sound-generation-01-v1.webp", "14.1rem"],
-        "去〔视频制片〕技能页": ["btn-sound-generation-02-v1.webp", "13.2rem"],
-        "去〔录音转文字〕技能页": ["btn-sound-generation-03-v1.webp", "13.2rem"],
-        "去〔画图改图〕技能页": ["btn-sound-generation-04-v1.webp", "14.1rem"],
-        "去〔派活验收〕技能页": ["btn-sound-generation-05-v1.webp", "14.1rem"],
-        "去〔新模型摸底〕技能页": ["btn-sound-generation-06-v1.webp", "16rem"]
+        "回〔AI 百工谱〕项目页": [
+          "btn-sound-generation-01-v1.webp",
+          "12.6rem"
+        ],
+        "去〔视频制片〕技能页": [
+          "btn-sound-generation-02-v1.webp",
+          "12.6rem"
+        ],
+        "去〔录音转文字〕技能页": [
+          "btn-sound-generation-03-v1.webp",
+          "14.0rem"
+        ],
+        "去〔画图改图〕技能页": [
+          "btn-sound-generation-04-v1.webp",
+          "13.9rem"
+        ],
+        "去〔派活验收〕技能页": [
+          "btn-sound-generation-05-v1.webp",
+          "14.0rem"
+        ],
+        "去〔新模型摸底〕技能页": [
+          "btn-sound-generation-06-v1.webp",
+          "12.4rem"
+        ]
       },
-      "glow": {"mode": "ink"},
-      "theme": {"p": "#383830", "soft": "#eee9df", "accent": "#a17c47", "bg": "#f7f4eb"}
+      "glow": {
+        "mode": "ink"
+      },
+      "theme": {
+        "p": "#383830",
+        "soft": "#eee9df",
+        "accent": "#a17c47",
+        "bg": "#f7f4eb"
+      }
     }
   },
   "detailArt": [

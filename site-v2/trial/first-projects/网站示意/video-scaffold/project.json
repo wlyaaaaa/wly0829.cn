@@ -9,7 +9,10 @@
   "projectNav": "project",
   "skillNav": "video-production",
   "buttonArt": {
-    "看本项目实况": ["cover-live-v1.webp", "11.4rem"],
+    "看本项目实况": [
+      "cover-live-v1.webp",
+      "11.4rem"
+    ],
     "去〔纪实镜头〕": [
       "button-01-v1.compressed.webp",
       "13rem"
@@ -101,14 +104,34 @@
       "imagePrefix": "视频制片",
       "optionalArt": true,
       "background": "assets/video-production-bg-v1.webp",
-      "detailArt": ["detail-video-production-v1.webp", "4rem"],
+      "detailArt": [
+        "detail-video-production-v1.webp",
+        "4rem"
+      ],
       "buttonArt": {
-        "回〔一人制片厂〕项目页": ["btn-video-production-01-v1.webp", "19rem"],
-        "去〔画图改图〕技能页": ["btn-video-production-02-v1.webp", "19rem"],
-        "去〔出片质检〕": ["btn-video-production-03-v1.webp", "13rem"],
-        "去〔实况值守〕技能页": ["btn-video-production-04-v1.webp", "19rem"]
+        "回〔一人制片厂〕项目页": [
+          "btn-video-production-01-v1.webp",
+          "19rem"
+        ],
+        "去〔画图改图〕技能页": [
+          "btn-video-production-02-v1.webp",
+          "18.5rem"
+        ],
+        "去〔出片质检〕": [
+          "btn-video-production-03-v1.webp",
+          "16.5rem"
+        ],
+        "去〔实况值守〕技能页": [
+          "btn-video-production-04-v1.webp",
+          "21rem"
+        ]
       },
-      "theme": {"p": "#303640", "soft": "#e6e7e6", "accent": "#59757a", "bg": "#f1f1ec"}
+      "theme": {
+        "p": "#303640",
+        "soft": "#e6e7e6",
+        "accent": "#59757a",
+        "bg": "#f1f1ec"
+      }
     }
   },
   "detailArt": [

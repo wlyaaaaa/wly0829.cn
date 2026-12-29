@@ -48,7 +48,7 @@
         ],
         "去〔Google 网盘〕连接器": [
           "btn-gmail-06-v1.webp",
-          "19rem"
+          "15.5rem"
         ],
         "去〔实况值守〕技能页": [
           "btn-gmail-07-v1.webp",
@@ -82,7 +82,7 @@
         ],
         "去〔Gmail 邮箱〕连接器": [
           "btn-google-drive-03-v1.webp",
-          "18rem"
+          "15.5rem"
         ],
         "去〔快下文件〕技能页": [
           "btn-google-drive-04-v1.webp",
@@ -136,19 +136,19 @@
         ],
         "去〔找照片找录音〕技能页": [
           "btn-google-photos-05-v1.webp",
-          "16rem"
+          "13.2rem"
         ],
         "去〔Google 网盘〕连接器": [
           "btn-google-photos-06-v1.webp",
-          "19rem"
+          "14.5rem"
         ],
         "去〔夸克网盘〕连接器": [
           "btn-google-photos-07-v1.webp",
-          "14rem"
+          "10.8rem"
         ],
         "看实况 · 个人媒体备份": [
           "btn-google-photos-08-v1.webp",
-          "16rem"
+          "14.2rem"
         ]
       },
       "cardImage": "assets/google-photos-card-v1.webp",
@@ -186,7 +186,7 @@
         ],
         "去〔Google 相册〕连接器": [
           "btn-quark-drive-05-v1.webp",
-          "19rem"
+          "15.0rem"
         ],
         "去〔云端存底〕": [
           "btn-quark-drive-06-v1.webp",
