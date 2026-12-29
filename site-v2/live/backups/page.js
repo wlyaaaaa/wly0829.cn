@@ -60,7 +60,8 @@
     addEventListener(event, () => { restorePending = false; }, { passive: true });
   }
   const homeRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '备份' });
-  const detailReads = [U.reading($('attention'), { ghost: U.ghost.rows(4), name: '各类备份副本' }), U.reading($('restore'), { ghost: U.ghost.rows(3), name: '恢复点和最近一次恢复', slow: false })];
+  const detailReads = [U.reading($('attention'), { ghost: U.ghost.rows(4), name: '各类备份副本', retry: true }),
+    U.reading($('restore'), { ghost: U.ghost.rows(3), name: '恢复点和最近一次恢复', slow: false, retry: true })];
   const bar = U.topbar({ ask: () => `请看实况备份：${headline || U.collectionText()}。请说明现在的情况。` });
   L.add(hero); document.querySelector('[data-back]').href = route('/live/#backups');
   // 恢复点类别的“展开／收起”：状态记在按钮的 aria-expanded 上，刷新重画时保留
@@ -751,7 +752,7 @@
       if (d) detailReads.forEach(r => r.done());
     }, link(s) { const changed = disconnected !== s.offline; nextAt = s.nextAt; failedRead = s.readFailed; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
       if (s.publicPaused) render(null, false, true);
-      else if (s.data == null && (!s.offline && [404, 503].includes(s.meta?.status) || s.phase === 'none')) {
+      else if (s.data == null && (!s.offline && (s.readFailed || [404, 408, 429, 500, 502, 503, 504].includes(s.meta?.status)) || s.phase === 'none')) {
         detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked);
         if (s.meta?.publicationRevoked) homeRead.set(s);
       }

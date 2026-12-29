@@ -576,7 +576,8 @@
   function renderHeading(d) {
     if (listWithdrawal) { missing(listWithdrawal, true); return true; }
     const board = boardOf();
-    const temporary = !board && d?.q === 'unknown' && !U.offline?.() && [404, 503].includes(recentState?.meta?.status);
+    const temporary = !board && d?.q === 'unknown' && !U.offline?.() &&
+      (recentState?.readFailed || [404, 408, 429, 500, 502, 503, 504].includes(recentState?.meta?.status));
     if (temporary) missing(U.againWord, true);
     else if (board) {
       const reading = boardReading(board) ?? d;

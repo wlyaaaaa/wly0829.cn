@@ -977,7 +977,7 @@
     const retrying = !withdrawn && Boolean(s?.again);
     slot.state = s?.data?.item?.id === id && T.viewerOf(s) === audience && !withdrawn
       ? { data: s.data, shownAt: s.data.at || s.shownAt || s.meta?.at, pending: retrying } : { ...(withdrawn ? null : previous), pending: retrying, failed: !retrying,
-        nextAt: s?.nextAt, readFailed: s?.readFailed, denied: [401, 403].includes(s?.meta?.status), notFound: [404, 410].includes(s?.meta?.status), offlineMissing: s?.phase === 'gone' && !(s.meta?.status >= 400 && s.meta?.status < 500) };
+        nextAt: s?.nextAt, readFailed: s?.readFailed, denied: [401, 403].includes(s?.meta?.status), notFound: [404, 410].includes(s?.meta?.status), offlineMissing: s?.phase === 'gone' && ![400, 401, 403, 404, 410].includes(s.meta?.status) };
     slot.draw();
     if (retrying) s.again.then(() => { if (slot.read === read) pick(id, true, slot); });
   }

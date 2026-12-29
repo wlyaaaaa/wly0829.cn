@@ -114,7 +114,7 @@
   $('apps-list').addEventListener('click', e => { if (e.target.closest('[data-app-more]')) { shown += 30; render(); } });
   L.add(hero);
   const headRead = U.reading(hero.querySelector('.card__body'), { ghost: U.ghost.card(1), name: '全部应用' });
-  const listRead = U.reading($('apps-list'), { ghost: U.ghost.rows(4), name: '应用列表', slow: false });
+  const listRead = U.reading($('apps-list'), { ghost: U.ghost.rows(4), name: '应用列表', slow: false, retry: true });
   const bar = U.topbar({ ask: () => `请看手机全部应用${data?.total == null ? '' : `，${isPartial(data, 'total') ? '至少' : '共'} ${data.total} 个`}${search.value.trim() ? `，搜索“${search.value.trim()}”` : ''}，说明现在的情况。` });
   function lightUp() { if (!lit) { lit = true; L.lightUp([hero]); } }
   window.Live.watch('phone/apps', null, {

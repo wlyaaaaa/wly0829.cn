@@ -993,7 +993,11 @@
       Light.offline(state.offline);
       if (usage) renderLinks(usage);
       if (!usage && empty) {
-        const text = state.phase === 'gone' || state.meta.status >= 400 ? `${rangeLabel(usageRange)}的使用时间${U.againWord}` : state.text || U.collectionText('使用时间');
+        const status = state.meta?.status;
+        // 404、410 的通用提示也可能是等数记号，不能再把它画成进度条。
+        const text = state.phase === 'gone' || state.offline ? U.offlineCardText()
+          : !state.publicPaused && ([408, 429].includes(status) || status >= 500) ? `${rangeLabel(usageRange)}的使用时间${U.againWord}`
+          : state.text && !U.isWait(state.text) ? state.text : U.collectionText('使用时间', { read_error: true });
         U.html(part('head'), U.head(text, { lamp: false }));
         heroRead.done(); board.phase(state);
       }

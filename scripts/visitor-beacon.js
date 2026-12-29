@@ -54,7 +54,8 @@
     sessionReady = true;
   } catch { /* 会话存储受限不丢失浏览器编号和入口。 */ }
   self = query.get('self') === '1' || (query.get('self') !== '0' && self);
-  const monitor = query.get('monitor') === '1' || query.get('automation') === '1' || query.has('fixture') || globalThis.navigator?.webdriver === true;
+  const monitor = query.get('monitor') === '1' || query.get('automation') === '1' || query.has('fixture') ||
+    globalThis.navigator?.webdriver === true || /Antigravity\//i.test(globalThis.navigator?.userAgent || '');
   const internal = self || monitor || /^#pair=[A-Za-z0-9_-]{43}$/.test(location.hash || '');
   let classification;
   if (!internal && /^[A-Za-z0-9_-]{43}$/.test(device)) {
@@ -170,5 +171,13 @@
   document.addEventListener('visibilitychange', () => document.hidden ? leave() : resume());
   addEventListener('pagehide', leave);
   addEventListener('pageshow', event => { if (event.persisted) resume(); });
-  setInterval(() => { if (!document.hidden && visibleSince !== null) send('heartbeat'); }, 15000);
+  const idleLimit = (monitor ? 10 : 30) * 60 * 1000;
+  let lastActivity = performance.now();
+  const active = () => { lastActivity = performance.now(); };
+  for (const event of ['pointerdown', 'keydown', 'scroll', 'wheel']) {
+    document.addEventListener(event, active, { capture: true, passive: true });
+  }
+  setInterval(() => {
+    if (!document.hidden && visibleSince !== null && performance.now() - lastActivity < idleLimit) send('heartbeat');
+  }, 15000);
 })();
