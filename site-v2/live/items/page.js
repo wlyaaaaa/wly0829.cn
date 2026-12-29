@@ -34,13 +34,13 @@
   const wait = text => {
     const loading = typeof text === 'string' && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|正在读|正在准备/.test(text) ||
       text.includes(U.waitWord) || text.includes(U.againWord));
-    const note = loading && U.offline?.() ? '这块没存下来，连上后补上。' : text;
+    const note = loading && U.offline?.() ? U.offlineCardText('—') : text;
     const html = U.fieldHtml(note, { kind: typeof text === 'object' ? 'public' : viewer });
     return [{ key: 'empty', cls: 'row row--flat row--empty', html: `<span></span><p class="row__sub">${html}</p>` }];
   };
   function readGap(meta = {}, name = '', warming = false) {
     if (meta.status === 403) return { visibility: 'owner', hidden_what: name };
-    if (U.offline?.()) return '这块没存下来，连上后补上。';
+    if (U.offline?.()) return U.offlineCardText('—');
     if (meta.withdrawn) return U.publicationNote(name || '这块', meta) || '没有这份记录';
     if (warming || meta.status === 202 || meta.sectionLoading) return U.waitWord;
     return U.waitMissing(meta.nextAt, '', meta.readFailed || meta.status === 0 || meta.status >= 400 && ![404, 410].includes(meta.status));
@@ -383,23 +383,32 @@
   }));
   $('search').addEventListener('submit', e => e.preventDefault());
   $('q').addEventListener('input', () => { query = $('q').value.trim().toLowerCase(); redrawItems(); if (reportsData) renderReports(reportsData); });
-  const groupRead = (key, lines, name) => U.reading($(key), { ghost: U.ghost.rows(lines), retry: true, name, publicName: addressed(name, 'public') });
-  const openReaders = Object.entries(KIND).map(([key, label]) => groupRead(key, 2, `${label}的事`));
+  // 卡头已经说明分组。正文只保留一行状态，等得久或读失败时照常显示用时和再读倒数。
+  const readCard = (el, subject) => Object.assign(U.reading(el, {
+    ghost: U.ghost.rows(1), retry: true, waitName: () => subject,
+  }), { el, subject });
+  const openReaders = Object.keys(KIND).map(key => readCard($(key), '事项清单'));
   const readers = {
-    home: [U.reading($('hero').querySelector('.card__body'), { ghost: U.ghost.card(1), name: '等你的事', publicName: addressed('等你的事', 'public') }), ...openReaders],
-    'items/closed': [groupRead('closed', 4, '退出记录')], reports: [groupRead('reports', 3, '待答汇报')],
+    home: [readCard($('hero').querySelector('.card__body'), '事项统计'), ...openReaders],
+    'items/closed': [readCard($('closed'), '退出记录')], reports: [readCard($('reports'), '待答汇报')],
   };
   function showRead(r, s) {
     if (r === readers.home[0] && s.offline && savedCounts(openRows)) return r.done();
-    if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) r.done(false);
-    else r.set(s);
+    if (!s.meta.publicationRevoked && s.phase === 'none' && readGap(s.meta) !== U.againWord) return r.done(false);
+    r.set(s);
+    if (r.phase === 'gone') {
+      const line = r.el.querySelector(':scope > .fog > .fog__say');
+      line.innerHTML = r === readers.home[0] ? '连上后自动更新事项清单' :
+        `<span role="img" aria-label="${r.subject}暂无缓存">—</span>`;
+    }
   }
   for (const key of [...Object.keys(KIND), 'reports']) U.fold($(key + '-more'), $(key + '-box'), null, true);
   function sideHtml(trend, closed) {
     if (!Array.isArray(trend) && closed == null) {
       const s = states.get('items/closed');
       if (!s?.offline && s?.meta.publicationRevoked) return U.waitLine(U.againWord, '近 7 天下去的', s.nextAt);
-      const note = collections.get('closed')?.empty || (s?.data || s?.readFailed ? readGap(s.meta) : U.offline?.() ? U.offlineCardText() : U.waitWord);
+      if (s?.offline) return `<p>${esc(U.offlineCardText('暂无历史记录缓存'))}</p>`;
+      const note = collections.get('closed')?.empty || (s?.data || s?.readFailed ? readGap(s.meta) : U.waitWord);
       return `<p>${U.fieldHtml(note, { kind: typeof note === 'object' ? 'public' : viewer })}</p>`;
     }
     if (!Array.isArray(trend)) return closed.length ? [...closed].sort((a,b) => Date.parse(b.closed?.at || 0) - Date.parse(a.closed?.at || 0)).slice(0, 4).map(it => {
@@ -1144,7 +1153,7 @@
       const name = addressed(KIND[key], viewer);
       const reading = page?.meta || filling?.failed;
       const missing = U.publicationNote(name, reading) || meta.blockMissing || (embedded || reading ? readGap(reading, name) : U.waitWord);
-      const empty = rows == null ? missing : partial ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(page?.meta?.nextAt || states.get('home')?.nextAt) : `没有${name}的事`;
+      const empty = rows == null ? missing : partial ? U.offline?.() ? '已读范围还没有这类事项' : U.waitMissing(page?.meta?.nextAt || states.get('home')?.nextAt) : `没有${name}的事`;
       list(key, rows?.filter(it => it.kind === key).sort(itemOrder), empty, it => row(it, false, shared.get(it)), !meta.firstOpen && !page?.meta?.publicationRevoked && !meta.publicationRevoked, partial);
     }
     if (restored) { drawClosed(); followLanded(); }
@@ -1188,7 +1197,7 @@
     }
     next = d.next;
     const partial = next != null;
-    const empty = d.items == null ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error) : partial ? '已读范围还没有这类事项' : '近 7 天没有下去的事';
+    const empty = d.items == null ? U.offline?.() ? U.offlineCardText('—') : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error) : partial ? '已读范围还没有这类事项' : '近 7 天没有下去的事';
     const shown = d.items == null ? null : closedRows(closedBackup ? closedItems : withLanded('closed', closedItems));
     list('closed', shown, empty, it => row(it, true), true, partial);
     recentClosed = shown;
@@ -1269,7 +1278,7 @@
   const reportActions = it => viewer === 'owner' || (it.actions || []).some(a => a.intent === 'close_report') ? it : { ...it, actions: [...(it.actions || []), { kind: 'direct', intent: 'close_report', label: '关掉' }] };
   function renderReports(d, meta = states.get('reports') || {}) {
     if (!Array.isArray(d.items)) {
-      if (!reportsData) missingReports(U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error));
+      if (!reportsData) missingReports(U.offline?.() ? U.offlineCardText('—') : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error));
       return;
     }
     reportsData = d; reportsUnavailable = showCutoff('reports', d) || d.next != null;
