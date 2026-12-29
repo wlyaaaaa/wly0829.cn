@@ -265,20 +265,20 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-07",
-      "title": "手动叫出来的不被自己搅掉",
-      "image": "assets/总览-07-v2.webp",
+      "title": "按住不急着开，继续操作就取消",
+      "image": "assets/总览-07-v3.webp",
       "width": 1983,
       "height": 793,
       "detail": [
         "只收那一下：按下 E 的那一下当场收住，不再传给别的程序；其余按键照常。",
-        "最多等 3 秒：等松手和停稳，一共最多等 3 秒；键一直按着、手一直在动，到 3 秒也照样开。",
+        "先等三键松开：按住期间只等松键消息，不倒数。三个键都松开后，才开始检查输入有没有连续 0.25 秒保持不变。每轮相隔约 20 毫秒，最多查 150 轮。到头仍没等到就放弃这次请求。",
         "没有另开程序：快捷键由看鼠标消息的那一层顺带认出（它也看键盘），没有为它另开程序；快捷键能不能用写在状态里，安装时的检查也会读。",
-        "有声播放也能手开：默认输出上正在持续有声播放时，只是重置自动启动的空闲计时（停播或静音后再满六分钟自动启动）；按 Ctrl+Win+E 或从托盘手动立即启动、预览依然立即可用，收起后同样把下一次自动启动推后整整六分钟。",
+        "有声播放也能手开：声音只影响空闲自动启动，停播或静音后重新空闲满六分钟才自动启动。快捷键、托盘里的“立即启动”和预览仍可用。手动请求会推迟下一次自动启动，停用屏保后不能叫出，已排除的屏幕也不会亮出泡泡。",
         "两种叫法不一样：立即启动一直放到有人动或停用；预览最多 15 秒。",
-        "出处：`src/EmeraldVeil.App/VeilController.cs`；`src/EmeraldVeil.App/LowLevelInputObserver.cs`；`src/EmeraldVeil.Core/PreviewSession.cs`；`docs/product-design.md`“Input, preview and controls”一节"
+        "出处：`src/EmeraldVeil.App/VeilController.cs`；`src/EmeraldVeil.App/LowLevelInputObserver.cs`；`src/EmeraldVeil.Core/PreviewSession.cs`；`docs/product-design.md`“Input, preview and controls”一节、`src/EmeraldVeil.Core/InputActivityFilter.cs`"
       ],
       "buttons": [],
-      "imageText": "手动叫出来的屏保，不会被自己搅掉\n用快捷键开屏保，藏着一个坑：按下去的手指总要松开，而松手这一下，在电脑看来就是“有人回来了”，刚出来的屏保会被自己按的键关掉。\n所以按 Ctrl+Win+E 之后，它先不急着盯“有没有人”：等三个键全部松开、手也停稳了，才开始算。按一下就稳稳出来，之后有人一碰才退。\n预览也藏着同样的坑：预览放一会儿就自己收，可要是电脑早就没人碰，预览一收，屏保会马上接着冒出来。所以每次手动叫出来，都把自动启动往后推整整六分钟。\n手动叫出来的屏保照样一碰就退；停用了叫不出来，不该去的屏也不去。"
+      "imageText": "按住不急着开，继续操作就取消\n按下 Ctrl、Windows 标志键和 E，想让泡泡马上出来，手指总得一个一个松开。屏保要是开得太早，最后松开的那一下就会把它赶走。所以它等三个键都放开，再等输入安静四分之一秒，才把那一刻记成起点。按住不放，等再久也不会硬把屏保盖上来。要是我中途改了主意，按了别的键，或真的动了鼠标，这次请求就取消。只是系统送来一条鼠标消息、指针没有真的活动，屏保也不会误以为我回来操作了。锁屏、睡眠也会打断等待，回来以后可以重新按。预览会自己收起，正式手动启动则等到我有操作才退出，两种都不会一收起就立刻自动再开。"
     },
     {
       "id": "project-08",
@@ -291,8 +291,9 @@ window.PAGE_DATA = {
         "登录时自己开：用当前用户的一条开机启动；同名的启动项要是指向别的程序，就不覆盖；写完、删完都再读回来核对。",
         "一份中文结果：启动、正常退出、没接住的意外错误，以及查状态时发现它没在运行，都写进一份用中文写明原因的结果文件；只留最新一份，不攒成运行记录。",
         "> 被强行结束或断电时来不及写，要等下次查状态才看得出。",
+        "实况另看报到时间：上面那份文件记录程序上一次发生了什么。屏保另写一份公开状态，有变化马上更新，没变化每 4 秒报到一次。超过 5 秒没报到就标成旧值。即使刚报过到，也不能证明实体屏上的泡泡已经动起来了。",
         "查状态只在本机：来问状态的命令只在同一个用户、同一次登录里传，不走网络；问和答都有长度和时间上限，不会一直卡着。",
-        "出处：`src/EmeraldVeil.App/App.xaml.cs`；`src/EmeraldVeil.App/TrayIconHost.cs`；`src/EmeraldVeil.App/StartAtLoginService.cs`；`src/EmeraldVeil.App/SessionCommandChannel.cs`；`docs/product-design.md`“Input, preview and controls”一节"
+        "出处：`src/EmeraldVeil.App/App.xaml.cs`；`src/EmeraldVeil.App/TrayIconHost.cs`；`src/EmeraldVeil.App/StartAtLoginService.cs`；`src/EmeraldVeil.App/SessionCommandChannel.cs`；`docs/product-design.md`“Input, preview and controls”一节、`docs/live.md`"
       ],
       "buttons": [],
       "imageText": "那一个后台程序，不让它悄悄没了\n自动屏保和 Ctrl+Win+E 都靠同一个后台程序。它要是被随手关掉，屏幕上什么提示都没有：只是六分钟后泡泡不再出来，快捷键按了也没反应。\n所以托盘菜单里故意不放“退出”。\n它已经开着时，再打开一次程序，不会多开出第二个，只是把状态报一遍。\n只是来问一句状态，就如实答它在不在运行，不会因为被问了一句就顺手把它开起来。\n意外崩溃或卡死时，由 Windows 把它重新开起来，没有另加一个看着它的程序。"
