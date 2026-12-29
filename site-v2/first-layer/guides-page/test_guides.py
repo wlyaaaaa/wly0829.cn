@@ -180,7 +180,8 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual([s['id'] for s in d.select('article section')], [f'part-{i:02}' for i in range(1, 7)])
         self.assertEqual(d.select_one('.switcher [aria-current]')['href'], '/guides/shortcuts/')
         self.assertEqual(len(d.select('.shortcut')), self.shortcut_count)
-        for keys in ('Ctrl+Win+/', 'Ctrl+Win+B', 'Win+V'):
+        for keys in ('Ctrl+Win+/', 'Ctrl+Win+B', 'Win+V', 'Shift+Win+H', 'Shift+Win+F3',
+                     'Ctrl+Win+F1', 'Ctrl+Win+F2', 'Ctrl+Win+F3'):
             self.assertIn(keys, d.article.text)
 
     def collaboration_doc(self):
