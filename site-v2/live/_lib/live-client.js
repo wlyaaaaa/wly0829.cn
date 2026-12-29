@@ -758,8 +758,9 @@
   }
   function restartListed(value) {
     const row = value?.generations?.[0];
+    const stateRoute = 'groups/v1/' + restartGroup.name + '.state.json';
     if (Object.hasOwn(row?.routes || {}, 'computer/restart') ||
-        Object.hasOwn(row?.routes || {}, 'groups/v1/restart.state.json')) return true;
+        Object.hasOwn(row?.routes || {}, stateRoute)) return true;
     for (const bag of [value?.groups, value?.direct_groups, row?.groups]) {
       if (Array.isArray(bag) ? bag.includes('restart')
         : bag && typeof bag === 'object' && Object.hasOwn(bag, 'restart') && bag.restart) return true;
