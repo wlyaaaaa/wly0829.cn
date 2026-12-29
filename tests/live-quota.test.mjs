@@ -81,6 +81,42 @@ test('paired public view retains a slow first directory even when the parallel e
   assert.equal(shown.offline, false);
 });
 
+test('同页不同明细共享冷却，上海直读和手动刷新不等边缘，取消与上海不可达不算限流', async () => {
+  for (const mode of ['429', 'timeout', 'abort', 'body', 'cancel', 'no-oss']) {
+    const { live, env } = harness('project/?id=demo', false, undefined, host);
+    let calls = 0, controller, recover = false, probes = 0;
+    const at = new Date(Date.now() - 5000).toISOString();
+    env.setTimeout = (fn, ms) => { if (ms === 16) queueMicrotask(fn); return 1; };
+    env.AbortSignal = { timeout: ms => ms > 20000 ? (controller = new AbortController()).signal : AbortSignal.timeout(ms) };
+    env.fetch = async url => {
+      if (url.endsWith('/fallback.json')) { probes++; return !recover && mode === 'no-oss' ? new Response(null, { status: 503 }) : proof(at); }
+      if (url.endsWith('/index.json')) return directory('backups', at);
+      if (!url.startsWith(base)) return Response.json(reading(at));
+      calls++;
+      if (recover) return Response.json(reading(at));
+      if (mode === '429') return quota();
+      const error = new DOMException('network', mode === 'timeout' ? 'TimeoutError' : 'AbortError');
+      if (mode === 'body') return new Response(new ReadableStream({ start(stream) { stream.error(error); } }));
+      if (mode === 'timeout' || mode === 'cancel') controller.abort(error);
+      throw error;
+    };
+    live.watch('projects/demo', null, {});
+    await flush();
+    await live.get('projects/second');
+    await flush();
+    assert.equal(probes, ['timeout', 'abort', 'body', 'no-oss'].includes(mode) ? 1 : 0, mode);
+    recover = true;
+    await live.get('projects/third');
+    assert.equal(calls, mode === '429' ? 1 : ['cancel', 'no-oss'].includes(mode) ? 3 : 2, mode);
+    const before = calls;
+    assert.equal((await live.get('backups')).data.at, at);
+    assert.equal(calls, before);
+    assert.equal((await live.refresh(false, true)).ok, true);
+    assert.equal(calls, before + 1);
+    assert.equal(live.rateLimited(), false);
+  }
+});
+
 test('429 retries a cursor and a bounded detail, and puts the root screen in history mode', async () => {
   for (const cursor of [false, true]) {
     const { live, env } = harness('item/', true);

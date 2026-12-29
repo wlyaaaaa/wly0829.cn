@@ -50,8 +50,8 @@ function acceptsGzip(header) {
   return weights.get('gzip') ?? weights.get('*') ?? false;
 }
 
-// EdgeOne limits arrayBuffer() to 1 MB. OSS can omit the gzip header and
-// fetch can retain it after decoding, so check the bytes before forwarding.
+// OSS can omit the gzip header, and fetch can retain it after decoding.
+// Check the bytes before forwarding the stream.
 async function jsonStream(response, clientEncoding, headers, signal) {
   const [probe, stream] = response.body.tee();
   const reader = probe.getReader();
@@ -140,7 +140,6 @@ function validSnapshot(value) {
 
 async function cloudSnapshot(resource, deadline) {
   // The fixed OSS address cannot prove that its audience is still current.
-  // 限时用 AbortController：EdgeOne 运行时文档只列了它和 AbortSignal.abort()，没列 AbortSignal.timeout()。
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), remaining(SNAPSHOT_WAIT, deadline));
   let value, modified;
   try {
@@ -456,9 +455,7 @@ export default async function onRequest({request, env = {}, clientEncoding = req
           'X-Live-Origin-Budget-Ms': String(Math.max(1000, Math.round(originWait))),
           ...(validDevice ? {'X-Cockpit-Device': device} : {}), ...(safeOrigin ? {Origin: safeOrigin} : {}),
           ...(safeFetchMode ? {'Sec-Fetch-Mode': safeFetchMode} : {}), ...(match ? {'If-None-Match': old ? match : match.replace(/W\//g, '')} : {})},
-        signal: controller.signal, redirect: 'manual', cache: 'no-store',
-        // 平台单次读超时上限 22 秒，整笔回源由上面的计时器提前截止。
-        ...(old ? {} : {eo: {timeoutSetting: {readTimeout: 22000}}})});
+        signal: controller.signal, redirect: 'manual', cache: 'no-store'});
       empty = request.method === 'HEAD' || [101, 103, 204, 205, 304].includes(upstream.status);
       stream ||= !empty && upstream.status === 200;
       bytes = empty || stream ? null : new Uint8Array(await upstream.arrayBuffer());

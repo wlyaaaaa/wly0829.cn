@@ -63,7 +63,7 @@ test('主动公开后点回本人，实况、手册和规则都留在原页，�
   }
 });
 
-test('两种选版在 429 期间都保留原倒数，恢复后第一笔取本人版，切换不刷新文档', async () => {
+test('访客边缘限流时切回本人立即直连，本人直连自身限流仍等原倒数，都不刷新文档', async () => {
   for (const choice of ['owner', 'public']) {
     const p = page(choice);
     const reads = [];
@@ -82,18 +82,23 @@ test('两种选版在 429 期间都保留原倒数，恢复后第一笔取本人
     assert.equal(p.button.lastChild.textContent, '公开版');
     if (choice === 'owner') assert.match(state.conn.say, /2026-12-28 23:59.*公开备用.*本人数据只在电脑上.*自动恢复本人版/);
     const retry = p.timers.get(60000);
+    recovered = choice === 'public';
     p.env.window.LiveUI = { connection: s => state = s };
     p.button.onclick();
     await flush();
     assert.match(p.notices[0], /限流.*自动重试/);
     assert.equal(p.saved.get('wly-live-view'), 'owner');
     assert.equal(p.view.isPublic(), false);
-    assert.equal(reads.length, 1);
-    assert.match(state.conn.say, /公开备用数据.*自动恢复本人版/);
     assert.ok(!p.timers.has(450));
-    recovered = true;
-    retry();
-    await flush();
+    if (choice === 'owner') {
+      assert.equal(reads.length, 1);
+      assert.match(state.conn.say, /公开备用数据.*自动恢复本人版/);
+      recovered = true;
+      retry();
+      await flush();
+    }
+    assert.equal(reads.length, 2);
+    assert.equal(p.live.rateLimited(), false);
     assert.equal(reads[1], 'x'.repeat(43));
     assert.equal(state.viewer.kind, 'owner');
     assert.equal(p.button.lastChild.textContent, '本人版');

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import edge from '../edge/edgeone/edge-functions/[[path]].js';
+import edge from './cloudflare-edge-loader.mjs';
 import { harness } from './live-client-harness.mjs';
 
 const host = 'wly0829.cn', base = 'https://live.wly0829.cn/computer-access/live/v1/';

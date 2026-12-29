@@ -81,6 +81,8 @@ test('仅边缘连续两次跨域失败、浏览器在线且上海可达时冷�
     if (!blocked) continue;
     const before = tries;
     now += 59999;
+    await live.get('projects/another');
+    assert.ok(waits.includes(1), '新读口沿用剩余一毫秒');
     await live.refresh('resume');
     assert.equal(tries, before);
     now++;

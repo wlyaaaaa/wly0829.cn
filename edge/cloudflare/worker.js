@@ -1,7 +1,7 @@
-import onRequest from './dist/live.js';
+import onRequest from './live.js';
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetch(request, env) {
     // Cloudflare can normalize Accept-Encoding before the Worker sees it.
     const encoding = request.cf?.clientAcceptEncoding;
     const response = await onRequest({ request, env, clientEncoding: typeof encoding === 'string' ? encoding : request.cf ? '' : undefined });
