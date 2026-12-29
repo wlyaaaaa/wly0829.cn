@@ -70,9 +70,9 @@
     "timeaudit-diagnostics",
     "cloud-asset-channel",
     "model-research",
-    "chinese-asr",
-    "cockpit",
     "web-compat-check",
+    "cockpit",
+    "chinese-asr",
     "pdf-render-safe"
   ],
   "核心项目": [

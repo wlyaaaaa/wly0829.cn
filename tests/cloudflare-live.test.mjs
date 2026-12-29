@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { gunzipSync } from 'node:zlib';
+import { gzipSync } from 'node:zlib';
 import '../edge/cloudflare/build.mjs';
 import edge from '../edge/edgeone/edge-functions/[[path]].js';
 const { default: worker } = await import('../edge/cloudflare/worker.js');
@@ -68,7 +68,7 @@ test('Worker cancels an unresponsive origin and honors the original client gzip 
   let cancelled = false;
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     if (!url.startsWith(env.LIVE_ORIGIN)) return new Response(null, { status: 404 });
-    if (cancelled) return Response.json({ ok: true });
+    if (cancelled) return new Response(gzipSync('{"ok":true}'), { headers: { 'Content-Encoding': 'gzip' } });
     return new Promise((_, reject) => init.signal.addEventListener('abort', () => { cancelled = true; reject(init.signal.reason); }));
   });
   assert.equal((await worker.fetch(request, env)).status, 503);
@@ -78,5 +78,5 @@ test('Worker cancels an unresponsive origin and honors the original client gzip 
   request.cf.clientAcceptEncoding = 'gzip';
   const packed = await worker.fetch(request, env);
   assert.equal(packed.headers.get('Content-Encoding'), 'gzip');
-  assert.deepEqual(JSON.parse(gunzipSync(await packed.arrayBuffer())), { ok: true });
+  assert.deepEqual(Buffer.from(await packed.arrayBuffer()), gzipSync('{"ok":true}'));
 });

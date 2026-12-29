@@ -275,15 +275,15 @@ def connect_cockpit(dist, live_ids=None):
         for button in buttons:
             button['href'] = target
         cover_id = cover_links.get(path.parent.name)
-        if cover_id and path.with_name('project.html').is_file():
+        if path.with_name('project.html').is_file():
             cover_buttons = data['project'][0].setdefault('buttons', [])
             # 专用按钮图由讲解页在核过实况内容后登记。
-            if (cover_label in config.get('buttonArt', {})
+            if (cover_id and cover_label in config.get('buttonArt', {})
                     and not any(button['label'] in {'看实况', cover_label} for button in cover_buttons)):
                 button = {'label': cover_label, 'href': '/live/project/?id=' + cover_id}
                 cover_buttons.append(button)
                 buttons.append(button)
-            if live_ids is not None and any(b.get('href') == '/live/project/?id=' + cover_id for b in cover_buttons):
+            if cover_id and live_ids is not None and any(b.get('href') == '/live/project/?id=' + cover_id for b in cover_buttons):
                 live_ids.add(cover_id)
             if config.get('repository') and not any(b['label'] == '看源码' for b in cover_buttons):
                 button = {'label': '看源码', 'href': 'https://github.com/' + config['repository']}

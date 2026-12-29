@@ -332,7 +332,11 @@
       (e.path === 'home?view=header' || directGroup === 'chats' && e.path === 'home');
   }
   const visitorHost = location.hostname === 'wly0829.cn' || location.hostname === 'www.wly0829.cn';
-  const edgeLimited = status => status === 429 && (livePage || screenGroup) && visitorHost && fixture === null;
+  const connectAuth = liveRoute === '/mcp' || liveRoute === '/computer-access';
+  const edgeLimited = status => status === 429 && (livePage || screenGroup || connectAuth) && visitorHost && fixture === null;
+  const transient4xx = status => status === 408 || edgeLimited(status);
+  const LIMIT_RETRY_MS = 60000;
+  const backingOff = e => edgeLimited(e.status) && e.failure?.retryAt > Date.now() && e.token === device();
   const limitText = '实况访问已达上限';
   // 配对设备切到公开版时仍按设备隔开本页记录，但读口本身是匿名的。
   const directVisitor = e => fixture === null && visitorHost &&
@@ -2121,7 +2125,8 @@
         status === 404 && body?.error === 'live_missing')) delete fallbackFile.homeGroups[e.path];
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
     // 公开入口可能直接返回 429 HTML，不能据此认定电脑已应答或撤掉已核准的备用。
-    const reachable = status >= 400 && status < 500 && !edgeLimited(status) || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
+    const reachable = !transient4xx(status) && (status >= 400 && status < 500 ||
+      /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || ''));
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
     if (![401, 403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
     if (livePage && reachable && isMain(e)) {
@@ -2142,10 +2147,10 @@
     const shutdownBasis = body?.host_off_basis;
     const mark = status >= 500 && ['windows_poweroff', 'external_dual_probe'].includes(shutdownBasis) &&
       typeof body.host_off_at === 'string' ? stampOf(body.host_off_at) : null;
-    const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
+    const link = transient4xx(status) || offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
-    if (!reachable && cloudPage() && (off || isMain(e) || pairedChats(e) && e.path === 'chats') && !e.withdrawn) readLast(e);
+    if (!reachable && cloudPage(e) && (off || isMain(e) || pairedChats(e) && e.path === 'chats') && !e.withdrawn) readLast(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (edgeLimited(status) ? 'rate-limit' : body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
@@ -2165,9 +2170,9 @@
     if (reachable) e.lagging = pending && isMain(e);
     if (pending) settle(e);
     // 副屏首次跨域请求被拦时浏览器看不到 429，连补读也失败就立即查当天读数。
-    const screenFailed = screenGroup && visitorHost && fixture === null && e.path === 'screen' &&
-      (edgeLimited(status) || status === 0 && !e.data);
-    if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink) && !screenFailed) {
+    const unavailable = connectAuth && transient4xx(status) || screenGroup && visitorHost && fixture === null &&
+      e.path === 'screen' && (transient4xx(status) || status === 0 && !e.data);
+    if (!link && !reachable && !off && !confirmedHostOff && !heartbeatStopped(e.validatedLink) && !unavailable) {
       e.missReason = reason; e.missStatus = status;
       e.missCount = (e.missCount || 0) + 1;
       if (globalThis.navigator?.onLine !== false) {
@@ -2293,7 +2298,7 @@
     clearTimeout(f.retry);
     // 短时断流已在同一次读取里补过一次。仍失败再退避，隐藏时停。
     const delays = notListening ? [2000, 2000, 2000, 2000, 6000] : [2000, 4000];
-    const delay = edgeLimited(e.status) ? (f.tries ? 60000 : 30000) : opaqueOutage(e) ? 30000
+    const delay = edgeLimited(e.status) ? LIMIT_RETRY_MS : opaqueOutage(e) ? 30000
       : immediate ? 0 : f.tries < delays.length ? delays[f.tries] : RETRY_MS;
     f.tries++;
     f.retryAt = Date.now() + delay;
@@ -2301,15 +2306,15 @@
     if (backupPages && offline()) emit(e);
   }
   // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
-  const cloudPage = () => livePage && visitorHost && fixture === null &&
-    !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource)) &&
+  const cloudPage = e => livePage && visitorHost && fixture === null &&
+    !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource || e?.resource)) &&
     (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
   // 主机仍应答，按这一项的路径独立核末份。不给全页置断线，也不把公开数写进本人的条件请求。
   async function readSection(e) {
     const group = readingGroup(e), grouped = boardRoute(e) || directGroup;
-    if (e.sectionRead || !cloudPage() || itemDetail(e) || detailReadPath.test(e.path) ||
+    if (e.sectionRead || !cloudPage(e) || itemDetail(e) || detailReadPath.test(e.path) ||
         [ACCESS, HARDWARE].includes(e.path) || grouped && !group.keys.has(e.path) &&
         !(tableGroup === 'automation' && e.path === boardSummary)) return;
     const allowed = () => e.sectionUnavailable && !e.stopped && e.listeners.size && !publicPaused &&
@@ -2859,7 +2864,7 @@
       return e.pending;
     }
     if (bounded && e.retryExhausted && !replace && !(isInitial && paged(e))) return Promise.resolve(present(e));
-    const itemRetry = bounded && itemPage(e) ? {} : null;
+    let itemRetry = bounded && itemPage(e) ? {} : null;
     if (itemRetry) e.itemRetry = itemRetry;
     const retryOrSettle = (notListening, immediate) => bounded || readOptions?.single && !e.listeners.size ? settle(e) : retryFailure(e, notListening, immediate);
     if (replace) {
@@ -2873,7 +2878,7 @@
     const discarded = () => ({ ...snapshot(currentReading(e)), data: null, discarded: true });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
-    const coldMain = isInitial && !replace && !bounded && !card && e.requestedAt == null && e.resource !== ACCESS && isMain(e) && cloudPage();
+    const coldMain = isInitial && !replace && !bounded && !card && e.requestedAt == null && e.resource !== ACCESS && isMain(e) && cloudPage(e);
     const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
       && e.listeners.size && openingTarget(e);
     if (first) openingAvailable = false;
@@ -3068,7 +3073,7 @@
               error = failure; response = body = null;
             }
             if (obsolete() || e.stopped) return discarded();
-            const transient = error || response.status === 408 || edgeLimited(response.status) ||
+            const transient = error || transient4xx(response.status) ||
               response.status >= 500 || response.headers.get('X-Live-Source') === 'oss';
             if (!transient || retriedGeneration || publicPaused || ['live_publication_revoked', 'live_public_paused'].includes(body?.error)) break;
             if (Date.now() >= deadline) { e.retryExhausted = true; break; }
@@ -3077,8 +3082,10 @@
               itemRetry.finish({ meta: { status: error ? 0 : response.status }, readFailed: true });
               itemRetry.finish = itemRetry.result = null;
             }
-            const immediate = itemRetry && longFailure(error);
-            const due = Date.now() + (immediate ? 0 : delay);
+            const limited = edgeLimited(response?.status);
+            if (limited && !itemRetry) e.itemRetry = itemRetry = {}; // 手点刷新也能提前结束限流等待。
+            const immediate = !limited && itemRetry && longFailure(error);
+            const due = Date.now() + (limited ? LIMIT_RETRY_MS : immediate ? 0 : delay);
             if (!immediate) notifyRetry(e, true, false, itemRetry && due < deadline ? new Date(due).toISOString() : null);
             await new Promise(resolve => {
               const timer = later(resolve, Math.max(0, Math.min(due, deadline) - Date.now()));
@@ -3466,6 +3473,7 @@
       clearFailure(e); freshArrived(e); end(e);
     }
     const active = [...entries.values()].filter(e => !e.stopped
+      && (fresh || !backingOff(e))
       && (!path || e.path === path && e.listeners.size)
       && (onlyDue !== 'due' || healthy(e) || e.token !== device())
       && (e.listeners.size || e.receivedAt != null && e.validatedLink?.state === 'offline')).map(e => {
@@ -3575,7 +3583,8 @@
     }
     const catchUp = refreshOnShow;
     refreshOnShow = 'resume';
-    if (mainResource === ACCESS) return refreshPath(ACCESS, !currentEntries().some(e => e.path === ACCESS && e.pending));
+    if (mainResource === ACCESS && !currentEntries().some(backingOff))
+      return refreshPath(ACCESS, !currentEntries().some(e => e.path === ACCESS && e.pending));
     return refresh(catchUp);
   });
   window.addEventListener?.('online', () => refresh('online'));
@@ -3631,13 +3640,14 @@
       let state = await read(e, true, card, originSync || archive, options);
       for (const wait of [2000, 5000]) {
         if (state.data != null && state.meta?.status >= 200 && state.meta.status < 400 || state.meta?.publicationRevoked ||
-            state.discarded || state.meta?.generationRetryFailed ||
-            state.meta?.status >= 400 && state.meta.status < 500 && !edgeLimited(state.meta.status) || e.stopped) break;
+            state.discarded || e.retryExhausted || state.meta?.generationRetryFailed ||
+            state.meta?.status >= 400 && state.meta.status < 500 && !transient4xx(state.meta.status) || e.stopped) break;
         const attempt = e.readId;
         options?.onPageRetry?.(state);
-        await new Promise(resolve => later(resolve, wait));
+        const limited = edgeLimited(state.meta?.status);
+        await new Promise(resolve => later(resolve, limited ? LIMIT_RETRY_MS : wait));
         if (document.hidden) await whenVisible();
-        if ((options?.onPageRetry || chatResource(e)) && e.readId !== attempt) break;
+        if ((limited || options?.onPageRetry || chatResource(e)) && e.readId !== attempt) break;
         if (publicPaused || e.stopped || e.token !== device()) break;
         state = await read(e, true, card, originSync, options);
       }

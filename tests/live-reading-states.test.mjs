@@ -28,6 +28,9 @@ function board(id, data, additions) {
 test('project cards count only distinct linked guides and keep the previous issue accessible', () => {
   const data = {counts: {skills: 2}, skills_href: '/skills/?project=x&skill=a&skill=a', sections: [{metrics: [{id: 'supplied', value: 38}]}]};
   assert.match(links(data), /名下 2 个技能，可看 1 篇讲解/);
+  const guides = links({...data, id: 'agents', counts: {skills: null}});
+  assert.match(guides, /<a href="\/skills\/\?project=x&amp;skill=a&amp;skill=a".*可看 1 篇讲解/);
+  assert.doesNotMatch(guides, /个技能|null/);
   const page = weekly => board('agents', data, {weekly});
   assert.match(page()('skills').html, /38 个.*看这 1 篇讲解/);
   assert.match(page()('weekly-new').html, /正在读本期/);

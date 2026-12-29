@@ -41,6 +41,13 @@ test("new project and skill cards preserve current identities, order and counts"
     assert.equal(new Set(cards.map(card => card[1])).size, cards.length, `${route} duplicate cards`);
     assert.deepEqual(cards.map(card => card[1]).sort(), expected.sort(), `${route} identities`);
     assert.deepEqual(cards.slice(0, ordered.length).map(card => card[1]), ordered, `${route} configured order`);
+    if (route === "skills") {
+      const owners = new Map(skills.map(([id, , owner]) => [id, owner]));
+      cards.forEach(([, id], i) => {
+        if (i % 2) assert.notEqual(owners.get(id), owners.get(cards[i - 1][1]), `${id} left`);
+        if (i >= 2) assert.notEqual(owners.get(id), owners.get(cards[i - 2][1]), `${id} above`);
+      });
+    }
     for (const [, id, href] of cards) {
       assert.ok(href.startsWith("/") && href.endsWith(".html"), `${id} has a real page`);
       assert.match(await read(`dist${href}`), /<main[\s>]/, id);
