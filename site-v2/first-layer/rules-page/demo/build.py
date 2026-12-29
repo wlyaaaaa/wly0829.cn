@@ -17,6 +17,7 @@ from markdown_it import MarkdownIt
 import mistune
 
 HERE = Path(__file__).resolve().parent
+RELEASES = Path("E:/.agents/releases")
 REWRITE_RESULTS = []
 TOPICS = [
     ("authorization", ("用户授权",)), ("protected-actions", ("重大动作与", "本人验证")),
@@ -33,6 +34,32 @@ LIST_LABEL = re.compile(r"^\*\*([㐀-鿿]+：)\*\*(?=[㐀-鿿])")
 HAN_STRONG = re.compile(r"\*\*([^*\n]+[，。！？；：、）”’》」』…])\*\*(?=[㐀-鿿])")
 COMMON_CASES = HERE.parent / "常见情形.json"
 COMMON_LABELS = (("触发", "什么时候触发"), ("系统怎么做", "系统怎么做"), ("要本人做什么", "要我做什么"), ("例子", "例子"))
+
+
+def resolve_topics(release, catalog_path=Path("E:/.agents/config/control-plane-contract-catalog.json")):
+    """版本目录决定收录范围，显示表只负责顺序和断行。旧快照不借用今天的目录。"""
+    frozen = release / "rules-catalog.json"
+    has_catalog = frozen.is_file()
+    if has_catalog:
+        rows = json.loads(frozen.read_text("utf-8-sig"))["documents"]
+    elif release.resolve().parent == RELEASES.resolve() and catalog_path.is_file():
+        rows = json.loads(catalog_path.read_text("utf-8-sig"))["contracts"]
+    else:
+        return TOPICS
+    selected = {}
+    for row in rows:
+        path = row.get("relative_path") or row.get("e_rule_release_path") or row.get("e_rule_relative_path", "")
+        match = re.fullmatch(r"docs/contracts/agents\.([\w.-]+)\.md", path)
+        if match and (has_catalog or (release / path).is_file()):
+            selected[match[1]] = (row.get("title") or match[1],)
+    known = dict(TOPICS)
+    return ([(key, label) for key, label in TOPICS if key in selected]
+            + [(key, label) for key, label in selected.items() if key not in known])
+
+
+def rule_sources(release, topics):
+    return {"index.html": release / "AGENTS.md",
+            **{f"topic-{key}.html": release / f"docs/contracts/agents.{key}.md" for key, _ in topics}}
 
 
 def normalized(text):
@@ -185,6 +212,10 @@ ATOMIC = re.compile(r"\*\*.+?\*\*|`[^`\n]+`|\[[^\]\n]*\]\([^)\n]*\)")
 POLICY_KEYS = {"说明", "替换", "收起的词"}
 
 
+class RuleCheckError(ValueError):
+    """只含可公开的位置和序号，供只读自检直接报告。"""
+
+
 def kind_of(value):
     return {dict: "对象", list: "列表", str: "文字", int: "数字", float: "数字", bool: "真假值", type(None): "null"}.get(type(value), type(value).__name__)
 
@@ -192,7 +223,7 @@ def kind_of(value):
 def load_policy(raw, source="规则公开改写.json"):
     """认两种结构：新格式对象 {"说明", "替换", "收起的词"}，旧格式（只有一个替换列表）。认不出的直接报错停下，不悄悄跳过。"""
     def bad(where, want, value):
-        raise ValueError(f"{source}：{where}应是{want}，实际是{kind_of(value)}：{json.dumps(value, ensure_ascii=False)[:120]}")
+        raise RuleCheckError(f"{source}：{where}应是{want}，实际是{kind_of(value)}")
 
     def rows(value, where):
         if not isinstance(value, list):
@@ -217,7 +248,7 @@ def load_policy(raw, source="规则公开改写.json"):
         bad("整个文件", '对象 {"替换", "收起的词"} 或旧格式列表', raw)
     unknown = set(raw) - POLICY_KEYS
     if unknown:
-        bad(f"顶层的“{'”“'.join(sorted(unknown))}”", "“说明”“替换”“收起的词”之一", {key: raw[key] for key in sorted(unknown)})
+        bad("顶层字段", "“说明”“替换”“收起的词”之一", raw)
     hide = raw.get("收起的词", [])
     if not isinstance(hide, list):
         bad("“收起的词”", "列表", hide)
@@ -272,14 +303,16 @@ def public_source(source, output, policy):
             REWRITE_RESULTS.append(dict(file=output, old=match[0], new=new, occurrences=1, kind="收起句子"))
             return new
 
-        source = re.sub(r"^(\*\*[^*\n]+\*\*).*" + re.escape(GENERIC) + r".*$", summarize, source, flags=re.M)
-    for row in policy["replace"]:
+        source, n = re.subn(r"^(\*\*[^*\n]+\*\*).*" + re.escape(GENERIC) + r".*$", summarize, source, flags=re.M)
+        if not n:
+            raise RuleCheckError("topic-privacy-data.html：公开版首段未匹配")
+    for rule_index, row in enumerate(policy["replace"], 1):
         if row.get("file") not in (None, output):
             continue
         count = source.count(row["old"])
-        REWRITE_RESULTS.append(dict(file=output, old=row["old"], new=row["new"], occurrences=count))
+        REWRITE_RESULTS.append(dict(file=output, rule_index=rule_index, old=row["old"], new=row["new"], occurrences=count))
         if row.get("file") and count > 1:
-            raise ValueError(f"{output}: 公开改写原句出现多次")
+            raise RuleCheckError(f"替换表第 {rule_index} 项在指定页匹配多次")
         source = source.replace(row["old"], row["new"])
     # 网站仓库用仓库名定位，保留仓内相对路径；本人原文不经此处。
     source = re.sub(r"(?i)[a-z]:[\\/](?:[\w. -]+[\\/])+(?=wly0829\.cn\b)", "", source)
@@ -288,18 +321,45 @@ def public_source(source, output, policy):
     pattern = re.compile("|".join(map(re.escape, policy["hide"])))
     lines, fenced, result = source.split("\n"), False, []
     for line in lines:
-        if line.lstrip().startswith(("```", "~~~")):
+        fence = line.lstrip().startswith(("```", "~~~"))
+        if fence:
             fenced = not fenced
-        if fenced or line.lstrip().startswith(("```", "~~~")):
-            result.append("" if pattern.search(line) else line)
-            continue
-        new, changed = public_line(line, pattern)
+        if fenced or fence:
+            changed = bool(pattern.search(line))
+            new = "" if changed else line
+        else:
+            new, changed = public_line(line, pattern)
         if changed:
             REWRITE_RESULTS.append(dict(file=output, old=line, new=new, occurrences=1, kind="收起句子"))
-        if changed and not new.strip():
+        if changed and not new.strip() and not (fenced or fence):
             continue  # 整行拿掉，不留空行，免得把一张列表断成两张
         result.append(new)
     return "\n".join(result)
+
+
+def validate_replace_coverage(policy, results, outputs):
+    counts = [0] * (len(policy["replace"]) + 1)
+    for row in results:
+        if "rule_index" in row:
+            counts[row["rule_index"]] += row["occurrences"]
+    unknown = [i for i, row in enumerate(policy["replace"], 1) if "file" in row and row["file"] not in outputs]
+    if unknown:
+        raise RuleCheckError(f"替换表第 {unknown} 项指向未知页面")
+    missing = [i for i in range(1, len(counts)) if not counts[i]]
+    if missing:
+        raise RuleCheckError(f"规则公开改写未覆盖，请核对替换表第 {missing} 项")
+
+
+def check_hidden(text, output, policy):
+    for i, word in enumerate(policy["hide"], 1):
+        if (at := text.find(word)) >= 0:
+            raise RuleCheckError(f"{output} 第 {text.count(chr(10), 0, at) + 1} 行命中收起词第 {i} 项")
+
+
+def check_common_cases(path, policy):
+    if policy["hide"]:
+        text = path.read_text("utf-8-sig")
+        check_hidden(re.sub(r"\\u([\da-fA-F]{4})", lambda m: chr(int(m[1], 16)), text), path.name, policy)
 
 
 def load_document(path, output, policy=None):
@@ -466,9 +526,7 @@ def check_pages(documents):
 
 
 def documents_for(release, topics, policy):
-    docs = [load_document(release / "AGENTS.md", "index.html", policy)]
-    docs += [load_document(release / f"docs/contracts/agents.{key}.md", f"topic-{key}.html", policy)
-             for key, _ in topics]
+    docs = [load_document(path, output, policy) for output, path in rule_sources(release, topics).items()]
     for doc in docs:
         doc["word_count"] = sum(not c.isspace() for c in doc["path"].read_text(encoding="utf-8-sig"))
     return docs
@@ -513,6 +571,63 @@ def write_owner_pages(release, docs, config, metadata_raw, destination):
         pending.unlink(missing_ok=True)
 
 
+def read_inputs(release):
+    if release is None:
+        pointer = json.loads((RELEASES / "current-rules.json").read_text("utf-8-sig"))
+        release = RELEASES / pointer["current"]["release_id"]
+    policy_path = HERE.parents[2] / "配置/规则公开改写.json"
+    policy = load_policy(json.loads(policy_path.read_text("utf-8-sig")))
+    if not (policy["replace"] or policy["hide"]):
+        raise RuleCheckError("规则公开改写表为空")
+    return release.resolve(), policy
+
+
+def preview_sources(pages, policy):
+    REWRITE_RESULTS.clear()
+    pairs = {}
+    for output, path in pages.items():
+        source = path.read_text("utf-8-sig")
+        public = public_source(source, output, policy)
+        check_hidden(public, output, policy)
+        pairs[output] = source, public
+    return pairs
+
+
+def rewrite_fingerprints(pairs):
+    # 只比较本人稿与公开稿有差异的行，跳过行号和两版同步改动的上下文。
+    result = {}
+    for output, (source, public) in pairs.items():
+        if source != public:
+            delta = unified_diff(source.splitlines(), public.splitlines(), n=0)
+            lines = [line for line in delta if line.startswith(("+", "-"))]
+            result[output] = sha256(json.dumps(lines, ensure_ascii=False).encode()).digest()
+    return result
+
+
+def audit(release, base_release):
+    report = dict(status="pass", issues=[], public_diff_changed=False, public_diff_changed_files=[],
+                  new_topics_not_in_display_table=[])
+    try:
+        release, policy = read_inputs(release)
+        topics = resolve_topics(release)
+        report["new_topics_not_in_display_table"] = [key for key, _ in topics if key not in dict(TOPICS)]
+        pages = rule_sources(release, topics)
+        pairs = preview_sources(pages, policy)
+        validate_replace_coverage(policy, REWRITE_RESULTS, pages)
+        check_common_cases(COMMON_CASES, policy)
+        if base_release:
+            current = rewrite_fingerprints(pairs)
+            base_pages = rule_sources(base_release, resolve_topics(base_release))
+            base = rewrite_fingerprints(preview_sources(base_pages, policy))
+            changed = sorted(k for k in current.keys() | base.keys() if current.get(k) != base.get(k))
+            report.update(public_diff_changed=bool(changed), public_diff_changed_files=changed)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        report["status"] = "block"
+        report["issues"].append(str(exc) if isinstance(exc, RuleCheckError) else f"自检输入异常（{type(exc).__name__}）")
+    print(json.dumps(report, ensure_ascii=False))
+    return int(bool(report["issues"]))
+
+
 def main():
     REWRITE_RESULTS.clear()
     parser = argparse.ArgumentParser(description=__doc__)
@@ -521,24 +636,19 @@ def main():
     parser.add_argument("--toc", type=Path, default=HERE.parent / "目录.json")
     parser.add_argument("--owner-out", type=Path, help="本人正文写入独立的本机运行目录")
     parser.add_argument("--check-only", action="store_true", help="核对已有网页，不重新生成")
+    parser.add_argument("--audit-json", action="store_true", help="只读检查公开改写，输出脱敏 JSON")
+    parser.add_argument("--base-release", type=Path, help="只读对比指定版本的公开改写差异")
     args = parser.parse_args()
-    if args.release is None:
-        releases = Path("E:/.agents/releases")
-        pointer = json.loads((releases / "current-rules.json").read_text(encoding="utf-8-sig"))
-        args.release = releases / pointer["current"]["release_id"]
-    release = args.release.resolve()
+    if args.audit_json or args.base_release:
+        return audit(args.release, args.base_release)
+    release, policy = read_inputs(args.release)
+    topics_in_release = resolve_topics(release)
+    check_common_cases(COMMON_CASES, policy)
+    documents = documents_for(release, topics_in_release, policy)
+    validate_replace_coverage(policy, REWRITE_RESULTS, {doc["output"] for doc in documents})
     records = HERE.parents[3] / ".publish/site-v2-rules"
     records.mkdir(parents=True, exist_ok=True)
-    policy_path = HERE.parents[2] / "配置/规则公开改写.json"
-    policy = load_policy(json.loads(policy_path.read_text(encoding="utf-8-sig")), str(policy_path))
-    topics_in_release = [(key, name_parts) for key, name_parts in TOPICS
-                         if key != "antigravity-adapter" or (release / f"docs/contracts/agents.{key}.md").is_file()]
-    documents = documents_for(release, topics_in_release, policy)
     (records / "流水线-规则改写结果.json").write_text(json.dumps(REWRITE_RESULTS, ensure_ascii=False, indent=2), encoding="utf-8")
-    matched = {row["old"] for row in REWRITE_RESULTS if row["occurrences"]}
-    for row in policy["replace"]:
-        if row["old"] not in matched:
-            print(f'规则公开改写未匹配：{row.get("file", "各页")} → {row["old"]}')
     trimmed = sum(row.get("kind") == "收起句子" for row in REWRITE_RESULTS)
     if trimmed:
         print(f"规则公开稿：{trimmed} 处句子只给本人稿（详见 .publish/site-v2-rules/流水线-规则改写结果.json）")
@@ -587,8 +697,7 @@ def main():
                                        common_motion='<link rel="stylesheet" href="/live/_lib/live-motion.css">' if doc["output"] == "index.html" else "",
                                        version=escape(version), date=date.strftime("%Y-%m-%d %H:%M"),
                                        page_key=Path(doc["output"]).stem, topics=topics, **parts)
-            if policy["hide"] and (hit := re.search("|".join(map(re.escape, policy["hide"])), page)):
-                raise ValueError(f'{doc["output"]}: 公开稿里还有只给本人稿的词（第 {page.count(chr(10), 0, hit.start()) + 1} 行）')
+            check_hidden(page, doc["output"], policy)
             (HERE / doc["output"]).write_text(page, encoding="utf-8")
     check_pages(documents)
     if args.owner_out and not args.check_only:
@@ -599,4 +708,4 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

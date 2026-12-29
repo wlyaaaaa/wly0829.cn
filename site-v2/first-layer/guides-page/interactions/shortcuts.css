@@ -2,7 +2,8 @@
 .g3-stage { display:grid; grid-template-columns:minmax(0,2.08fr) minmax(334px,1fr); align-items:center; gap:3.2%; padding:.3em 0 1.25em; margin-bottom:1.15em; border-bottom:1px solid var(--line); color:#19251f }
 .g3-stage button { border:0; color:inherit; font:inherit; padding:0; background:none; cursor:pointer }
 .g3-stage button:disabled { cursor:default }
-.g3-stage:focus { outline:none }
+.g3-stage:focus:not(:focus-visible) { outline:none }
+.g3-stage:focus-visible { outline:2px solid #00A650; outline-offset:3px }
 .g3-figure { container-type:inline-size }
 .g3-desk { display:flex; justify-content:space-between; align-items:center; padding:.05em .34em .32em .06em; font-size:4.84cqi; line-height:1; user-select:none }
 .g3-keyboard {

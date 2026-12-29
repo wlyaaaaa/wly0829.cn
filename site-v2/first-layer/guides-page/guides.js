@@ -638,7 +638,7 @@
     }
   }
 
-  function showPublic(keepSelection = false) {
+  function showPublic(keepSelection = false, disconnected = false) {
     lockNote.textContent = '';
     mark.removeAttribute('data-diff');
     if (!keepSelection) { bookmark = null; dropSelection(); }
@@ -667,7 +667,7 @@
         if (!keepSelection && interactive() && location.hash) locate();
       }
     }
-    window.LiveView?.shown('public');
+    window.LiveView?.shown('public', true, disconnected);
   }
 
   const labels = { A: '仅本人', B: '正文隐藏', C: '已改写' };
@@ -791,6 +791,7 @@
     if (publicView() || !navigator.onLine || (!token && !lan && !local)) return showPublic();
     if (document.hidden) return showPublic(true);
     const request = controller = new AbortController();
+    let disconnected = false;
     requestedSlug = targetSlug();
     const current = () => controller === request && requestedSlug === targetSlug();
     const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/' :
@@ -801,7 +802,8 @@
     async function get(path, retried = false) {
       checkDevice();
       // 整次阅读一起取消，但目录、正文和每次重试都从发出请求时单独计时。
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+      const deadline = !AbortSignal.any && window.LiveView.deadline(request.signal, 15000);
+      const signal = deadline.signal || AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
       let response, data;
       try {
         response = await fetch(base + 'guides/' + path, {
@@ -810,11 +812,13 @@
         });
         if (response.status === 200 || response.status === 403) data = await response.json();
       } catch (error) {
+        disconnected = !(error instanceof SyntaxError);
         if (request.signal.aborted || response?.status === 403 || retried) throw error;
         response = null;
-      }
+      } finally { deadline.release?.(); }
       checkDevice();
-      if (!retried && (!response || [408, 429].includes(response.status) || response.status >= 500)) {
+      disconnected = !response || [408, 429].includes(response.status) || response.status >= 500;
+      if (!retried && disconnected) {
         await new Promise(resolve => setTimeout(resolve, 600));
         return get(path, true);
       }
@@ -849,7 +853,7 @@
       showOwner(result.item, id);
       showCatalog(index.catalog);
     } catch {
-      if (current()) showPublic();
+      if (current()) showPublic(false, disconnected);
     } finally {
       if (controller === request) {
         controller = null;
@@ -861,6 +865,7 @@
   document.addEventListener('click', event => {
     if (event.target.closest('#wly-preview-view') && publicView()) clear();
   });
+  if (window.LiveView) window.LiveView.retryOwner = read;
   document.addEventListener('visibilitychange', read);
   addEventListener('hashchange', () => {
     if (oldShortcut()) return cancel();
