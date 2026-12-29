@@ -75,7 +75,7 @@
       </div>
       <div class="panel"><h4>核代码与试读</h4>
         <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。独立代码查错另看 Macroscope 的 195 次提交。@A high 报告属实率 92.4%，已知问题检出率 73.1%。</span>
-        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">试读时只给 @O medium 看成稿，让它先复述主张。对照事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
+        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">对外成品交给没参与写作的 @O medium，只看原稿，复述主张，指出歧义、难懂和可删的句子。主持对照原意定稿。核事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
         <p>跨家评方案时，非 Claude 的技术实现交 @W high，产品体验和文案交 @O*。Claude 的方案交 @A*，重大方案升 xhigh。</p>
       </div>
       <div class="panel"><h4>极难题与深层排障</h4>
@@ -499,7 +499,7 @@
     <dt>找错和挑图能合并吗？</dt>
     <dd>程序先量裁切，@A medium 或 @N* 核字和保留区。挑图另请 @O medium 去名换序看观感。</dd>
     <dt>找到页码就能引用吗？</dt>
-    <dd>@H* 圈位置，@N* 精读图表影音。事实、单位和计算输入回原件逐项核，材料太长分段保留出处。</dd>
+    <dd>@H* 圈位置，@N* 精读图表影音。事实、单位和计算输入回原件逐项核，材料太长分段保留出处。给别人看的证据一律不用生图。只给本人看时，可以另画示意图帮助读懂原件。</dd>
     <dt>难题一律用 max 吗？</dt>
     <dd>日常后端和终端操作交 @A*，独立修改非前端代码交 @W*。@F 要本人点名或明说 Claude 额度多。@A max 只由根主持按授权派，无人值守的自动任务不用。</dd>
   </dl>
@@ -620,7 +620,7 @@
       <tbody>
         <tr data-kind="connection"><th>连接异常<br>429 / 5xx / 401</th><td>无额度标记的 429、满载或 5xx 按提示重试。401 先修登录。</td><td>保留原型号原档。同额度主持仍能用、只有子任务报耗尽时，接续原线程。</td><td>提交结果未知先核实，只接未完部分。</td></tr>
         <tr data-kind="account"><th>只有 @A 不可用</th><td>账号仍可用时，按任务转给 @R。机械活 low 或 medium，单页只读、规格和改法明确的小单 medium。</td><td>@R xhigh 接开发、多步网页和一般复核，复杂设计、架构评审与深查用 max。定稿新页先 @W high 再 @O*。惊艳样板和视觉构思保留 @O*。3D 和重交互先 @R max。</td><td>3D 也缺 @R 时，纯施工先 @W high 再 @O*，仍需定样用 @O*。限定型号或 @A max 不自动替代。</td></tr>
-        <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。定稿新页和普通代码查错先 @W high，再 @O*。重要查证交 @O*，大库交 @N xhigh。可安全重做的网页交 @N*，用 Antigravity 命令行 <code>/browser</code> 连本人 Chrome，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
+        <tr data-kind="account"><th>Codex 整号不可用</th><td>受影响的单先停。同号同周期先查换号答复，只问一次，未答就等。确认无号才换家。</td><td>@W* 接小改，high 接实现，max 为技术末选。定稿新页和普通代码查错先 @W high，再 @O*。重要查证交 @O*，大库交 @N xhigh。本人 Chrome 的操作先核实上一位已停、网站记录确认能安全重做，再用台式机 OpenCLI 自动接手。它接不住时才由 @N* 用 Antigravity 命令行 <code>/browser</code> 连接，每次新连须本人允许。</td><td>换好接原单。桌面操作等恢复。Antigravity 自有额度池故障不触发 Codex 换号。</td></tr>
         <tr data-kind="media"><th>{{IMAGE_PRIMARY}}<br>转交生图时被拒</th><td>单独转交且生成前明确返回额度耗尽代码 <code>usageLimitExceeded</code>，能安全重派才自动换。仅超时或 429 先核实。</td><td>@N* 原样转给 {{IMAGE_FALLBACK}}。同号同周期只问一次是否切转图专用备用额度。Codex 直调不自动换，两家已并行时也不重复派。</td><td>切好后新图回 @L* 转 {{IMAGE_PRIMARY}}。已接手的图做完。</td></tr>
         <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>

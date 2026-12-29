@@ -399,12 +399,13 @@ window.PAGE_DATA = {
         "记哪几种：文字、网址、复制文件时的路径和支持的图片。只存文件路径，不把文件本身收进来。支持 PNG 和 Windows 位图，不能用或超限的只记跳过原因。",
         "重复复制怎么算：文字、网址和路径每复制一次各记一条，同样的正文只存一份。图片按尺寸和完整像素去重，重复复制会更新排序，从历史里再取同一张不会刷出一排副本。",
         "图片留多少：一张图最多 2400 万像素，存成无损 PNG 后最多 12 MB。图片和缩略图合计最多 120 MB，最多 50 张。优先淘汰最早且没置顶的图，全被置顶图占满就跳过新图。",
-        "按 Win+V 找图文：解锁后输入关键词就能搜，也能按“图片”或尺寸找图。点图钉把常用项放到最前面。回车或点卡片会把完整内容贴回原窗口，切不回去就只复制并提示。右边的双框按钮只复制。",
+        "按 `Ctrl+Win+V` 打开或收起快捷剪贴板。热键脚本启动时会在后台预热一个原生窗口，每次复用同一个。`Win+V` 仍打开 Windows 自带的剪贴板历史记录。",
+        "个人资料解锁后，打开就能输入关键词，也能搜“图片”或尺寸找截图。点图钉置顶，按回车或左键点卡片把完整内容贴回原窗口。切不回去时只复制并提示。右侧双框只复制。右键或按上下方向键选中后可发往手机或笔记本。按 Esc 或点窗外关闭。中文选词时，方向键、回车和 Esc 都留给输入法，确认选词不会误粘贴。",
         "再复制一次：从历史里选一条点“再次复制”，文字就回到剪贴板；这一次也会记成一条，并标明是从哪条旧记录复制回来的，分得清哪次是新复制、哪次是翻出来再用。",
         "能暂停：窗口里能暂停、继续，暂停期间的复制只知道有过，不读内容；窗口上还看得到正在记还是已暂停、上一次报到是几秒前。",
         "边记边备份：剪贴历史有独立的数据库。记录程序没报到时怎么恢复、每天怎样备份，见〔记录不断线〕第 12 张。",
         "和手机、笔记本传东西：自动记录的是本机剪贴板。“取手机新图”另从手机截图和相机目录取最近一张支持的图片。发给笔记本会先恢复到本机剪贴板，开着同步的手机也可能收到。发送提示不能证明对面已经粘贴。",
-        "出处：`clipboard_history/README.md`（采集范围、快捷剪贴板）、`clipboard_history/model.py`（`looks_like_secret`）、`clipboard_history/collector.pyw`、`clipboard_history/viewer.pyw`、`clipboard_history/personal_access.py`、`clipboard_history/storage.py`、`clipboard_history/backup.py`、`clipboard_history/quick_popover.py`"
+        "出处：`clipboard_history/README.md`（采集范围、快捷剪贴板）、`clipboard_history/model.py`（`looks_like_secret`）、`clipboard_history/collector.pyw`、`clipboard_history/viewer.pyw`、`clipboard_history/personal_access.py`、`clipboard_history/storage.py`、`clipboard_history/backup.py`、`TimeAudit.ahk`、`clipboard_history/QuickClipboard.cs`、`clipboard_history/QuickActions.cs`"
       ],
       "buttons": [
         {
@@ -936,12 +937,13 @@ window.PAGE_DATA = {
       "width": 1774,
       "height": 887,
       "detail": [
+        "突然卡顿、掉帧或闪退时按 `Ctrl+Win+B`。后台保存按键前 2 分钟的系统读数、进程、无响应记录和帧率，不弹窗、不切走当前窗口。现场只在本机保留最新 30 份。过后说“查最近一份卡顿现场”，AI 就能把同一时刻的记录放在一起看。没采到的读数留空。",
         "排队延误怎么量：每次请求歇 1 毫秒，用精确到微秒的计时量实际花了多久，多出来的就是延误。",
         "两头怎么收：超过 1 秒的，几乎都是电脑睡眠、挂起混进来的假值，不算；0.1 秒以上统一记 0.1 秒，免得几根离谱的尖刺把整张图压扁，看到顶格的 0.1 秒，就知道那一刻至少卡了这么久。",
         "外网怎么测：轮流测几个公共地址，一个不通换下一个；一种测法不通，再换另一种；全都不通才记一次不通。",
         "满载次数单计：汇总另按有效样本分别统计处理器和最忙物理盘各有几次满载，采样缺失单独列出，不把缺失当作未满载。",
         "内存还记：用了百分之几，以及各个程序已经预订下的内存总量。",
-        "出处：`hardware_worker.py` 量排队延误、读系统计数、测外网的部分；`使用手册.md` 第 4.1 节。"
+        "出处：`hardware_worker.py` 量排队延误、读系统计数、测外网的部分；`使用手册.md` 第 4.1 节。保存现场见 `diagnostics/stutter_blackbox.py`、`TimeAudit.ahk`。"
       ],
       "buttons": [
         {
