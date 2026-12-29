@@ -103,7 +103,7 @@
       <div class="docs-final-detail${compact}">
         <div class="docs-final-note">${esc(detail)}</div>
         <div class="docs-actions">${action ? U.actions({ id: `formal-doc-${row.at}-${row.title}` }, [action]) :
-          '<button class="btn btn--sm" type="button" disabled>在电脑上打开</button>'}
+          '<button class="btn btn--sm" type="button" disabled title="这份文档没有可用的打开地址，不能在电脑上打开">在电脑上打开</button>'}
           ${marks}</div>
       </div></li>`;
   }
@@ -117,9 +117,9 @@
     const time = old && date(at)
       ? `<span>${U.nowrap(`数据截至 ${date(at)}`)}</span>` : cutoff(at || snapshot?.at, U.isStale(snapshot));
     const total = Number.isFinite(packet?.total) ? `<small>共 ${count(packet.total)} 份</small>` : '';
-    const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled' : ''}>‹ 上一页</button>
+    const pager = `<div class="docs-pager">${total}<button type="button" class="more" data-docs-page="prev" ${!offset ? 'disabled title="已是第一页，不能再往前翻"' : ''}>‹ 上一页</button>
       <span>${pending ? U.busyHtml() : `第 ${Math.ceil(offset / pageSize()) + 1} 页`}</span>
-      <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled' : ''}>下一页 ›</button></div>`;
+      <button type="button" class="more" data-docs-page="next" ${!packet?.next ? 'disabled title="已到末页，不能再往后翻"' : ''}>下一页 ›</button></div>`;
     const { readingHtml, readingStatus } = window.ProjectAdditions;
     const status = readingHtml(readState ? readingStatus(readState) : undefined);
     const marks = (rows || []).map(finalMarks);

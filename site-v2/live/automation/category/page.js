@@ -21,6 +21,7 @@
   // 最近几轮：先摆 5 轮，“再看 N 轮”每次多摆 20 轮，读到的不够就往后翻一页（长列表全站一个规则，本人 11-26 02:12）
   const FIRST = 5, STEP = 20;
   let shown = FIRST, more = [], cursor, paging = false, pageFailed = false, pageRetry, pendingRuns;
+  const resume = U.rememberList(() => ({ shown, viewer }));
   const F = (v, name) => T.field(v, viewer, name);
   const said = v => R.asOwner(v, viewer).trim().replace(/\s+/g, ' ').replace(/[。.]$/u, '')
     .replace(/^原因[：:]\s*/u, '');
@@ -298,7 +299,8 @@
     }
     const limit = !info.more && !U.shouldFold(rows.length - shown) ? rows.length : shown;
     const left = rows.length - limit, rest = left > 0 ? left : info.more ? null : 0;
-    const btn = rest === 0 ? '' : `<button type="button" class="ak-more" data-more${paging ? ' aria-busy="true"' : ''}>${paging ? U.waitCell(U.waitWord, '正在读', true) : `再看 ${int(info.more ? STEP : Math.min(STEP, rest))} 轮`} <span aria-hidden="true">›</span></button>`;
+    const locked = !canPage() && left <= 0;
+    const btn = rest === 0 ? '' : `<button type="button" class="ak-more" data-more${locked ? ' disabled title="公开备用数据只读，连上后才能继续翻页" aria-description="公开备用数据只读，连上后才能继续翻页"' : paging ? ' disabled aria-busy="true" title="正在读下一页"' : ''}>${locked ? '连上后再看更多' : paging ? U.waitCell(U.waitWord, '正在读', true) : `再看 ${int(info.more ? STEP : Math.min(STEP, rest))} 轮`} <span aria-hidden="true">›</span></button>`;
     return `<section class="tp-panel ak-panel ak-recent">${head}<ol class="ak-runs">${rows.slice(0, limit).map(runRow).join('')}</ol>${btn}
       ${pageFailed || pageRetry ? `<p class="tp-small" role="status">${U.waitMissingHtml(pageRetry?.nextAt, '', true)}${pageFailed ? '，可以再点一次。' : ''}</p>` : ''}</section>`;
   }
@@ -498,8 +500,11 @@
   // 再往后翻一页：第一页没摆完先摆，摆完了才去读下一页
   // 首条仍是同一轮时，后面的结果也可能已换。新旧请求按这次首段区分。
   const runPageKey = st => st?.data?.items;
+  const readOnly = s => s?.offline || s?.meta?.source === 'fallback';
+  const canPage = () => !readOnly(state) && !readOnly(runs);
   async function loadMore() {
     const info = allRuns();
+    if (!canPage()) { shown = Math.max(shown, Math.min(shown + STEP, info.rows.length)); draw(); return; }
     if (shown + STEP <= info.rows.length || !info.more) { shown += STEP; draw(); return; }
     const next = cursor !== undefined ? cursor : runs?.data?.next;
     if (next == null || paging) return;
@@ -507,7 +512,7 @@
     paging = true; pageFailed = false; pageRetry = null; draw();
     const s = await Live.get('automation/runs', { category: id, cursor: next }).catch(() => null);
     paging = false;
-    if (first !== runPageKey(runs)) { draw(); return; }
+    if (!canPage() || first !== runPageKey(runs)) { draw(); return; }
     if (!s?.readFailed && !s?.meta?.readFailed && s?.meta?.status >= 200 && s.meta.status < 400 &&
         Array.isArray(s.data?.items) && s.data.next !== next && U.listAudience(s.meta) === U.listAudience(runs?.meta) && (T.viewerOf(runs) === 'public' || s.meta.at === runs.meta.at)) {
       more.push(...s.data.items); cursor = s.data.next ?? null; shown += STEP;
@@ -519,17 +524,19 @@
   }
   async function refreshRuns(st) {
     const same = U.listAudience(st.meta) === U.listAudience(runs?.meta) && !st.publicPaused && !st.meta.withdrawn && !st.meta.publicationRevoked;
-    if (same && pendingRuns && (pendingRuns.data === st.data || st.data === runs?.data && !st.refreshParts)) return;
+    if (!runs?.data && st.data && resume?.viewer === T.viewerOf(st)) shown = resume.shown;
+    if (same && !readOnly(st) && pendingRuns && (pendingRuns.data === st.data || st.data === runs?.data && !st.refreshParts)) return;
     pendingRuns = null;
     if (!same || runPageKey(st) !== runPageKey(runs) || T.viewerOf(st) === 'public' && st.refreshParts) {
-      if (same && more.length && st.data?.next) {
+      if (!readOnly(st) && !readOnly(state) && st.data?.next && st.data.items?.length < shown) {
         const request = pendingRuns = { data: st.data };
-        const current = () => pendingRuns === request;
+        const current = () => pendingRuns === request && !readOnly(state);
+        if (!same || !runs?.data) { runs = st; more = []; cursor = undefined; schedule(); }
         const all = await U.refillList(st, () => shown, cursor => Live.get('automation/runs', { category: id, cursor }), current);
         if (!current()) return;
         // 失败也释放本次占位。保留已展开的旧批，下次即使是同一对象的 304 也会再补。
         pendingRuns = null;
-        if (!all) return;
+        if (!all) { pageFailed = true; schedule(); return; }
         more = all.items.slice(st.data.items.length); cursor = all.next ?? null;
       } else { more = []; cursor = undefined; }
       pageFailed = false; pageRetry = null;
@@ -542,6 +549,7 @@
     ask: () => `请看实况自动任务里“${catOf(state?.data)?.how_to?.title || id}”这一类：最近几轮做成了什么、现在怎样、要不要我出面。先用大白话说，别动手。`,
     onState(next) {
       state = next;
+      if (readOnly(next)) pendingRuns = null;
       if (!watchingRuns && catOf(next.data)) {
         watchingRuns = true;
         Live.watch('automation/runs', { category: id }, { phase: refreshRuns });

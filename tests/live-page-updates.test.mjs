@@ -170,3 +170,37 @@ test('电脑页脚本到达前稳定性只留共用等待占位', () => {
   assert.match(block, /id="stability-summary">\s*<span data-wait><\/span>\s*<\/p>/);
   assert.doesNotMatch(block, /没有记录/);
 });
+
+test('首页整包缺失只画本轮独立公开卡，收回其中一项后其余读数照常', () => {
+  const script = source('l1.js'), viewer = { kind: 'public' }, seen = {};
+  const read = n => ({ data: { n }, viewer, meta: { viewer, at: '2026-12-28T14:05:00Z', source: 'fallback' }, offline: true });
+  const homeCards = { items: read(1), computer: read(2), ledger: read(3), 'tasks?scope=scheduled': read(4) };
+  const lastState = { offline: true, viewer, phase: 'gone', meta: { publicationRevoked: true }, conn: { homePartial: true, homeCards } };
+  const HOME_IDS = ['needs', 'computer', 'ledger', 'chats'];
+  const paint = vm.runInNewContext(section(script, 'const partialHome =', 'function earlyState(') +
+    section(script, 'function needsHidden(', 'const homeNeedsBlocked') +
+    section(script, 'function paintHomeSection()', 'const bareHome =') +
+    '() => { paintHomeSection(); seen.tasks = backupCard("tasks")?.data.n; }', {
+    HOME_IDS, home: null, lastState, seen, U: { visitorWholeHidden: d => d?.visibility === 'owner' },
+    cards: {}, early: new Map(), reads: Object.fromEntries(HOME_IDS.map(id => [id, { done: noop }])),
+    timed: t => Number.isFinite(Date.parse(t)), hasCardData: (_, d) => !!d, earlyState: () => read(99),
+    paintEarly(id, r) { if (!r) return false; seen[id] = r.data.n; return true; },
+    emptyCard(id) { seen[id] = null; }, document: { body: { classList: { remove: noop } } },
+    showHomeReadNotice: () => true, homeReadNotice: noop, readingNote: noop, labelCard: noop,
+    balanceHome: noop, keepReader: noop, showHome: noop
+  });
+  paint();
+  assert.deepEqual(seen, { needs: 1, computer: 2, ledger: 3, chats: null, tasks: 4 });
+  homeCards.items.data.visibility = 'owner';
+  homeCards.computer.meta.withdrawn = true;
+  homeCards['tasks?scope=scheduled'].meta.viewer = { kind: 'owner' };
+  paint();
+  assert.deepEqual(seen, { needs: null, computer: null, ledger: 3, chats: null, tasks: undefined });
+  delete homeCards.ledger;
+  paint();
+  assert.equal(seen.ledger, null);
+  homeCards.ledger = read(5);
+  lastState.publicPaused = true;
+  paint();
+  assert.equal(seen.ledger, null);
+});

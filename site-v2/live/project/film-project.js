@@ -22,8 +22,8 @@
     const last = Math.max(0, Math.ceil(total / size) - 1);
     const draw = index => {
       block.filmPage = index;
-      const controls = last ? `<button class="more" type="button" data-page="-1"${index ? '' : ' disabled'}>‹ 上一页</button>
-        <button class="more" type="button" data-page="1"${index === last ? ' disabled' : ''}>下一页 ›</button>` : '';
+      const controls = last ? `<button class="more" type="button" data-page="-1"${index ? '' : ' disabled title="已是第一页，不能再往前翻"'}>‹ 上一页</button>
+        <button class="more" type="button" data-page="1"${index === last ? ' disabled title="已到末页，不能再往后翻"' : ''}>下一页 ›</button>` : '';
       U.html(block.viz, paint(rows.slice(index * size, (index + 1) * size), index * size) +
         `<div class="film-foot">${before}<div class="film-pager"><span>共 ${total} ${block.key === 'artifacts' ? '部' : '条'}${last ? ` · 第 ${index + 1}/${last + 1} 页` : ` · 每页 ${size} ${block.key === 'artifacts' ? '部' : '条'}`}</span>${controls}</div>${after}</div>`, false);
     };

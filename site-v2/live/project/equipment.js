@@ -266,7 +266,9 @@
         actionPage = Math.max(0, Math.min(actionPage, pageCount - 1));
         rows.forEach((li, i) => { li.hidden = Math.floor(i / actionPageSize) !== actionPage; });
         older.disabled = actionPage + 1 >= pageCount;
+        older.title = older.disabled ? '已到最早的记录，不能再往前翻' : '';
         newer.disabled = actionPage === 0;
+        newer.title = newer.disabled ? '已到最新的记录，不能再往后翻' : '';
       };
       older.onclick = () => { actionPage++; show(); };
       newer.onclick = () => { actionPage--; show(); };
@@ -362,7 +364,9 @@
         failoverPage = Math.max(0, Math.min(page, pages - 1));
         rows.forEach((li, i) => { li.hidden = Math.floor(i / pageSize) !== failoverPage; });
         earlier.disabled = failoverPage + 1 >= pages;
+        earlier.title = earlier.disabled ? '已到最早的记录，不能再往前翻' : '';
         later.disabled = failoverPage === 0;
+        later.title = later.disabled ? '已到最新的记录，不能再往后翻' : '';
       };
       earlier.onclick = () => show(failoverPage + 1);
       later.onclick = () => show(failoverPage - 1);

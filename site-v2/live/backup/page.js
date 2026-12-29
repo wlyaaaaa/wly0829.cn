@@ -737,7 +737,7 @@
   if (!id) showUnavailable('没有说是哪类备份');
   else {
     window.Live.watch('backups', null, {
-      phase(state) { if (!set && !state.meta?.publicationRevoked) { heroRead.set(state); copiesRead.set(state); } },
+      phase(state) { if (!set && !state.publicPaused && !state.meta?.publicationRevoked && state.meta?.status !== 404 && !U.detailFailure(state)) { heroRead.set(state); copiesRead.set(state); } },
       data(data, meta) {
         const next = data?.sets?.find(item => item.id === id) || null;
         if (viewer !== meta.viewer.kind || (next && set ? next.photos?.target !== set.photos?.target || notApplicable(next[filesTarget]) !== notApplicable(set[filesTarget])
@@ -761,7 +761,8 @@
           $('rec').hidden = $('copies-section').hidden = false;
           heroRead.set(state); copiesRead.set(state);
         }
-        else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable(state.meta?.withdrawn ? '没有这类备份记录' : U.waitMissing(state.nextAt, '', state.readFailed));
+        else if (!set && (state.meta?.status === 404 || U.detailFailure(state)))
+          showUnavailable(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这类备份记录' : state.hostOff ? missing() : U.reconnectDetail);
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {
           showUnavailable();
@@ -775,12 +776,15 @@
       $('verification').hidden = false;
       const read = U.reading($('verified'), { ghost: U.ghost.rows(3), name: '这份备份核对的结果', retry: true });
       window.Live.watch('backups/recovery-kit/verification', point ? { point } : null, {
-        phase(state) { if (!verification && !state.meta?.publicationRevoked) read.set(state); },
+        phase(state) { if (!verification && !state.meta?.publicationRevoked && state.meta?.status !== 404 && !U.detailFailure(state)) read.set(state); },
         data(data, meta) { viewer = meta.viewer.kind; verification = data; verificationAt = meta.at; },
         link(state) {
           verificationRevoked = state.meta?.publicationRevoked;
           if (verificationRevoked) { assetLimit = 5; read.done(false); renderVerification(state.nextAt); }
-          else if (!state.offline && [404, 503].includes(state.meta?.status) && !verification) read.set({ ...state, data: null, phase: 'none' });
+          else if (!verification && (state.meta?.status === 404 || U.detailFailure(state))) {
+            read.done(false);
+            U.html($('verified'), `<p class="fe-l3b-note">${esc(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这份核对记录' : state.hostOff ? missing() : U.reconnectDetail)}</p>`);
+          }
           else if (verification) { renderVerification(); read.done(); }
           else { read.set(state); if (state.phase === 'none') U.html($('verified'), `<p class="fe-l3b-note">${state.offline ? esc(missing('这份备份核对的结果')) : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`); }
           U.blockNote($('verification'), state);

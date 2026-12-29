@@ -17,7 +17,7 @@
     catch { return fallback; }
   }
   const publicView = selectedPublic();
-  let owner = false, invalid = false, shown = null, button, label;
+  let owner = false, invalid = false, backup = false, shown = null, button, label;
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
   const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - (v.clicked ?? v.at) < 20000 ? v : null; } catch { return null; } })();
@@ -101,9 +101,10 @@
     // 字写现在这一版；点了怎么办写在提示里。配对失效的设备照样写公开版，失效的原因放提示（点了弹可信设备说明框）
     const [text, tip] = !now ? ['确认中', '正在确认这台设备可以查看哪一版']
       : now === 'owner' ? ['本人版', '现在是本人版，点一下切到公开版，看访客看到的样子']
-      : publicView ? ['公开版', '现在是公开版，点一下切回本人版']
-      : invalid ? ['公开版', '现在是公开版。这台设备的配对已失效，重新配对后才能看本人版']
-      : mine() ? ['公开版', '现在是公开版，本人版暂时读不到，点一下重读本人版']
+      : invalid ? ['公开版', '这台设备配对已失效，当前是' + (backup ? '公开备用数据，只能查看' : '公开版') + '。重新配对后才能看本人版']
+      : backup ? ['公开版', '当前显示公开备用数据，只能查看。' + (mine() ? '点一下重读本人版' : '连上后自动更新')]
+      : publicView && mine() ? ['公开版', '现在是公开版，点一下切回本人版']
+      : mine() ? ['公开版', '本人版暂时读不到，现在是公开版，只能查看。点一下重读本人版']
       : ['公开版', '现在是公开版，本人版只有可信设备能看'];
     label.textContent = text; button.title = tip; button.setAttribute('aria-label', tip);
     button.classList.toggle('is-confirming', !now);
@@ -128,13 +129,13 @@
       if (button) render();
     },
     // 正文画的是哪一版：'owner'／'public'；null 是还没有能显示的那一版
-    shown: (kind, done = !!kind) => {
+    shown: (kind, done = !!kind, fallback = false) => {
       // 版本文字和这次切换是否结束分开。重试中可仍是 null，明确失败也可能没有版本。
       finished = done;
       if (finished) settle();
       const next = kind === 'owner' || kind === 'public' ? kind : null;
-      if (next === shown) return;
-      shown = next;
+      if (next === shown && backup === fallback) return;
+      shown = next; backup = fallback;
       if (button) render();
     }
   };

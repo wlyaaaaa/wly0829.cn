@@ -203,7 +203,7 @@
       }).join('');
       cal = `<ol class="hl-months" style="--months:${months.length}">${months.join('')}</ol><ul class="hl-legend">${legend}</ul>`;
     }
-    const pill = w?.start ? `<span class="hl-year"><button type="button" data-step="-1" aria-label="上一年"${year <= first ? ' disabled' : ''}>‹</button><b>${year}</b><button type="button" data-step="1" aria-label="下一年"${year >= last ? ' disabled' : ''}>›</button></span>` : '';
+    const pill = w?.start ? `<span class="hl-year"><button type="button" data-step="-1" aria-label="上一年"${year <= first ? ' disabled title="已经是最早一年，不能再往前翻"' : ''}>‹</button><b>${year}</b><button type="button" data-step="1" aria-label="下一年"${year >= last ? ' disabled title="已经是最新一年，不能再往后翻"' : ''}>›</button></span>` : '';
     wide.innerHTML = `<div class="hl-wear__head"><b class="hl-title">手环记录齐不齐</b>${tag(M.wear, '每天记没记')}${pill}</div>${cal}${stats}`;
   }
   U.onBeijingDayChange?.(() => { drawn = ''; if (wide && lastD) wear(lastD, lastBoard); });

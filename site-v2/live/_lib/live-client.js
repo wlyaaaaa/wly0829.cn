@@ -195,6 +195,10 @@
       if ((view === 'owner' || view === 'public') && (view === 'public') !== publicView) return reloadPage();
       if (document.documentElement.classList.contains('live-recheck')) return reloadPage();
       if (pageSent) send('page/' + page);
+      if (weeklyListener) {
+        weeklyDue = document.hidden;
+        if (!weeklyDue) releaseId();
+      }
       refresh('resume');
     });
     return {
@@ -248,8 +252,19 @@
   const RELOAD_Y = 'wly-live-reload-y';
   let loadedRelease = null, restoreY = (() => { try { const y = sessionStorage.getItem(RELOAD_Y); sessionStorage.removeItem(RELOAD_Y); return y == null ? null : Number(y); } catch { return null; } })();
   let currentRelease = window.LiveView?.switched?.release;
-  const releaseId = () => fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
-    .then(r => r.ok ? r.json() : null).then(j => j?.release_id || null).catch(() => null);
+  let weeklyListener, weeklyKey, weeklyDue, checkingRelease;
+  function releaseId() {
+    if (weeklyListener && checkingRelease) return checkingRelease;
+    const request = fetch('/release-identity.json' + '?at=' + Date.now(), { cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(8000) })
+      .then(r => r.ok ? r.json() : null).then(j => {
+        if (checkingRelease === request && j?.release_id) {
+          weeklyKey = j.weekly_new_key;
+          weeklyListener?.(weeklyKey);
+        }
+        return j?.release_id || null;
+      }).catch(() => null).finally(() => { if (checkingRelease === request) checkingRelease = null; });
+    return checkingRelease = request;
+  }
   function reloadPage() {
     if (window.LiveUI?.rememberHeaderPosition) window.LiveUI.rememberHeaderPosition();
     else try { sessionStorage.setItem(RELOAD_Y, String(Math.round(globalThis.scrollY || 0))); } catch { /* 由浏览器恢复位置 */ }
@@ -290,11 +305,12 @@
   const detailGroup = standaloneGroup || (liveRoute === '/live/security' ? 'security'
     : timePair || liveRoute === '/live/project' && pageQuery.get('id') === 'pcconfig' ? 'blackbox' : null);
   const directGroup = screenGroup ? 'screen' : detailGroup || /^\/live\/(items|chats)$/.exec(liveRoute)?.[1];
+  const itemKeys = ['items', 'items/closed', 'reports'], chatKeys = ['chats', 'chats?window=72h'];
   const groupKeys = new Set(screenGroup ? ['screen']
     : smoothKey ? [smoothKey] : tableGroup === 'projects' ? [activeProjects] : standaloneGroup ? [standaloneGroup]
     : detailGroup === 'security' ? ['computer/security']
     : detailGroup === 'blackbox' ? ['projects/pcconfig', timeProject, week]
-    : directGroup === 'items' ? ['items', 'items/closed', 'reports'] : ['chats', 'chats?window=72h']);
+    : directGroup === 'items' ? itemKeys : chatKeys);
   const groupTag = '"visitor-group-';
   const restartGroup = { name: 'restart', keys: new Set(['computer/restart']) };
   const mainGroup = { name: directGroup, keys: groupKeys };
@@ -322,12 +338,26 @@
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
-  const directAge = 900_000, directHedge = 1_250, directBudget = 4_200;
-  function currentHomeReading(path, data, now) {
-    if (path !== 'home' && path !== 'home?view=header') return true;
+  const directAge = (row, path) => row?.max_age_seconds?.[path] === 3600 &&
+    !['home', 'home?view=header', 'pages/home-v1'].includes(path) ? 3_600_000 : 1_800_000;
+  function routeTimestamp(value) {
+    if (typeof value !== 'string' ||
+        !/^\d{4}-\d\d-\d\dT(?:[01]\d|2[0-3]):\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)) return NaN;
+    const time = Date.parse(value), day = value.slice(0, 10);
+    // Date.parse 会把二月三十日归到三月。
+    return Number.isFinite(time) && new Date(day).toISOString().startsWith(day) ? time : NaN;
+  }
+  function routePublication(row, path, now, published = Date.parse(row.published_at ?? row.at)) {
+    const routeAt = Object.hasOwn(row.route_at || {}, path) ? routeTimestamp(row.route_at[path]) : published;
+    return published <= now && routeAt <= now ? Math.min(published, routeAt) : NaN;
+  }
+  const groupAge = name => name === 'restart' ? 120_000 :
+    ['security', 'smooth', 'smooth7d', 'backups', 'projects', 'blackbox'].includes(name) ? 3_600_000 : 1_800_000;
+  const directHedge = 1_250, directBudget = 4_200;
+  function currentChatReading(data, now) {
     const chats = data?.chats;
-    const read = Date.parse(chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.source_at ?? chats?.at);
-    return now - read < directAge;
+    const read = Date.parse(chats?.source_at ?? chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.at);
+    return now - read < 15 * 60_000;
   }
   let directFirst, directSwitch = directOverride;
   const onlineOnly = e => e.resource === 'agents/startup' || e.resource.startsWith('automation/types/') ||
@@ -389,10 +419,10 @@
     const row = index.generations[0];
     const file = Object.hasOwn(row?.routes || {}, path) ? row.routes[path] : null;
     if (!/^[a-f0-9]{32}$/.test(row?.id || '') || !validAudience(file)) throw Error('route-not-listed');
-    const now = performance.now(), published = Date.parse(row.published_at ?? row.at);
-    const lower = time.lower + now, upper = time.upper + now;
-    if (!(Date.parse(row.at) <= lower && published <= lower &&
-        (last ? index.offline_generation === row.id : upper - published < directAge))) throw Error('publication-time');
+    const now = performance.now(), lower = time.lower + now, upper = time.upper + now;
+    const published = routePublication(row, path, lower);
+    if (!(Date.parse(row.at) <= lower && Number.isFinite(published) &&
+        (last ? index.offline_generation === row.id : upper - published < directAge(row, path)))) throw Error('publication-time');
     return { id: row.id, at: row.at, file, published };
   }
   async function readDirect(e, signal, allowed, generation) {
@@ -404,7 +434,8 @@
     if (generation && row?.id !== generation) throw Error('directory-changed');
     if (!Object.hasOwn(row?.routes || {}, e.path)) throw Error('route-not-listed');
     // 在线目录已过期就直接回源。仍在有效期内的读口照旧在正文前后核准。
-    if (first.clock.upper + performance.now() - Date.parse(row.published_at ?? row.at) >= directAge)
+    const upper = first.clock.upper + performance.now();
+    if (!(upper - routePublication(row, e.path, upper) < directAge(row, e.path)))
       throw Error('publication-time');
     // 共用同一份起始目录的读口也共用它后面的首次在线核对。
     const before = await (first.proof ||= directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata')
@@ -423,11 +454,11 @@
     });
   }
   async function confirmDirect(first, before, signal, backup = false) {
-    const { after, last } = backup ? {
-      after: directOnline((await directJson(directMeta, signal, 'metadata')).value, true),
-      last: await directJson(directDir, signal, 'directory'),
-    } : await confirmBatch();
+    const verified = backup ? null : await confirmBatch();
+    const after = verified ? verified.after : directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
+    // 元数据已明确收紧时立即撤下，不让随后的目录断连掩盖撤回。
     if (after.audience !== before.audience || after.rules !== before.rules || backup && after.off !== before.off) throw Error('publication-changed');
+    const last = verified ? verified.last : await directJson(directDir, signal, 'directory');
     const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
     if (time.lower >= time.upper) throw Error('directory-date-changed');
     if (!backup && directOverride !== true && (directSwitch === false || last.value?.direct_read !== true)) throw Error('direct-disabled');
@@ -455,11 +486,9 @@
     const confirmed = directListed(last.value, after, e.path, time);
     if (confirmed.id !== selected.id || confirmed.at !== selected.at || confirmed.file !== selected.file ||
         confirmed.published < selected.published) throw Error('directory-changed');
-    if (!currentHomeReading(e.path, unchanged ? e.data : body.data, time.upper + performance.now()))
-      throw Error('home-reading-time');
     signal.throwIfAborted();
     if (!allowed()) throw Error('connection-changed');
-    return directPacket(last, selected, etag, unchanged, body);
+    return { ...directPacket(last, selected, etag, unchanged, body), detailRules: after.rules, detailAudience: after.audience };
   }
   const groupUrl = (group, file) => new URL(`groups/v1/${group.name}${file}.json`, directDir).href;
   function clearChangedGroup(rules, group = mainGroup) {
@@ -519,7 +548,7 @@
       if ((detailGroup || group === boardGroup) && validAudience(value.rules)) clearChangedGroup(value.rules, group);
       if (!validAudience(value.rules) || !/^[a-f0-9]{32}$/.test(value.generation || '') ||
           !Number.isFinite(value.valid_until) || value.valid_until * 1000 <= clock.upper + performance.now() ||
-          value.valid_until * 1000 - (group === restartGroup ? 120_000 : directAge) <= Date.parse(confirmedHostOff?.offSince))
+          value.valid_until * 1000 - groupAge(group.name) <= Date.parse(confirmedHostOff?.offSince))
         throw Error('group-lease');
       groupSeen = true;
       return row;
@@ -546,13 +575,13 @@
     });
   }
   const projectMetric = (d, id) => d.sections?.flatMap(s => s.metrics || []).find(m => m.id === id);
-  function completeDetail(routes) {
-    if (tableGroup === 'projects') {
+  function completeDetail(routes, table = tableGroup) {
+    if (table === 'projects') {
       const roster = routes[activeProjects].data;
       return Object.keys(routes).length === 1 && Array.isArray(roster.items) && roster.items.length === roster.total && !roster.next;
     }
-    if (tableGroup) {
-      const data = routes[tableGroup].data;
+    if (table) {
+      const data = routes[table].data;
       return Object.keys(routes).length === 1 && Array.isArray(data.categories);
     }
     if (smoothKey && Object.hasOwn(routes, smoothWeekKey)) {
@@ -594,18 +623,19 @@
     }
     return true;
   }
-  async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup) {
+  async function groupObject(signal, screenHistory = false, fetchPacket, group = mainGroup, inspect) {
     const first = await (screenHistory ? groupState(signal, screenHistory, group) : startGroup(signal, group));
     if (first.emptyToday) return first;
     const { generation: id, rules } = first.reading || first.value, etag = groupTag + id + '-' + rules + '"';
     // Only the rendered route data is kept between polls. An unchanged lease needs no body.
     if (!screenHistory && group !== restartGroup && currentEntries().filter(e => group.keys.has(e.path) && e.pending && !e.stopped)
       .every(e => e.data !== null && e.etag === etag)) return { last: first, version: { id, etag } };
+    inspect?.(id, rules);
     const url = groupUrl(group, '-' + id);
     // 游戏页的长正文按首开和手动刷新停传规则重读，状态和正文共用本轮截止时间。
     const packet = smoothKey && fetchPacket && await fetchPacket(url, signal, null, null, null, true);
     if (packet && packet.response.status !== 200) throw Error('group-body');
-    const previous = screenHistory === 'last' && fallbackFile?.groups?.get(group)?.value;
+    const previous = screenHistory === 'last' && (group.previous?.(id, rules) || fallbackFile?.groups?.get(group)?.value);
     const value = previous?.generation === id && previous.rules === rules ? previous
       : packet ? packet.body : (await directJson(url, signal, 'group-body')).value;
     const routes = group === boardGroup ? value?.board : value?.routes;
@@ -650,11 +680,13 @@
   }
   function sharedGroupRoute(state, path) {
     const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
-    const now = performance.now(), published = Date.parse(publishedAt);
+    // 共享引用的第四项已经按该路的原获准时刻取早，组状态续期不能给它续期。
+    const now = performance.now(), lower = state.clock.lower + now;
+    const published = routePublication(state.value, path, lower, routeTimestamp(publishedAt));
     if (!/^[a-f0-9]{32}$/.test(id || '') || !validAudience(file) || !stampOf(at) ||
-        !(Date.parse(at) <= state.clock.lower + now && published <= state.clock.lower + now &&
-          state.clock.upper + now - published < directAge)) throw Error('group-shared');
-    return { id, at, file };
+        !(Date.parse(at) <= lower &&
+          state.clock.upper + now - published < directAge(state.value, path))) throw Error('group-shared');
+    return { id, at, file, published };
   }
   async function readGroupShared(e, signal, allowed) {
     const first = await startGroup(signal), selected = sharedGroupRoute(first, e.path);
@@ -662,7 +694,6 @@
     const unchanged = e.data !== null && e.etag?.replace(/^W\//, '') === etag;
     if (!allowed()) throw Error('connection-changed');
     if (unchanged) {
-      if (!currentHomeReading(e.path, e.data, first.clock.upper + performance.now())) throw Error('home-reading-time');
       return directPacket(first, selected, etag, true, null);
     }
     const url = new URL('generations/' + selected.id + '/' + selected.file + '.json.gz', directDir);
@@ -670,8 +701,8 @@
     if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
     const last = await groupState(signal), confirmed = sharedGroupRoute(last, e.path);
     if (!allowed() || last.value.rules !== first.value.rules ||
-        confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at) throw Error('group-shared-changed');
-    if (!currentHomeReading(e.path, body.data, last.clock.upper + performance.now())) throw Error('home-reading-time');
+        confirmed.id !== selected.id || confirmed.file !== selected.file || confirmed.at !== selected.at ||
+        confirmed.published < selected.published) throw Error('group-shared-changed');
     return directPacket(last, selected, etag, false, body);
   }
   // 分组未就绪时在线读同批摘要和明细。旧回包带目录代号时沿用，换代则整对重读一次。
@@ -896,7 +927,7 @@
     }
     return homePackPending?.then(pack => {
       const body = pack && Object.hasOwn(pack.resources, e.path) ? pack.resources[e.path] : null;
-      if (!publicReading(body) || !currentHomeReading(e.path, body.data, Date.parse(pack.response.headers.get('Date')))) return null;
+      if (!publicReading(body)) return null;
       return { response: pack.response, body };
     });
   }
@@ -1040,7 +1071,7 @@
     if (resource === 'tasks') return stamp(d, d.runtime_at || d.roster_at || sourceTime(d));
     if (resource.startsWith('tasks/')) return stamp(d, d.last?.end || d.last?.start || sourceTime(d));
     if (resource === 'computer/traffic') return stamp(d, d.window?.to || d.to || sourceTime(d));
-    if (resource === 'home') return stamp(d, latestStamp([sourceTime(d), at]));
+    if (resource === 'home') return stamp(d, source === 'fallback' ? sourceTime(d) || at : latestStamp([sourceTime(d), at]));
     return stamp(d, sourceTime(d) || (!Object.hasOwn(d, 'source_at') && (d.observed_at || d.window?.to))
       || (source === 'fixture' && d.as_of));
   }
@@ -1082,6 +1113,10 @@
   const chatResource = e => chatPage && (e.resource === 'home' || /^chats(?:\/|$)/.test(e.resource));
   const retired = new Set();
   let visibility, visibilityRead = 0;
+  function retainHomeCards(file) {
+    const home = file.resources.home;
+    if (home?.data) file.homeRest = { ...home, data: { ...home.data, chats: { withdrawn: true, items: [] } } };
+  }
   function acceptVisibility(packet, id, source, authoritative = false) {
     const next = visibilityRevision(packet);
     if (!next) return visibility == null && packet.visibility_revision == null && packet.data?.visibility_revision == null;
@@ -1102,15 +1137,30 @@
     const affected = currentEntries().filter(row => chatResource(row) && row.viewer.kind === 'public');
     if (!previous && !affected.some(row => row.data || row.publicFallback)) return true;
     if (previous) retired.add(previous);
-    resetFallback();
+    // 首页十张卡只有对话跟这次修订。独立组仍各自按原许可到期或撤回。
+    if (!liveHome) resetFallback();
+    else if (fallbackFile) {
+      retainHomeCards(fallbackFile);
+      for (const path of Object.keys(fallbackFile.resources)) if (/^(?:home(?:\?view=header)?|chats(?:[/?].*)?)$/.test(path)) {
+        delete fallbackFile.resources[path];
+        fallbackFile.selected?.delete(path);
+      }
+      if (fallbackFile.homeGroups) delete fallbackFile.homeGroups.chats;
+    }
     for (const row of affected) {
-      forgetData(row);
+      const home = liveHome && row.resource === 'home';
+      if (home) {
+        for (const held of [row, row.publicFallback]) if (held?.data) {
+          held.data = { ...held.data, chats: { withdrawn: true, items: [] } };
+        }
+        row.etag = null;
+      } else forgetData(row);
       if (row === source) continue;
       // 清掉同一游标的条件请求和正在等的旧回包。新首批回来后由页面按原深度重取。
       row.readId = 0; row.pending = null;
       clearFailure(row); end(row);
       if (row.listeners.size) later(() => {
-        if (!row.stopped && !row.pending && !row.data && row.listeners.size && !publicPaused) read(row);
+        if (!row.stopped && !row.pending && (!row.data || home && row.data.chats?.withdrawn) && row.listeners.size && !publicPaused) read(row);
       }, 0);
     }
     window.Live.chatVisibilityChanged?.();
@@ -1123,6 +1173,10 @@
         Object.entries(row.visitor_labels || {}).some(([key, label]) => label && label !== prior?.visitor_labels?.[key])) return true;
     if (Array.isArray(row)) {
       const byId = new Map(Array.isArray(prior) ? prior.map(item => [item?.id, item]) : []);
+      if (byId.size) {
+        const ids = new Set(row.map(item => item?.id));
+        for (const id of byId.keys()) if (id != null && !ids.has(id)) return true;
+      }
       return row.some((item, i) => takesPriority(item, item?.id == null ? prior?.[i] : byId.get(item.id)));
     }
     return Object.keys(row).some(key => takesPriority(row[key], prior?.[key]));
@@ -1197,7 +1251,11 @@
     }
     return main;
   }
-  const shownUpTo = () => latestStamp(connectionEntries().map(e => dataAt(visibleEntry(e))));
+  const shownUpTo = () => {
+    const home = liveHome && backupAllowed();
+    return latestStamp(connectionEntries().filter(e => !home || isMain(e)).map(visibleEntry)
+      .map(e => (home || e.source === 'fallback') && readingAt(e) || dataAt(e)));
+  };
   function bannerDataAt(e) {
     const at = dataAt(e);
     if (e.resource === ACCESS) {
@@ -1228,9 +1286,9 @@
   const dateFormat = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
   });
-  const stamp = at => dateFormat.format(new Date(at)).slice(5) + ' ' + time(at);
+  const stamp = (at, full = false) => dateFormat.format(new Date(at)).slice(full ? 0 : 5) + ' ' + time(at);
   const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
-  const detailReadTime = (path, at) => at && detailReadPath.test(path) ? shortStamp(at) : '';
+  const detailReadTime = (path, at, backup) => at && backup ? stamp(at, true) : at && detailReadPath.test(path) ? shortStamp(at) : '';
   const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
   function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
@@ -1276,7 +1334,15 @@
     e.failSince ||= Date.now();
   }
   const waitingForChatList = () => fallbackFile?.waitingChats && backupAllowed() && latestConnection()?.state === 'online';
+  const chatListAvailable = row => {
+    const cols = row?.board?.columns;
+    if (!cols) return Array.isArray(row?.active);
+    return Object.values(cols).some(col => col?.items?.length) ||
+      cols.working?.total === 0 && cols.waiting?.total === 0 && window.LiveUI?.chatFields?.hasChatList(row.board);
+  };
   function noteReadSuccess(e, body) {
+    delete e.sectionRead; delete e.sectionMissing;
+    if (!body && e.publicFallback?.section) delete e.publicFallback;
     e.freshAt = Date.now(); e.failSince = 0;
     // 别的读口成功只打断当时的连续失败，不解除主口已确认的断线。
     for (const main of entries.values()) {
@@ -1285,22 +1351,16 @@
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
     if (backupPages && isMain(e)) {
       // 对话页的页头也算主读。只回了本人件数时，继续显示原先核准的公开稿，名单到了再整页交接。
-      if (liveRoute === '/live/chats' && !publicView && e.token && backupAllowed() && fallbackFile?.resources?.chats) {
+      if (liveRoute === '/live/chats' && !publicView && e.token && (lastReading || backupAllowed() && fallbackFile?.resources?.chats)) {
         const viewer = body?.viewer ?? e.viewer, chats = (body ? body.data : e.data)?.chats;
-        const available = row => {
-          const cols = row?.board?.columns;
-          if (!cols) return Array.isArray(row?.active);
-          return Object.values(cols).some(col => col?.items?.length) ||
-            cols.working?.total === 0 && cols.waiting?.total === 0 && window.LiveUI?.chatFields?.hasChatList(row.board);
-        };
         const list = connectionEntries().map(currentReading).find(item => item.path === 'chats' && item.listeners.size);
         // 首页全文只有在两栏齐全时才能接手，和对话页选进来的条件一致。
-        const ready = available(chats) && (e.path !== 'home' || window.LiveUI?.chatFields?.hasChatList(chats.board) &&
+        const ready = chatListAvailable(chats) && (e.path !== 'home' || window.LiveUI?.chatFields?.hasChatList(chats.board) &&
           ![body?.data ?? e.data, chats, chats.board].some(missedReading));
-        if (viewer.kind === 'owner' && viewer.device !== 'invalid' && available(fallbackFile.resources.chats.data) &&
+        if (viewer.kind === 'owner' && viewer.device !== 'invalid' && (lastReading || chatListAvailable(fallbackFile.resources.chats.data)) &&
             !chats?.withdrawn && !chats?.board?.withdrawn &&
-            list && !list.withdrawn && !list.publicationRevoked && !available(list.data) && !ready) {
-          fallbackFile.waitingChats = true;
+            list && !list.withdrawn && !list.publicationRevoked && !chatListAvailable(list.data) && !ready) {
+          if (fallbackFile) fallbackFile.waitingChats = true;
           return;
         }
       }
@@ -1730,8 +1790,8 @@
     const disconnected = offline();
     const remoteText = link?.basis !== 'browser' && link?.text;
     let text = remoteText || e.error || '';
-    const at = dataAt(e), resourceAt = !publicPaused && Number.isFinite(Date.parse(at)) ? at : null;
-    const upTo = disconnected ? resourceAt || shownUpTo() : null;
+    const at = e.source === 'fallback' && readingAt(e) || dataAt(e), resourceAt = !publicPaused && Number.isFinite(Date.parse(at)) ? at : null;
+    const pageAt = disconnected ? shownUpTo() : null, upTo = disconnected ? resourceAt || pageAt : null;
     const off = !publicPaused && hostOffline(link), silent = !publicPaused && !off && heartbeatStopped(link);
     const reason = disconnected ? linkReason(link) : '';
     const conn = connInfo();
@@ -1761,9 +1821,9 @@
       publicationRevoked: !publicPaused && e.status === 503 && !!e.publicationRevoked }, link, viewer, now,
       shownAt: resourceAt, readingAt: !publicPaused ? readingAt(e) : null, readingPath: e.path, failingSince, cutoffAt: upTo,
       publicPaused, offline: disconnected, warming: !publicPaused && e.warming,
-      text, reason, hostOff: off, silent, pageAt: disconnected ? shownUpTo() : null,
-      pageAtText: disconnected && shownUpTo() ? shortStamp(shownUpTo()) : '',
-      pageText: disconnected ? line(shownUpTo()) : pairNotice, pairNotice, phase: stage, say, conn,
+      text, reason, hostOff: off, silent, pageAt,
+      pageAtText: pageAt ? (backupAllowed() ? stamp(pageAt, true) : shortStamp(pageAt)) : '',
+      pageText: disconnected ? line(pageAt) : pairNotice, pairNotice, phase: stage, say, conn,
       nextAt, readFailed };
   }
   // 这一份下次几点再读（M1568：首页 AI 对话卡写“HH:MM 再读”）：读失败等已安排的重试，还在准备等既有的退避，其余按到期轮询；
@@ -1791,12 +1851,30 @@
       const selected = pageReadingEntry(visibleMain, active, livePage && usingBackup);
       const detail = detailReadPath.test(selected?.resource);
       const at = selected && (detail ? readingAt(selected) : livePage && (readingAt(selected) || usingBackup && dataAt(selected)) || bannerDataAt(selected));
-      const shownAt = at || (!detail && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e)))));
-      const offTime = livePage && off && stampOf(link.offSince) ? ` · ${shortStamp(link.offSince)} 起离线` : '';
+      const shownAt = at || (!detail && !liveHome && latestStamp(active.filter(e => e.listeners.size && !['home', HARDWARE, 'ai-messages'].includes(e.resource)).map(e => reading(visibleEntry(e))))) || null;
+      const displayTime = value => usingBackup ? stamp(value, true) : shortStamp(value);
+      const offTime = livePage && off && stampOf(link.offSince) ? ` · ${displayTime(link.offSince)} 起离线` : '';
+      if (liveHome && usingBackup && !visibleMain?.data && !pageQuery.has('project')) {
+        // 页面收过整包后可能已退订独立卡。只交本次核准的公开正文，不借卡片的时刻给首页。
+        const homeCards = {}, rows = currentEntries(), groups = fallbackFile.homeGroups || {};
+        const paths = new Set([...rows.filter(homeCard).map(row => row.path), ...Object.keys(groups)]);
+        for (const path of paths) {
+          const item = rows.find(row => row.path === path);
+          const block = fallbackBlock(path)?.block || groups[path]?.routes[path];
+          if (path === 'chats' && visibilityRevision(block) !== visibility) continue;
+          if (!block || item?.withdrawn || item?.publicationRevoked || missedReading(block.data) || restricted(block.data)) continue;
+          const { data, viewer } = block, at = stampOf(block.at);
+          const meta = { at, viewer, source: 'fallback', addressKind: publicView ? 'public' : (item || main).viewer.kind };
+          homeCards[path] = { data, viewer, meta, offline: true, shownAt: at, now: at,
+            readingAt: readingAt({ resource: path.split('?')[0], data, at }) };
+        }
+        if (Object.keys(homeCards).length) return { stage: off ? 'off' : 'lost', homePartial: true, homeCards,
+          say: connectionTitle(off) + offTime + ' · 部分卡片显示公开备用数据', emptyHome: false, bannerAt: null };
+      }
       const missing = !visibleMain?.data && !offlineLoading();
       const checked = missing && main && !main.withdrawn && (usingBackup || off);
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
-      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${shortStamp(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
+      const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${displayTime(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = !off && smoothMissing || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
       return { stage: off ? 'off' : 'lost', say: title + offTime + suffix, emptyHome: compactHome, bannerAt: shownAt };
     }
@@ -1818,9 +1896,9 @@
       return { stage: 'loading', emptyHome: compactHome, say: '加载中' };
     }
     const selected = listBeforeHeader(main, active) || pageReadingEntry(visibleMain, active, true), shownAt = selected && readingAt(selected);
-    const shownAtText = detailReadTime(selected?.resource, shownAt);
+    const shownAtText = detailReadTime(selected?.resource, shownAt, selected?.source === 'fallback');
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
-    return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: '加载中', shownAt, ...primary }
+    return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: visibleMain.source === 'fallback' && visibleMain.data && visibleMain.fallbackNote || '加载中', shownAt, ...primary }
       : { stage: 'online', shownAt, shownAtText, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
@@ -1845,14 +1923,31 @@
   const shownVersion = (e, state) => state.publicPaused || state.meta.source === 'fallback' ? 'public'
     : state.data !== null ? (state.meta.viewer?.kind === 'owner' ? 'owner' : 'public')
     : e.answeredViewer ? (e.answeredViewer === 'owner' ? 'owner' : 'public') : null;
+  const exitList = e => directGroup === 'items' && e.path === 'items/closed';
   function emit(e, onlyPhase = false, confirmed = false, homeChats) {
     const usingBackup = !!backupAllowed();
     const state = present(e);
-    if (livePage && usingBackup && !e.token && !itemDetail(e) && e.token === device()) {
+    // 配对设备首开也可能先看到整组公开备用。页眉先接通时，退出记录还没收到自己的首份正文。
+    if (usingBackup && exitList(e) && e.token && e.token === device()) {
+      const last = fallbackFile.groups?.get(mainGroup)?.last;
+      const until = last?.value.valid_until * 1000 - last?.clock.upper;
+      const previous = e.publicFallback?.until;
+      e.publicFallback = last?.value.state === 'ready' && until > performance.now() && !Array.isArray(e.data?.items) && !restricted(e.data) &&
+        !state.meta.withdrawn && !state.meta.publicationRevoked && state.meta.source === 'fallback' && state.viewer.kind === 'public' && Array.isArray(state.data?.items) && !restricted(state.data)
+        ? { data: state.data, at: state.meta.at, rev: state.meta.rev, seq: state.meta.seq, viewer: state.viewer, until, rules: last.value.rules } : null;
+      if (e.publicFallback && previous !== until) later(() => {
+        if (e.publicFallback?.until === until && e.listeners.size && e.token === device() && !backupAllowed()) {
+          delete e.publicFallback;
+          emit(e);
+        }
+      }, Math.ceil(until - performance.now()));
+    }
+    if (livePage && !itemDetail(e) && e.token === device() && (usingBackup && !e.token ||
+        fallbackFile?.directoryMissing && state.meta.source === 'fallback' && !e.awaitingPairing)) {
       if (state.meta.withdrawn && !e.withdrawn && e.data) forgetData(e);
-      e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
+      if (!e.token) e.publicFallback = state.data && !state.meta.withdrawn && !state.publicPaused
         ? { data: state.data, at: state.meta.at, rev: state.meta.rev, seq: state.meta.seq,
-          addressKind: state.meta.addressKind, rules: fallbackRules(e) } : null;
+          addressKind: state.meta.addressKind, rules: fallbackRules(e), audience: fallbackFile.proof?.audience } : null;
     }
     const keepPrevious = previousAt && pairedChats(e) && previousViewer?.kind === 'owner';
     if ((state.offline && !keepPrevious || state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked) && (previousAt || previousParts())) dropPrevious();
@@ -1869,7 +1964,9 @@
     // 已重连就按原时机补读，不必等名单接手。
     const disconnected = e.token === device() ? state.offline && !waitingForChatList() : connectionOffline;
     if (!connectionOffline && disconnected) offlineSince = Date.now();
-    if (connectionOffline && !disconnected && !publicPaused) reconnected();
+    // 首开暂借公开备用后，主读口明确拒绝就按原规则处理，不把撤掉备用算成重连。
+    const refused = pageUsingBackup && e.previewRead === e.readId && e.status >= 400;
+    if (connectionOffline && !disconnected && !publicPaused && !refused) reconnected();
     const offSince = confirmedHostOff && (confirmedHostOff.offSince || true);
     const cutoff = shownUpTo();
     const changed = connectionOffline !== disconnected || state.offline && pageAt !== cutoff || pageOffSince !== offSince ||
@@ -1891,7 +1988,7 @@
       const done = !!list || state.meta.withdrawn || ['ready', 'none', 'gone', 'paused'].includes(state.phase);
       // 对话页可从三份数据选名单，由页面在画出后定版。没名单时仍用这个读口的结果。
       if (chatList) state.listView = { kind, done };
-      else window.LiveView?.shown?.(kind, done);
+      else window.LiveView?.shown?.(kind, done, !list && state.meta.source === 'fallback');
     }
     for (const listener of e.listeners) {
       if (onlyPhase) { listener.callbacks.phase?.(state); continue; }
@@ -1949,11 +2046,12 @@
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
   }
   function forgetData(e) {
+    delete e.sectionRead; delete e.sectionMissing;
     if (e.awaitingPairing) e.awaitingPairing = {};
     sampleClock(e.path, null);
     delete e.publicFallback;
     Object.assign(e, { data: null, at: null, seq: -1, rev: null, etag: null, dataRead: null, lastCells: null,
-      fallbackNote: '', publicationRevoked: false, visitorAt: null, visitorGeneration: null, detailRules: null,
+      fallbackNote: '', publicationRevoked: false, visitorAt: null, visitorGeneration: null, detailRules: null, detailAudience: null,
       descriptionHash: null, confirmedGroup: null });
   }
   function audience(e, viewer) {
@@ -1966,7 +2064,11 @@
     const ownerConfirmed = viewer.kind === 'owner' && (viewerToken !== e.token || viewerKind !== 'owner');
     viewerToken = e.token; viewerKind = viewer.kind;
     storedViewer(e.identity, viewer);
-    if (viewer.kind !== (e.awaitingPairing?.viewer || e.viewer).kind) forgetData(e);
+    if (viewer.kind !== (e.awaitingPairing?.viewer || e.viewer).kind) {
+      const first = !e.answeredViewer && e.warming && viewer.kind === 'owner' && e.publicFallback;
+      forgetData(e);
+      if (first?.until) e.publicFallback = first;
+    }
     if (viewer.device === 'invalid' || e.status === 404) delete e.awaitingPairing;
     e.viewer = viewer;
     // 这一份自己回包说的受众；右上角的版本只认它，别的读口代填的、上次存下的都不算（M1619）
@@ -2003,6 +2105,8 @@
     e.invalidCursor = status === 400 && body?.error === 'live_invalid_cursor' && paged(e);
     if (e.invalidCursor) { forgetData(e); settle(e); }
     e.publicationRevoked = status === 503 && body?.error === 'live_publication_revoked';
+    if (fallbackFile?.homeGroups && (e.publicationRevoked || [401, 403, 410].includes(status) ||
+        status === 404 && body?.error === 'live_missing')) delete fallbackFile.homeGroups[e.path];
     // 这些失败有源站回话，只影响对应读口，不算电脑持续断线。
     const reachable = status >= 400 && status < 500 || /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || '');
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
@@ -2015,6 +2119,8 @@
       forgetData(e);
       e.source = fixture === null ? 'net' : 'fixture';
     }
+    if (e.withdrawn && liveHome && homeCard(e)) for (const row of connectionEntries())
+      if (row.resource === 'home' && row.listeners.size && (backupAllowed() || row.publicFallback?.section)) emit(row);
     if (status === 401 || status === 403) {
       audience(e, { kind: 'public', device: 'invalid' });
     }
@@ -2026,13 +2132,18 @@
     const link = offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
-    if (!reachable && cloudPage() && (off || isMain(e)) && !e.withdrawn) readLast(e);
+    if (!reachable && cloudPage() && (off || isMain(e) || pairedChats(e) && e.path === 'chats') && !e.withdrawn) readLast(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
     // 后台还通，但个别来源或查询变体失败，沿用原重读并保留已有数据。
     const pending = status === 503 && /^live_(source|variant|detail)_unavailable$/.test(body?.error || '');
     e.sectionUnavailable = pending;
+    if (pending && body.viewer?.device === 'invalid') audience(e, { kind: 'public', device: 'invalid' });
+    else if (pending && !off) {
+      if (body.viewer?.kind === 'public' && e.viewer.kind === 'owner') audience(e, body.viewer);
+      readSection(e);
+    }
     const remaining = sectionWaiting(e) && sectionDeadline(e) - Date.now();
     if (remaining > 0 && !e.sectionTimer) e.sectionTimer = later(() => {
       e.sectionTimer = null;
@@ -2143,7 +2254,8 @@
   // 一样资源回“公开判定更新中”（live_publication_revoked）：只空这一块、写明为什么，
   // 别的块照常显示、照常读，不清整页（M970；主控按工程卡“访客口径”定：只放宽不收紧，藏太多才是毛病）。
   function revokePublication(e, body) {
-    resetFallback();
+    const separate = liveHome && homeCard(e) && (lastReading || fallbackFile?.selected || fallbackFile?.homeGroups);
+    if (!separate && (!fallbackFile?.directoryMissing || isMain(e))) resetFallback();
     forgetData(e);
     clearFailure(e);
     e.withdrawn = true;
@@ -2169,8 +2281,55 @@
     (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
-  async function lastPublic(signal, restrict) {
-    const active = connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
+  // 主机仍应答，按这一项的路径独立核末份。不给全页置断线，也不把公开数写进本人的条件请求。
+  async function readSection(e) {
+    const group = readingGroup(e), grouped = boardRoute(e) || directGroup;
+    if (e.sectionRead || !cloudPage() || itemDetail(e) || detailReadPath.test(e.path) ||
+        [ACCESS, HARDWARE].includes(e.path) || grouped && !group.keys.has(e.path) &&
+        !(tableGroup === 'automation' && e.path === boardSummary)) return;
+    const allowed = () => e.sectionUnavailable && !e.stopped && e.listeners.size && !publicPaused &&
+      !e.withdrawn && !e.publicationRevoked && !e.awaitingPairing && e.token === device() &&
+      e.viewer.device !== 'invalid' && !(e.token && e.token === rejectedToken) && !keepPairedList(e) &&
+      !(e.data && e.viewer.kind === 'owner') && !backupAllowed();
+    if (!allowed()) return;
+    const signal = AbortSignal.timeout(15000), check = e.sectionRead = {}, issued = e.readId;
+    const current = () => e.sectionRead === check && allowed();
+    function discard() {
+      if (!current()) return;
+      forgetData(e); e.sectionMissing = true; emit(e);
+    }
+    function inspect(id, rules, audience, file) {
+      const held = e.publicFallback;
+      if (current() && held?.section && (held.rules !== rules || held.section !== id ||
+          held.file !== file || audience && held.audience !== audience)) {
+        forgetData(e); e.sectionRead = check; e.sectionMissing = true; emit(e);
+      }
+    }
+    try {
+      const file = grouped ? await groupObject(signal, 'last', null, group, inspect)
+        : await lastPublic(signal, (row, rules, audience) =>
+          inspect(row.id, rules, audience, row.routes?.[e.path]), null, e);
+      if (!current()) return;
+      const path = tableGroup === 'automation' && e.path === boardSummary ? 'automation' : e.path;
+      const packet = (file.routes || file.resources)[path], data = packet?.data;
+      if (!packet || packet.viewer.device != null && packet.viewer.device !== 'none' || missedReading(data) || restricted(data) || data.hidden ||
+          data.audience && data.audience !== 'public' || chatResource(e) && (restricted(data.board) ||
+          visibility && visibilityRevision(packet) !== visibility || !acceptVisibility(packet, issued, e))) return discard();
+      const section = grouped ? file.value.generation : file.last;
+      e.sectionMissing = false;
+      e.publicFallback = { section, rules: (file.proof || file.value).rules, file: file.selected?.get(path)?.file,
+        audience: file.proof?.audience, data: data.next == null ? data : { ...data, next: null },
+        viewer: packet.viewer, seq: packet.seq, at: stampOf(packet.at),
+        rev: `fallback-release-${section}:${packet.seq}` };
+      for (const page of currentEntries()) if (firstPage(page) === e) {
+        forgetData(page); resetReadStatus(page); if (page.listeners.size) emit(page);
+      }
+      emit(e);
+    } catch { discard(); }
+    finally { if (e.sectionRead === check) delete e.sectionRead; }
+  }
+  async function lastPublic(signal, restrict, apply, only) {
+    const active = only ? [only] : connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
     if (directGroup) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
       if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
@@ -2189,35 +2348,90 @@
       if (tableGroup === 'automation') resources['automation?view=summary'] = resources.automation;
       return { last: ids.join(':'), resources, groups };
     }
-    const first = await directJson(directDir, signal, 'directory'), index = first.value, row = index?.generations?.[0];
+    const first = await directJson(directDir, signal, 'initial-directory'), index = first.value, row = index?.generations?.[0];
     if (!row?.id || index.offline_generation !== row.id || index.v !== 1 || index.policy !== visitorPolicy) throw Error('public-rules');
-    restrict(row.routes, index.rules);
+    restrict(row, index.rules);
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
-    restrict(row.routes, before.rules, before.audience);
+    restrict(row, before.rules, before.audience);
     const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
-    if (liveHome) { paths.add('computer'); paths.add('computer/traffic'); }
-    const selected = new Map();
-    for (const path of paths) {
-      if (!Object.hasOwn(row.routes || {}, path)) continue;
-      selected.set(path, directListed(first.value, before, path, first.clock, true));
-    }
-    await Promise.all([...selected].map(async ([path, { id, file }]) => {
-      if (fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file) {
-        resources[path] = fallbackFile.resources[path];
-        return;
+    const reserve = new Set();
+    if (liveHome && !only) {
+      paths.add('computer'); paths.add('computer/traffic');
+      for (const item of currentEntries().filter(homeCard)) {
+        if (item.withdrawn || item.publicationRevoked) paths.delete(item.path);
+        else if (!validAudience(row.routes?.home)) paths.add(item.path);
+        else if (!paths.has(item.path) && item.stopped) reserve.add(item.path);
       }
-      const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
-      const body = (await directJson(url.href, signal, 'visitor-body')).value;
-      if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
-      resources[path] = body;
-    }));
-    const { last, time, after } = await confirmDirect(first, before, signal, true);
-    for (const [path, row] of selected) {
-      const current = directListed(last.value, after, path, time, true);
-      if (current.id !== row.id || current.at !== row.at || current.file !== row.file ||
-          current.published < row.published) throw Error('directory-changed');
     }
-    return { last: last.value.offline_generation, resources, selected, proof: after };
+    const selected = new Map();
+    for (const path of [...paths, ...reserve]) {
+      if (!Object.hasOwn(row.routes || {}, path) || liveHome && !validAudience(row.routes[path])) continue;
+      selected.set(path, directListed(index, before, path, first.clock, true));
+    }
+    let ready;
+    async function load([path, { id, file }]) {
+      try {
+        const cached = fallbackFile?.last === id && fallbackFile.selected?.get(path)?.file === file && fallbackFile.resources[path];
+        const url = new URL('generations/' + id + '/' + file + '.json.gz', directDir);
+        const body = cached || (await directJson(url.href, signal, 'visitor-body')).value;
+        if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
+        resources[path] = body;
+        if (path === 'home' || homeCard({ path })) ready();
+      } catch (error) { if (!liveHome) throw error; }
+    }
+    async function confirm() {
+      // 只核对发出末检之前已到的正文。单路撤回不能在后半批复现。
+      const approved = new Map(), parts = Object.create(null), arrived = Object.keys(resources);
+      const { last, time, after } = await confirmDirect(first, before, signal, true);
+      const currentRow = last.value?.generations?.[0];
+      if (last.value?.offline_generation !== row.id || currentRow?.id !== row.id) throw Error('directory-changed');
+      for (const [path, item] of selected) {
+        if (liveHome && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
+        if (!arrived.includes(path)) continue;
+        const current = directListed(last.value, after, path, time, true);
+        if (current.at !== item.at || current.file !== item.file || current.published < item.published) throw Error('directory-changed');
+        approved.set(path, item);
+        parts[path] = resources[path];
+      }
+      return { last: row.id, resources: parts, selected: approved, proof: after,
+        noHome: liveHome && index.rules === after.rules && last.value.rules === after.rules &&
+          currentRow.routes && !Object.hasOwn(currentRow.routes, 'home') && !Object.hasOwn(currentRow.routes, 'home?view=header'),
+        listedItems: Object.hasOwn(row.routes || {}, 'items') };
+    }
+    // 一次最多补取一组退订过的独立卡。与在途慢卡共用原时限，已核准的先交。
+    let batch = [...selected].filter(([path]) => paths.has(path)), outstanding;
+    for (;;) {
+      let done = false, timer;
+      const firstBody = new Promise(resolve => ready = resolve);
+      const jobs = batch.map(load);
+      const homeJob = jobs[batch.findIndex(([path]) => path === 'home')];
+      if (outstanding) jobs.push(outstanding);
+      const all = Promise.all(jobs).then(() => done = true);
+      // 首页两路都没列出时，不能让一张慢卡挡住其它组的核验。
+      const missingHome = homePackPage && batch.length && !selected.has('home') && !selected.has('home?view=header');
+      if (liveHome && !only && (jobs.length > 1 || missingHome)) {
+        if (missingHome) ready();
+        await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
+        clearTimeout(timer);
+      } else await all;
+      outstanding = done ? null : all;
+      const file = await confirm();
+      batch = [];
+      // 首页本身仅仅慢时，已核的卡先显示，等首页结果明确再决定是否补读。
+      const waitHome = reserve.size && selected.has('home') && !file.resources.home && !done;
+      if (waitHome) {
+        if (!apply(file, true)) return file;
+        await homeJob;
+        if (publicPaused || signal.aborted || !lastReading) return file;
+        if (resources.home && !done && !apply(await confirm(), true)) return file;
+      }
+      if (reserve.size && (!selected.has('home') || !resources.home)) {
+        batch = [...selected].filter(([path]) => reserve.has(path) && currentEntries().some(item =>
+          item.path === path && !item.withdrawn && !item.publicationRevoked));
+        reserve.clear();
+      }
+      if (!outstanding && !batch.length || !waitHome && !apply(file, true)) return file;
+    }
   }
   let lastReading;
   // 对话页先订页头，但云端备用组里只有名单和统计。首页的一栏没到，已读到的本人名单仍照原规则判断断连。
@@ -2286,23 +2500,115 @@
   const pairedLedger = e => ['/live/ledger', '/live/issue'].includes(liveRoute) && !publicView && e.token && e.token !== rejectedToken;
   const pairedChats = e => liveRoute === '/live/chats' && !publicView &&
     (e.token ? e.token !== rejectedToken : viewerKind === 'owner' && viewerToken === e.token);
+  // 总目录缺失只认当前设备、同一身份的独立在线读数。各卡各算期限，不拿待办给别的卡续期。
+  const homeCard = row => ['items', 'ledger', 'computer', 'tasks?scope=scheduled'].includes(row.path);
+  function homeLiveFor(row) {
+    // 来源暂缺或本次正在准备，只沿用原答复和原采时。其它失败、未核准和撤回仍收起。
+    const pending = row.status === 503 && row.sectionUnavailable || row.status === 202 && row.warming && row.failSince;
+    if (!homeCard(row) && !['home?view=header', 'computer/hardware'].includes(row.path)) return 0;
+    if (!row.freshAt || row.source !== 'net' || row.visitorAt !== false || row.publicFallback || row.awaitingPairing ||
+        row.token !== viewerToken || row.answeredViewer !== viewerKind || row.viewer.kind !== viewerKind ||
+        row.viewer.device === 'invalid' || row.validatedLink?.state !== 'online' || row.withdrawn || row.publicationRevoked ||
+        !pending && (row.warming || row.failSince || ![200, 304].includes(row.status)) ||
+        missedReading(row.data) || restricted(row.data) || row.data.stale || ['stale', 'old', 'unknown'].includes(row.data.q) ||
+        ['stale', 'old'].includes(row.data.state) || row.path === 'items' && !Array.isArray(row.data.items)) return 0;
+    const stamp = sourceTime(row.data);
+    const age = Date.parse(clock()) - Date.parse(stamp === undefined ? row.at : stamp);
+    const limit = Math.min(row.resource === 'computer/hardware' ? 15 : 600, row.data.stale_after ?? Infinity, row.stale_after ?? Infinity) * 1000;
+    return age >= 0 ? limit - age : 0;
+  }
+  function keepHomeReads(e, file) {
+    if (!file.directoryMissing || e?.path !== 'home' || e.withdrawn || e.publicationRevoked || e.awaitingPairing ||
+        latestConnection()?.state === 'offline' || publicPaused || globalThis.navigator?.onLine === false || e.token !== viewerToken ||
+        e.viewer.kind !== viewerKind || e.viewer.device === 'invalid' || e.token && e.token === rejectedToken) return false;
+    const active = connectionEntries().filter(row => row.listeners.size).map(row => [row, homeLiveFor(row)]);
+    clearTimeout(file.expiry);
+    if (!active.some(([row, ms]) => homeCard(row) && ms > 0)) return false;
+    // 总目录没有核准上次的整包，只撤整包。仍在订阅的独立卡按自己的答复继续显示。
+    if (e.data || e.publicFallback) forgetData(e);
+    file.expiry = later(() => {
+      if (fallbackFile !== file || e.stopped || e.token !== device()) return;
+      file.wait = keepHomeReads(e, file);
+      for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+    }, Math.min(...active.map(([, ms]) => ms).filter(ms => ms > 0)));
+    return true;
+  }
+  // 配对本身不是读数。首开仍无正文时才用公开稿，云端核对期间本人名单可能已经回来。
+  function keepPairedList(e) {
+    if (pairedLedger(e)) return e.path !== 'ledger' || currentReading(e).data != null;
+    if (!pairedChats(e)) return false;
+    if (!e.token || !isMain(e) && e.path !== 'chats') return true;
+    // 主读口仍未复联时，先到但尚未显示的本人名单不能挡住当前公开稿的撤回核对。
+    if (backupAllowed()) return false;
+    return connectionEntries().filter(row => row.listeners.size).map(currentReading).some(row => {
+      if (row.path === 'chats') return row.withdrawn || row.publicationRevoked ||
+        row.viewer.kind === 'owner' && chatListAvailable(row.data);
+      const chats = row.data?.chats;
+      return row.resource === 'home' && row.viewer.kind === 'owner' && chats &&
+        (chats === window.LiveUI?.chatFields?.shownHome || chatListAvailable(chats) && window.LiveUI?.chatFields?.hasChatList(chats.board));
+    });
+  }
+  // 独立卡只认本组前后两次许可，不借共享页、不替首页或另一组作证。各自交付，不等慢组。
+  function homeGroupReadings(signal, cards, issued, token, file) {
+    const groups = { items: itemKeys, chats: chatKeys, automation: ['automation'], backups: ['backups'], projects: [activeProjects] };
+    for (const [name, keys] of Object.entries(groups)) {
+      const path = keys[0];
+      if (name === 'items' && file.listedItems) { delete cards[path]; continue; }
+      const current = () => fallbackFile?.homeGroups === cards && device() === token && !publicPaused && backupAllowed() &&
+        !currentEntries().some(row => (row.path === path || row.path === 'home') && (row.withdrawn || row.publicationRevoked));
+      if (!current()) { delete cards[path]; continue; }
+      const notify = () => {
+        for (const row of connectionEntries()) if (row.path === 'home' && row.listeners.size) emit(row);
+      };
+      const discard = () => {
+        if (cards[path] && current()) { delete cards[path]; notify(); }
+      };
+      // 原稿在本次核对期间继续显示。同代同规则复用已核正文，换代先撤旧稿再等新正文。
+      const previous = (id, rules) => {
+        const held = cards[path];
+        if (held?.generation === id && held.rules === rules) return held;
+        discard();
+      };
+      groupObject(signal, 'last', null, { name, keys: new Set(keys), previous }).then(({ routes, value }) => {
+        if (!current() || file.proof && value.rules !== file.proof.rules ||
+            !keys.every(key => routes[key].viewer.device === 'none') ||
+            ['automation', 'projects'].includes(name) && !completeDetail(routes, name)) return;
+        const packet = routes[path], data = packet.data;
+        if (missedReading(data) || restricted(data) || data.audience && data.audience !== 'public') return;
+        if (name === 'chats') {
+          const revision = visibilityRevision(value);
+          if (!revision || restricted(data.board) ||
+              !keys.every(key => visibilityRevision(routes[key]) === revision) ||
+              !acceptVisibility(packet, issued) || !current()) return;
+        }
+        if (name === 'projects') projectReadings({ resource: name, viewer: packet.viewer }, data);
+        if (cards[path] === value) return;
+        cards[path] = value;
+        notify();
+      }, error => { if (!cloudReadFailed(error)) discard(); });
+    }
+  }
   function readLast(e) {
-    if (lastReading || publicPaused || document.hidden || pairedLedger(e) || pairedChats(e)) return;
+    if (lastReading || publicPaused || document.hidden || keepPairedList(e)) return;
     const issued = chatPage ? ++readSequence : 0;
-    const request = lastReading = lastPublic(AbortSignal.timeout(15000), (routes, rules, audience) => {
+    const signal = AbortSignal.timeout(15000);
+    let homeGroups;
+    const request = lastReading = lastPublic(signal, (row, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
       const old = fallbackFile;
       if (!old?.selected) return;
       const same = old.proof.rules === rules && (!audience || old.proof.audience === audience);
-      const selected = new Map([...old.selected].filter(([path]) => same && validAudience(routes?.[path])));
-      if (selected.size !== old.selected.size) apply({ ...old, selected,
+      const selected = new Map([...old.selected].filter(([path, part]) => same && (liveHome
+        ? old.last === row.id && part.at === row.at && row.routes?.[path] === part.file : validAudience(row.routes?.[path]))));
+      if (selected.size !== old.selected.size || old.homeGroups && !same || old.homeRest && (!same || old.last !== row.id)) apply({ ...old, selected, homeRest: null, homeGroups: null, noHome: false,
         resources: Object.fromEntries([...selected.keys()].map(path => [path, old.resources[path]])) }, true);
-    }).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {} });
+    }, apply).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
+      directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory' });
     request.then(apply);
     function apply(file, interim = false) {
       if (request !== lastReading) return;
       if (!interim) lastReading = null;
-      if (e.stopped || e.token !== device() || publicPaused || e.withdrawn) return;
+      if (e.stopped || e.token !== device() || publicPaused || e.withdrawn || keepPairedList(e)) return;
       // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
       if (!file) {
@@ -2315,10 +2621,17 @@
         const parts = Object.entries(file.resources || {}).filter(([path]) =>
           path === 'home' || path === 'home?view=header' || /^chats(?:[/?]|$)/.test(path)).map(([, part]) => part);
         if (parts.some(part => !part?.data || typeof part.data !== 'object') ||
-            new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) return;
+            new Set(parts.map(visibilityRevision)).size > 1 || !parts.every(part => acceptVisibility(part, issued))) {
+          if (!liveHome) return;
+          // 对话范围没核准时，整组撤下；独立核准的卡不属于这组。
+          retainHomeCards(file);
+          for (const [path, part] of Object.entries(file.resources)) if (parts.includes(part)) {
+            delete file.resources[path]; file.selected.delete(path);
+          }
+        }
       }
       const keep = !offline() && currentReading(e).data != null;
-      const keepList = !offline() && keepListReads(file);
+      const keepList = !offline() && (keepListReads(file) || keepHomeReads(e, file));
       // 同一资源的另一时段或分组第一次失败，不代表已读的主表也断了。首开主表失败照旧用核准的备用。
       const keepSection = !offline() && file.selected && (viewSection || liveRoute === '/live/traffic') &&
         globalThis.navigator?.onLine !== false && connectionEntries().some(main => main !== e && !main.awaitingPairing && main.listeners.size &&
@@ -2327,20 +2640,33 @@
           !main.withdrawn && !main.publicationRevoked && main.viewer.device !== 'invalid' && !missedReading(main.data) &&
           !main.data.withdrawn && file.resources[main.path] && !file.resources[main.path].data.withdrawn);
       if (directGroup === 'items') for (const item of currentEntries()) {
+        if (item.publicFallback?.until && (item.publicFallback.rules !== file.groups?.get(mainGroup)?.last.value.rules ||
+            !file.resources?.[item.path] || restricted(file.resources[item.path].data))) delete item.publicFallback;
         if (!itemDetail(item) || !item.data || item.viewer.kind !== 'public') continue;
         const row = listedDetail(item, file);
         if (!row || row.detail_text_sha256 && row.detail_text_sha256 !== item.descriptionHash ||
             !row.detail_text_sha256 && listedDetail(item, fallbackFile)?.detail_text_sha256) forgetData(item);
       }
-      const removed = new Set(fallbackFile?.removed);
+      const prior = fallbackFile, removed = new Set(prior?.removed);
       for (const path of Object.keys(fallbackFile?.resources || {})) if (!Object.hasOwn(file.resources, path)) removed.add(path);
+      clearTimeout(fallbackFile?.expiry);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
       fallbackFile.removed = removed;
       fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
+      if (homePackPage && backupAllowed() && (file.directoryMissing || file.noHome)) {
+        if (homeGroups) file.homeGroups = homeGroups;
+        else {
+          const same = prior?.proof?.rules === file.proof?.rules && prior?.proof?.audience === file.proof?.audience;
+          homeGroups = file.homeGroups = same ? { ...prior?.homeGroups } : {};
+          homeGroupReadings(signal, homeGroups, issued, e.token, file);
+        }
+      }
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);
+      return request === lastReading;
     }
   }
   function resetFallback() {
+    clearTimeout(fallbackFile?.expiry);
     lastReading = null;
     fallbackFile = null;
   }
@@ -2350,6 +2676,7 @@
     return block ? { block, at: stampOf(block.at) } : null;
   }
   function fallbackResource(path) {
+    if (liveHome && currentEntries().some(row => row.path === path && (row.withdrawn || row.publicationRevoked))) return;
     if (backupAllowed()) return fallbackBlock(path)?.block.data ?? null;
   }
   const fallbackRules = e => fallbackFile?.groups?.get(readingGroup(e))?.last.value.rules || fallbackFile?.proof?.rules;
@@ -2370,14 +2697,40 @@
       viewer: { kind: 'public', device: e.viewer.device === 'invalid' ? 'invalid' : e.token ? 'unavailable' : 'none' } };
   }
   function visibleEntry(e) {
+    const item = visibleReading(e);
+    if (!liveHome || item.resource !== 'home' || item.source !== 'fallback' || !item.data) return item;
+    // 独立接口明确撤回时，同一张卡不能从首页合包或页头补回来。
+    const blocked = currentEntries().filter(row => homeCard(row) && (row.withdrawn || row.publicationRevoked))
+      .map(row => row.resource === 'items' ? 'needs' : row.resource);
+    if (!blocked.length) return item;
+    const data = { ...item.data };
+    for (const key of blocked) delete data[key];
+    return { ...item, data, rev: item.rev + ':' + blocked.join(',') };
+  }
+  function visibleReading(e) {
     e = currentReading(e);
     if (e.awaitingPairing && e.token !== device()) return e;
-    if (e.withdrawn || e.publicationRevoked || pairedChats(e)) return e;
+    if (e.withdrawn || e.publicationRevoked) return e;
     if (!backupAllowed()) {
+      if (e.sectionMissing) return { ...e, data: null, withdrawn: true };
+      const held = e.publicFallback;
+      if (held?.section) {
+        if (publicPaused || e.awaitingPairing || e.token !== device() || keepPairedList(e) ||
+            e.viewer.device === 'invalid' || e.token && e.token === rejectedToken) return e;
+        const shown = { ...e, ...held, source: 'fallback', visitorAt: null, sectionUnavailable: false };
+        return { ...shown, fallbackNote: `这是 ${stamp(readingAt(shown) || held.at, true)} 的公开备用数据` };
+      }
+      if (pairedChats(e)) return e;
+    }
+    const missing = fallbackFile?.directoryMissing && fallbackFile.wait && (e.data || e.publicFallback) && !(homeLiveFor(e) > 0);
+    if (!backupAllowed() && !missing) {
       // 总览先接通时，详情仍显示上次核准的公开稿，直到本路交接。不要改写在线正文或条件请求的依据。
       const held = e.publicFallback;
-      return held && !e.token && e.viewer.kind === 'public' && e.viewer.device !== 'invalid' && !publicPaused
-        ? { ...e, ...held, source: 'fallback', visitorAt: null, fallbackNote: '' } : e;
+      const waiting = held && held.until > performance.now() && !Array.isArray(e.data?.items) && e.token === device() &&
+        e.token !== rejectedToken && !e.awaitingPairing;
+      return held && (waiting || !e.token && e.viewer.kind === 'public') && e.viewer.device !== 'invalid' && !publicPaused
+        ? { ...e, ...held, source: 'fallback', visitorAt: null, fallbackNote: exitList(e)
+          ? `这是 ${stamp(held.at, true)} 的公开备用数据` : '' } : e;
     }
     if (directGroup === 'items' && itemDetail(e)) {
       const row = listedDetail(e, fallbackFile), group = fallbackFile.groups?.get(mainGroup);
@@ -2391,14 +2744,15 @@
           fallbackNote: '', visitorAt: null, rev: 'description-' + e.descriptionHash };
       }
     }
-    const saved = !itemDetail(e) && fallbackBlock(e.path);
+    const rest = liveHome && e.path === 'home' && fallbackFile?.homeRest;
+    const saved = !itemDetail(e) && (fallbackBlock(e.path) || rest && { block: rest, at: stampOf(rest.at) });
     if (!livePage && !hostOffline(latestConnection()) && e.data !== null && (!saved || Date.parse(e.at) >= Date.parse(saved.at))) return e;
     if (!saved) {
       // 把云端撤下的整组或单路交给各卡已有的撤回处理，不能从卡内留数重新画回来。
       const removed = fallbackFile?.last === 'missing' || fallbackFile?.removed?.has(e.path) ||
         fallbackFile?.last && e.data && e.viewer.kind === 'public' && !paged(e) && !(directGroup === 'items' && itemDetail(e));
       return { ...e, data: null, at: null, fallbackNote: '', ...(fallbackFile?.last && { source: 'fallback',
-        viewer: { kind: 'public', device: 'none' } }), ...(removed && { status: 503, withdrawn: true, publicationRevoked: true }) };
+        viewer: { kind: 'public', device: 'none' }, ...(liveHome && { addressKind: !publicView ? e.viewer.kind : 'public' }) }), ...(removed && { status: 503, withdrawn: true, publicationRevoked: true }) };
     }
     const { block, at } = saved, file = fallbackFile;
     // 断连也可能取到更早的另一份访客成品。仍在公开的同一读口沿用较新的数，断连状态照常显示。
@@ -2408,7 +2762,9 @@
       const prior = previous ? { ...e, ...previous } : e;
       const rules = previous?.rules || e.detailRules;
       // 手点也只用本次在线答复换数。断连拿到同一公开范围的旧备用，仍留最后可用的读数。
-      const comparable = rules ? rules === fallbackRules(e) : !e.manualReading && e.manualRead !== e.readId;
+      const audience = previous ? previous.audience : e.detailAudience;
+      const comparable = !rest && audience === file.proof?.audience &&
+        (rules ? rules === fallbackRules(e) : !e.manualReading && e.manualRead !== e.readId);
       if (prior.data && comparable && earlierReading(prior, block) &&
           !takesPriority(block.data, prior.data)) {
         return { ...prior, source: 'fallback', visitorAt: null, fallbackNote: '' };
@@ -2431,6 +2787,7 @@
     : liveRoute === '/live/backup' ? e.path === 'backups'
     : liveRoute === '/live/agents' && e.path === 'agents';
   function read(e, isInitial = false, card, replace = false, readOptions) {
+    if (firstPage(e)?.publicFallback?.section) return Promise.resolve(emit(e));
     const originSync = Boolean(readOptions?.originSync);
     if (originSync) replace = true;
     const bounded = [...e.listeners].some(({ callbacks }) => callbacks.retrying);
@@ -2438,20 +2795,23 @@
     // 页眉先订阅，项目和事项的本人清单仍是首屏正文。补读不再占用首轮 5 秒的加发机会。
     const openingList = !replace && !isMain(e) && pairedList(e) && openingTarget(e);
     const openingScreen = !replace && screenGroup && e.path === 'screen';
-    // 核准的公开备用不算本人的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
-    const waitingForOwner = () => {
-      if (replace || bounded || !(isMain(e) || openingList) || publicView || !e.token || e.token === rejectedToken ||
+    // 首开先到的公开备用不算主读的首份正文。连续未响应也会记成断连，和设备断网、电脑关机分开。
+    let receivedHead = false;
+    const waitingForPrimary = () => {
+      if (replace || bounded || !(isMain(e) || openingList) ||
+          (publicView || !e.token) && e.previewRead !== e.readId || e.token && e.token === rejectedToken ||
           e.viewer.device === 'invalid' || document.hidden || globalThis.navigator?.onLine === false) return false;
       const link = latestConnection();
       if (heartbeatStopped(e.validatedLink) || link?.state === 'offline' && !(link.basis === 'browser' && link.reason === 'unreachable')) return false;
       // 分组备用可能只有本页名单，没有单独订阅的首页摘要。
       if (fallbackFile?.groups) return fallbackFile.groups.get(mainGroup)?.last.value.state === 'ready' &&
         (e.resource === 'home' || Object.hasOwn(fallbackFile.resources, e.path));
-      return fallbackFile?.selected?.has(e.path) && !fallbackFile.proof.off;
+      // 先查云端时缺这一份，主读仍要按原时机补读。已确认关机照旧。
+      return (receivedHead && e.previewRead === e.readId || fallbackFile?.selected?.has(e.path)) && !fallbackFile?.proof?.off;
     };
     const firstBody = () => (livePage || openingScreen) && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (openingList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
-      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList() || waitingForOwner());
+      e.data === null && !e.freshAt && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList() || waitingForPrimary());
     if (replace === 'online') {
       // 联网时接手原定补读。藏页期间过了两分钟，先让原轮退出，再由这次联网重开一轮。
       if (bounded && e.pending && e.requestVersion === publicationVersion) {
@@ -2476,7 +2836,7 @@
     if (bounded && e.retryExhausted && !replace && !(isInitial && paged(e))) return Promise.resolve(present(e));
     const itemRetry = bounded && itemPage(e) ? {} : null;
     if (itemRetry) e.itemRetry = itemRetry;
-    const retryOrSettle = (notListening, immediate) => bounded ? settle(e) : retryFailure(e, notListening, immediate);
+    const retryOrSettle = (notListening, immediate) => bounded || readOptions?.single && !e.listeners.size ? settle(e) : retryFailure(e, notListening, immediate);
     if (replace) {
       clearFailure(e); freshArrived(e); e.etag = null;
       e.missCount = 0;
@@ -2488,13 +2848,14 @@
     const discarded = () => ({ ...snapshot(currentReading(e)), data: null, discarded: true });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
+    const coldMain = isInitial && !replace && !bounded && !card && e.requestedAt == null && e.resource !== ACCESS && isMain(e) && cloudPage();
     const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
       && e.listeners.size && openingTarget(e);
     if (first) openingAvailable = false;
     begin(e); awaitFresh(e);
     e.requestedAt = Date.now();
     const request = (async () => {
-      let response, body, detailRules, pairOlder, boardPriority, directLan = false, retriedGeneration = false, receivedReadingAt = null;
+      let response, body, detailRules, detailAudience, pairOlder, boardPriority, directLan = false, retriedGeneration = false, receivedReadingAt = null;
       const retryDone = state => retriedGeneration && (state.data == null || state.meta.status < 200 || state.meta.status >= 400)
         ? { ...state, data: null, meta: { ...state.meta, generationRetryFailed: true } } : state;
       let transportAt;
@@ -2514,7 +2875,7 @@
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const syncOrigin = originSync && fixture === null && site && !target.headers['X-Cockpit-Device'];
         const generation = !syncOrigin && fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        let doubled = false, manualRetried = false, reconnected = false;
+        let doubled = false, manualRetried = false, reconnected = false, backupTimer;
         const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
           try { return await receivePacket(requestUrl, signal, pinned, etag, onHeaders, groupFile); }
@@ -2537,7 +2898,19 @@
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(syncOrigin ? { [ORIGIN_SYNC]: '1' } : {}), ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
           if (previousDb && viewerKind !== 'owner' && (e.path === 'home?view=header' || e.path === 'computer/hardware')) options.priority = 'high';
+          // 首开整页还空着、主读口正文没收齐，先查原有公开备用。响应头只管停掉原本的加发。
+          if (coldMain && !groupFile && !doubled && !reconnected && !e.restartedBody && requestUrl === url) {
+            backupTimer = later(() => {
+              if (signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody() || lastReading || fallbackFile ||
+                  e.viewer.device === 'invalid' || e.token && e.token === rejectedToken || previousAt || previousParts() ||
+                  connectionEntries().some(row => row.listeners.size && (row.data || row.publicFallback))) return;
+              e.previewRead = id;
+              readLast(e);
+            }, 5000);
+          }
           const response = await fetch(requestUrl, { cache: 'no-store', ...options, signal: idle ? AbortSignal.any([signal, idle.signal]) : signal });
+          if (response.status === 200) receivedHead = true;
+          else clearTimeout(backupTimer);
           onHeaders?.();
           if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
           if (response.status === 304 && e.awaitingPairing) {
@@ -2713,7 +3086,7 @@
               const packet = await preferDirect(e, original, () => !obsolete() && !e.stopped && !publicPaused && !offline() &&
                 (!generation || !retriedGeneration && firstPageGeneration(e) === generation), generation, readSignal);
               if (!packet) return discarded();
-              ({ response, body } = packet);
+              ({ response, body, detailRules, detailAudience } = packet);
             } else {
               const part = bundled && await bundled;
               if (bundled && (obsolete() || e.stopped)) return discarded();
@@ -2747,7 +3120,7 @@
               if (lagging() && boardRoute(e)) ({ response, body } = boardUnavailable());
               else if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');
             }
-          } finally { quiet.forEach(clearTimeout); }
+          } finally { clearTimeout(backupTimer); quiet.forEach(clearTimeout); }
           if (obsoleteBody()) await replaceBody(readSignal);
         }
         if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return discarded();
@@ -2788,7 +3161,7 @@
       if (!oss && response.status === 503 && body?.error === 'live_publication_revoked') {
         revokePublication(e, body);
         const revoked = publicationVersion;
-        if (!e.stopped) await retryFailure(e);
+        if (!e.stopped && (!readOptions?.single || e.listeners.size)) await retryFailure(e);
         return id === e.readId && revoked === publicationVersion && e.token === device() ? emit(e) : discarded();
       }
       if (!site && body?.viewer) e.previewOwner = directLan && body.viewer.kind === 'owner' || response.headers.get('X-Wly-Preview-View') === 'owner';
@@ -2849,6 +3222,10 @@
         e.source = fixture === null ? 'net' : 'fixture';
       } else if (response.ok) {
         freshArrived(e); e.missCount = 0;
+        const priorRules = e.publicFallback?.rules || e.detailRules;
+        if (directGroup === 'items' && e.resource === 'items/closed' && !paged(e) && (e.publicFallback || e.data) &&
+            body && !Array.isArray(body.data?.items) && !(detailRules && priorRules && detailRules !== priorRules) &&
+            !restricted(body.data) && !takesPriority(body.data, e.publicFallback?.data || e.data)) body = { ...body, q: 'warming', data: null };
         e.warming = response.status === 202 || body?.q === 'warming';
         waitingOnData = e.warming && (body?.data == null || !!e.awaitingPairing && response.status === 202);
         if (waitingOnData) noteReadFailure(e);
@@ -2879,6 +3256,7 @@
         const held = backup ? { ...current, ...backup } : current.data ? current
           : livePage && e.previous && { ...e, ...e.previous, warming: false };
         const comparable = (sameViewer || !current.data && e.previous && viewer?.kind === 'owner') && !requested && !syncLive && !e.withdrawn && held && body?.data &&
+          !(detailAudience && (backup?.audience || e.detailAudience) && detailAudience !== (backup?.audience || e.detailAudience)) &&
           !(detailRules && (backup?.rules || e.detailRules) && detailRules !== (backup?.rules || e.detailRules));
         const backward = pairOlder || held && body && ((!switched && body.seq < current.seq) ||
           !screenSource && olderPacket(held, body));
@@ -2916,7 +3294,7 @@
           }
           e.withdrawn = e.publicationRevoked = false;
           e.instance = instance;
-          e.detailRules = detailRules;
+          e.detailRules = detailRules; e.detailAudience = detailAudience;
           e.visitorAt = visitorAt; e.visitorGeneration = pagingGeneration;
           e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds;
           if (response.status === 200) {
@@ -2927,7 +3305,7 @@
                    response.status === 200 && !body.error && !e.warming && !hostOff && body.seq > e.seq &&
                    Date.parse(body.at) < Date.parse(e.at) && body.data?.chats) {
           // 只交首页核对这一张卡，不改整份正文、版本、采时或条件请求标签。
-          homeChats = { data: body.data.chats, at: body.at, seq: body.seq, visitorAt, current: currentHomeReading('home', body.data, clockAt) };
+          homeChats = { data: body.data.chats, at: body.at, seq: body.seq, visitorAt, current: currentChatReading(body.data, clockAt) };
         }
         e.fallbackNote = '';
         e.source = fixture === null ? 'net' : 'fixture';
@@ -2938,6 +3316,8 @@
           keepReading(e, viewer);
           usePrevious(e, viewer);
         }
+        if (renewed && fallbackFile?.directoryMissing && (fallbackFile.wait || homeCard(e)))
+          fallbackFile.wait = keepHomeReads(connectionEntries().find(isMain), fallbackFile);
         // 页眉先失败、清单后成功，也按清单先到时的同一套规则判断。已判断连仍由主读口恢复。
         if (renewed && fallbackFile?.last && !fallbackFile.wait && ownerList(e) && keepListReads(fallbackFile)) fallbackFile.wait = true;
         // 备用先到时，真名单随后读到也能接回。已确认的断连仍由主读口恢复。
@@ -2947,6 +3327,10 @@
             if (e.viewer.kind === 'public') for (const item of connectionEntries()) {
               if (item.viewer.kind === 'owner') forgetData(item);
             }
+            resetFallback();
+          } else if (pairedChats(e) && e.viewer.kind === 'owner' && e.validatedLink?.state === 'online' &&
+              latestConnection()?.state !== 'offline' && !e.warming && chatListAvailable(e.data)) {
+            // 电脑已回在线名单，旧备用组上的关机标记不再决定接手。
             resetFallback();
           } else fallbackFile.wait = keepLiveReadings();
         }
@@ -2973,6 +3357,7 @@
       // 首页丢弃倒退的回包后仍有旧正文，不能用旧正文替本次重读报成功。
       return retryDone({ ...shown, receivedReadingAt, emptyReading: response.ok && (body?.data == null || liveHome && shown.data !== body.data) });
     })().finally(() => {
+      if (e.previewRead === id) delete e.previewRead;
       if (e.pending === request) e.pending = null;
       if (itemRetry && e.itemRetry === itemRetry) e.itemRetry = null;
     });
@@ -3153,6 +3538,7 @@
     if (document.hidden) return coverPrevious();
     // 页签回来时，让第一笔新发的轻读口重新确认。藏页前在路上的那笔不能叫出存下的数。
     if (document.documentElement.classList.contains('live-recheck')) return reloadPage();
+    if (weeklyDue) { weeklyDue = false; releaseId(); }
     if (previousDb && !previousViewer && device()) {
       const check = connectionEntries().find(e => e.path === 'computer/hardware' || e.path === 'home?view=header');
       if (check && check.readId <= lastHiddenRead) read(check, false, undefined, true);
@@ -3189,7 +3575,9 @@
   function get(resource, query, card, fresh = false, partAt, options) {
     if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt, options));
     const e = entry(resource, query);
-    if (publicPaused) return Promise.resolve(present(e));
+    if (firstPage(e)?.publicFallback?.section) return Promise.resolve(present(e));
+    if (publicPaused || backupAllowed() && (pairedChats(e) || pairedLedger(e)) &&
+        (paged(e) || /^(?:chats|ledger)\//.test(e.resource))) return Promise.resolve(present(e));
     // 续页只复用与指定首批配套的正文和条件标签。未接入清单的另一批也不能拿来拦截同批回包。
     const basis = e.awaitingPairing || e;
     if (partAt && basis.data != null && basis.at !== partAt) forgetData(e);
@@ -3197,12 +3585,12 @@
     if (e.pending) opened.card(card);
     // 返回同一份页面时，已经在这份页面内存里的明细可先画；新建页面没有这份内存。
     const originSync = Boolean(options?.originSync);
-    if (!fresh && !originSync && returning && e.data !== null && (fixture !== null || e.viewer.kind === 'owner')) { read(e, true, card); return Promise.resolve(present(e)); }
+    if (!options?.single && !fresh && !originSync && returning && e.data !== null && (fixture !== null || e.viewer.kind === 'owner')) { read(e, true, card); return Promise.resolve(present(e)); }
     // 没读到、又不是撤回或无权的：带上 again，本页主数据确认接通后它会完成，页面拿同一批次再取一次（M982）。
     // 手上留着上一次的数、这一次没读到（比如项目换代后重读改动记录失败）也算没读到，不然要等下一次换代才重读
     const settled = state => {
       const fresh = state.data != null && state.meta?.status >= 200 && state.meta.status < 400;
-      if (fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 401, 403, 404, 410].includes(state.meta?.status)) return state;
+      if (options?.single || fresh || publicPaused || e.withdrawn || e.listeners.size || state.meta?.generationRetryFailed || [400, 401, 403, 404, 410].includes(state.meta?.status)) return state;
       return { ...state, again: new Promise(resolve => mainBack.push({ after: readSequence, entry: e, resolve })) };
     };
     if (!paged(e)) return read(e, true, card, fresh || originSync, options).then(settled);
@@ -3413,6 +3801,13 @@
       const viewer = main && currentReading(main).viewer;
       return main && [main.identity, viewer.kind, viewer.device].join(':');
     },
+    watchWeekly(listener) {
+      if (fixture !== null) return;
+      // 离开前的核版不能盖过返回后的一次。切换身份仍走原来的新文档。
+      if (!weeklyListener) window.addEventListener('pagehide', () => { checkingRelease = null; });
+      weeklyListener = listener;
+      return weeklyKey;
+    },
     readProjectRosterTogether: () => false,
     screenHistory, restartReading,
     copy(item, intent = 'ask') {
@@ -3436,10 +3831,18 @@
         decline: '这次不办。', later: '稍后再办。' }[intent] || '请说明现在的情况。';
       return '请看实况 ' + item.id + '：' + (text ? text + '，' : '') + ending;
     },
-    canOwnerAct() {
+    canOwnerAct(item) {
       const token = device();
+      const rows = currentEntries().filter(row => row.listeners.size &&
+        (itemKeys.includes(row.path) || liveHome && row.path === 'home' && (row.publicFallback?.data || row.data)?.needs));
       return (site || Boolean(lanBase)) && fixture === null && !publicView && !offline() &&
-        viewerKind === 'owner' && !!token && token === viewerToken;
+        viewerKind === 'owner' && !!token && token === viewerToken &&
+        !rows.some(row => {
+          if (!row.publicFallback?.section) return false;
+          const data = row.publicFallback.data, list = row.path === 'home' ? data.needs : data;
+          const items = list.items?.length ? list.items : list.waiting;
+          return item && items?.some(it => it.id === item.id) || !rows.some(other => other.data && other.viewer.kind === 'owner');
+        });
     },
     async applyOwnerItems(items, action, followReceipt = false, resume = false, onAccepted) {
       const saved = [], receipts = {};
@@ -3456,7 +3859,7 @@
       return { saved, pending, unconfirmed, message, error, receipts };
     },
     async ownerBatch(plan, resume, onAccepted) {
-      if (!window.Live.canOwnerAct()) return Object.fromEntries(plan.map(({ item }) =>
+      if (plan.some(({ item }) => !window.Live.canOwnerAct(item))) return Object.fromEntries(plan.map(({ item }) =>
         [item.id, { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' }]));
       const token = device(), kept = keptWrites(), actions = [];
       const writes = plan.map(({ item, action }) => {
@@ -3487,7 +3890,7 @@
       })));
     },
     async ownerAction(item, action, followReceipt = false, resume = false, onAccepted) {
-      if (!window.Live.canOwnerAct()) return { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' };
+      if (!window.Live.canOwnerAct(item)) return { status: 'error', error: 'cockpit_owner_required', message: '不是可信设备' };
       const token = device();
       const key = writeKey(token, item, action);
       let write = ownerWrites.get(key);

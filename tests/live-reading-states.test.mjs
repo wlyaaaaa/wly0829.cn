@@ -139,3 +139,89 @@ test('obsolete skill and project filters remove unrelated entries and preserve t
     assert.equal(shown[1].href, '/skills/');
   }
 });
+
+test('云盘余量公开备用沿用采样日，跨年和北京时间跨日都写全日期', () => {
+  const stamp = part('_lib/live-client', 'const time = (() =>', 'const shortStamp =', 'stamp');
+  const balance = part('batch-home', 'const balance = (name, g)', 'const quota = wrapPhrases', 'balance',
+    { options: { backup: true, viewer: 'public' }, window: { Live: { stamp } }, homePrivate: () => false,
+      homeUnit: String, R: { timed: Boolean }, U: { offlineCardText: () => '没有记录' } });
+  for (const [observed_at, text] of [['2025-12-31T15:59:00Z', '2025-12-31 23:59'], ['2025-12-31T16:00:00Z', '2026-01-01 00:00']])
+    assert.ok(balance('云盘', { free_bytes: 2 ** 40, observed_at }).includes(text));
+  assert.match(balance('云盘'), /没有记录/);
+});
+
+test('项目暂停后切回近 30 天或全部不再取到旧标题，也不能让迟到的续页盖回来', () => {
+  const row = { title: '过往标题' }, ranged = { changes: { all: row, '30d': row }, artifacts: { all: row } };
+  const shown = { changes: row, artifacts: row }, rangeReads = { changes: { sample: row } }, calls = [];
+  const noop = () => {};
+  const ctx = { shown, ranged, rangeReads, states: new Map(), connections: new Map(), repaints: new Map(),
+    restoreDepth: {}, lastOverview: row, changes: row, changeRows: [row], home: row, next: row, visibleChanges: row,
+    disconnected: false, changeInput: row, viewer: 'public', renderHead: noop, renderConnection: noop, bar: null,
+    renderActive: noop, renderChanges: noop, renderFrozen: d => calls.push(d), renderOverview: noop,
+    updateCutoff: noop, $: noop, U: { blockNote: noop } };
+  const run = part('projects/page', 'function clearPublished(', 'let activityView;', 'key => { link(key, { phase:"paused", publicPaused:true, meta:{} }); return [lastOverview,changes,changeInput]; }', ctx);
+  assert.ok(run('frozen').every(x => x === null));
+  assert.deepEqual(calls, [null]);
+  assert.ok(Object.values(shown).every(x => !x));
+  assert.deepEqual(Object.values(ranged).flatMap(Object.values), []);
+  assert.equal(rangeReads.changes.sample, null);
+});
+
+test('毛病账完整摘要明确无最长项后，后续缺读也不能复活原链接', () => {
+  const readings = new Map(), previous = part('ledger/board', 'function previous(', 'const readingNote =', 'previous', { readings, stamp: Number });
+  const old = { title: '旧标题', href: '/live/issue/?id=1' };
+  previous('oldest', old, 1);
+  const read = s => part('ledger/board', 'if (d.summary && s.oldest', 'const oldestItem =', 'oldest', { readings, previous, s, d: { summary: s, at: 2 } });
+  assert.equal(read({ q: 'partial' }), old);
+  assert.equal(read({ open: 1, oldest: null }), undefined);
+  assert.equal(read({ q: 'partial' }), undefined);
+});
+
+test('任务详情首读失败，link 后的 phase 不重挂加载占位，后台重连换出正文', async () => {
+  const { harness } = await import('./live-client-harness.mjs');
+  for (const status of [502,503]) {
+    const { live, calls, env } = harness('task/?id=demo'), timers = [];
+    env.setTimeout = (fn, ms) => { if (ms === 2000) timers.push(fn); };
+    const el = { dataset: { read: 'idle' }, 'aria-busy': true, children: [], getClientRects: () => [], removeAttribute(name) { delete this[name]; } };
+    const done = part('_lib/live-ui', 'function done(animate = true)', 'show(offline()', 'done',
+      { el, seen: false, stage: 'wait', born: 0, state: null, retryingRead: () => false, stop() {}, card: null, fog: { remove() {} } });
+    const reading = { set(s) { el.dataset.read = s.phase; el['aria-busy'] = true; }, done };
+    let body;
+    const noop = () => {};
+    part('task/page', 'window.Live.watch(`tasks/', '\n  }\n  requestAnimationFrame(() => requestAnimationFrame(() => document.body', '',
+      { window: { Live: live }, id: 'demo', reading, document: { body: { classList: { toggle: noop } } },
+        offline: false, changed: false, task: null, bar: null, time: noop, valid: noop, stage: {}, viewer: 'public',
+        pageOf: noop, olderViewer: 'public', readingNote: noop, protectedField: noop, empty: msg => body = msg, render: d => body = d.name,
+        nextReadAt: null, packetAt: null });
+    assert.equal(el['aria-busy'], true);
+    const first = live.get('tasks/demo');
+    calls[0].resolve(Response.json({}, {status})); await first;
+    assert.match(body, /自动重连/);
+    assert.equal(el['aria-busy'], undefined);
+    assert.equal(timers.length, 1);
+    timers[0]();
+    const next = live.get('tasks/demo');
+    calls[1].resolve(Response.json({ viewer: { kind: 'public' }, at: new Date().toISOString(), seq: 1, data: { name: '正文' } }));
+    await next;
+    assert.equal(body, '正文');
+    assert.equal(el['aria-busy'], undefined);
+  }
+});
+
+test('单卡采时落后只追一次新名单，新名单未到保留其余卡，撤回后不接迟到的旧回包', async () => {
+  const home = { chats: { source_at: '2026-12-01T00:00:00Z' }, phone: { at: 10 } };
+  const calls = [], result = Promise.withResolvers(), stage = [];
+  const Live = { get: (resource, ...args) => { calls.push(resource); return result.promise; }, clock: () => '2026-12-01T00:21:00Z' };
+  const chase = part('l1', 'let checkedChats;', 'function newerChatCard(', 'catchUpChats', { window: { Live }, home, pendingChats: null,
+    U: { visitorWholeHidden: () => false, chatFields: { hasChatList: () => true } }, viewer: 'public', project: null, timed: Boolean,
+    blockAt: d => d.source_at, stageChats: (...args) => stage.push(args), oldReading: () => false, needsRestricted: () => false });
+  const meta = { visitorAt: Live.clock(), source: 'net' };
+  const first = chase(home, meta);
+  await chase(home, meta);
+  assert.deepEqual(calls, ['chats']);
+  assert.equal(home.phone.at, 10);
+  home.chats = { withdrawn: true };
+  result.resolve({ meta: { status: 200, viewer: { kind: 'public' } }, data: { board: { as_of: Live.clock() } } });
+  await first;
+  assert.equal(stage.length, 0);
+});

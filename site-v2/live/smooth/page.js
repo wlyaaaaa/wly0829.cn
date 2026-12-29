@@ -521,7 +521,7 @@
     const wrap = el.querySelector('.frame-sync'), host = wrap.lastElementChild, card = el.closest('.grp');
     card.querySelector('.grp__name').insertAdjacentHTML('afterend',
       '<span class="frame-range" role="group" aria-label="整台电脑的时间范围"><button type="button" data-range="24h" aria-pressed="true">近 24 小时</button>' +
-      '<button type="button" data-range="7d" aria-pressed="false" disabled>近 7 天</button></span><span class="frame-step" hidden></span>');
+      '<button type="button" data-range="7d" aria-pressed="false" disabled title="需要先读到当天的帧率数据">近 7 天</button></span><span class="frame-step" hidden></span>');
     const picker = card.querySelector('.frame-range'), step = card.querySelector('.frame-step');
     const note = document.createElement('p'), dates = document.createElement('div');
     note.className = 'frame-note'; note.setAttribute('role', 'status'); el.append(note);
@@ -569,6 +569,7 @@
       group = g;
       card.toggleAttribute('data-week', !!week);
       picker.lastElementChild.disabled = !data;
+      picker.lastElementChild.title = data ? '' : '需要先读到当天的帧率数据';
       for (const button of picker.children) button.ariaPressed = String(button.dataset.range === (week ? '7d' : '24h'));
       step.hidden = note.hidden = dates.hidden = !week;
       const measuredSeries = framePack.series?.filter(measured) || [];
@@ -804,7 +805,8 @@
   let curveViewer;
   const curveVersion = (g, viewer = window.Live.viewerKind()) =>
     g?.session_id ? JSON.stringify([viewer, g.session_id, sessionKey(g), g.end ?? null, g.covered_seconds ?? null, g.frame_stats_version ?? null, g.frame_evidence ?? null]) : '';
-  const unopened = g => g.session_id && !curves.get(g.session_id)?.row && !g.frame_points?.length && !g.fps_points?.length;
+  const hasCurve = g => g?.frame_points?.length || g?.fps_points?.length;
+  const unopened = g => g.session_id && !curves.get(g.session_id)?.row && !hasCurve(g);
   const curveOf = g => curves.get(g?.session_id)?.row || g;
   function normalizeCurve(g) {
     if (!g.frame_points?.length) return g;
@@ -827,8 +829,9 @@
   }
   async function readCurve(g, recheck = true) {
     const id = g.session_id;
-    if (!unopened(g) || curves.has(id)) return;
-    const pending = { version: curveVersion(g), note: '正在读取这场游戏的逐秒曲线…' };
+    const held = curves.get(id), version = curveVersion(g);
+    if (!id || hasCurve(g) || held?.version === version && !held.error && recheck) return;
+    const pending = { version, row: held?.row, note: '正在读取这场游戏的逐秒曲线…' };
     curves.set(id, pending);
     const result = await window.Live.get('computer/smooth', { session: id }, null, true).catch(() => null);
     if (curves.get(id) !== pending) return;
@@ -837,11 +840,13 @@
       !result.publicPaused && !(result.meta?.status >= 400) && !result.meta?.withdrawn && !result.meta?.publicationRevoked &&
       (!result.meta?.viewer || result.meta.viewer.kind === window.Live.viewerKind());
     // 同一起点的场次还可能继续增长。只重取一次，名单若已更新，原请求由上面的 pending 检查作废。
-    if (same && curveVersion(row) !== pending.version && recheck && curveVersion(g) === pending.version) {
-      curves.delete(id);
+    if (same && !row.withdrawn && curveVersion(row) !== pending.version && recheck && curveVersion(g) === pending.version) {
       return readCurve(g, false);
     }
-    if (same && curveVersion(row) === pending.version) {
+    if (result?.publicPaused || result?.meta?.withdrawn || result?.meta?.publicationRevoked ||
+        [401, 403, 404, 410].includes(result?.meta?.status) || row?.withdrawn ||
+        result?.meta?.viewer && result.meta.viewer.kind !== curveViewer) delete pending.row;
+    if (same && !row.withdrawn && curveVersion(row) === pending.version && (!pending.row || hasCurve(row))) {
       // 回包只填这一场。选场、排序和月汇总始终用同一批名单，迟到的详情不能重选游戏。
       pending.row = normalizeCurve({ ...g, ...row });
       paintList?.();
@@ -855,17 +860,25 @@
   }
   function loadSessions(h) {
     const viewer = window.Live.viewerKind();
-    const rawSessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => finite(seconds(g?.end)));
+    const rawSessions = (h?.sessions ?? [h?.latest_session, h?.previous_session]).filter(g => !g?.withdrawn && finite(seconds(g?.end)));
     if (!h || curveViewer !== viewer) {
       curves.clear();
       curveViewer = h ? viewer : null;
     } else {
-      const versions = new Map(rawSessions.filter(g => g.session_id).map(g => [g.session_id, curveVersion(g, viewer)]));
+      const current = new Map(rawSessions.map(g => [g.session_id, g]));
       for (const [id, entry] of curves) {
-        if (entry.error || versions.get(id) !== entry.version) curves.delete(id);
+        const g = current.get(id);
+        // 同一场补录或延长时继续画已读曲线，切版、撤回、换场立即失效。
+        if (!g || g.withdrawn || entry.row && sessionKey(entry.row) !== sessionKey(g)) curves.delete(id);
+        else if (entry.version !== curveVersion(g, viewer)) {
+          if (entry.row) curves.set(id, { row: entry.row });
+          else curves.delete(id);
+        }
       }
     }
     sessions = rawSessions.map(normalizeCurve);
+    for (const g of sessions) if (g.session_id && !g.withdrawn && hasCurve(g))
+      curves.set(g.session_id, { row: g, version: curveVersion(g, viewer) });
     totals = gameTotals(h);
     if (carry?.total && data) totalName = unique(totals, carry.total, g => g.game_name)?.game_name;
     if (data && carry?.session) {
@@ -1593,6 +1606,12 @@
         now.lastChild.lastChild.textContent = '本场 ' + parts.join(' · ');
       }
       note.hidden = five || !stage.hidden;
+      const pending = curves.get(g.session_id);
+      if (pending?.row && (pending.error || pending.row !== selected && curveVersion(g) !== curveVersion(selected))) {
+        note.hidden = false;
+        note.textContent = `曲线截至 ${clockAt(b)}。${pending.error ? pending.note : '正在补读这场的新记录。'}`;
+        if (five) return;
+      }
       if (five) {
         note.hidden = false;
         const basis = '最慢一帧从逐帧记录里找，单帧耗时图只取每秒有效采样的最后一帧，图中峰值超出纵轴时用三角标出。';
@@ -1625,7 +1644,6 @@
   }
   function choose(g, byGame = false, scroll = false) {
     selected = g;
-    if (curves.get(g.session_id)?.error) curves.delete(g.session_id);
     readCurve(g);
     chosenKey = byGame ? null : sessionKey(g);
     totalName = g.game_name;

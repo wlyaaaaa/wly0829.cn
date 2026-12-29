@@ -666,7 +666,7 @@
     const rows = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0]));
     // date 是北京日期 YYYY-MM-DD：按 UTC 解析再取 UTC 星期，不随浏览器本机时区变
     const week = ['日', '一', '二', '三', '四', '五', '六'];
-    const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled'} aria-pressed="${shownDate === date}">
+    const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled title="这一天没有运行记录，不能按天查看"'} aria-pressed="${shownDate === date}">
       <b>${esc(date.slice(5))}</b><small>周${week[new Date(date + 'T12:00:00Z').getUTCDay()]}</small><span>${x.had ? `${int(x.n)} 轮${x.bad ? `<em> · 坏 ${int(x.bad)}</em>` : ''}` : '没记'}</span></button>`).join('')}</div>`
       : '<p class="au-empty">近 30 天每天的轮数后台还没给。</p>';
     return `<div class="au-older"><button type="button" class="au-older__toggle" data-older aria-expanded="${olderOpen}">更早的 · 近 30 天按天看 <span aria-hidden="true">${olderOpen ? '‹' : '›'}</span></button>${olderOpen ? grid : ''}</div>`;
@@ -882,6 +882,8 @@
   const dotNext = html => html.replace(/<[^>]*>| · /g, part => part.startsWith('<') ? part : ' ' + T.lineDot);
   const categoryReadings = new Map();
   const expandedResults = new Set();
+  // 视图、日期、状态和平台已在当前地址，补上“再看”和展开的结果。
+  let resume = U.rememberList(() => ({ viewer, doneShown, olderOpen, expanded: [...expandedResults] }));
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
   // 同一行「现在」有没有把这一轮为什么没做成说清（页内说明「已定」那条）：翻译官那格就是把这一轮那句原因拆开写；
@@ -1156,6 +1158,15 @@
       if (shownDate !== dayOf(filter.date)) { pages.clear(); backPages.clear(); shownDate = dayOf(filter.date); }
     }
     viewer = kind;
+    if (resume && d) {
+      if (resume.viewer === kind) {
+        doneShown = resume.doneShown;
+        olderOpen = resume.olderOpen;
+        for (const id of resume.expanded) expandedResults.add(id);
+        landed = true;
+      }
+      resume = null;
+    }
     if (!d) {
       const v = view({});
       const runList = ['running', 'done'].includes(filter.view) && !state?.publicPaused;

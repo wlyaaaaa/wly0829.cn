@@ -110,6 +110,22 @@ test('visit charts retry only the missing section, pause when hidden and ignore 
   assert.match(visitHtml, /site-cv-reading[^<]*<span>0 个<\/span>/);
   assert.equal(emptyRank, '这段时间没有打开记录');
   page.clear();
+
+  let attempts = 0;
+  window.Live.get = async (...args) => {
+    assert.equal(args[5]?.single, true);
+    attempts++;
+    return { meta: { status: 502 } };
+  };
+  draw(); await settle();
+  for (const delay of [2000, 4000, 10000, 30000, 60000]) { t.mock.timers.tick(delay); await settle(); }
+  assert.equal(attempts, 6);
+  assert.equal(visits.siteVisits.daily.retry, null);
+  window.Live.get = get;
+  visits.siteVisits.retryMissing('public', []);
+  await settle();
+  assert.equal(visits.siteVisits.daily.rows.length, 1);
+  page.clear();
 });
 
 test('visitor filter shows progress, rolls back on timeout and polls the displayed page silently', async t => {
@@ -181,5 +197,17 @@ test('visitor filter shows progress, rolls back on timeout and polls the display
     t.mock.timers.tick(60000);
     assert.equal(requests.length, count);
     if (status === 401) { update(); await settle(); events.load(); }
+  }
+});
+
+test('来访翻页在首页、末页及读取中都说明禁用原因', () => {
+  const text = source('site-readings'), start = text.indexOf('function pager(');
+  const pager = vm.runInNewContext(text.slice(start, text.indexOf('\n  }', start) + 4) + ';pager', { document: {}, first5: 5 });
+  const host = { firstChild: {}, children: [{}, {}, {}], contains: () => false };
+  for (const state of [{page:0}, {page:1}, {page:0, busy:true}]) {
+    pager(host, state, 10, 10, false, noop);
+    const buttons = host.children.slice(1).filter(b => b.disabled);
+    assert.equal(buttons.length, state.busy ? 2 : 1);
+    for (const b of buttons) assert.match(b.title, /不能|正在/);
   }
 });

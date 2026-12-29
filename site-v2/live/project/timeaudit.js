@@ -302,7 +302,7 @@
     }).join('');
     const mv = v(m), count = finite(mv.count) ? mv.count : list.length || null, panels = finite(mv.panels) ? mv.panels : null;
     const total = count != null ? `全部 ${int(count)} 份${panels != null ? ` · ${int(panels)} 张图` : ''}` : m?.text || '';
-    const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled'}>›</button></span>` : '';
+    const pager = pages > 1 ? `<span class="ta-pager"><button type="button" class="ta-page" data-ta-page="-1" aria-label="上一页"${pageAt ? '' : ' disabled title="已是第一页，不能再往前翻"'}>‹</button><span>${pageAt + 1} / ${pages}</span><button type="button" class="ta-page" data-ta-page="1" aria-label="下一页"${pageAt < pages - 1 ? '' : ' disabled title="已到末页，不能再往后翻"'}>›</button></span>` : '';
     const body = `${rows ? `<ul class="ta-dashes">${rows}</ul>` : ''}<div class="ta-dash-foot">${total ? `<a class="more ta-go" href="${esc(records(m?.section || 'dashboards'))}">${esc(total)} <span class="more__chev">›</span></a>` : '<span></span>'}${pager}</div>`;
     return card('dashboards', 'board', '留下的看板', body + readings + (others ? `<ul class="rows list ta-other-artifacts">${others}</ul>` : ''), { id: 'artifacts', note: notes('Grafana 看板平时停用以节省内存。想看时可以让 AI 临时启动，日常采集和实况曲线照常更新。', p.sec('results')?.note, metricNotes(m, '看板和图表')), at: m?.at, atLabel: '看板清单' });
   }

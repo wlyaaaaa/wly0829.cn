@@ -783,15 +783,45 @@
     U.html(b.viz, `<p class="pj-note">${readingHtml(missingText(state))}</p>`, false);
     return b;
   }
+  function readWeekly(save, viewerEpoch) {
+    // 构建时写入的是本页那版的绝对地址。沿用原站点，只替换同一路径的公开对象键。
+    const bundled = '/live/project/weekly-new.json';
+    const path = /releases\/[a-f0-9]{64}\/live\/project\/weekly-new\.json$/;
+    const loading = new Map();
+    let shown, latest;
+    function update(key) {
+      if (viewerEpoch !== audience) return;
+      const url = typeof key === 'string' && key.match(path)?.index === 0 ? bundled.replace(path, key) : shown || bundled;
+      if (url === latest?.url) return latest.read;
+      const current = latest = { url };
+      if (url === shown) return;
+      if (!loading.has(url)) loading.set(url, fetch(url, { signal: AbortSignal.timeout(15000) })
+        .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => loading.delete(url)));
+      return current.read = loading.get(url).then(data => {
+        if (latest !== current || viewerEpoch !== audience) return;
+        latest = null;
+        if (Array.isArray(data?.items)) {
+          shown = url;
+          save('weekly', data);
+        } else if (!shown) {
+          if (url !== bundled) return update();
+          save('weekly', null);
+        }
+      });
+    }
+    return update(window.Live.watchWeekly?.(update));
+  }
   function readAdditions(reads, watch) {
     if (additionsAudience === audience) return;
     const viewerEpoch = additionsAudience = audience;
     const save = (key, data) => {
       if (viewerEpoch !== audience) return;
       additions[key] = data;
+      if (key === 'weekly' && proj && !first && blocks.has('weekly-new') && custom?.weeklyCard)
+        return U.anchor(() => custom.weeklyCard(blocks.get('weekly-new'), data, stamp));
       if (proj && !first) renderBoard(false);
     };
-    if (id === 'agents') reads.push(fetch('/live/project/weekly-new.json', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : null).then(d => save('weekly', d)).catch(() => save('weekly', null)));
+    if (id === 'agents') reads.push(readWeekly(save, viewerEpoch));
     // 自己画卡的项目不用通用批次进度；电脑户口本仍用电脑的远程连接读数。
     if (id === 'pcconfig' || !(custom?.ownsSections || custom?.ownsBoard)) {
       additionWatches.push(watch('computer', null, { data(d, meta) {
@@ -1056,9 +1086,9 @@
     const count = Math.max(1, Math.ceil(items.length / size));
     const index = b.artifactPage = Math.min(b.artifactPage || 0, count - 1);
     b.artifactPager.hidden = !items.length;
-    U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled' : ''}>‹ 上一页</button>
+    U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled title="已是第一页，不能再往前翻"' : ''}>‹ 上一页</button>
       <span aria-live="polite">${index + 1} / ${count}</span>
-      <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
+      <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled title="已到末页，不能再往后翻"' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
   const countFromArtifacts = id === 'agents' || id === 'wly0829.cn' || !!custom?.artifactCount;

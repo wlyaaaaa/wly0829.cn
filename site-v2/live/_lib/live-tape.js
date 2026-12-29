@@ -84,11 +84,11 @@
     track.addEventListener('pointerdown', e => {
       if (e.button === 0) e.target.closest('a[href]')?.setPointerCapture(e.pointerId);
     });
-    let last = '', known = new Set(), retryAt;
+    let last = '', known = new Set(), retryAt, wasBackup = false;
     const retryLine = (at, missing = false) => U.waitMissingHtml(at, missing ? '快讯待补读数' : '快讯这次没读到');
     function item(row, fresh) {
       const t = stamp(row.at), isNew = t && Date.now() - t < 10 * 60000;
-      const body = `${row.at ? `<b>${esc(when(row.at))}</b>` : ''}${row.actor ? `<strong>${esc(row.actor)}</strong>` : ''}${row.html || esc(row.text || '')}${isNew ? '<i>新</i>' : ''}`;
+      const body = `${row.at ? `<b>${esc(wasBackup && t != null ? window.Live.stamp(row.at, true) : when(row.at))}</b>` : ''}${row.actor ? `<strong>${esc(row.actor)}</strong>` : ''}${row.html || esc(row.text || '')}${isNew ? '<i>新</i>' : ''}`;
       const cls = `tp-ticker__item${fresh ? ' is-new' : ''}`, tone = row.tone ? ` data-tone="${esc(row.tone)}"` : '';
       const href = path(row.href);
       if (href && body.includes('data-trust-view="private"')) return `<span class="${cls}"${tone}>${body} <a href="${esc(href)}" aria-label="看这一轮">›</a></span>`;
@@ -99,13 +99,19 @@
       return href ? `<a class="${cls}"${tone} href="${esc(href)}">${body}</a>` : `<span class="${cls}"${tone}>${body}</span>`;
     }
     return {
-      set(rows, { off = false, state } = {}) {
+      set(rows, { off = false, backup = false, state } = {}) {
+        if (backup !== wasBackup) {
+          const label = backup ? '备用' : '实时';
+          bar.querySelector('.tp-ticker__label').lastChild.textContent = label;
+          bar.setAttribute('aria-label', label + '快讯');
+          wasBackup = backup;
+        }
         rows = list(rows).filter(r => r && (r.text || r.html));
-        const mode = off ? 'off' : 'on';
+        const mode = off || backup ? 'off' : 'on';
         if (bar.dataset.state !== mode) bar.dataset.state = mode;
         const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!state?.readFailed;
         const offline = waiting && !!(state?.offline || state?.hostOff), terminal = waiting && terminalNote(state), missing = waiting && !failed && state?.phase === 'none';
-        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.mark, r.tone, r.href])]);
+        const sign = JSON.stringify([backup, waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.mark, r.tone, r.href])]);
         const nextAt = state?.nextAt, note = !offline && !terminal && (failed || missing);
         if (sign === last) {
           if (note && retryAt !== nextAt) track.querySelectorAll('[data-tp-retry]').forEach(el => { el.innerHTML = retryLine(nextAt, missing); });

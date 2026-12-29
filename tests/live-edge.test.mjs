@@ -211,7 +211,7 @@ test('initial and renewed directories accept plain or precompressed JSON across 
 });
 
 test('a missing route goes to the origin; an unavailable generation asks for the first page', async t => {
-  const now = Date.parse(at) + 1_000;
+  let now = Date.parse(at) + 1_000;
   const id = '1'.repeat(32), file = 'f'.repeat(64), rules = 'test-rules';
   const route = 'projects/changes';
   const direct = {viewer: {kind: 'public'}, data: {via: 'origin'}};
@@ -231,7 +231,9 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         assert.equal(etag, directoryHeaders.ETag);
         return new Response(null, {status: 304, headers: directoryHeaders});
       }
-      return Response.json({v: 1, policy, rules, generations: [{id, at, routes: {
+      return Response.json({v: 1, policy, rules, generations: [{id, at, max_age_seconds: {
+        'computer/charts?group=cpu&points=480&range=24h': etag ? 1800 : 3600, home: 3600,
+      }, routes: {
         home: file, 'home?view=header': file, 'pages/home-v1': file,
         [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
         'phone/charts?group=usage&points=960&range=7d': file,
@@ -289,9 +291,23 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     const first = await call(path);
     const match = {'If-None-Match': first.headers.get('ETag')};
     assert.equal((await call(path, 'GET', match)).status, 304, path);
-    homeReading = reading(new Date(now - 15 * 60_000).toISOString());
-    for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), null, path);
+    homeReading = reading(new Date(now - 42 * 60_000).toISOString());
+    for (const headers of [{}, match]) assert.equal((await call(path, 'GET', headers)).headers.get('X-Live-Source'), 'visitor-content', path);
   }
+  const slow = 'computer/charts?range=24h&points=480&group=cpu';
+  const served = async path => (await (await call(path)).json()).data.via;
+  now = Date.parse(at) + 1_800_000 - 1;
+  assert.equal(await served(route), 'oss');
+  now++;
+  for (const key of [route, 'home', 'home?view=header', 'pages/home-v1'])
+    assert.notEqual((await call(key)).headers.get('X-Live-Source'), 'visitor-content', key);
+  now += 1_800_000 - 1;
+  assert.equal(await served(slow), 'oss');
+  directoryRenewed = true;
+  assert.equal(await served(slow), 'origin');
+  directoryRenewed = false;
+  now++;
+  assert.equal(await served(slow), 'origin');
 });
 
 test('only a transport failure with matching, still published visitor content can bridge a restart', async t => {
@@ -321,15 +337,14 @@ test('only a transport failure with matching, still published visitor content ca
         return new Response(null, {status: scenario.revoked ? 404 : 304, headers});
       }
       calls.directory++;
-      if (scenario.network && calls.directory === 1) throw new TypeError('fetch failed');
+      if (calls.directory === 1) throw new TypeError('first directory unavailable');
       if (scenario.missing) return new Response(null, {status: 404});
-      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : scenario.oldHome ? checked_at : at;
+      const published_at = scenario.old ? new Date(now - 31 * 60_000).toISOString() : at;
       return Response.json({v: 1, policy: scenario.policy ?? policy, rules: scenario.rules ?? rules,
         generations: [{id, at: published_at, published_at, routes: {home: file}}]}, {headers});
     }
     if (url.endsWith('/generations/' + id + '/' + file + '.json.gz')) {
       calls.body++;
-      if (scenario.oldHome) return Response.json({data: {chats: {source_at: new Date(now - 31 * 60_000).toISOString()}}});
       return Response.json(packet);
     }
     calls.origin++;
@@ -341,7 +356,7 @@ test('only a transport failure with matching, still published visitor content ca
     {network: true, ok: true}, {status: 502, ok: true}, {status: 504, ok: true},
     {marker}, {probe}, {marker, probe}, {noProbe: true}, {badSnapshot: true},
     {probe: {state: 'online', checked_at: at}}, {probe: {}},
-    {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}}, {oldHome: true},
+    {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}},
     {method: 'HEAD'}, {headers: {[device]: 'a'.repeat(43)}}, {headers: {[device]: ''}},
     {rules: rules.toUpperCase()}, {policy: 'policy-10'}, {missing: true}, {revoked: true},
     {old: true}, {expires: true}, {status: 500}, {broken503: true}, {error: 'unknown'},
@@ -366,7 +381,7 @@ test('only a transport failure with matching, still published visitor content ca
       continue;
     }
     assert.notEqual(header('X-Live-Source'), 'visitor-content', label);
-    assert.equal(calls.body, scenario.oldHome ? 2 : scenario.revoked || scenario.expires ? 1 : 0, label);
+    assert.equal(calls.body, scenario.revoked || scenario.expires ? 1 : 0, label);
     const body = scenario.method === 'HEAD' ? null : await response.json();
     if (!body) assert.equal(response.body, null);
     if (scenario.preserved) {
@@ -402,13 +417,14 @@ test('origin fetch forwards allowed Origin and safe Sec-Fetch-Mode for REL2 view
 function visitorFixture(t, route, age = 0) {
   const start = Date.parse(at) + age, rules = 'd'.repeat(64);
   const generation = {id: '1'.repeat(32), at, routes: {[route]: 'f'.repeat(64)}};
-  const state = {start, marker: {}, reads: [], origin: () => Response.json({via: 'origin'})};
+  const state = {start, generation, marker: {}, reads: [], origin: () => Response.json({via: 'origin'})};
   t.mock.timers.enable({apis: ['Date', 'setTimeout'], now: start});
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     const step = url === oss ? 'metadata' : isProbe(url) ? 'probe' :
       url === index ? init.headers['If-None-Match'] ? 'confirm' : 'index' :
       url.includes('/generations/') ? 'body' : 'origin';
     state.reads.push(step);
+    if (step === 'origin') state.budget = init.headers['X-Live-Origin-Budget-Ms'];
     const reply = await state.onFetch?.(step, init.signal);
     if (init.signal.aborted) throw Error('aborted');
     if (reply instanceof Response) return reply;
@@ -423,11 +439,64 @@ function visitorFixture(t, route, age = 0) {
     const headers = {ETag: '"directory"'};
     if (step === 'confirm' && !state.renew) return new Response(null, {status: 304, headers});
     if (step === 'confirm') headers.ETag = '"renewed"';
-    const listed = step === 'confirm' ? {...generation, published_at: new Date().toISOString()} : generation;
+    const listed = step === 'confirm' ? {...generation, published_at: new Date().toISOString(), ...state.renew} : generation;
     return Response.json({v: 1, policy, rules, generations: [listed]}, {headers});
   });
   return state;
 }
+
+test('a renewed directory cannot extend a carried route or admit an invalid approval time', async t => {
+  const f = visitorFixture(t, 'home', 31 * 60_000), row = f.generation;
+  const recent = '2026-11-17T12:30:00Z';
+  row.published_at = recent;
+  const via = async () => (await (await call('home')).json()).via;
+  for (row.route_at of [undefined, {other: at}, {home: recent}, {home: '2026-11-17T12:30:00+00:00'},
+    {home: '2026-11-17T20:30:00.000001+08:00'}]) assert.equal(await via(), 'visitor');
+  for (const home of [at, null, 1, 'bad', '2026-11-17T12:30:00', '2026-11-17T20:31:01+08:00']) {
+    row.route_at = {home};
+    assert.equal(await via(), 'origin', String(home));
+  }
+  row.route_at = {home: recent};
+  row.published_at = at;
+  assert.equal(await via(), 'origin');
+  row.published_at = recent;
+  f.renew = {route_at: {home: at}};
+  for (const [method, headers] of [['GET'], ['HEAD'], ['GET', {'If-None-Match': '*'}]])
+    assert.equal((await call('home', method, headers)).headers.get('X-Live-Source'), null);
+});
+
+test('a 40-minute backup survives a transport retry only with a current approval and matching final check', async t => {
+  const f = visitorFixture(t, 'backups', 40 * 60_000), row = f.generation;
+  row.max_age_seconds = {backups: 3600};
+  f.origin = () => new Response(null, {status: 502});
+  const retry = () => call('backups', 'GET', {'X-Live-Origin-Sync': '1'});
+  assert.deepEqual(await (await retry()).json(), {via: 'visitor'});
+  row.published_at = new Date().toISOString();
+  row.route_at = {backups: at};
+  assert.equal((await retry()).status, 200);
+  const expired = new Date(Date.now() - 3_600_000).toISOString();
+  f.renew = {route_at: {backups: expired}};
+  assert.equal((await retry()).status, 503);
+  assert.equal(f.reads.at(-1), 'confirm');
+  f.renew = false;
+  row.route_at.backups = expired;
+  assert.equal((await retry()).status, 503);
+  assert.equal(f.reads.at(-1), 'index');
+
+  // Body arrives first. A delayed, different publication must still veto delivery.
+  row.route_at.backups = at;
+  f.reads.length = 0;
+  let release;
+  f.onFetch = step => step === 'metadata' ? new Promise(resolve => { release = resolve; }) : undefined;
+  const pending = retry();
+  await new Promise(setImmediate);
+  t.mock.timers.tick(1000);
+  await new Promise(setImmediate);
+  assert.equal(f.reads.at(-1), 'body');
+  release(Response.json({v: 1, seq: 1, metadata_only: true, at, publication: {policy, audience, rules: audience}}));
+  assert.equal((await pending).status, 503);
+  assert.ok(!f.reads.includes('confirm'));
+});
 
 // Advance the actual abort timers and allow each resulting fetch/read to settle.
 async function timedResponse(t, pending) {
@@ -452,18 +521,23 @@ test('visitor retries finish before the browser deadline even after slow directo
     }));
     const ms = f.reads.includes('origin') ? {metadata: 4900, probe: 2400, index: 3000, body: 3000, confirm: 900}
       : {index: 6500};
-    if (ms[step]) return new Promise(resolve => setTimeout(resolve, ms[step]));
+    if (ms[step]) return new Promise(resolve => setTimeout(() =>
+      resolve(ms[step] === 6500 ? new Response(null, {status: 503}) : undefined), ms[step]));
   };
   for (const sync of [false, true]) {
     const began = Date.now();
-    const response = await timedResponse(t, request('chats', 'GET', sync ? {'X-Live-Origin-Sync': '1'} : {}));
+    const response = await timedResponse(t, request('chats', 'GET',
+      {'X-Live-Origin-Budget-Ms': '99999', ...(sync ? {'X-Live-Origin-Sync': '1'} : {})}));
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), {via: 'visitor'});
     assert.deepEqual(f.reads, [...(sync ? [] : ['metadata', 'index']), 'origin', 'probe', 'metadata', 'index', 'body', 'confirm']);
-    assert.ok(Date.now() - began < 28_000, 'elapsed ' + (Date.now() - began));
+    assert.ok(Date.now() - began < 26_000, 'elapsed ' + (Date.now() - began));
     const originMs = aborted.pop() - began - (sync ? 0 : 6500);
-    assert.ok(originMs > 0);
-    t.diagnostic(`${sync ? 'sync' : 'aged directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
+    assert.equal(originMs, sync ? 18_000 : 11_500);
+    assert.equal(f.budget, String(originMs));
+    for (const key of ['Access-Control-Allow-Headers', 'Access-Control-Expose-Headers', 'Vary'])
+      assert.doesNotMatch(response.headers.get(key), /X-Live-Origin-Budget-Ms/i);
+    t.diagnostic(`${sync ? 'sync' : 'unavailable directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
   }
   for (const [path, headers, limit, method = 'GET'] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
     ['computer/hardware', {}, 22_000], ['../../state', {}, 6000], ['chats', {}, 22_000, 'HEAD']]) {
@@ -472,7 +546,7 @@ test('visitor retries finish before the browser deadline even after slow directo
     assert.equal(aborted.pop() - began - (method === 'HEAD' ? 6500 : 0), limit, path);
     assert.equal(f.reads.includes('index'), method === 'HEAD');
   }
-  for (const [delay, wait] of [[13_995, 5], [14_020, 1]]) {
+  for (const [delay, wait] of [[17_995, 5], [18_020, 1]]) {
     const pending = request('chats');
     await new Promise(setImmediate);
     t.mock.timers.tick(delay); // Late event loop resumes after the directory timer has fired.
@@ -480,6 +554,7 @@ test('visitor retries finish before the browser deadline even after slow directo
     const began = Date.now();
     t.mock.timers.tick(wait);
     assert.equal(aborted.pop() - began, wait);
+    assert.equal(f.budget, '1000');
     assert.equal((await timedResponse(t, pending)).status, 200);
   }
 });
@@ -632,7 +707,7 @@ test('an unverifiable Windows marker permits neither a direct visitor read nor a
 });
 
 test('directory confirmation rechecks the final publication time for GET, HEAD and conditional reads', async t => {
-  const f = visitorFixture(t, 'chats', 899_000);
+  const f = visitorFixture(t, 'chats', 1_799_000);
   f.onFetch = step => { if (step === 'confirm') t.mock.timers.tick(2000); };
   for (const [method, headers] of [['GET', {'If-None-Match': '*'}], ['GET', {}], ['HEAD', {}]]) {
     t.mock.timers.setTime(f.start);

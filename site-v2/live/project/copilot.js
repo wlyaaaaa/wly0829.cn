@@ -61,8 +61,8 @@
       const pages = state.next ? Math.max(last + 1, project === groups ? 0 : Math.ceil((state.total || 0) / STEP)) : last;
       const next = start + STEP < items.length || state.next;
       const body = items.slice(start, start + STEP).map(rows).join('');
-      const pager = pages > 1 ? '<nav aria-label="分页"><button type="button" data-step="-1"' + (state.page ? '' : ' disabled') + '>‹ 上一页</button><span>' + (state.page + 1) + ' / ' + pages
-        + '</span><button type="button" data-step="1"' + (next ? '' : ' disabled') + '>下一页 ›</button></nav>' : '';
+      const pager = pages > 1 ? '<nav aria-label="分页"><button type="button" data-step="-1"' + (state.page ? '' : ' disabled title="已是第一页，不能再往前翻"') + '>‹ 上一页</button><span>' + (state.page + 1) + ' / ' + pages
+        + '</span><button type="button" data-step="1"' + (next ? '' : ' disabled title="已到末页，不能再往后翻"') + '>下一页 ›</button></nav>' : '';
       const at = packet?.source_at || packet?.at;
       const cutoff = at && (stale || state.loading || state.warming || state.failed) && `数据截至 ${date(at)}`;
       const empty = Array.isArray(packet?.items) && !packet.items.length && !state.next && !stale && !['partial', 'unknown', 'missing'].includes(packet.q);

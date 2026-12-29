@@ -234,9 +234,8 @@
       '每 10 分钟从外面查一次；电脑连不上、通知程序停了或通知发不出去时才发邮件', 'site-google-note') : '';
     return desktop || google ? `<ul class="site-probes site-external-monitors">${desktop}${google}</ul>` : '';
   }
-  function edgeRelease(row, publishedAt, attemptParts, siteTone) {
+  function edgeRelease(row, publishedAt, attemptParts, siteTone, separateAttempt) {
     const L = window.Live, r = L.automaticResult?.(row), published = L.automaticTime?.(publishedAt);
-    const separateAttempt = siteTone === 'warn';
     const website = probeRow('网站', siteTone, published ? `${separateAttempt ? '上次成功' : '上次发布'} ${published}` : attemptParts.length ? '发布回执' : missingReading(),
       attemptParts.join(' · '), separateAttempt ? 'site-publish-attempt' : '');
     let edge = '';
@@ -297,23 +296,30 @@
     const state = ({ uploaded_only: '素材已上传，网页还未发布', failed: '发布没成' })[attempt.status];
     const readback = Number.isFinite(published.total) && published.total > 0 && Number.isFinite(published.passed)
       ? published.passed === published.total ? `回读 ${number(published.total)} 页都通过` : `回读 ${number(published.passed)}/${number(published.total)} 页通过` : '';
-    const publishedAt = published.at || m.published?.at, localAt = local.at || m.pages?.at;
+    const registeredAt = m.published?.q === 'unknown' ? null : m.published?.at, localAt = local.at || m.pages?.at;
+    const olderDetails = published.at && Date.parse(registeredAt) > Date.parse(published.at);
+    const publishedAt = olderDetails ? registeredAt : published.at || registeredAt;
     const attemptedAt = attempt.completed_at || m.publish_attempt?.at;
     const attempted = Number.isFinite(Date.parse(attemptedAt)) ? window.Live.stamp(attemptedAt) : '';
     const edge = results?.['15'];
     const releaseTimes = [publishedAt, attemptedAt, edge?.at, edge?.deployed_at].map(at => Date.parse(at)).filter(Number.isFinite);
     const releaseCut = releaseTimes.length ? new Date(Math.max(...releaseTimes)).toISOString() : '';
-    const commit = attempt.source_commit || (attempt.completed_at?.slice(0, 16) === publishedAt?.slice(0, 16) ? published.source_commit : '');
-    const outcome = state && `最近一次${attempted ? ` <span class="site-no-break">${esc(attempted)}</span>` : ''} <span class="site-no-break">${esc(state)}</span>`;
+    // Only the verified receipt can pair an attempt with its publication.
+    const paired = !olderDetails && published.at && published.q === 'ok' && m.publish_attempt?.q === 'ok'
+      && attempt.status === 'published' && published.attempt_at
+      && published.attempt_at === attempt.completed_at && (!attempt.source_commit || attempt.source_commit === published.source_commit);
+    const commit = paired ? published.source_commit : attempt.source_commit;
+    const separate = !paired && (state || attempted || elapsed || commit);
+    const outcome = separate && `最近一次${attempted ? ` <span class="site-no-break">${esc(attempted)}</span>` : ''}${state ? ` <span class="site-no-break">${esc(state)}</span>` : ''}`;
     const attemptParts = [outcome, elapsed && `<span class="site-no-break">${esc(elapsed)}</span>`, commit && `源码 ${esc(commit.slice(0, 7))}`].filter(Boolean);
-    if (commit === published.source_commit && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
+    if (paired && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
       <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截至 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截至 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || missingReading())}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>
-        ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing')}
-        ${commit !== published.source_commit && published.source_commit ? `<p>线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
+        ${edgeRelease(edge, publishedAt, attemptParts, state ? 'warn' : publishedAt ? 'ok' : 'missing', separate)}
+        ${!paired && published.source_commit ? `<p>${olderDetails ? esc(when(published.at)) + ' · ' : ''}线上源码 ${esc(published.source_commit.slice(0, 7))}${readback ? ` · <span class="site-readback">${esc(readback)}</span>` : ''}</p>` : ''}
         <p>本地最近一次组装：${[esc(when(localAt)), Object.hasOwn(relationLabel, local.relation) && relationLabel[local.relation]].filter(Boolean).join(' · ') || esc(missingReading())}</p>
         <p>${link(rules, '网站上的规则正文是哪一版 · AI 百工谱', 'site-go')}</p>
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(releaseCut)}</section></div>`;
@@ -344,6 +350,8 @@
     const [status, back, nextPage] = host.children, focused = document.activeElement;
     status.textContent = `第 ${state.page + 1}${pages} 页`;
     back.disabled = !prev; nextPage.disabled = !more;
+    back.title = state.busy ? '正在读取下一页' : prev ? '' : '已是第一页，不能再往前翻';
+    nextPage.title = state.busy ? '正在读取下一页' : more ? '' : '已到末页，不能再往后翻';
     if (host.contains(focused) && focused.disabled) (back.disabled ? nextPage.disabled ? status : nextPage : back).focus({ preventScroll: true });
     host.onclick = e => { const step = Number(e.target.closest('button')?.dataset.step); if (step && !state.busy) void forward(state.page + step); };
   }
@@ -368,7 +376,7 @@
     }).join('');
   }
   const visitSections = ['daily', 'top_pages'];
-  const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }).catch(() => null);
+  const readVisit = (id, cursor) => window.Live.get(`projects/${ID}/records${params.has('fixture') ? `-${id}` : ''}`, { section: id, cursor }, null, false, null, { single: true }).catch(() => null);
   const startReadings = () => Object.fromEntries(visitSections.map(id => [id, readVisit(id)]));
 
   let visitBlock, listeners, away = false;
@@ -383,7 +391,7 @@
       const slot = state[id];
       clearTimeout(slot.timer);
       if (event?.type === 'online' && slot.missing && !slot.due) slot.due = Date.now();
-      if (ready && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
+      if (ready && slot.retry && slot.due) slot.timer = setTimeout(slot.retry, Math.max(0, slot.due - Date.now()));
     }
   }
   function clearVisits() {
@@ -480,26 +488,38 @@
       }
       const result = await request, packet = result?.data;
       if (b.siteVisits !== state) return;
-      if ((result?.meta?.viewer?.kind || 'public') !== viewer || result?.again || !Array.isArray(packet?.items)) {
+      if ((result?.meta?.viewer?.kind || 'public') !== viewer || result?.again || result?.readFailed || result?.meta?.status >= 400 || !Array.isArray(packet?.items)) {
         slot.status = result ? window.ProjectAdditions.readingStatus(result) : U.waitMissing(null, '', true);
         // 主包补缺、接通通知和定时器只让最早的一路补读，迟到的通知作废。
         if (!cursor && packet && [200, 304].includes(result.meta?.status) && result.meta.viewer?.kind === viewer) slot.missing = true;
         const meta = result?.meta;
         const sameViewer = !meta?.viewer?.kind || meta.viewer.kind === viewer;
-        const unavailable = !slot.at && !slot.rows.length && !meta?.withdrawn && !meta?.publicationRevoked &&
+        // 后台已明确说明这份记录缺少可用统计，等下一批或手动重读，不循环询问同一份。
+        if (!cursor && sameViewer && slot.missing && packet?.gap && !result.warming && !result.readFailed && !result.again) {
+          draw(); return;
+        }
+        const unavailable = !meta?.withdrawn && !meta?.publicationRevoked &&
           !result?.publicPaused && ![400, 401, 403, 404, 410].includes(meta?.status);
         // 受众不符只等同版主包确认。失联时等网络恢复，不再往接通队列里加请求。
         const empty = unavailable && sameViewer && !result?.offline && !result?.hostOff && online();
         if (!cursor && unavailable && !sameViewer) slot.awaitViewer = true;
         else if (!cursor && unavailable && !empty) slot.missing = true;
         if (!cursor && sameViewer && (result?.again || slot.missing || empty)) {
+          // 本卡独自安排两次短重读。仍缺读就等主包正常刷新或手动重读，不再循环倒数。
+          if (slot.failures >= 2) {
+            slot.status = '这次没读到，随页面更新再读，也可以点页顶读数重试。';
+            slot.missing = true;
+            draw();
+            return;
+          }
           const retry = slot.retry = () => {
             if (b.siteVisits !== state || slot.retry !== retry) return;
             if (!retryReady()) { slot.due = Date.now(); return; }
+            slot.failures++;
             void receive(id, null, undefined, slot.report);
           };
           if (empty) {
-            const delay = [2000, 4000][slot.failures++] ?? 10000;
+            const delay = [2000, 4000][slot.failures];
             slot.due = Date.now() + delay;
             slot.status = window.ProjectAdditions.retryStatus(new Date(slot.due).toISOString());
             syncRetries();
@@ -509,6 +529,7 @@
         draw();
         return;
       }
+      if (!cursor) slot.failures = 0;
       if (!cursor && [200, 304].includes(result.meta?.status) && !result.warming && !U.isStale(packet)) {
         report.missed = false;
         report.changed = incomplete || slot.total !== packet.total ||
@@ -525,8 +546,9 @@
         const slot = state[id];
         // 给这次主读单独记结果，避免以后补到改写上一轮。
         if (slot.retry) slot.report = { missed: true };
-        if (slot.awaitViewer && retryReady()) void receive(id);
-        else if (slot.missing || slot.due && slot.due <= Date.now()) slot.retry();
+        if (retryReady() && (slot.awaitViewer || slot.missing && !slot.retry)) {
+          slot.failures = 0; void receive(id);
+        } else if (slot.retry && (slot.missing || slot.due && slot.due <= Date.now())) slot.retry();
         if (slot.report?.missed) parts.push(slot.report);
       }
     };

@@ -118,7 +118,7 @@
   const wideHistory = matchMedia('(min-width: 1920px)');
   const closedBatch = () => wideHistory.matches ? 10 : 6;
   const closedDepth = new Map();
-  const closedDepthKey = () => JSON.stringify([viewer, project]);
+  const closedDepthKey = () => JSON.stringify([closedBackup ? 'public' : viewer, project]);
   function closedLimit() {
     const key = closedDepthKey();
     if (!closedDepth.has(key)) {
@@ -226,6 +226,13 @@
 
   pageTitle(pairedHere ? 'owner' : 'public');
   const closedCard = cards.get('closed');
+  let closedBackup = false;
+  // 页眉已连上也不能拿备用记录重新办或取下一页。卡内已读到的行仍可展开。
+  closedCard.el.addEventListener('click', event => {
+    if (!closedBackup || !event.target.closest('[data-needs-pc]')) return;
+    event.preventDefault(); event.stopImmediatePropagation();
+    U.itemFeedback('请重读后再试');
+  }, true);
   closedCard.box.after(closedCard.next);
   closedCard.next.setAttribute('aria-controls', 'closed-list');
   wideHistory.addEventListener('change', () => { redrawClosed(); queueBalance(); });
@@ -608,8 +615,8 @@
     const signature = JSON.stringify([picked, planWriting]);
     if (selectionActions.dataset.signature === signature) return;
     selectionActions.dataset.signature = signature;
-    U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"' + (picked ? '' : ' title="勾上的几行还没点办法"')
-      + (!picked || planWriting ? ' disabled' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
+    U.html(selectionActions, '<button class="btn btn--sm items-plan__go" type="button" data-plan-go aria-haspopup="dialog"'
+      + (planWriting ? ' disabled title="正在保存选择"' : !picked ? ' disabled title="勾上的几行还没点办法"' : '') + '>' + (planWriting ? '正在办…' : picked ? '确认（' + picked + ' 件）' : '确认') + '</button>');
   }
   // 勾上的行里，选中的那颗办法按钮标成按下（绿字绿边）；行重画以后跟着 renderSelection 再标一遍
   function markPicks() {
@@ -825,6 +832,7 @@
     retryNote(openMore, !openMore.hidden && openReading.exhausted);
     if (openMore.hidden) return;
     openMore.disabled = !!openReading.loading;
+    openMore.title = openMore.disabled ? '正在读取后续事项' : '';
     openMore.innerHTML = openReading.retrying ? U.waitCell(U.againWord, '后续事项', true, openReading.retryAt) : openReading.loading ? U.waitCell(U.waitWord, '正在读后续事项', true) : U.esc(openReading.withdrawn ||
       (openReading.failed && !openReading.exhausted ? '重试后续事项 ›' : '继续读后续事项 ›'));
   }
@@ -925,6 +933,8 @@
       }
       const draw = () => d?.q === 'warming' ? missing(U.waitWord, meta) : d ? render(d, meta) : unavailable(meta);
       if (first) draw(); else U.anchor(draw);
+      // 旁卡按自己的受众画，主清单的操作身份仍以画在页面上的主表为准。
+      if (resource !== 'home' && document.body.dataset.viewer) viewer = document.body.dataset.viewer;
       if (d) {
         const shown = resource === 'home' && d.needs && !Object.hasOwn(d.needs, 'items') ? readers.home.slice(0, 1) : readers[resource];
         shown.forEach(r => r.done()); first = false; queueBalance();
@@ -1160,12 +1170,17 @@
     return [...seen.values()];
   }
   function renderClosed(d, append = false, meta = states.get('items/closed') || {}) {
-    if (!Array.isArray(d.items) && recentClosed && !meta.offline) return;
-    if (!append && sourceAt(d)) showCutoff('closed', d);
+    if (!append) {
+      const displayed = closedBackup && closedLimit();
+      closedBackup = meta.source === 'fallback';
+      if (displayed && !closedBackup && displayed > closedLimit()) expandClosed(displayed);
+      if (sourceAt(d) || closedBackup) showCutoff('closed', d);
+      if (closedBackup) closedRead = null;
+    }
     closedItems = append ? [...new Map([...closedItems, ...d.items].map(it => [`${it.id}:${it.closed?.at || ''}`, it])).values()] : d.items || [];
     if (!append || Number.isInteger(d.total)) closedTotal = Number.isInteger(d.total) ? d.total : null;
     let restored = false;
-    if (viewer === 'owner' && d.items != null) for (const saved of U.savedItemClosures()) {
+    if (!closedBackup && viewer === 'owner' && d.items != null) for (const saved of U.savedItemClosures()) {
       const item = saved.exit || saved.ack;
       if (Date.now() - saved.at > LANDED_KEEP_MS || project && item.project !== project || landed.has(item.id)) continue;
       if (foundWrite(item, saved.intent, saved)) continue;
@@ -1174,7 +1189,7 @@
     next = d.next;
     const partial = next != null;
     const empty = d.items == null ? U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(meta.nextAt, U.fieldText(d.gap, viewer), d.read_error) : partial ? '已读范围还没有这类事项' : '近 7 天没有下去的事';
-    const shown = d.items == null ? null : closedRows(withLanded('closed', closedItems));
+    const shown = d.items == null ? null : closedRows(closedBackup ? closedItems : withLanded('closed', closedItems));
     list('closed', shown, empty, it => row(it, true), true, partial);
     recentClosed = shown;
     if (reportsData) renderReports(reportsData);
@@ -1183,27 +1198,30 @@
     if (restored) followLanded();
   }
   // 先摆上的那几件变了（办成、换成后台那条、到点不摆）时重画退出列表；退出列表还没读到时不先画
-  function drawClosed() { if (collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
+  function drawClosed() { if (!closedBackup && collections.get('closed')?.items != null) renderClosed({ items: closedItems, total: closedTotal, next }); }
   let closedGap = '';
   const closedNote = s => U.blockNote($('closed'), closedGap ? { fallbackNote: closedGap } : s);
   const refreshClosed = U.refreshList(cursor => window.Live.get('items/closed', { project, cursor }, undefined, true), (d, meta) => {
     if (d && viewer === meta.viewer?.kind) U.anchor(() => renderClosed(d, false, meta));
-  }, () => ({ items: closedItems, next }), undefined, meta => viewer === meta.viewer?.kind, text => {
+  }, () => closedBackup ? null : ({ items: closedItems, next }), undefined, meta => viewer === meta.viewer?.kind, text => {
     closedGap = text; closedNote(states.get('items/closed'));
   });
   watch('items/closed', refreshClosed, (text, meta) => {
     refreshClosed(null, meta);
+    closedBackup = false; closedRead = null;
     showCutoff('closed');
     closedItems = []; closedTotal = next = recentClosed = null; list('closed', null, text, undefined, false);
     renderSide();
     if (reportsData) renderReports(reportsData);
   });
+  const canExpandClosed = () => closedBuffered >= (closedBackup ? 1 : closedBatch());
   function showClosedMore() {
     const button = $('closed-next');
     const read = closedRead && closedRead.cursor === next && closedRead.kind === viewer ? closedRead : null;
     button.hidden = next == null && !closedBuffered;
     button.disabled = !!read?.loading;
-    button.toggleAttribute('data-needs-pc', next != null && closedBuffered < closedBatch() && !read?.exhausted);
+    button.title = button.disabled ? '正在读取退出记录' : '';
+    button.toggleAttribute('data-needs-pc', next != null && !canExpandClosed() && !read?.exhausted);
     button.style.backgroundColor = read?.exhausted ? 'rgb(255 255 255 / .6)' : '';
     button.style.color = read?.exhausted ? 'var(--ink)' : '';
     U.html(button, read?.label || (closedRemaining > 0 ? `展开（还有 ${closedRemaining} 条）` : '展开'), false);
@@ -1212,7 +1230,7 @@
   $('closed-next').addEventListener('click', () => {
     const limit = closedLimit() + closedBatch();
     const cursor = next, kind = viewer;
-    if (cursor == null || closedBuffered >= closedBatch()) {
+    if (cursor == null || canExpandClosed()) {
       expandClosed(limit);
       U.anchor(redrawClosed);
       return;
@@ -1277,7 +1295,7 @@
     const page = reportRead, cursor = page?.data.next;
     if (cursor == null || page.follow) return;
     const { data, meta } = page;
-    reportMore.hidden = false; reportMore.disabled = true;
+    reportMore.hidden = false; reportMore.disabled = true; reportMore.title = '正在读取后续汇报';
     retryNote(reportMore, false);
     U.html(reportMore, U.waitCell(U.waitWord, '后续汇报'), false);
     let finished = false, exhausted = false;
@@ -1300,7 +1318,7 @@
         const same = ok && U.listAudience(s.meta) === U.listAudience(meta) && s.meta.at === meta.at &&
           s.data.total === data.total && s.data.source_rev === data.source_rev;
         if (!same || s.data.next === cursor) {
-          reportMore.disabled = false;
+          reportMore.disabled = false; reportMore.title = '';
           U.html(reportMore, '重试后续汇报 ›', false);
           retryNote(reportMore, exhausted);
           if (ok && !same) window.Live.get('reports', { project }, null, true);

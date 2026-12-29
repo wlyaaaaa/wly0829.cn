@@ -6,6 +6,67 @@ import edge from '../edge/edgeone/edge-functions/[[path]].js';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
 const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
 
+test('online directory and group references keep each route’s original approval through confirmation', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const now = Date.parse('2026-11-17T12:31:00Z'), at = '2026-11-17T12:30:00Z';
+  const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), policy = 'policy-11';
+  const headers = {Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store'};
+  const packet = {v: 1, seq: 1, at, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'}};
+  for (const group of [false, true]) {
+    const path = group ? 'home?view=header' : 'backups';
+    const read = async (approved, confirmed = approved, slow = false) => {
+      const {live, env} = harness(group ? 'items/' : 'backups/', false, source, 'wly0829.cn');
+      let bodies = 0;
+      env.setTimeout = (fn, ms) => { if (ms === 16) queueMicrotask(fn); return 1; };
+      env.fetch = async url => {
+        const stamp = bodies ? confirmed : approved;
+        if (url === directory) return Response.json({v: 1, policy, rules, direct_read: true, generations: [{
+          id, at, routes: {[path]: file}, published_at: at, max_age_seconds: slow ? {[path]: 3600} : {},
+          route_at: stamp === undefined ? {other: 'bad'} : {[path]: stamp},
+        }]}, {headers});
+        if (url.endsWith('items.state.json')) return Response.json({v: 1, state: 'ready', group: 'items',
+          generation: id, rules, valid_until: now / 1000 + 300, shared: {[path]: [id, file, at, stamp]}}, {headers});
+        if (url.endsWith('/fallback.json')) return Response.json({v: 1, seq: 1, metadata_only: true, at,
+          publication: {policy, rules, audience: file}});
+        if (url.endsWith(file + '.json.gz')) { bodies++; return Response.json({...packet, data: {via: 'cloud'}}); }
+        return Response.json({...packet, data: {via: 'origin'}});
+      };
+      const result = group ? await live.get('home', {view: 'header'}) : await live.get(path);
+      return [result.data.via, bodies];
+    };
+    const old = '2026-11-17T12:00:00Z';
+    for (const stamp of [at, '2026-11-17T12:30:00+00:00', '2026-11-17T20:30:00.123456+08:00'])
+      assert.deepEqual(await read(stamp), ['cloud', 1], path);
+    for (const stamp of [old, null, 'bad', '2026-11-17T12:30:00', '2026-11-17T12:32:00Z']) {
+      assert.deepEqual(await read(stamp), ['origin', 0], path);
+      assert.deepEqual(await read(at, stamp), ['origin', 1], path);
+    }
+    if (!group) {
+      assert.deepEqual(await read(undefined), ['cloud', 1]);
+      assert.deepEqual(await read(old, old, true), ['cloud', 1]);
+    }
+  }
+});
+
+test('items confirmation has only the applicable disabled hint', () => {
+  const page = readFileSync(new URL('../site-v2/live/items/page.js', import.meta.url), 'utf8');
+  const render = page.slice(page.indexOf('function renderSelection()'), page.indexOf('function markPicks()'));
+  for (const [picked, planWriting, title] of [[0, false, '勾上的几行还没点办法'], [0, true, '正在保存选择'],
+    [1, true, '正在保存选择'], [1, false, '']]) {
+    const selectionActions = {dataset: {}};
+    vm.runInNewContext(render + '\nrenderSelection()', {
+      selected: new Map([['one', true]]), selectable: new Map([['one', {}]]), planWriting, selectionActions,
+      planPicks: new Map(picked ? [['one', 'ack']] : []), rowIntents: () => ['ack'], markPicks() {},
+      selection: {classList: {toggle() {}}, setAttribute() {}}, KIND: {}, reportCount: 0,
+      document: {querySelectorAll: () => [{dataset: {selectItem: 'one'}}]},
+      $: () => ({}), U: {html: (node, value) => { node.html = value; }},
+    });
+    const {html} = selectionActions;
+    assert.deepEqual([...html.matchAll(/\btitle="([^"]*)"/g)].map(m => m[1]), title ? [title] : []);
+    assert.equal(/\bdisabled\b/.test(html), !!title);
+  }
+});
+
 test('after an access write, only a new access read can update subscribers and the ETag', async () => {
   const at = new Date().toISOString(), viewer = {kind: 'owner', device: 'ok'}, token = 'a'.repeat(43);
   const requests = [], replies = [], events = {}, shown = [];
@@ -274,6 +335,79 @@ test('expired public directories go straight to origin and local previews keep o
   assert.deepEqual(shown, ['from computer', undefined]);
 });
 
+test('首开主读口一直不回头，先用已核准的公开稿，原请求和本人补读继续等新数', async () => {
+  const { harness } = await import('./live-client-harness.mjs');
+  const now = Date.now(), at = new Date(now - 31 * 60_000).toISOString(), policy = 'policy-11';
+  const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), audience = 'c'.repeat(64);
+  const packet = { v: 1, seq: 1, at, viewer: { kind: 'public' }, link: { state: 'online' }, data: { text: '公开稿' } };
+  for (const owner of [false, true]) {
+    const { live, env } = harness('backup/', owner, source, 'wly0829.cn');
+    const timers = new Map(), origin = [], shown = [];
+    env.setTimeout = (fn, ms) => { timers.set(fn, ms); return fn; };
+    env.clearTimeout = fn => timers.delete(fn);
+    env.fetch = async url => {
+      if (url === directory) return Response.json({ v: 1, policy, rules, direct_read: true, offline_generation: id,
+        generations: [{ id, at, routes: { backups: file } }] }, { headers: { Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store' } });
+      if (url.endsWith('/fallback.json')) return Response.json({ v: 1, seq: 2, metadata_only: true, at, publication: { policy, rules, audience } });
+      if (url.endsWith(file + '.json.gz')) return Response.json(packet);
+      if (url.startsWith('/release-identity')) return Response.json({});
+      return new Promise(resolve => origin.push(resolve));
+    };
+    live.watch('backups', null, { link: state => shown.push(state) });
+    await new Promise(setImmediate);
+    assert.equal(origin.length, 1);
+    for (const [fn, ms] of [...timers]) if (ms === 5000) fn();
+    await new Promise(setImmediate);
+    assert.equal(origin.length, owner ? 2 : 1);
+    const saved = shown.at(-1);
+    assert.equal(saved.data.text, '公开稿');
+    assert.equal(saved.viewer.kind, 'public');
+    assert.equal(saved.meta.at, at);
+    assert.notEqual(saved.conn.stage, 'off');
+    origin[0](Response.json({ ...packet, seq: 2, at: new Date(now).toISOString(),
+      viewer: { kind: owner ? 'owner' : 'public' }, data: { text: '新读数' } }));
+    await new Promise(setImmediate);
+    assert.equal(shown.at(-1).data.text, '新读数');
+    assert.equal(shown.at(-1).offline, false);
+  }
+});
+
+test('一项在线读不到时独立核准末份，撤回后不留旧稿，恢复后接回原身份', async () => {
+  const { harness } = await import('./live-client-harness.mjs');
+  const at = new Date(Date.now() - 31 * 60_000).toISOString(), policy = 'policy-11';
+  const id = '1'.repeat(32), file = 'a'.repeat(64), rules = 'b'.repeat(64), audience = 'c'.repeat(64);
+  const viewer = { kind: 'public', device: 'none' }, link = { state: 'online' };
+  const packet = { v: 1, seq: 1, at, viewer, link, data: { text: '公开稿' } };
+  for (const owner of [false, true]) {
+    const { live, env } = harness('backups/', owner, source, 'wly0829.cn');
+    let shown, good, withdrawn = false, recovered = false, read = false;
+    env.fetch = async url => {
+      if (url === directory) return Response.json({ v: 1, policy, rules, offline_generation: id,
+        generations: [{ id, at, routes: read && withdrawn ? {} : { backups: file } }] },
+        { headers: { Date: new Date().toUTCString(), 'Cache-Control': 'no-store' } });
+      if (url.endsWith('/fallback.json')) return Response.json({ v: 1, seq: 2, at, metadata_only: true, publication: { policy, rules, audience } });
+      if (url.endsWith(file + '.json.gz')) { read = true; return Response.json(packet); }
+      if (String(url).split('?')[0].endsWith('/backups') && !recovered) return Response.json({ error: 'live_source_unavailable' }, { status: 503 });
+      return Response.json({ ...packet, seq: 2, rev: 'net', at: new Date().toISOString(),
+        viewer: owner ? { kind: 'owner', device: 'ok' } : viewer, data: { text: '在线' } });
+    };
+    live.watch('home', { view: 'header' }, { link: state => good = state });
+    live.watch('backups', null, { link: state => shown = state });
+    await new Promise(setImmediate);
+    assert.deepEqual([shown.data.text, shown.meta.source, shown.meta.at, shown.viewer.kind, shown.offline, shown.readFailed],
+      ['公开稿', 'fallback', at, 'public', false, true]);
+    assert.equal(good.data.text, '在线');
+    read = false; withdrawn = true;
+    await live.refreshPath('backups', true); await new Promise(setImmediate);
+    assert.equal(shown.data, null);
+    assert.equal(good.data.text, '在线');
+    recovered = true;
+    await live.refreshPath('backups', true);
+    assert.equal(shown.data.text, '在线');
+    assert.equal(shown.viewer.kind, owner ? 'owner' : 'public');
+  }
+});
+
 test('only a confirmed shutdown shows the banner and uses the authorized offline generation', async t => {
   const at = '2026-12-01T00:00:00.000Z', now = Date.parse(at) + 20 * 60_000;
   const policy = 'policy-11', rules = 'a'.repeat(64), audience = 'b'.repeat(64);
@@ -283,7 +417,7 @@ test('only a confirmed shutdown shows the banner and uses the authorized offline
   t.mock.method(Date, 'now', () => now);
   t.mock.method(globalThis, 'fetch', async url => {
     if (url === directory) return Response.json({v: 1, policy, rules, direct_read: true, offline_generation,
-      generations: [{id, at, routes: {backups: file}}]}, {headers});
+      generations: [{id, at: basis ? '2026-11-30T23:49:00.000Z' : at, routes: {backups: file}}]}, {headers});
     if (url.endsWith('/fallback.json')) return Response.json({v: 1, seq: 2, metadata_only: true, at,
       publication: {policy, rules, audience}, ...(basis === 'windows_poweroff' && {host_off_basis: basis, host_off_at: at})});
     if (url.includes('wly-host-watch.')) return Response.json(basis === 'external_dual_probe'
@@ -298,7 +432,7 @@ test('only a confirmed shutdown shows the banner and uses the authorized offline
   for ([basis, offline_generation] of [[null, null], ['windows_poweroff', id], ['external_dual_probe', id], ['windows_poweroff', null]]) {
     bodyReads = 0;
     const sandbox = {window: {}, location: new URL('https://wly0829.cn/live/backups/'), URL, URLSearchParams,
-      Date, Intl, AbortSignal, AbortController, performance, clearTimeout, setTimeout: () => 0, setInterval: () => 0,
+      Date, Intl, AbortSignal, AbortController, Headers, Response, performance, clearTimeout, setTimeout: (fn, ms) => ms === 16 ? setTimeout(fn, ms) : 0, setInterval: () => 0,
       document: {addEventListener() {}}, localStorage: {getItem: () => null, removeItem() {}},
       fetch: (url, init) => url.startsWith('https://live.wly0829.cn/')
         ? edge({request: new Request(url, init)}) : fetch(url, init)};
@@ -320,6 +454,88 @@ test('only a confirmed shutdown shows the banner and uses the authorized offline
     assert.equal(shown.link.offSince, at);
     assert.equal(bodyReads, offline_generation ? 1 : 0);
     assert.equal(shown.data?.text, offline_generation ? 'last' : undefined);
+  }
+});
+
+test('offline home independently confirms cards and never dates a missing overview from them', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const at = new Date(Date.now() - 3_900_000).toISOString(), policy = 'policy-11';
+  const rules = 'a'.repeat(64), audience = 'b'.repeat(64), id = 'c'.repeat(32);
+  for (const paired of [false, true]) {
+    const {live, env} = harness('', paired, source, 'wly0829.cn'), shown = {};
+    const routes = {home: '1'.repeat(64), ledger: '2'.repeat(64), 'computer/traffic': '3'.repeat(64)};
+    let confirm, generation = id;
+    const held = new Promise(resolve => confirm = resolve);
+    let checks = 0;
+    env.fetch = async url => {
+      if (url === directory) return Response.json({v: 1, policy, rules, direct_read: false, offline_generation: generation,
+        generations: [{id, at, routes}]}, {headers: {Date: new Date().toUTCString(), 'Cache-Control': 'no-store'}});
+      if (url.endsWith('/fallback.json')) {
+        if (++checks === 2) await held;
+        return Response.json({v: 1, seq: 2, metadata_only: true, at, publication: {policy, rules, audience}});
+      }
+      if (url.endsWith('.json.gz')) return url.includes(routes['computer/traffic']) ? new Response(null, {status: 404})
+        : Response.json({v: 1, seq: 1, at, viewer: {kind: 'public'}, link: {state: 'online'}, data: {at}});
+      return Response.json({host_off_basis: 'windows_poweroff', host_off_at: at}, {status: 503});
+    };
+    for (const key of ['home', 'ledger']) live.watch(key, null, {link: state => shown[key] = state});
+    await new Promise(setImmediate);
+    assert.ok(!shown.home?.data && !shown.ledger?.data);
+    confirm(); await new Promise(setImmediate);
+    assert.equal(shown.home.data.at, at);
+    assert.equal(shown.home.viewer.kind, 'public');
+    delete routes.home;
+    await live.refreshPath('home', true); await new Promise(setImmediate);
+    assert.equal(shown.home.data, null);
+    assert.equal(shown.home.conn.bannerAt, null);
+    assert.equal(shown.home.conn.homeCards.ledger.readingAt, at);
+    generation = null;
+    await live.refreshPath('home', true); await new Promise(setImmediate);
+    assert.equal(shown.ledger.data, null);
+    assert.ok(!shown.home.conn.homeCards);
+  }
+});
+
+test('without a directory, home displays only independently confirmed public groups and drops late replies', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const at = new Date(Date.now() - 3_900_000).toISOString(), generation = 'c'.repeat(32), rules = 'd'.repeat(64);
+  const routes = {items: ['items', 'items/closed', 'reports'], backups: ['backups'], automation: ['automation']};
+  for (const owner of [false, true]) {
+    const {live, env} = harness('', owner, source, 'wly0829.cn');
+    const updates = [];
+    let show, resume, checks = 0, restored = false;
+    const slow = new Promise(resolve => resume = resolve);
+    env.fetch = async url => {
+      const [, group, part] = /groups\/v1\/(\w+)([.-])/.exec(url) || [];
+      if (url === directory || group && !routes[group]) return new Response(null, {status: 404});
+      if (!group) return restored ? Response.json({at, seq: 2, viewer: {kind: owner ? 'owner' : 'public'},
+        link: {state: 'online'}, data: {live: true}}) : Response.json({}, {status: 502});
+      const head = {v: 1, state: 'ready', group, generation, rules};
+      if (part === '.') {
+        if (group !== 'automation' || ++checks < 2) head.offline_generation = generation;
+        return Response.json(head, {headers: {Date: new Date().toUTCString(), 'Cache-Control': 'no-store'}});
+      }
+      if (group === 'backups') await slow;
+      return Response.json({...head, prepared_at: at, routes: Object.fromEntries(routes[group].map(key => [key, {
+        v: 1, seq: 1, at, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'}, data: {at, categories: []}
+      }]))});
+    };
+    live.watch('home', null, {link: state => { show = state; updates.push(state.conn.homeCards?.items); }});
+    await new Promise(setImmediate);
+    assert.deepEqual(Object.keys(show.conn.homeCards), ['items']);
+    assert.equal(checks, 2);
+    assert.equal(show.conn.homeCards.items.readingAt, at);
+    assert.equal(show.viewer.kind, 'public');
+    assert.equal(show.data, null);
+    updates.length = 0;
+    await live.refreshPath('home', true); await new Promise(setImmediate);
+    assert.ok(updates.length && updates.every(card => card?.readingAt === at));
+    restored = true;
+    await live.refreshPath('home', true);
+    resume(); await new Promise(setImmediate);
+    assert.equal(show.data.live, true);
+    assert.equal(show.viewer.kind, owner ? 'owner' : 'public');
+    assert.ok(!show.conn.homeCards);
   }
 });
 
@@ -583,4 +799,32 @@ test('offline screen checks the public history pointer and renders only today’
     assert.deepEqual(failed.nums, ['', '', '']);
     assert.match(failed.tip, /没读到/);
   }
+});
+
+test('离线首页独立对话组更新权限后接回新代，其他组一直可读', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const {live, env} = harness('', false, source, 'wly0829.cn');
+  const at = new Date(Date.now() - 3_900_000).toISOString(), rules = 'd'.repeat(64);
+  const routes = {items: ['items', 'items/closed', 'reports'], chats: ['chats', 'chats?window=72h']};
+  let revision = '1'.repeat(64), show;
+  env.fetch = async url => {
+    const [, group, part] = /groups\/v1\/(\w+)([.-])/.exec(url) || [];
+    if (url === directory || group && !routes[group]) return new Response(null, {status: 404});
+    if (!group) return Response.json({}, {status: 502});
+    const visibility = group === 'chats' ? {visibility_revision: revision} : {};
+    const generation = group === 'chats' ? revision.slice(0, 32) : 'c'.repeat(32);
+    const head = {v: 1, state: 'ready', group, generation, rules, ...visibility};
+    if (part === '.') return Response.json({...head, offline_generation: generation},
+      {headers: {Date: new Date().toUTCString(), 'Cache-Control': 'no-store'}});
+    return Response.json({...head, prepared_at: at, routes: Object.fromEntries(routes[group].map(key => [key, {
+      v: 1, seq: 1, at, ...visibility, viewer: {kind: 'public', device: 'none'}, link: {state: 'online'}, data: {at}
+    }]))});
+  };
+  live.watch('home', null, {link: state => { show = state; }});
+  await new Promise(setImmediate);
+  assert.equal(show.conn.homeCards.chats.data.visibility_revision, revision);
+  revision = '2'.repeat(64);
+  await live.refreshPath('home', true); await new Promise(setImmediate);
+  assert.equal(show.conn.homeCards.items.readingAt, at);
+  assert.equal(show.conn.homeCards.chats.data.visibility_revision, revision);
 });
