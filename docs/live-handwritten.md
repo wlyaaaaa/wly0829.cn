@@ -122,5 +122,5 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| page.js:491 | 钩子表「推手机」一行三格都写“出错停下就推手机”，后面接一段验证状态 | 三家都是一轮出错停下以后推到手机；验证状态说这件事验到哪一步 | 短句对 PCConfig `tools/remote-computer-mcp/cockpit_notify.py` 的发送条件和 `docs/runtime/cockpit-notify.md`（正在看同一对话时只静音普通“已回复”，离桌直接发，切到别处最多等 1 分钟。提问、待批准和“AI 停了”不走这条静音规则。确认停下约 2 分钟没恢复才发，旧记录没有停下时刻的满 10 分钟发，明确的 Antigravity 停止走即时通知，有新进展、已归档的不发），三家各自怎么把停下交给实况看规则仓 `config/hook-catalog.json` 的 `grid_notes.push` 三条（页内说明定了这一行只写短句加状态，这三条不上页，只拿来对照）。验证状态也是人写的，在规则仓 `config/agent-hook-coverage.json` 各家 `error_stop.status`：核本机通知送达记录里各家“AI 停了”有没有真送到手机，送到了就改成“手机上收到过”并改 `checked_on`（12-20 核三家均有送达回执） |
-| page.js:71–74、503 | Antigravity 压缩前用量是估算中位数，不是固定触发线 | 含提前压缩，按压缩前最后一次模型调用估算，计入缓存 | PCConfig agent_hook_status.py:2063–2101、2432；样本数与中位数从回包取 |
+| page.js:489–492 | 钩子表“推手机”三格写“出错停下就推手机”，灰字显示各家验证状态 | 主对话出错后仍未恢复才提醒，手机收到过只证明送达，不代表已读或已经续跑 | 对照 PCConfig 的 cockpit_notify.py 与 docs/runtime/cockpit-notify.md。确认出错满 2 分钟仍未恢复才发，超过 20 分钟不补这条。缺停下时刻的旧快照满 10 分钟兜底，Antigravity 明确是本人叫停时即时提醒。已归档或已有新进展的不发。正在看同一对话只影响普通“已回复”。三家的来源对照规则仓 config/hook-catalog.json 的 grid_notes.push。灰字读 config/agent-hook-coverage.json 的 error_stop.status。核本机通知账中该宿主“AI 停了”对应手机渠道成功回执后更新 checked_on。12 月 29 日三家均核到。 |
+| page.js:71–77、502–503 | Antigravity 显示压缩前估算用量的中位数 | 取可读的最近至多 14 次，含提前压缩。每次取压缩前最后一次普通模型调用，计入缓存。这个数不代表固定触发线 | PCConfig 的 agent_hook_status.py 中 _antigravity_compaction（2171–2209）、read_summary（2448、2543–2544）。样本数和中位数读 compact_sample_count、compact_median_tokens，不把当晚数值写死。 |
