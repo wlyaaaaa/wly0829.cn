@@ -95,8 +95,12 @@ test('the wall includes page-find text at each link without duplicating the artw
     const links = [...documents.get(route).matchAll(/<a class="piece"[^>]*>([\s\S]*?)<\/a>/g)];
     assert.ok(links.length > 0);
     for (const [, link] of links) {
-      const label = link.match(/<span aria-hidden="true" class="piece__find-label">([^<]+)<\/span>/)?.[1];
-      assert.ok(label && link.includes('alt="' + label + '"'));
+      const caption = link.match(/<span class="piece__caption"><strong>([^<]+)<\/strong>/)?.[1];
+      const hidden = link.match(/<span aria-hidden="true" class="piece__find-label">([^<]+)<\/span>/)?.[1];
+      const alt = link.match(/<img [^>]*class="piece__art"[^>]* alt="([^"]*)"/)?.[1];
+      assert.ok(caption || hidden, 'each link has searchable text');
+      assert.ok(!(caption && hidden), 'the label occurs once');
+      assert.equal(alt, caption ? '' : hidden, 'only artwork without a visible caption needs a name');
     }
   }
 });

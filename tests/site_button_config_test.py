@@ -88,13 +88,14 @@ class ButtonConfigTests(unittest.TestCase):
             project = web / 'demo'
             project.mkdir()
             pages = {'project': {}, 'same': {}, 'solo': {
-                'background': 'solo.webp', 'detailArt': ['detail.webp', '4rem'],
+                'detailArt': ['detail.webp', '4rem'],
                 'buttonArt': {'回去': ['assets/buttons/back.webp', '9rem'], '看源码': ['repo.webp', '8rem']}},
                 'plain': {'detailArt': None}}
             config = {'title': '测试', 'repository': 'org/private', 'background': 'paper.webp',
                       'detailArt': ['default.webp', '4rem'], 'buttonArt': {'回去': ['parent.webp', '9rem']}}
             sections = {slug: {'slug': slug} for slug in pages}
-            (project / 'project.json').write_text(json.dumps({**config, 'sections': sections}), encoding='utf-8')
+            overrides = {'solo': {'background': 'solo.webp', 'theme': {'bg': '#fafafa'}}}
+            (project / 'project.json').write_text(json.dumps({**config, 'sections': sections, 'pages': overrides}), encoding='utf-8')
             data, entries = {}, []
             for slug in pages:
                 (project / (slug + '.html')).write_text(
@@ -112,6 +113,8 @@ class ButtonConfigTests(unittest.TestCase):
             cfg = json.JSONDecoder().raw_decode((built / 'content.js').read_text('utf-8').split(' = ', 1)[1])[0]
             self.assertEqual(cfg['buttonArt']['回去'][0], 'assets/buttons/thumb-parent.webp')
             solo = cfg['pages']['solo']
+            self.assertEqual(solo['theme']['bg'], '#fafafa')
+            self.assertEqual(solo['background'], 'solo.webp')
             self.assertEqual(solo['buttonArt'], {'回去': ['assets/buttons/thumb-back.webp', '9rem']})
             self.assertEqual(solo['detailArt'][0], 'assets/buttons/thumb-detail.webp')
             self.assertIsNone(cfg['pages']['plain']['detailArt'])

@@ -39,7 +39,9 @@ def section(root, row):
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]*", pid):
         raise ValueError("项目编号无效")
     web = root / WEB / pid
-    settings = read_json(web / "project.json")["sections"][row["draft_page"]]
+    source = read_json(web / "project.json")
+    settings = source["sections"][row["draft_page"]]
+    settings = {**settings, **source.get("pages", {}).get(settings["slug"], {})}
     expected = f"/{pid}/{settings.get('file', settings['slug'] + '.html')}"
     if row["route"] != expected:
         raise ValueError(f"{row['title']} 的项目配置指向 {expected}")

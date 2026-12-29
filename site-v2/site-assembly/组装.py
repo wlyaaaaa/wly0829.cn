@@ -415,9 +415,14 @@ def project_pages(pid):
 def load_connectors():
     """连接器只有讲解页，不计作项目或技能。目录顺序由站点设置决定。"""
     web = WEB / 'connectors'
+    table = TABLE.read_text(encoding='utf-8-sig')
+    rows = read_table(table, '连接器表')
+    active = {row['连接器ID'] for row in rows if row['状态'] in LIVE}
     pages = []
     for section in json.loads((web / 'project.json').read_text('utf-8-sig'))['sections'].values():
         slug = section['slug']
+        if slug not in active or not (web / section.get('file', slug + '.html')).is_file():
+            continue
         cover = find_cover('connectors', section['imagePrefix'] + '-01')
         card = web / section['cardImage'] if section.get('cardImage') else cover
         if not card or not card.is_file():
@@ -786,8 +791,11 @@ def piece(card, ident, group=''):
             close_tag += repository_link(card) + '</div>'
     copy = ''
     if card.get('短说明'):
+        description = card['短说明']
+        if ident.startswith('c-'):
+            description = description.replace('，', '，\n', 1)
         copy = (f'<span class="piece__caption"><strong>{e(card["名字"])}</strong>'
-                f'<span>{e(card["短说明"])}</span></span>')
+                f'<span>{e(description)}</span></span>')
         tag = ''
     alt = '' if copy else e(card['名字'])
     return (f'    {open_tag}\n'
@@ -1352,24 +1360,27 @@ def prepare_pages(folder, project, config, data):
     """把本轮已到位的逐页素材并入成品。普通页缺图照旧报错。"""
     changed = False
     palette = {}
+    overrides = project.pop('pages', {})
     for section in project['sections'].values():
         slug = section['slug']
         page = config.get('pages', {}).get(slug)
         if page is None:
             continue
         for key in ('background', 'theme', 'buttonArt', 'detailArt', 'detailFace', 'glow'):
-            if key in section:
+            if key in overrides.get(slug, {}):
+                page[key] = section[key] = overrides[slug][key]
+            elif key in section:
                 page.setdefault(key, section[key])
         if section.pop('optionalArt', False):
             art = folder / 'assets/buttons'
             if 'background' in page and not (folder / page['background']).is_file():
                 page.pop('background')
                 section.pop('background', None)
-            if page.get('detailArt') and not (art / page['detailArt'][0]).is_file():
+            if page.get('detailArt') and not (art / page['detailArt'][0].removeprefix('assets/buttons/')).is_file():
                 page.pop('detailArt')
                 section.pop('detailArt', None)
             if 'buttonArt' in page:
-                page['buttonArt'] = {k: v for k, v in page['buttonArt'].items() if (art / v[0]).is_file()}
+                page['buttonArt'] = {k: v for k, v in page['buttonArt'].items() if (art / v[0].removeprefix('assets/buttons/')).is_file()}
         paper = section.pop('draftPaper', None)
         if paper:
             if 'cardImage' in section and not (folder / section['cardImage']).is_file():
@@ -2071,7 +2082,7 @@ def main():
 def check_catalog(only_check):
     projects, skills = load_catalog()
     links = json.loads(COVER_LINKS.read_text(encoding='utf-8'))
-    connectors = [{'连接器ID': p['ID']} for p in load_connectors()]
+    connectors = [r for r in read_table(TABLE.read_text(encoding='utf-8-sig'), '连接器表') if r['状态'] in LIVE]
     for name, rows in [('项目', projects), ('技能', skills), ('连接器', connectors)]:
         ids = {r[name + 'ID'] for r in rows}
         order = SETTINGS[name + '先后']

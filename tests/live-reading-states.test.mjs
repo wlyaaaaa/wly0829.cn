@@ -126,12 +126,15 @@ test('translator explains known errors and does not leak unknown error identifie
 
 test('obsolete skill and project filters remove unrelated entries and preserve the full-list link', () => {
   for (const search of ['?skill=gone', '?project=none', '?project=some&skill=gone']) {
-    const shown = [], wall = {classList: {contains: () => true}, prepend: el => shown.unshift(el)};
+    const shown = [], groups = new Set(['连接器', '技能']);
+    const wall = {classList: {contains: () => true}, prepend: el => shown.unshift(el),
+      querySelectorAll: () => [...groups].map(label => ({remove: () => groups.delete(label)}))};
     let removed = false;
     const piece = {id: 's-ok', dataset: {group: 'some'}, remove() { removed = true; }};
     vm.runInNewContext(src('../first-layer/list-pages/demo/wall'), {URLSearchParams, location: {hash: '', search},
       document: {querySelectorAll: () => [piece], getElementById: () => wall, createElement: () => ({})}});
     assert.ok(removed);
+    assert.equal(groups.size, 0);
     assert.match(shown[0].textContent, search.includes('skill') ? /已经不在列表/ : /没找到这个项目/);
     assert.equal(shown[1].href, '/skills/');
   }
