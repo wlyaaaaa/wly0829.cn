@@ -82,8 +82,14 @@ window.scanGlance = config => {
       }
       // 只认能展开的完整行预览。固定高度压到行中间、无入口或按钮禁用，仍查裁字。
       const lines = Number(s.webkitLineClamp), lineHeight = s.lineHeight === 'normal' ? r.rs[0].height : parseFloat(s.lineHeight);
+      const padY = parseFloat(s.paddingTop) + parseFloat(s.paddingBottom), maxH = parseFloat(s.maxHeight);
+      const wholeLines = lines > 0
+        ? a.clientHeight >= lines * lineHeight + padY - 1
+        : Boolean(a.dataset.clip) && Number.isFinite(maxH) && lineHeight > 0 && maxH >= lineHeight + padY - 1 &&
+          Math.min((maxH - padY) % lineHeight, lineHeight - (maxH - padY) % lineHeight) <= 1.5 &&
+          a.clientHeight >= maxH - 1;
       let expandable = false;
-      if (lines > 0 && a.clientHeight >= lines * lineHeight + parseFloat(s.paddingTop) + parseFloat(s.paddingBottom) - 1) {
+      if (wholeLines) {
         const toggle = a.matches('.au-last-summary.is-clipped[id]') && [...(a.parentElement?.querySelectorAll('button[data-last-result]') || [])].find(b => b.getAttribute('aria-controls')?.split(/\s+/u).includes(a.id));
         const more = a.dataset.clip && document.querySelector('button[data-clip-for="' + CSS.escape(a.dataset.clip) + '"]');
         const book = a.matches('.book-clip,.book-cell--say > p:first-child') && a.closest('.book-row')?.querySelector('button[data-book-open]');
