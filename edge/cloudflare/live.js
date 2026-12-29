@@ -431,7 +431,7 @@ export default async function onRequest({request, env = {}, clientEncoding = req
   // 网页等 28 秒。留 2 秒传输，探测和重读共用最后 8 秒，初读用时也从回源预算中扣除。
   const canRetry = route && request.method === 'GET';
   const deadline = canRetry ? instant + 26_000 : Infinity;
-  const originWait = old ? 6000 : remaining(22000, deadline - RECOVERY_WAIT);
+  const originWait = old ? 10000 : remaining(22000, deadline - RECOVERY_WAIT);
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), originWait);
   let connection = 'unreachable', transportFailure = false;
   try {

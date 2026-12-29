@@ -616,7 +616,7 @@ test('visitor retries finish before the browser deadline even after slow directo
     t.diagnostic(`${sync ? 'sync' : 'unavailable directory'}: origin ${originMs} ms, total ${Date.now() - began} ms, HTTP ${response.status}`);
   }
   for (const [path, headers, limit, method = 'GET'] of [['chats', {'X-Cockpit-Device': 'a'.repeat(43)}, 22_000],
-    ['computer/hardware', {}, 22_000], ['../../state', {}, 6000], ['chats', {}, 22_000, 'HEAD']]) {
+    ['computer/hardware', {}, 22_000], ['../../state', {}, 10_000], ['chats', {}, 22_000, 'HEAD']]) {
     const began = Date.now();
     await timedResponse(t, request(path, method, headers));
     assert.equal(aborted.pop() - began - (method === 'HEAD' ? 6500 : 0), limit, path);
