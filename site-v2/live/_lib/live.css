@@ -402,6 +402,11 @@ body.page--live .btn.btn--go:active { background: #007639; }
 .live-conn__say b { font-family: var(--black); font-weight: 900; font-size: 26px; line-height: 34px; letter-spacing: .02em; color: var(--ink); }
 .live-conn__at { font-weight: 500; }
 .live-conn__row:is([data-stage="off"], [data-stage="lost"]) b { font-size: 30px; line-height: 40px; }
+@media (max-width: 1024px) {
+  .live-conn__rows, .live-conn > #notices { padding-right: 16%; }
+  .live-conn__data { white-space: normal; }
+  .live-conn__row:is([data-stage="off"], [data-stage="lost"]) b { font-size: clamp(18px, 2.8vw, 26px); line-height: 1.4; }
+}
 @keyframes live-conn-breathe { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .55; transform: scale(.82); } }
 @keyframes live-conn-in { from { opacity: 0; } }
 

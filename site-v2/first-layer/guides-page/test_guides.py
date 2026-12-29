@@ -304,7 +304,11 @@ class GuideBuild(unittest.TestCase):
         self.assertIsNone(doc.select_one('a[href="/guides/command-my-ai/"]'))
         alias = BeautifulSoup((root / 'command-my-ai/index.html').read_text('utf-8'), 'html.parser')
         self.assertEqual(alias.select_one('meta[http-equiv=refresh]')['content'], '0;url=/guides/')
-        self.assertIn('location.hash', alias.script.string)
+        self.assertEqual(alias.head.select_one('link[rel=canonical]')['href'], 'https://wly0829.cn/guides/')
+        self.assertIsNone(alias.script.string)
+        self.assertEqual(alias.script['src'], '/guides/command-my-ai/redirect.js')
+        self.assertIn('location.search + location.hash', (root / 'command-my-ai/redirect.js').read_text('utf-8'))
+        self.assertIsNotNone(alias.body.a)
         self.assertEqual(alias.a['href'], '/guides/')
         self.assertIsNone(alias.main)
 

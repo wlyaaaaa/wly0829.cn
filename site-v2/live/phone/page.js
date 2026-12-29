@@ -1586,7 +1586,7 @@
     trafficDaysWatch?.stop(); trafficDaysWatch = trafficDays = trafficRead = trafficPhase = null; trafficOpen = false;
   }
   function watchTraffic() { if (trafficStarted) return; trafficStarted = true; window.Live.watch('projects/phone-collector', null, { link({ data, meta, publicPaused }) {
-    const blocked = !!(publicPaused || denied(meta));
+    const blocked = !!(publicPaused || denied(meta) && meta?.source !== 'fallback');
     if (trafficProject?.data === data && trafficProject?.viewer === meta.viewer?.kind && trafficProject?.denied === blocked) return;
     trafficProject = { data, viewer: meta.viewer?.kind, denied: blocked };
     if (!canReadDays()) clearDays();

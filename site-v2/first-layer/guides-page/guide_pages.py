@@ -344,12 +344,14 @@ def write_public(public, site, header, with_motion):
     # 旧的册名地址只保留跳转；目录始终指向唯一正文。
     alias = folder / DEFAULT
     alias.mkdir()
+    (alias / 'redirect.js').write_text('location.replace("/guides/" + location.search + location.hash);\n', encoding='utf-8')
     (alias / 'index.html').write_text(
-        '<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=1440">'
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=1440">'
         '<title>手册</title><meta name="robots" content="noindex">'
-        '<script>location.replace("/guides/" + location.search + location.hash)</script>'
+        '<link rel="canonical" href="https://wly0829.cn/guides/">'
+        f'<script src="/guides/{DEFAULT}/redirect.js"></script>'
         '<meta http-equiv="refresh" content="0;url=/guides/">'
-        '<a href="/guides/">打开手册</a></html>', encoding='utf-8')
+        '</head><body><a href="/guides/">打开手册</a></body></html>', encoding='utf-8')
     for name in ('guides.css', 'guides.js'):
         shutil.copyfile(HERE / name, folder / name)
     template = Template((HERE / 'template.html').read_text(encoding='utf-8'))

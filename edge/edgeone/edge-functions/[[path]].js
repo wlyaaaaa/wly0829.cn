@@ -158,6 +158,14 @@ async function cloudSnapshot(resource, deadline) {
     lastSeen: Number.isFinite(received) && received <= instant ? new Date(received).toISOString() : null};
 }
 
+function isRecordVariant(resource, query) {
+  if (query.size !== 1 + Number(query.has('cursor')) || query.has('cursor') && !/^\d{1,9}$/.test(query.get('cursor'))) return false;
+  const section = query.get('section');
+  return resource === 'projects/phone-collector/records' && section === 'traffic_days30' ||
+    resource === 'projects/pcconfig/records' && ['software', 'runtimes', 'startup', 'software_changes', 'software_versions',
+      'startup_summary', 'startup_own', 'startup_windows', 'startup_other', 'startup_changes'].includes(section);
+}
+
 function visitorRoute(url, pinned) {
   if (pinned && !/^[a-f0-9]{32}$/.test(pinned)) return null;
   const resource = url.pathname.slice(prefix.length);
@@ -171,14 +179,16 @@ function visitorRoute(url, pinned) {
     const split = item.indexOf('='), key = decode(split < 0 ? item : item.slice(0, split));
     if (key === 'refresh' || key === 'opened') continue;
     if (query.has(key) || !['group', 'range', 'days', 'target', 'scope', 'view', 'window', 'status',
-      'state', 'limit', 'project', 'cursor', 'category', 'exclude', 'exclude_check_only', 'section', 'points'].includes(key)) return null;
+      'state', 'limit', 'project', 'cursor', 'category', 'date', 'exclude', 'exclude_check_only', 'section', 'points'].includes(key)) return null;
     query.set(key, split < 0 ? '' : decode(item.slice(split + 1)));
   }
+  if (query.has('date') && (resource !== 'automation/runs' || query.get('category') !== 'excerpt' ||
+      !/^\d{4}-\d\d-\d\d$/.test(query.get('date')) || Array.from(query.keys()).some(k => !['category', 'date', 'cursor'].includes(k)))) return null;
   // 普通目录按 offline_route 排除在线现读的详情。指定代号的续页仍按原目录校验。
   if (!pinned) {
     if (['computer/hardware', 'computer/usage', 'computer/responsiveness',
          'computer/displays/recovery', 'backups/recovery-kit/verification', 'agents/startup'].includes(resource) ||
-        resource.startsWith('projects/') && !['projects/changes', 'projects/artifacts'].includes(resource) ||
+        resource.startsWith('projects/') && !['projects/changes', 'projects/artifacts'].includes(resource) && !isRecordVariant(resource, query) ||
         resource.startsWith('automation/types/') || query.has('project')) return null;
   }
   if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||

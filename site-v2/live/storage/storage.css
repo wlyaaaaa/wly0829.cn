@@ -279,7 +279,7 @@
 .st-growth-days tbody tr + tr > * { border-top: 1px solid var(--hair); }
 .st-growth-days tbody tr:hover { background: #f7f9f8; }
 .st-growth-days small { margin-right: 6px; color: var(--muted); font-size: 12px; font-weight: 400; }
-.st-growth-days .st-time { display: inline-block; width: 72px; margin: 0; }
+.st-growth-days .st-time { display: inline-block; width: auto; min-width: 72px; white-space: nowrap; margin: 0; }
 .st-growth-days :is(thead,tfoot) :is(th,td):not(:first-child) { padding-right: 84px; }
 .st-growth-days tfoot { background: #eaf7ef; color: #11623b; font-weight: 750; }
 .st-growth-days :is(thead,tfoot) th:first-child { border-radius: 10px 0 0 10px; }

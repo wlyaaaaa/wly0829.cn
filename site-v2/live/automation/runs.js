@@ -19,13 +19,24 @@
   const hasRoster = d => d?.q !== 'warming' && Array.isArray(d?.categories);
   // 摘一句的今日条数独立订阅。新日期没读到前，旧数带原日期。
   function watchDates(redraw, { excerpt, rollover } = {}) {
-    let day, sub, last;
+    let day, sub, last, offlineDay;
+    const today = () => T.dayKey(window.Live?.clock?.() ?? new Date().toISOString());
     function readExcerpt() {
-      const date = T.dayKey(new Date().toISOString());
+      const now = today(), date = offlineDay && offlineDay < now ? offlineDay : now;
+      if (day === date) return;
       day = date;
       sub?.stop();
       sub = window.Live.watch('automation/runs', { category: 'excerpt', date }, { phase(st) {
         if (day !== date) return;
+        // 只用主表的原采时，不借别的卡片的时间。恢复后再订阅今天。
+        offlineDay = st.offline && st.conn?.mainShownAt ? T.dayKey(st.conn.mainShownAt) : null;
+        const now = today();
+        if (date !== (offlineDay && offlineDay < now ? offlineDay : now)) {
+          last = null;
+          redraw();
+          queueMicrotask(readExcerpt);
+          return;
+        }
         const viewer = T.viewerOf(st);
         if (st.publicPaused || st.meta?.withdrawn || st.meta?.publicationRevoked) last = null;
         else if (T.known(st.data?.total)) last = { date, total: st.data.total, viewer };
@@ -38,16 +49,16 @@
       rollover?.();
       if (excerpt) readExcerpt();
       // 暂停弹窗里只有相对日名会变，保留所有选项和手选值。
-      const today = Date.parse(T.dayKey(new Date().toISOString()));
+      const midnight = Date.parse(today());
       for (const option of document.querySelectorAll('#au-pause[open] select[name="day"] option')) {
-        const distance = (Date.parse(option.value) - today) / 86400000;
+        const distance = (Date.parse(option.value) - midnight) / 86400000;
         const suffix = ['（今天）', '（明天）', '（后天）'][distance] || '';
         const text = option.textContent.replace(/（(?:今天|明天|后天)）$/, '') + suffix;
         if (option.textContent !== text) option.textContent = text;
       }
       redraw();
     });
-    return viewer => last?.viewer === viewer ? `${last.date === day ? '今天' : last.date.slice(5) + ' '}摘了 ${T.int(last.total)} 句` : '';
+    return viewer => last?.viewer === viewer ? `${last.date === today() ? '今天' : last.date + ' '}摘了 ${T.int(last.total)} 句` : '';
   }
   function activeCategories(d) {
     const rows = new Map(list(d?.categories).map(c => [c.id, c]));

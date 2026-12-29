@@ -155,14 +155,17 @@ def controls(dist, live_projects=None):
             f'</head><body><p>正在打开{label}… <a href="{target}">打开{label}</a></p></body></html>\n',
             encoding='utf-8',
         )
+    detail_pages = {f'live/{name}/index.html' for name in (
+        'item', 'issue', 'chat', 'task', 'backup', 'records',
+        'automation/run', 'automation/category', 'automation/how', 'automation/work')}
     urls = []
     for path in sorted(dist.rglob('*.html')):
-        if path.relative_to(dist).as_posix() in verification_files:
+        rel = path.relative_to(dist).as_posix()
+        if rel in verification_files or rel in detail_pages:
             continue
         text = path.read_text(encoding='utf-8')
         if re.search(r'<meta\b[^>]*name=["\']robots["\'][^>]*content=["\'][^"\']*noindex', text, re.I):
             continue
-        rel = path.relative_to(dist).as_posix()
         if rel == 'live/project/index.html':
             names = live_projects or {}
             path.write_text(text.replace('</head>', project_head(names) + '</head>', 1), encoding='utf-8', newline='')
