@@ -87,13 +87,13 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
    ```powershell
    (Get-Content -LiteralPath dist/.build-receipt.json -Raw | ConvertFrom-Json).guide_sync_notes
    ```
-2. 在仓库根目录生成 Cloudflare Worker 的本地副本，跑适配器和限流检查，再把边缘和离线用例整套接到这个副本上。以下命令不部署。
+2. 在仓库根目录核对 Cloudflare Worker 的打包结果，直接用现役入口跑转发、限流、切版和离线用例。以下命令只在本地运行。
    ```powershell
-   node edge/cloudflare/build.mjs
-   node --test tests/cloudflare-live.test.mjs tests/live-quota.test.mjs tests/wave-e-offline-dates-switch.test.mjs
-   node --import ./tests/cloudflare-edge-loader.mjs --test tests/cockpit-edge.test.mjs tests/live-edge.test.mjs tests/live-w25-edge-oss-fix.test.mjs tests/live-client-offline.test.mjs tests/live-ledger-origin-sync.test.mjs tests/fx-b1-usage-edge.test.cjs
+   npx wrangler deploy --dry-run --config edge/cloudflare/wrangler.toml
+   node --test tests/cloudflare-live.test.mjs tests/live-quota.test.mjs tests/wave-e-offline-dates-switch.test.mjs tests/wave-h-zero429-speed-compat.test.mjs tests/live-project-visits.test.mjs
+   node --test tests/cockpit-edge.test.mjs tests/live-edge.test.mjs tests/live-w25-edge-oss-fix.test.mjs tests/live-client-offline.test.mjs tests/live-ledger-origin-sync.test.mjs tests/fx-b1-usage-edge.test.cjs
    ```
-3. 对照[边缘独立发布](#edgeone-live-函数单独发布)核对本次函数树和部署分支。函数变更推到 main 就会独立触发，发静态站不触发。分别记录网站回执和边缘实际部署结果。用本地模拟响应检查 429 后 60 秒内不自动重发该读口，切本人版保留倒数，上海公开备用仍核撤回。普通浏览器和 Antigravity 内嵌实况页都要验。页面可见但连续 15 分钟无操作时暂停轮询，移动鼠标、滚动、按键或触摸后立即补读到期项并恢复定时更新，不重复开轮询。
+3. 按[边缘独立发布](#cloudflare-live-函数单独发布)分别核对源码、部署回执和公网行为。用本地模拟响应确认同页不同读口共享 60 秒边缘冷却，上海直读和撤回核对照常，手动刷新和切回本人版立即重试。普通浏览器和 Antigravity 内嵌实况页都要验。页面可见但连续 15 分钟无操作时暂停轮询，移动鼠标、滚动、按键或触摸后立即补读到期项并恢复定时更新，不重复开轮询。
 
 ## 发布做什么
 
@@ -179,7 +179,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 
 - 公网上一张卡打开 10 秒还没出这一轮的读数，只有等数的样子（细条、“正在读”“N 秒后再读”这类），这张卡算没过。回读报告单列一张表：页面、卡标题、本人版还是访客版、宽度、打开后第 10 秒的样子、最后等了多久出数（等满 60 秒仍没出也照写）、当时整机 CPU、这张卡的读口和 HTTP 状态或原因（拿不到就写拿不到）。表里每条记进毛病账，交后台查读口为什么慢。
 - 一整页 30 秒还没彻底加载完是严重毛病，排在最先修。从打开算到最后一块出齐；分批加载的页从上往下慢慢翻到底（每次约 500px、停 400ms），等每一块都出齐。
-- 出数、出齐、加载完都按这一轮的完整读数算；访客版的“这一轮”指最新一份访客成品（见下文“EdgeOne live 函数单独发布”），本人版照旧是这一轮实时读数：只出了第一批、只给部分读数（比如写“N 次以上”这类读不全的数）、先摆着标旧的旧数、骨架或等数的样子、网页等不到写“读不到”，都不算在时限内加载完，照没过记，交后台查为什么读不全。本人定了点开才取的明细不算进整页，标题上的件数照算。（本人 2026-12-05 06:1x：「多说一句，加载不全缩进30S属于偷换概念」）
+- 出数、出齐、加载完都按这一轮的完整读数算；访客版的“这一轮”指最新一份访客成品（见下文“Cloudflare live 函数单独发布”），本人版照旧是这一轮实时读数：只出了第一批、只给部分读数（比如写“N 次以上”这类读不全的数）、先摆着标旧的旧数、骨架或等数的样子、网页等不到写“读不到”，都不算在时限内加载完，照没过记，交后台查为什么读不全。本人定了点开才取的明细不算进整页，标题上的件数照算。（本人 2026-12-05 06:1x：「多说一句，加载不全缩进30S属于偷换概念」）
 - 出数以后，内容、排版、功能照常判。
 
 ### 第一次打开偶尔白等约 20 秒（已知问题）
@@ -215,9 +215,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 沿用本机现有 `aliyun ossutil` 的 `website-images` 配置、OSS profile 和 `wly0829-publication` 短锁，不另建凭据。
 
-## EdgeOne live 函数单独发布
+## Cloudflare live 函数单独发布
 
-正式站本人版带设备凭据的实况读数和配对状态核对（`access`）直连 `https://mcp.wly0829.cn/computer-access/live/v1/`，不经过 EdgeOne，也不消耗它的请求额度。访客需要边缘转发时才用 `live.wly0829.cn`。本机预览沿用本地代理。
+正式站本人版带设备凭据的实况读数和配对状态核对（`access`）直连 `https://mcp.wly0829.cn/computer-access/live/v1/`，不占用 Cloudflare 边缘转发额度。访客需要边缘转发时才用 `live.wly0829.cn`。本机预览沿用本地代理。
 
 访客日常浏览优先从 OSS 的 `live/v1/visitor-content/index.json` 取当前代的对应正文，最多留上一代供翻页。到达边缘的[根首页副屏](#访客直读)请求、带设备头的请求、实况授权和活状态、办事以及未列入目录的读口按原路读电脑。常规成品有效 30 分钟，从本代 `published_at`（老目录用 `at`）起算。有 `generations[].route_at[路径]` 时取两者中较早的时刻，分组共享引用第四项也用这个时刻。逐路时刻须为带时区的 ISO 8601 字符串，无效或晚于当前时刻就不采用该路。安全、卡顿、图表、备份、项目名册、软件等低频读口按目录中该路径的 `max_age_seconds` 取值，标为 3600 的有效 60 分钟。实况首页、页头和首页启动包始终按 30 分钟算。超过相应时限、找不到正文或出现 Windows 正常关机凭据时沿原路。正文没变时续发目录，保留同一代。初查和回源失败后的重读都按解析完目录的时刻核对准备时间和发布时间，拒绝未来时刻，送出前再核一次。开始读取时发现续页带的是已撤代号，回 409，网页去掉代号把同一页原样再读一次（边缘改用最新一代或问电脑），已显示的内容不清。
 
@@ -225,7 +225,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 边缘不缓存正文。访客目录和公开许可元数据只在当前运行实例（隔离体）的 `ossVersions` 里保留通过校验的解析结果和版本标签（ETag），每次读取都向 OSS 核对。已有标签就发条件 GET，只有 304 带回同一标签才复用上次结果。终检认本次请求初读的标签，即使并发请求刚更新了实例里的记录也一样。首次读取和送出前复核都兼容明文与预压缩的 gzip 目录，按实际字节判断是否解压。首次读取访客成品到送出前的中止时限为 7 秒。送出前再用本次初读的 ETag 核对同一目录。即使 OSS 返回 200，只要标签相同也能沿用初读结果，标签变了就用这次返回的新目录复核。规则、选中的代号和准备时刻、该读口的正文文件都仍相同，且续发时刻有效，才开始送出正文。不带代号的请求仍须选中首代，带代号的续页可从仍在目录内的上一代读取。撤回、无法确认或选中的正文变化时取消已打开的流，沿原路读电脑。这道确认也适用于 HEAD 和 304。
 
-实况读口返回带正文的 200 时，边缘直接转发数据流，避开[整包读取的 1 MB 限制](https://edgeone.ai/document/52691)。访客成品里的首页、页头和首页启动包（`home`、`home?view=header`、`pages/home-v1`）和对话、自动任务、电脑卡顿、图表一样，按目录核对成品时刻，无需先读完整份正文。所有访客成品正文都走流式转发，只接受完整的 200 响应，遇到 206 局部正文就取消该流并回源。`Server-Timing` 里的 `live_body_headers` 只计到收到正文响应头，原来的整包计时项 `live_body` 已下线。边缘等到开头的有效字节并通过目录复核后才向浏览器发出响应头。此前空流或断流按读取失败处理，开始送出后中途断开由网页按原办法重读。
+实况读口返回带正文的 200 时，边缘直接转发数据流。访客成品里的首页、页头和首页启动包（`home`、`home?view=header`、`pages/home-v1`）和对话、自动任务、电脑卡顿、图表一样，按目录核对成品时刻，无需先读完整份正文。所有访客成品正文都走流式转发，只接受完整的 200 响应，遇到 206 局部正文就取消该流并回源。`Server-Timing` 里的 `live_body_headers` 只计到收到正文响应头，原来的整包计时项 `live_body` 已下线。边缘等到开头的有效字节并通过目录复核后才向浏览器发出响应头。此前空流或断流按读取失败处理，开始送出后中途断开由网页按原办法重读。
 
 边缘按正文前两个字节识别 gzip，兼容缺少压缩头的 `.json.gz` 和已解压却保留压缩头的响应。浏览器接受 gzip 时，原有压缩流直接送出。浏览器不接受时，压缩流边解压边送出。Cloudflare 提供了请求信息但没有原始客户端编码时，按不接受 gzip 处理。明文流标 `identity-stream`，原样交给网关，由网关按需压缩，边缘函数不再重新压缩。`X-Live-Compression` 用 `gzip-stream` 或 `identity-stream` 标明边缘函数交给网关的是压缩流还是明文流。
 
@@ -247,36 +247,15 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 网页每笔读取最多等 28 秒。等待分组、回原路、同批摘要和明细、改用旧接口重读都算在这一笔内。单件两分钟内的多轮重试仍逐笔计时。智能体开场和钩子来源暂不可用时，边缘原样转发这两项的 503 和正文，网页只重试对应读口。
 
-新读口回电脑最多等 22 秒，流式转发算到收到首个非空数据块，其余算到正文读完（EdgeOne 回源 fetch 的读超时 `eo.timeoutSetting.readTimeout` 一并设为 22000 毫秒，平台默认 15 秒）；可重读访客成品的 GET 请求共用 26 秒边缘总预算，扣除首次读云耗时，另留 8 秒给关机探测、重读和终检。探测先行最多 1 秒，慢时与重读并行。边缘只向源站发送 `X-Live-Origin-Budget-Ms`，告知本次可等的毫秒数。本人带设备头请求、直连电脑接口与 HEAD 仍保持 22 秒，旧入口 `/computer-access/state` 等 6 秒。回源失败后，EdgeOne 并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Cloudflare Worker 每分钟更新一次，两路连续 3 次探测都不通、跨满 2 分钟且心跳中断超过 90 秒时确认失联，通常需 2～3 分钟。边缘只采信 10 分钟内的探测记录，按确认的失联起点标记关机；单条隧道故障或服务报错不算关机。原 Google Apps Script 仅作应急回退，缺少诊断字段时仍要求持续失联满 20 分钟。两份依据均确认在线（非关机、非 503 且非本人设备头）的访客 GET 短时回源断连/502/504 时，若 OSS 目录非 404、公开规则与快照精确一致、按上述逐路时刻仍在有效期内（常规 30 分钟、低频 60 分钟）且目录终检通过，则直接交付该 OSS 成品不断档；其余两份依据未能确认或任一门禁不满足时，继续按原错返回并显示正在重连。根首页副屏的边缘失败回包只带状态和时刻，浏览器另按[副屏说明](../site-v2/home-build/site/AGENTS.md)显示当天读数。`/computer-access/state` 回源失败时返回 504。
+新读口回电脑最多等 22 秒，流式转发算到收到首个非空数据块，其余算到正文读完，由 `AbortController` 按时中止。可重读访客成品的 GET 请求共用 26 秒边缘总预算，扣除首次读云耗时，另留 8 秒给关机探测、重读和终检。探测先行最多 1 秒，慢时与重读并行。边缘只向源站发送 `X-Live-Origin-Budget-Ms`，告知本次可等的毫秒数。本人带设备头请求、直连电脑接口与 HEAD 仍保持 22 秒，旧入口 `/computer-access/state` 等 6 秒。回源失败后，边缘函数并行查两份关机依据。OSS 的 `policy-11` 元数据包提供采样时刻和 Windows 正常关机凭据。Cloudflare Worker 每分钟更新一次，两路连续 3 次探测都不通、跨满 2 分钟且心跳中断超过 90 秒时确认失联，通常需 2～3 分钟。边缘只采信 10 分钟内的探测记录，按确认的失联起点标记关机；单条隧道故障或服务报错不算关机。原 Google Apps Script 仅作应急回退，缺少诊断字段时仍要求持续失联满 20 分钟。两份依据均确认在线（非关机、非 503 且非本人设备头）的访客 GET 短时回源断连/502/504 时，若 OSS 目录非 404、公开规则与快照精确一致、按上述逐路时刻仍在有效期内（常规 30 分钟、低频 60 分钟）且目录终检通过，则直接交付该 OSS 成品不断档；其余两份依据未能确认或任一门禁不满足时，继续按原错返回并显示正在重连。根首页副屏的边缘失败回包只带状态和时刻，浏览器另按[副屏说明](../site-v2/home-build/site/AGENTS.md)显示当天读数。`/computer-access/state` 回源失败时返回 504。
 
 尝试读成品时发生异常，回电脑的响应带 `X-Live-Edge-Error`，给出步骤、错误类型和可公开的消息，不包含正文、目录地址或请求凭据。没有这一路、已经过期等正常回源情况不报执行异常。
 
 实况按[实况已定状态](../site-v2/live/AGENTS.md#已定照做不再问本人)展示。云端确认 Windows 正常关机或外部探测确认主机失联时，页顶显示关机和离线起点。其余断连时写正在重连。已接入上海的公网实况页，首开仍空白，主读失败或五秒未收齐正文时，先查[最后一份公开数据](#访客直读)。已有正文时仍按原三次失败判断断连。电脑在线但首页或各大列表中某项读不到时，两版都可用上海仍单独核准的最新公开记录暂时补上这一项。故障照报，原路继续更新，新数到达即接替。断连时横幅标明公开备用。每份备用都标明来源和原采样时刻（北京时间），非当天带月日，跨年带年份。首页沿用原有两栏和顺序，有正文的卡展示正文和采样时刻，还在等读数时只显示加载细条。没有可用缓存时保留标题，原位提示等待重连，单件详情等电脑连上再看。计划任务卡的采样时刻与页顶横幅相同则只在横幅写，卡内统计各自的时刻照常显示。验收须看到正文和原时刻，核对[收紧公开后的处理](design/panel-content-contract.md#收紧公开以后)和恢复后的新读数。
 
-`live.wly0829.cn` 的实时状态转发由腾讯云 EdgeOne Pages（现称 Makers）项目承载。以后把 `edge/edgeone/edge-functions/[[path]].js` 的改动推送到 main，GitHub 工作流会更新函数专用部署分支，EdgeOne 自动发布；需要重发同一版时，也可以用下面的一条命令完成，无需再登录腾讯云。普通请求是“把最新 main 的 live 转发函数上线”，完成后应从公网主入口读到实际的新行为。前面的 `publish_site.py` 只更新 OSS 与 GitHub Pages，不会更新 EdgeOne 函数。
+`live.wly0829.cn/*` 由 Cloudflare Worker `wly-live` 转发。源码只维护在 [edge/cloudflare](../edge/cloudflare/README.md)。推送 main 和运行 `publish_site.py` 都不会部署 Worker。获准单独发布时，在仓库根目录核对目标提交，完成[本地检查](#发版前的三项核对)，再执行 `npx wrangler deploy --config edge/cloudflare/wrangler.toml`。
 
-工作流使用 GitHub 自带的仓库写入权限，通过 Git API 将当前 main 的 `edge/edgeone` 文件树直接复用为同仓库 `edgeone-live` 分支的根文件树；不 checkout 全仓库，不需要腾讯云令牌。首个提交没有父提交，后续提交只接续该部署分支自身历史，普通快进更新，不把 main 的全站历史带入部署分支。main 始终是函数源码的编辑入口，`edgeone-live` 是工作流生成的部署结果，不在上面手工维护另一份源码。
-
-每次 main 推送都会运行该工作流，但函数文件树相同时不生成新提交，也不触发部署分支更新；这项过滤在 GitHub 工作流中完成，不是 EdgeOne 路径过滤。日常部署只需把函数改动推送到 main；需要强制重部署时执行：
-
-```powershell
-gh workflow run edgeone-live.yml --repo wlyaaaaa/wly0829.cn --ref main -f redeploy=true
-```
-
-`redeploy=true` 即使函数文件树不变，也会创建新的部署提交，触发 EdgeOne 自动发布。工作流每次读取当前 main，排队的旧事件不会把部署分支退回旧源码。上述命令沿用已配置的 GitHub CLI 身份，不调用浏览器登录。
-
-每次发布保留 main 源码提交、函数文件树 SHA、部署分支提交、工作流结果与 EdgeOne 部署 ID；平台显示成功后，再对 `https://live.wly0829.cn/computer-access/state?view=cockpit` 执行现行 live 验收。匿名请求只返回 `notifier` 下的 `last_checked_at`、`failing_since` 和 `waiting`；在已配对设备上核对 `pcconfig.cockpit-view.v1` 精简视图。另用本次改动的实际读口确认新版转发行为。响应大小随当前数据变化，不用固定字节数判定成功。工作流成功只说明部署分支已更新，不能代替 EdgeOne 成功记录及公网回读；失败也不能用旧成功部署的响应冒充本次发布通过。
-
-暂停自动入口使用 GitHub 工作流的[停用命令](https://cli.github.com/manual/gh_workflow_disable)，恢复使用[启用命令](https://cli.github.com/manual/gh_workflow_enable)：
-
-```powershell
-# 暂停：停止 main 推送后生成新的 EdgeOne 部署提交。
-gh workflow disable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
-# 恢复：启用后，执行上面的 redeploy 命令发布当前 main。
-gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
-```
-
-停用工作流不会撤回线上部署或关闭 live 服务，期间 main 的函数改动不会自动上线；恢复后显式重部署当前 main，避免遗漏停用期间的改动。EdgeOne 的生产自动部署复选框由平台默认开启且不可操作，因此停止入口在 GitHub 工作流一侧。
+记录源码提交、Cloudflare 返回的版本与实际部署时刻，另从公网核对本次改动的读口、跨域预检和 `https://live.wly0829.cn/computer-access/state?view=cockpit`。旧读口的匿名请求只返回 `notifier` 下的 `last_checked_at`、`failing_since` 和 `waiting`，已配对设备核对 `pcconfig.cockpit-view.v1` 精简视图。响应大小随数据变化，不用固定字节数判定成功。项目页第 15 项把外探结果、源码更新与部署回执分开显示。只有 `deployed_at` 代表真实部署，缺回执时只报外探状态和已有的源码更新信息。
 
 本机的规则页自动任务使用 `tools/update-rules-daily.py` 检查版本，由 PCConfig 登记和开启发布。启用发布或预演时，日更先冻结规则。版本变了就用最近成功发布的源码组装、扫描和预演，只换规则页及其资源和发布所需的站点控制文件。预演和正式发布都核对增、改、删，非规则资源有变动就记失败，停止发布。日更跳过旧对象回收。
 
@@ -284,9 +263,11 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 ## 访客直读
 
-公网实况页断连或电脑在线但首页、各大列表中个别读数暂不可用时，两版都在原站域名匿名读取上海仍获准的最新公开记录。主目录 `index.json` 的 `offline_generation` 必须等于 `generations[0].id`，只取该代列出的本路，取前取后都核规则、受众、代号和文件。分组只看自己 `.state.json` 的 `ready` 或已核准正常关机的 `host_off`，前后核准同组、同规则、`offline_generation` 与 `generation` 相同，整组展示。不用 `shared`、上一代或随站旧稿补缺。在线直读开关 `direct_read` 只管在线。普通目录沿用[各读口的 30 或 60 分钟期限](#edgeone-live-函数单独发布)，独立分组以各自状态中的 `valid_until` 为准。公开备用每次核准后只供查看，旧数不算本轮新读数，不能据此判断主机在线、确认本人身份、接着翻页或办理。停公开或撤回立即收起相应内容，迟到的备用不能盖过撤回或已恢复的新数。根首页副屏仍只看当天。
+公网实况页断连或电脑在线但首页、各大列表中个别读数暂不可用时，两版都在原站域名匿名读取上海仍获准的最新公开记录。主目录 `index.json` 的 `offline_generation` 必须等于 `generations[0].id`，只取该代列出的本路，取前取后都核规则、受众、代号和文件。分组只看自己 `.state.json` 的 `ready` 或已核准正常关机的 `host_off`，前后核准同组、同规则、`offline_generation` 与 `generation` 相同，整组展示。不用 `shared`、上一代或随站旧稿补缺。在线直读开关 `direct_read` 只管在线。普通目录沿用[各读口的 30 或 60 分钟期限](#cloudflare-live-函数单独发布)，独立分组以各自状态中的 `valid_until` 为准。公开备用每次核准后只供查看，旧数不算本轮新读数，不能据此判断主机在线、确认本人身份、接着翻页或办理。停公开或撤回立即收起相应内容，迟到的备用不能盖过撤回或已恢复的新数。根首页副屏仍只看当天。
 
-正式站未配对访客打开实况页，已有独立上海分组的读口仍按下文走各自分组。[在线现读的请求](#edgeone-live-函数单独发布)跳过普通目录。其余默认读口先查上海 OSS 无缓存目录 `live/v1/visitor-content/index.json`，只认当次 `generations[0].routes` 所列的完整查询。计划任务默认名册的续页也查这个目录，只直读和首批同代的正文。原路先返回不带该代号的其他批次时，等直读在原时限内核完；停公开、撤回和关机仍优先。本人版直连电脑。访客手点刷新、单件详情、其他续页和办事仍走原路。开关是目录顶层布尔值 `direct_read`，没有明确开启就沿原路，每次开页只多读一次目录。首次打开也不抢先发边缘请求。开着时不等首页合包。除下述硬件外，开始后 2.8 秒未确认就并发走原路，先有可用结果的先用。目录、正文缺失或核对失败立刻回原路。
+正式站未配对访客打开实况页，已有独立上海分组的读口仍按下文走各自分组。[在线现读的请求](#cloudflare-live-函数单独发布)跳过普通目录。其余默认读口先查上海 OSS 无缓存目录 `live/v1/visitor-content/index.json`，只认当次 `generations[0].routes` 所列的完整查询。计划任务默认名册的续页也查这个目录，只直读和首批同代的正文。原路先返回不带该代号的其他批次时，等直读在原时限内核完；停公开、撤回和关机仍优先。本人版直连电脑。访客手点刷新、单件详情、其他续页和办事仍走原路。开关是目录顶层布尔值 `direct_read`，没有明确开启就沿原路，每次开页只多读一次目录。首次打开也不抢先发边缘请求。开着时不等首页合包。除下述硬件外，开始后 2.8 秒未确认就并发走原路，先有可用结果的先用。目录、正文缺失或核对失败立刻回原路。
+
+同页的匿名边缘请求共用一次 60 秒冷却。`live.wly0829.cn` 返回 429 时立即开始倒数。浏览器在线时，跨域失败、网络错误和超时连续两次，且上海 `fallback.json` 能读到，才按相同间隔重试。主动取消不计。冷却期间新开的明细、续页沿用剩余时间，上海直读、公开许可和撤回仍照常核对。手动重读或切回本人模式立即解除边缘冷却。
 
 访客在实况首页和电脑页每 30 秒查一次上海公开目录。优先取当前代 `routes["computer/hardware"]` 指向的正文。只有目录缺这一路时，才从同代 `computer` 取 `metrics`、`at` 和 `home_cpu`，保留各项实际采样时刻。硬件不在 2.8 秒时并发请求边缘，等直读失败或超时再走原路。
 
@@ -308,7 +289,7 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 项目总页 `/live/projects/` 的未配对访客从 `projects` 组读完整的在用名册 `projects?state=active`，按原采样时刻显示。电脑大本营和电脑心电图项目页仍优先用 `blackbox` 组；其余项目单页 `/live/project/?id=…` 的未配对访客直接在线按需读取原入口 `projects/<id>`，不再把单页正文塞进 `projects` 组。页眉和另取的默认读数按普通目录开关取，翻页和配对设备沿用原路。
 
-断连时，项目冻结名册、项目变化和安全页的 24 小时、七天读数先看各自已核准的组包。组里未带的读口与自动任务类别的轮次，按完整查询从普通目录单独核准，和主表的公开规则须一致。目录撤下一项时保留仍获准的主表。智能体开场只等电脑恢复，不查普通目录。配对设备此时选择本人模式，在原页提示数据来源并重试，限流中等原倒数结束。页眉版名跟着实际正文，恢复后自动显示本人版。
+断连时，项目冻结名册、项目变化和安全页的 24 小时、七天读数先看各自已核准的组包。组里未带的读口与自动任务类别的轮次，按完整查询从普通目录单独核准，和主表的公开规则须一致。目录撤下一项时保留仍获准的主表。智能体开场只等电脑恢复，不查普通目录。配对设备此时从公开版切回本人模式，在原页立即直连电脑。本人直连本身收到 429 时，仍按该读口原倒数重试。页眉版名跟着实际正文，恢复后自动显示本人版。
 
 发前量数用独立的匿名无头 Chrome。在导航前用 Playwright 注入 `context.add_init_script("window.__visitorDirectQA = { enabled: true, trace: [] };")` 强制打开实况各页普通目录的 `direct_read`，`enabled: false` 强制只走原路；测试正常开关时省略 `enabled`，只留 `trace: []`。用本机候选静态文件回应正式站来源的请求，实况读口仍访问公网，避免本机预览来源看不到 OSS 响应的 `Date`。`trace` 记录普通目录候选读口实际选的路、代号和回包时刻。这个入口只供浏览器测试，普通访问没有开关；强制开不用于测撤回。
 

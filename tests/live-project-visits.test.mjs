@@ -128,6 +128,23 @@ test('visit charts retry only the missing section, pause when hidden and ignore 
   page.clear();
 });
 
+test('边缘外探、源码更新与真实部署各用自己的时刻，旧回执仍显示原平台', () => {
+  const js = source('site-readings');
+  const Live = { automaticResult: row => row, automaticTime: at => at || '' };
+  const render = vm.runInNewContext(js.slice(js.indexOf('function probeRow('), js.indexOf('const probeMissReasons')) +
+    ';edgeRelease', { window: { Live }, esc: String });
+  const row = { state: 'ok', at: '12:30', source_commit_at: '12:00', source_commit_message: '改进转发' };
+  const draw = () => render(row, '11:30', [], 'ok').split('</li>')[1];
+  assert.match(draw(), /EdgeOne.*上次发布 12:30/);
+  row.provider = 'cloudflare';
+  assert.match(draw(), /Cloudflare 边缘.*线上正常 · 12:30.*源码最近更新 12:00（改进转发）/);
+  assert.doesNotMatch(draw(), /发布|部署/);
+  delete row.source_commit_at;
+  assert.doesNotMatch(draw(), /源码|改进转发/);
+  row.deployed_at = '12:15';
+  assert.match(draw(), /上次部署 12:15/);
+});
+
 test('visitor filter shows progress, rolls back on timeout and polls the displayed page silently', async t => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const events = {}, addEventListener = (name, cb) => { events[name] = cb; };

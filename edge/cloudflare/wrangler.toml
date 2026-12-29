@@ -7,8 +7,3 @@ routes = [{ pattern = "live.wly0829.cn/*", zone_name = "wly0829.cn" }]
 
 [vars]
 LIVE_ORIGIN = "https://mcp.wly0829.cn"
-
-[build]
-# Wrangler runs custom commands from the caller's directory, even with --config.
-command = '''node -e "import(require('node:fs').existsSync('edge/cloudflare/build.mjs') ? './edge/cloudflare/build.mjs' : './build.mjs')"'''
-watch_dir = "../edgeone/edge-functions"

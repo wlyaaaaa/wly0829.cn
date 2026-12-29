@@ -1,9 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { gzipSync } from 'node:zlib';
-import '../edge/cloudflare/build.mjs';
-import edge from '../edge/edgeone/edge-functions/[[path]].js';
-const { default: worker } = await import('../edge/cloudflare/worker.js');
+import worker from '../edge/cloudflare/worker.js';
 
 const base = 'https://live.wly0829.cn/computer-access/live/v1/';
 const env = { LIVE_ORIGIN: 'https://origin.invalid' };
@@ -52,13 +50,17 @@ test('Worker matches origin failures and never caches 429/502/503/504', async t 
   });
   for (status of [429, 502, 503, 504]) {
     const request = new Request(base + 'home', { headers });
-    const reference = await edge({ request, env }), response = await worker.fetch(request, env);
-    assert.equal(response.status, reference.status);
+    const response = await worker.fetch(request, env);
+    assert.equal(response.status, status === 429 ? 429 : 503);
     assert.equal(response.headers.get('Cache-Control'), 'no-store');
-    assert.deepEqual([...response.headers], [...reference.headers]);
-    assert.equal(await response.text(), await reference.text());
+    if (status === 429) assert.equal(await response.text(), quota);
+    else if (status === 503) assert.deepEqual(await response.json(), { error: 'live_source_unavailable' });
+    else {
+      assert.equal(response.headers.get('X-Live-Connection'), 'unreachable');
+      assert.equal((await response.json()).error, 'snapshot_unavailable');
+    }
   }
-  assert.equal(requests, 8);
+  assert.equal(requests, 4);
 });
 
 test('Worker cancels an unresponsive origin and honors the original client gzip preference', async t => {

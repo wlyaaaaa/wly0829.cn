@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
-import handle from '../edge/edgeone/edge-functions/[[path]].js';
+import handle from './cloudflare-edge-loader.mjs';
 
 const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
 const index = new URL('visitor-content/index.json', oss).href;

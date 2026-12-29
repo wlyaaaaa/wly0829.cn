@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import onRequest from '../edge/edgeone/edge-functions/[[path]].js';
+import onRequest from './cloudflare-edge-loader.mjs';
 
 test('edge returns headers before the full body and streams without JS recompression', { timeout: 1000 }, async () => {
   const original = globalThis.fetch, originalCompression = globalThis.CompressionStream;

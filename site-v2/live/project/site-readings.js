@@ -239,7 +239,14 @@
     const website = probeRow('网站', siteTone, published ? `${separateAttempt ? '上次成功' : '上次发布'} ${published}` : attemptParts.length ? '发布回执' : missingReading(),
       attemptParts.join(' · '), separateAttempt ? 'site-publish-attempt' : '');
     let edge = '';
-    if (r) {
+    if (r && row.provider === 'cloudflare') {
+      const deployed = L.automaticTime(row.deployed_at), updated = L.automaticTime(row.source_commit_at);
+      const status = r.state === 'ok' ? '线上正常' + (r.at ? ' · ' + r.at : '') : r.text;
+      const when = deployed ? '上次部署 ' + deployed : updated && '源码最近更新 ' + updated;
+      const message = deployed ? row.deployment_message : row.source_commit_message;
+      const detail = [r.detail && esc(r.detail), when && esc(when + (message ? '（' + message + '）' : ''))].filter(Boolean).join('<br>');
+      edge = probeRow('Cloudflare 边缘', r.state, status, detail, 'site-edge-deployment');
+    } else if (r) {
       const paused = row.disabled_manually === true, deployed = L.automaticTime(row.deployed_at);
       const status = paused ? `自动发布暂停${r.at ? ` · ${r.at} 起` : ''}`
         : r.state === 'ok' && r.at ? `上次发布 ${r.at}` : r.text;

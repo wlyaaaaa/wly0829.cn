@@ -2,7 +2,7 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 
 test('offline usage at every range or cursor returns only fallback metadata', async (t) => {
-  const {default: handle} = await import('../edge/edgeone/edge-functions/[[path]].js');
+  const {default: handle} = await import('./cloudflare-edge-loader.mjs');
   const packet = {viewer: {kind: 'public'}, data: {recent: [{name: 'saved'}]}};
   const at = '2026-11-20T10:00:00.000Z';
   const origin = 'https://origin.invalid';
