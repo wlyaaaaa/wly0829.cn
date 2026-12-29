@@ -64,7 +64,7 @@ SCENES = {
     '操作电脑': ('@A* 走指定设备与本人 Chrome。Antigravity 可用内置浏览器自查免登录公开页和普通本地预览，汇报页除外。', '后备 @R medium 读单页、xhigh 多步。GPT 不可用、无号可换且操作可安全重做，网页才转 @N*，新连接要本人允许。桌面等恢复。', '接得上指定设备和当前窗口，才能确认操作真正生效。'),
     '照清单': ('程序先量，再交 @A medium 或 @N*', '两家互备。只缺 @A 可用 @R medium。争议处 @A* 复看，审美单交 @O medium。', '可测的尺寸先量。识字、判断美感和发现整页错位是三种不同任务。'),
     '内容已定': ('@H xhigh 出分页、图表、常规对比初稿', '笔记本优先，允许时台式机同档接。仍不可用由原负责人完成。', '文字与数字齐全时侧重图表和分页，原负责人保留核数与定稿责任。'),
-    '文档、图文': ('@A medium 核清单、high 深查。@O medium 试读', '密集图表与音视频 @N*。读者后备 @N* 再 @A*，常规纯文字对照后备 @W*。', '查对错需看原件。试读只给成品，才能发现缺少背景的读者会在哪里误解。'),
+    '文档、图文': ('@A medium 核清单、high 深查。@O medium 试读', '密集图表与音视频 @N*。读者后备 @N* 再 @A*，常规纯文字对照后备 @W*。', '对外成品只看原稿，独立复述。非技术长方案和重要汇报页另按必办清单对比最简版，由 @O medium 负责。代码、工具、技术长方案和规则重构的对比交 @A high 或 @N high/xhigh。'),
     '复核': ('查代码、技术方案和架构对不对交 @A*，按清单核对用 medium。看取舍好不好，非 Claude 写的纯技术方案交 @W high，产品体验交 @O*。Claude 写的方案交 @A*（重大 xhigh），第三家 @N*。高危完整复核根派 @A max。', '仅缺 @A 时一般复核 @R*，深查 @R max。确认 GPT 整家不可用时，普通代码查错先 @W high 再 @O*。其他一般正确性复核用 @O*。完整复核仅 GPT 不可用或本人明确排除 @A，且可回退时，用 @W max。', '按错误类型和后果选择独立检查者。看见问题要能指出证据和触发条件。'),
     '笔记本和台式机': ('笔记本实操验收优先 @H*，台式机也可用。只核路径或版本可用 medium。', '在要求的电脑和应用上实操。远程操作指定电脑可以，只读材料筛选不能代验。专属入口按各自分工。', '调用记录只能证明发过指令，指定设备上的实际结果才能说明能用。'),
     '复杂自动化': ('跨应用多步流程首选 @N xhigh。需本人 Chrome、桌面或重代码终端交 @A*', '原负责人继续。跨应用后备 @W high，再回 @A*，专属入口照原场景。', '看整条流程多次都完成的比例。能否使用指定应用，优先于模拟成绩。'),
@@ -86,7 +86,7 @@ ROWS = [
          'N': ('-*', '主选缺席，资料以图表、录音或视频为主时直接由它接手。平常也可核原件。'),
          'H': ('~high', '只需要顺句或非正式摘要时可帮忙。材料齐全的比较初稿另用 xhigh。')}),
     (4, 'reader', '试读文稿', '另请没看过草稿的人试读，才容易看出哪里需要读者自己猜。',
-     '每篇只试读一轮，事实和规格另派核对。',
+     '对外成品只给原稿，试读一轮。事实和规格另派核对。本人已确认的定稿免核，保持原样。',
      'Claude 无法承接时先 @N*，Gemini 也不可用才换 @A*。三者都要用未参与写作的新对话。',
      '指出卡住的句子和读者可能误会的意思。', '第一次读这份稿子，哪些句子要看两遍？标出原句和容易误会的地方。', {
          'O': ('+medium', '另开没参与写作的对话，只给成稿。请它复述主张，标出容易误解的原句。'),
@@ -291,7 +291,7 @@ def substitutions(roster):
     image = roster['image_generation']
     sound = re.sub(r'\s*\(([^()]*)\)', r'（\1）', roster['sound_generation']['preferred_model_label']).strip()
     jobs = routing['automation_roles']
-    backups = sum(bool(role.get('fallback')) for role in jobs.values())
+    backups = sum(bool(role.get('fallbacks')) for role in jobs.values())
     total = len(ROWS) + 1  # 含按清单汇总的后台任务行
     actions = sum(bool(cells.get('U', ('',))[0]) for *_, cells in ROWS)
     names.update(IMAGE_PRIMARY=image['preferred_model_label'].strip(), IMAGE_FALLBACK=image['fallback_model_label'].strip(),
@@ -363,9 +363,9 @@ def automation(routing, names):
     for code, role in routing['automation_roles'].items():
         label, purpose = JOBS[code]
         main = describe(label, role, primary)
-        other = describe(label, role['fallback'], backup) if role.get('fallback') else '未设 · 等恢复'
-        if code == 'excerpt' and not role.get('fallback'):
-            other = '未设 · 超时交原文'
+        other = ' → '.join(describe(label, item, backup) for item in role.get('fallbacks', []))
+        if not other:
+            other = '未设 · 超时交原文' if code == 'excerpt' else '未设 · 等恢复'
         rows.append((label, purpose + '。' + JOB_WHY[code], main, other))
     cells = {}
     for alias in primary.keys() | backup.keys():
@@ -373,14 +373,12 @@ def automation(routing, names):
         for group, kind in [(primary, '主接'), (backup, '后备')]:
             for level, jobs in group.get(alias, {}).items():
                 notes.append(f'{level} {kind}{"、".join(jobs)}。')
-        if alias == 'W':
-            notes.append('普通条件复核也可能临时选它补位，仅限判断。')
         levels = '/'.join(primary.get(alias, {}))
         other = '/'.join(backup.get(alias, {}))
         cells[alias] = (('=' + levels if levels else '-' + other), ''.join(notes), other if levels else '')
-    row = (4, 'jobs', f'无人值守后台（{len(rows)} 项）', '各项独立到点运行。每一项只找自己的主选，下表列出每项的安排。',
+    row = (4, 'jobs', f'无人值守后台（{len(rows)} 项）', '各项独立到点运行。先用各自的主选，不能用时按表中顺序找后备。',
            '只判回执用 medium。仅当 @A 亲自操作网站完成多步恢复时才升 high，已有执行人就不另派。',
-           '按每项找后备。普通条件复核还可按平台补选，登录每轮只试一位。没有可用人选就等恢复，短摘要超时直接交原文。',
+           '按顺序跳过暂停或不可用的后备。登录每轮只试一位。没有可用人选就等恢复，短摘要超时直接交原文。',
            '逐项记录实际执行、卡点和恢复结果。', '列出这项后台任务由谁接、何时换人，再给最近一次实际运行的结果。', cells)
     return table('automation', ('自动任务', '负责什么，为什么这样派', '主选型号与档位', '固定后备'), rows), row
 

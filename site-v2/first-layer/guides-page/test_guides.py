@@ -86,6 +86,8 @@ class GuideBuild(unittest.TestCase):
         self.dist, self.owner = self.root / 'dist', self.root / 'owner'
         self.dist.mkdir()
         public, private = fixtures(self.root)
+        sections = json.loads((public / 'shortcuts.json').read_bytes())['sections']
+        self.shortcut_count = sum(len(section['shortcuts']) for section in sections)
         self.public = guide_pages.read_guides(public)
         with patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR=str(private), WLY_OWNER_GUIDES_OUT=str(self.owner)):
             self.record = assembly['build_owner_guides'](self.dist, self.public)
@@ -177,8 +179,9 @@ class GuideBuild(unittest.TestCase):
         self.assertEqual(len(d.select('.chapters a')), 6)
         self.assertEqual([s['id'] for s in d.select('article section')], [f'part-{i:02}' for i in range(1, 7)])
         self.assertEqual(d.select_one('.switcher [aria-current]')['href'], '/guides/shortcuts/')
-        self.assertEqual(len(d.select('.shortcut')), 34)
-        self.assertIn('Ctrl+Win+/', d.article.text)
+        self.assertEqual(len(d.select('.shortcut')), self.shortcut_count)
+        for keys in ('Ctrl+Win+/', 'Ctrl+Win+B', 'Win+V'):
+            self.assertIn(keys, d.article.text)
 
     def collaboration_doc(self):
         doc = BeautifulSoup((self.dist / 'guides/index.html').read_text('utf-8'), 'html.parser')
@@ -434,7 +437,8 @@ class GuideBuild(unittest.TestCase):
         for key in ['image_generation', 'sound_generation']:
             self.assertNotEqual(sync['routing_sha']({**data, key: {**data[key], 'dispatch': 'changed'}}), before)
         routing['automation_roles']['excerpt'].update(model_family='astra', effort='medium',
-                                                      fallback=dict(model_family='opus_56', effort='xhigh'))
+                                                      fallbacks=[dict(model_family='opus_56', effort='xhigh'),
+                                                                 dict(model_family='astra', effort='high')])
         for args in [('--check',), (), ('--check',)]:
             result = run(*args)
             self.assertEqual(result.returncode, 1)
@@ -444,9 +448,9 @@ class GuideBuild(unittest.TestCase):
         run('--check').check_returncode()
         doc = BeautifulSoup((self.root / 'body.html').read_text('utf-8'), 'html.parser')
         self.assertEqual([td.text for td in doc.select('.automation tbody td')][-2:],
-                         ['Astra 6.3 medium', 'Opus 5.6 xhigh'])
+                         ['Astra 6.3 medium', 'Opus 5.6 xhigh → Astra 6.3 high'])
         self.assertIn('medium', doc.select_one('.matrix tbody tr:last-child .branch').text)
-        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh', doc.select_one('#roster-matrix')['data-copy-text'])
+        self.assertIn('Astra 6.3 medium｜Opus 5.6 xhigh → Astra 6.3 high', doc.select_one('#roster-matrix')['data-copy-text'])
 
     def test_generation_change_drops_old_evidence(self):
         sync, template, data = self.ai_fixture()
@@ -640,7 +644,7 @@ class GuideBuild(unittest.TestCase):
             self.assertIn('<ol>', page['body_html'])
             self.assertIn('操作', page['toc_html'])
         self.assertIn('对外换了说法', data['pages']['example-c']['body_html'])
-        self.assertEqual(data['pages']['shortcuts']['item_count'], 34)
+        self.assertEqual(data['pages']['shortcuts']['item_count'], self.shortcut_count)
         dest = self.root / 'service'
         install = publish_site.install_owner_guides
         self.assertEqual(install(self.record, dest)['status'], 'installed')

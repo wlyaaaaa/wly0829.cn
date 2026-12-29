@@ -46,7 +46,7 @@
 
   <div class="basis-section" id="job-list">
     <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有固定后备，{{JOBS_NO_BACKUP}} 项未设固定后备</h3>
-    <p>主选不可用时找该项后备。普通条件复核还可按平台补选。登录时每轮只派一位可用的助手。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
+    <p>主选不可用时，沿箭头依次找后备，跳过已暂停或不可用的。主选恢复后自动切回。登录时每轮只派一位可用的助手。无人可接就暂停并提醒。短摘要超时直接交原文。</p>
     {{AUTOMATION}}
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/automation/">自动任务</a>再选类别。</p>
   </div><!-- end job-list -->
@@ -75,7 +75,7 @@
       </div>
       <div class="panel"><h4>核代码与试读</h4>
         <span id="ev-code" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A high / xhigh，AA 编码代理 <b>53.58 / 53.62</b>，只差 0.04 分。独立代码查错另看 Macroscope 的 195 次提交。@A high 报告属实率 92.4%，已知问题检出率 73.1%。</span>
-        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">试读时只给 @O medium 看成稿，让它先复述主张。对照事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
+        <span id="ev-reader" class="metric" data-model="OPUS_55" data-evidence-for="claude-opus-5-5">对外成品交给没参与写作的 @O medium，只看原稿，复述主张，指出歧义、难懂和可删的句子。主持对照原意定稿。核事实另派。成稿试读没有两代同档的中文误读检出率。网页审美与查错也分开，能选出好看的版式，未必能准确报出文字错位。</span>
         <p>跨家评方案时，非 Claude 的技术实现交 @W high，产品体验和文案交 @O*。Claude 的方案交 @A*，重大方案升 xhigh。</p>
       </div>
       <div class="panel"><h4>极难题与深层排障</h4>
@@ -625,7 +625,7 @@
         <tr data-kind="media"><th>{{SOUND_SHORT}}<br>缺文件或不可用</th><td>文件没取到，先凭任务编号补取。插件或额度确实不可用，再问有没有备用 Codex 账号。</td><td>没有备用账号先查本地素材。界面提示、节拍或测试可用简单合成音。写实音效缺素材就留白，注明动作和时间段。</td><td>保留原轨，只补缺段。回到标记的时间再听一次。</td></tr>
         <tr data-kind="account"><th>Claude 不可用</th><td>先查获准入口的 Antigravity 能否接同型号同档。@O 不能顶替 @W。</td><td>日常稿与改仓交 @A*，正式长稿交 @N xhigh / high，审美交 @N*。旧页按任务用 @N high / xhigh 或 @A xhigh。@S 批处理转 @A medium，读写代码用 high。</td><td>原入口安装验收等同型号同档。限定入口不跨家。</td></tr>
         <tr data-kind="account"><th>Gemini 缺型号或笔记本离线</th><td>笔记本离线、报错、缺额度或型号，回执允许才转台式机 @H 同档做只读快筛。其他端缺型号先问换 Antigravity 账号，等答。</td><td>确认无号或遇其他适用拒绝，快筛转 @W* 或 @A medium，精读转 @A* 或 @O*。@N 盲听可换 @H* 或全新 @A*。</td><td>没人能复听时，先不确认音频通过，其他部分继续。指定验收等原机。额度恢复，快筛先用笔记本。</td></tr>
-        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>按该项安排接替。普通条件复核还可按平台补选。无人接手时，说明原因，提醒并暂停该项。</td><td>等原入口恢复，不随对话换号。</td></tr>
+        <tr data-kind="job"><th>无人值守后台</th><td>按任务名查<a href="#job-list">固定后备表</a>。</td><td>依次找可用的后备。无人接手时，说明原因，提醒并暂停该项。</td><td>谁先恢复谁接手，主选恢复后切回。</td></tr>
       </tbody>
     </table>
     <p class="note">由接手者把这单做完。原入口实际能接单后，新任务才回去。其他独立工作继续。</p>

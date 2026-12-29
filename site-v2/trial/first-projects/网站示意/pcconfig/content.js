@@ -640,16 +640,17 @@ window.PAGE_DATA = {
       "width": 1983,
       "height": 793,
       "detail": [
-        "主屏变黑：认准是哪块屏，不改屏幕的排列；切换时弹一张小提示说成没成，不打断手上的事，开始菜单里也有这个开关。台式机连续 15 分钟无键鼠输入且无声音会自动黑屏，有输入或重新出声即可自动解除；按 `Ctrl+Win+R` 手动进入的黑屏则须再按一次热键解除。",
+        "主屏变黑：认准是哪块屏，不改屏幕的排列；切换时弹一张小提示说成没成，不打断手上的事。台式机连续 15 分钟无键鼠输入且无声音会自动黑屏，有输入或重新出声即可自动解除；按 `Ctrl+Win+R` 手动进入的黑屏则须再按一次热键解除。",
         "只剩一块屏：修好屏幕设置后，机箱上的副屏交给〔机箱小屏〕自己恢复，原先在用的帧率程序也要一并接回，跳过检查不算恢复；可以设成每 5 分钟和每次登录时自动查一次屏幕在不在。",
         "窗口置顶：按 Win + Ctrl + ↑，当前窗口会带上绿边，切到别的软件也还在最前面。再按一次取消。",
         "只盯窗口里的一小块：按 Win + Ctrl + ↓，点一下高亮的段落或拖框选一片，右上角就有一扇能拖动的实时小窗。原窗口最小化时画面暂停。鼠标移到小窗上按 Esc 关掉。",
         "台式机的键盘和鼠标垫由 SignalRGB 管灯光。键盘反复断开时，先关灯恢复打字，重新连好再恢复灯效。",
         "两台电脑上单按 F5 就能刷新网页，要用键帽上另一项功能才按住 Fn。",
         "桌面快捷键速查卡：按 `Ctrl+Win+/` 打开快捷键速查卡，再按一次、按 Esc 或点卡外区域关闭，串流桌面也能呼出。语音听写期间按 Esc 每次只消一层：优先关前台速查卡，其次关鼠标悬停的局部实时小窗，两者都没开时才取消还没输入的听写段落。",
+        "台式机突然卡顿时按 `Ctrl+Win+B`，后台会悄悄存下刚过去 2 分钟的现场。按 `Win+V` 打开快捷剪贴板，搜文字或截图，选好就能贴回原窗口。用法见〔电脑心电图〕总览第 8 屏和网站手册《台式机与笔记本快捷键》。",
         "仅我自己的桌面自启：QuickLook 与 Moonlight 这类桌面预览与串流交互工具限定只在我登录自己的控制台桌面时自启，AI 后台桌面不会重复拉起。",
         "颜色：同一台电脑按原来的颜色和 HDR（高动态范围显示）设置恢复；换了显示器按新屏的能力重选。",
-        "出处：`docs/recovery/primary_oled_blackout.md`、`docs/contracts/pcconfig.scheduled-tasks.md`、`docs/runtime/dashboard-api-contract.md`；`tools/PrimaryOledBlackout/`、`tools/DesktopIconController/`、`tools/Invoke-DisplayTopologyRecovery.ps1`、`tools/Release-StuckModifierKeys.ps1`、`docs/recovery/known_issues.md`（雷蛇键盘）"
+        "出处：`docs/recovery/primary_oled_blackout.md`、`docs/contracts/pcconfig.scheduled-tasks.md`、`docs/runtime/dashboard-api-contract.md`；`tools/PrimaryOledBlackout/`、`tools/DesktopIconController/`、`tools/Invoke-DisplayTopologyRecovery.ps1`、`tools/Release-StuckModifierKeys.ps1`、`docs/recovery/known_issues.md`（雷蛇键盘）、〔电脑心电图〕`TimeAudit.ahk`、`diagnostics/stutter_blackbox.py`、`clipboard_history/README.md`"
       ],
       "buttons": [],
       "imageText": "几处小机关\n\n主屏一键变黑：主屏是一块 OLED 屏（一直亮着同一个画面容易留下残影），按 Ctrl+Win+R，它显示全黑，远程连进来的那头照样看得到画面；再按一下恢复。\n桌面图标平时藏着，在主屏空白处双击才出来，30 秒后自己收起。\n显卡驱动和虚拟显示器（远程看电脑桌面时用的一块假屏幕）抢起来、只剩一块屏亮着时，把屏幕设置修回来。\n声音被蓝牙耳机、显示器或软件模拟出来的声卡抢走时，播放和通话的声音都拨回主板自带的音箱口。\n手已经松开，电脑却还以为 Shift、Ctrl、Alt、Win 键按着时，跟 AI 说一句就让它松开。\n要同时登录几个微信号，就一次把还没开的窗口开齐，已经开着的不重开。"
@@ -1900,14 +1901,15 @@ window.PAGE_DATA = {
       "width": 1983,
       "height": 793,
       "detail": [
+        "突然卡顿、掉帧时，按 `Ctrl+Win+B` 保存按键前 2 分钟的现场，不弹窗，也不切走当前窗口。过后告诉 AI “查最近一份卡顿现场”，它就能对照当时的进程、无响应记录和帧率找原因。",
         "查卡顿和两步清内存：查卡顿时只看记录，不顺手清内存。另叫 AI 在台式机腾内存，走两步：先自动无损回收空闲程序暂不用的物理内存，即使自动回收为零，再由当次 AI 复查占用大户、全部小进程合计、WSL 虚拟机缓存和可选实体桌面壁纸，优先走原程序释放或正常退出入口，保住在用功能和 Moonlight/Sunshine 串流不断流、拿不准先问；复测后分开报自动回收净降幅、AI 额外回收净降幅（没动就报 0 和原因）以及整机可用内存。",
         "那边给的记录：〔电脑心电图〕（左下角按钮）给出处理器、显卡、内存、硬盘、网络，和画面每秒刷新几次；用着、离开、关屏、锁屏、睡眠各多久；过热、内存紧张、硬盘慢、网络丢包、画面卡顿的时刻。",
         "此刻的快照：看处理器、内存和硬盘等整机读数。只有查询时段的终点离现在不超过两分钟、又没说跳过，才采这份。想知道哪个程序占得多，另查当时的程序明细。查以前的事不拼今天的快照。",
         "> 记录断档不等于睡着：电脑休眠、锁屏、关屏各是各的，不混为一谈。",
         "没取到的读数：温度、热点温度（显卡芯片上最热那一处的温度）、功耗这几样，这一次没取到有效读数，就照实写没取到，不拿别的数凑，也不当成正常。",
-        "不碰隐私：不看窗口标题和我具体在用什么；问“哪些程序用了多久”这类个人问题，走〔我的说明书〕（记我的偏好和习惯的项目）。",
+        "普通诊断摘要不看窗口标题和我具体在用什么。按快捷键另存的现场会记下前台窗口标题，只留在本机；问“哪些程序用了多久”这类个人问题，走〔我的说明书〕（记我的偏好和习惯的项目）。",
         "昨天还好好的怎么倒查：按指定时段或从上次正常到首次异常，倒查电脑软件、自启动记录、任务日志和在用项目的改动，分清系统记录时刻、提交时间、进入本机主线时间和快照时间，并核对故障时刻实际生效的版本。",
-        "出处：`SKILL.md`（默认 15 分钟、单次最长 168 小时都写在“Entries and bounds”）；PCConfig `tools/Get-ComputerStutterDiagnostic.ps1`；TimeAudit `TIMEAUDIT_DIAGNOSTIC_SUMMARY_CONTRACT.md`。临时清内存见 `SKILL.md` 和 PCConfig `docs/runtime/memory-guard.md`、`tools/quick_memory.py`；规则仓 `skills/cockpit/references/change-window.md`、`tools/change_window.py`、`tools/machine_events.py`"
+        "出处：`SKILL.md`（默认 15 分钟、单次最长 168 小时都写在“Entries and bounds”）；PCConfig `tools/Get-ComputerStutterDiagnostic.ps1`；TimeAudit `TIMEAUDIT_DIAGNOSTIC_SUMMARY_CONTRACT.md`。临时清内存见 `SKILL.md` 和 PCConfig `docs/runtime/memory-guard.md`、`tools/quick_memory.py`；规则仓 `skills/cockpit/references/change-window.md`、`tools/change_window.py`、`tools/machine_events.py`、TimeAudit `TimeAudit.ahk`、`diagnostics/stutter_blackbox.py`"
       ],
       "buttons": [
         {
