@@ -406,25 +406,12 @@ def rule_preflight():
     policy = rules.load_policy(json.loads(path.read_text('utf-8-sig')))
     if not (policy['replace'] or policy['hide']):
         raise ValueError('规则公开改写表为空')
-    pages = {'index.html': release / 'AGENTS.md'}
-    for topic, _ in rules.TOPICS:
-        source = release / f'docs/contracts/agents.{topic}.md'
-        if topic != 'antigravity-adapter' or source.is_file():
-            pages[f'topic-{topic}.html'] = source
-    matched = set()
-    for output, source in pages.items():
-        rules.REWRITE_RESULTS.clear()
-        public = rules.public_source(source.read_text('utf-8-sig'), output, policy)
-        if any(word in public for word in policy['hide']):
-            raise ValueError(f'{output} 改写后仍含应收起的词')
-        indices = (i for i, row in enumerate(policy['replace'], 1) if row.get('file', output) == output)
-        results = (r for r in rules.REWRITE_RESULTS if not r.get('kind'))
-        matched.update(i for i, r in zip(indices, results, strict=True) if r['occurrences'])
+    pages = rules.rule_sources(release, rules.resolve_topics(release))
+    rules.preview_sources(pages, policy)
+    rules.validate_replace_coverage(policy, rules.REWRITE_RESULTS, pages)
+    rules.check_common_cases(ROOT / 'site-v2/first-layer/rules-page/常见情形.json', policy)
     total = len(policy['replace'])
-    missing = sorted(set(range(1, total + 1)) - matched)
-    print(f'规则预检 {expected}：{len(pages)} 页，公开改写匹配 {total - len(missing)}/{total}', flush=True)
-    if missing:
-        raise ValueError(f'规则公开改写未覆盖，请核对替换表第 {missing} 项')
+    print(f'规则预检 {expected}：{len(pages)} 页，公开改写匹配 {total}/{total}', flush=True)
 
 
 def build(dist, full=False, cache_dir=None, *, record_local=False):

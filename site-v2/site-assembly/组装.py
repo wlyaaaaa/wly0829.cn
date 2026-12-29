@@ -1026,11 +1026,9 @@ def build_header():
 
 def generate_rule_pages():
     release = Path(os.environ[rules_snapshot.ENV])
-    topics = ['authorization', 'protected-actions', 'privacy-data', 'context-sources', 'execution-coordination',
-              'engineering-delivery', 'capabilities-runtime', 'rule-release', 'claude-adapter', 'codex-adapter']
-    if (release / 'docs/contracts/agents.antigravity-adapter.md').is_file():
-        topics.append('antigravity-adapter')
-    generated = [RULES_SRC / name for name in ['index.html', *(f'topic-{topic}.html' for topic in topics)]]
+    rules = runpy.run_path(str(RULES_SRC / 'build.py'))
+    topics = rules['resolve_topics'](release)
+    generated = [RULES_SRC / name for name in rules['rule_sources'](release, topics)]
     sources = input_key([*rule_inputs(release), RULES_SRC / 'build.py', RULES_SRC / 'template.html',
                         RULES_SRC.parent / '目录.json', RULES_SRC.parent / '常见情形.json',
                         S / '配置/规则公开改写.json', HEADER_SRC / 'index.html', WALL_SRC / 'index.html'])

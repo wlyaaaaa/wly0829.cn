@@ -59,6 +59,87 @@ try {
 }
 
 const distHtmlFiles = distFiles.filter((file) => path.extname(file).toLowerCase() === ".html");
+const rulesPolicyPath = path.join(projectRoot, "site-v2/配置/规则公开改写.json");
+const rulesPolicy = await readFile(rulesPolicyPath).catch(error => {
+  if (error.code !== "ENOENT") throw error;
+  return null;
+});
+const ruleFindings = [], rulePages = [];
+for (const file of distFiles) {
+  const relative = path.relative(distRoot, file).replaceAll("\\", "/");
+  if (/(^|\/)(owner-rule-pages\/|规则公开改写\.json$)/i.test(relative)) {
+    ruleFindings.push({ file: "dist/" + relative, type: "private_rule_artifact" });
+  }
+  if (/^rules\/[^/]+\.html$/i.test(relative)) rulePages.push(relative);
+}
+if (rulesPolicy) {
+  // Use the standard HTML parser so inline tags and character references cannot split a word.
+  const result = execFileSync(process.platform === "win32" ? "python" : "python3", ["-B", "-X", "utf8", "-c", String.raw`
+import html, json, re, sys
+from html.parser import HTMLParser
+from pathlib import Path
+
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.marked, self.parts = False, []
+    def handle_starttag(self, tag, attrs):
+        self.marked |= 'data-rule-public-mark' in dict(attrs)
+    def handle_data(self, data):
+        self.parts.append((self.getpos()[0], data))
+
+def check(path, name, words, page=None):
+    try:
+        raw = path.read_text('utf-8-sig')
+    except (OSError, UnicodeError):
+        errors.append(dict(file=name, type='rule_input_unreadable'))
+        return
+    if page:
+        page.feed(raw)
+        page.close()
+        if not page.marked:
+            errors.append(dict(file=name, type='rule_public_mark_missing'))
+        parts = page.parts
+        decoded = html.unescape(raw)
+    else:
+        parts = []
+        decoded = re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m[1], 16)), raw)
+    plain = ''.join(text for _, text in parts)
+    for index, word in enumerate(words, 1):
+        for text, spans in ((raw, None), (decoded, None), (plain, parts)):
+            at = text.find(word)
+            if at >= 0:
+                break
+        else:
+            continue
+        line = 1
+        if spans:
+            for line, text in spans:
+                if at < len(text):
+                    break
+                at -= len(text)
+        errors.append(dict(file=name, type='rule_hidden_word', word_index=index,
+                           line=line + text.count('\n', 0, at)))
+
+errors = []
+policy, pages = json.load(sys.stdin)
+try:
+    table = json.loads(policy.lstrip('\ufeff'))
+    words = [] if isinstance(table, list) else table.get('收起的词', [])
+    if not isinstance(words, list) or not all(isinstance(w, str) and w for w in words):
+        raise ValueError
+except (ValueError, AttributeError):
+    errors.append(dict(file='规则公开改写.json', type='rule_policy_invalid'))
+    words = []
+for file in pages:
+    check(Path(sys.argv[1]) / file, 'dist/' + file, words, Page())
+if words:
+    check(Path('site-v2/first-layer/rules-page/常见情形.json'), '常见情形.json', words)
+print(json.dumps(errors))
+`, distRoot], { cwd: projectRoot, windowsHide: true, input: JSON.stringify([rulesPolicy.toString("utf8"), rulePages]) });
+  ruleFindings.push(...JSON.parse(result));
+}
+findings.push(...ruleFindings);
 if (distFiles.length) {
   const baseline = execFileSync(process.platform === "win32" ? "python" : "python3", ["-B", "-X", "utf8", "-c",
     "import json,sys; from site_public_words import scan_baseline; print(json.dumps(scan_baseline(sys.argv[1]),ensure_ascii=False))",
@@ -119,6 +200,7 @@ const policyFiles = files.filter(file => {
     "scripts/verify-public-content.mjs", "scripts/prepare-oss-release.py"].includes(relative);
 });
 const policyDigest = createHash("sha256");
+if (rulesPolicy) policyDigest.update(rulesPolicyPath).update("\0").update(rulesPolicy);
 for (const file of policyFiles.sort()) policyDigest.update(file).update("\0").update(await readFile(file));
 const policy = policyDigest.digest("hex"), full = forceFull || cache.policy !== policy;
 const accepted = {}, scanned = new Set();
@@ -162,6 +244,7 @@ const report = {
   schema: "wly.public-content-gate.v1",
   status: findings.length ? "block" : "pass",
   scan_mode: full ? "full" : "incremental",
+  rules_public_gate: { status: !rulesPolicy ? "skipped" : ruleFindings.length ? "block" : "pass" },
   source_scanned_file_count: sourceFiles.filter(file => scanned.has(file)).length,
   source_total_file_count: sourceFiles.length,
   dist_scanned_file_count: distFiles.filter(file => scanned.has(file)).length,
