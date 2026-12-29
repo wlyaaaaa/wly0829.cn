@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=1440">
 <title>外出、双机串流与手机联动卡点速查 · 手册</title>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9275a177916c23fbb52a2e2b0310d1dcfee78a92126b065f9f1289aea9bda552/header/topbar.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/414af69fb6a8d8b6a2d9fc970d925d5b6a0f7685787236220f10e5607c1781bd/guides/guides.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b59bedb4a400fc66636ead2fa6ffd382ed208837b73f82b993079d692eae8b54/guides/guides.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e1bfed1ee48d920a830f0b7b7a3a1a89fd4189b5949aa31bc1524b282341f197/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e3ec80613cba5cb92e6fe53fb2bf4d1c997e2ba68951479b0a100d558b1c5b61/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/34cdc51d4acd58fd5c736348e0b04b6ad98d1004bc21af38950e13ce5362f36a/motion/motion.js"></script>
@@ -21,8 +21,8 @@
 <meta property="og:description" content="在笔记本上接着用家里的台式机，查怎样连桌面、切回本地、跨机传件、断线接手和用手机远控。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d932d069f617128ed81ba3ec3a22a56a41f0c307db392e72df818d24369f8d66/%E5%85%AC%E7%94%A8/fonts/ui-620b2c9a9bf436cc.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d932d069f617128ed81ba3ec3a22a56a41f0c307db392e72df818d24369f8d66/%E5%85%AC%E7%94%A8/fonts/ui-620b2c9a9bf436cc.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/898bac521d4c9f91b5333cab15ee08f7516e909e52a86891897bfb1ca3bf4479/%E5%85%AC%E7%94%A8/fonts/article-dd919f870a85957b.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/898bac521d4c9f91b5333cab15ee08f7516e909e52a86891897bfb1ca3bf4479/%E5%85%AC%E7%94%A8/fonts/article-dd919f870a85957b.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b82f0455714aba7ccb1193ddf8934fa0050f723f8ee139683cbee4832ae2bb09/%E5%85%AC%E7%94%A8/fonts/ui-7bf0967d6c6e8159.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b82f0455714aba7ccb1193ddf8934fa0050f723f8ee139683cbee4832ae2bb09/%E5%85%AC%E7%94%A8/fonts/ui-7bf0967d6c6e8159.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3fe93dadfd3de0d010dfda213f1a0b6b65b4e9f240e7620e245cae9cef801d18/%E5%85%AC%E7%94%A8/fonts/article-506a2336a9d8fd58.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3fe93dadfd3de0d010dfda213f1a0b6b65b4e9f240e7620e245cae9cef801d18/%E5%85%AC%E7%94%A8/fonts/article-506a2336a9d8fd58.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -105,7 +105,7 @@
 3. 黑屏、有声无画或连不上桌面：启动或恢复桌面的请求最多等 4 分钟，接通后最多等 60 秒收首批画面。意外断流时清理旧连接，4 秒后自动重试，连续失败最多重试 2 次。Esc 取消等待。仍黑屏就从「备用远控」限时开启 UU 远程或 ToDesk 再连。实体主屏黑幕只黑家里显示器、不会遮挡远程画面（默认排除串流捕获），远程黑屏别盲按 Ctrl+Win+R。
 4. 刚连上就定格，或 AI 在台式机后台桌面（另一个 Windows 会话）注销切换约 1 秒后画面冻住：按 Ctrl+Alt+Shift+D 最小化串流窗口再切回。仍定格按 Ctrl+Alt+Shift+Q 断开，再连 台式机 → Desktop；仍不动就从「备用远控」限时开启 UU 远程或 ToDesk。只重连画面，不退出台式机游戏或程序，不改显示排列。
 5. 主屏关掉或掉线：优先抓物理主屏。Windows 确认主屏离线、备用屏可用时，自动改抓 2880×1800 HDR 备用虚拟屏 MTT1337 VDD。刚有显卡故障时，至少连续 15 分钟没有新故障才会恢复主动换屏。断开重连仍能重新选屏。没有画面再限时开备用远控。
-6. 远程画面正常，想让家里 OLED 主屏全黑防烧屏：在远程桌面按 Ctrl+Win+R，或点台式机开始菜单 → 主屏息屏切换。顶部居中白卡闪 1.5 秒；绿点是黑幕开，远程仍见桌面和光标。再按一次，灰点是黑幕关，实体屏恢复。
+6. 远程画面正常，想让家里 OLED 主屏全黑防烧屏：在远程桌面按 Ctrl+Win+R。顶部居中白卡闪 1.5 秒；绿点是黑幕开，远程仍见桌面和光标。再按一次，灰点是黑幕关，实体屏恢复。
 7. 游戏鼠标移动异常或点不到菜单底边：松开鼠标键、让串流窗口获得焦点，按 Ctrl+Alt+Shift+M 手动切换游戏鼠标。手动切换后，在当前这个游戏窗口里不会被后台再自动改回原模式，试点菜单下沿。退游戏或切回桌面自动恢复原模式，不改 DPI 和灵敏度。
 8. 重启停在登录页：主机在线时到「授权与状态 → Windows」（/computer-access/#cell-win）点「解锁」，输 6 位动态码从公网远程解锁，或从「备用远控」限时开启 ToDesk 再连入登录。正在跑的 AI 对话（Codex、Claude、Antigravity 等）都卡住但画面还能动，先保存能保存的工作。约 90 秒仍无好转，别反复开程序。从卡住算起等约 2 分钟，再在支持这项操作的远控软件工具栏点「发送 Ctrl+Alt+Del」（别直接按笔记本键盘，那只会打开笔记本界面），点右下角电源 → 重启。只有整机彻底无响应才考虑断电：先等约 2 分钟让系统自动保存卡死诊断现场（等满即可，无弹窗提示）。强断电会丢未保存内容，可能把正在写的文件截成 0 字节。BIOS 来电开机目标为 AC BACK = Always On，实机待核对，没生效就得回家按电源键。正常重启也没反应，才用手机独立智能插座 App 断电几秒再通电；能自启时约 1 分 40 秒恢复个人实况网页（wly0829.cn）和授权页服务，开机后让 AI 核对刚改的文件。">
   <h2><span class="number">01</span>串流黑屏与卡顿</h2>
@@ -152,7 +152,7 @@
   </details>
   <details>
     <summary>想熄灭家里 OLED 主屏防烧屏，又保留远程画面？</summary>
-    <p>在远程桌面按 <kbd>Ctrl+Win+R</kbd>，或点台式机<strong>开始菜单 → 主屏息屏切换</strong>。远程画面顶部正中会闪出 1.5 秒白底状态卡。</p>
+    <p>在远程桌面按 <kbd>Ctrl+Win+R</kbd>。远程画面顶部正中会闪出 1.5 秒白底状态卡。</p>
     <p><strong>绿点</strong>表示黑幕已开：实体屏全黑，远程仍看得到桌面和光标。再按一次，<strong>灰点</strong>表示黑幕已关，实体屏亮回。</p>
   </details>
 </section>
@@ -407,7 +407,7 @@
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0ebde09e5bb6dd883f0f0c22fb85d02bbb07203c5a2aab716e09c6b4a840e990/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/48dce8328a491e808df32ff3a8c32a6d51299af4702a9ba440e32b64aee9b8e2/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c3fc834340d37672adf769ae8e03b48586975786ea7d05a69aa496bd2d26d334/guides/guides.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1db04ef25474c0b153ba6d941f83be1cdd3c2abc3ba63dc874797c4be80b8e17/guides/guides.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>

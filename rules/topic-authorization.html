@@ -52,8 +52,8 @@ if (navigator.onLine && window.ruleAccess()) {
 <meta property="og:description" content="owner: E:\.agents">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d932d069f617128ed81ba3ec3a22a56a41f0c307db392e72df818d24369f8d66/%E5%85%AC%E7%94%A8/fonts/ui-620b2c9a9bf436cc.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d932d069f617128ed81ba3ec3a22a56a41f0c307db392e72df818d24369f8d66/%E5%85%AC%E7%94%A8/fonts/ui-620b2c9a9bf436cc.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/898bac521d4c9f91b5333cab15ee08f7516e909e52a86891897bfb1ca3bf4479/%E5%85%AC%E7%94%A8/fonts/article-dd919f870a85957b.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/898bac521d4c9f91b5333cab15ee08f7516e909e52a86891897bfb1ca3bf4479/%E5%85%AC%E7%94%A8/fonts/article-dd919f870a85957b.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b82f0455714aba7ccb1193ddf8934fa0050f723f8ee139683cbee4832ae2bb09/%E5%85%AC%E7%94%A8/fonts/ui-7bf0967d6c6e8159.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b82f0455714aba7ccb1193ddf8934fa0050f723f8ee139683cbee4832ae2bb09/%E5%85%AC%E7%94%A8/fonts/ui-7bf0967d6c6e8159.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3fe93dadfd3de0d010dfda213f1a0b6b65b4e9f240e7620e245cae9cef801d18/%E5%85%AC%E7%94%A8/fonts/article-506a2336a9d8fd58.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3fe93dadfd3de0d010dfda213f1a0b6b65b4e9f240e7620e245cae9cef801d18/%E5%85%AC%E7%94%A8/fonts/article-506a2336a9d8fd58.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E727" data-rule-page="topic-authorization">
+<main class="rules-page" data-rule-release="E731" data-rule-page="topic-authorization">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="用户授权">用户授权</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#直接做的和要本人同意的"><span class="toc-number">01</span><span class="toc-label">直接做的和要本人同意的</span></a></li>
@@ -172,14 +172,14 @@ if (navigator.onLine && window.ruleAccess()) {
 <p>已接入的 AI 在原授权范围内可以自己结束本人开的无限制授权（全局的，或自己对话的），之后在原截止前、电脑没重启，再自己恢复，不用理由、不用本人验证，这不算上面说的“开始”；恢复后范围和截止原样，不往后延。结束到恢复之间按没有授权办。重启后、到期后、本人自己结束的，只能本人重开。台式机命令是密码中心 <code>C:\ProgramData\PCConfig\AuthorityHost\tools\Invoke-OwnerTakeover.ps1</code>：全局的 <code>-Operation EndGlobal -Restorable</code> 结束、<code>-Operation RestoreGlobal</code> 恢复；对话的 <code>-Operation Revoke -Restorable</code> 结束、<code>-Operation Restore</code> 恢复，两条都带原授权的 <code>-SessionRef</code>、<code>-RequestId</code>。</p>
 <h2 id="已接入的-ai">已接入的 AI</h2>
 <p>各家 AI 通过已接入的入口办事，包括电脑 MCP，适用同一份<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">资料状态</a>和同一套<a href="topic-protected-actions.html#%E9%87%8D%E5%A4%A7%E7%9A%84%E4%BA%8B">本人验证条件</a>。AI 判断本人交的事和实际后果，程序核实授权、范围、到期和撤销。对话号、任务号只用来跟单，不能代替授权。本人明确只给某个对话的，只管该对话和办这件事所需的执行步骤。接入、换模型和派活都不扩大本人交办的范围。</p>
-<p>没有钩子的从正式入口查，不能查明的授权不用。外人、未授权程序不能借用。Windows 登录、管理员或 SYSTEM 权限本身不产生授权。程序来源核验以及登记、撤销和新设备恢复按现有入口办，增减能使用授权的 AI 入口仍须本人明确决定。</p>
+<p>普通登录密码交给已登记程序、AI 读取密码，都按约法办。没有钩子的从正式入口查，不能查明的授权不用。外人、未授权程序不能借用。Windows 登录、管理员或 SYSTEM 权限本身不产生授权。程序来源核验以及登记、撤销和新设备恢复按现有入口办，增减能使用授权的 AI 入口仍须本人明确决定。</p>
 <h2 id="手机临时验证">手机临时验证</h2>
 <p>平常照资料解锁状态办。需要本人验证时，手机即使没有对话号，也能选只放行这件事，或开全局限时无限制授权。单次验证只放行这次指定的动作和对象，不建立或延长资料期、无限制授权。30 分钟是等本人审批的时间。全局授权按本人选的时长和实际回执办。笔记本保留本机支持的验证方式。跨机复用仍只由主机给副机，须主机在两机本次启动后签发全局授权，副机按实际回执使用。操作见 <code>local-secret-broker</code> 技能。</p>
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E727</dd></div>
-        <div><dt>发布</dt><dd>2026-12-29 19:36 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E731</dd></div>
+        <div><dt>发布</dt><dd>2026-12-29 23:10 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html" aria-current="page">用户授权</a></li>
@@ -193,7 +193,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 17,435 字<br>用户授权 8,299 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 15,152 字<br>用户授权 8,300 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
@@ -202,7 +202,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0ebde09e5bb6dd883f0f0c22fb85d02bbb07203c5a2aab716e09c6b4a840e990/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/48dce8328a491e808df32ff3a8c32a6d51299af4702a9ba440e32b64aee9b8e2/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ba9656553199bd524ab8a8f625be23643b1c1881a380c58771010151af6d10ad/rules/rules.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9525bc24a89152b87791d00c748d53bf78a4f6cb63948151575d006ba8a7fa80/rules/rules.js"></script>
 <script data-site-visitors src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/5ab3e86a9b556762f0553312d0d09198e78174ceccc8579401a12e15aa2f73ed/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
