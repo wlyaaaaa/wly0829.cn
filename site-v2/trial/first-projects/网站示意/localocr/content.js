@@ -31,7 +31,7 @@ window.PROJECT_CONFIG = {
     "去实况看：最近一次模型自检": ["go-models-live-v1.webp", "26rem"]
   },
   "overlays": {
-    "project-14": {"data": "sources/pages/localocr/performance-snapshot.json", "items": [{"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 23.2, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.cpu.median_seconds|seconds}", "x": 46.0, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.strong.median_seconds|seconds}", "x": 68.7, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 67.6, "y": 77.4, "size": 2.4, "color": "#1D1813", "weight": 700}, {"text": "{snapshot_date|month}", "x": 78.9, "y": 18.4, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{snapshot_date|day}", "x": 83.8, "y": 17.3, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{total_count|thousands}", "x": 91.0, "y": 21.8, "size": 1.55, "color": "#1D1813", "weight": 700, "rotate": -6.5}], "values": {"snapshot_date": "2026-12-02", "snapshot_date_label": "12 月 2 日快照", "total_count": 5722, "tiers": {"gpu_fast": {"count": 4814, "median_seconds": 1.12}, "cpu": {"count": 403, "median_seconds": 4.2}, "strong": {"count": 505, "median_seconds": 47.27}}, "cpu_full_excluded_count": 121, "cpu_uncovered_count": 387, "unusable_timing_count": 422, "unreadable_manifest_count": 0, "method": "取本机留存的单页已完成识字任务，按实际运行档位统计开始至结束的记录时间差中位数。结束时间记到秒的任务，核对 CPU 时覆盖到该秒末。按 TimeAudit 每秒左右的整机 CPU 采样，剔除期间读数触及 100% 或采样无法覆盖全程的任务；相邻读数间隔超过 2 秒视为缺测。"}}
+    "project-14": {"data": "sources/pages/localocr/performance-snapshot.json", "items": [{"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 23.2, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.cpu.median_seconds|seconds}", "x": 46.0, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.strong.median_seconds|seconds}", "x": 68.7, "y": 46.7, "size": 4.4, "color": "#B82613", "weight": 700}, {"text": "{tiers.gpu_fast.median_seconds|seconds}", "x": 67.6, "y": 77.4, "size": 2.4, "color": "#1D1813", "weight": 700}, {"text": "{snapshot_date|month}", "x": 78.9, "y": 18.4, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{snapshot_date|day}", "x": 83.8, "y": 17.3, "size": 1.75, "color": "#1D1813", "weight": 700, "rotate": -6.5}, {"text": "{total_count|thousands}", "x": 91.0, "y": 21.8, "size": 1.55, "color": "#1D1813", "weight": 700, "rotate": -6.5}], "values": {"snapshot_date": "2026-12-28", "snapshot_date_label": "12 月 28 日快照", "total_count": 5516, "tiers": {"gpu_fast": {"count": 4576, "median_seconds": 1.04}, "cpu": {"count": 434, "median_seconds": 4.3}, "strong": {"count": 506, "median_seconds": 47.34}}, "cpu_full_included_count": 88, "cpu_uncovered_count": 368, "unusable_timing_count": 423, "unreadable_manifest_count": 0, "method": "取本机留存的单页已完成识字任务，按实际运行档位统计开始至结束的记录时间差中位数。结束时间记到秒的任务，核对 CPU 时覆盖到该秒末。按 TimeAudit 每秒左右的整机 CPU 采样，整机 CPU 跑满的时段照样计入，只剔除采样无法覆盖全程的任务；相邻读数间隔超过 2 秒视为缺测。"}}
   },
   "detailArt": [
     "detail-v1.compressed.webp",
@@ -319,7 +319,7 @@ window.PAGE_DATA = {
       "detail": [
         "先在旁边装好候选版，让它试读样例。每个没通过检查的项目都单独写明原因。全部通过才有资格启用，这时电脑仍在用原来的版本。切换前还得查清排队中或正在取消的任务。",
         "第一次启用：全新电脑要确认从未启用过识字服务，`current` 和 `previous` 这两个版本入口连失效的链接都没有，也没有遗留服务。Windows 和它的 Linux 子系统两边的 18665 端口都得空着。旧电脑只因入口损坏，不能按首装处理。",
-        "换掉已有版本：已有正式版时，先从 `/health` 核对正在应答的服务身份。等 `active_jobs`（在办任务）明确列为空，再用 `stop_server.ps1` 停机。状态缺项先排查。哪怕服务看似已经关了，也要用这份脚本核实，出错就暂停切换。",
+        "换掉已有版本：已有正式版时，先从健康检查接口（`/health`）核对正在应答的服务身份。等 `active_jobs`（在办任务）明确列为空，再用停机脚本（`stop_server.ps1`）停机。状态缺项先排查。哪怕服务看似已经关了，也要用这份脚本核实，出错就暂停切换。",
         "换完要回读：重新启动后，用一份不涉及私人内容的样例从头读一遍，看读出的结果、旧结果复用、交还显卡都正常。",
         "只留两代：“正在用”和“上一版”各一套，更早的才清理。",
         "删之前查谁在用：电脑上正在运行的程序里，有哪个还在用这个文件夹就不删；还有没跑完的识别任务，也不删。",
@@ -519,7 +519,7 @@ window.PAGE_DATA = {
     {
       "id": "skill-03",
       "title": "读完交代清楚，拿不准的不替用户拍板",
-      "image": "assets/看图识字-03-v6.webp",
+      "image": "assets/看图识字-03-v7.webp",
       "width": 1774,
       "height": 887,
       "detail": [
@@ -538,7 +538,7 @@ window.PAGE_DATA = {
           "href": "/localocr/project.html"
         }
       ],
-      "imageText": "读完交代清楚，拿不准的不替用户拍板\n先交一张短回执，一眼看清这次读得怎样。比如：“扫描件 12 页，读全了；第 3 页右下印章旁那行小字把握低，是‘叁万’还是‘叁千’，请看原图确认；结果在“合同扫描-识字结果”文件夹里。”要逐字原文和各文字块的位置及对应图，再去翻结果文件。\n关键的小字、浅字，回到原图上那一块再核。AI 自己看出的修正单独标明，记清是哪个文件的哪一块；识字程序原来读出的字、还说不准的地方都原样留着，不被改写。\n交代结论照识字程序的账说：没读出字不说“没有字”，读了一部分不说“读完了”，只快读过一遍的页也会点出来。\n用户叫停，这件事就到此为止，AI 不会自己再跑一遍；以后用户再说一次，才算新的一件。\n识字程序正忙，就告诉用户正在跑的那件任务在哪，不硬挤进去再交一份。"
+      "imageText": "读完交代清楚，拿不准的不替用户拍板\n先交一张短回执，一眼看清这次读得怎样。比如：“扫描件 12 页，读全了；第 3 页右下印章旁那行小字把握低，是‘叁万’还是‘叁千’，请看原图确认；结果在‘合同扫描-识字结果’文件夹里。”要逐字原文和各文字块的位置及对应图，再去翻结果文件。\n关键的小字、浅字，回到原图上那一块再核。AI 自己看出的修正单独标明，记清是哪个文件的哪一块；识字程序原来读出的字、还说不准的地方都原样留着，不被改写。\n交代结论照识字程序的账说：没读出字不说“没有字”，读了一部分不说“读完了”，只快读过一遍的页也会点出来。\n用户叫停，这件事就到此为止，AI 不会自己再跑一遍；以后用户再说一次，才算新的一件。\n识字程序正忙，就告诉用户正在跑的那件任务在哪，不硬挤进去再交一份。"
     }
   ]
 };
