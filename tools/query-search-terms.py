@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read search aggregates; credentials are injected by Password Center, never logged."""
+"""Read search aggregates and Google index records without logging credentials."""
 import argparse
 import base64
 from collections import defaultdict
@@ -10,14 +10,16 @@ from pathlib import Path
 import re
 import time
 from urllib.error import HTTPError
-from urllib.parse import quote, urlencode
+from urllib.parse import quote, urlencode, urljoin, urlsplit
 from urllib.request import Request, urlopen
+from xml.etree import ElementTree
 from zoneinfo import ZoneInfo
 
 SITE = "https://wly0829.cn/"
 PROPERTY = "sc-domain:wly0829.cn"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 GOOGLE_API = "https://www.googleapis.com/webmasters/v3/sites/" + quote(PROPERTY, safe="") + "/searchAnalytics/query"
+INSPECT_API = "https://searchconsole.googleapis.com/v1/urlInspection/index:inspect"
 GOOGLE_INDEX = "https://search.google.com/search-console/index?resource_id=" + quote(PROPERTY, safe="")
 NOTES = ["Google 使用太平洋日期，数据通常晚 2–3 天；默认截止日期为当地今天减 3 天。",
          "Google 低频词会被隐去，API 也只返回可用的主要词；词表之和不能代替无维度的网站总量。",
@@ -123,18 +125,161 @@ def positive(value):
         raise argparse.ArgumentTypeError("必须为正整数")
     return number
 
+INDEX_FIELDS = {"verdict": "判定", "coverageState": "收录说明", "indexingState": "是否允许索引",
+                "pageFetchState": "页面抓取", "robotsTxtState": "抓取规则", "lastCrawlTime": "上次抓取",
+                "crawledAs": "抓取设备", "googleCanonical": "Google 选定网址", "userCanonical": "网页声明网址"}
+
+def page_url(value):
+    value = value.strip()
+    if not value or "\\" in value:
+        raise ValueError
+    parts = urlsplit(urljoin(SITE, value))
+    host = parts.hostname or ""
+    if (parts.scheme not in ("http", "https") or parts.username is not None
+            or not (host == "wly0829.cn" or host.endswith(".wly0829.cn"))):
+        raise ValueError
+    return parts._replace(netloc=parts.netloc.lower(), path=quote(parts.path or "/", safe="/%:@!$&'()*+,;=-._~"),
+                          query=quote(parts.query, safe="/%?:@!$&'()*+,;=-._~"), fragment="").geturl()
+
+def inspection_urls(args):
+    values = list(args.inspect_url)
+    if args.inspect_sitemap is not None:
+        source = args.inspect_sitemap
+        if urlsplit(source).scheme in ("https", "http"):
+            with urlopen(source, timeout=45) as response:
+                root = ElementTree.parse(response).getroot()
+        else:
+            root = ElementTree.parse(source).getroot()
+        locations = root.findall("./{*}url/{*}loc")
+        if not locations:
+            raise ValueError
+        values.extend(loc.text for loc in locations)
+    return list(dict.fromkeys(page_url(value) for value in values))
+
+def diagnosis(page, days):
+    if "inspection" in page["errors"]:
+        return "收录查询失败，无法判断抓取或收录情况"
+    fetch = page["pageFetchState"]
+    if page["robotsTxtState"] == "DISALLOWED" or fetch == "BLOCKED_ROBOTS_TXT":
+        return "抓取失败，robots.txt 禁止 Google 抓取"
+    if fetch not in (None, "PAGE_FETCH_STATE_UNSPECIFIED", "SUCCESSFUL"):
+        return "抓取失败，请按页面抓取状态排查"
+    if (page["indexingState"] or "").startswith("BLOCKED_"):
+        return "页面禁止编入索引，请检查网页标签或响应头"
+    if page["canonical_conflict"]:
+        return "规范网址冲突，Google 选择了与网页声明不同的网址"
+    if page["googleCanonical"] and page["googleCanonical"] != page["url"]:
+        return "Google 选了另一个规范网址，请同时查询该网址"
+    if page["verdict"] == "PASS":
+        if page["impressions"] is None:
+            return "已收录，" + ("展示数据读取失败" if "analytics" in page["errors"] else "所选时段未返回展示记录")
+        return "已收录，展示较低（日均不足 1 次）" if page["impressions"] < days else "已收录，有搜索展示"
+    if not page["lastCrawlTime"] and fetch != "SUCCESSFUL":
+        return "尚未抓取或没有成功抓取记录"
+    return "已抓取，未确认收录，请看收录说明"
+
+def inspect_page(url, start, end, headers):
+    page = {"url": url, "clicks": None, "impressions": None, "errors": {}}
+    try:
+        body = {"inspectionUrl": url, "siteUrl": PROPERTY, "languageCode": "zh-CN"}
+        index = request(INSPECT_API, json.dumps(body).encode(), headers)["inspectionResult"]["indexStatusResult"]
+        if not isinstance(index, dict) or not any(index.get(field) for field in INDEX_FIELDS):
+            raise ValueError
+        if any(not isinstance(index.get(field, ""), str) for field in INDEX_FIELDS):
+            raise ValueError
+        refs = index.get("referringUrls", [])
+        if not isinstance(refs, list) or not all(isinstance(ref, str) for ref in refs):
+            raise ValueError
+    except Exception as error:
+        index = {}
+        page["errors"]["inspection"] = safe_error(error)
+    page.update({field: index.get(field) for field in INDEX_FIELDS})
+    page["referringUrls"] = index.get("referringUrls", [])
+    google_url, declared = page["googleCanonical"], page["userCanonical"]
+    page["canonical_conflict"] = google_url != declared if google_url and declared else None
+    try:
+        body = {"startDate": str(start), "endDate": str(end), "type": "web", "dataState": "final",
+                "dimensionFilterGroups": [{"filters": [{"dimension": "page", "operator": "equals", "expression": url}]}]}
+        rows = request(GOOGLE_API, json.dumps(body).encode(), headers).get("rows", [])
+        if rows:
+            if not all(isinstance(rows[0][key], (int, float)) for key in ("clicks", "impressions")):
+                raise ValueError
+            page["clicks"], page["impressions"] = rows[0]["clicks"], rows[0]["impressions"]
+    except Exception as error:
+        page["errors"]["analytics"] = safe_error(error)
+    page["diagnosis"] = diagnosis(page, (end - start).days + 1)
+    return page
+
+def inspect_google(args, start, end):
+    result = {"status": "error", "pages": []}
+    try:
+        urls = inspection_urls(args)
+    except Exception:
+        result["error"] = "请检查本站网址或站点地图（需可读的 urlset XML，含网页 loc）；原始错误未输出"
+        return result
+    result["skipped"] = max(0, len(urls) - args.max_urls)
+    raw = os.environ.get("WLY_SEARCH_GOOGLE_JSON")
+    if not raw:
+        result.update(status="unconfigured", error="未配置：需由密码中心登记程序注入 WLY_SEARCH_GOOGLE_JSON")
+        return result
+    try:
+        headers = {"Authorization": "Bearer " + google_token(raw), "Content-Type": "application/json"}
+    except Exception as error:
+        result["error"] = safe_error(error)
+        return result
+    result["pages"] = [inspect_page(url, start, end, headers) for url in urls[:args.max_urls]]
+    result["status"] = "partial_error" if any(p["errors"] for p in result["pages"]) else "ok"
+    return result
+
+def print_inspection(result):
+    if result.get("error"):
+        print(result["error"])
+    for page in result["pages"]:
+        print(f"\n{page['url']}　{page['diagnosis']}")
+        for field, label in INDEX_FIELDS.items():
+            print(f"{label}：{page[field] or '未返回'}")
+        print("规范网址冲突：" + {True: "是", False: "否", None: "信息不足"}[page["canonical_conflict"]])
+        print("引荐网址：" + ("、".join(page["referringUrls"]) or "未返回"))
+        for field, label in (("clicks", "点击"), ("impressions", "展示")):
+            print(f"{label}：{page[field] if page[field] is not None else '未返回'}")
+        for key, error in page["errors"].items():
+            print(("收录检查：" if key == "inspection" else "搜索表现：") + error)
+    if result.get("skipped"):
+        print(f"达到本次上限，另有 {result['skipped']} 个网址未查。")
+
+def write_output(parser, args, output):
+    if args.output:
+        try:
+            args.output.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
+        except OSError: parser.error("结果文件写入失败；原始错误未输出。")
+    if args.json:
+        print(json.dumps(output, ensure_ascii=False, indent=2))
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description="只读查询 wly0829.cn 的 Google / Bing 搜索词、点击、展示、平均排名及可取得的收录总量。")
     parser.add_argument("--days", type=positive, default=28)
     parser.add_argument("--end", type=date.fromisoformat, help="截止日期 YYYY-MM-DD（Google 太平洋日期）")
     parser.add_argument("--limit", type=positive, default=20)
+    parser.add_argument("--inspect-url", action="append", default=[], help="检查本站网址或相对路径，可重复")
+    parser.add_argument("--inspect-sitemap", help="检查本地或线上站点地图中的网址")
+    parser.add_argument("--max-urls", type=positive, default=20, help="本次最多检查的网址数，默认 20")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--google-index-snapshot", help="本机 Page Indexing 人工读取快照 JSON；不是凭据，也不是实时 API")
-    parser.add_argument("--output", type=Path, help="把同一份匿名统计 JSON 写到指定本机文件；正常 stdout 不变")
+    parser.add_argument("--output", type=Path, help="把同一份查询结果 JSON 写到指定本机文件；正常 stdout 不变")
     args = parser.parse_args(argv)
     end = args.end or (datetime.now(ZoneInfo("America/Los_Angeles")).date() - timedelta(days=3))
     start = end - timedelta(days=args.days - 1)
     output = {"site": SITE, "start": str(start), "end": str(end), "notes": NOTES}
+    if args.inspect_url or args.inspect_sitemap is not None:
+        output["Google"] = inspect_google(args, start, end)
+        output["notes"] = NOTES + ["收录为 Google 已保存的索引记录，不会触发实时抓取。日期只限定按网址精确匹配的网页搜索数据。"]
+        write_output(parser, args, output)
+        if not args.json:
+            print(f"Google 单页收录与搜索表现（{start} 至 {end}，含首尾）")
+            print_inspection(output["Google"])
+            for note in output["notes"]: print("提示：" + note)
+        return int(output["Google"]["status"] != "ok")
+
     for name, variable, fetch in (("Google", "WLY_SEARCH_GOOGLE_JSON", google), ("Bing", "WLY_SEARCH_BING_KEY", bing)):
         credential = os.environ.get(variable)
         result = {"status": "unconfigured", "error": "未配置：需由密码中心登记程序注入 " + variable, "indexed_pages": "Unknown"}
@@ -154,13 +299,8 @@ def main(argv=None):
                                     index_note="Page Indexing 人工读取快照（所有已知网页），报告上次更新 " + snapshot["date"] + "；非实时 API。")
         except Exception:
             output["Google"].update(indexed_pages="Unknown", index_note="未取得有效的 Page Indexing 人工读取快照；原始错误未输出。")
-    if args.output:
-        try:
-            args.output.write_text(json.dumps(output, ensure_ascii=False, indent=2), encoding="utf-8")
-        except OSError: parser.error("结果文件写入失败；原始错误未输出。")
-    if args.json:
-        print(json.dumps(output, ensure_ascii=False, indent=2))
-    else:
+    write_output(parser, args, output)
+    if not args.json:
         print(f"网站搜索数据：{start} 至 {end}（含首尾）")
         for name in ("Google", "Bing"):
             result = output[name]

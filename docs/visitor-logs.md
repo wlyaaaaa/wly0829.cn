@@ -51,6 +51,21 @@
 
 这类数据来自搜索平台。本人问网站搜索词、点击、展示、平均排名或收录时，查询入口是 `python -B -X utf8 tools/query-search-terms.py --days 28`（默认 28 天，可改天数或用 `--end YYYY-MM-DD`；凭据须经密码中心登记程序供给，未配置或读取失败会明确报错）；Google 按太平洋日期切日、默认截止到当地三天前，数据通常晚 2–3 天且低频词会被隐去，网站总量与可见词表分开，Bing 词统计按返回日期筛选但每周更新且周覆盖区间未知，Google 全站收录需另读 Page Indexing 或通过 `--google-index-snapshot <本机快照.json>` 显示带日期的非实时快照，Bing 显示最新可取得的收录快照，空记录不等于无人搜索。
 
+### 某一页为什么搜不到
+
+用同一份 Google 搜索只读授权（`webmasters.readonly`）检查单页。可重复指定网址，也可读本地或线上的站点地图。以下命令在仓库根目录、由密码中心供给 `WLY_SEARCH_GOOGLE_JSON` 的进程中运行。
+
+```powershell
+python -B -X utf8 tools/query-search-terms.py --inspect-url / --inspect-url https://wly0829.cn/live/
+python -B -X utf8 tools/query-search-terms.py --inspect-sitemap dist/sitemap.xml --max-urls 10
+python -B -X utf8 tools/query-search-terms.py --inspect-sitemap https://wly0829.cn/sitemap.xml --json
+```
+
+- 相对路径从 `https://wly0829.cn/` 补全。先查点名的网址，再按站点地图中的网页顺序查。忽略页内锚点，去重后默认最多 20 页，用 `--max-urls` 调整。支持本站生成的 `urlset` XML，取网页的 `loc`，不递归展开地图索引。每页各查一次收录和搜索表现，只读 Google。
+- 收录检查读的是 Google 保存的索引记录，不会触发抓取。先看抓取规则、页面抓取结果、是否允许编入索引和上次抓取时间。没有成功抓取记录不能证明 Google 从未尝试。再对照网页声明和 Google 选定的规范网址，两者都有且不同才报冲突。若 Google 选择了别的网址，也要查那个网址。单页结果不能相加当作全站收录量。
+- 点击和展示按该网址精确匹配 Google 网页搜索的最终数据，默认近 28 天，日期口径同上。`--days` 和 `--end` 只改变搜索表现的时间段。已收录且有数据时，日均展示不足 1 次标为“展示较低”，这是排查提示，Google 没有给出这个分级。无记录和读取失败分开标明，均不填零。
+- `--json` 的逐页结果在 `Google.pages`，超过上限未查的数量在 `Google.skipped`。`--output` 可保存同一份 JSON。部分接口失败时仍保留其他读数，退出码为 1。未传两种检查参数时仍按原方式查全站，`--limit` 和 `--google-index-snapshot` 只用于全站查询。
+
 ## 上线与冻结
 
 新站发布成功后，在已配置 `.publish/private/live-project.json` 的发布工作副本执行：
