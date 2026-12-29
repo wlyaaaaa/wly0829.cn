@@ -1849,6 +1849,16 @@ def build_page_heads(real_pages, skill_cards, projects=(), public_guides=()):
                 route = route[:-10]
             canonical = 'https://wly0829.cn' + quote(route, safe='/')
             tags += f'<link rel="canonical" href="{canonical}">\n<meta property="og:url" content="{canonical}">\n'
+        if path == SITE / 'principles/index.html':
+            description = '吴乐阳的 Personal Agent（个人智能体）怎样在电脑和手机上收发微信、识别扫描件、跟进任务？本文介绍实际用到的设备、规则和项目。'
+            article_info = {
+                '@context': 'https://schema.org', '@type': 'Article', 'url': canonical,
+                'headline': '我们怎样搭一套 personal agent 系统', 'description': description,
+                'author': {'@type': 'Person', 'name': '吴乐阳', 'alternateName': 'wlyaaaaa',
+                           'url': 'https://wly0829.cn/', 'sameAs': 'https://github.com/wlyaaaaa'}
+            }
+            tags += '<meta name="author" content="吴乐阳">\n'
+            tags += f'<script type="application/ld+json">{json.dumps(article_info, ensure_ascii=False)}</script>\n'
         for attribute, key, value in [('name', 'description', description), ('property', 'og:title', title),
                                       ('property', 'og:description', description), ('property', 'og:type', 'website'), ('property', 'og:image', image)]:
             tags += f'<meta {attribute}="{key}" content="{html.escape(value, quote=True)}">\n'
