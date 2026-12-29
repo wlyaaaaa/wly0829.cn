@@ -790,7 +790,8 @@ def piece(card, ident, group=''):
     if card['状态'] == '示意':                      # 示意图：那一页还没有，点不了
         open_tag, close_tag, tag = f'<div class="piece piece--sample" id="{ident}"{kin}>', '</div>', '<span class="piece__tag">示意</span>'
     else:
-        open_tag, close_tag = f'<a class="piece" id="{ident}"{kin} href="{e(card["地址"])}">', '</a>'
+        label = f' aria-label="{e(card["名字"])}"' if ident.startswith('c-') else ''
+        open_tag, close_tag = f'<a class="piece" id="{ident}"{kin}{label} href="{e(card["地址"])}">', '</a>'
         tag = f'<span aria-hidden="true" class="piece__find-label">{e(card["名字"])}</span>'
         if card.get('repository'):
             # 两个入口并列，保留整卡原来的点击和过场。
@@ -802,7 +803,7 @@ def piece(card, ident, group=''):
         copy = (f'<span class="piece__caption"><strong>{e(card["名字"])}</strong>'
                 f'<span>{e(description)}</span></span>')
         tag = ''
-    alt = '' if copy else e(card['名字'])
+    alt = '' if (copy or ident.startswith('c-')) else e(card['名字'])
     return (f'    {open_tag}\n'
             f'      <img loading="lazy" class="piece__glow" data-src="{card["光晕"]}" alt="" aria-hidden="true">\n'
             f'      <span class="piece__frame"><img loading="lazy" class="piece__art" crossorigin="anonymous" data-variants=\'{variants}\' data-src="{card["图"]}" width="{w}" height="{h}" alt="{alt}">{tag}</span>{copy}\n'
