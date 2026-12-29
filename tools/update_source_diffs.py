@@ -228,7 +228,11 @@ def capture(paths, policies, projects, catalog, settings):
         4: [AGENTS / "config/model-roster.json", AGENTS / "config/agent-hook-coverage.json"],
         5: [AGENTS / "config/hook-catalog.json", AGENTS / "config/agent-hook-coverage.json"],
         6: [AGENTS / "docs/operations/context-hooks.md"],
-        7: [PC / "docs/runtime/owner-items-v2-write-contract.md", PC / "docs/runtime/live-design/接口约定.md"],
+        7: [
+            PC / "docs/runtime/owner-items-v2-write-contract.md",
+            PC / "docs/runtime/dashboard-api/live-items.md",
+            PC / "docs/runtime/dashboard-api/live-chats.md",
+        ],
         8: [PC / "registries/machine.json", PC / "registries/remote_computer_mcp.secondary_laptop.json"],
         10: [PC / "docs/runtime/phone-direct.md"],
     }.items():

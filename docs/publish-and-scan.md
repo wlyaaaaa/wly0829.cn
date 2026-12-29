@@ -294,7 +294,7 @@ gh workflow enable edgeone-live.yml --repo wlyaaaaa/wly0829.cn
 
 「等你的事」与「AI 对话」的未配对访客打开时先读各自的 `groups/v1/items.state.json`、`groups/v1/chats.state.json`。两组状态都给出仍获准的代号、到期时刻和页眉地址。只有对话组还提供完整首页地址，事项页补读完整首页时走普通首页读口。每 10 秒只查小状态。不变时保留原采样和准备时刻，仅续状态。取新正文前后核对状态，确认仍指同代、同规则的正文才交给页面。两页的默认读口在这条路上不读取整份访客目录或关机元数据。状态缺失、过期或被撤下时沿原路。状态明确报 Windows 正常关机时，网页立即走原关机显示与离线备份。翻页、项目筛选、详情和操作继续走原路。第一读没有可用的小状态时先沿原读口。一分钟后随页面原有刷新再查小状态，已读到过组状态的页面按原节奏重新检查，状态恢复后同一标签页接着直读。组开关独立于 `direct_read`。后台改 `live_upload_oss.visitor_direct_groups` 后用 `control <配置> refresh-direct` 接续原开关流程。
 
-根首页副屏用独立的 `screen` 组。未配对访客先读上海 `groups/v1/screen.state.json`，核对同代 `screen-<generation>.json` 的 `routes.screen`，先显示带各格原时刻的读数，再换成最新值。组未就绪或在线状态过期时走原读口，配对设备直接走实时读口。连不上或关机时，前三格取北京时间当天较新的读数，比较本页已读到的值和 `last_today` 指向的仍获准正文。验首屏时查小状态、同代正文和页面各格的时刻，再看实时读数。后台维护见 [PCConfig 实况接口说明](E:/PCConfig/docs/runtime/dashboard-api-contract.md)「等你的事、AI 对话和访客副屏各自直读」。
+根首页副屏用独立的 `screen` 组。未配对访客先读上海 `groups/v1/screen.state.json`，核对同代 `screen-<generation>.json` 的 `routes.screen`，先显示带各格原时刻的读数，再换成最新值。组未就绪或在线状态过期时走原读口，配对设备直接走实时读口。连不上或关机时，前三格取北京时间当天较新的读数，比较本页已读到的值和 `last_today` 指向的仍获准正文。验首屏时查小状态、同代正文和页面各格的时刻，再看实时读数。后台维护见 [PCConfig 实况接口说明](E:/PCConfig/docs/runtime/dashboard-api-contract.md)「访客按同一批公开分组直读」。
 
 安全页用同一套分组读取 `security`，电脑大本营、电脑心电图项目页及后者的七天明细读 `blackbox`。这两组也只在未配对访客身份下使用，沿用前后两次状态确认。安全组的主读数是 `computer/security` 和随正文交齐的公开审计明细 `data.audit_pages`，继续展开不另取其他批次。黑匣子组只含 `projects/pcconfig`、`projects/timeaudit` 和 `projects/timeaudit/records?section=days`。分组未就绪时，七天摘要与明细沿原路在线读取，核对两份序号和对应的读数时刻。旧版项目回包带普通目录代号时才按该代号取明细，代号失效就把两份一起重取一次。组代号不能拿来指定普通目录。安全及黑匣子组状态消失时清掉原组正文，再按原口回包区分暂停公开、撤回和仍可读取。本人版和其他读口照旧。
 
