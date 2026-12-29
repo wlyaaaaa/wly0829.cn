@@ -630,7 +630,7 @@
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
     return !!d.why || typeof d.text === 'object' && !!d.text || /开机|主机开了|\d\s*(?:℃|°C)/.test(d.text) || (d.metrics || []).some(computerHasValue) || Number.isFinite(home?.screen?.uptime);
   }
-  const urgent = it => it.level === 'important' || ['red', 'yellow'].includes(it.light);
+  const urgent = it => it.is_urgent_notice === true || it.level === 'important' || ['red', 'yellow'].includes(it.light);
   const isLower = (object, key) => [object, object?.[key]].some(o => o?.lower_bound === true || o?.at_least === true || o?.isPartial === true) || (Array.isArray(object?.partial) ? object.partial.includes(key) : object?.q === 'partial');
   const quantity = (object, key, format = String) => { if (object?.q === 'warming') return U.waitWord; if (object?.[key] == null) return U.collectionText(object?.label || '', object, null, key); const text = U.collectionText('', object, format(object[key]), key); return isLower(object, key) && !/^(至少\s*|不到)/.test(text) ? `至少 ${text}` : text; };
   const cardHead = (text, name, options) => {

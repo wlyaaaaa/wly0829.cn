@@ -197,6 +197,36 @@ test('电脑页脚本到达前稳定性只留共用等待占位', () => {
   assert.doesNotMatch(block, /没有记录/);
 });
 
+test('首页等你卡只在可见事项里没有急留言、重要事项或红黄灯时标都不急', () => {
+  const script = source('l1.js'), needs = { head: {}, messages: {}, closed: {}, foot: {} };
+  const render = vm.runInNewContext(section(script, 'const urgent =', 'const cardHead =') +
+    section(script, 'const allNotUrgent =', 'const MOBILE =') +
+    section(script, 'function renderNeeds(', 'function oldestWait(') + 'renderNeeds', {
+    parts: { needs }, project: 'a', viewer: 'owner', messageBodies: new Map(),
+    U: { head: String, withChevron: String, collectionText: (_, __, value) => value },
+    savedNeed: () => false, addressed: String, href: String, esc: String,
+    paintHTML(el, html) { if (el === needs.head) el.html = html; },
+    paintList: noop, needRow: it => it, needsPreview: rows => rows, fitCard: noop,
+    recordStamp: noop, blockAt: noop, wrapPhrases: noop
+  });
+  const message = { id: '1', project: 'a', kind: 'know', is_ai_message: true, level: null };
+  const urgent = { ...message, is_urgent_notice: true };
+  function head(...items) {
+    render({ items, counts: { choose: 0, do: 0, know: items.length, later: 0 }, closed7: 0 });
+    assert.equal(needs.messages.hidden, false);
+    return needs.head.html;
+  }
+  assert.doesNotMatch(head(urgent), /都不急/);
+  assert.match(head(message), /都不急/);
+  assert.match(head({ ...message, title: '急留言', is_urgent_notice: 'true' }), /都不急/);
+  for (const flag of [{ level: 'important' }, { light: 'red' }, { light: 'yellow' }]) {
+    assert.doesNotMatch(head({ ...message, ...flag }), /都不急/);
+  }
+  const other = { ...urgent, id: '2', project: 'b' };
+  assert.match(head(message, other), /都不急/);
+  assert.doesNotMatch(head(message, { ...other, project: 'a' }), /都不急/);
+});
+
 test('首页整包缺失只画本轮独立公开卡，收回其中一项后其余读数照常', () => {
   const script = source('l1.js'), viewer = { kind: 'public' }, seen = {};
   const read = n => ({ data: { n }, viewer, meta: { viewer, at: '2026-12-28T14:05:00Z', source: 'fallback' }, offline: true });
