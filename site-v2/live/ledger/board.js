@@ -335,8 +335,9 @@
     const from = Math.max(first - DAY, today - 21 * DAY), to = today + 5 * DAY;
     const span = to - from, x = t => Math.max(0, Math.min(100, (t - from) / span * 100));
     const ticks = []; for (let t = from + DAY - (from + 8 * 3600000) % DAY; t <= to; t += DAY) ticks.push(t);
-    const step = Math.ceil(ticks.length / 14);
-    const axis = `<div class="lg-axis">${ticks.map((t, i) => i % step ? '' : `<span style="left:${x(t)}%">${esc(day(new Date(t).toISOString()))}</span>`).join('')}</div>`;
+    const hasYearTick = ticks.some(t => day(new Date(t).toISOString()).length > 5);
+    const step = Math.ceil(ticks.length / (hasYearTick ? 8 : 14));
+    const axis = `<div class="lg-axis${hasYearTick ? ' lg-axis--wide' : ''}">${ticks.map((t, i) => i % step ? '' : `<span style="left:${x(t)}%">${esc(day(new Date(t).toISOString()))}</span>`).join('')}</div>`;
     const laneW = page?.root?.querySelector('.lg-lane')?.clientWidth || 640;
     const row = (it, group) => {
       const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
