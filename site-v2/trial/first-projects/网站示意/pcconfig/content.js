@@ -8,13 +8,18 @@ window.PROJECT_CONFIG = {
   "background": "assets/背景-v1.webp",
   "skillNav": "phone-direct",
   "buttonArt": {
-    "去〔手机直取〕技能页（分块首格）": ["go-phone-v1.compressed.webp", "15.3797rem"],
-    "看实况 · 恢复点": ["live-restore-v2.compressed.webp", "16.9427rem"],
-    "看实况 · 总接线": ["live-wiring-v2.compressed.webp", "17.0083rem"],
-    "看实况 · 最近几次保养": ["live-software-runs-v2.compressed.webp", "17.1686rem"],
-    "看实况 · 电脑户口本": ["live-register-v2.compressed.webp", "16.9505rem"],
-    "看实况 · 手机采集": ["live-phone-collect-v2.compressed.webp", "16.8853rem"],
-    "看实况 · 卡顿明细": ["live-smooth-v2.compressed.webp", "16.8776rem"],
+    "去〔Gmail 邮箱〕连接器": ["go-connector-gmail-v1.webp", "16.64rem"],
+    "去〔Google 网盘〕连接器": ["go-connector-gdrive-v1.webp", "16.5rem"],
+    "去〔手机〕连接器": ["go-connector-phone-v1.webp", "15.21rem"],
+    "去〔台式机〕连接器": ["go-connector-desktop-v1.webp", "15.59rem"],
+    "去〔笔记本〕连接器": ["go-connector-laptop-v1.webp", "15.57rem"],
+    "去〔手机直取〕技能页（分块首格）": ["go-phone-v1.compressed.webp", "11.3991rem"],
+    "看实况 · 恢复点": ["live-restore-v2.compressed.webp", "12.5575rem"],
+    "看实况 · 总接线": ["live-wiring-v2.compressed.webp", "12.6062rem"],
+    "看实况 · 最近几次保养": ["live-software-runs-v2.compressed.webp", "12.725rem"],
+    "看实况 · 电脑户口本": ["live-register-v2.compressed.webp", "12.5633rem"],
+    "看实况 · 手机采集": ["live-phone-collect-v2.compressed.webp", "12.515rem"],
+    "看实况 · 卡顿明细": ["live-smooth-v2.compressed.webp", "12.5093rem"],
     "去〔备份与恢复〕": [
       "go-backup-v1.compressed.webp",
       "12rem"
@@ -24,32 +29,32 @@ window.PROJECT_CONFIG = {
       "10rem"
     ],
     "看存储": [
-      "storage-v1.compressed.webp",
-      "10rem"
+      "go-storage-v1.webp",
+      "16.01rem"
     ],
     "去〔网络看护〕技能页": [
       "go-network-v1.compressed.webp",
-      "16rem"
+      "12.6rem"
     ],
     "去〔手机直取〕技能页": [
       "go-phone-v1.compressed.webp",
-      "16rem"
+      "12.66rem"
     ],
     "去〔卡顿问诊〕技能页": [
       "go-diagnostics-v1.compressed.webp",
-      "16rem"
+      "12.6rem"
     ],
     "回〔电脑大本营〕项目页": [
       "return-project-v1.compressed.webp",
-      "17rem"
+      "12.6rem"
     ],
     "去〔电脑心电图〕项目页": [
       "go-timeaudit-v1.compressed.webp",
-      "17rem"
+      "12.6rem"
     ],
     "去〔收信取码〕技能页": [
       "go-mail-v3.compressed.webp",
-      "16rem"
+      "12.59rem"
     ],
     "去〔电脑户口本〕": [
       "go-inventory-v1.compressed.webp",
@@ -73,7 +78,7 @@ window.PROJECT_CONFIG = {
     ],
     "去〔密码中心〕项目页": [
       "go-password-v1.compressed.webp",
-      "17rem"
+      "12.6rem"
     ]
   },
   "projectNav": "project",
@@ -145,7 +150,6 @@ window.PROJECT_CONFIG = {
     "personal-cloud": {"title": "个人云盘", "meta": "技能 · 个人云盘", "nav": "技能", "href": "personal-cloud.html"}
   },
   "references": {
-    "个人云盘": "/pcconfig/personal-cloud.html",
     "/cockpit/": "",
     "/cockpit/ai/": "",
     "/cockpit/storage/": "",
@@ -163,6 +167,7 @@ window.PROJECT_CONFIG = {
     "一人制片厂": "/video-scaffold/project.html",
     "一本规矩": "/agents/一本规矩.html",
     "一页说清": "/agents/report-page.html",
+    "个人云盘": "/pcconfig/personal-cloud.html",
     "中文速记员": "/chinese-asr/project.html",
     "云端中转": "/agents/cloud-asset-channel.html",
     "云端存底": "/personal-media/云端存底.html",
@@ -781,6 +786,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "remote-02",
+      "buttonArea": [4, 1.7, 42],
       "title": "连接坏了自己修，主路断了从笔记本绕过去",
       "image": "assets/AI 远程操作-02-v2.webp",
       "width": 1774,
@@ -809,7 +815,16 @@ window.PAGE_DATA = {
         "停用也留底：不想让它开机自己起来，可以只撤开机自启；数据和登录信息都留着。",
         "出处：`tools/remote-computer-mcp/boot_service.py`、`public_ingress_guard.py`、`public_ingress_probe.py`、`public_ingress_control.py`、`Manage-PrivateRelay.ps1`、`weekly-governance.md`（每周一 19:30、不升的版本怎么记、能停）、`README.md`；`tools/secondary-laptop-access/Deploy-SecondaryLaptopMcp.ps1`、`README.md`"
       ],
-      "buttons": [],
+      "buttons": [
+        {
+          "label": "去〔台式机〕连接器",
+          "href": "/connectors/desktop.html"
+        },
+        {
+          "label": "去〔笔记本〕连接器",
+          "href": "/connectors/laptop.html"
+        }
+      ],
       "imageText": "连接坏了自己修，主路断了从笔记本绕过去\n\n远程操作靠电脑上一个一直开着的程序接活。它隔几秒就体检一次，接连不通就重启；连看着它的那个程序也掉了，Windows 会再把它拉起来。还在启动、看得出有进展的，就先等它，不反复重启。\n台式机的入口（手机上的 AI 从外面连进来走的那道门）连不上时，先分清是电脑自己没准备好，还是外面的路断了；确定是入口没接上，才重连。\n笔记本的入口接连不通才修，也不反复修；修的时候只碰这个入口自己的那几条路，别的一样不动。\n检查时从外面真走一趟，分清“家里连得通”和“外面连得上”。\n台式机的入口真断了，可以手动改走笔记本：经台式机和笔记本之间的私人网络（只有我自己那几台设备在里面、外人连不进来的一张网）回到台式机，接着维护；换路不重发没做完的命令。"
     },
     {
@@ -1596,6 +1611,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "phone-direct-02",
+      "buttonArea": [33, 4.7, 22],
       "title": "说一句，从手机取来",
       "image": "assets/手机直取-02-v3.webp",
       "width": 1983,
@@ -1615,7 +1631,12 @@ window.PAGE_DATA = {
         "自家应用排队更新：AI 修好我们自己已装的应用（〔密码中心〕、个人采集、实况、绿匣）后，在电脑上排队，等手机连上、亮屏解锁，那个应用和安装器都不在前台时覆盖安装；能认准的那一次安装确认由电脑代点，认不出、要身份验证的留给我；核签名、保留数据，装完回读版本和签名，不打开应用抢屏，不自动卸载。取文件时照旧不动应用。",
         "出处：`SKILL.md`“什么时候用”（新材料先看最新截图那条）“连接”“取用”，截图记一句、按词找和历史通知那几段；PCConfig `tools/phone_direct.py`、`tools/query_phone_notifications.py`、`docs/runtime/phone-direct.md`"
       ],
-      "buttons": [],
+      "buttons": [
+        {
+          "label": "去〔手机〕连接器",
+          "href": "/connectors/phone.html"
+        }
+      ],
       "imageText": "说一句，从手机取来\n\n“把手机下载里那个文件拿过来。”先列出最新的几个，再取回电脑：手机和电脑两头核对，确认一模一样；中文文件名和修改时间保住，同名但内容不同的另存一份，不覆盖。\n我提到一份新材料又没说在哪，它先看手机最新的截图和相机最新拍的那张；电脑已经收到的截图，直接读电脑上那张。\n也能按时间、号码、关键词读短信，按应用和关键词读当前的通知，查电脑收过的历史通知（到账、退款、物流），存一张手机屏幕截图。\n读过的截图顺手记一句是什么；我说“上次那张退款截图”，它按词找回来。\n“把这个放到手机上。”放进手机的下载文件夹，核对过了告诉我放在哪、叫什么；同名的不覆盖。"
     }
   ],
@@ -1631,8 +1652,8 @@ window.PAGE_DATA = {
         "只用我授权的那一个账号。平时还走原来的连接，连不上就告诉我。Google 官方的 MCP（让 AI 直接办邮件和网盘事务的接口）可以另行授权、逐项启用，默认没有打开。",
         "不在这里的：日历暂时不用；要我办的事登记到实况（我网站上的状态页），不放进 Google 的待办。",
         "程序在哪：在〔电脑大本营〕。",
-        "日常媒体放夸克，Google 相册留作后备。应急小文件、在线项目文档和 Google Takeout（数据导出）走 Google 网盘，分工见〔个人云盘〕。获准清理当批中转件时，普通包要取回验全，再从本机和第二块物理盘读回，两份内容指纹一致才按编号逐件永久删除并回查。能对准频道、标题和视频编号，确认是我上传的 YouTube 视频副本，才可免下载逐件清掉。不动原视频，不清空回收站。实况分别列两家云盘的实测余量和采时。",
-        "出处：`SKILL.md`；PCConfig `docs/contracts/pcconfig.google-workspace-provider.md`、`docs/contracts/pcconfig.core-recovery.md`、`docs/runtime/monthly-personal-update-runbook.md`、`tools/remote-computer-mcp/drive_quota.py`；规则仓 `skills/personal-cloud/SKILL.md`"
+        "照片、视频和应急文件分别放哪儿，见〔个人云盘〕。导出包怎样在两块硬盘上核对后再清理，见〔Google 网盘〕。",
+        "出处：规则仓 `skills/google-workspace-direct/SKILL.md`、`skills/personal-cloud/SKILL.md`，PCConfig `docs/contracts/pcconfig.google-workspace-provider.md`、`docs/runtime/monthly-personal-update-runbook.md`。"
       ],
       "buttons": [
         {
@@ -1643,7 +1664,34 @@ window.PAGE_DATA = {
       "imageText": "收信取码\n\n我跟 AI 说一句，它就在我的 Gmail 和 Google 网盘里搜、读、回、存、传、分享；要验证码时，短信和邮箱一起等，哪边先到给哪边。"
     },
     {
+      "id": "google-workspace-direct-04",
+      "title": "不用轮流开邮箱，来信自己找过来",
+      "image": "assets/收信取码-04-v1.webp",
+      "width": 1983,
+      "height": 793,
+      "detail": [
+        "只管新入收件箱的合格邮件。首次建任务将旧件标已处理。按邮件编号去重，每隔约一小时全面补查，失败按编号延后重试。副号指信头能辨认的来路，不推定副箱数量。证据只到脚本的发送结果。",
+        "出处：PCConfig `tools/apps-script/gmail-forward-qq.gs`、`docs/governance/scheduled_task_purpose_catalog.md`、`registries/task_purpose_catalog.json`。"
+      ],
+      "buttons": [],
+      "imageText": "不用轮流开邮箱，来信自己找过来\n\n同一件事，上午来了一封信，下午又有人接着回。要是只记着“这串信转过了”，下午那句就容易漏。我让云端每分钟翻一次 Gmail 收件箱，认清每一封信各自的编号，已经转过的就跳过，把新信转到常看的 QQ 邮箱。经副邮箱转进来的，能从信头认出来就标上来源。我自己发出的、系统退回的和从接收箱绕回来的，先排除，免得两边来回转。碰上某一封发不出去，记住它，过会儿单独再试，别挡住后面的信。平时每次都往前多看十分钟，每隔一小时还会把最近两天重新过一遍。哪怕电脑关着，这件事也能在云上继续做。"
+    },
+    {
+      "id": "google-workspace-direct-05",
+      "title": "邮箱安静，是没人写信，还是转发停了",
+      "image": "assets/收信取码-05-v1.webp",
+      "width": 1983,
+      "height": 793,
+      "detail": [
+        "无候选来信、没有可比的发送记录、来信已超半小时且发送时间更早、读数失效四种情况分开。复查候选不自动定罪，恢复也看新证据。四箱任务排期无确定读数，结果不回本机。每分钟运行的是 Gmail 转发，不代表四个邮箱都按分钟筛过，也不能证明逐封送达或已读。等验证码见第 5 屏。",
+        "出处：PCConfig `tools/remote-computer-mcp/gmail_forward.py`、`registries/task_purpose_catalog.json`。"
+      ],
+      "buttons": [],
+      "imageText": "邮箱安静，是没人写信，还是转发停了\n\n我常看的邮箱一上午都没动静。该不该着急？电脑能替我查两件事，最近一封该转的信是几点进来的，最近一次往那边转信又在几点。没新信，安静很正常。有新信进来已经半个多小时，能查到的最后一次转发却还停在它前面，就请 AI 复查。要是连发送记录都没读到，只说查不清。后来转发时间追上来，再把新证据送回去。还有一件容易混在一起的事。把信送到常看的地方，只省了我切换邮箱的功夫。云上另有一项工作，分别看一个 Gmail 和三个 QQ 邮箱，挑出值得我留意的信再提醒。哪一封真送到了，得看那一头的记录。"
+    },
+    {
       "id": "google-workspace-direct-02",
+      "buttonArea": [4, 2.5, 42],
       "title": "说一句，办邮件和网盘",
       "image": "assets/收信取码-02-v3.webp",
       "width": 1983,
@@ -1665,7 +1713,16 @@ window.PAGE_DATA = {
         "授权：删除、发信、邀请别人这类，要我点头；给我自己的邮箱发测试信，不用每次问。",
         "出处：`SKILL.md`“邮件与 Drive”（发完回读收件人、主题、附件和给自己邮箱发测试信，都写在这一节）“原线程回复与附件”；技能目录 `scripts/gmail_read.py`、`drive_find.py`；PCConfig `tools/Invoke-GoogleWorkspaceProvider.ps1`"
       ],
-      "buttons": [],
+      "buttons": [
+        {
+          "label": "去〔Gmail 邮箱〕连接器",
+          "href": "/connectors/gmail.html"
+        },
+        {
+          "label": "去〔Google 网盘〕连接器",
+          "href": "/connectors/google-drive.html"
+        }
+      ],
       "imageText": "说一句，办邮件和网盘\n\n“找一下上周那封邮件。”搜到就直接读正文，一次办完；要看来龙去脉，就读整串往来。\n“回他，带上这个附件。”接着原来那串往来回，回复地址和主题不变，不另起一串，也不把暗中抄送的人露出来；也可以先存成草稿。发信前先在本地把收件人、附件这些都核一遍，我同意了才真发，发完再核对收件人、主题和附件。\n“网盘里那个文件。”先按名字精确找，确实没有再放宽，不一下丢一堆不相干的。Google 文档能存成 txt、pdf、Word 等格式；普通文件下载完整、核对过才存到电脑上。\n上传后核对网盘上的文件和本地一模一样；分享只给写明的邮箱。"
     },
     {
