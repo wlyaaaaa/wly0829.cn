@@ -383,13 +383,23 @@
     return now - read < 15 * 60_000;
   }
   let directFirst, directSwitch = directOverride;
+  // entry 已经按键排序。只认与公开目录完全相同的分组和数字游标。
+  function isRecordVariant(e) {
+    const section = /^(?:cursor=\d{1,9}&)?section=(\w+)$/.exec(e.query)?.[1];
+    return e.resource === 'projects/phone-collector/records' && section === 'traffic_days30' ||
+      e.resource === 'projects/pcconfig/records' && ['software', 'runtimes', 'startup', 'software_changes', 'software_versions',
+        'startup_summary', 'startup_own', 'startup_windows', 'startup_other', 'startup_changes'].includes(section);
+  }
+  const excerptDay = e => e.resource === 'automation/runs' && /^category=excerpt&(?:cursor=\d{1,9}&)?date=\d{4}-\d\d-\d\d$/.test(e.query);
   const onlineOnly = e => e.resource === 'agents/startup' || e.resource.startsWith('automation/types/') ||
-    /^projects\/(?!(?:changes|artifacts)$)/.test(e.resource) || new URLSearchParams(e.query).has('project');
+    /^projects\/(?!(?:changes|artifacts)$)/.test(e.resource) && !isRecordVariant(e) ||
+    new URLSearchParams(e.query).has('project') || new URLSearchParams(e.query).has('date') && !excerptDay(e);
   function canReadDirect(e, card, replace, generation) {
-    // 默认计划任务的首批和续页在同一份目录。其余翻页仍从原路读。
-    const scheduled = generation && liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path);
+    // 续页只直读和首批同代的正文。
+    const continuation = generation && (isRecordVariant(e) || excerptDay(e) ||
+      liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path));
     return livePage && directVisitor(e) && !offline() && directSwitch !== false && !card && !replace &&
-      !groupRoute(e) && !sessionDetail(e) && (!paged(e) || scheduled) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
+      !groupRoute(e) && !sessionDetail(e) && (!paged(e) || continuation) && !itemDetail(e) && e.resource !== ACCESS && e.resource !== HARDWARE &&
       !/^(?:chats\/|tasks\/|ledger\/|reports\/|automation\/runs\/|computer\/(?:usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(e.resource) &&
       !onlineOnly(e) && !new URLSearchParams(e.query).has('record');
   }
@@ -1909,7 +1919,8 @@
       const noCopy = livePage ? checked && '，暂无可用的缓存' : missing && '，这页的数据没存下来';
       const suffix = shownAt ? `${off ? '，' : ' · '}这是 ${displayTime(shownAt)} 的${fallbackFile?.last ? '公开备用' : ''}数据` : noCopy || '';
       const title = !off && (limited || smoothMissing) || (livePage && !shownAt && checked && !off ? '连不上实况服务' : connectionTitle(off));
-      return { stage: off ? 'off' : 'lost', say: title + offTime + suffix + recovery, emptyHome: compactHome, bannerAt: shownAt };
+      return { stage: off ? 'off' : 'lost', say: title + offTime + suffix + recovery, emptyHome: compactHome, bannerAt: shownAt,
+        ...(main?.resource === 'automation' && { mainShownAt: at }) };
     }
     if (limited) {
       const shownAt = readingAt(visibleMain);
@@ -2171,7 +2182,7 @@
     const link = transient4xx(status) || offlinePage && hostOffline(body?.link) ? null : body?.link;
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
-    if (!reachable && cloudPage(e) && (off || isMain(e) || pairedChats(e) && e.path === 'chats' || directGroup && backupAllowed() && directoryExtra(e)) && !e.withdrawn) readLast(e);
+    if (!reachable && cloudPage(e) && (off || isMain(e) || pairedChats(e) && e.path === 'chats' || backupAllowed() && directoryExtra(e) && !fallbackBlock(e.path)) && !e.withdrawn) readLast(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (edgeLimited(status) ? 'rate-limit' : body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
@@ -2346,8 +2357,12 @@
   }
   // 只在原站实况页断连后读上海。直连电脑的详情、授权页和副屏仍按原约定处理。
   const cloudPage = e => livePage && visitorHost && fixture === null &&
+    (liveRoute !== '/live/records' || timePair || !!e && isRecordVariant(e) &&
+      e.resource === ['projects', pageQuery.get('project') || pageQuery.get('id'), 'records'].join('/')) &&
+    !(e && !directGroup && (e.resource.startsWith('projects/') || new URLSearchParams(e.query).has('date')) && onlineOnly(e)) &&
     !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource || e?.resource)) &&
-    (directGroup || !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|agents\/startup$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource || e?.resource));
+    (directGroup || (e ? isRecordVariant(e) : ['/live/environment', '/live/startup'].includes(liveRoute)) ||
+      !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|agents\/startup$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource || e?.resource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
   // 主机仍应答，按这一项的路径独立核末份。不给全页置断线，也不把公开数写进本人的条件请求。
@@ -2397,11 +2412,13 @@
     } catch { discard(); }
     finally { if (e.sectionRead === check) delete e.sectionRead; }
   }
+  const directoryPage = e => !paged(e) || isRecordVariant(e) || excerptDay(e);
   const directoryExtra = e => (!readingGroup(e).keys.has(e.path) || extraKeys.has(e.path)) &&
     ![ACCESS, HARDWARE, 'home'].includes(e.resource) && !onlineOnly(e) && !sessionDetail(e) &&
-    !detailReadPath.test(e.path) && !e.withdrawn && !e.publicationRevoked && !paged(e);
+    !detailReadPath.test(e.path) && !e.withdrawn && !e.publicationRevoked && directoryPage(e);
   async function lastPublic(signal, restrict, apply, only) {
-    const active = only ? [only] : connectionEntries().filter(e => (e.listeners.size || e.pending) && !paged(e) && !e.withdrawn && !itemDetail(e));
+    const active = only ? [only] : connectionEntries().filter(e => (e.listeners.size || e.pending) && directoryPage(e) &&
+      (directGroup || !onlineOnly(e)) && !e.withdrawn && !e.publicationRevoked && !itemDetail(e));
     if (directGroup && !only) {
       const requested = [mainGroup], groups = new Map(), resources = Object.create(null);
       if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
@@ -2442,6 +2459,12 @@
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
     restrict(row, before.rules, before.audience);
     const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
+    // 环境和自启动断连时只展开手上的行。仅为已订阅的首段并行核准同一代的续页。
+    const records = new Set(active.filter(e => isRecordVariant(e) && !paged(e) && validAudience(row.routes?.[e.path])).map(e => e.path));
+    if (records.size) for (const path of Object.keys(row.routes)) {
+      const head = path.replace(/\?cursor=\d{1,9}&section=/, '?section=');
+      if (head !== path && records.has(head)) paths.add(path);
+    }
     const reserve = new Set();
     if (liveHome && !only) {
       paths.add('computer'); paths.add('computer/traffic');
@@ -2464,8 +2487,8 @@
         const body = cached || (await directJson(url.href, signal, 'visitor-body')).value;
         if (!publicReading(body) || body.link?.state !== 'online') throw Error('visitor-body');
         resources[path] = body;
-        if (path === 'home' || homeCard({ path })) ready();
-      } catch (error) { if (!liveHome && !directGroup) throw error; }
+        if (path === 'home' || homeCard({ path }) || records.has(path)) ready();
+      } catch (error) { if (!liveHome && !directGroup && !/\/records\?/.test(path)) throw error; }
     }
     async function confirm() {
       // 只核对发出末检之前已到的正文。单路撤回不能在后半批复现。
@@ -2474,7 +2497,7 @@
       const currentRow = last.value?.generations?.[0];
       if (last.value?.offline_generation !== row.id || currentRow?.id !== row.id) throw Error('directory-changed');
       for (const [path, item] of selected) {
-        if ((liveHome || directGroup) && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
+        if ((liveHome || directGroup || /\/records\?/.test(path)) && currentRow.routes?.[path] !== item.file) { selected.delete(path); continue; }
         if (!arrived.includes(path)) continue;
         const current = directListed(last.value, after, path, time, true);
         if (current.at !== item.at || current.file !== item.file || current.published < item.published) throw Error('directory-changed');
@@ -2497,7 +2520,7 @@
       const all = Promise.all(jobs).then(() => done = true);
       // 首页两路都没列出时，不能让一张慢卡挡住其它组的核验。
       const missingHome = homePackPage && batch.length && !selected.has('home') && !selected.has('home?view=header');
-      if (liveHome && !only && (jobs.length > 1 || missingHome)) {
+      if (!only && (liveHome && (jobs.length > 1 || missingHome) || records.size && jobs.length > 1)) {
         if (missingHome) ready();
         await Promise.race([all, Promise.all([firstBody, new Promise(resolve => timer = setTimeout(resolve, directHedge))])]);
         clearTimeout(timer);
@@ -2741,6 +2764,12 @@
       clearTimeout(fallbackFile?.expiry);
       fallbackFile = file?.last ? file : { last: 'missing', resources: {} };
       fallbackFile.removed = removed;
+      fallbackFile.records = new Map();
+      for (const item of connectionEntries()) {
+        const head = fallbackFile.resources[item.path];
+        if (head && isRecordVariant(item) && !paged(item))
+          fallbackFile.records.set(item.path, recordList(fallbackFile, item.path, head));
+      }
       fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
       if (homePackPage && backupAllowed() && (file.directoryMissing || file.noHome)) {
         if (homeGroups) file.homeGroups = homeGroups;
@@ -2759,9 +2788,23 @@
     lastReading = null;
     fallbackFile = null;
   }
+  // 原始分页用于下次逐项复核。只向画面交付首段沿 next 能走到的连续记录，撤掉任一页即截断。
+  function recordList(file, path, head) {
+    if (!Array.isArray(head.data?.items) || head.data.next == null) return head;
+    const items = [...head.data.items], visited = new Set();
+    let next = head.data.next;
+    while (/^\d{1,9}$/.test(next) && !visited.has(String(next))) {
+      visited.add(String(next));
+      const page = file.resources[path.replace('?', '?cursor=' + next + '&')];
+      if (!Array.isArray(page?.data?.items) || page.seq !== head.seq || page.at !== head.at || restricted(page.data)) break;
+      items.push(...page.data.items);
+      next = page.data.next;
+    }
+    return { ...head, data: { ...head.data, items, next } };
+  }
   function fallbackBlock(path) {
     const resources = fallbackFile?.resources;
-    const block = resources && Object.hasOwn(resources, path) && resources[path];
+    const block = fallbackFile?.records?.get(path) || resources && Object.hasOwn(resources, path) && resources[path];
     return block ? { block, at: stampOf(block.at) } : null;
   }
   function fallbackResource(path) {
@@ -2860,7 +2903,8 @@
       }
     }
     // 备用正文始终按访客权限展示。称呼沿用已确认的版面身份。
-    return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last}:${block.seq}`,
+    const length = file.records?.has(e.path) ? ':' + block.data?.items?.length : '';
+    return { ...e, data: block.data, at, seq: block.seq, rev: `fallback-release-${file.last}:${block.seq}${length}`,
       source: 'fallback', viewer: block.viewer, addressKind: livePage && !publicView ? e.viewer.kind : 'public', fallbackNote: '', visitorAt: null };
   }
   function variantBase(path) {
@@ -3616,13 +3660,17 @@
     mainResource ||= resource;
     e.stopped = false;
     e.listeners.add(listener);
+    // 临近视口的分组可能在上一批核准途中才订阅。等那一批交付后合并补读，不等原路超时。
+    if (backupAllowed() && cloudPage(e) && directoryExtra(e) && !fallbackBlock(e.path)) Promise.resolve(lastReading).then(() => {
+      if (!e.stopped && e.token === device() && backupAllowed() && directoryExtra(e) && !fallbackBlock(e.path)) readLast(e);
+    });
     // 网页其余脚本还没到时，轻读口可能已答。主订阅就位后再把这笔确认交给旧数。
     if (openingCheck?.data && !previousViewer && recordKey(e) === previousMain) usePrevious(openingCheck, openingCheck.viewer);
     if (!document.hidden && !publicPaused && !(e === openingCheck && e.data)) read(e, true);
     if (e === openingCheck) openingCheck = null;
     if (previousOpen && !previousViewer && recordKey(e) === previousMain) usePrevious(e, e.viewer, true);
     attachPrevious(e);
-    if (publicPaused || e.data !== null || e.previous) emit(e);
+    if (publicPaused || e.data !== null || e.previous || backupAllowed() && fallbackBlock(e.path)) emit(e);
     startPolling();
     return { stop() {
       const e = listener.entry;
@@ -3677,6 +3725,7 @@
   function get(resource, query, card, fresh = false, partAt, options) {
     if (pairing) return pairing.then(() => get(resource, query, card, fresh, partAt, options));
     const e = entry(resource, query);
+    if (backupAllowed() && paged(e) && isRecordVariant(e) && cloudPage(e)) return Promise.resolve(present(e));
     if (firstPage(e)?.publicFallback?.section) return Promise.resolve(present(e));
     if (publicPaused || backupAllowed() && (pairedChats(e) || pairedLedger(e)) &&
         (paged(e) || /^(?:chats|ledger)\//.test(e.resource))) return Promise.resolve(present(e));

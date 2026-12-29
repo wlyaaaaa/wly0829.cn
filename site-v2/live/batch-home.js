@@ -26,7 +26,7 @@
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
     const dots = groupedDots(points, route, x, width, ledger);
     return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
-      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.cutoffStamp(t, undefined, undefined, offline))}</small></span></div></div>`;
+      <div class="b6-tb__line">${dots}<span class="b6-tb__now" style="left:${here.toFixed(2)}%"><small style="translate:-${here.toFixed(2)}% 0">${offline ? '当时' : '现在'} ${esc(U.cutoffStamp(t, undefined, undefined, offline))}</small></span></div></div>`;
   }
   // 按实宽合并挤在一起的点。数字落在这些点的时间跨度正中，只有自动任务卡的预告不计入。
   function groupedDots(points, route, x, width, ledger) {
@@ -916,7 +916,7 @@
       const near = b && [[0, 4.5], [25, 2], [50, 2], [75, 2], [100, 5]].some(([p, w]) => Math.abs(b.line - p) < w);
       const axis = showBand ? `<div class="b6-band-axis" aria-hidden="true">${[[0, '0 点'], [25, '6'], [50, '12'], [75, '18'], [100, '24 点']]
         .map(([p, text]) => `<span style="left:${p}%">${text}</span>`).join('')}<i class="b6-band-axis__now" style="left:${b.line.toFixed(2)}%"${near ? ' data-short' : ''}></i>`
-        + `<small style="left:${b.line.toFixed(2)}%" data-edge="${b.line < 7 ? 'start' : b.line > 93 ? 'end' : ''}">${esc(b.label)}</small></div>`
+        + `<small style="left:${b.line.toFixed(2)}%;translate:-${b.line.toFixed(2)}% 0">${esc(b.label)}</small></div>`
         + '<p class="b6-band-legend"><span><i></i>深色＝对话和帮手</span><span><i data-kind="auto"></i>浅色＝自动任务</span></p>'
         : b && !emptyBand ? `<p class="b6-band-none">${miss('三家的工时时间带没读到')}</p>` : '';
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:

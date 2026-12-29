@@ -292,7 +292,8 @@ test('a missing route goes to the origin; an unavailable generation asks for the
         home: file, 'home?view=header': file, 'pages/home-v1': file,
         [route]: file, 'computer/charts?group=cpu&points=480&range=24h': file,
         'phone/charts?group=usage&points=960&range=7d': file,
-        'projects/pcconfig/records?section=software_changes': file, 'automation/types/auto-repair': file,
+        ...Object.fromEntries([...recordRoutes, ...onlineRoutes].map(key => [key, file])),
+        'automation/types/auto-repair': file,
         'projects/wly0829.cn/records?section=daily': file,
         'projects/pcconfig/records': file, 'tasks?section=daily': file,
         'computer/charts?group=cpu&points=480&range=30d': file,
@@ -314,23 +315,33 @@ test('a missing route goes to the origin; an unavailable generation asks for the
     return Response.json(direct);
   });
   const header = 'X-Live-Visitor-Content-Generation', pinned = {[header]: id};
+  const recordRoutes = ['software', 'runtimes', 'startup', 'software_changes', 'software_versions',
+    'startup_summary', 'startup_own', 'startup_windows', 'startup_other', 'startup_changes']
+    .map(section => 'projects/pcconfig/records?section=' + section)
+    .concat('projects/phone-collector/records?section=traffic_days30')
+    .flatMap(path => [path, path.replace('?', '?cursor=50&')])
+    .concat('automation/runs?category=excerpt&date=2026-12-29', 'automation/runs?category=excerpt&cursor=50&date=2026-12-29');
+  const onlineRoutes = ['projects/pcconfig/records?section=private', 'projects/phone-collector/records?section=software',
+    'projects/pcconfig/records?limit=50&section=software', 'projects/pcconfig/records?cursor=x&section=software',
+    'automation/runs?category=excerpt&date=2026-12-2', 'automation/runs?category=excerpt&date=2026-12-29&limit=1',
+    'automation/runs?category=translator&date=2026-12-29', 'tasks?category=excerpt&date=2026-12-29'];
   let partial = true;
   assert.deepEqual(await (await call(route)).json(), direct);
   partial = false;
   const ready = await call(route);
   assert.equal(ready.headers.get(header), id);
   assert.equal((await ready.json()).data.via, 'oss');
-  for (const route of ['computer/charts?range=24h&points=480&group=cpu',
+  for (const route of [...recordRoutes, 'computer/charts?range=24h&points=480&group=cpu',
     'computer/charts?group=长期&range=24h', ...[240, 480, 960, 1920, 2560].map(n => 'computer/charts?group=长期&points=' + n + '&range=24h'),
     'phone/charts?range=7d&points=960&group=usage']) {
     assert.equal((await (await call(route)).json()).data.via, 'oss', route);
   }
-  for (const route of ['projects/wly0829.cn/records?section=daily', 'projects/pcconfig/records?section=software_changes',
+  for (const route of ['projects/wly0829.cn/records?section=daily',
     'automation/types/auto-repair']) {
     assert.deepEqual(await (await call(route)).json(), direct, route);
     assert.equal((await (await call(route, 'GET', pinned)).json()).data.via, 'oss', route);
   }
-  for (const route of ['computer/charts?range=24h&points=481&group=cpu',
+  for (const route of [...onlineRoutes, 'computer/charts?range=24h&points=481&group=cpu',
     'computer/charts?range=24h&points=240&group=cpu', 'computer/charts?range=24h&points=480&group=cpu&since=1700000000',
     'computer/charts?group=cpu&points=480&range=30d', 'computer/charts?points=480&range=24h',
     'computer/charts?group=长期&range=7d', 'computer/charts?group=长期&points=960&range=7d',
