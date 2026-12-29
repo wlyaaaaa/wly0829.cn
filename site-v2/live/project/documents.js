@@ -286,7 +286,7 @@ export function mount(project, anchor, state, slot = false) {
         cancelSelection();
         showNote('这次切换没读到，仍显示上次的结果。可再试一次。 ' + loadedNote());
       } else if (valid() && (frame || slot) &&
-          (error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
+          ([408, 429].includes(error?.status) || error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
         if (frame) showNote(loadedNote());
         waiting = null;
         schedule(url, true);

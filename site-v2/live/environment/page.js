@@ -462,8 +462,9 @@
       loading.add(key); U.waitBusy(btn, true);
       try { const s = await window.Live.get(recordResource(key, current.next), { section: resources[key], cursor: current.next }, key === 'software' && event.isTrusted ? softwareCard : undefined);
         if (data[key] !== current) return;
-        if (s.data) data[key] = { ...current, ...s.data, items: [...current.items, ...(s.data.items || [])] };
-        else btn.textContent = "重试下一页 ›";
+        if (Array.isArray(s?.data?.items) && !s.readFailed && !(s.meta?.status >= 400) && s.data.next !== current.next) {
+          data[key] = { ...current, ...s.data, items: [...current.items, ...s.data.items] };
+        } else { U.waitBusy(btn, false, '重试下一页 ›'); return; }
       } finally { loading.delete(key); btn.disabled = false; if (U.isBusy(btn)) U.waitBusy(btn, false, U.esc(label)); }
       if (data[key] !== current) repaint();
       if (key !== 'software' && data[key]?.next && el.querySelector('.env-details')?.open && !btn.isConnected) el.querySelector('[data-more-records]')?.click();

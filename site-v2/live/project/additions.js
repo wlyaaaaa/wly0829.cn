@@ -25,7 +25,7 @@
   let mainRead;
   const setMainRead = state => { mainRead = state; };
   const offline = state => state?.offline || state?.hostOff || U.offline?.();
-  const failedRead = (source = mainRead) => !!(source?.readFailed || source?.again || source?.meta?.sectionUnavailable || source?.meta?.status >= 500);
+  const failedRead = (source = mainRead) => !!(source?.readFailed || source?.again || source?.meta?.sectionUnavailable || [408, 429].includes(source?.meta?.status) || source?.meta?.status >= 500);
   function missing(reason = '', source = mainRead) {
     if (offline(source)) return reason || U.offlineCardText();
     const failed = failedRead(source);
@@ -44,7 +44,7 @@
     if (offline(state)) return U.offlineCardText();
     if (status === 403 && state?.meta?.viewer?.kind === 'public') return '仅本人可见';
     if (state?.warming || status === 202) return U.waitWord;
-    if (state?.again || state?.readFailed || state?.meta?.sectionUnavailable || status >= 500 || phase === 'none' && status === 0) return retryStatus(state.nextAt);
+    if (failedRead(state) || phase === 'none' && status === 0) return retryStatus(state?.nextAt);
     return ['idle', 'wait', 'slow'].includes(phase) ? U.waitWord : missing(U.fieldText(state?.data?.gap), state);
   }
   const readUntil = Symbol('下次再读');

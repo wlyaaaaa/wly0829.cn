@@ -51,7 +51,10 @@
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
   const batchReadBlocked = (meta, paused) => paused || meta?.status === 403 || meta?.withdrawn || meta?.publicationRevoked;
-  const missingText = (s, what = '这些记录') => s.offline || U.offline?.() ? '这块没存下来，连上后补上。' : s.meta?.withdrawn ? '没有这份记录' : U.waitMissing(s.nextAt, '', s.readFailed || [404, 503].includes(s.meta?.status));
+  const missingText = (s, what = '这些记录') => s.offline || s.phase === 'gone' || U.offline?.() ? '这块没存下来，连上后补上。'
+    : s.publicPaused && s.text ? s.text : s.meta?.withdrawn ? '没有这份记录'
+    : s.meta?.error === 'live_invalid_cursor' ? '下一页的链接已失效，请刷新后再试。'
+    : U.waitMissing(s.nextAt, '', s.readFailed || s.meta?.status >= 400);
   const missingHtml = (s, what) => !s.offline && s.meta?.publicationRevoked ? U.waitLine(U.againWord, '项目逐项明细', s.nextAt)
     : locked(s) ? marker({ visibility: 'owner' }, 'public', titleText(what, '这些记录')) : U.fieldHtml(missingText(s, what), { name: '记录内容', kind: recordViewer });
   const skillUsageSection = id === 'agents' && ['skill_usage', 'skill_rows'].includes(section);
@@ -424,6 +427,8 @@
   const confirmedZero = d => !recordAt && d.total === 0 && d.items?.length === 0 && d.next == null &&
     !d.hidden && !d.read_error && !d.lower_bound && !d.at_least && !d.isPartial && !uncertainEmpty(d);
   function drawRecords(d, append = false) {
+    pageGap = '';
+    if (!append) cursors.clear();
     if (!d) {
       items = []; next = null; recordTotal = recordSource = null; groupPrivate = false;
       phoneBatchAt = null;
@@ -518,18 +523,21 @@
   // 说明书（认识）一次取全（两版同一套）：目录要列全这一组，点哪一项都能直接跳到全文（M421）。
   // 某一批没读到（慢、超时、服务还在准备、一时连不上）不就此停下：隔 2、4、8、15 秒，之后每 30 秒再取，直到列齐；
   // 目录头和账簿保留已收到的内容，写清还差几项。新的第一批到了就从头再取。
-  let fillRun = 0, fillOn = 0, fillMiss = 0, tocRows = [];
+  const cursors = new Set();
+  let fillRun = 0, fillOn = 0, fillMiss = 0, tocRows = [], pageGap = '';
   function fillAll() {
     const run = ++fillRun;
     fillMiss = 0;
-    if (!knowledge || next == null) return;
+    fillOn = 0;
+    if (!knowledge || next == null || groupPrivate) return;
     fillOn = run;
     (async () => {
       while (run === fillRun && next != null) {
         const was = next;
-        await loadNext();
+        const retry = await loadNext();
         if (run !== fillRun) return;
         if (next !== was) continue;
+        if (!retry) break;
         fillMiss++;
         drawToc(tocRows);
         drawRecordNote(recordSource, [missingRest()]);
@@ -567,7 +575,7 @@
     });
     const total = Math.max(Number.isFinite(recordTotal) ? recordTotal : 0, rows.length);
     const unit = esc(recordUnit());
-    U.html(box, `<p class="record-toc__head">这一组 ${total} ${unit}${rows.length < total ? `<small>${U.waitLine(U.waitWord, `其余 ${total - rows.length} ${unit}`)}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
+    U.html(box, `<p class="record-toc__head">这一组 ${total} ${unit}${!pageGap && rows.length < total ? `<small>${U.waitLine(U.waitWord, `其余 ${total - rows.length} ${unit}`)}</small>` : ''}</p><p class="record-toc__sub">点名字跳到那一项的全文；全文在下面，一个字不少</p><ol class="record-toc__list">${rows.join('')}</ol>`);
   }
   // 说明书一类有几条：先读项目回包里这一类的条数，没有再读后台那一句里的数
   function knowledgeCount(row) {
@@ -592,7 +600,7 @@
       return;
     }
     const reading = pageDwell && note ? note.replace('否则算未知。', '否则算<span class="live-unit">未知。</span>') : note;
-    U.html($('record-note'), [reading, ...extra].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
+    U.html($('record-note'), [reading, ...extra, pageGap].filter(Boolean).join(wechatArchive ? '<br>' : ' · '));
   }
   function projectRecordTable(data, ordered) {
     const A = window.ProjectAdditions;
@@ -806,7 +814,7 @@
         if (phoneBatch && batchReadBlocked(s.meta, s.publicPaused)) clearPhoneBatchTime();
         if (s.data == null && ['none', 'gone'].includes(s.phase)) {
           U.html($('record-note'), missingHtml(s, sectionName));
-          if ([404, 503].includes(s.meta?.status)) { if (!$('head').querySelector('.lamp')) $('head').insertAdjacentHTML('afterbegin', '<span class="lamp" data-tone="off" aria-hidden="true"></span>'); $('head').querySelector('.lamp').setAttribute('data-tone', 'off'); L.tone(hero, 'gray'); }
+          if (s.readFailed || s.meta?.status >= 400) { if (!$('head').querySelector('.lamp')) $('head').insertAdjacentHTML('afterbegin', '<span class="lamp" data-tone="off" aria-hidden="true"></span>'); $('head').querySelector('.lamp').setAttribute('data-tone', 'off'); L.tone(hero, 'gray'); }
         }
         showRefreshNote($('record-section'), s);
       },
@@ -857,10 +865,12 @@
   // 已读到的都摆出来了，后端还有下一批：照原接口按 cursor 取，接在后面
   async function loadNext() {
     const cursor = next, source = recordSource;
-    if (!cursor) return;
+    if (cursor == null) return false;
+    const stopped = s => s.offline || s.phase === 'gone' || s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked ||
+      [400, 401, 403, 404, 410].includes(s.meta?.status) || s.meta?.error === 'live_invalid_cursor';
     const read = () => window.Live.get(`projects/${enc(id)}/records`, { section, cursor });
     let s = await read();
-    while (!fillOn && s.again && source === recordSource && cursor === next) {
+    while (!fillOn && s.again && !stopped(s) && source === recordSource && cursor === next) {
       showRefreshNote($('record-section'), { data: source, fallbackNote: true });
       await s.again;
       if (source !== recordSource || cursor !== next) return;
@@ -869,15 +879,25 @@
     if (source !== recordSource || cursor !== next) return;
     showRefreshNote($('record-section'), {});
     const data = withTime(s.data, s.meta);
-    if (data && (s.meta.viewer?.kind || 'public') === recordViewer && sourceTime(source) === sourceTime(data) && data.next !== cursor) {
+    const fresh = !s.readFailed && !(s.meta?.status >= 400) && Array.isArray(data?.items);
+    if (stopped(s) || fresh && (data.next === cursor || cursors.has(data.next))) {
+      pageGap = missingHtml(s, sectionName);
+      drawRecordNote(source);
+      if (knowledge) drawToc(tocRows);
+      return false;
+    }
+    if (fresh && (s.meta.viewer?.kind || 'public') === recordViewer && sourceTime(source) === sourceTime(data)) {
+      cursors.add(cursor);
       drawRecords(data, true); recordsStaleAt ||= isStale(data) ? sourceTime(data) : null; updateCutoff();
     } else if (fillOn && fillOn === fillRun) {
       // 说明书本人版正在一次取全：这一批没读到，由取全那边隔几秒再取（M548）。
       // 这一批和第一批截止时刻不同 = 数据换了一版：先重读第一批，新的一版到了从头取。
-      if (data && sourceTime(source) !== sourceTime(data)) await window.Live.get(`projects/${enc(id)}/records`, { section });
+      if (fresh && sourceTime(source) !== sourceTime(data)) await window.Live.get(`projects/${enc(id)}/records`, { section });
+      return true;
     } else {
-      U.html($('record-note'), locked(s) || s.offline || s.meta?.withdrawn ? missingHtml(s, sectionName) : U.waitMissingHtml(s.nextAt, '', s.readFailed) + ' · 下一页可重试，当前记录仍可查看。');
+      U.html($('record-note'), U.waitMissingHtml(s.nextAt, '', s.readFailed || s.meta?.status >= 400) + ' · 下一页可重试，当前记录仍可查看。');
     }
+    return false;
   }
   if (!id) {
     headRead.done(false); summaryRead?.done(false);

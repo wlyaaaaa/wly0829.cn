@@ -397,7 +397,8 @@
 
   function issueHandling(handling, text) {
     const { state, work_id, work_kind, owner_item_id } = handling || {};
-    const states = { fixing: ['AI 在修', 'blue'], queued: ['排着', 'amber'], retry: ['程序再试', 'gray'], owner: ['等你办', 'amber'], none: ['没人管', 'amber'] };
+    const kind = window.Live?.viewerKind?.() ?? viewer;
+    const states = { fixing: ['AI 在修', 'blue'], queued: ['排着', 'amber'], retry: ['程序再试', 'gray'], owner: [addressed('等你办', kind), 'amber'], none: ['没人管', 'amber'] };
     const [label, tone] = Object.hasOwn(states, state) ? states[state] : [];
     let href = state === 'owner' && owner_item_id ? `/live/?item=${encodeURIComponent(owner_item_id)}#needs` : '';
     if ((state === 'fixing' || state === 'queued') && work_id) {
@@ -410,7 +411,7 @@
       href = url.pathname + url.search + url.hash;
     }
     const lamp = tone ? `<span class="lamp lamp--sm" style="display:inline-block;vertical-align:.06em" data-tone="${tone}" aria-hidden="true"></span> ` : '';
-    const provided = fieldText(text), words = label ? nowrap(provided.trim() ? provided : label) : '';
+    const provided = addressed(fieldText(text, kind), kind), words = label ? nowrap(provided.trim() ? provided : label) : '';
     const html = words ? `<span class="live-unit">${lamp}${href ? `<a href="${esc(href)}">${withChevron(words, true)}</a>` : words}</span>` : '';
     return { label, lamp, words, html };
   }
@@ -486,7 +487,7 @@
     const raw = sp(text || collectionText());
     const parts = raw.split(/ · (?=(?:[^\u2063]*\u2063[^\u2063]*\u2063)*[^\u2063]*$)/);
     const first = parts[0], marked = !!text?.hidden_block || /^(?:[^<>]*：)?(?:可信设备可见|正在换说法|对外换了说法|换了说法)$/.test(first);
-    const names = { chats: 'AI 对话', items: '等你的事', tasks: '计划任务', automation: '自动任务', ledger: 'AI 自动任务账本', projects: '项目', project: '项目', computer: '电脑', phone: '手机', backups: '备份' };
+    const names = { chats: 'AI 对话', items: addressed('等你的事', window.Live?.viewerKind?.() ?? viewer), tasks: '计划任务', automation: '自动任务', ledger: 'AI 自动任务账本', projects: '项目', project: '项目', computer: '电脑', phone: '手机', backups: '备份' };
     const own = name || names[href.split('/')[2]] || (marked || isReadingCutoff(raw) ? document.title?.split(' · ')[0] : '') || '实况';
     const words = marked ? [sp(own), ...parts.slice(1)] : parts, cutoff = [...new Set(words.filter(isReadingCutoff))];
     const [firstWord, ...rest] = words.filter(s => !cutoff.includes(s));
@@ -2698,11 +2699,11 @@
   let lampOffset = 0;
   // 详情首读已明确失败，交还正文区显示原因。订阅与页眉重读仍然有效。
   const detailFailure = s => !s.data && !s.publicPaused && !s.meta?.publicationRevoked && !s.meta?.withdrawn &&
-    (s.meta?.status >= 500 || s.readFailed || s.meta?.readFailed || s.phase === 'retry');
+    ([408, 429].includes(s.meta?.status) || s.meta?.status >= 500 || s.readFailed || s.meta?.readFailed || s.phase === 'retry');
   const reconnectDetail = '详情暂时没读到，正在自动重连。也可以点页顶的读数重试。';
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
-    (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
+    (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || [408, 429].includes(state.meta?.status) || state.meta?.status >= 500);
   function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', waitName, inline = false, startedAt,
     retry = !!name && (typeof inner === 'function' || inner.includes('fog__head')) } = {}) {
     const fog = document.createElement(inline ? 'span' : 'div');
@@ -2766,11 +2767,11 @@
         const keep = [...el.children].filter(c => c.matches('[data-keep]')).at(-1);
         if (keep) keep.after(fog); else el.prepend(fog);
       }
-      if (next === 'gone' || next === 'unavailable' && say) {
+      if (next === 'gone' || next === 'unavailable') {
         stop();
         fog.innerHTML = next === 'gone'
           ? (label ? '<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">' + esc(label) + '</span></p>' : '') + '<p class="fog__say">' + esc(say) + '</p>'
-          : '<p class="fog__say"><span class="lamp" aria-hidden="true"></span>' + say + '</p>';
+          : '<p class="fog__say"><span class="lamp" aria-hidden="true"></span>' + (say || waitMissingHtml(state?.nextAt, '', state?.readFailed)) + '</p>';
         seen = true;
       } else {
         if (!fog.querySelector(held ? '.fog__stage' : '.wait') || held !== fog.held || template !== fog.template || label !== fog.label) {
