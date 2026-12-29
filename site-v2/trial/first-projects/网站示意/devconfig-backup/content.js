@@ -23,7 +23,7 @@ window.PROJECT_CONFIG = {
     ],
     "去〔微信收发室〕项目页": [
       "go-wechat-v3.compressed.webp",
-      "16rem"
+      "12.79rem"
     ]
   },
   "detailArt": [

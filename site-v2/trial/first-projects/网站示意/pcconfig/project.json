@@ -8,6 +8,12 @@
   "background": "assets/背景-v1.webp",
   "skillNav": "phone-direct",
   "buttonArt": {
+    "看存储": ["go-storage-v1.webp", "16.01rem"],
+    "去〔Gmail 邮箱〕连接器": ["go-connector-gmail-v1.webp", "16.64rem"],
+    "去〔Google 网盘〕连接器": ["go-connector-gdrive-v1.webp", "16.5rem"],
+    "去〔手机〕连接器": ["go-connector-phone-v1.webp", "15.21rem"],
+    "去〔台式机〕连接器": ["go-connector-desktop-v1.webp", "15.59rem"],
+    "去〔笔记本〕连接器": ["go-connector-laptop-v1.webp", "15.57rem"],
     "去〔备份与恢复〕": [
       "go-backup-v1.compressed.webp",
       "12rem"
@@ -18,27 +24,27 @@
     ],
     "去〔网络看护〕技能页": [
       "go-network-v1.compressed.webp",
-      "16rem"
+      "12.6rem"
     ],
     "去〔手机直取〕技能页": [
       "go-phone-v1.compressed.webp",
-      "16rem"
+      "12.66rem"
     ],
     "去〔卡顿问诊〕技能页": [
       "go-diagnostics-v1.compressed.webp",
-      "16rem"
+      "12.6rem"
     ],
     "回〔电脑大本营〕项目页": [
       "return-project-v1.compressed.webp",
-      "17rem"
+      "12.6rem"
     ],
     "去〔电脑心电图〕项目页": [
       "go-timeaudit-v1.compressed.webp",
-      "17rem"
+      "12.6rem"
     ],
     "去〔收信取码〕技能页": [
       "go-mail-v3.compressed.webp",
-      "16rem"
+      "12.59rem"
     ],
     "去〔电脑户口本〕": [
       "go-inventory-v1.compressed.webp",
@@ -62,7 +68,7 @@
     ],
     "去〔密码中心〕项目页": [
       "go-password-v1.compressed.webp",
-      "17rem"
+      "12.6rem"
     ]
   },
   "sections": {

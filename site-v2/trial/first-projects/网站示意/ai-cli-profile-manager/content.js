@@ -32,7 +32,7 @@ window.PROJECT_CONFIG = {
     ],
     "去〔密码中心〕项目页": [
       "button-05.compressed.webp",
-      "14rem"
+      "11.15rem"
     ],
     "去〔电脑大本营〕项目页": [
       "button-06.compressed.webp",
