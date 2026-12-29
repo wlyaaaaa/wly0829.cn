@@ -18,7 +18,7 @@
       "title": "Gmail 邮箱",
       "meta": "连接器 · Gmail 邮箱",
       "nav": "技能",
-      "summary": "查发邮件，收附件取码",
+      "summary": "多箱合收转发不绕圈",
       "imagePrefix": "gmail",
       "background": "assets/gmail-bg-v1.webp",
       "detailArt": [
@@ -55,7 +55,7 @@
           "14rem"
         ]
       },
-      "cardImage": "assets/gmail-card-v1.webp",
+      "cardImage": "assets/gmail-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "Google 网盘": {
@@ -64,7 +64,7 @@
       "title": "Google 网盘",
       "meta": "连接器 · Google 网盘",
       "nav": "技能",
-      "summary": "应急传件与导出中转",
+      "summary": "两盘验完才清中转件",
       "imagePrefix": "google-drive",
       "background": "assets/google-drive-bg-v1.webp",
       "detailArt": [
@@ -101,7 +101,7 @@
           "14rem"
         ]
       },
-      "cardImage": "assets/google-drive-card-v1.webp",
+      "cardImage": "assets/google-drive-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "Google 相册": {
@@ -110,7 +110,7 @@
       "title": "Google 相册",
       "meta": "连接器 · Google 相册",
       "nav": "技能",
-      "summary": "后备相册，切换前主维护",
+      "summary": "换册不重传删片走网页",
       "imagePrefix": "google-photos",
       "background": "assets/google-photos-bg-v1.webp",
       "detailArt": [
@@ -151,7 +151,7 @@
           "14.2rem"
         ]
       },
-      "cardImage": "assets/google-photos-card-v1.webp",
+      "cardImage": "assets/google-photos-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "夸克网盘": {
@@ -160,7 +160,7 @@
       "title": "夸克网盘",
       "meta": "连接器 · 夸克网盘",
       "nav": "技能",
-      "summary": "主力云盘，文件与相册",
+      "summary": "照片能直看私图先上锁",
       "imagePrefix": "quark-drive",
       "background": "assets/quark-drive-bg-v1.webp",
       "detailArt": [
@@ -193,7 +193,7 @@
           "11rem"
         ]
       },
-      "cardImage": "assets/quark-drive-card-v1.webp",
+      "cardImage": "assets/quark-drive-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "微信": {
@@ -202,7 +202,7 @@
       "title": "微信",
       "meta": "连接器 · 微信",
       "nav": "技能",
-      "summary": "双号读记录，按次收发",
+      "summary": "双号分清插话就停发",
       "imagePrefix": "wechat",
       "background": "assets/wechat-bg-v1.webp",
       "detailArt": [
@@ -239,7 +239,7 @@
           "14rem"
         ]
       },
-      "cardImage": "assets/wechat-card-v1.webp",
+      "cardImage": "assets/wechat-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "手机": {
@@ -248,7 +248,7 @@
       "title": "手机",
       "meta": "连接器 · 手机",
       "nav": "技能",
-      "summary": "三线直连，取通知截图",
+      "summary": "三路接力断线补通知",
       "imagePrefix": "phone",
       "background": "assets/phone-bg-v1.webp",
       "detailArt": [
@@ -285,7 +285,7 @@
           "15rem"
         ]
       },
-      "cardImage": "assets/phone-card-v1.webp",
+      "cardImage": "assets/phone-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "台式机": {
@@ -294,7 +294,7 @@
       "title": "台式机",
       "meta": "连接器 · 台式机",
       "nav": "技能",
-      "summary": "主力主机，后台桌面维护",
+      "summary": "另开桌面不抢我鼠标",
       "imagePrefix": "desktop",
       "background": "assets/desktop-bg-v1.webp",
       "detailArt": [
@@ -331,7 +331,7 @@
           "14rem"
         ]
       },
-      "cardImage": "assets/desktop-card-v1.webp",
+      "cardImage": "assets/desktop-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     },
     "笔记本": {
@@ -340,7 +340,7 @@
       "title": "笔记本",
       "meta": "连接器 · 笔记本",
       "nav": "技能",
-      "summary": "外出副机，互传应急快筛",
+      "summary": "离家存两包回家分开交",
       "imagePrefix": "laptop",
       "background": "assets/laptop-bg-v1.webp",
       "detailArt": [
@@ -377,7 +377,7 @@
           "14rem"
         ]
       },
-      "cardImage": "assets/laptop-card-v1.webp",
+      "cardImage": "assets/laptop-card-v2.webp",
       "draftPaper": "assets/纸面.webp"
     }
   }

@@ -92,7 +92,6 @@
 }
 .piece__caption strong { font-size: clamp(12px, calc(var(--col) * .018), 14px); line-height: 1.32; text-wrap: balance; }
 .piece__caption > span { text-wrap: balance; }
-.hang--connectors .piece__caption > span { max-width: 6.25em; white-space: pre-line; }
 .hang--small .piece__caption { width: 75%; font-size: clamp(12px, .85vw, 16px); }
 .hang--small .piece__caption strong { font-size: 1.45em; }
 .piece.is-in .piece__caption { opacity: 1; transform: translate3d(0, 0, 0); }

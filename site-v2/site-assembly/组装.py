@@ -744,10 +744,17 @@ def list_thumbnails(card):
     if not src.exists():
         src = WEB / card['图'].lstrip('/')
     previous = prior_art('list', src)
-    if previous is not None: return previous
-    result, raw = [], src.read_bytes()
+    # 四列小卡在 900、1920 和 2560 宽屏上分别约 156、266、359px。
+    # 旧清单里的大图档继续复用，不给双列横幅及分享图额外打包小卡档。
+    widths = () if previous is not None else (704, 960, 1024, 1408, 1920, 2080)
+    result = list(previous or [])
+    if card.get('连接器'):
+        widths += (480, 544, 736)
+    if not widths:
+        return result
+    raw = src.read_bytes()
     with Image.open(src) as image:
-        for width in (704, 960, 1024, 1408, 1920, 2080):
+        for width in widths:
             if image.width <= width:
                 continue
             key = hashlib.sha256(raw + f'list-{width}-q90-lanczos-v1'.encode()).hexdigest()
@@ -759,7 +766,7 @@ def list_thumbnails(card):
             name = f'/wall/img/thumb-{key}.webp'
             shutil.copy2(cached, SITE / name.lstrip('/'))
             result.append([width, name])
-    return result
+    return sorted(result)
 
 
 def repository_link(card):
@@ -783,7 +790,8 @@ def piece(card, ident, group=''):
     if card['状态'] == '示意':                      # 示意图：那一页还没有，点不了
         open_tag, close_tag, tag = f'<div class="piece piece--sample" id="{ident}"{kin}>', '</div>', '<span class="piece__tag">示意</span>'
     else:
-        open_tag, close_tag = f'<a class="piece" id="{ident}"{kin} href="{e(card["地址"])}">', '</a>'
+        label = f' aria-label="{e(card["名字"])}"' if ident.startswith('c-') else ''
+        open_tag, close_tag = f'<a class="piece" id="{ident}"{kin}{label} href="{e(card["地址"])}">', '</a>'
         tag = f'<span aria-hidden="true" class="piece__find-label">{e(card["名字"])}</span>'
         if card.get('repository'):
             # 两个入口并列，保留整卡原来的点击和过场。
@@ -792,12 +800,10 @@ def piece(card, ident, group=''):
     copy = ''
     if card.get('短说明'):
         description = card['短说明']
-        if ident.startswith('c-'):
-            description = description.replace('，', '，\n', 1)
         copy = (f'<span class="piece__caption"><strong>{e(card["名字"])}</strong>'
                 f'<span>{e(description)}</span></span>')
         tag = ''
-    alt = '' if copy else e(card['名字'])
+    alt = '' if (copy or ident.startswith('c-')) else e(card['名字'])
     return (f'    {open_tag}\n'
             f'      <img loading="lazy" class="piece__glow" data-src="{card["光晕"]}" alt="" aria-hidden="true">\n'
             f'      <span class="piece__frame"><img loading="lazy" class="piece__art" crossorigin="anonymous" data-variants=\'{variants}\' data-src="{card["图"]}" width="{w}" height="{h}" alt="{alt}">{tag}</span>{copy}\n'
@@ -848,9 +854,10 @@ def pick(cards, mode):
     return out
 
 
-def prioritize_wall_images(sections):
-    # 跨分组只取前六张。页眉脚本到达前就按同一规则选两倍宽缩图，避免再取原图。
-    sections = sections.replace('<img loading="lazy"', '<img loading="eager" fetchpriority="high"', 6)
+def prioritize_wall_images(sections, cards):
+    # 每卡的光晕和画面一起取，旁边独立的源码牌不占卡片名额。
+    sections = re.sub(r'<img loading="lazy"(?= class="piece__(?:glow|art)")',
+                      '<img loading="eager" fetchpriority="high"', sections, count=2 * cards)
     return sections + '''
 <script>
 (() => {
@@ -889,7 +896,7 @@ def write_projects_page(path, cards, mode):
     project_head = WALL_EXPECT + '<link rel="stylesheet" href="/wall/projects.css">\n'
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PAGE.format(title='项目', header=make_header('项目'), main_class='wall', main_attr='', wall_expect=project_head,
-                                sections=prioritize_wall_images('\n\n'.join(sections))), encoding='utf-8')
+                                sections=prioritize_wall_images('\n\n'.join(sections), 6)), encoding='utf-8')
     return len(chosen)
 
 
@@ -908,7 +915,7 @@ def write_skills_page(path, cards, mode, connectors=()):
                     + '\n    </div>\n  </section>\n  <h2 class="wall__group">技能</h2>\n' + sections)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(PAGE.format(title='技能', header=make_header('技能'), main_class='wall wall--skills', wall_expect=WALL_EXPECT,
-                                main_attr=' data-kin="on"', sections=prioritize_wall_images(sections)), encoding='utf-8')
+                                main_attr=' data-kin="on"', sections=prioritize_wall_images(sections, 12)), encoding='utf-8')
     return len(chosen)
 
 
@@ -956,7 +963,7 @@ def build_lists(projects, skills, real_pages, connectors=()):
     for page in connectors:
         key = page['ID']
         src, glow_src, size = make_art(page['卡图文件'], 'cn-' + key, 960, 16 / 9, 'connectors')
-        connector_cards.append(dict(ID=key, 状态='真', 名字=page['名字'], 短说明=page['它是什么'],
+        connector_cards.append(dict(ID=key, 状态='真', 连接器=True, 名字=page['名字'],
                                     地址=page['地址'], 图=src, 光晕=glow_src, 尺寸=size))
     n_p = write_projects_page(SITE / 'projects' / 'index.html', project_cards, '不摆')
     n_s = write_skills_page(SITE / 'skills' / 'index.html', skill_cards, '不摆', connector_cards)
