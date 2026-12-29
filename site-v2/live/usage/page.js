@@ -348,9 +348,12 @@
     try { token = localStorage.getItem('wly-cockpit-device') || ''; } catch { /* 存储关闭时按访客读。 */ }
     const { url, headers, credentials } = window.Live.readRequest('computer/usage?' + query,
       /^[A-Za-z0-9_-]{43}$/.test(token) ? token : '');
-    const response = await fetch(url, { headers, cache: 'no-store',
-      credentials, signal: AbortSignal.any([signal, AbortSignal.timeout(window.Live.readWait)]) });
-    return { response, packet: await response.json() };
+    const deadline = !AbortSignal.any && window.LiveView.deadline(signal, window.Live.readWait);
+    try {
+      const response = await fetch(url, { headers, cache: 'no-store', credentials,
+        signal: deadline.signal || AbortSignal.any([signal, AbortSignal.timeout(window.Live.readWait)]) });
+      return { response, packet: await response.json() };
+    } finally { deadline.release?.(); }
   }
   const sync = C.sync();
   // 每天用了多久两张图的配色（汇报页 M806COLOR1202 选 A）：在用＝正绿，上周同一天＝浅暖灰；柱子深浅在 index.html

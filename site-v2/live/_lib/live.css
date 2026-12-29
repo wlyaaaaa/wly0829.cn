@@ -930,7 +930,7 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
 .live-offline :is(.lamp:not([data-tone]), .lamp:is([data-tone="gray"], [data-tone="grey"], [data-tone="灰"], [data-tone="off"])) { --l-hi: #f3f4f6; --l-mid: #c9cdd3; --l-base: #9aa1aa; --l-deep: #7b828b; --l-glow: rgb(140 148 158); }
 .live-offline :is(.lamp:not([data-tone]), .lamp:is([data-tone="gray"], [data-tone="grey"], [data-tone="灰"], [data-tone="off"]))::after { opacity: 1 !important; transform: none !important; animation: lamp-breathe 3.4s ease-in-out infinite !important; }
 .live-offline :is(.lamp--sm:not([data-tone]), .lamp--sm:is([data-tone="gray"], [data-tone="grey"], [data-tone="灰"], [data-tone="off"]))::after { animation-name: lamp-breathe-sm !important; }
-.live-offline .notices .notice { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; backdrop-filter: none; font-size: 17px; line-height: 27px; color: var(--ink); }
+.live-offline .notices .notice { min-height: 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; font-size: 17px; line-height: 27px; color: var(--ink); }
 .live-offline .notices .notice::before, .live-offline .notices .notice > .lamp { display: none; }
 .live-offline [data-read="gone"], .live-offline .card__glass:has(> [data-read="gone"]) { min-height: 0 !important; height: auto !important; }
 [data-read="unavailable"], .card__glass:has(> [data-read="unavailable"]) { min-height: 0 !important; height: auto !important; }
@@ -1040,7 +1040,7 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
   border: 0; background: transparent; color: var(--ink, #202420); overflow: auto;
 }
 .live-item-confirm[open] { display: grid; justify-items: center; align-items: safe center; }
-.live-item-confirm::backdrop { background: rgb(255 255 255 / .59); backdrop-filter: blur(3px); }
+.live-item-confirm::backdrop { background: rgb(255 255 255 / .59); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
 .live-item-confirm__card {
   position: relative; box-sizing: border-box;
   width: min(440px, calc(var(--item-confirm-width, 100vw) - 28px));
@@ -1048,7 +1048,7 @@ span.fog .fog__stage { display: inline-block; vertical-align: middle; }
   border: 1px solid rgb(255 255 255 / .94); border-radius: 23px;
   background: linear-gradient(112deg, rgb(235 248 231 / .8), rgb(249 231 252 / .68)) top / 100% 95px no-repeat,
     rgb(255 255 255 / .93);
-  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px);
   box-shadow: 0 15px 39px rgb(44 56 47 / .18);
   animation: live-item-confirm-in 190ms ease-out both;
 }

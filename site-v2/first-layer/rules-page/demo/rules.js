@@ -182,16 +182,17 @@
     }
     if (event?.persisted && !owner) classes.add(pending);
     if (document.hidden && !classes.contains(pending)) return;
-    let request = null;
+    let request = null, deadline;
     try {
       request = active = new AbortController();
+      if (!AbortSignal.any) deadline = window.LiveView.deadline(request.signal, 15000);
       const directLan = !token && lanPort;
       const base = official ? 'https://mcp.wly0829.cn/computer-access/live/v1/'
         : directLan ? 'http://' + location.hostname + ':' + lanPort + '/__live/' : '/__live/';
       const response = await fetch(base + path, {
         cache: 'no-store', credentials: official || directLan ? 'omit' : 'same-origin',
         headers: token ? { 'X-Cockpit-Device': token } : {},
-        signal: AbortSignal.any([request.signal, AbortSignal.timeout(15000)])
+        signal: deadline?.signal || AbortSignal.any([request.signal, AbortSignal.timeout(15000)])
       });
       const value = response.ok ? await response.json() : null;
       if (active !== request) return;
@@ -212,6 +213,7 @@
       // 读到损坏的 JSON 要撤回，传输中断则等下一轮再核。
       if (active === request && (error instanceof SyntaxError || !sameOwner())) render(publicParts, false, !(error instanceof SyntaxError));
     } finally {
+      deadline?.release();
       if (active === request) {
         classes.remove(pending);
         active = null;

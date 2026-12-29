@@ -146,7 +146,9 @@ test('only live pages follow the public selection; home and computer connection 
     const target = window.Live.readRequest(resource, '');
     assert.equal(target.url, expected);
     assert.equal(target.headers['X-Wly-View'], expectedHeader);
-    assert.equal(window.Live.readRequest(resource, device).headers['X-Cockpit-Device'], owner ? device : undefined);
+    const paired = window.Live.readRequest(resource, device);
+    assert.equal(paired.headers['X-Cockpit-Device'], owner ? device : undefined);
+    if (url.startsWith('https:')) assert.equal(paired.url, expected.replace('live.', 'mcp.'));
   }
 });
 

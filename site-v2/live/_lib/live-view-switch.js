@@ -63,6 +63,14 @@
     retryNotice = window.SiteNotice?.(title, '本人数据只在电脑上，不上传云端。' + data + '连上后自动恢复本人版。');
     retryNotice?.set('ok', title);
   }
+  function saveView(target) {
+    try { sessionStorage.setItem(key, target); return true; }
+    catch {
+      const title = '浏览器限制了存储，没能切换版本';
+      window.SiteNotice?.(title, '请允许本站保存会话数据后再试。')?.set('fail', title);
+      return false;
+    }
+  }
   function render() {
     const group = bar?.querySelector('.topbar__group--right');
     if (!group) return;
@@ -88,7 +96,7 @@
         if (!nextView && mine() && (disconnected && (live || now !== 'owner') ||
             !live && publicView && window.LiveView.retryOwner)) {
           const switchedBack = publicView;
-          try { sessionStorage.setItem(key, 'owner'); } catch { if (publicView) return; }
+          if (switchedBack && !saveView('owner')) return;
           publicView = false;
           if (switchedBack) window.Live?.resumeOwner?.();
           turn(Date.now());
@@ -105,7 +113,7 @@
         const reloadPending = Boolean(nextView);
         const target = (nextView || now) === 'public' ? 'owner' : 'public';
         // 写不进标签页时保留原选择，不能让未保存的目标阻断后续读取。
-        try { sessionStorage.setItem(key, target); } catch { return; }
+        if (!saveView(target)) return;
         nextView = target;
         if (nextView === 'public') window.Live?.clearPrevious?.();
         if (reloadPending) return;
@@ -150,6 +158,18 @@
   }
   window.LiveView = {
     switched,
+    // 旧 Safari 没有 AbortSignal.any。取消整次阅读和单笔超时都要中断正在读的正文。
+    deadline(parent, ms) {
+      const controller = new AbortController();
+      const abort = () => controller.abort(parent.reason);
+      if (parent.aborted) abort();
+      else parent.addEventListener('abort', abort, { once: true });
+      const timer = setTimeout(() => controller.abort(), ms);
+      return { signal: controller.signal, release() {
+        clearTimeout(timer);
+        parent.removeEventListener('abort', abort);
+      } };
+    },
     selectionChanged: () => selectedPublic(publicView) !== publicView,
     isPublic: () => publicView || nextView === 'public',
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),

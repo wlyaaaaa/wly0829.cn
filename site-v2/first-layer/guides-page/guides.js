@@ -802,7 +802,8 @@
     async function get(path, retried = false) {
       checkDevice();
       // 整次阅读一起取消，但目录、正文和每次重试都从发出请求时单独计时。
-      const signal = AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
+      const deadline = !AbortSignal.any && window.LiveView.deadline(request.signal, 15000);
+      const signal = deadline.signal || AbortSignal.any([request.signal, AbortSignal.timeout(15000)]);
       let response, data;
       try {
         response = await fetch(base + 'guides/' + path, {
@@ -814,7 +815,7 @@
         disconnected = !(error instanceof SyntaxError);
         if (request.signal.aborted || response?.status === 403 || retried) throw error;
         response = null;
-      }
+      } finally { deadline.release?.(); }
       checkDevice();
       disconnected = !response || [408, 429].includes(response.status) || response.status >= 500;
       if (!retried && disconnected) {
