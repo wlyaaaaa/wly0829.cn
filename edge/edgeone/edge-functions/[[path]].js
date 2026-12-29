@@ -183,10 +183,11 @@ function visitorRoute(url, pinned) {
   }
   if (resource === 'chats' && (query.get('window') === '30d' || ['done', 'archived'].includes(query.get('state'))) ||
       resource === 'ledger' && query.has('before')) return null;
+  if (resource === 'computer/charts' && query.get('group') === '长期' && query.get('range') !== '24h') return null;
   if (query.has('points') && (!['computer/charts', 'phone/charts'].includes(resource) ||
       !['240', '480', '960', '1920', '2560'].includes(query.get('points')) ||
       !['24h', '7d'].includes(query.get('range')) ||
-      !query.get('group') || resource === 'computer/charts' && query.get('group') === '长期' && query.get('range') !== '24h' ||
+      !query.get('group') ||
       Array.from(query.keys()).some(key => !['group', 'range', 'points'].includes(key)))) return null;
   const projectRecords = /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/records$/.test(resource);
   if ((projectRecords || query.has('section')) &&
@@ -328,7 +329,7 @@ async function visitorReadout(request, headers, instant, debug, {route, clientEn
       }
       const {packet, error} = await bodyRead;
       if (error) throw error;
-      if (!packet.ok) {
+      if (packet.status !== 200) {
         packet.body?.cancel().catch(() => {});
         return visitorFailure(debug, 'read-body', 'HTTPError', String(packet.status));
       }

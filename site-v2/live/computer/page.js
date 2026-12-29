@@ -321,7 +321,7 @@
     const b = x.battery, t = Date.parse(b?.at);
     if (b?.percent == null) return U.collectionText('电量', b ? { ...b, gap: b.gap || x.gap, q: b.q || 'unknown' } : x, null, b ? 'percent' : 'battery');
     const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && ((Date.parse(visitorAt) || now) - t) / 1000 > b.stale_after;
-    const when = Number.isFinite(t) ? [U.date(b.at) !== U.date(now) && U.date(b.at), U.time(b.at)].filter(Boolean).join(' ') : '';
+    const when = Number.isFinite(t) ? U.cutoffStamp(b.at) : '';
     return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? '\u00a0· 接着电源' : ''}${when ? `\u00a0· ${when}` : ''}`;
   };
   function hostRows(key) {
@@ -547,7 +547,7 @@
       figures: list == null ? [] : [
         { key: 'n', label: `近 24 小时有前台帧时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
         { key: 'long', label: '最长区间', text: longest ? `${intervalSeconds(longest)} 秒` : '—' },
-        { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : '—' },
+        { key: 'last', label: '最近一次', text: last?.at ? U.cutoffStamp(last.at) : '—' },
       ],
       grafana: range(grafana?.dashboards?.find((d) => /流畅/.test(d.title))?.url || grafana?.stutters),
       build: stutterChapter,
@@ -724,7 +724,7 @@
     const busy = computer?.busy, tops = APPS.map(([k]) => programRows(k)[0]);
     return {
       key: 'apps', name: offline() ? '谁在占' : '此刻谁在占', pic: '/live/img/head-apps.webp', palette: ['blue', 'violet'],
-      line: busy?.state === 'busy' ? [({ cpu: 'CPU', gpu: '显卡', memory: '内存' })[busy.trigger], '占用高', busy.since ? `${U.time(busy.since)} 起` : ''].filter(Boolean).join(' · ') : '',
+      line: busy?.state === 'busy' ? [({ cpu: 'CPU', gpu: '显卡', memory: '内存' })[busy.trigger], '占用高', busy.since ? `${U.cutoffStamp(busy.since)} 起` : ''].filter(Boolean).join(' · ') : '',
       grafana: range(grafana?.dashboards?.find(d => /应用|程序/.test(d.title))?.url || grafana?.groups?.['应用'] || grafanaHref()),
       figures: tops.some(Boolean) ? APPS.map(([key, name], i) => { const a = tops[i]; return { key: `app-${key}`, label: a?.name && typeof a.name === 'object' ? a.name : [name, a?.name].filter(Boolean).join(' · '), value: a?.value, unit: a?.unit, text: a ? a.text : appGap(key), gap: a?.sub }; }) : [],
       build: appsChapter,
@@ -1273,14 +1273,14 @@
     const coverage = days?.length ? ['只看持续至少\u00a01\u00a0分钟的高负载', missed && `${missed} 天缺负载记录`].filter(Boolean).join(' · ') : '';
     if (s?.max == null) return coverage || null;
     const at = new Date(s.maxAt * 1000).toISOString(), hours = (Date.parse(frame.to) - Date.parse(frame.from)) / 3600000;
-    const when = hours > 30 * 24 ? U.date(at) : `${hours > 36 || U.date(at) !== U.date(frame.to) ? U.date(at) + ' ' : ''}${U.time(at)}`;
+    const when = hours > 30 * 24 ? U.date(at) : hours > 36 || U.date(at) !== U.date(frame.to) ? stamp(at) : U.cutoffStamp(at);
     const average = ['GB', '℃', '%', 'ms', 'W', 'V'].includes(s.unit) ? `${s.avg.toFixed(1)}${['℃', '%'].includes(s.unit) ? '' : ' '}${s.unit}` : (Chart.value(s.avg, s.unit) || '').replace(/-?\d+(?:\.\d+)?/, n => Number(n).toFixed(1));
     if (one?.group === '内存' && (s.unit === '%' || one.id === 'memory-capacity') && Number.isFinite(s.lastAt)) {
       const last = new Date(s.lastAt * 1000).toISOString();
-      const ending = one.latest_instant_at ? `末点 ${U.time(last)} 即时实测` : `曲线记录至 ${U.time(last)}`;
+      const ending = one.latest_instant_at ? `末点 ${U.cutoffStamp(last)} 即时实测` : `曲线记录至 ${U.cutoffStamp(last)}`;
       if (one.id === 'memory-capacity' && one.basis) return `图上最高 ${Chart.value(s.max, s.unit)}（${when}），各点平均 ${average} · ${ending} · ${bucket(one)}，${one.basis}`;
-      if (one.latest_instant_at) return `图上最高 ${Chart.value(s.max, s.unit)}（${when}），各点平均 ${average} · ${ending}，此前为${bucket(one)}${one.minute_mean_end ? `（${bucket(one)}送到 ${U.time(one.minute_mean_end)}，之后的还没送来）` : ''}`;
-      return `${bucket(one)}最高 ${Chart.value(s.max, s.unit)}（${when}），平均 ${average} · 曲线记录至 ${U.time(last)}`;
+      if (one.latest_instant_at) return `图上最高 ${Chart.value(s.max, s.unit)}（${when}），各点平均 ${average} · ${ending}，此前为${bucket(one)}${one.minute_mean_end ? `（${bucket(one)}送到 ${U.cutoffStamp(one.minute_mean_end)}，之后的还没送来）` : ''}`;
+      return `${bucket(one)}最高 ${Chart.value(s.max, s.unit)}（${when}），平均 ${average} · 曲线记录至 ${U.cutoffStamp(last)}`;
     }
     const jitter = one?.id === 'net-ping' && sums.find(x => x.id === 'net-jitter' && x.max > s.max);
     return typeof s.label === 'object' ? s.label : [`${c.lines.length > 1 ? s.label || '' : ''}最高 ${Chart.value(s.max, s.unit)}（${when}），平均 ${average}`,
@@ -2026,7 +2026,7 @@
     if (!computer) return '';
     const c = board.counts();
     const said = [headText(computer), ...c.warn.map((g) => `${U.fieldText(g.name)}：${U.fieldText(g.reason)}`), ...TAGS.map((t) => tagText(t.key)), part('tag-readings').textContent].filter(Boolean);
-    return `请看实况电脑${at ? `（${U.time(at)} 的数）` : ''}：${said.map(U.fieldText).join('；')}。请说明现在的情况。`;
+    return `请看实况电脑${at ? `（${U.cutoffStamp(at)} 的数）` : ''}：${said.map(U.fieldText).join('；')}。请说明现在的情况。`;
   }
   const bar = U.topbar({ ask });
 

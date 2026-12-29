@@ -17,7 +17,7 @@
     if (stamp(at) != null) readings.set(key, [value, at]);
     return [value];
   }
-  const readingNote = at => stamp(at) != null ? `（${esc(T.clock(at))} 的数）` : '';
+  const readingNote = at => stamp(at) != null ? `（${esc(U.cutoffStamp(at))} 的数）` : '';
   const link = (href, ...args) => T.link(R.runPage(href), ...args);
   // 截至几点：回包里这一块自己的时刻，没有就用整包读到的时刻；都没有就不写“截至”两个字（M1095：右上角只剩“截至”）
   const readingAt = d => [d?.new_ledger?.as_of, d?.source_at, d?.at, d?.as_of, state?.meta?.at].find(at => stamp(at) != null);

@@ -536,6 +536,7 @@ function loadLaptop() {
     waitMissing: () => '待补读数',
     offlineCardText: () => '这块没存下来',
     fieldHtml: v => String(v ?? ''),
+    cutoffStamp: auto.automaticTime,
     laptopClock: () => Date.parse('2026-12-25T10:00:00+08:00'),
     laptopConnection: x => x,
     laptopUnavailableText: () => '',

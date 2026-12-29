@@ -43,8 +43,8 @@
   const text = v => U.fieldText(v, viewer);
   const time = v => typeof v === 'number' ? v : Date.parse(text(v));
   const stamp = (t, relative = false) => !Number.isFinite(t) ? '' : [
-    relative && dayStart(t) === dayStart(now) ? '今天' :
-      relative && dayStart(t) === dayStart(now) + DAY ? '明天' : U.date(t), U.time(t),
+    relative && dayStart(t) === dayStart(new Date(window.Live?.clock?.() ?? Date.now()).getTime()) ? '今天' :
+      relative && dayStart(t) === dayStart(new Date(window.Live?.clock?.() ?? Date.now()).getTime()) + DAY ? '明天' : U.date(t), U.time(t),
   ].filter(Boolean).join(' ');
   const duration = seconds => {
     const s = Math.round(seconds);
@@ -549,7 +549,7 @@
       : valid(due) ? `${offline ? '原定' : '下次'} ${!offline && estimatedDue ? '预计 ' : ''}${stamp(due, true)}`
       : overdue ? overdue
       : valid(original) && !originalFinished ? /^原定/.test(pending) ? pending : `原定 ${stamp(original, true)}，${pending || miss('结果')}`
-      : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.time(oldRead)}`
+      : valid(oldRead) && valid(oldNext) ? `原定 ${stamp(oldNext, true)} · 数据截至 ${U.cutoffStamp(oldRead)}`
       : resident ? d.schedule ? '' : MODE[d.mode] : kind === 'plan' && triggerLine(d) ? triggerLine(d)
       : kind === 'plan' && Array.isArray(d.trigger_types) ? '没有排下一次' : kind !== 'pickup' ? miss('下次时间') : '';
     const failed = kind === 'plan' && d.confirmed_failure === true && d.level === 'yellow' && d.last?.result === 'failed' && !protectedField(d.last);
@@ -559,7 +559,7 @@
     const summary = failed ? d.state === 'running' && result('running', kind) : showLast || !planStatus ? textLast + stateHtml : '';
     const checking = kind === 'schedule' && d.execution_state === 'unknown' && !stopped && !overdue && !last?.pendingEnd && !last?.launch_only &&
       (!showLast || text(d.status_text) !== scheduleResult(state, last) && !failureResult(state) && state !== 'not_started');
-    write($('task-status'), [warning, why, summary, showLast && valid(oldRead) && runTime(last) <= oldRead && `数据截至 ${esc(U.time(oldRead))}`, checking && field(d.status_text, '执行情况'), overdue && valid(due) && esc(overdue), esc(planStatus), todayCount && `今天 ${todayCount}`].filter(Boolean).join(' · '));
+    write($('task-status'), [warning, why, summary, showLast && valid(oldRead) && runTime(last) <= oldRead && `数据截至 ${esc(U.cutoffStamp(oldRead))}`, checking && field(d.status_text, '执行情况'), overdue && valid(due) && esc(overdue), esc(planStatus), todayCount && `今天 ${todayCount}`].filter(Boolean).join(' · '));
     // Windows 名册记“还没运行过”、日志里却有运行的（任务后来重新登记过），说一句，免得和列表的“没跑过”对不上
     if (kind === 'plan' && d.state === 'never' && showLast) U.html($('task-status'), `${$('task-status').innerHTML}<small class="task-status__note">Windows 名册记的是“还没运行过”（列表照这个写“没跑过”），上面是 Windows 日志里读到的运行</small>`, false);
     const group = GROUP[d.group], mode = stopped ? '' : d.schedule ?? (kind === 'plan' && !resident && triggerLine(d) || MODE[d.mode]);
@@ -723,7 +723,7 @@
       const took = span(r.length ?? NaN);
       const running = r.result === 'running' && r.start != null && last && Math.floor(r.start / 1000) === Math.floor(last.start / 1000) && last.end == null
         && checkedAt >= r.start && checkedAt <= now ? span((checkedAt - r.start) / 1000) : '';
-      const cutoff = running && (offline || d.q === 'stale') ? `<small class="task-run-duration">数据截至 ${U.time(checkedAt)}</small>` : '';
+      const cutoff = running && (offline || d.q === 'stale') ? `<small class="task-run-duration">数据截至 ${U.cutoffStamp(checkedAt)}</small>` : '';
       const amount = kind === 'plan' ? keepDuration(took || running) : took || running;
       const elapsed = took ? `用了 ${amount}` : running ? `已跑 ${amount}${cutoff}`
         : kind === 'plan' && r.end != null && r.result !== 'skipped' ? '用时没读到' : '—';
@@ -760,7 +760,7 @@
     const sample = time(at);
     U.blockNote(target, { fallbackNote: state.data && valid(sample)
       && (note || state.offline || state.warming || ['warming', 'stale'].includes(state.data.q) || state.meta?.source === 'fallback')
-      ? `数据截至 ${U.time(sample)}` : note });
+      ? `数据截至 ${U.cutoffStamp(sample)}` : note });
   }
   function readChecks(resource, target) {
     if (!resource) return;
@@ -866,7 +866,7 @@
         : future?.state === 'complete' || !future && upcoming.length === 3 ? ''
         : future?.state === 'none' ? reason || '没有排下一次' : `${upcoming.length ? '其余时间' : '未来运行时间'}：${reason || esc(miss())}`;
       const scheduleAt = time(d.source_at ?? d.at ?? packetAt);
-      write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.time(scheduleAt)}` : '断开前的安排'), overdue && upcoming.length > 0 && esc(overdue), gap].filter(Boolean).join(' · '));
+      write($('future-note'), [offline && upcoming.length && (valid(scheduleAt) ? `数据截至 ${U.cutoffStamp(scheduleAt)}` : '断开前的安排'), overdue && upcoming.length > 0 && esc(overdue), gap].filter(Boolean).join(' · '));
     }
     facts(d, kind);
     stopChecks();

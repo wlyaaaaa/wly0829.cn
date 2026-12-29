@@ -197,7 +197,7 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
   const empty = () => '', waiting = text => text || '正在读';
   const LiveUI = {
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-    fieldText: field, fieldHtml: field,
+    fieldText: field, fieldHtml: field, cutoffStamp: at => LiveTape.clock(at),
     visitorLabel: empty, visitorFieldKind: (row, keys) => [].concat(keys).map(k => row.visitor_labels?.[k]).find(Boolean), visitorHiddenTag: empty, itemAmountTag: empty,
     markLiveView() { events.set('marked', sandbox.location.search); },
     visitorWholeHidden: row => Boolean(row?.whole_hidden),

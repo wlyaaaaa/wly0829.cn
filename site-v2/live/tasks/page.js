@@ -33,7 +33,7 @@
       }
     }
   }
-  const nextAt = at => `${U.date(at) === U.date(now || Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
+  const nextAt = at => `${U.date(at) === U.date(window.Live?.clock?.() ?? Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
   const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(window.LiveWait.againMarksHtml(U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|正在读|正在准备/.test(sp(text)) || sp(text).includes(U.waitWord)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer })))}</p>` }] : [];
   const confirmedFailure = t => t.confirmed_failure === true && t.level === 'yellow' && t.last?.result === 'failed';
@@ -236,7 +236,7 @@
       const retry = !issue && (Object.hasOwn(t, 'scheduled_retry_at') ? t.scheduled_retry_at
         : t.handling?.state === 'retry' && t.handling.next_at);
       const retryNote = retry && !U.offline?.() && Date.parse(retry) > Date.parse(now)
-        ? `<p class="lb-cell lb-sub task-retry" style="grid-area:2 / 2 / auto / -2"><span class="live-unit">${esc(`${U.date(retry) === U.date(now) ? '' : `${U.date(retry)} `}${U.time(retry)}`)} 会自己再跑一次，</span><wbr><span class="live-unit">先不算要处理</span></p>` : '';
+        ? `<p class="lb-cell lb-sub task-retry" style="grid-area:2 / 2 / auto / -2"><span class="live-unit">${esc(U.cutoffStamp(retry))} 会自己再跑一次，</span><wbr><span class="live-unit">先不算要处理</span></p>` : '';
       const issueDot = failed ? confirmedFailure(t) ? 'warn' : 'failed' : issue ? 'warn' : '';
       const oldAt = Number.isFinite(Date.parse(t.last_read_at)) ? stamp(t.last_read_at) : '';
       const oldNext = oldAt && Number.isFinite(Date.parse(t.last_read_next_at)) ? `原定 ${nextAt(t.last_read_next_at)}（${oldAt} 的数）` : '';
@@ -1015,7 +1015,7 @@
         '项要处理' + (explanation ? `<br>${esc(explanation)}` : '')),
     ].join('') : '');
     const staleRows = maintenanceRowsAt && maintenanceRowsAt !== at ? ` · 维护明细${retainedNote(maintenanceRowsAt)}` : '';
-    const sampled = time => `${U.date(time) === U.date(now || Date.now()) ? '' : `${U.date(time)} `}${U.time(time)}`;
+    const sampled = time => U.cutoffStamp(time);
     const runtime = counts?.state_at && Date.parse(counts.state_at) !== Date.parse(at) ? ` · 运行状态截至 ${sampled(counts.state_at)}` : '';
     U.html($('asof'), at ? esc(`${maintenance ? '维护记录' : '任务名册'}截至 ${sampled(at)}${runtime}${staleRows}`) : ''); $('asof').hidden = !at;
   }

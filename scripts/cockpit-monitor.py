@@ -111,7 +111,7 @@ def _probe_once(item, timeout, legacy=False):
                     if made.utcoffset() is None: raise ValueError('no_content_timezone')
                     content_age = reference - made.timestamp()
                     row.update(content_at=made.isoformat(), content_age_seconds=round(content_age, 1))
-                    delivery_fresh = -15 <= content_age < 900 and data.get('viewer', {}).get('kind') == 'public'
+                    delivery_fresh = -15 <= content_age < 1800 and data.get('viewer', {}).get('kind') == 'public'
                     reference, age = made.timestamp(), 300  # 访客成品每 5 分钟交一份，首页在这一个周期内算的都不算旧
                 except (TypeError, ValueError):
                     delivery_fresh = False

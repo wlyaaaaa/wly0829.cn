@@ -7,7 +7,7 @@
   const RULE_HUES = ['#f3a6c4', '#9fbdf4', '#c4b2f2', '#9fdcd6', '#f6c88f', '#cfd5df'];
   const at = s => { const t = Date.parse(s); return Number.isFinite(t) ? t : null; };
   const num = n => Number.isFinite(n) ? n : null;
-  const hm = s => U.time(s) || '';
+  const hm = s => U.cutoffStamp(s);
   const when = s => s ? `${U.date(s)} ${U.time(s)}` : '';
   const interrupted = r => r?.recovered_on_start === true || r?.completed_at_basis === 'last_progress';
   const lastProgress = r => '最后进度 ' + when(r.progress_at || r.finished_at);
@@ -319,7 +319,7 @@
     const fails = failures(latestError, viewer) || [], restFails = fails.slice(3);
     const failedItems = num(latestError?.error_count) ?? (fails.length ? fails.reduce((sum, f) => sum + f.n, 0) : null);
     const finished = latestError?.finished_at;
-    const errorAt = U.date(finished) === U.date(new Date().toISOString()) ? hm(finished) : when(finished);
+    const errorAt = hm(finished);
     const errorSummary = `共 ${n} 轮 · ${interrupted(latestError) ? '最近一次中断 · ' + lastProgress(latestError) : '最近出错的一轮 ' + errorAt}${failedItems == null ? '' : `，${failedItems} 项没办完`}`;
     const failRow = f => `<span>${reasonWords(f.text)}</span>`;
     const failHtml = fails.slice(0, 3).map(failRow).join('') + (restFails.length ? `<details class="cl-fail-more" data-fold-count="${restFails.length}"><summary class="more live-disclosure"><span class="disclosure-closed">还有 ${restFails.reduce((n, f) => n + f.n, 0)} 项</span><span class="disclosure-open">收起</span> <span class="more__chev" aria-hidden="true">›</span></summary>${restFails.map(failRow).join('')}</details>` : '');
@@ -337,7 +337,7 @@
     const lastNote = interrupted(g.last) ? '上次中断，实际用时不详'
       : g.last ? `上次 ${hm(g.last.finished_at)} ${g.last.result === 'ok' ? '跑完' : '结束'}${duration}` : '';
     const nextAt = g.next ? new Date(g.next).toISOString() : '';
-    const nextText = g.next ? `下次${g.estimated ? '约 ' : ' '}${U.date(nextAt) === U.date(new Date().toISOString()) || g.next - Date.now() < 18 * 3600000 ? hm(nextAt) : when(nextAt)}` : '下次';
+    const nextText = g.next ? `下次${g.estimated ? '约 ' : ' '}${hm(nextAt)}` : '下次';
     const runNote = g.running && g.previous ? esc(`${U.archiveStamp(g.running.started_at)} 开始，还没确认是否已结束`)
       : g.running ? `<span class="task-result" data-state="running" data-result="running"><i class="task-dot" data-state="running" aria-hidden="true"></i>正在跑</span>${hm(g.running.started_at) ? ` <span class="live-unit">${esc(hm(g.running.started_at))} 开始</span>` : ''}` : U.nowrap(lastNote);
     const currentProgress = g.running && progress(g.running, viewer, g);

@@ -201,7 +201,14 @@
     }
     // 什么时候：同一天只写钟点，前一天写“昨天”，再早写日子。
     const validTime = t => typeof t === 'string' && Number.isFinite(Date.parse(t));
-    const dayOf = t => U.date(t), stamp = t => { const now = at || chat?.at, day = dayOf(t); if (!now || !Number.isFinite(Date.parse(t))) return day ? `${day} ${U.time(t)}` : ''; return day === dayOf(now) ? U.time(t) : day === dayOf(new Date(Date.parse(now) - 86400000).toISOString()) ? `昨天 ${U.time(t)}` : `${day} ${U.time(t)}`; };
+    const dayOf = t => U.date(t);
+    const stamp = t => {
+      if (!validTime(t)) return '';
+      const now = window.Live?.clock?.() ?? Date.now();
+      if (!U.offline?.() && dayOf(t) === dayOf(now)) return U.time(t);
+      if (!U.offline?.() && dayOf(t) === dayOf(new Date(now).getTime() - 86400000)) return `昨天 ${U.time(t)}`;
+      return U.cutoffStamp(t);
+    };
     const outcomeVerbs = { done: '完成于', stopped: '停止于', failed: '出错于' };
     function helperStatus(h, recorded = false) {
       const F = U.chatFields, kind = F.statusKind(h), parentKind = F.statusKind(chat);
@@ -349,7 +356,7 @@
         return { ...r, woken: wokenWords(r.record.woken_by), question: body('question', '任务原文'), summary: body('summary', '正式摘要'), progress, reply: body('reply', '最新回复'),
           replyTag: turnTag('reply', '交回', r.reply),
           title: [Number.isInteger(r.number) && r.number > 0 ? `第 ${r.number} 轮` : r.record.word || '本轮开始', start === '来源没认出' ? '' : start].filter(Boolean).join(' · '),
-          replyAt: validTime(replyAt) ? U.time(replyAt) : '' };
+          replyAt: validTime(replyAt) ? stamp(replyAt) : '' };
       });
       return { rows, hasRoundList: typed, unavailable };
     }

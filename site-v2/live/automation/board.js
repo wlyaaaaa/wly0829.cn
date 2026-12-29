@@ -421,7 +421,7 @@
     if (r.status === 'running') {
       const doing = Fm(r.activity, '正在干什么');
       const elapsed = elapsedRun(r);
-      meta = [who(r), since ? `${esc(T.clock(r.startedAt))} ${r.queuedOnly ? '排上' : '起'}${elapsed ? `，跑了 ${elapsed}` : ''}` : '', doing && `正在${doing.replace(/^正在/, '')}`].filter(Boolean).join(' · ');
+      meta = [who(r), since ? `${esc(U.cutoffStamp(r.startedAt))} ${r.queuedOnly ? '排上' : '起'}${elapsed ? `，跑了 ${elapsed}` : ''}` : '', doing && `正在${doing.replace(/^正在/, '')}`].filter(Boolean).join(' · ');
     } else {
       body += r.status === 'incomplete' && !r.deferred ? '' : outputs(r);
       // 暂缓的为什么放着、在等什么单独一行；下面那行照别的卡只写几点、谁、为什么开这一轮
@@ -583,7 +583,7 @@
       const label = !p.run_id ? (run && new URL(run, location.origin).searchParams.has('work') ? '看这件事' : '看详情')
         : once ? '看这一次' : known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮';
       const go = run ? `<a class="au-prob__go" href="${esc(run)}">${label} <span aria-hidden="true">›</span></a>` : '';
-      return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
+      return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(U.cutoffStamp(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };
     return `${partial}${[...days.entries()].map(([key, ps]) => `<div class="au-probday"><h3>${key ? zhDay(key) : '时间没记下'}</h3><ul>${ps.map(row).join('')}</ul></div>`).join('')}
