@@ -302,6 +302,10 @@ def connect_cockpit(dist, live_ids=None):
 def visitors(dist, runtime, redirects):
     """Keep the existing visitor and email behavior in byte-identical OSS assets."""
     scripts = {'data-site-visitors': 'visitor-beacon.js', 'data-footer-email-copy': 'footer-email-copy.js'}
+    immediate_refresh = re.compile(
+        r'<meta\b(?=[^>]*\bhttp-equiv=["\x27]refresh["\x27])(?=[^>]*\bcontent=["\x27]\s*0\s*;)',
+        re.I,
+    )
     origin = oss_origins.configured_base()
     hint = f'<link rel="preconnect" href="{origin}" crossorigin>'
     for name in scripts.values():
@@ -311,7 +315,7 @@ def visitors(dist, runtime, redirects):
         if relative == 'baidu_verify_codeva-DRgaQnAmTK.html':
             continue
         body = path.read_text(encoding='utf-8')
-        if relative not in CV_ENTRIES and relative not in redirects:
+        if relative not in CV_ENTRIES and relative not in redirects and not immediate_refresh.search(body):
             body = runtime.visitor_html(body)
             for marker, name in scripts.items():
                 body = re.sub(r'<script ' + marker + r'>[\s\S]*?</script>',

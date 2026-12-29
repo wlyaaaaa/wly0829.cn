@@ -16,10 +16,10 @@
   const bj = at => { const t = stamp(at); return t == null ? null : new Date(t + 8 * 3600000); };
   const two = n => String(n).padStart(2, '0');
   const clock = at => { const d = bj(at); return d ? `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : ''; };
-  const day = at => { const d = bj(at); return d ? `${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}` : ''; };
   const dayKey = at => { const d = bj(at); return d ? d.toISOString().slice(0, 10) : ''; };
-  const today = () => dayKey(new Date().toISOString());
-  // “11-23 08:02”；今天的只写钟点
+  const today = () => dayKey(Live?.clock?.() ?? new Date().toISOString());
+  const day = at => { const k = dayKey(at); return !k ? '' : k.slice(0, 4) === today().slice(0, 4) ? k.slice(5) : k; };
+  // “11-23 08:02”；今天的只写钟点，跨年带四位年份
   const when = at => !stamp(at) ? '' : dayKey(at) === today() ? clock(at) : `${day(at)} ${clock(at)}`;
   const int = n => known(n) ? Math.round(n).toLocaleString('zh-CN') : '';
   const dec = (n, d = 1) => known(n) ? (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('zh-CN', { maximumFractionDigits: d }) : '';

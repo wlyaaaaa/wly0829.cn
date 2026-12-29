@@ -413,7 +413,7 @@
     }
     if (!Array.isArray(trend)) return closed.length ? [...closed].sort((a,b) => Date.parse(b.closed?.at || 0) - Date.parse(a.closed?.at || 0)).slice(0, 4).map(it => {
       const href = closedHref(it);
-      const contents = `<span>${U.fieldHtml(U.itemTitleField(it), {kind:viewer})}</span><time>${U.date(it.closed?.at)}</time>`;
+      const contents = `<span>${U.fieldHtml(U.itemTitleField(it), {kind:viewer})}</span><time>${itemDate(it.closed?.at)}</time>`;
       return href ? `<a class="closed-peek" href="${esc(href)}">${contents}</a>` : `<div class="closed-peek">${contents}</div>`;
     }).join('') : '<p>近 7 天没有下去的事</p>';
     const days = trend.slice(-7), values = days.map(d => d.open).filter(Number.isFinite);
@@ -723,7 +723,8 @@
   }
   // M947：日期一并显示本期起办日和每月的日号（后台给整数 monthly_day）。
   const monthlyDay = it => Number.isInteger(it.monthly_day) && it.monthly_day >= 1 && it.monthly_day <= 31 ? `每月 ${it.monthly_day} 日` : '';
-  const itemWhen = stamp => [U.date(stamp), U.time(stamp)].filter(Boolean).join(' ');
+  const itemDate = stamp => stamp ? U.cutoffStamp(stamp, 'date', displayClock(), false) : '';
+  const itemWhen = stamp => [itemDate(stamp), U.time(stamp)].filter(Boolean).join(' ');
   const narrowItems = matchMedia('(max-width: 900px)');
   const itemWords = Intl.Segmenter && new Intl.Segmenter('zh-CN', { granularity: 'word' });
   narrowItems.addEventListener('change', redrawItems);
@@ -746,7 +747,7 @@
     const monthly = monthlyDay(it);
     const deadline = it.due && `${itemWhen(it.due)} 前${it.kind === 'choose' ? '要选' : '要办'}`;
     // 晚点提醒只改 act_from。转回待办时，截止后的提醒也不能当成起办时间。
-    const from = it.act_from && (it.due ? itemWhen(it.act_from) : U.date(it.act_from));
+    const from = it.act_from && (it.due ? itemWhen(it.act_from) : itemDate(it.act_from));
     const reminder = from && it.due && (it.kind === 'later' || Date.parse(it.act_from) >= Date.parse(it.due));
     const start = from ? `${from} ${reminder ? '提醒' : monthly ? '起办' : '起该办了'}`
       : it._landed && it.kind === 'later' ? '提醒时间还没确认' : '';
@@ -756,7 +757,7 @@
     if (typeof closing === 'string' && it.closed?.kind === 'expired') closing = closing.replace(expiredText, '展示期已到');
     const mobile = it.mobile && typeof it.mobile === 'object' ? it.mobile : ({ phone: '手机能办', computer: '要在电脑上办', in_person: '要本人到场' })[it.mobile];
     const endedAt = it.closed?.at;
-    const endedLabel = endedAt ? [U.date(endedAt), U.time(endedAt)].filter(Boolean).join(' ') : it._landed && '时刻还没确认';
+    const endedLabel = endedAt ? itemWhen(endedAt) : it._landed && '时刻还没确认';
     const age = closed || it.kind === 'later' ? '' : (it.waiting_at ? '' : itemAge(it))
       || (it.kind === 'know' ? U.ago(it.episode_at || it.born, displayClock()) : waited(it));
     const now = !closed && U.capText(it.now, 60, true);
@@ -781,7 +782,7 @@
       if (!closed && i === 0 && s === now) html = U.itemExplanation(it, 'now', html, viewer, true);
       if (s === closing) html = html.replace(/(?:自动任务页|跟进(?=[。<]|$))(?![^<]*>)/g, '<span class="live-unit">$&</span>');
       if (i < all.length - 1 || sourceText) html = html.replace(/。((?:<\/[a-z]+>)*)$/, '$1');
-      return `<span class="item-bit${s === schedule || /^(?:已等|约 |挂了 |\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
+      return `<span class="item-bit${s === schedule || /^(?:已等|约 |挂了 |(?:\d{4}-)?\d\d-\d\d|同一件事关过 )/.test(sp(s)) ? ' item-keep' : ''}">${closed ? html : wrapItemWords(html)}</span>`;
     }).join('') + (sourceText ? `<span class="item-bit">${wrapItemWords(sourceText)}</span>` : '');   // 后面还接“ · ”的一段，句尾“。”去掉，不写成“到了。 · 约 2 分钟”（r83 返修第三轮）
     // M225：卡片只报自己的记录时刻；整组采集时刻（stale_text/gap）已在页头说过，不再逐卡重复。
     const { lamp, note } = U.status({ ...it, source_at: itemRecordedAt(it), stale_text: null, gap: null, level: it.light }, { small: true });
@@ -1111,7 +1112,7 @@
     shownReading = withdrawn ? { at: null } : Number.isFinite(time) ? { at: new Date(time).toISOString(),
       path: resource ? resource + (project ? '?' + new URLSearchParams({ project }) : '') : header?.readingPath } : undefined;
     if (shownReading?.at !== priorAt && header?.viewer?.kind === viewer && !header.meta.publicationRevoked) bar?.set(header);
-    const listCutoff = page?.items && listAt && Date.parse(listAt) !== Date.parse(sourceAt(needs)) && `名单和统计截至 ${U.date(listAt)} ${U.time(listAt)}`;
+    const listCutoff = page?.items && listAt && Date.parse(listAt) !== Date.parse(sourceAt(needs)) && `名单和统计截至 ${itemWhen(listAt)}`;
     const notes = [listCutoff, waits.length ? `最久一件已等 ${duration(Math.max(...waits))}` : '', phone && U.fieldHtml(phone, { kind: viewer }), ...new Set([needs, counts].filter(x => x?.q === 'partial' && x.gap).map(x => U.fieldHtml(x.gap, { kind: viewer }))), status.note];
     const headerNotes = ` · ${normalizeNote(notes.filter(Boolean).join(' · '))} · `;
     const headerAt = sourceAt(needs) ?? sourceAt(d), groups = new Map(), shared = new Map();
@@ -1128,7 +1129,7 @@
       const sameTime = headerAt == null ? embedded || page?.at === meta.at : Date.parse(headerAt) === stamp;
       for (const read of group) shared.set(read.it, read.note);
       if (sameNote && sameTime && !partial && group.length === rows.length) continue;
-      const day = U.date(stamp), when = [time && day === U.date(at) ? '' : day, time].filter(Boolean).join(' ');
+      const day = itemDate(stamp), when = [time && day === itemDate(at) ? '' : day, time].filter(Boolean).join(' ');
       const statedTime = normalizeNote(note).replace(stalePrefix, '').replace(/。$/, '');
       const extra = sameNote || statedTime === when || statedTime === time ? '' : `（${note}）`;
       notes.push(`${partial ? '已读的事项中，' : '其中 '}${group.length} 件沿用 ${when} 的记录${extra}`);
@@ -1284,7 +1285,7 @@
     reportsData = d; reportsUnavailable = showCutoff('reports', d) || d.next != null;
     const gone = closedAt();
     const rows = d.items.filter(it => !hiddenByWrite(it) && !U.justSaved(it) && (!query || matchesQuery(it)) && !closedSince(gone, it.id, it.opened) && !closedSince(gone, it.owner_item || it.item_id || it.item, it.opened) && !pendingItems.has(it.owner_item || it.item_id || it.item || it.id) && !(it.actions || []).some(a => a.href && pendingItems.has(new URL(a.href, location.origin).searchParams.get('id')))).map(reportActions);
-    const drawn = rows.length ? rows.map(it => ({ key: it.id, cls: 'row row--flat lb-item', html: `${['green', 'ok'].includes(it.light) ? '' : U.status({ ...it, level: it.light }, { small: true }).lamp}<div class="row__text"><p class="row__main"><span class="row__title">${U.fieldHtml(it.text && typeof it.text === 'object' ? { ...it, ...it.text } : it, { name: '待答汇报', place: 'title', kind: viewer })}</span></p><p class="row__sub">${[it.unanswered != null ? `${sp(it.unanswered)} 题没答` : !U.offline?.() && U.waitMissingHtml(meta.nextAt), it.opened && `${U.date(it.opened)} ${U.time(it.opened)} 弹出`].filter(Boolean).join(' · ')}</p></div><div class="row__acts">${actions(it)}${checkbox(it)}</div>` })) : wait(d.items.length ? '汇报里的待答问题已列在前面的事里' : '没有两小时没答的汇报');
+    const drawn = rows.length ? rows.map(it => ({ key: it.id, cls: 'row row--flat lb-item', html: `${['green', 'ok'].includes(it.light) ? '' : U.status({ ...it, level: it.light }, { small: true }).lamp}<div class="row__text"><p class="row__main"><span class="row__title">${U.fieldHtml(it.text && typeof it.text === 'object' ? { ...it, ...it.text } : it, { name: '待答汇报', place: 'title', kind: viewer })}</span></p><p class="row__sub">${[it.unanswered != null ? `${sp(it.unanswered)} 题没答` : !U.offline?.() && U.waitMissingHtml(meta.nextAt), it.opened && `${itemWhen(it.opened)} 弹出`].filter(Boolean).join(' · ')}</p></div><div class="row__acts">${actions(it)}${checkbox(it)}</div>` })) : wait(d.items.length ? '汇报里的待答问题已列在前面的事里' : '没有两小时没答的汇报');
     reportCount = rows.length; reportStatNote = ''; drawReportStat(); filterBoard();
     U.html(cards.get('reports').title, `${addressed(labels.reports, viewer)}<span class="lb-count">（${d.next != null ? '已读 ' : ''}${reportCount > 0 ? `<b class="lb-count__n">${reportCount}</b>` : reportCount} 件）</span>`);
     U.list($('reports-list'), !rows.length && (query || d.next != null) ? wait(d.next != null ? '已读部分没有匹配的汇报' : '没有匹配的汇报') : drawn);
@@ -1358,5 +1359,10 @@
       readReports();
     }
   }, missingReports);
+  U.onBeijingDayChange(() => {
+    if (lastHome) U.anchor(() => renderHome(...lastHome));
+    if (reportsData) U.anchor(() => renderReports(reportsData));
+    renderSide();
+  });
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

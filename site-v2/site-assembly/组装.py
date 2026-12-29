@@ -1886,7 +1886,8 @@ def build_page_heads(real_pages, skill_cards, projects=(), public_guides=()):
             if route.endswith('index.html'):
                 route = route[:-10]
             canonical = 'https://wly0829.cn' + quote(route, safe='/')
-            tags += f'<link rel="canonical" href="{canonical}">\n<meta property="og:url" content="{canonical}">\n'
+            if not re.search(r'<link\b[^>]*\brel=["\x27]canonical["\x27]', text, re.I):
+                tags += f'<link rel="canonical" href="{canonical}">\n<meta property="og:url" content="{canonical}">\n'
         if path == SITE / 'principles/index.html':
             description = '吴乐阳的 Personal Agent（个人智能体）怎样在电脑和手机上收发微信、识别扫描件、跟进任务？本文介绍实际用到的设备、规则和项目。'
             article_info = {

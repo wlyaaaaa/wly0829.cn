@@ -349,20 +349,20 @@
   const backingOff = e => limitedRead(e) && e.failure?.retryAt > Date.now() && e.token === device();
   const rateLimited = () => edgeState.until > Date.now() || connectionEntries().some(e => e.listeners.size && (backingOff(e) || e.itemRetry?.limitedUntil > Date.now()));
   function resumeOwner() {
-    if (!publicView || !device()) return;
-    // 切版按钮在限流时不另发刷新。撤掉访客的标签和倒数，改走本人直连。
-    const retry = rateLimited();
+    if (!device()) return;
+    if (!publicView && !rateLimited() && !backupAllowed() && !fallbackFile && !previousAt && !previousParts()) return;
+    // 切回或手动恢复本人直连时，清掉限流倒数、旧公开备用、访客正文和陈旧预览，由调用方立即直连。
     publicView = false;
     edgeState = newEdgeState();
+    resetFallback();
+    clearPrevious();
     for (const e of currentEntries()) {
       e.etag = e.visitorGeneration = null;
-      if (e.pending) resetReadStatus(e);
+      if (e.viewer?.kind !== 'owner' && (e.data !== null || e.publicFallback)) forgetData(e);
+      if (e.pending || e.itemRetry) resetReadStatus(e);
       else if (backingOff(e)) clearFailure(e);
       e.opaqueLimit = false;
     }
-    if (retry) refresh(false, 'manual');
-    const main = connectionEntries().find(e => isMain(e) && e.listeners.size);
-    if (main && backupAllowed()) window.LiveUI?.connection?.(present(main));
   }
   const limitText = '实况访问已达上限';
   // 配对设备切到公开版时仍按设备隔开本页记录，但读口本身是匿名的。
@@ -393,7 +393,7 @@
     const read = Date.parse(chats?.source_at ?? chats?.root_counts?.at ?? chats?.board?.as_of ?? chats?.at);
     return now - read < 15 * 60_000;
   }
-  let directFirst, directSwitch = directOverride, directRetryAt = 0;
+  let directFirst, cachedDirectory = null, directSwitch = directOverride, directRetryAt = 0;
   const directEnabled = () => directOverride !== false && Date.now() >= directRetryAt;
   const visitorHardware = e => e.path === HARDWARE && fallbackPanels && directVisitor(e);
   // entry 已经按键排序。只认与公开目录完全相同的分组和数字游标。
@@ -481,6 +481,7 @@
   async function directDirectory(signal) {
     try {
       const directory = await directJson(directDir, signal, 'directory');
+      cachedDirectory = { directory, at: performance.now() };
       if (liveHome) homePackListed = !!directory.value?.generations?.[0]?.routes?.['pages/home-v1'];
       if (directOverride === null) {
         directSwitch = directory.value?.direct_read === true;
@@ -755,10 +756,25 @@
       for (const route of Object.values(routes)) route.visibility_revision = visibilityRevision(route) || revision;
     return { last, version: { id, etag, at: value.prepared_at }, routes, value };
   }
+  function restartListed(value) {
+    const row = value?.generations?.[0];
+    if (Object.hasOwn(row?.routes || {}, 'computer/restart') ||
+        Object.hasOwn(row?.routes || {}, 'groups/v1/restart.state.json')) return true;
+    for (const bag of [value?.groups, value?.direct_groups, row?.groups]) {
+      if (Array.isArray(bag) ? bag.includes('restart')
+        : bag && typeof bag === 'object' && Object.hasOwn(bag, 'restart') && bag.restart) return true;
+    }
+    return false;
+  }
   async function restartReading() {
-    if (publicPaused || offline() || fixture !== null) return null;
+    if (!visitorHost || !fallbackPanels || publicPaused || offline() || fixture !== null || directOverride === false) return null;
     const version = publicationVersion;
-    const { last, routes, value } = await groupObject(AbortSignal.timeout(directBudget), false, null, restartGroup);
+    const signal = AbortSignal.timeout(directBudget);
+    const dir = cachedDirectory && performance.now() - cachedDirectory.at < 25_000
+      ? cachedDirectory.directory
+      : await (directFirst ||= directDirectory(signal).finally(() => { directFirst = null; })).catch(() => null);
+    if (version !== publicationVersion || publicPaused || offline() || !restartListed(dir?.value)) return null;
+    const { last, routes, value } = await groupObject(signal, false, null, restartGroup);
     const packet = routes['computer/restart'];
     if (version !== publicationVersion || publicPaused || offline() || packet.viewer.device !== 'none' || !Number.isFinite(value.valid_until)) return null;
     const until = Math.min(last.value.valid_until, value.valid_until) * 1000;
@@ -1412,9 +1428,12 @@
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
   });
   const stamp = (at, full = false) => dateFormat.format(new Date(at)).slice(full ? 0 : 5) + ' ' + time(at);
-  const shortStamp = at => dateFormat.format(new Date(at)) === dateFormat.format(new Date(clock())) ? time(at) : stamp(at);
+  const shortStamp = at => {
+    const d = dateFormat.format(new Date(at)), today = dateFormat.format(new Date(clock()));
+    return d === today ? time(at) : stamp(at, d.slice(0, 4) !== today.slice(0, 4));
+  };
   const detailReadTime = (path, at, backup) => at && backup ? stamp(at, true) : at && detailReadPath.test(path) ? shortStamp(at) : '';
-  const keepReadingTime = text => text.replace(/\b\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace('-', '\u2011').replace(' ', '\u00a0'));
+  const keepReadingTime = text => text.replace(/\b(?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}\b/g, value => value.replace(/-/g, '\u2011').replace(' ', '\u00a0'));
   const automaticTime = at => Number.isFinite(Date.parse(at)) ? keepReadingTime(shortStamp(at)) : '';
   function automaticResult(row, { ok = '正常', failure = '出错' } = {}) {
     if (!row || !['ok', 'error', 'missing', 'recovered'].includes(row.state)) return null;
@@ -1545,7 +1564,7 @@
     else if (['computer', 'computer/exits', 'computer/stability', 'computer/responsiveness',
       'computer/displays/recovery', 'projects/sunshine-remote-streaming'].includes(e.resource)) return e.resource;
   };
-  const lifetime = 7 * 86400000;
+  const lifetime = 7 * 86400000, previousMaxAge = 86400000;
   const pick = (obj, keys) => Object.fromEntries(keys.filter(key => obj?.[key] != null).map(key => [key, obj[key]]));
   function homeReadings(data) {
     const d = pick(data, ['at', 'source_at', 'q', 'published', 'network', 'automation', 'tasks', 'backups', 'projects',
@@ -1646,7 +1665,8 @@
         const read = db.transaction('pages').objectStore('pages').get(liveRoute + ':' + key);
         read.onsuccess = () => {
           const row = read.result;
-          if (!row || row.identity !== e.identity || !(Date.now() - Date.parse(row.at) < lifetime) ||
+          const rowAt = Date.parse(savedTime(row) || row?.at);
+          if (!row || row.identity !== e.identity || !(Number.isFinite(rowAt) && Date.now() - rowAt < previousMaxAge) ||
               new URLSearchParams(e.query).get('range') !== new URLSearchParams(row.query).get('range') ||
               epoch !== previousEpoch || !previousAt || document.hidden || e.token !== device() ||
               !e.listeners.size || e.data || e.withdrawn || e.publicationRevoked) return;
@@ -1657,7 +1677,8 @@
       return;
     }
     const row = previousRows.get(key);
-    if (row && row.identity === e.identity && row.path === e.path) e.previous = row;
+    const rowAt = Date.parse(savedTime(row) || row?.at);
+    if (row && row.identity === e.identity && row.path === e.path && Number.isFinite(rowAt) && Date.now() - rowAt < previousMaxAge) e.previous = row;
   }
   let openingCheck;
   const previousDb = previousPage && device() && localReadings();
@@ -1682,7 +1703,8 @@
     const readRows = pages.getAll(IDBKeyRange.bound(start, prefix + '\uffff'));
     readRows.onsuccess = () => {
       if (epoch === previousEpoch) for (const row of readRows.result) {
-        if (row.page === liveRoute && Date.now() - Date.parse(row.at) < lifetime) previousRows.set(row.key, row);
+        const rowAt = Date.parse(savedTime(row) || row.at);
+        if (row.page === liveRoute && Number.isFinite(rowAt) && Date.now() - rowAt < previousMaxAge) previousRows.set(row.key, row);
       }
       resolve();
     };
@@ -1697,20 +1719,22 @@
   })).catch(() => {});
   function usePrevious(e, viewer, local = false) {
     if (!previousOpen || !e.token || e.readId <= lastHiddenRead || document.hidden || viewer?.kind !== 'owner' ||
-        viewer.device !== 'ok' || previousViewer || window.LiveView?.isPublic?.()) return;
+        viewer.device !== 'ok' || previousViewer || rateLimited() || window.LiveView?.isPublic?.()) return;
     const epoch = previousEpoch;
     previousOpen.then(() => {
       if (previousViewer || epoch !== previousEpoch || document.hidden || e.readId <= lastHiddenRead ||
-          e.token !== device() || offline() || publicPaused || window.LiveView?.isPublic?.()) return;
+          e.token !== device() || offline() || publicPaused || rateLimited() || window.LiveView?.isPublic?.()) return;
       if (local) {
         const last = storedViewer(e.identity), age = Date.now() - last?.confirmedAt;
         if (pairing || last?.kind !== 'owner' || last.device !== 'ok' || !(age >= 0 && age < 86400000)) return;
       } else if (viewerKind !== 'owner') return;
       const main = connectionEntries().find(item => item.listeners.size && recordKey(item) === previousMain);
-      if (!main) return;
+      if (!main || main.withdrawn || main.publicationRevoked || main.failure || main.answered || main.status >= 400) return;
       if (!local) previousViewer = viewer;
       const saved = previousRows.get(previousMain);
-      if (!saved || saved.identity !== e.identity || saved.path !== main.path || main.withdrawn) return;
+      const savedAt = Date.parse(savedTime(saved) || saved?.at);
+      if (!saved || saved.identity !== e.identity || saved.path !== main.path ||
+          !(Number.isFinite(savedAt) && Date.now() - savedAt < previousMaxAge)) return;
       if (local) previousViewer = viewer;
       if (main.data && !main.warming) return;
       restoreLayout();
@@ -1737,22 +1761,23 @@
     keepReading(e, e.viewer);
   }
   function keepReading(e, viewer) {
-    if (!previousDb || !e.listeners.size || !e.token || viewer?.kind !== 'owner' || viewer.device !== 'ok' || e.readId <= lastHiddenRead ||
-        window.LiveView?.isPublic?.() || !e.data || e.data.withdrawn || e.warming || e.withdrawn || !Date.parse(e.at)) return;
+    if (!e.listeners.size || !e.token || viewer?.kind !== 'owner' || viewer.device !== 'ok' || e.readId <= lastHiddenRead ||
+        window.LiveView?.isPublic?.() || !e.data || e.data.withdrawn || e.warming || e.withdrawn) return;
     const key = recordKey(e);
-    if (!key || Date.now() - Date.parse(e.at) >= lifetime) return;
-    const epoch = previousEpoch;
-    const row = { page: liveRoute, key, path: e.path, query: e.query, at: e.at, expires: Date.parse(e.at) + lifetime,
-      identity: e.identity, sampleAt: readingAt(e), data: displayCopy(key, e.data) };
-    if (key === 'automation' && tickerText) row.data.priorNews = JSON.parse(tickerText);
-    previousDb.then(db => {
-      if (epoch === previousEpoch && db && e.token === device()) db.transaction('pages', 'readwrite').objectStore('pages').put(row, liveRoute + ':' + key);
-    }).catch(() => {});
+    if (!key) return;
     if (key !== previousMain) previousRows.delete(key);
     const part = e.previous && !previousAt;
     delete e.previous;
     if (previousAt && key === previousMain) setPreviousAt(null);
     else if (part && !previousParts()) window.dispatchEvent(new Event('live-previous'));
+    if (!previousDb || !Date.parse(e.at) || Date.now() - Date.parse(e.at) >= lifetime) return;
+    const epoch = previousEpoch;
+    const row = { page: liveRoute, key, path: e.path, query: e.query, at: e.at, expires: Date.parse(e.at) + Math.min(lifetime, 86400000),
+      identity: e.identity, sampleAt: readingAt(e), data: displayCopy(key, e.data) };
+    if (key === 'automation' && tickerText) row.data.priorNews = JSON.parse(tickerText);
+    previousDb.then(db => {
+      if (epoch === previousEpoch && db && e.token === device()) db.transaction('pages', 'readwrite').objectStore('pages').put(row, liveRoute + ':' + key);
+    }).catch(() => {});
   }
   if (fixture === null && (publicView || livePage && !device())) clearPrevious();
   function coverPrevious() {
@@ -1951,10 +1976,70 @@
       pageText: disconnected ? line(pageAt) : pairNotice, pairNotice, phase: stage, say, conn,
       nextAt, readFailed };
   }
+  const HOME_CARD_SOURCES = { computer: 'computer', needs: 'items', ledger: 'ledger', tasks: 'tasks' };
+  const homeCardNames = viewerKind => ({
+    computer: '电脑', needs: viewerKind === 'public' ? '等本人的事' : '等你的事', ledger: 'AI 账本',
+    tasks: '计划任务', chats: 'AI 对话', agents: '智能体', automation: '自动任务', phone: '手机', backups: '备份', projects: '项目'
+  });
+  function homePartialInfo(e) {
+    if (!liveHome || !e || !overview(e) || !e.data || typeof e.data !== 'object' ||
+        e.source !== 'net' || e.withdrawn || e.publicationRevoked || publicPaused || offline() ||
+        e.warming || e.failure) return null;
+    const d = e.data, viewer = e.viewer?.kind, names = homeCardNames(viewer);
+    const hidden = row => row?.withdrawn || viewer === 'public' && window.LiveUI?.visitorWholeHidden?.(row);
+    if (hidden(d)) return null;
+    const keys = Object.keys(names), presentKeys = keys.filter(key => Object.hasOwn(d, key));
+    const explicitPartial = d.q === 'partial';
+    const hasMissingKey = key => {
+      const row = d[key];
+      return !hidden(row) && (missedReading(row) || !!row?.retained_at || key === 'tasks' && missedReading(row?.card));
+    };
+    if (!explicitPartial && presentKeys.length < 6 && !presentKeys.some(hasMissingKey)) return null;
+    const active = connectionEntries().map(currentReading);
+    const earlyEntry = path => active.find(row => row.resource === path && row.listeners.size && row.viewer?.kind === viewer);
+    const excluded = row => row && (row.withdrawn || row.publicationRevoked || [403, 410].includes(row.status) || hidden(row.data));
+    const earlyReady = (key, row) => {
+      if (!row || excluded(row) || row.data == null || row.warming || row.failure || row.status < 200 || row.status >= 400 ||
+          missedReading(row.data) || row.data.retained_at) return false;
+      return key !== 'tasks' || !missedReading(row.data.card) ||
+        Object.hasOwn(row.data, 'readable_total') && Object.hasOwn(row.data, 'unreadable_total');
+    };
+    const checkKeys = explicitPartial || presentKeys.length >= 6 ? keys : presentKeys;
+    const cards = [];
+    for (const key of checkKeys) {
+      const row = d[key], early = earlyEntry(HOME_CARD_SOURCES[key]);
+      if (hidden(row) || excluded(early)) continue;
+      const rowReady = row != null && !missedReading(row) && !row.retained_at && (key !== 'tasks' || !missedReading(row.card));
+      if (!rowReady && !earlyReady(key, early)) cards.push(names[key]);
+    }
+    if (!cards.length && !explicitPartial) return null;
+    return { cards, partial: explicitPartial };
+  }
+  const PARTIAL_RETRY_DELAYS = [5000, 10000];
+  function clearPartialRetry(e) {
+    if (!e?.partialRetry) return;
+    clearTimeout(e.partialRetry.timer);
+    e.partialRetry = null;
+  }
+  function schedulePartialRetry(e) {
+    if (publicPaused || e.stopped || !e.listeners.size || !homePartialInfo(e)) {
+      clearPartialRetry(e);
+      return;
+    }
+    const r = e.partialRetry ||= { tries: 0, retryAt: 0, timer: null };
+    clearTimeout(r.timer);
+    const delay = PARTIAL_RETRY_DELAYS[Math.min(r.tries, PARTIAL_RETRY_DELAYS.length - 1)];
+    r.tries++;
+    r.retryAt = Date.now() + delay;
+    r.timer = later(() => {
+      if (canPoll() && e.token === device() && e.partialRetry === r && !e.stopped && !publicPaused && e.listeners.size) read(e);
+    }, delay);
+  }
   // 这一份下次几点再读（M1568：首页 AI 对话卡写“HH:MM 再读”）：读失败等已安排的重试，还在准备等既有的退避，其余按到期轮询；
   // 只把已有的安排报出来，不另排时间；已经过了的（正在读）不报
   function nextReadAt(e) {
-    const at = e.failure?.retryAt ?? e.reading?.retryAt ?? (e.listeners.size && e.requestedAt ? e.requestedAt + pollEvery(e) * 1000 : null);
+    const at = e.failure?.retryAt ?? e.reading?.retryAt ?? e.partialRetry?.retryAt ??
+      (e.listeners.size && e.requestedAt ? e.requestedAt + pollEvery(e) * 1000 : null);
     return at > Date.now() ? new Date(at).toISOString() : null;
   }
   function connInfo() {
@@ -2032,8 +2117,9 @@
     const selected = listBeforeHeader(main, active) || pageReadingEntry(visibleMain, active, true), shownAt = selected && readingAt(selected);
     const shownAtText = detailReadTime(selected?.resource, shownAt, selected?.source === 'fallback');
     const primary = sharedPageReading ? { primaryAt: shownAt, primaryPath: selected?.path, primaryPending: selected === null } : {};
+    const homeIncomplete = homePartialInfo(visibleMain);
     return main?.lagging && !(offlinePage && dataAt(main)) ? { stage: 'retrying', say: visibleMain.source === 'fallback' && visibleMain.data && visibleMain.fallbackNote || '加载中', shownAt, ...primary }
-      : { stage: 'online', shownAt, shownAtText, ...primary, connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
+      : { stage: 'online', shownAt, shownAtText, ...primary, ...(homeIncomplete ? { homeIncomplete } : {}), connected: !!(main?.freshAt && main.data !== null && main.validatedLink?.state === 'online') };
   }
   function present(e) {
     e = visibleEntry(e);
@@ -2083,10 +2169,10 @@
         ? { data: state.data, at: state.meta.at, rev: state.meta.rev, seq: state.meta.seq,
           addressKind: state.meta.addressKind, rules: fallbackRules(e), audience: fallbackFile.proof?.audience } : null;
     }
-    const keepPrevious = previousAt && pairedChats(e) && previousViewer?.kind === 'owner';
-    if ((state.offline && !keepPrevious || state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked) && (previousAt || previousParts())) dropPrevious();
+    const mainFailed = recordKey(e) === previousMain && (state.readFailed || e.status >= 400 || state.phase === 'none');
+    if ((state.offline || state.publicPaused || state.meta.withdrawn || state.meta.publicationRevoked || mainFailed) && (previousAt || previousParts())) dropPrevious();
     // 只替换交给画面的副本，订阅仍然在等首份网络数据。
-    if (previousViewer && e.previous && !state.data && (!state.offline || keepPrevious) && !state.publicPaused) {
+    if (previousViewer && e.previous && !state.data && !state.offline && !state.publicPaused && !mainFailed) {
       const { data, at } = e.previous;
       const sample = savedTime(e.previous) || readingAt({ ...e, ...e.previous, warming: false });
       Object.assign(state, { data, viewer: previousViewer, shownAt: sample || at, readingAt: sample, now: at });
@@ -2177,9 +2263,11 @@
       failSince: 0, freshAt: null, missCount: 0, missStatus: 0, missReason: null,
       retryExhausted: false, manualReading: false, lastCells: null });
     clearFailure(e);
+    clearPartialRetry(e);
     clearTimeout(e.sectionTimer); e.sectionTimer = null;
   }
   function forgetData(e) {
+    clearPartialRetry(e);
     delete e.sectionRead; delete e.sectionMissing;
     if (e.awaitingPairing) e.awaitingPairing = {};
     sampleClock(e.path, null);
@@ -2236,6 +2324,7 @@
   }
   function failed(e, status, body, via, offSince) {
     e.status = status; e.warming = false;
+    clearPartialRetry(e);
     e.invalidCursor = status === 400 && body?.error === 'live_invalid_cursor' && paged(e);
     if (e.invalidCursor) { forgetData(e); settle(e); }
     e.publicationRevoked = status === 503 && body?.error === 'live_publication_revoked';
@@ -2247,7 +2336,7 @@
       /^(live_((source|variant|detail)_unavailable|publication_revoked)|agent_hooks_source_unavailable|agents_startup_unavailable)$/.test(body?.error || ''));
     // 从几点起读不到：这一串失败里第一次的时刻，读到新的就清（M982）；撤回、无权照旧不记
     if (![401, 403, 410].includes(status) && !(status === 404 && body?.error === 'live_missing')) noteReadFailure(e);
-    if (livePage && reachable && isMain(e)) {
+    if (livePage && reachable && isMain(e) && !e.publicationRevoked) {
       if (lastReading || fallbackFile?.last) resetFallback();
     }
     if (status === 401 || status === 403 || status === 410 || status === 404 && body?.error === 'live_missing') {
@@ -2345,7 +2434,7 @@
   function pollDue(e, resume) {
     if (itemDetail(e) && e.status === 403 && e.viewer.device === 'invalid') return false;
     if (e.requestedAt == null || e.requestVersion !== publicationVersion) return true;
-    const retryAt = e.failure?.retryAt ?? e.reading?.retryAt;
+    const retryAt = e.failure?.retryAt ?? e.reading?.retryAt ?? e.partialRetry?.retryAt;
     if (retryAt != null) return Date.now() >= retryAt;
     if (e.path === ACCESS && e.listeners.size && !resume) return true;
     return Date.now() - e.requestedAt >= pollEvery(e) * 1000 - (resume ? 0 : 1000);
@@ -2413,11 +2502,58 @@
     for (const item of all) if (item.listeners.size) emit(item);
     return present(e);
   }
+  function fallbackPathsFor(e) {
+    const paths = new Set([e.path]);
+    if (e.variantBase) paths.add(e.variantBase);
+    if (e.path === 'automation' || e.path === boardSummary) {
+      paths.add('automation');
+      paths.add(boardSummary);
+    }
+    const prefix = e.resource + '?';
+    for (const path of Object.keys(fallbackFile?.resources || {})) {
+      if (paths.has(path) || !path.startsWith(prefix)) continue;
+      const query = path.slice(prefix.length);
+      if (paged({ resource: e.resource, query }) && firstPage({ identity: e.identity, resource: e.resource, query }) === e) paths.add(path);
+    }
+    return paths;
+  }
+  function purgeFallbackRoute(e, paths = fallbackPathsFor(e)) {
+    const file = fallbackFile;
+    if (!file) return;
+    file.removed ||= new Set();
+    for (const path of paths) {
+      file.removed.add(path);
+      if (file.resources) delete file.resources[path];
+      file.selected?.delete(path);
+      file.records?.delete(path);
+      if (file.homeGroups) delete file.homeGroups[path];
+      if (file.groups) {
+        for (const group of file.groups.values()) {
+          if (group?.routes && Object.hasOwn(group.routes, path)) delete group.routes[path];
+          if (group?.value?.routes && Object.hasOwn(group.value.routes, path)) delete group.value.routes[path];
+          if (group?.value?.board && Object.hasOwn(group.value.board, path)) delete group.value.board[path];
+        }
+      }
+    }
+  }
   // 一样资源回“公开判定更新中”（live_publication_revoked）：只空这一块、写明为什么，
   // 别的块照常显示、照常读，不清整页（M970；主控按工程卡“访客口径”定：只放宽不收紧，藏太多才是毛病）。
   function revokePublication(e, body) {
-    const separate = liveHome && homeCard(e) && (lastReading || fallbackFile?.selected || fallbackFile?.homeGroups);
-    if (!separate && (!fallbackFile?.directoryMissing || isMain(e))) resetFallback();
+    const sharedChat = chatResource(e) && !liveHome;
+    const paths = fallbackPathsFor(e);
+    const otherFallback = Object.keys(fallbackFile?.resources || {}).some(path => !paths.has(path)) ||
+      Object.keys(fallbackFile?.homeGroups || {}).some(path => !paths.has(path));
+    const separate = !sharedChat && (liveHome && homeCard(e) && (lastReading || fallbackFile?.selected || fallbackFile?.homeGroups) ||
+      !liveHome && otherFallback);
+    if (separate) {
+      purgeFallbackRoute(e, paths);
+      if (directGroup === 'items' && e.path === 'items') {
+        for (const row of currentEntries()) if (itemDetail(row) && row.viewer.kind === 'public') {
+          forgetData(row);
+          if (row.listeners.size) emit(row);
+        }
+      }
+    } else if (!fallbackFile?.directoryMissing || isMain(e)) resetFallback();
     forgetData(e);
     clearFailure(e);
     e.withdrawn = true;
@@ -2891,7 +3027,7 @@
     return block ? { block, at: stampOf(block.at) } : null;
   }
   function fallbackResource(path) {
-    if (liveHome && currentEntries().some(row => row.path === path && (row.withdrawn || row.publicationRevoked))) return;
+    if (currentEntries().some(row => row.path === path && (row.withdrawn || row.publicationRevoked))) return;
     if (backupAllowed()) return fallbackBlock(path)?.block.data ?? null;
   }
   const fallbackRules = e => fallbackFile?.groups?.get(readingGroup(e))?.last.value.rules || fallbackFile?.proof?.rules;
@@ -3056,7 +3192,7 @@
     const retryOrSettle = (notListening, immediate) => bounded || readOptions?.single && !e.listeners.size ? settle(e) : retryFailure(e, notListening, immediate);
     if (replace) {
       e.opaqueLimit = false;
-      clearFailure(e); freshArrived(e); e.etag = null;
+      clearFailure(e); clearPartialRetry(e); freshArrived(e); e.etag = null;
       e.missCount = 0;
     }
     const version = e.requestVersion = publicationVersion;
@@ -3066,6 +3202,7 @@
     const discarded = () => ({ ...snapshot(currentReading(e)), data: null, discarded: true });
     // 手点、回前台或常规轮询先发了，就由这一笔接手，旧倒数不再触发。
     if (e.reading?.retry) { clearTimeout(e.reading.retry); e.reading.retryAt = null; }
+    if (e.partialRetry?.timer) { clearTimeout(e.partialRetry.timer); e.partialRetry.timer = null; e.partialRetry.retryAt = null; }
     const coldMain = isInitial && !replace && !bounded && !card && e.requestedAt == null && e.resource !== ACCESS && isMain(e) && cloudPage(e);
     const first = openingAvailable && isInitial && !replace && !card && !bounded && e.requestedAt == null
       && e.listeners.size && openingTarget(e);
@@ -3449,6 +3586,10 @@
         observedConnection(e, via === 'host-off' ? { state: 'offline', basis: 'response', reason: via, offSince }
           : !visitor && e.validatedLink?.basis === 'heartbeat' && !hostOffline(e.validatedLink) ? e.validatedLink : { state: 'online', basis: 'response' }, e.data !== null);
         if (e.publicFallback) e.etag = null;
+        if (e.previous || previousAt && recordKey(e) === previousMain) {
+          delete e.previous;
+          if (previousAt && recordKey(e) === previousMain) setPreviousAt(null);
+        }
         e.visitorAt = visitorAt; e.visitorGeneration = pagingGeneration;
         e.source = fixture === null ? 'net' : 'fixture';
       } else if (response.ok) {
@@ -3583,6 +3724,16 @@
         clearFailure(e);
       }
       settle(e, waitingOnData);
+      if (response.status === 304 || response.ok) {
+        if (overview(e)) schedulePartialRetry(e);
+        else if (liveHome) {
+          const homeMain = connectionEntries().find(row => overview(row) && row.partialRetry);
+          if (homeMain && !homePartialInfo(homeMain)) {
+            clearPartialRetry(homeMain);
+            if (homeMain.listeners.size) emit(homeMain);
+          }
+        }
+      }
       const shown = emit(e, false, response.status === 304 || response.status === 200 && body?.data != null, homeChats);
       if (response.status === 304 || response.ok) mainConfirmed(e);
       // 首页丢弃倒退的回包后仍有旧正文，不能用旧正文替本次重读报成功。
@@ -3769,6 +3920,7 @@
       if (e.previous && !previousAt && !previousParts()) window.dispatchEvent(new Event('live-previous'));
       end(e);
       clearFailure(e);
+      clearPartialRetry(e);
       if (![...entries.values()].some(item => item.listeners.size)) stopPolling();
       if (connectionOffline !== offline()) emit(e);
     } };

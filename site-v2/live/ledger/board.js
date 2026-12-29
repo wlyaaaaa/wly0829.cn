@@ -7,9 +7,12 @@
   const { list, known, int, dec, big, stamp, day } = T, R = window.LiveRuns;
   const yearPrefix = at => {
     const year = T.dayKey(at).slice(0, 4);
-    return year && year !== T.dayKey(new Date().toISOString()).slice(0, 4) ? year + '-' : '';
+    return year && year !== T.dayKey(Live?.clock?.() ?? new Date().toISOString()).slice(0, 4) ? year + '-' : '';
   };
-  const when = at => yearPrefix(at) + T.when(at);
+  const when = at => {
+    const text = T.when(at);
+    return text && !/^\d{4}-/.test(text) ? yearPrefix(at) + text : text;
+  };
   const readings = new Map();
   const retry = st => U.waitMissingHtml(st?.nextAt, '', st?.readFailed ?? true) + ' · 点这里重试 ›';
   function previous(key, value, at) {

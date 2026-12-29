@@ -605,7 +605,9 @@
     if (!timed(value)) return '';
     if (source === 'fallback' || lastState?.offline || !home && lastState?.meta?.source === 'fallback')
       return U.time(value, precision) ? window.Live.stamp(value, true) : day(value);
-    return join([day(value) !== day(window.Live?.clock?.() ?? Date.now()) && U.date(value), U.time(value, precision)]).replace(' · ', ' ') || U.date(value);
+    const d = day(value), nowDay = day(window.Live?.clock?.() ?? Date.now());
+    const datePart = d.slice(0, 4) !== nowDay.slice(0, 4) ? d : U.date(value);
+    return join([d !== nowDay && datePart, U.time(value, precision)]).replace(' · ', ' ') || datePart;
   };
   const reconnecting = '连不上，正在重连';
   const cardBody = id => cards[id].querySelector('.card__body');
@@ -1702,7 +1704,7 @@
   // 时刻是和 presence 同级的 offline_since；只有电脑到手机的调试连接断 →“电脑连不上手机 · HH:MM 起”，时刻是 offline.since
   function phoneOffText(d) {
     // 带不带日期拿现在的北京日期比（和手机页、电脑页一致），不拿这份数的时刻当今天
-    const at = value => Number.isFinite(Date.parse(value)) ? `${U.date(value) !== U.date(Date.now()) ? `${U.date(value)} ` : ''}${U.time(value)}` : '';
+    const at = value => Number.isFinite(Date.parse(value)) ? U.cutoffStamp(value, undefined, window.Live?.clock?.() ?? Date.now(), false) : '';
     // 卡上大字只放“手机离线”，时刻跟在后面一行小字里（和原来“手机连不上 · 几点起”一样的排法，大字不折行）
     if (d?.presence?.state === 'offline') { const since = at(d.offline_since); return `手机离线${since ? ` · ${since} 起` : ''}`; }
     const since = at(d?.offline?.since);
@@ -1726,7 +1728,9 @@
     const value = id => ['unavailable', 'computing'].includes(m[id]?.state) ? null : m[id]?.value;
     const dayLabel = (row, fallback) => {
       const at = row?.period_date || row?.coverage?.from || row?.at;
-      return !Number.isFinite(Date.parse(at)) ? fallback : day(at) === day(Date.now()) ? '今天' : `${U.date(at)} `;
+      if (!Number.isFinite(Date.parse(at))) return fallback;
+      const d = day(at), today = day(Date.now());
+      return d === today ? '今天' : `${d.slice(0, 4) !== today.slice(0, 4) ? d : U.date(at)} `;
     };
     const screenLabel = `${dayLabel(m.screen_on, '上次')}亮屏`;
     const duration = value('screen_on') == null ? U.collectionText("亮屏", m.screen_on)
@@ -3319,10 +3323,14 @@
         const render = () => renderChats(home.chats);
         if (firstLink || settling()) render(); else U.anchor(render);
       }
-      // 自动任务、备份这块还没数时同样每次读完重写（M850）
+      // 自动任务、备份及其他读失败空卡还没数时每次读完重写倒数（M850）
       if (home && !compact && !state.offline) {
         if (cards.automation.classList.contains('card--empty') && !hasAutomation(home.automation)) emptyCard('automation', home.automation, statusReadNotice(home.automation, true, '自动任务'));
         if (cards.backups.classList.contains('card--empty') && !hasCardData('backups', home.backups)) emptyCard('backups', home.backups, statusReadNotice(home.backups, true, '备份'));
+        for (const id of HOME_IDS) {
+          if (['chats', 'automation', 'backups'].includes(id)) continue;
+          if (cards[id].classList.contains('card--empty') && !hasCardData(id, home[id]) && home[id]?.read_error && !home[id].text) emptyCard(id, home[id]);
+        }
       }
       if (home && !changed && !state.offline && timed(oldNow) && timed(state.now)) {
         const passed = row => Date.parse(oldNow) < Date.parse(row.retry_at) && Date.parse(row.retry_at) <= Date.parse(state.now);
@@ -3491,6 +3499,20 @@
     if (settling()) render(); else U.anchor(render);
     check?.(state);
   } });
+
+  U.onBeijingDayChange(() => {
+    if (!home || lastState?.publicPaused || lastState?.meta?.withdrawn || lastState?.meta?.publicationRevoked) return;
+    U.anchor(() => {
+      renderCards(home);
+      for (const id of HOME_IDS) {
+        const retained = home?.[id]?.retained_at;
+        if (!lastState?.offline && timed(retained)) {
+          U.blockNote(cardBody(id), { fallbackNote: `这是 ${recordStamp(retained)} 的数。 · ${U.waitMissing(lastState?.nextAt, `${NAME[id]}这次没读到`, true)}` },
+            html => keepWords(window.LiveWait.againMarksHtml(html)));
+        }
+      }
+    });
+  });
 
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

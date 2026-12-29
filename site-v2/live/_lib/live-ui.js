@@ -181,11 +181,12 @@
     function check() {
       const at = local(), next = Math.floor(at / dayMs);
       clearTimeout(timer);
-      timer = setTimeout(check, (next + 1) * dayMs - at);
+      timer = typeof setTimeout === 'function' ? setTimeout(check, (next + 1) * dayMs - at) : null;
+      timer?.unref?.();
       if (day !== next) { day = next; update(); }
     }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-    window.addEventListener('pageshow', check);
+    document.addEventListener?.('visibilitychange', () => { if (!document.hidden) check(); });
+    window.addEventListener?.('pageshow', check);
     check();
   }
   // 大小、流量、网速：实况一律按 1024 进位（本人 11-22 07:00），写 B、KB、MB、GB、TB，网速传 unit 'B/s'
@@ -272,8 +273,9 @@
     const parsed = typeof at === 'number' ? at : Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}${at?.length === 10 ? 'T00:00:00' : ''}+08:00`);
     if (!Number.isFinite(parsed)) return '';
     const beijing = n => new Date((typeof n === 'number' ? n : Date.parse(n)) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' '), stamp = beijing(parsed);
-    if (full) return precision === 'date' || at?.length === 10 ? stamp.slice(0, 10) : stamp;
-    return precision === 'date' || at?.length === 10 ? stamp.slice(5, 10) : stamp.slice(0, 10) === beijing(now).slice(0, 10) ? stamp.slice(11) : stamp.slice(5);
+    const ref = beijing(now), crossYear = stamp.slice(0, 4) !== ref.slice(0, 4);
+    if (full || crossYear) return precision === 'date' || at?.length === 10 ? stamp.slice(0, 10) : stamp;
+    return precision === 'date' || at?.length === 10 ? stamp.slice(5, 10) : stamp.slice(0, 10) === ref.slice(0, 10) ? stamp.slice(11) : stamp.slice(5);
   }
   function staleText(data, at = data?.at, now = Date.now()) {
     if (Object.hasOwn(data || {}, 'source_at')) at = data.source_at;
@@ -322,10 +324,10 @@
     if (m < 60) return `${m} 分钟前`;
     if (m < 24 * 60) return `${Math.floor(m / 60)} 小时前`;
     if (m < 48 * 60) {
-      const stamp = date(at);
-      return `${stamp === date(end - 86400000) ? '昨天' : stamp} ${time(at)}`;
+      const bjDay = n => new Date((typeof n === 'number' ? n : Date.parse(n)) + 8 * 3600000).toISOString().slice(0, 10);
+      return bjDay(at) === bjDay(end - 86400000) ? `昨天 ${time(at)}` : cutoffStamp(at, undefined, end, false);
     }
-    return date(at);
+    return cutoffStamp(at, 'date', end, false);
   }
   function minutes(n) {
     if (n == null) return '';
@@ -1784,9 +1786,9 @@
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null, countdown;
     let readingAt = null, readingPath, result = '', resultLabel = '', resultTimer;
-    let detail = '';
+    let detail = '', baseTitle = '点一下重读';
     const clearResult = () => {
-      if (detail) at.title = '点一下重读';
+      if (detail) at.title = baseTitle;
       clearTimeout(resultTimer); result = resultLabel = detail = '';
     };
     function pendingText() {
@@ -1814,7 +1816,10 @@
       } else if (previewing) {
         previewTimer ??= setTimeout(() => { previewLate = true; updatePending(); }, 30000);
         if (previousAt) {
-          const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
+          const prevDay = new Date(Date.parse(previousAt) + 8 * 3600000).toISOString().slice(0, 10);
+          const nowDay = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+          const stamp = prevDay === nowDay ? time(previousAt)
+            : (prevDay.slice(0, 4) !== nowDay.slice(0, 4) ? prevDay : date(previousAt)) + ' ' + time(previousAt);
           text = Date.now() - Date.parse(previousAt) > 15 * 60000
             ? `上次缓存 ${stamp}${previewLate ? '' : ' · 正在读最新'}` : stamp + ' 读到';
         }
@@ -1952,7 +1957,13 @@
         const wasDisconnected = disconnected;
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         if (disconnected && !wasDisconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
-        at.title = disconnected ? '点一下重连' : '点一下重读';
+        const incomplete = !disconnected && !paused && state.meta?.source !== 'fixture' &&
+          !state.meta?.publicationRevoked && !state.meta?.withdrawn ? state.conn?.homeIncomplete : null;
+        const incompleteCards = incomplete?.cards || [];
+        const incompleteText = incomplete ? (incompleteCards.length ? `${incompleteCards.length} 张卡未齐` : '部分未齐') : '';
+        const incompleteTitle = incomplete ? (incompleteCards.length ? `${incompleteCards.join('、')}暂未读齐 · 点一下重读` : '首页部分读数暂未齐 · 点一下重读') : '';
+        baseTitle = disconnected ? '点一下重连' : incompleteTitle || '点一下重读';
+        if (!result) at.title = baseTitle;
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
         // 对话页可能还在合并刷新，按已经画出的那份报时，撤回时也同步清空。
         const shown = readPrimary?.(nextViewer);
@@ -1962,13 +1973,14 @@
         readingAt = stamp || (!shown && state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
         const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt, disconnected || state.meta?.source === 'fallback') || cutoffStamp(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
+        const readyLabel = readingLabel ? (incompleteText ? `${readingLabel} · ${incompleteText}` : readingLabel) : '';
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
         label = stage === 'off' ? '关机了' : disconnected ? '连不上'
           : homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
-          : readingLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
+          : readyLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
             : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText())
             : state.phase === 'ready' && !state.conn?.primaryPending ? '刷新' : pendingLabel);
         at.classList.toggle('is-retrying', retry || !!state.readFailed && !disconnected && state.meta?.source !== 'fixture');
@@ -1976,6 +1988,7 @@
       },
     };
     pillHooks.add(c => { if (last && !paused) api.set({ ...last, conn: c }); });
+    onBeijingDayChange(() => { if (last && !paused) api.set(last); });
     return api;
   }
 

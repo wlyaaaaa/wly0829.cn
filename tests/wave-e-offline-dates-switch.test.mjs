@@ -63,11 +63,11 @@ test('主动公开后点回本人，实况、手册和规则都留在原页，�
   }
 });
 
-test('访客边缘限流时切回本人立即直连，本人直连自身限流仍等原倒数，都不刷新文档', async () => {
+test('访客或本人命中边缘限流时，点击切回/重连都立即清限流直连且不误报限流，都不刷新文档', async () => {
   for (const choice of ['owner', 'public']) {
     const p = page(choice);
     const reads = [];
-    let recovered = false, state;
+    let recovered = false, state, connPushes = 0;
     p.env.fetch = async (url, init) => {
       if (url.endsWith('/index.json')) return index({ backups: file });
       if (url.endsWith('/fallback.json')) return proof();
@@ -81,27 +81,23 @@ test('访客边缘限流时切回本人立即直连，本人直连自身限流�
     assert.equal(state.viewer.kind, 'public');
     assert.equal(p.button.lastChild.textContent, '公开版');
     if (choice === 'owner') assert.match(state.conn.say, /2026-12-28 23:59.*公开备用.*本人数据只在电脑上.*自动恢复本人版/);
-    const retry = p.timers.get(60000);
-    recovered = choice === 'public';
-    p.env.window.LiveUI = { connection: s => state = s };
+    recovered = true;
+    const pushedDuringSync = [];
+    p.env.window.LiveUI = { connection: s => { state = s; connPushes++; pushedDuringSync.push(s.conn?.say || ''); } };
     p.button.onclick();
+    // resumeOwner 同步清理旧公开备用，本人主包返回前不会把旧公开备用横幅重推上屏。
+    assert.ok(!pushedDuringSync.some(text => /公开备用/.test(text)));
     await flush();
-    assert.match(p.notices[0], /限流.*自动重试/);
+    assert.equal(p.notices.length, 0);
     assert.equal(p.saved.get('wly-live-view'), 'owner');
     assert.equal(p.view.isPublic(), false);
     assert.ok(!p.timers.has(450));
-    if (choice === 'owner') {
-      assert.equal(reads.length, 1);
-      assert.match(state.conn.say, /公开备用数据.*自动恢复本人版/);
-      recovered = true;
-      retry();
-      await flush();
-    }
     assert.equal(reads.length, 2);
     assert.equal(p.live.rateLimited(), false);
     assert.equal(reads[1], 'x'.repeat(43));
     assert.equal(state.viewer.kind, 'owner');
     assert.equal(p.button.lastChild.textContent, '本人版');
+    assert.ok(connPushes >= 1);
   }
 });
 

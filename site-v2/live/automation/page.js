@@ -41,7 +41,7 @@ window.LegacyAutomation = function (bar) {
   const time = (value, prefix = false) => {
     const at = raw(value), diff = bjDay(at) - bjDay(clock());
     if (!Number.isFinite(diff)) return '';
-    const day = diff === 0 ? prefix && '今天' : diff === 1 && prefix ? '明天' : U.date(at);
+    const day = diff === 0 ? prefix && '今天' : diff === 1 && prefix ? '明天' : U.cutoffStamp(at, 'date', clock(), false);
     return esc([day, U.time(at)].filter(Boolean).join(' '));
   };
   function today(t) {

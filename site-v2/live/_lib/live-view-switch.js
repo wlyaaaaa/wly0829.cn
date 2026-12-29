@@ -21,7 +21,7 @@
   // 点下去先转半圈再重载。新页在固定位置接着转，角度从点下去那一刻算。
   const RESUME = 'wly-live-view-switch-at', TURN = 900;
   const resume = (() => { try { const v = JSON.parse(sessionStorage.getItem(RESUME)); sessionStorage.removeItem(RESUME); return v && Date.now() - (v.clicked ?? v.at) < 20000 ? v : null; } catch { return null; } })();
-  let notifyOnFailure = !!resume && !publicView;
+  let notifyOnFailure = !!resume && !publicView, notifySwitchedBack = notifyOnFailure;
   const navigation = window.performance?.getEntriesByType?.('navigation')[0]?.type;
   const switched = live && navigation === 'navigate' && window.history?.state?.liveUI?.switched;
   let spinning = (switched || navigation === 'reload') && resume?.at || 0, stopping = 0, nextView, finished;
@@ -90,18 +90,20 @@
         const now = version();
         // 看本人版只有可信设备能做：不是本人（访客、配对已失效）就弹现成的说明框，不切换、不转
         if (now !== 'owner' && !mine()) return void window.TrustModal?.show();
-        const limited = window.Live?.rateLimited?.();
-        const disconnected = backup || limited && now !== 'owner' || window.LiveUI?.offline?.() || window.Live?.offline?.() ||
+        const wasLimited = window.Live?.rateLimited?.();
+        const offlineNow = backup || window.LiveUI?.offline?.() || window.Live?.offline?.() ||
           globalThis.navigator?.onLine === false || !shown && finished;
+        const disconnected = offlineNow || wasLimited;
         if (!nextView && mine() && (disconnected && (live || now !== 'owner') ||
             !live && publicView && window.LiveView.retryOwner)) {
           const switchedBack = publicView;
           if (switchedBack && !saveView('owner')) return;
           publicView = false;
-          if (switchedBack) window.Live?.resumeOwner?.();
+          if (live || switchedBack || wasLimited) window.Live?.resumeOwner?.();
+          const limited = window.Live?.rateLimited?.();
           turn(Date.now());
-          if (disconnected) { explain(limited, switchedBack); settle(); }
-          else notifyOnFailure = true;
+          if (disconnected && (!wasLimited || limited)) { explain(limited, switchedBack); settle(); }
+          else { notifyOnFailure = true; notifySwitchedBack = switchedBack; }
           render();
           if (!limited) {
             if (live) window.Live?.refresh?.(false, 'manual');
@@ -115,7 +117,7 @@
         // 写不进标签页时保留原选择，不能让未保存的目标阻断后续读取。
         if (!saveView(target)) return;
         nextView = target;
-        if (nextView === 'public') window.Live?.clearPrevious?.();
+        window.Live?.clearPrevious?.();
         if (reloadPending) return;
         const clicked = Date.now(); // 再点从本次算交接时限，原来的起转时刻只用来接上角度。
         turn(clicked);
@@ -190,7 +192,7 @@
       if (next === 'owner') { retryNotice?.close(); retryNotice = null; notifyOnFailure = false; }
       if (next === shown && backup === fallback && !notifyOnFailure && wasDone === done) return;
       shown = next; backup = fallback;
-      if (notifyOnFailure && mine() && (backup || !shown && done)) explain(window.Live?.rateLimited?.(), true);
+      if (notifyOnFailure && mine() && (backup || !shown && done)) explain(window.Live?.rateLimited?.(), notifySwitchedBack);
       else if (done) notifyOnFailure = false;
       if (button) render();
     }
