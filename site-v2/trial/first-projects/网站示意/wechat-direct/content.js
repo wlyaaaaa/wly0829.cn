@@ -10,6 +10,7 @@ window.PROJECT_CONFIG = {
   "skillNav": "wechat-direct",
   "repository": "wlyaaaaa/WeChatDirect",
   "buttonArt": {
+    "去〔微信〕连接器": ["go-connector-wechat-v1.webp", "16.14rem"],
     "看源码": ["cover-source-v1.webp", "12rem"],
     "看实况 · 消息备料": ["live-prep-v3.compressed.webp", "12.8488rem"],
     "看实况 · 存过档的聊天": ["live-archives-v2.compressed.webp", "16.3124rem"],
@@ -881,6 +882,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔微信收发室〕项目页",
           "href": "/wechat-direct/project.html"
+        },
+        {
+          "label": "去〔微信〕连接器",
+          "href": "/connectors/wechat.html"
         }
       ],
       "imageText": "代管微信\n跟 AI 说一句，它就替我读微信、发消息、等回复；要发给真人的话，得我点过头。"

@@ -6,6 +6,7 @@
   "skillNav": "wechat-direct",
   "repository": "wlyaaaaa/WeChatDirect",
   "buttonArt": {
+    "去〔微信〕连接器": ["go-connector-wechat-v1.webp", "16.14rem"],
     "看源码": ["cover-source-v1.webp", "12rem"],
     "看本项目实况": ["cover-live-v1.webp", "12rem"],
     "去〔代管微信〕技能页": ["button-01-v1.compressed.webp", "16rem"],

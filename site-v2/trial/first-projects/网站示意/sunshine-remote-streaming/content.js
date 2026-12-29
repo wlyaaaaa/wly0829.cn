@@ -12,27 +12,27 @@ window.PROJECT_CONFIG = {
     "看本项目实况": ["cover-live-v1.webp", "10rem"],
     "去〔只让自己连〕技能页": [
       "button-01-v2.compressed.webp",
-      "17.77rem"
+      "16.35rem"
     ],
     "去〔电脑大本营〕项目页": [
       "button-02-v2.compressed.webp",
-      "18.17rem"
+      "16.89rem"
     ],
     "去〔机箱小屏〕项目页": [
       "button-03-v1.compressed.webp",
-      "16rem"
+      "11.43rem"
     ],
     "去〔网络看护〕技能页": [
       "button-04-v1.compressed.webp",
-      "16rem"
+      "11.52rem"
     ],
     "回〔随身桌面〕项目页": [
       "button-05-v1.compressed.webp",
-      "16rem"
+      "11.51rem"
     ],
     "去〔随身桌面〕项目页": [
       "button-06-v1.compressed.webp",
-      "16rem"
+      "11.61rem"
     ],
     "去〔窗口归位〕": [
       "button-07-v1.compressed.webp",
@@ -734,6 +734,6 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   :is(#project-02, #project-10) .picture-actions > a[href="/sunshine-remote-streaming/tailscale-safe-exposure.html"] > img { object-position: center; translate: 0 .4rem; }
   #project-02 .picture-actions > a[href="/pcconfig/project.html"] > img { translate: 0 .4rem; }
   #窗口归位-01 .picture-actions { gap: .35rem; }
-  #窗口归位-01 .picture-actions > a:last-child { width: 14.9685rem; }
-  #窗口归位-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0502rem; }
+  #窗口归位-01 .picture-actions > a:last-child { width: 10.768rem; }
+  #窗口归位-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
 ` }));
