@@ -160,6 +160,23 @@ test('同场游戏只接收结束时刻和实测秒数都相符的详情，重�
   await finish(3, {}); api.load(); assert.equal(api.row().frame_points.length, 1); assert.equal(requests.length, 4);
 });
 
+test('安全页进程图刷新时按七天回包更新间隔，不沿用旧包或一天图的步长', () => {
+  const data = {}, note = {};
+  const build = run(source('live/security/page')('function lifecycleData', 'let hashDone') + 'lifecycle', {
+    data, document: { createElement: () => note }, C: { create: () => ({ set: noop }) }, sync: {}, D: { merge: () => ({ series: [] }) },
+  });
+  const view = build({ classList: { add: noop }, append: noop });
+  function interval(life) {
+    data.lifecycle = life;
+    view.set();
+    return note.textContent.match(/每(?:\s*\d+\s*(?:分钟|秒)|小时)一个点/)?.[0];
+  }
+  assert.equal(interval({ label: '近 7 天', step: 3600 }), '每小时一个点');
+  assert.equal(interval({ label: '近 7 天', step: 180 }), '每 3 分钟一个点');
+  assert.equal(interval({ range: '7d', bucket_seconds: 90 }), '每 90 秒一个点');
+  assert.equal(interval({ range: '7d' }), undefined);
+  assert.equal(interval({ label: '近 24 小时', step: 60 }), undefined);
+});
 test('安全页短命进程 100 条预览不冒充总量，首读和续读都可点回', async () => {
   const part = source('live/security/page'), host = {}, id = 'short_lived|*', key = 'short_lived', replies = [];
   let click;

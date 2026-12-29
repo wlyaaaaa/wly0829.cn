@@ -8,7 +8,7 @@ const files = ['content.js', 'page.js', 'button-art.js'];
 
 test('the reading page retries only the unavailable script and resumes its dependencies', async () => {
   for (const unavailable of files.slice(0, 2)) {
-    const requests = [];
+    const requests = [], preloads = [];
     let status, click, shown = false, fail = true;
     const element = () => ({
       append: () => {}, setAttribute: () => {}, remove: () => { if (shown) shown = false; },
@@ -19,6 +19,11 @@ test('the reading page retries only the unavailable script and resumes its depen
       createElement: type => type === 'p' ? (status = element()) : type === 'button' ? element() : { remove() {} },
       querySelector: selector => selector === '#pictures' ? { prepend(node) { assert.equal(node, status); shown = true; } } : null,
       head: { append(script) {
+        if (script.rel === 'preload') {
+          assert.equal(script.as, 'script');
+          preloads.push(script.href);
+          return;
+        }
         requests.push(script.src);
         const missed = fail && script.src === unavailable;
         if (missed) fail = false;
@@ -26,11 +31,14 @@ test('the reading page retries only the unavailable script and resumes its depen
       } },
     };
     vm.runInNewContext(loader, { document });
+    assert.deepEqual(requests, files.slice(0, 1));
+    assert.deepEqual(preloads, files.slice(1));
     await new Promise(setImmediate);
     assert.equal(shown, true);
     assert.equal(requests.at(-1), unavailable);
     await click();
     assert.equal(shown, false);
+    assert.deepEqual(preloads, files.slice(1));
     assert.deepEqual(requests, files.flatMap(file => file === unavailable ? [file, file] : [file]));
   }
 });

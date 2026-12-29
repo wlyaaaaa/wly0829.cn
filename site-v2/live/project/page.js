@@ -45,28 +45,61 @@
   const openingProject = id && startReading(`projects/${encodeURIComponent(id)}`);
   let openingArtifacts = opensWithArtifacts && startReading(artifactResource);
   if (openingArtifacts) openingArtifacts.read = window.Live.get(artifactResource);
-  const looks = window.LiveProjectLook.load();
+  window.LiveProjectLook.load(); // 提前取共用封面表，专用脚本可以在这份缓存上补自己的封面。
   const covers = fetch('/live/project/cover-links.json').then(r => r.ok ? r.json() : {}).catch(() => ({}));
-  const readingProjects = new Set(['chineseasr', 'localocr', 'proxyclean', 'sunshine-remote-streaming']);
-  const plugin = id === 'pcconfig' ? ['/live/project/pcconfig.js', '/live/project/pcconfig.css']
-    : ['29235cca', '24291b7f'].includes(projectLookKey(id)) ? ['/live/project/frost.js', '/live/project/frost.css']
-    : id === 'agents' ? ['/live/project/agents.js', '/live/project/agents.css']
-    : id === 'pc-panel-hub' ? ['/live/project/pc-panel-hub.js', '/live/project/pc-panel-hub.css']
-    : id === 'video-scaffold' ? ['/live/project/film-project.js', '/live/project/film-project.css']
-    : id === 'public-project-private-backup' ? ['/live/project/companion.js', '/live/project/companion.css'] : ['passwordcenter', 'key', 'vault-tool'].includes(id)
-      ? ['/live/project/precise-projects.js', '/live/project/precise-projects.css']
-      : readingProjects.has(id) ? ['/live/project/equipment.js', '/live/project/equipment.css'] : null;
-  if (plugin) {
-    const [script, href] = plugin;
-    const style = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
-    document.head.append(style);
-    await import(script).catch(() => style.remove());
+  // 完整的资源字面量由发布器换成各自带指纹的 OSS 地址。未知项目只画通用卡。
+  function projectAssets(id) {
+    const pair = (js, css) => ({ js: [js], css: css ? [css] : [] });
+    const equipment = pair('/live/project/equipment.js', '/live/project/equipment.css');
+    const precise = pair('/live/project/precise-projects.js', '/live/project/precise-projects.css');
+    const personal = pair('/live/project/personal-projects.js', '/live/project/personal-projects.css');
+    const backup = pair('/live/project/backup-and-launcher.js', '/live/project/backup-and-launcher.css');
+    const key = projectLookKey(id);
+    if (['29235cca', '24291b7f'].includes(key)) return {
+      js: [...backup.js, '/live/project/frost.js'], css: [...backup.css, '/live/project/frost.css']
+    };
+    if (key === 'baeb8045') return pair('/live/project/memory-materials.js', '/live/project/memory-materials.css');
+    const pages = {
+      pcconfig: pair('/live/project/pcconfig.js', '/live/project/pcconfig.css'),
+      agents: pair('/live/project/agents.js', '/live/project/agents.css'),
+      'pc-panel-hub': pair('/live/project/pc-panel-hub.js', '/live/project/pc-panel-hub.css'),
+      'video-scaffold': pair('/live/project/film-project.js', '/live/project/film-project.css'),
+      'public-project-private-backup': pair('/live/project/companion.js', '/live/project/companion.css'),
+      'work-delivery-copilot': pair('/live/project/copilot.js', '/live/project/copilot.css'),
+      'personal-media': pair('/live/project/media.js', '/live/project/media.css'),
+      'personal-finance': pair('/live/project/finance.js', '/live/project/finance.css'),
+      'daily-preferences': pair('/live/project/manual.js', '/live/project/manual.css'),
+      timeaudit: pair('/live/project/timeaudit.js', '/live/project/timeaudit.css'),
+      'phone-collector': pair('/live/project/phone.js', '/live/project/phone.css'),
+      'personal-health': pair('/live/project/health.js', '/live/project/health.css'),
+      'personal-materials': pair('/live/project/materials.js', '/live/project/materials.css'),
+      'personal-formal-documents': pair('/live/project/formal-docs.js', '/live/project/formal-docs.css'),
+      'career-development': pair('/live/project/career.js', '/live/project/career.css'),
+      wechatdirect: pair('/live/project/wechat.js', '/live/project/wechat.css'),
+      'wly0829.cn': pair('/live/project/site-readings.js'), // 脚本自带样式入口
+      'devconfig-backup': backup, 'codex-memory': backup, 'ai-cli-profile-manager': backup,
+      'steam-millennium-config-backup': personal, 'emerald-veil': personal, wlyaaaaa: personal, 'typora-theme-pack': personal,
+      passwordcenter: precise, key: precise, 'vault-tool': precise,
+      chineseasr: equipment, localocr: equipment, proxyclean: equipment, 'sunshine-remote-streaming': equipment,
+    };
+    return Object.hasOwn(pages, id) ? pages[id] : null;
   }
+  const plugin = projectAssets(id);
+  if (plugin) {
+    const styles = plugin.css.map(href => new Promise(resolve => {
+      const link = Object.assign(document.createElement('link'), { rel: 'stylesheet', href });
+      link.onload = link.onerror = resolve;
+      document.head.append(link);
+    }));
+    await Promise.all([...styles, ...plugin.js.map(script => import(script).catch(error => console.warn(error.message)))]);
+  }
+  const previews = JSON.parse($('project-preview')?.textContent || '{}').images;
   const interfaceProjects = new Set(['passwordcenter', 'proxyclean', 'pcconfig', 'pc-panel-hub', 'video-scaffold', 'localocr', 'ai-cli-profile-manager', 'wly0829.cn', 'agents', 'chineseasr']);
   let interfaceLoad;
   // 个别项目自己的几块（账房先生：finance.js）：adapt 改这一页的数据，strip 加关键数字第一格，board 加卡
-  window.ProjectPages?.frozenArchive?.register(id);
-  const custom = window.ProjectPages?.[id] || null;
+  const reserved = Object.hasOwn(Object.prototype, id) || id === 'frozenArchive';
+  if (!reserved) window.ProjectPages?.frozenArchive?.register(id);
+  const custom = !reserved && window.ProjectPages?.[id] || null;
   const artifactVersion = id === 'agents' && /^E\d+$/.test(params.get('artifact') || '') && params.get('artifact');
   function projectLookKey(id) {
     let hash = 0x811c9dc5;
@@ -128,7 +161,7 @@
   const hero = $('pj-hero');
   let coverLinks, applyLook;
   // 画和链接各自补到当前项目，不能拖住已到的读数，也不为找不到的项目套上专用外观。
-  looks.then(lookMap => {
+  window.LiveProjectLook.load().then(lookMap => {
     applyLook = () => {
       applyProjectLook(hero, id, lookMap);
       paintTone(lookMap);
@@ -431,7 +464,7 @@
     const versionUrl = rulesVersion && route(`/live/project/?id=agents&artifact=${rulesVersion}#artifacts`);
     const webOpen = versionUrl && typeof publicLink?.href === 'string' && route(publicLink.href) === versionUrl ? null : publicLink;
     const target = (projectViewer === 'owner' || !artifactVersion && !opening.hidden) && U.artifactAction({ ...it, web_open: webOpen }, projectViewer,
-      href => route(window.ProjectPreviewHref?.(href) || href));
+      href => route(previews?.[href] || href));
     const openTag = quiet || whole ? '' : U.artifactOpenTag(it, projectViewer, opening);
     const image = typeof target?.href === 'string' && /\.(?:avif|bmp|gif|ico|jpe?g|png|svg|webp)$/i.test(target.href.split(/[?#]/, 1)[0]);
     const imageLabel = image && titleVisible && !nameHidden ? U.fieldText(caption, projectViewer) : '';
@@ -783,15 +816,45 @@
     U.html(b.viz, `<p class="pj-note">${readingHtml(missingText(state))}</p>`, false);
     return b;
   }
+  function readWeekly(save, viewerEpoch) {
+    // 构建时写入的是本页那版的绝对地址。沿用原站点，只替换同一路径的公开对象键。
+    const bundled = '/live/project/weekly-new.json';
+    const path = /releases\/[a-f0-9]{64}\/live\/project\/weekly-new\.json$/;
+    const loading = new Map();
+    let shown, latest;
+    function update(key) {
+      if (viewerEpoch !== audience) return;
+      const url = typeof key === 'string' && key.match(path)?.index === 0 ? bundled.replace(path, key) : shown || bundled;
+      if (url === latest?.url) return latest.read;
+      const current = latest = { url };
+      if (url === shown) return;
+      if (!loading.has(url)) loading.set(url, fetch(url, { signal: AbortSignal.timeout(15000) })
+        .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => loading.delete(url)));
+      return current.read = loading.get(url).then(data => {
+        if (latest !== current || viewerEpoch !== audience) return;
+        latest = null;
+        if (Array.isArray(data?.items)) {
+          shown = url;
+          save('weekly', data);
+        } else if (!shown) {
+          if (url !== bundled) return update();
+          save('weekly', null);
+        }
+      });
+    }
+    return update(window.Live.watchWeekly?.(update));
+  }
   function readAdditions(reads, watch) {
     if (additionsAudience === audience) return;
     const viewerEpoch = additionsAudience = audience;
     const save = (key, data) => {
       if (viewerEpoch !== audience) return;
       additions[key] = data;
+      if (key === 'weekly' && proj && !first && blocks.has('weekly-new') && custom?.weeklyCard)
+        return U.anchor(() => custom.weeklyCard(blocks.get('weekly-new'), data, stamp));
       if (proj && !first) renderBoard(false);
     };
-    if (id === 'agents') reads.push(fetch('/live/project/weekly-new.json', { signal: AbortSignal.timeout(15000) }).then(r => r.ok ? r.json() : null).then(d => save('weekly', d)).catch(() => save('weekly', null)));
+    if (id === 'agents') reads.push(readWeekly(save, viewerEpoch));
     // 自己画卡的项目不用通用批次进度；电脑户口本仍用电脑的远程连接读数。
     if (id === 'pcconfig' || !(custom?.ownsSections || custom?.ownsBoard)) {
       additionWatches.push(watch('computer', null, { data(d, meta) {
@@ -1056,9 +1119,9 @@
     const count = Math.max(1, Math.ceil(items.length / size));
     const index = b.artifactPage = Math.min(b.artifactPage || 0, count - 1);
     b.artifactPager.hidden = !items.length;
-    U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled' : ''}>‹ 上一页</button>
+    U.html(b.artifactPager, `<button type="button" class="more" data-artifact-step="-1"${index === 0 ? ' disabled title="已是第一页，不能再往前翻"' : ''}>‹ 上一页</button>
       <span aria-live="polite">${index + 1} / ${count}</span>
-      <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled' : ''}>下一页 ›</button>`, false);
+      <button type="button" class="more" data-artifact-step="1"${index + 1 === count ? ' disabled title="已到末页，不能再往后翻"' : ''}>下一页 ›</button>`, false);
     return items.slice(index * size, (index + 1) * size);
   }
   const countFromArtifacts = id === 'agents' || id === 'wly0829.cn' || !!custom?.artifactCount;
@@ -1164,18 +1227,22 @@
     const cutoff = at => { b.recordStaleAt = at; drawRecordCutoff(b); };
     const paged = m.id === 'top_pages' && window.ProjectSiteReadings?.pagedRank;
     const read = cursor => window.Live.get(`projects/${enc(id)}/records${params.has('fixture') ? `-${enc(m.section)}` : ''}`, { section: m.section, cursor });
-    let rows = [], cursor = null, result, staleAt = null;
+    const seen = new Set(), rows = [];
+    let cursor = null, result, staleAt = null;
     do {
       result = await retryPage(() => read(cursor), current, () => cutoff(request.sourceAt));
       if (!current()) return;
-      if (!sameViewer(result?.meta) || !Array.isArray(result?.data?.items)) {
+      const next = result?.data?.next;
+      if (!sameViewer(result?.meta) || !Array.isArray(result?.data?.items) || result.readFailed ||
+          result.meta?.status >= 400 || !paged && next && (next === cursor || seen.has(next))) {
         b.chartLoaded = false;
         if (request.sourceAt && (!result?.meta || sameViewer(result.meta))) cutoff(request.sourceAt);
         else b.viz.innerHTML = `<p class="pj-note">${readingHtml(missingText(result))}</p>`;
         balance(); return;
       }
       if (isStale(result.data)) staleAt ||= result.data.at || result.meta.at;
-      rows.push(...(result.data.items || [])); cursor = result.data.next;
+      if (cursor) seen.add(cursor);
+      rows.push(...result.data.items); cursor = next;
     } while (cursor && !paged);
     request.sourceAt = result.data.source_at || result.data.at || result.meta?.at;
     cutoff(staleAt);
@@ -1688,8 +1755,9 @@
     const supply = d.id === 'agents';
     const skillsHref = d.skills_href || ((d.sections || []).some(s => s.id === 'skills') ? '#skills' : '');
     const visible = skillGuides(d);
-    if (visible && (supply || visible !== c.skills || partial('skills')) && Number.isFinite(c.skills)) {
-      const label = `${supply ? '提供' : '名下'} ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能`;
+    if (visible && (supply || visible !== c.skills || partial('skills'))) {
+      const label = Number.isFinite(c.skills)
+        ? `${supply ? '提供' : '名下'} ${partial('skills') ? '至少 ' : ''}${c.skills} 个技能` : '技能讲解';
       const title = esc(`${label}，可看 ${visible} 篇讲解`);
       out.push(`<a href="${esc(route(skillsHref))}" class="pj-cell" title="${title}" aria-label="${title}"><span class="pj-cell__k">${esc(label)}${metricArrow}</span><span class="pj-cell__v"><small class="pj-atleast">可看</small><b>${visible}</b><small>篇讲解</small></span></a>`);
     } else go(c.skills, supply ? '提供' : '名下技能', supply ? '个技能' : '个', skillsHref, 'skills');

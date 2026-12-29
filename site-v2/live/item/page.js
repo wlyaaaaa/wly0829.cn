@@ -472,13 +472,10 @@
       retryNote.nextAt = nextAt;
       retryNote.readFailed = !!nextAt;
       if (record) U.blockNote(heroBody, retryNote);
-      else {
-        const state = { phase: 'retry', say: retryNote.fallbackNote, nextAt };
-        heroRead.set(state); detailsRead.set(state);
-      }
+      else empty(U.reconnectDetail, false, '这件事');
     },
     phase(s) {
-      if (record || !issue && (detailRetrying || detailExhausted || s.meta.status === 404 || s.meta.publicationRevoked || archiveWatch || emptyDetail(s.data, s.meta.status))) return;
+      if (record || U.detailFailure(s) || s.publicPaused || s.meta.status === 403 || !issue && (detailRetrying || detailExhausted || s.meta.status === 404 || s.meta.publicationRevoked || archiveWatch || emptyDetail(s.data, s.meta.status))) return;
       heroRead.set(s); detailsRead.set(s);
     },
     data(d, meta) {
@@ -543,7 +540,10 @@
         return;
       }
       if (record || searching && s.phase !== 'gone') { if (record && s.offline) render(); return; }
-      if (!issue && detailExhausted) { empty(U.waitMissing(s.nextAt, '', true)); return; }
+      if (U.detailFailure(s) || !issue && detailExhausted) {
+        const note = !issue && detailExhausted ? '详情暂时没读到，已停止自动重试。点页顶的读数可以再试一次。' : U.reconnectDetail;
+        empty(s.hostOff ? s.say : note, false, issue ? '这条账本' : '这件事'); return;
+      }
       heroRead.set(s); detailsRead.set(s);
       if (s.phase === 'gone') empty(issue ? '离线时没存这件的详情' : s.say || '这块没存下来，连上后补上。');
       else if (s.phase === 'none') empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed));

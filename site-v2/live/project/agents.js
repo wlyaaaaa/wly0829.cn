@@ -33,8 +33,14 @@
   function weeklyCard(block, data, stamp) {
     const editions = [data, ...(Array.isArray(data?.history) ? data.history : []).filter(x => Array.isArray(x?.items) && x.items.length)];
     const empty = data === undefined ? '正在读本期' : Array.isArray(data?.items) ? '这期没有新增' : '本期清单没取到';
+    // 正在看往期时，前面新增一期也留在原来那周。
+    if (block.weeklyPage && block.weeklyFrom) {
+      const index = editions.findIndex(row => row?.week?.from === block.weeklyFrom);
+      if (index >= 0) block.weeklyPage = index;
+    }
     function paint() {
       const page = block.weeklyPage = Math.min(block.weeklyPage || 0, editions.length - 1), edition = editions[page];
+      block.weeklyFrom = edition?.week?.from;
       const dates = edition?.week ? `${day(stamp(edition.week.from))}—${day(stamp(edition.week.to))}` : '';
       U.html(block.head, `<b>新能办的事 <small>${esc(dates)}</small></b>`);
       const lists = editions.map((week, index) => {
@@ -56,7 +62,14 @@
       const button = event.target.closest('[data-week-step]');
       if (button) { block.weeklyPage += Number(button.dataset.weekStep); paint(); }
     };
+    const focus = block.viz.querySelector('.ab-new a:focus, [data-week-step]:focus');
+    const href = focus?.href, label = focus?.textContent, step = focus?.dataset.weekStep;
     paint();
+    if (focus) {
+      const links = [...block.viz.querySelectorAll('.ab-new:not([inert]) a')].filter(a => a.href === href);
+      const target = step ? block.viz.querySelector(`[data-week-step="${step}"]`) : links.find(a => a.textContent === label) || links[0];
+      if (target !== focus) target?.focus({ preventScroll: true });
+    }
   }
 
   function board(d, viewer, graphBlock, host, { additions, records, route, stamp, dayStamp, skillGuides }) {
@@ -176,5 +189,5 @@
   }
 
   window.ProjectPages ??= {};
-  window.ProjectPages.agents = { ownsSections: true, grid: order, board, interfaceCard: 'usage-screenshots', interfacePageSize: 4, artifactPageSize: 4, changes: { shown: 5 } };
+  window.ProjectPages.agents = { ownsSections: true, grid: order, board, weeklyCard, interfaceCard: 'usage-screenshots', interfacePageSize: 4, artifactPageSize: 4, changes: { shown: 5 } };
 })();

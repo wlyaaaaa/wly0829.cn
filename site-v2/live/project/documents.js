@@ -240,7 +240,8 @@ export function mount(project, anchor, state, slot = false) {
     try {
       let reconnected = false;
       const fetchDoc = async raw => {
-        const signal = AbortSignal.any([request.signal, AbortSignal.timeout(window.Live.readWait)]);
+        const deadline = !AbortSignal.any && window.LiveView.deadline(request.signal, window.Live.readWait);
+        const signal = deadline.signal || AbortSignal.any([request.signal, AbortSignal.timeout(window.Live.readWait)]);
         const headers = target.token ? { 'X-Cockpit-Device': target.token } : {};
         const endpoint = address(raw, target);
         const get = async () => {
@@ -254,8 +255,8 @@ export function mount(project, anchor, state, slot = false) {
           // 文档不走 Live.get。首次断流沿用原地址、配对和截止时间串行补一笔。
           if (!slot || failures || reconnected || error?.name !== 'TypeError' || signal.aborted || !valid()) throw error;
           reconnected = true;
-          return get();
-        }
+          return await get();
+        } finally { deadline.release?.(); }
       };
       if (!url) {
         const { url: found } = await fetchDoc(prefix + '?' + new URLSearchParams({ project }));
@@ -286,7 +287,7 @@ export function mount(project, anchor, state, slot = false) {
         cancelSelection();
         showNote('这次切换没读到，仍显示上次的结果。可再试一次。 ' + loadedNote());
       } else if (valid() && (frame || slot) &&
-          (error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
+          ([408, 429].includes(error?.status) || error?.status >= 500 || !error?.status && error?.name !== 'AbortError')) {
         if (frame) showNote(loadedNote());
         waiting = null;
         schedule(url, true);

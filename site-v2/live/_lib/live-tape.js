@@ -16,10 +16,10 @@
   const bj = at => { const t = stamp(at); return t == null ? null : new Date(t + 8 * 3600000); };
   const two = n => String(n).padStart(2, '0');
   const clock = at => { const d = bj(at); return d ? `${two(d.getUTCHours())}:${two(d.getUTCMinutes())}` : ''; };
-  const day = at => { const d = bj(at); return d ? `${two(d.getUTCMonth() + 1)}-${two(d.getUTCDate())}` : ''; };
   const dayKey = at => { const d = bj(at); return d ? d.toISOString().slice(0, 10) : ''; };
-  const today = () => dayKey(new Date().toISOString());
-  // “11-23 08:02”；今天的只写钟点
+  const today = () => dayKey(Live?.clock?.() ?? new Date().toISOString());
+  const day = at => { const k = dayKey(at); return !k ? '' : k.slice(0, 4) === today().slice(0, 4) ? k.slice(5) : k; };
+  // “11-23 08:02”；今天的只写钟点，跨年带四位年份
   const when = at => !stamp(at) ? '' : dayKey(at) === today() ? clock(at) : `${day(at)} ${clock(at)}`;
   const int = n => known(n) ? Math.round(n).toLocaleString('zh-CN') : '';
   const dec = (n, d = 1) => known(n) ? (Math.round(n * 10 ** d) / 10 ** d).toLocaleString('zh-CN', { maximumFractionDigits: d }) : '';
@@ -84,11 +84,11 @@
     track.addEventListener('pointerdown', e => {
       if (e.button === 0) e.target.closest('a[href]')?.setPointerCapture(e.pointerId);
     });
-    let last = '', known = new Set(), retryAt;
+    let last = '', known = new Set(), retryAt, wasBackup = false;
     const retryLine = (at, missing = false) => U.waitMissingHtml(at, missing ? '快讯待补读数' : '快讯这次没读到');
     function item(row, fresh) {
       const t = stamp(row.at), isNew = t && Date.now() - t < 10 * 60000;
-      const body = `${row.at ? `<b>${esc(when(row.at))}</b>` : ''}${row.actor ? `<strong>${esc(row.actor)}</strong>` : ''}${row.html || esc(row.text || '')}${isNew ? '<i>新</i>' : ''}`;
+      const body = `${row.at ? `<b>${esc(wasBackup && t != null ? window.Live.stamp(row.at, true) : when(row.at))}</b>` : ''}${row.actor ? `<strong>${esc(row.actor)}</strong>` : ''}${row.html || esc(row.text || '')}${isNew ? '<i>新</i>' : ''}`;
       const cls = `tp-ticker__item${fresh ? ' is-new' : ''}`, tone = row.tone ? ` data-tone="${esc(row.tone)}"` : '';
       const href = path(row.href);
       if (href && body.includes('data-trust-view="private"')) return `<span class="${cls}"${tone}>${body} <a href="${esc(href)}" aria-label="看这一轮">›</a></span>`;
@@ -99,13 +99,19 @@
       return href ? `<a class="${cls}"${tone} href="${esc(href)}">${body}</a>` : `<span class="${cls}"${tone}>${body}</span>`;
     }
     return {
-      set(rows, { off = false, state } = {}) {
+      set(rows, { off = false, backup = false, state } = {}) {
+        if (backup !== wasBackup) {
+          const label = backup ? '备用' : '实时';
+          bar.querySelector('.tp-ticker__label').lastChild.textContent = label;
+          bar.setAttribute('aria-label', label + '快讯');
+          wasBackup = backup;
+        }
         rows = list(rows).filter(r => r && (r.text || r.html));
-        const mode = off ? 'off' : 'on';
+        const mode = off || backup ? 'off' : 'on';
         if (bar.dataset.state !== mode) bar.dataset.state = mode;
         const waiting = !rows.length && !!(off || state && !state.data), failed = waiting && !!state?.readFailed;
         const offline = waiting && !!(state?.offline || state?.hostOff), terminal = waiting && terminalNote(state), missing = waiting && !failed && state?.phase === 'none';
-        const sign = JSON.stringify([waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.mark, r.tone, r.href])]);
+        const sign = JSON.stringify([backup, waiting, offline, terminal, failed, missing, rows.map(r => [r.at, r.actor, r.text, r.html, r.mark, r.tone, r.href])]);
         const nextAt = state?.nextAt, note = !offline && !terminal && (failed || missing);
         if (sign === last) {
           if (note && retryAt !== nextAt) track.querySelectorAll('[data-tp-retry]').forEach(el => { el.innerHTML = retryLine(nextAt, missing); });

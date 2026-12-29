@@ -356,9 +356,14 @@ p.au-basis { max-width: none; margin: -6px 0 14px; }
 .au-probday { margin: 0 0 18px; }
 .au-probday h3 { margin: 0 0 4px; padding: 8px 18px; border-radius: 10px; background: #efeee9; font-family: var(--black); font-size: 20px; line-height: 28px; }
 .au-probday ul { margin: 0; padding: 0; list-style: none; }
-.au-prob { display: grid; grid-template-columns: 12px 56px 150px minmax(0, 1fr) minmax(0, 220px) auto; align-items: center; gap: 0 16px; padding: 13px 18px; border-bottom: 1px solid var(--tp-hair); font-size: 15px; line-height: 22px; }
+.au-prob { display: grid; grid-template-columns: 12px minmax(56px, auto) 150px minmax(0, 1fr) minmax(0, 220px) auto; align-items: center; gap: 0 16px; padding: 13px 18px; border-bottom: 1px solid var(--tp-hair); font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
 .au-prob__dot { width: 11px; height: 11px; border-radius: 50%; background: #f0b400; }
-.au-prob time { font-family: var(--mono); font-weight: 600; }
+.au-prob time { font-family: var(--mono); font-weight: 600; white-space: nowrap; }
+@media (max-width: 960px) {
+  .au-prob { grid-template-columns: 12px minmax(56px, auto) minmax(0, 1fr); gap: 4px 10px; padding-inline: 8px; }
+  .au-prob__what, .au-prob__who { grid-column: 2 / -1; }
+  .au-prob__go { grid-column: 2 / -1; justify-self: end; }
+}
 .au-prob__cat { padding-left: 14px; border-left: 1px solid var(--tp-line); color: #57564f; }
 .au-prob__cat a.tp-link { color: inherit; font-weight: 500; }
 .au-prob__what { font-weight: 700; }

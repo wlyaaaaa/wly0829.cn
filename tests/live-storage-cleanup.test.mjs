@@ -7,6 +7,7 @@ const GiB = 2 ** 30;
 function load(document = { getElementById: () => ({ addEventListener() {} }) }) {
   const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const window = { LiveUI: { sp: s => String(s ?? ''), fieldText: s => typeof s === 'string' || Number.isFinite(s) ? String(s) : '', esc: s => String(s ?? ''), time: s => fmt.format(new Date(s)), date: s => s.slice(5, 10) }, LiveChart: { hues: {} } };
+  window.LiveUI.cutoffStamp = s => s ? window.LiveUI.time(s) : '';
   const context = vm.createContext({ window, document, Intl, Date, Math, JSON, Number, String, Array, Set, Map });
   for (const file of ['kit.js', 'cleanup.js', 'draw10.js', 'disks.js']) vm.runInContext(readFileSync(new URL(`../site-v2/live/storage/${file}`, import.meta.url), 'utf8'), context);
   if (document.getElementById('category-growth')) {

@@ -8,7 +8,11 @@
   const every = (m, ...keys) => window.ProjectAdditions.refreshText(keys.map(key => m?.[key]).find(x => Number(x?.refresh_seconds) > 0));
   const projects = { chineseasr: 'chinese-asr', localocr: 'localocr', proxyclean: 'proxyclean', 'sunshine-remote-streaming': 'sunshine-remote-streaming' };
   const fmt = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const year = fmt.formatToParts(Date.now()).find(part => part.type === 'year').value;
+  const currentYear = () => {
+    const now = window.Live?.clock?.();
+    const t = now ? Date.parse(now) : Date.now();
+    return fmt.formatToParts(Number.isFinite(t) ? t : Date.now()).find(part => part.type === 'year').value;
+  };
   const icons = {
     ready: '<path d="M2 12h4l2.7-6 4.1 13 3-7h6"/>',
     interface: '<rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="m3 17 5-4 4 3 4-5 5 6"/>',
@@ -40,7 +44,7 @@
     const time = Date.parse(zoned ? value : dateOnly ? `${value}T00:00:00+08:00` : `${value.replace(' ', 'T')}+08:00`);
     if (!Number.isFinite(time)) return '';
     const p = Object.fromEntries(fmt.formatToParts(time).map(part => [part.type, part.value]));
-    return `${p.year === year ? '' : p.year + '年'}${p.month}月${p.day}日${dayOnly || dateOnly ? '' : ` ${p.hour}:${p.minute}`}`;
+    return `${p.year === currentYear() ? '' : p.year + '年'}${p.month}月${p.day}日${dayOnly || dateOnly ? '' : ` ${p.hour}:${p.minute}`}`;
   };
   const number = value => Number.isFinite(value) ? value.toLocaleString('zh-CN') : pending();
   const link = (href, label) => `<a class="more more--link" href="${esc(href)}">${esc(label)} <span aria-hidden="true">›</span></a>`;
@@ -266,7 +270,9 @@
         actionPage = Math.max(0, Math.min(actionPage, pageCount - 1));
         rows.forEach((li, i) => { li.hidden = Math.floor(i / actionPageSize) !== actionPage; });
         older.disabled = actionPage + 1 >= pageCount;
+        older.title = older.disabled ? '已到最早的记录，不能再往前翻' : '';
         newer.disabled = actionPage === 0;
+        newer.title = newer.disabled ? '已到最新的记录，不能再往后翻' : '';
       };
       older.onclick = () => { actionPage++; show(); };
       newer.onclick = () => { actionPage--; show(); };
@@ -362,7 +368,9 @@
         failoverPage = Math.max(0, Math.min(page, pages - 1));
         rows.forEach((li, i) => { li.hidden = Math.floor(i / pageSize) !== failoverPage; });
         earlier.disabled = failoverPage + 1 >= pages;
+        earlier.title = earlier.disabled ? '已到最早的记录，不能再往前翻' : '';
         later.disabled = failoverPage === 0;
+        later.title = later.disabled ? '已到最新的记录，不能再往后翻' : '';
       };
       earlier.onclick = () => show(failoverPage + 1);
       later.onclick = () => show(failoverPage - 1);

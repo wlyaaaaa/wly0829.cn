@@ -37,9 +37,10 @@ def live_ids_of(path, source):
         with open(script, encoding="utf-8") as handle:
             modules[name] = js = handle.read()
         pending.extend(re.findall(r'\bimport\s*\(\s*["\x27]([^"\x27]+)', js))
-        # 项目页以 [脚本, 样式] 选取模块，随后 import(script)。
+        # 项目页以 [脚本, 样式] 或同目录脚本字面量选取模块，随后 import(script)。
         if "import(script)" in js:
             pending.extend(re.findall(r'\[\s*["\x27]([^"\x27]+\.js)["\x27]\s*,\s*["\x27][^"\x27]+\.css["\x27]', js))
+            pending.extend(re.findall(r'["\x27]([^"\x27]*' + re.escape(folder) + r'[\w.-]+\.js)["\x27]', js))
     code = "\n".join(modules.values())
     literal = r'["\x27]([\w-]+)["\x27]'
     # A live page can render a fixed section anchor after its first data load.

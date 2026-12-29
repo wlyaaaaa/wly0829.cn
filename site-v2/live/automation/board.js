@@ -69,19 +69,20 @@
     status: ['completed', 'incomplete'].includes(params.get('status')) ? params.get('status') : null,
   };
   // 今天的北京日期（YYYY-MM-DD）
-  const today = () => T.dayKey(new Date().toISOString());
-  const dayOf = date => date === 'today' ? today() : date === 'yesterday' ? T.dayKey(new Date(Date.now() - 86400000).toISOString()) : date;
+  const today = () => T.dayKey(Live?.clock?.() ?? new Date().toISOString());
+  const dayOf = date => date === 'today' ? today() : date === 'yesterday' ? T.dayKey(new Date(Date.parse(Live?.clock?.() ?? new Date().toISOString()) - 86400000).toISOString()) : date;
   let shownDate = dayOf(filter.date);
   const relativeTitle = () => shownDate === today() ? '今天' : filter.date === 'yesterday' && shownDate === dayOf(filter.date) ? '昨天' : '';
   // 暂停到几点：后台的 until_at 是 Unix 秒数（ISO 字符串也认），先换成 ISO 再交给 T.clock 这些（M801）
   const untilIso = v => { const t = typeof v === 'number' ? v * 1000 : T.stamp(v); return Number.isFinite(t) ? new Date(t).toISOString() : ''; };
-  // 北京时间、看得懂的中文日期：今天的写“暂停到今天 22:00”，别的日子写“暂停到 11 月 25 日 周三 08:00”；读不出时刻给空。
+  // 北京时间、看得懂的中文日期：今天的写“暂停到今天 22:00”，别的日子写“暂停到 11 月 25 日 周三 08:00”（跨年带年份）；读不出时刻给空。
   // 按钮上（brk）在日期后折一行，免得开关这一列撑宽、把“上次结果”挤成一条
   const pausedText = (v, brk = ' ') => {
     const at = untilIso(v);
     if (!at) return '';
-    const d = new Date(T.stamp(at) + 8 * 3600000);
-    return T.dayKey(at) === today() ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日${brk}周${'日一二三四五六'[d.getUTCDay()]} ${T.clock(at)}`;
+    const d = new Date(T.stamp(at) + 8 * 3600000), key = T.dayKey(at);
+    const year = key.slice(0, 4) !== today().slice(0, 4) ? `${d.getUTCFullYear()} 年 ` : '';
+    return key === today() ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${year}${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日${brk}周${'日一二三四五六'[d.getUTCDay()]} ${T.clock(at)}`;
   };
   function setFilter(next) {
     const before = filter.date;
@@ -421,7 +422,7 @@
     if (r.status === 'running') {
       const doing = Fm(r.activity, '正在干什么');
       const elapsed = elapsedRun(r);
-      meta = [who(r), since ? `${esc(T.clock(r.startedAt))} ${r.queuedOnly ? '排上' : '起'}${elapsed ? `，跑了 ${elapsed}` : ''}` : '', doing && `正在${doing.replace(/^正在/, '')}`].filter(Boolean).join(' · ');
+      meta = [who(r), since ? `${esc(U.cutoffStamp(r.startedAt))} ${r.queuedOnly ? '排上' : '起'}${elapsed ? `，跑了 ${elapsed}` : ''}` : '', doing && `正在${doing.replace(/^正在/, '')}`].filter(Boolean).join(' · ');
     } else {
       body += r.status === 'incomplete' && !r.deferred ? '' : outputs(r);
       // 暂缓的为什么放着、在等什么单独一行；下面那行照别的卡只写几点、谁、为什么开这一轮
@@ -583,7 +584,7 @@
       const label = !p.run_id ? (run && new URL(run, location.origin).searchParams.has('work') ? '看这件事' : '看详情')
         : once ? '看这一次' : known(p.round) && p.round > 0 ? `看第 ${int(p.round)} 轮` : '看这一轮';
       const go = run ? `<a class="au-prob__go" href="${esc(run)}">${label} <span aria-hidden="true">›</span></a>` : '';
-      return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(T.clock(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
+      return `<li class="au-prob"><span class="au-prob__dot" aria-hidden="true"></span><time>${esc(U.cutoffStamp(p.at) || '')}</time><span class="au-prob__cat">${link(catPath(p.category), catLabel(d, p.category))}</span>
         <b class="au-prob__what">${F(title, '哪里坏了')}</b><span class="au-prob__who">${who}</span>${go}</li>`;
     };
     return `${partial}${[...days.entries()].map(([key, ps]) => `<div class="au-probday"><h3>${key ? zhDay(key) : '时间没记下'}</h3><ul>${ps.map(row).join('')}</ul></div>`).join('')}
@@ -666,7 +667,7 @@
     const rows = [...days.entries()].sort((a, b) => b[0].localeCompare(a[0]));
     // date 是北京日期 YYYY-MM-DD：按 UTC 解析再取 UTC 星期，不随浏览器本机时区变
     const week = ['日', '一', '二', '三', '四', '五', '六'];
-    const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled'} aria-pressed="${shownDate === date}">
+    const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled title="这一天没有运行记录，不能按天查看"'} aria-pressed="${shownDate === date}">
       <b>${esc(date.slice(5))}</b><small>周${week[new Date(date + 'T12:00:00Z').getUTCDay()]}</small><span>${x.had ? `${int(x.n)} 轮${x.bad ? `<em> · 坏 ${int(x.bad)}</em>` : ''}` : '没记'}</span></button>`).join('')}</div>`
       : '<p class="au-empty">近 30 天每天的轮数后台还没给。</p>';
     return `<div class="au-older"><button type="button" class="au-older__toggle" data-older aria-expanded="${olderOpen}">更早的 · 近 30 天按天看 <span aria-hidden="true">${olderOpen ? '‹' : '›'}</span></button>${olderOpen ? grid : ''}</div>`;
@@ -743,7 +744,7 @@
   };
 
   // 停等条：哪几类因为登录过期、额度用完停着，几点起，期间看了几次（后台 check_count）；
-  // 接上以后读 feed 里 kind=resumed 的那行（provider＋started_at 对上同一段等待），写“几点接上”，24 小时后不再出
+  // 接上后 24 小时内从 feed 里读恢复时间。同一家再次停等时，顶部只显示当前停等。
   // 后台的 text 里已经写了“期间看了 N 次”就不再补一遍
   const checks = (n, said = '') => known(n) && !said.includes('期间看了') ? ` · 期间看了 ${int(n)} 次` : '';
   function pauses(d) {
@@ -754,9 +755,9 @@
       const body = pauseText(p), what = list(p.categories).length ? `${esc(names(p.categories))}停着：${body}` : body;
       return `<p class="tp-note au-pause" data-tone="warn">${what}${checks(p.check_count, body)}${backup ? '；' + backup : p.fallback_works ? '；有任务由后备模型接手' : ''}${copyLogin(p)}</p>`;
     });
-    const waiting = new Set(list(d.provider_pauses).map(p => `${p.provider}|${p.started_at}`));
+    const pausedProviders = new Set(list(d.provider_pauses).map(p => p.provider));
     const back = list(d.feed).filter(f => f.kind === 'resumed' && f.provider && T.stamp(f.started_at) && T.stamp(f.resumed_at || f.at) > Date.now() - 86400000
-      && !waiting.has(`${f.provider}|${f.started_at}`)).map(f => {
+      && !pausedProviders.has(f.provider)).map(f => {
       const why = !f.reason ? '' : f.reason === 'login' ? '登录过期' : '额度用完';
       const who = names(f.categories) || U.fieldText(f.actor, viewer);
       return `<p class="tp-note au-pause" data-tone="ok">${esc(who)}：${esc(when(f.started_at))} 起${why ? `${why}停等` : '停等'}，${esc(when(f.resumed_at || f.at))} 接上${checks(f.check_count)}</p>`;
@@ -867,7 +868,7 @@
   }
   function usageDay(d) {
     const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
-    return date && date !== today() ? date.slice(5) + ' ' : '今天';
+    return date && date !== today() ? (date.slice(0, 4) === today().slice(0, 4) ? date.slice(5) : date) + ' ' : '今天';
   }
   function todayText(c) {
     const d = state.data, label = usageDay(d);
@@ -876,12 +877,14 @@
     return [known(n) ? `${label}做完 ${int(n)} 件` : '', (known(n) ? '' : label) + time]
       .filter(Boolean).map(x => `<span class="au-nobr">${x}</span>`).join('，');
   }
-  const keepDates = html => html.replace(/<[^>]*>|(?:\d{1,2}-\d{1,2}|\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
+  const keepDates = html => html.replace(/<[^>]*>|(?:(?:\d{4}-)?\d{1,2}-\d{1,2}|(?:\d{4} *年 *)?\d{1,2} *月 *\d{1,2} *日) +\d{1,2}:\d{2}(?::\d{2})?/gu,
     part => part.startsWith('<') ? part : `<span class="au-nobr au-date"><span class="au-nobr">${part.replace(/ +(?=\d{1,2}:\d{2})/u, '</span> <span class="au-nobr">')}</span></span>`);
   // 只处理正文里的分隔点，保留说明按钮的 title 等属性。
   const dotNext = html => html.replace(/<[^>]*>| · /g, part => part.startsWith('<') ? part : ' ' + T.lineDot);
   const categoryReadings = new Map();
   const expandedResults = new Set();
+  // 视图、日期、状态和平台已在当前地址，补上“再看”和展开的结果。
+  let resume = U.rememberList(() => ({ viewer, doneShown, olderOpen, expanded: [...expandedResults] }));
   const resultSentences = new Intl.Segmenter('zh-CN', { granularity: 'sentence' });
   const categoryReading = (c, key, value, at = state?.shownAt || state?.data?.at) => P.reading(categoryReadings, c.id + ':' + key, value, at);
   // 同一行「现在」有没有把这一轮为什么没做成说清（页内说明「已定」那条）：翻译官那格就是把这一轮那句原因拆开写；
@@ -903,7 +906,7 @@
     const repair = c.id === 'auto-repair' && r.run_id && rows.find(row => row.category === c.id && row.id === r.run_id)?.repairResult;
     const once = r.counts_as_round === false || r.run_id === problem?.run_id && problem?.counts_as_round === false;
     if (r.success === false && r.run_id && r.run_id === problem?.run_id && nowSaysWhy(d, c, problem, r)) {
-      const at = clock(r.started_at || r.at);
+      const at = when(r.started_at || r.at);
       return [`<small class="au-today">${today}</small><span class="au-last-summary">${at ? esc(at) + ' ' : ''}${once ? '那次没做成' : '这一轮没做成'}${P.readingNote(old)}</span>`, ''];
     }
     const headline = problem?.headline || problem?.title || problem?.text;
@@ -979,7 +982,12 @@
 
   // —— 各家自带的定时（M183、M921）：三家都列，没有就写没有。各家原生定时也可能开一场新对话，所以不再说“只用来叫醒当前对话” ——
   // 周期随任务名显示，原定和预计归排期，实际起点只取那一轮的记录。
-  const zhDate = at => { const t = T.stamp(at); if (t == null) return ''; const d = new Date(t + 8 * 3600000); return `${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`; };
+  const zhDate = (at, withYear = true) => {
+    const t = T.stamp(at);
+    if (t == null) return '';
+    const d = new Date(t + 8 * 3600000), year = withYear && T.dayKey(at).slice(0, 4) !== today().slice(0, 4) ? `${d.getUTCFullYear()} 年 ` : '';
+    return `${year}${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日`;
+  };
   const zhAt = at => T.stamp(at) == null ? '' : `<span class="au-nobr">${zhDate(at)} ${clock(at)}</span>`;
   const alarmIcon = '<svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="13" r="9"/><path d="M12 7.5V13l3 2M4 8a3.3 3.3 0 1 1 5-4m6 0a3.3 3.3 0 1 1 5 4M6 20l-1 2m13-2 1 2"/></svg>';
   const chatIcon = '<svg aria-hidden="true" viewBox="0 0 26 22"><path d="M4 16c-1.5-1.6-2-3-2-5 0-5 5-9 11-9s11 4 11 9c0 2-.8 4-2.5 5.5L23 20l-5-1.5a14 14 0 0 1-10 0L2 20z"/><path stroke-width="2" d="M8 11h.1m4.9 0h.1m4.9 0h.1"/></svg>';
@@ -990,7 +998,7 @@
     const m = p.match(/^每\s*(\d*)\s*(周|天|月|年)/);
     if (!wd || !at || !m) return '';
     const n = m[1] && m[1] !== '1' ? ` ${m[1]} ` : '', about = p.includes('左右') ? ' 左右' : '';
-    const date = zhDate(r.next_nominal_at);
+    const date = zhDate(r.next_nominal_at, false);
     const cycle = m[2] === '周' ? (n ? `每${n}周的${wd}` : `每${wd}`) : m[2] === '天' ? `每${n || ''}天`
       : !date ? '' : m[2] === '月' ? `每${n ? `${n}个月的 ` : '月 '}${date.replace(/^\d+ 月 /, '')}` : `每年 ${date}`;
     return cycle ? `${cycle} ${at}${about}` : '';
@@ -1130,7 +1138,7 @@
   function heading(d) {
     const at = dispatchReadingAt(d), stamp = T.stamp(at), interval = d?.dispatch?.interval_seconds;
     const old = P.staleAt(state) || (stamp != null && known(interval) && interval > 0 && (T.stamp(state?.meta?.visitorAt) ?? Date.now()) - stamp >= interval * 1000);
-    const whenRead = when(at);
+    const whenRead = (state?.offline || state?.meta?.source === 'fallback') && stamp != null ? Live.stamp(at, true) : when(at);
     const reading = whenRead && (old
       ? `<span class="au-reading-old au-reading-old--marked live-unit"><span class="lamp" data-tone="gray" aria-hidden="true"></span>${esc(whenRead)} 的数</span>`
       : `截至 ${esc(whenRead)}`);
@@ -1156,6 +1164,15 @@
       if (shownDate !== dayOf(filter.date)) { pages.clear(); backPages.clear(); shownDate = dayOf(filter.date); }
     }
     viewer = kind;
+    if (resume && d) {
+      if (resume.viewer === kind) {
+        doneShown = resume.doneShown;
+        olderOpen = resume.olderOpen;
+        for (const id of resume.expanded) expandedResults.add(id);
+        landed = true;
+      }
+      resume = null;
+    }
     if (!d) {
       const v = view({});
       const runList = ['running', 'done'].includes(filter.view) && !state?.publicPaused;

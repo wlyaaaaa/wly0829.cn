@@ -656,6 +656,7 @@
   function draw() {
     const d = state?.data, backLink = document.querySelector('[data-back]');
     viewer = T.viewerOf(state);
+    if (fromReferrer && backLink?.pathname === '/live/items/') backLink.textContent = U.addressed('等你的事', viewer);
     if (backLink && category && !fromReferrer) { backLink.textContent = listLabel || U.fieldText(name(), viewer); backLink.href = back; }
     // 快讯条照自动任务页：用每一轮的列表排开始、跑完、停了（摘一句不放）。后台的 feed 只留最近 30 条，常常全是摘一句，滤完就空了（M672）
     const news = R.ticker(board?.data, others?.rows?.length ? others.rows : siblings?.rows || null, viewer);
@@ -738,10 +739,10 @@
   let allRuns = null;
   queueMicrotask(() => {
     if (category) Live.watch('automation/runs', { category }, { phase: readSiblings });
-    // 全部几类（不含摘一句）一次读：数据约定写了列表可带 exclude=excerpt。后台还不认这个参数（回 4xx）时停掉这一份，快讯条退回只排这一类
+    // 只有读口或参数不被支持才退回这一类。超时、限流后仍接着读全部几类。
     allRuns = Live.watch('automation/runs', { exclude: 'excerpt' }, { phase(st) {
       const status = st.meta?.status;
-      if (status >= 400 && status < 500) { setTimeout(() => allRuns?.stop()); others = null; }
+      if ([400, 404, 405, 422].includes(status)) { setTimeout(() => allRuns?.stop()); others = null; }
       else others = R.page(st.data, viewer);
       if (state) draw();
     } });

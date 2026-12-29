@@ -48,8 +48,8 @@
     const index = block.companionPage = Math.max(0, Math.min(block.companionPage || 0, Math.ceil(list.length / PAGE) - 1));
     const buttons = pages && (pages > 1 || total > 0)
       ? `<nav class="companion-pages" aria-label="最近改动分页"><span>共 ${fmt(total, '条')} · 第 ${index + 1}/${pages} 页</span>
-          <button type="button" class="more" data-page="prev" ${index === 0 ? 'disabled' : ''}>‹ 上一页</button>
-          <button type="button" class="more" data-page="next" ${index + 1 >= pages ? 'disabled' : ''}>下一页 ›</button></nav>` : '';
+          <button type="button" class="more" data-page="prev" ${index === 0 ? 'disabled title="已是第一页，不能再往前翻"' : ''}>‹ 上一页</button>
+          <button type="button" class="more" data-page="next" ${index + 1 >= pages ? 'disabled title="已到末页，不能再往后翻"' : ''}>下一页 ›</button></nav>` : '';
     U.html(block.viz, renderRows(list.slice(index * PAGE, (index + 1) * PAGE)) + foot(buttons), false);
     block.viz.onclick = async event => {
       const button = event.target.closest('button[data-page]');

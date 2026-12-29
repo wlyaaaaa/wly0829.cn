@@ -611,7 +611,7 @@
     const merged = D.merge(d, ['lifecycle']), life = d?.lifecycle;
     if (!life) return merged;
     const gaps = life.missing_intervals;
-    // 小时桶含该小时的实测分钟，小时开头没记录时仍保留桶内实测。
+    // 一格内只要有实测分钟就保留，不能因开头缺记录而抹掉整格。
     const bucket = life.step > 60 ? life.step : 0;
     const covered = t => gaps.some(([a, b]) => a <= t && t < b && t + bucket <= b);
     const series = merged.series.map(s => !['start', 'exit'].includes(s.id) ? s : {
@@ -635,9 +635,22 @@
         if (t != null && v.value == null) cell.textContent = v.reason || '没测到';
       }
     } });
-    // 两种图的点怎么算（PCConfig dashboard-api-contract 420）：一天图按分钟计次数；七天图每小时一个点，只平均有启停事件的那几分钟，不是一小时的总数
-    el.insertAdjacentHTML('beforeend', '<p class="vz-note">一天的图按每分钟计次数；七天的图每小时一个点，是这一小时里有启动或退出的那几分钟的平均次数，不是一小时加起来的总数。没有事件记录的分钟留空。</p>');
-    return { set() { chart.set(lifecycleData(data)); } };
+    const note = document.createElement('p');
+    note.className = 'vz-note';
+    el.append(note);
+    return { set() {
+      chart.set(lifecycleData(data));
+      // 七天图的新旧回包间隔不同。一天图的步长和缺段两端的点距都不能用来推算。
+      const life = data?.lifecycle, step = life?.step ?? life?.bucket_seconds;
+      const range = life?.range ?? life?.label ?? data?.range;
+      const week = range ? range === '7d' || range === '近 7 天' : step > 60;
+      let interval = '按时段分组';
+      if (week && Number.isFinite(step) && step > 0) {
+        const unit = step === 3600 ? '小时' : step % 60 === 0 ? ` ${step / 60} 分钟` : ` ${step} 秒`;
+        interval = `每${unit}一个点`;
+      }
+      note.textContent = `一天的图按分钟统计次数。七天的图${interval}，显示每分钟的平均次数，不是这段时间的总次数。只算有启动或退出记录的分钟，整段没记录就留空。`;
+    } };
   }
   let hashDone = false;
   function goTo(key) {

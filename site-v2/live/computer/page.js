@@ -48,7 +48,7 @@
   const stabilityEvents = d => d.events || d.recent;
   function stabilityDetails(d) {
     const kinds = { bugcheck: '蓝屏', unexpected_power_loss: '非正常关机', whea_corrected: '硬件纠错', whea_fatal: '致命硬件错误', disk_error: '磁盘错误', clean_restart: '正常重启或关机' };
-    const stamp = at => at && typeof at === 'object' ? U.fieldHtml(at, { name: '事件时间' }) : at ? `${U.date(at)} ${U.time(at)}` : '';
+    const stamp = at => at && typeof at === 'object' ? U.fieldHtml(at, { name: '事件时间' }) : dateTimeAt(at);
     const count = stabilityCount(d);
     const rows = count == null ? '' : `<dl class="stability-counts"><div><dt>${kinds.clean_restart}</dt><dd>${U.fieldHtml(typeof count === 'object' ? count : Stat.text(count, '', d.counts, 'clean_restart'), { name: kinds.clean_restart })}</dd></div></dl>`;
     const recent = stabilityEvents(d)?.filter(r => r.kind !== 'clean_restart').sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
@@ -301,7 +301,7 @@
   }
   const series = (id) => charts?.series?.find((s) => s.id === id) || null;
   const sumOf = (s, id) => Chart.sum((s || charts)?.series?.find((x) => x.id === id));
-  const clock = (t) => (t == null ? '' : U.time(new Date(t * 1000).toISOString()));
+  const clock = (t) => (t == null ? '' : stampAt(t));
   const screenName = value => typeof value === 'string' ? ({
     'Generic PnP Monitor': '通用显示器', 'VDD by MTT': '虚拟显示器（VDD by MTT）',
   })[value] || value : value;
@@ -321,7 +321,7 @@
     const b = x.battery, t = Date.parse(b?.at);
     if (b?.percent == null) return U.collectionText('电量', b ? { ...b, gap: b.gap || x.gap, q: b.q || 'unknown' } : x, null, b ? 'percent' : 'battery');
     const old = b.q === 'stale' || b.stale === true || Number.isFinite(b.stale_after) && Number.isFinite(t) && ((Date.parse(visitorAt) || now) - t) / 1000 > b.stale_after;
-    const when = Number.isFinite(t) ? [U.date(b.at) !== U.date(now) && U.date(b.at), U.time(b.at)].filter(Boolean).join(' ') : '';
+    const when = Number.isFinite(t) ? U.cutoffStamp(b.at) : '';
     return `${old || laptopUnavailable(x) ? '上次读到的' : ''}电量 ${b.percent}%${b.charging ? '\u00a0· 接着电源' : ''}${when ? `\u00a0· ${when}` : ''}`;
   };
   function hostRows(key) {
@@ -361,20 +361,28 @@
     const rows = [['处理器', text(h.cpu)], ['主板', [text(h.board), h.bios != null && h.bios !== '' ? `BIOS ${text(h.bios)}` : ''].filter(Boolean).join(' · ')], ['显卡', (Array.isArray(h.gpu) ? h.gpu : [h.gpu]).map(text).filter(Boolean).join('<br>')],
       ['内存', U.memorySpec(h.memory ?? computer?.memory?.spec, h.source_at, true).split(' · ').filter(Boolean).map(part => `<span class="live-unit">${U.esc(part)}</span>`).join(' · ')], ['硬盘', (Array.isArray(h.disks) ? h.disks : []).map(disk).filter(Boolean).join('<br>')]].filter(([, html]) => html);
     if (!rows.length) return '';
-    const at = Number.isFinite(Date.parse(h.source_at)) ? ` · 截至 ${U.esc(U.date(h.source_at))}` : '';
+    const at = Number.isFinite(Date.parse(h.source_at)) ? ` · 截至 ${U.esc(dateAt(h.source_at))}` : '';
     return `<section class="desktop-config__group"><h3>从机器上读到的规格${at}</h3><dl>${rows.map(([label, html]) => `<div><dt>${label}</dt><dd>${html}</dd></div>`).join('')}</dl></section>`;
   }
   function hostChapter(el) { return { set() { U.html(el, hostRows('machine')); } }; }
   const iso = time => Number.isFinite(time) ? new Date(time * 1000).toISOString() : Number.isFinite(Date.parse(time)) ? time : null;
-  // 断线、关机看随站数据时，时刻跟页顶横幅同一写法：今天只写时分，别的日子带月日；存数据时后台写好的
-  // “最近一次记录于 00:19”只有时分，隔天看分不清是哪天，照这一项的原时刻改写。在线时照旧（M1541、M1629 同一病根）
+  const clockNow = () => window.Live?.clock?.() ?? Date.now();
+  const dateAt = at => { const t = iso(at); return t ? U.cutoffStamp(t, 'date', clockNow(), false) : ''; };
+  const dateTimeAt = at => {
+    const t = iso(at);
+    return t ? [dateAt(t), U.time(t)].filter(Boolean).join(' ') : '';
+  };
+  // 无论离线备用还是在线跨日旧数，今天简写时分，昨日及更早必带月日，跨年必带四位年份；后台写死时分的截止句同样按原时刻补全日期。
   const offlineStamp = at => offline() && U.archiveStamp(iso(at) || '') || '';
-  const stampAt = at => offlineStamp(at) || U.time(at);
+  const stampAt = at => {
+    const t = iso(at);
+    return t ? offlineStamp(t) || U.cutoffStamp(t, undefined, clockNow(), false) : '';
+  };
   // 只在句子里的时分就是这一项原时刻的时分时才改写；对不上说明句子写的不是这一项的时刻，照原样不动
   const BAKED_CUTOFF = /^((?:这次没读到[，,]\s*)?(?:最近一次记录于|数据截[止至])\s*)(\d\d:\d\d)(?!\d)/;
   const dated = (text, at) => {
-    const stamp = typeof text === 'string' && offlineStamp(at), hit = stamp && BAKED_CUTOFF.exec(text);
-    return hit && hit[2] === stamp.slice(-5) ? text.replace(BAKED_CUTOFF, `$1${stamp}`) : text;
+    const stamp = typeof text === 'string' && stampAt(at), hit = stamp && BAKED_CUTOFF.exec(text);
+    return hit && stamp.length > 5 && hit[2] === stamp.slice(-5) ? text.replace(BAKED_CUTOFF, `$1${stamp}`) : text;
   };
   const gb = v => v / 2 ** 30;
   const pressureLine = () => 'mem-pressure';
@@ -441,7 +449,7 @@
         const reason = U.fieldText(point?.reason) || (!hasSamples(s) && (s?.gap || s?.reason));
         if (reason) return { value: null, text: reason };
         const when = iso(pointerTime);
-        const label = period >= 86400 ? U.date(when) : U.time(when);
+        const label = period >= 86400 ? dateAt(when) : stampAt(when);
         const window = period >= 86400 ? '这一天' : period >= 3600 ? '这一小时' : period === 180 || period === 300 ? `这 ${period / 60} 分钟` : '这一分钟';
         return { value: null, text: `${label} ${window}没采到`.trim() };
       }
@@ -490,7 +498,7 @@
     }
     return gaps;
   }
-  const readingCaption = r => [r.caption, r.at && (r.dateOnly ? U.date(r.at) : stampAt(r.at))].filter(Boolean).join(' ');
+  const readingCaption = r => [r.caption, r.at && (r.dateOnly ? dateAt(r.at) : stampAt(r.at))].filter(Boolean).join(' ');
   const readingText = r => r.text && typeof r.text === 'object' ? r.text : [r.text ?? Stat.text(r.value, r.unit), readingCaption(r)].filter(Boolean).join(' · ');
 
   const hasSamples = s => s?.points?.some(p => Number.isFinite(p[1]));
@@ -547,7 +555,7 @@
       figures: list == null ? [] : [
         { key: 'n', label: `近 24 小时有前台帧时${Stat.gap(computer?.blocks?.stutters) ? ` · ${Stat.gap(computer.blocks.stutters)}` : ''}`, text: Stat.text(list.length, '次', computer?.blocks?.stutters) },
         { key: 'long', label: '最长区间', text: longest ? `${intervalSeconds(longest)} 秒` : '—' },
-        { key: 'last', label: '最近一次', text: last?.at ? U.time(last.at) : '—' },
+        { key: 'last', label: '最近一次', text: last?.at ? U.cutoffStamp(last.at) : '—' },
       ],
       grafana: range(grafana?.dashboards?.find((d) => /流畅/.test(d.title))?.url || grafana?.stutters),
       build: stutterChapter,
@@ -557,7 +565,7 @@
   let picked = null;
   function stutterCards(list) {
     const cards = list => [...list].map((s) => { const id = stutterId(s), note = U.fieldHtml(s.text, { name: '卡顿说明' }); return `<div><button class="stut__card${picked === id ? ' is-picked' : ''}" style="width:100%" type="button" data-stutter="${esc(id)}" aria-pressed="${picked === id}">
-          <span class="stut__t"><small>${esc(U.date(s.at))}</small>${esc(U.time(s.at))}</span><span class="stut__s">${stutterLabel(s.seconds).replace(' 秒', '&nbsp;秒')}</span>
+          <span class="stut__t"><small>${esc(dateAt(s.at))}</small>${esc(U.time(s.at))}</span><span class="stut__s">${stutterLabel(s.seconds).replace(' 秒', '&nbsp;秒')}</span>
           <span class="stut__w">${U.fieldHtml(s.text, { name: '卡顿说明', place: 'button' })}</span></button>${note.includes('live-mark') ? `<span class="row__sub">${note}</span>` : ''}</div>`; }).join('');
     const types = s => s.micro === true ? '微卡顿' : s.micro === false ? '卡顿' : '没分出轻重';
     return [...new Set(list.map(types))].map(kind => {
@@ -724,7 +732,7 @@
     const busy = computer?.busy, tops = APPS.map(([k]) => programRows(k)[0]);
     return {
       key: 'apps', name: offline() ? '谁在占' : '此刻谁在占', pic: '/live/img/head-apps.webp', palette: ['blue', 'violet'],
-      line: busy?.state === 'busy' ? [({ cpu: 'CPU', gpu: '显卡', memory: '内存' })[busy.trigger], '占用高', busy.since ? `${U.time(busy.since)} 起` : ''].filter(Boolean).join(' · ') : '',
+      line: busy?.state === 'busy' ? [({ cpu: 'CPU', gpu: '显卡', memory: '内存' })[busy.trigger], '占用高', busy.since ? `${U.cutoffStamp(busy.since)} 起` : ''].filter(Boolean).join(' · ') : '',
       grafana: range(grafana?.dashboards?.find(d => /应用|程序/.test(d.title))?.url || grafana?.groups?.['应用'] || grafanaHref()),
       figures: tops.some(Boolean) ? APPS.map(([key, name], i) => { const a = tops[i]; return { key: `app-${key}`, label: a?.name && typeof a.name === 'object' ? a.name : [name, a?.name].filter(Boolean).join(' · '), value: a?.value, unit: a?.unit, text: a ? a.text : appGap(key), gap: a?.sub }; }) : [],
       build: appsChapter,
@@ -809,7 +817,7 @@
         return;
       }
       if (!savedChartsRead() && ((!pack && !chartDone.has(group)) || s?.state === 'computing')) {
-        read.set({ phase: 'wait', startedAt: chartStartedAt(group) }); return;
+        read.set(offline() ? { phase: 'gone' } : { phase: 'wait', startedAt: chartStartedAt(group) }); return;
       }
       read.done();
       const throttleLabel = label => ['未知限频原因', '降频原因没读到'].includes(label) ? '没记到' : label;
@@ -928,7 +936,7 @@
     details.hidden = false;
     const stamp = ({ at, at_precision }) => {
       if (!Number.isFinite(Date.parse(at))) return '';
-      if (at_precision === 'date' || /^\d{4}-\d{2}-\d{2}$/.test(at)) return U.date(at);
+      if (at_precision === 'date' || /^\d{4}-\d{2}-\d{2}$/.test(at)) return dateAt(at);
       const seconds = at_precision !== 'minute' && /[T ]\d{2}:\d{2}(:\d{2})/.exec(at);
       return eventTime(at) + (seconds ? seconds[1] : '');
     };
@@ -997,8 +1005,7 @@
     const old = guard.stale === true || (Date.parse(computerVisitorAt) || now) - observed > 15000;
     let cutoff = '';
     if (known && old && Number.isFinite(observed)) {
-      const date = beijingDay(observed / 1000) !== beijingDay(now / 1000) ? U.date(observedAt) + ' ' : '';
-      cutoff = ` · ${date}${U.time(observedAt)}`;
+      cutoff = ` · ${stampAt(observedAt)}`;
     }
     const early = guard.trigger_levels?.early?.available_below_bytes;
     const emergency = guard.trigger_levels?.emergency?.available_below_bytes;
@@ -1007,7 +1014,7 @@
       ? ` <span>· 可用内存低于 ${gb(early)} GB 开始回收，</span><span>低于 ${gb(emergency)} GB 急救</span>` : '';
     const at = guard.last_trigger_at;
     const stamp = typeof at === 'string' ? Date.parse(at) : NaN;
-    const eventTime = (value, ms = Date.parse(value)) => (beijingDay(ms / 1000) !== beijingDay(now / 1000) ? U.date(value) + ' ' : '') + U.time(value);
+    const eventTime = value => stampAt(value);
     const last = Number.isFinite(stamp) ? `上次触发 ${eventTime(at, stamp)}` : at === null && known ? '还没触发过' : '';
 
     const segments = [];
@@ -1273,14 +1280,14 @@
     const coverage = days?.length ? ['只看持续至少\u00a01\u00a0分钟的高负载', missed && `${missed} 天缺负载记录`].filter(Boolean).join(' · ') : '';
     if (s?.max == null) return coverage || null;
     const at = new Date(s.maxAt * 1000).toISOString(), hours = (Date.parse(frame.to) - Date.parse(frame.from)) / 3600000;
-    const when = hours > 30 * 24 ? U.date(at) : `${hours > 36 || U.date(at) !== U.date(frame.to) ? U.date(at) + ' ' : ''}${U.time(at)}`;
+    const when = hours > 30 * 24 ? dateAt(at) : hours > 36 || beijingDay(Date.parse(at) / 1000) !== beijingDay(Date.parse(frame.to) / 1000) ? dateTimeAt(at) : U.cutoffStamp(at);
     const average = ['GB', '℃', '%', 'ms', 'W', 'V'].includes(s.unit) ? `${s.avg.toFixed(1)}${['℃', '%'].includes(s.unit) ? '' : ' '}${s.unit}` : (Chart.value(s.avg, s.unit) || '').replace(/-?\d+(?:\.\d+)?/, n => Number(n).toFixed(1));
     if (one?.group === '内存' && (s.unit === '%' || one.id === 'memory-capacity') && Number.isFinite(s.lastAt)) {
       const last = new Date(s.lastAt * 1000).toISOString();
-      const ending = one.latest_instant_at ? `末点 ${U.time(last)} 即时实测` : `曲线记录至 ${U.time(last)}`;
+      const ending = one.latest_instant_at ? `末点 ${U.cutoffStamp(last)} 即时实测` : `曲线记录至 ${U.cutoffStamp(last)}`;
       if (one.id === 'memory-capacity' && one.basis) return `图上最高 ${Chart.value(s.max, s.unit)}（${when}），各点平均 ${average} · ${ending} · ${bucket(one)}，${one.basis}`;
-      if (one.latest_instant_at) return `图上最高 ${Chart.value(s.max, s.unit)}（${when}），各点平均 ${average} · ${ending}，此前为${bucket(one)}${one.minute_mean_end ? `（${bucket(one)}送到 ${U.time(one.minute_mean_end)}，之后的还没送来）` : ''}`;
-      return `${bucket(one)}最高 ${Chart.value(s.max, s.unit)}（${when}），平均 ${average} · 曲线记录至 ${U.time(last)}`;
+      if (one.latest_instant_at) return `图上最高 ${Chart.value(s.max, s.unit)}（${when}），各点平均 ${average} · ${ending}，此前为${bucket(one)}${one.minute_mean_end ? `（${bucket(one)}送到 ${U.cutoffStamp(one.minute_mean_end)}，之后的还没送来）` : ''}`;
+      return `${bucket(one)}最高 ${Chart.value(s.max, s.unit)}（${when}），平均 ${average} · 曲线记录至 ${U.cutoffStamp(last)}`;
     }
     const jitter = one?.id === 'net-ping' && sums.find(x => x.id === 'net-jitter' && x.max > s.max);
     return typeof s.label === 'object' ? s.label : [`${c.lines.length > 1 ? s.label || '' : ''}最高 ${Chart.value(s.max, s.unit)}（${when}），平均 ${average}`,
@@ -1603,7 +1610,7 @@
     }
     const screen = screeningOf(computer, groups);
     groups.review = screen.review;
-    const when = t => t && Number.isFinite(Date.parse(t)) ? [U.date(t) === U.date(Date.now()) ? '' : U.date(t), U.time(t)].filter(Boolean).join(' ') : '';
+    const when = t => stampAt(t);
     const at = g => when(g.at);
     const who = g => U.issueHandling(g.handling, g.text).html;
     const label = g => U.fieldHtml(g.name, { name: '检测分组' });
@@ -1890,13 +1897,13 @@
       hw = U.mergePrivateRows(hw, { kind: netViewer });
       // 后台给了 presence、两条路的证据都不够（unknown），调试连接也不是确实断了：格里大字照旧，这句放进小字（主持 11-26 01:56 定）
       const linkNote = x.id === 'phone' && x.presence?.state === 'unknown' && x.state !== 'offline' ? '<p class="row__sub">手机连接正在核对</p>' : '';
-      return `<div class="dev-spec">${pill}${notes ? `<p class="row__sub">${notes}</p>` : ''}${linkNote}${hw.length ? `<p class="row__sub row__hw"${x.hw_at ? ` title="${esc(`${U.date(x.hw_at)} ${U.time(x.hw_at)} 的硬件信息`)}"` : ''}>${hw.map(s => s.private_count ? `<span class="computer-hw-item">${U.privateSummary(s.private_count, { unit: '项' })}</span>` : `<span class="computer-hw-item" title="${U.fieldHtml(s, { name: '硬件信息', place: 'label' })}">${unitHtml(s)}</span>`).join('')}</p>` : ''}${os}${battery}</div>`;
+      return `<div class="dev-spec">${pill}${notes ? `<p class="row__sub">${notes}</p>` : ''}${linkNote}${hw.length ? `<p class="row__sub row__hw"${x.hw_at ? ` title="${esc(`${dateTimeAt(x.hw_at)} 的硬件信息`)}"` : ''}>${hw.map(s => s.private_count ? `<span class="computer-hw-item">${U.privateSummary(s.private_count, { unit: '项' })}</span>` : `<span class="computer-hw-item" title="${U.fieldHtml(s, { name: '硬件信息', place: 'label' })}">${unitHtml(s)}</span>`).join('')}</p>` : ''}${os}${battery}</div>`;
     }).join('') + remoteEntries(d.remote, d.automatic_results));
     U.html(hardwarePane, hardware, false);
     if (!moonlightLanded && location.hash === '#moonlight-stream' && $('moonlight-stream')) showAnchor();
     if (!hardware) hardwarePane.hidden = true;
   }
-  const readingStamp = at => at && Number.isFinite(Date.parse(at)) ? [U.date(at), U.time(at)].filter(Boolean).join(' ') : '';
+  const readingStamp = at => dateTimeAt(at);
   function laptopUnavailable(x, refNow) {
     return x.id === 'secondary_laptop' && x.availability === 'unavailable' ? U.laptopUnavailableText(x, refNow) : '';
   }
@@ -2026,7 +2033,7 @@
     if (!computer) return '';
     const c = board.counts();
     const said = [headText(computer), ...c.warn.map((g) => `${U.fieldText(g.name)}：${U.fieldText(g.reason)}`), ...TAGS.map((t) => tagText(t.key)), part('tag-readings').textContent].filter(Boolean);
-    return `请看实况电脑${at ? `（${U.time(at)} 的数）` : ''}：${said.map(U.fieldText).join('；')}。请说明现在的情况。`;
+    return `请看实况电脑${at ? `（${U.cutoffStamp(at)} 的数）` : ''}：${said.map(U.fieldText).join('；')}。请说明现在的情况。`;
   }
   const bar = U.topbar({ ask });
 
@@ -2173,7 +2180,7 @@
         g.key === 'network' && snapshot(networkTag()[0]) == null ? [hero.querySelector('.mach')] : []),
       // CPU 卡片还显示电源组的小图和机器组的显卡降频时间轴。
       g.key === 'power' ? cpuCard?.querySelector('.grp__main') : null,
-      g.key === 'machine' ? cpuCard?.querySelector('.grp__head') : null,
+      ...(g.key === 'machine' ? [cpuCard?.querySelector('.grp__head'), cpuCard?.querySelector('.grp__extra')] : []),
       ...(g.key === 'long' ? [] : chartDone.has(g.group)
         ? rows.filter(row => groupsBySeries.get(row.dataset.series) === g.group)
         : [$('weave-card')]),
@@ -2491,6 +2498,10 @@
     weaveNear = true;
     refresh();
     paintWeave(charts);
+  });
+  U.onBeijingDayChange(() => {
+    if (computer) { renderHero(computer); renderTags(); refresh(); }
+    if (exits) drawExits();
   });
   window.addEventListener('hashchange', showAnchor); showAnchor();
 

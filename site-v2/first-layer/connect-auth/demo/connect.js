@@ -278,7 +278,7 @@
     show(false);
   }
   window.Live.watch('connect', {}, { data(value) { data = value; markSegs(true); }, phase: renderLink, link: renderLink });
-  window.addEventListener('focus', () => window.Live.refresh());
+  window.addEventListener('focus', () => window.Live.refresh('resume'));
   markSegs(true);
   show(false);
   window.addEventListener('resize', () => markSegs(true));

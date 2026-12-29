@@ -18,7 +18,7 @@
   const detail = m => m?.section ? `<a class="career-detail" href="${esc(related(`/live/records/?project=${ID}&section=${encodeURIComponent(m.section)}`))}" aria-label="${esc(m.label ? `${m.label}明细` : '明细')}">明细 ›</a>` : '';
   const row = (label, reading, tail = '') => `<div class="career-row"><b>${esc(label)}</b><span>${reading}</span>${tail}</div>`;
   const tile = (label, reading, small = '') => `<div><span>${esc(label)}</span><strong>${reading}</strong>${small}</div>`;
-  const pager = (kind, i, pages, busy = false) => [-1, 1].map(step => `<button type="button" data-career-${kind}="${step}" aria-label="${kind === 'line' ? (step < 0 ? '上一条学习线' : '下一条学习线') : (step < 0 ? '上一页产物' : '下一页产物')}"${busy || i + step < 0 || i + step >= pages ? ' disabled' : ''}>${step < 0 ? '‹' : '›'}</button>`).join('');
+  const pager = (kind, i, pages, busy = false) => [-1, 1].map(step => `<button type="button" data-career-${kind}="${step}" aria-label="${kind === 'line' ? (step < 0 ? '上一条学习线' : '下一条学习线') : (step < 0 ? '上一页产物' : '下一页产物')}"${busy ? ' disabled title="正在读取记录"' : i + step < 0 ? ' disabled title="已是第一条，不能再往前翻"' : i + step >= pages ? ' disabled title="已是最后一条，不能再往后翻"' : ''}>${step < 0 ? '‹' : '›'}</button>`).join('');
   const foot = (when, notes = []) => when || notes.length ? `<footer class="career-foot">${notes.length ? `<details><summary class="live-disclosure">说明 <span class="disclosure-chev">›</span></summary><p>${[...new Set(notes)].map(esc).join('<br>')}</p></details>` : '<span></span>'}<span>${esc(when)}</span></footer>` : '';
   const paths = {
     layers: 'M2 7l10-5 10 5-10 5z M2 12l10 5 10-5 M2 17l10 5 10-5',

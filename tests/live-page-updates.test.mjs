@@ -89,6 +89,32 @@ test('首页展开两批变化后按原深度整批更新，失败可重试，�
   assert.ok(!box._loaded && more.hidden);
 });
 
+test('项目日图只画读全的序列，遇到重复游标或失败回包就保留旧图', async () => {
+  const script = source('project/page.js');
+  const code = section(script, 'async function retryPage(', 'async function readChanges(')
+    + section(script, 'async function loadGraph(', 'const cards = new Map()');
+  for (const [pages, error] of [[['a', 'a']], [['a', 'b', 'a']], [['a', 'b'], {readFailed: true}],
+    [['a', 'b'], {meta: {status: 503}}], [['a', 'b', null]]]) {
+    const b = {chartLoaded: true, chartRequest: {viewerEpoch: 1, sourceAt: 'old'}, note: {}, explain: {}};
+    let calls = 0, drawn;
+    const Live = {get(_, {cursor}) {
+      assert.ok(calls < pages.length);
+      assert.equal(cursor, pages[calls - 1] ?? null);
+      const data = {items: [calls], next: pages[calls++], at: 'new'};
+      return {data, meta: {status: 200}, ...(calls === pages.length && error)};
+    }};
+    const load = vm.runInNewContext(code + 'loadGraph', {audience: 1, id: 'site', params: new URLSearchParams(),
+      enc: encodeURIComponent, window: {Live, LiveProjectViz: {chart: (_, id, rows) => drawn = rows.join()}},
+      sameViewer: () => true, isStale: () => false, lineOf: () => ({extra: []}), U: {html: noop},
+      drawRecordCutoff: noop, balance: noop});
+    await load(b, {id: 'daily', section: 'visits'});
+    assert.equal(calls, pages.length);
+    assert.equal(b.chartLoaded, !pages.at(-1));
+    assert.equal(b.recordStaleAt, b.chartLoaded ? null : 'old');
+    assert.equal(drawn, b.chartLoaded ? '0,1,2' : undefined);
+  }
+});
+
 test('项目提交图在准备、失败和不完整名册时保留原采时，完整名册移除项目后撤图', async () => {
   const script = source('project/page.js'), days = ['2026-12-25'], at = days[0] + 'T12:00:00+08:00';
   const table = items => ({ at, activity: { days, items } }), row = { id: 'example', commits: [8] };
@@ -169,4 +195,68 @@ test('电脑页脚本到达前稳定性只留共用等待占位', () => {
   const block = section(source('computer/index.html'), 'id="stability-title"', '</section>');
   assert.match(block, /id="stability-summary">\s*<span data-wait><\/span>\s*<\/p>/);
   assert.doesNotMatch(block, /没有记录/);
+});
+
+test('首页等你卡只在可见事项里没有急留言、重要事项或红黄灯时标都不急', () => {
+  const script = source('l1.js'), needs = { head: {}, messages: {}, closed: {}, foot: {} };
+  const render = vm.runInNewContext(section(script, 'const urgent =', 'const cardHead =') +
+    section(script, 'const allNotUrgent =', 'const MOBILE =') +
+    section(script, 'function renderNeeds(', 'function oldestWait(') + 'renderNeeds', {
+    parts: { needs }, project: 'a', viewer: 'owner', messageBodies: new Map(),
+    U: { head: String, withChevron: String, collectionText: (_, __, value) => value },
+    savedNeed: () => false, addressed: String, href: String, esc: String,
+    paintHTML(el, html) { if (el === needs.head) el.html = html; },
+    paintList: noop, needRow: it => it, needsPreview: rows => rows, fitCard: noop,
+    recordStamp: noop, blockAt: noop, wrapPhrases: noop
+  });
+  const message = { id: '1', project: 'a', kind: 'know', is_ai_message: true, level: null };
+  const urgent = { ...message, is_urgent_notice: true };
+  function head(...items) {
+    render({ items, counts: { choose: 0, do: 0, know: items.length, later: 0 }, closed7: 0 });
+    assert.equal(needs.messages.hidden, false);
+    return needs.head.html;
+  }
+  assert.doesNotMatch(head(urgent), /都不急/);
+  assert.match(head(message), /都不急/);
+  assert.match(head({ ...message, title: '急留言', is_urgent_notice: 'true' }), /都不急/);
+  for (const flag of [{ level: 'important' }, { light: 'red' }, { light: 'yellow' }]) {
+    assert.doesNotMatch(head({ ...message, ...flag }), /都不急/);
+  }
+  const other = { ...urgent, id: '2', project: 'b' };
+  assert.match(head(message, other), /都不急/);
+  assert.doesNotMatch(head(message, { ...other, project: 'a' }), /都不急/);
+});
+
+test('首页整包缺失只画本轮独立公开卡，收回其中一项后其余读数照常', () => {
+  const script = source('l1.js'), viewer = { kind: 'public' }, seen = {};
+  const read = n => ({ data: { n }, viewer, meta: { viewer, at: '2026-12-28T14:05:00Z', source: 'fallback' }, offline: true });
+  const homeCards = { items: read(1), computer: read(2), ledger: read(3), 'tasks?scope=scheduled': read(4) };
+  const lastState = { offline: true, viewer, phase: 'gone', meta: { publicationRevoked: true }, conn: { homePartial: true, homeCards } };
+  const HOME_IDS = ['needs', 'computer', 'ledger', 'chats'];
+  const paint = vm.runInNewContext(section(script, 'const partialHome =', 'function earlyState(') +
+    section(script, 'function needsHidden(', 'const homeNeedsBlocked') +
+    section(script, 'function paintHomeSection()', 'const bareHome =') +
+    '() => { paintHomeSection(); seen.tasks = backupCard("tasks")?.data.n; }', {
+    HOME_IDS, home: null, lastState, seen, U: { visitorWholeHidden: d => d?.visibility === 'owner' },
+    cards: {}, early: new Map(), reads: Object.fromEntries(HOME_IDS.map(id => [id, { done: noop }])),
+    timed: t => Number.isFinite(Date.parse(t)), hasCardData: (_, d) => !!d, earlyState: () => read(99),
+    paintEarly(id, r) { if (!r) return false; seen[id] = r.data.n; return true; },
+    emptyCard(id) { seen[id] = null; }, document: { body: { classList: { remove: noop } } },
+    showHomeReadNotice: () => true, homeReadNotice: noop, readingNote: noop, labelCard: noop,
+    balanceHome: noop, keepReader: noop, showHome: noop
+  });
+  paint();
+  assert.deepEqual(seen, { needs: 1, computer: 2, ledger: 3, chats: null, tasks: 4 });
+  homeCards.items.data.visibility = 'owner';
+  homeCards.computer.meta.withdrawn = true;
+  homeCards['tasks?scope=scheduled'].meta.viewer = { kind: 'owner' };
+  paint();
+  assert.deepEqual(seen, { needs: null, computer: null, ledger: 3, chats: null, tasks: undefined });
+  delete homeCards.ledger;
+  paint();
+  assert.equal(seen.ledger, null);
+  homeCards.ledger = read(5);
+  lastState.publicPaused = true;
+  paint();
+  assert.equal(seen.ledger, null);
 });

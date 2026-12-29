@@ -321,7 +321,7 @@
     U.html($('storage-totals'), figures(storagePeriod));
     const period = getPeriod(storagePeriod), locked = viewer !== 'owner' && K.locked(period);
     U.html($('storage-totals-period'), locked ? '统计期间仅本人可见' : period?.from && period?.to ? `${when(period.from)} — ${when(period.to)}` : waitMissing(period));
-    document.querySelectorAll('[data-storage-period]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.storagePeriod === storagePeriod)); b.disabled = !!U.offline?.(); });
+    document.querySelectorAll('[data-storage-period]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.storagePeriod === storagePeriod)); b.disabled = !!U.offline?.(); b.title = b.disabled ? '需要连上电脑才能切换时段' : ''; });
   }
   document.querySelectorAll('[data-storage-period]').forEach(b => b.addEventListener('click', () => { storagePeriod = b.dataset.storagePeriod; renderTotals(storage); }));
   function measurement(d) {

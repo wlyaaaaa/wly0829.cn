@@ -534,7 +534,7 @@
         if (phase === 'gone' || s.readFailed) { empty(U.waitMissing(s.nextAt, '这件的详情暂时没读到，正在重连', true)); ended = false; }
         else if (phase === 'none') { empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed)); ended = false; }
       } finally {
-        const old = !ended && item && at && !s.offline && (s.warming || s.meta?.status >= 500) && !s.meta?.publicationRevoked;
+        const old = !ended && item && at && !s.offline && (s.warming || [408, 429].includes(s.meta?.status) || s.meta?.status >= 500) && !s.meta?.publicationRevoked;
         U.blockNote(hero.querySelector('.card__body'), old && !s.fallbackNote ? { fallbackNote: `截至 ${when(at)}` } : s);
         U.blockNote($('rest'), s);
       }

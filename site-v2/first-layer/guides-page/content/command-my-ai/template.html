@@ -52,7 +52,7 @@
   </div><!-- end job-list -->
   <div class="basis-section" id="all-scenes">
     <h3>{{SCENE_COUNT}} 个正式场景 · 主接、档位与后备</h3>
-    <p class="note">这里按正式清单的职责分类。上面的任务表按日常用法拆分或合并，行号不一一对应。主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务。</p>
+    <p class="note">这里按正式清单的职责分类。上面的任务表按日常用法拆分或合并，行号不一一对应。主持读原话、权衡取舍、交付成品。子代理只接分出的任务，最多到孙代理。档位是各家思考设置，按场景用。GPT 的 ultra 只限已明确获准的自行并行任务；@A persistent 只在本人当场点名时由根主持派。</p>
     {{SCENARIOS}}
     <p class="note">标明指定入口或设备的验收须在原处完成。看<a href="#dual-ai">两台电脑怎样分工</a>，再查<a href="#failover-board">故障与接替条件</a>。</p>
   </div><!-- end all-scenes -->
@@ -474,7 +474,7 @@
       <tr><th>禁令</th><td><code>不许……</code> <code>先别……</code> <code>别做 X</code></td><td>只停本人明说禁止的动作。评价和询问先答，独立部分继续。</td></tr>
       <tr><th>节奏</th><td><code>别查了，直接做</code> <code>停，先别往下做</code> <code>不搜</code> <code>只需要快速恢复</code> <code>只留本地</code> <code>改成我一步步给方向</code></td><td>依次为停止调查转施工、暂停、停止搜索、先恢复可用、本地保存不推送、本人逐步给方向。逐步改时只动指定处和相关呈现。</td></tr>
       <tr><th>调派与复核</th><td><code>GPT 额度松</code> <code>Claude 额度多</code> <code>亲手写 / 别派</code> <code>让 Gemini 润色</code> <code>双复核 / 多复核</code></td><td>本单或指定时段，GPT 默认 @A xhigh，根主持可按需派 @A max。Claude 可按场景派 @F。可指定主持亲写或 @H* 润色。多复核通常两家独立、结论并列。明说多轮先问几家几轮。</td></tr>
-      <tr><th>特别许可</th><td><code>用 @A max</code> <code>派 @F</code> <code>派API</code> <code>停用 API、改回桌面</code></td><td>点名只管本单。本人在 Claude 桌面当前对话明说「派API」即生效，AI 告知安排。随后 3 个适用的 Claude 子任务走指定接口，第四个或叫停回桌面。依赖浏览器、Google 或副机接口等的不计入，也不授权 Codex 调该接口。</td></tr>
+      <tr><th>特别许可</th><td><code>用 @A max</code> <code>用 @A persistent</code> <code>派 @F</code> <code>派API</code> <code>停用 API、改回桌面</code></td><td>点名只管本单。本人在 Claude 桌面当前对话明说「派API」即生效，AI 告知安排。随后 3 个适用的 Claude 子任务走指定接口，第四个或叫停回桌面。依赖浏览器、Google 或副机接口等的不计入，也不授权 Codex 调该接口。</td></tr>
       <tr><th>接续</th><td><code>联系 / 转给某某对话</code> <code>实况里要开 Claude 的一起开了</code> <code>恢复上一个账号的对话</code></td><td>转给指定已有对话。批开按实况原编号交接。恢复上个账号对话指 Claude 换号后接续。</td></tr>
       <tr><th>固定流程</th><td><code>大工程</code> <code>盲审</code> <code>更新网站</code> <code>更新网页</code> <code>开始总更新</code> <code>整理手机</code></td><td>大工程固定一张汇报页。盲审见表下。更新网站与更新网页均盘点全站、按变化选页、扫描发布并回读。后两项分别启动月度总更新和手机新增媒体、文档入库，聊天导出另办。</td></tr>
     </tbody>

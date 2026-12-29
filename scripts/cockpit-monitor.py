@@ -2,6 +2,8 @@
 import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+import gzip
+from io import BytesIO
 import json
 from pathlib import Path
 import time
@@ -70,7 +72,7 @@ def _probe_once(item, timeout, legacy=False):
     started = time.monotonic()
     row = {'name': name, 'url': url, 'http': None, 'bytes': 0}
     try:
-        request = Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'CockpitMonitor/1'})
+        request = Request(url, headers={'Cache-Control': 'no-cache', 'User-Agent': 'CockpitMonitor/1', 'Accept-Encoding': 'gzip'})
         try:
             response = urlopen(request, timeout=timeout)
         except HTTPError as error:
@@ -81,6 +83,9 @@ def _probe_once(item, timeout, legacy=False):
             content_at = response.headers.get('X-Live-Visitor-Content-At') if source == 'visitor-content' else None
             body = response.read(MAX_BYTES + 1)
         row['bytes'] = len(body)
+        if len(body) <= MAX_BYTES and response.headers.get('Content-Encoding', '').lower() == 'gzip':
+            with gzip.GzipFile(fileobj=BytesIO(body)) as decoded:
+                body = decoded.read(MAX_BYTES + 1)
         if len(body) > MAX_BYTES:
             row['invalid'] = 'response_too_large'
         elif name == 'page':
@@ -106,7 +111,7 @@ def _probe_once(item, timeout, legacy=False):
                     if made.utcoffset() is None: raise ValueError('no_content_timezone')
                     content_age = reference - made.timestamp()
                     row.update(content_at=made.isoformat(), content_age_seconds=round(content_age, 1))
-                    delivery_fresh = -15 <= content_age < 900 and data.get('viewer', {}).get('kind') == 'public'
+                    delivery_fresh = -15 <= content_age < 1800 and data.get('viewer', {}).get('kind') == 'public'
                     reference, age = made.timestamp(), 300  # 访客成品每 5 分钟交一份，首页在这一个周期内算的都不算旧
                 except (TypeError, ValueError):
                     delivery_fresh = False

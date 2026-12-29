@@ -91,3 +91,23 @@ test('30-day average weights frame counts by measured seconds, clipping the firs
   assert.equal(api.total().seconds, 1200);
   assert.equal(api.active().session_id, '2');
 });
+
+test('同一场延长或补帧时保留旧曲线，补读失败不清空，撤回立刻清空', async () => {
+  const { api, requests, finish } = mount();
+  const first = rows[12], next = { ...first, end: first.end + 60 };
+  api.load([first]);
+  await finish(0, first);
+  const before = api.active();
+  api.load([next]);
+  assert.equal(api.active(), before);
+  requests[1].resolve({ readFailed: true, meta: { status: 503 } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(api.active(), before);
+  api.select(0);
+  await finish(2, next);
+  assert.equal(api.active().end, next.end);
+  assert.ok(api.active().frame_points.length);
+  api.load([{ ...next, withdrawn: true }]);
+  assert.equal(api.cached(), 0);
+  assert.equal(api.active(), undefined);
+});

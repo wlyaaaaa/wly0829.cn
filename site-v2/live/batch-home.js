@@ -9,7 +9,7 @@
   const count = value => typeof value === 'number' && value >= 0;
   const num = value => count(value) ? esc(value) : U.waitCell();
   const time = value => value && Number.isFinite(Date.parse(value)) ? `${U.date(value)} ${U.time(value)}` : '';
-  const timeInDay = (value, now) => U.date(value) === U.date(now) ? U.time(value) : time(value);
+  const timeInDay = value => U.cutoffStamp(value);
   const atThen = at => ['当时', time(at)].filter(Boolean).join(' ');
   const oldData = d => d.retained_at || d.stale || d.read_error || ['stale', 'old'].some(state => d.q === state || d.state === state);
   const dot = tone => `<i class="b6-dot" data-kind="${tone}" aria-hidden="true"></i>`;
@@ -26,7 +26,7 @@
     const x = at => Math.max(0, Math.min(100, (at - start) / DAY_MS * 100)), here = x(t);
     const dots = groupedDots(points, route, x, width, ledger);
     return `<div class="b6-tb" role="group" aria-label="${esc(label)}"><span class="b6-tb__from">0 点</span><span class="b6-tb__to">24 点</span>
-      <div class="b6-tb__line">${dots}<span class="b6-tb__now" data-edge="${here < 19 ? 'start' : here > 77 ? 'end' : ''}" style="left:${here.toFixed(2)}%"><small>${offline ? '当时' : '现在'} ${esc(U.time(new Date(t).toISOString()))}</small></span></div></div>`;
+      <div class="b6-tb__line">${dots}<span class="b6-tb__now" style="left:${here.toFixed(2)}%"><small style="translate:-${here.toFixed(2)}% 0">${offline ? '当时' : '现在'} ${esc(U.cutoffStamp(t, undefined, undefined, offline))}</small></span></div></div>`;
   }
   // 按实宽合并挤在一起的点。数字落在这些点的时间跨度正中，只有自动任务卡的预告不计入。
   function groupedDots(points, route, x, width, ledger) {
@@ -230,11 +230,11 @@
     const at = ms => Math.max(0, Math.min(100, (ms - start) / DAY_MS * 100));
     // 柱子画到这一轮读数那一刻为止（as_of 所在那格只画到 as_of）；竖线在线时标此刻，断线或数不是今天的标读数那一刻
     const end = asOf != null ? at(asOf) : Math.min(100, Math.max(0, ...given.map(slots => slots.length)) / SLOTS * 100);
-    const t = Date.parse(now), today = !offline && Number.isFinite(t) && dayStart(now) === dayStart(new Date(start).toISOString());
+    const t = Date.parse(now), today = !offline && Number.isFinite(t) && dayStart(window.Live?.clock?.() ?? new Date().toISOString()) === start;
     const line = today ? Math.max(end, at(t)) : end;
     const lineAt = start + line / 100 * DAY_MS;
     return { hosts, top, start, end, line, any: given.length > 0,
-      label: `${offline ? '当时' : today ? '现在' : '截至'} ${U.time(new Date(lineAt).toISOString())}` };
+      label: `${offline ? '当时' : today ? '现在' : '截至'} ${U.cutoffStamp(lineAt, undefined, undefined, offline)}` };
   }
   function agentsView(d, { now, offline }) {
     const today = d.today && typeof d.today === 'object' ? d.today : null, total = today?.total || {};
@@ -261,7 +261,7 @@
       return Number.isInteger(n) && n > 0 ? [`${name} 帮手 ${n} 段`] : [];
     });
     const timingNote = totalWork.total != null && Number.isInteger(missingTiming) && missingTiming > 0
-      ? `${R.timed(period.as_of) ? `工时截至 ${timeInDay(period.as_of, now)}。` : ''}${missingTiming} 段计时不全${missingHelpers.length ? `，含 ${missingHelpers.join('、')}` : ''}。` : '';
+      ? `${R.timed(period.as_of) ? `工时截至 ${timeInDay(period.as_of)}。` : ''}${missingTiming} 段计时不全${missingHelpers.length ? `，含 ${missingHelpers.join('、')}` : ''}。` : '';
     // 哪几类没读到，判法照智能体页（agents/hours.js，M728）：后台对 Claude、Codex 某一类没有记录也给 null，单看某家某类是 null 不算；
     // 今天这段和“全部”那段三家合计里这一类都是 null，才算这一类没读到（回包没有 periods.all 时只看今天这段）
     const nil = q => k => !!q?.total?.by_activity && typeof q.total.by_activity === 'object' && !finite(q.total.by_activity[k]?.actual_minutes);
@@ -378,7 +378,7 @@
       `<span${!i && firstClass ? ` class="${firstClass}"` : ''}>${i && part.separator !== false ? dot : ''}${part.html}</span>`).join(' ')}</span>`;
   }
   const emptyTimebar = html => `<div class="b6-lg-item b6-tb-empty">${dot('off')}<p>${html}</p></div>`;
-  const priorNumber = at => R.timed(at) ? homeUnit(`（${U.date(at) === U.date(window.Live.clock()) ? U.time(at) : time(at)} 的数）`) : '';
+  const priorReading = options => at => R.timed(at) ? homeUnit(`（${options.backup ? window.Live.stamp(at, true) : timeInDay(at)} 的数）`) : '';
   const homeDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' });
   const homeWeekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'short', timeZone: 'Asia/Shanghai' });
   function homeClock(value, { now, offline }, weekly = false) {
@@ -550,10 +550,11 @@
     const balance = (name, g) => {
       if (options.viewer !== 'owner' && g && (homePrivate(g, options.viewer) || g.content_locked)) return homeUnit(name + '仅本人可见');
       const n = g?.free_bytes, at = g?.observed_at || g?.at;
-      if (!Number.isFinite(n)) return `${name} ` + (options.offline ? U.offlineCardText() : U.waitMissingHtml(options.nextAt, '余量待补读数', g?.read_error));
+      if (!Number.isFinite(n)) return `${name} ` + (options.offline || options.backup ? U.offlineCardText() : U.waitMissingHtml(options.nextAt, '余量待补读数', g?.read_error));
       const size = n >= 2 ** 40 ? `${(n / 2 ** 40).toFixed(2)} TB` : U.gb.scaled(n);
       const old = g.q === 'stale' || Number.isFinite(g.stale_after) && Date.parse(options.liveNow || options.now) - Date.parse(at) > g.stale_after * 1000;
-      return homeUnit(`${name} ${size}`) + (old || options.offline ? `（${when(at) || '上次'}的数）` : '');
+      const sampled = R.timed(at) && (options.backup || options.offline ? window.Live.stamp(at, true) : when(at));
+      return homeUnit(`${name} ${size}`) + (old || options.offline || options.backup ? `（${sampled || '上次'}的数）` : '');
     };
     const quota = wrapPhrases(['云盘剩余　' + balance('夸克', d.quark), U.withChevron(balance('Google', d.google_drive), true)]);
     const footer = [writes.length && ui.link('/live/backups/#backup-summary', wrapPhrases(writes), 'head__tail--link'),
@@ -563,6 +564,7 @@
       flexible: lines, total: n, footer };
   }
   function homeTasks(d, options, ui) {
+    const priorNumber = priorReading(options);
     const card = d.card, legacyCounts = d.state_counts || {};
     const counts = card?.scheduled_counts || d.scheduled_counts;
     const shared = counts && Object.hasOwn(counts, 'running') ? counts : null;
@@ -629,7 +631,7 @@
     });
     for (const row of retries.slice(0, 2)) {
       const at = row.scheduled_retry_at;
-      const retryTime = U.date(at) === U.date(taskScheduleNow(options)) ? U.time(at) : `${U.date(at)} ${U.time(at)}`;
+      const retryTime = timeInDay(at);
       lines.push(homeLine(row, ui, { tone: 'off', target: taskTarget(row),
         fact: `${homeUnit(retryTime)} 会自己再跑一次，先不算要处理` }));
     }
@@ -663,9 +665,10 @@
     const markTone = row => problems.has(row.id) ? kind(problems.get(row.id)) : homeTone(row, options.now, false);
     // 运行状态没到时，回包已有的名册时刻照写
     const rosterAt = shared?.roster_at ?? card?.roster_at, stateAt = shared?.state_at;
+    const sampledAt = value => options.backup ? window.Live.stamp(value, true) : homeClock(value, options);
     const sampled = wrapPhrases([
-      R.timed(rosterAt) && homeUnit(`任务名册截至 ${homeClock(rosterAt, options)}`),
-      R.timed(stateAt) && Date.parse(stateAt) !== Date.parse(rosterAt) && homeUnit(`运行状态截至 ${homeClock(stateAt, options)}`),
+      R.timed(rosterAt) && homeUnit(`任务名册截至 ${sampledAt(rosterAt)}`),
+      R.timed(stateAt) && Date.parse(stateAt) !== Date.parse(rosterAt) && homeUnit(`运行状态截至 ${sampledAt(stateAt)}`),
     ]);
     return { tone: hasOrange ? 'owner' : running > 0 || total != null && !attention.length && !unknown ? 'ok' : 'off',
       lead: big + homeGrid(rows, markTone, taskTarget, '在用计划任务', ui), lines, flexible, planHead, footer: sampled };
@@ -694,6 +697,7 @@
     };
   }
   function homeAutomation(d, options, ui) {
+    const priorNumber = priorReading(options);
     const { now, viewer, route, offline } = options, v = automationView(d);
     const card = d.card, fallback = [
       ...items(d.running).map(row => ({ ...row, id: row.category, state: 'running', activity: row.title || row.summary })),
@@ -719,12 +723,12 @@
     const next = categories.filter(row => Date.parse(row.next_at) > Date.parse(now) && !['off', 'paused'].includes(row.state))
       .sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
     const repairPlan = (row, clock) => row.id === 'auto-repair' && clock
-      ? ({ pickup: `最早 ${timeInDay(row.next_at, now)} 可接`, review: `${clock} 再核`, retry: `${clock} 重试` }[row.next_kind] || `${clock}（没注明做什么）`) : '';
+      ? ({ pickup: `最早 ${timeInDay(row.next_at)} 可接`, review: `${clock} 再核`, retry: `${clock} 重试` }[row.next_kind] || `${clock}（没注明做什么）`) : '';
     const planned = next && dayStart(next.next_at) === dayStart(now) ? next : null;
     const points = v.runs?.filter(row => !homePrivate(row, viewer)).map(row => {
       const href = automationHref(row), category = row.category || new URLSearchParams(href.split('?')[1]).get('type');
       const name = ui.name(byId.get(category) || {}) || R.categoryName(category, viewer) || ui.text(row.title);
-      const clock = U.time(row.at) + ':' + String(new Date(row.at).getUTCSeconds()).padStart(2, '0');
+      const clock = timeInDay(row.at) + ':' + String(new Date(row.at).getUTCSeconds()).padStart(2, '0');
       return { at: row.at, kind: row.ok === false ? 'bad' : 'ok', href, name, clock,
         tip: [homeClock(row.at, options), row.ok === false ? '没做成' : '做成了', name].filter(Boolean).join(' · ') };
     });
@@ -744,7 +748,7 @@
       timeline = width => title + fail + timebar(points, runsAt, route, `${stamp || ''}每一轮`, offline || oldRuns, width);
     } else if (points) {
       const when = offline || oldRuns || oldData(d) || oldData(d.results_today || {}) ? '当时' : '今天';
-      const clock = next && timeInDay(next.next_at, now);
+      const clock = next && timeInDay(next.next_at);
       const upcoming = next && ui.link(next.href, esc(repairPlan(next, clock) || `下一轮 ${clock}`) + (homeSafe(next.href) ? ' ›' : ''), 'b6-go');
       bar = emptyTimebar(wrapPhrases([`${when}还没有一轮跑完`, upcoming]));
     }
@@ -864,7 +868,7 @@
       const gapNote = existingNote || v.timingNote ? `<p class="b6-muted">${existingNote}${existingNote && v.timingNote && !existingNote.endsWith('。') ? '。' : ''}${esc(v.timingNote)}</p>` : '';
       // 回包里的版号是采集时的比较依据。规则页展示网站另行发布的正文。
       const ruleVersion = typeof d.rule_version === 'string' && /^E[1-9]\d*$/.test(d.rule_version) ? esc(d.rule_version) : '';
-      const ruleAt = R.timed(d.at) ? (dayStart(d.at) < dayStart(now) ? time(d.at) : U.time(d.at)) : '';
+      const ruleAt = R.timed(d.at) ? timeInDay(d.at) : '';
       const ruleSample = wrapPhrases([
         ruleVersion && ruleAt && `<span class="b6-rule-part">三家开场读的规矩 ${ruleVersion}</span>`,
         ruleVersion && ruleAt && `<span class="b6-rule-part">${esc(ruleAt)} 读到</span>`,
@@ -912,7 +916,7 @@
       const near = b && [[0, 4.5], [25, 2], [50, 2], [75, 2], [100, 5]].some(([p, w]) => Math.abs(b.line - p) < w);
       const axis = showBand ? `<div class="b6-band-axis" aria-hidden="true">${[[0, '0 点'], [25, '6'], [50, '12'], [75, '18'], [100, '24 点']]
         .map(([p, text]) => `<span style="left:${p}%">${text}</span>`).join('')}<i class="b6-band-axis__now" style="left:${b.line.toFixed(2)}%"${near ? ' data-short' : ''}></i>`
-        + `<small style="left:${b.line.toFixed(2)}%" data-edge="${b.line < 7 ? 'start' : b.line > 93 ? 'end' : ''}">${esc(b.label)}</small></div>`
+        + `<small style="left:${b.line.toFixed(2)}%;translate:-${b.line.toFixed(2)}% 0">${esc(b.label)}</small></div>`
         + '<p class="b6-band-legend"><span><i></i>深色＝对话和帮手</span><span><i data-kind="auto"></i>浅色＝自动任务</span></p>'
         : b && !emptyBand ? `<p class="b6-band-none">${miss('三家的工时时间带没读到')}</p>` : '';
       return { tone, head: cardTitle('智能体', href, tone, status) + `<span class="b6-date">${esc(v.date)}</span>`, body:
@@ -945,7 +949,7 @@
       ? ['近 168 小时每件只算最后一次结果', `整理仓库 ${num(week.repo_cleanup)} 次，办成其他事 ${num(week.fixed)} 次`, '与了结件数不相加'] : [];
     const foot = `<p class="b6-foot b6-lg-foot">${wrapPhrases([dueTotal, go(c.closedHref, c.closed == null ? miss('近 7 天了结的件数没读到') : `近 7 个自然日了结 <b>${num(c.closed)}</b> 件（含未办成）`), ...breakdown])}</p>`;
     if (c.owed === 0 && c.parked === 0) return { tone, head, body: `<p class="b6-empty">AI 暂无待跟事项</p>${foot}` };
-    const clock = x => timeInDay(x, ledgerNow);
+    const clock = x => timeInDay(x);
     const top = `<div class="b6-lg"><a class="b6-lg__owed" href="${esc(route(c.owedHref))}">${c.owed == null ? miss('欠着的件数没读到') : `欠着 <em>${num(c.owed)}</em> 件`}</a><i class="b6-lg__sep" aria-hidden="true"></i>`
       + `<a class="b6-lg__parked" href="${esc(route(c.parkedHref))}">${c.parked == null ? miss('放着的件数没读到') : `放着 <b>${num(c.parked)}</b> 件`}<span class="b6-lg__chev">›</span></a></div>`;
     const dueStatus = r => c.late(r) ? `过了原定 ${clock(r.next_at)} 还没核` : `${clock(r.next_at)} 看`;

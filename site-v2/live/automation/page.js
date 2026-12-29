@@ -26,7 +26,7 @@ window.LegacyAutomation = function (bar) {
   let packet, shownAt, viewer = 'public', connection;
   const readings = new Map();
   const retained = (value, at) => at
-    ? `<span class="automation-gap">${value}<small>（<span class="live-unit">${esc(U.time(at))}</span><wbr> 的数）</small></span>` : value;
+    ? `<span class="automation-gap">${value}<small>（<span class="live-unit">${esc(U.cutoffStamp(at))}</span><wbr> 的数）</small></span>` : value;
   function cell(key, current, at = shownAt, empty = rosterGap('', false)) {
     const [value, previousAt] = P.reading(readings, key, current, at);
     return value == null ? empty : retained(value, previousAt);
@@ -41,7 +41,7 @@ window.LegacyAutomation = function (bar) {
   const time = (value, prefix = false) => {
     const at = raw(value), diff = bjDay(at) - bjDay(clock());
     if (!Number.isFinite(diff)) return '';
-    const day = diff === 0 ? prefix && '今天' : diff === 1 && prefix ? '明天' : U.date(at);
+    const day = diff === 0 ? prefix && '今天' : diff === 1 && prefix ? '明天' : U.cutoffStamp(at, 'date', clock(), false);
     return esc([day, U.time(at)].filter(Boolean).join(' '));
   };
   function today(t) {

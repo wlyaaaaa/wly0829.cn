@@ -165,7 +165,7 @@ test('翻页回填失败保留旧行，同对象 304 能再补，迟到的失败
   for (const kind of ['owner', 'public']) {
     const batch = (item, next) => ({ data: { items: [item], next }, meta: { viewer: { kind }, status: 200, at: 1 }, refreshParts: [] });
     const Live = { get: async () => null };
-    const list = vm.runInNewContext(`let runs = batch('旧', 1), shown = 2, more = ['旧尾'], cursor, pendingRuns, pageFailed, pageRetry;
+    const list = vm.runInNewContext(`let state, resume, runs = batch('旧', 1), shown = 2, more = ['旧尾'], cursor, pendingRuns, pageFailed, pageRetry;
       ${section('automation/category/page.js', 'const runPageKey =', 'let watchingRuns')}
       ({ refreshRuns, rows: () => runs.data.items.concat(more).join(), busy: () => !!pendingRuns })`,
       { U, Live, id: 'auto-repair', batch, T: { viewerOf: () => kind }, schedule() {} });
@@ -183,6 +183,10 @@ test('翻页回填失败保留旧行，同对象 304 能再补，迟到的失败
     assert.ok(list.busy());
     pending[1](batch('最新尾')); await current;
     assert.equal(list.rows(), '最新,最新尾');
+    Live.get = () => assert.fail('公开备用不能再读续页');
+    const backup = batch('备用', 1); backup.meta.source = 'fallback';
+    await list.refreshRuns(backup);
+    assert.equal(list.rows(), '备用');
   }
 });
 

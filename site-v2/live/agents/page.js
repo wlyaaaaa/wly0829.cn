@@ -516,7 +516,7 @@
     const before = cached.periods.get(p);
     if (sample && T.stamp(sample.at) != null) cached.periods.set(p, sample);
     const reading = sample || (!noLog && before) || {};
-    const runs = reading.runs, old = !sample && T.clock(reading.at);
+    const runs = reading.runs, old = !sample && U.cutoffStamp(reading.at);
     const max = Math.max(1, runs || 0, ...hooks.map(r => r.retry_receipts?.count).filter(known),
       ...HOSTS.flatMap(hh => STATIONS.map(([s]) => hv?.cells?.[s]?.[hh.id]?.runs).filter(known)));
     const heat = known(runs) && runs > 0 ? Math.log10(runs + 1) / Math.log10(max + 1) : 0;

@@ -627,7 +627,13 @@ class ScanGlanceTests(unittest.TestCase):
                 "agents": "",
                 "project": "function block(key, kind) { el.id = key; }\n"
                            "function graphBlock(key, label) { const b = block(key, 'figs'); }\n"
-                           "const [script, href] = ['/live/project/equipment.js', '/live/project/equipment.css']; import(script);\n"
+                           "// unused.js is not loaded\n"
+                           "const legacy = ['./legacy.js', './legacy.css'];\n"
+                           "const equipment = pair('https://oss.example/releases/deadbeef/live/project/equipment.js', 'https://oss.example/releases/deadbeef/live/project/equipment.css');\n"
+                           "const backup = pair('/live/project/backup-and-launcher.js', '/live/project/backup-and-launcher.css');\n"
+                           "const frost = { js: [...backup.js, '/live/project/frost.js'], css: [...backup.css, '/live/project/frost.css'] };\n"
+                           "const site = pair('/live/project/site-readings.js');\n"
+                           "plugin.js.map(script => import(script));\n"
                            "if (location.hash === '#artifacts') block('artifacts', 'rows');\n"
                            "if (location.hash === '#missing') showNotice();",
             }
@@ -638,9 +644,15 @@ class ScanGlanceTests(unittest.TestCase):
                 (directory / "page.js").write_text(script, encoding="utf-8")
             (dist / "live/agents/index.html").write_text('<script src="./hours.js"></script>', encoding="utf-8")
             (dist / "live/agents/hours.js").write_text('const s = `<section id="hours">`;', encoding="utf-8")
+            (dist / "live/project/legacy.js").write_text('const s = `<section id="legacy">`;', encoding="utf-8")
             (dist / "live/project/equipment.js").write_text("const card = (key, title) => { const b = graph(key, title); }; card('now', 'status');", encoding="utf-8")
+            (dist / "live/project/backup-and-launcher.js").write_text('const s = `<section id="backup">`;', encoding="utf-8")
+            (dist / "live/project/frost.js").write_text('const s = `<section id="frost">`;', encoding="utf-8")
+            (dist / "live/project/site-readings.js").write_text('const s = `<section id="readings">`;', encoding="utf-8")
             (dist / "live/project/unused.js").write_text('const s = `<section id="missing">`;', encoding="utf-8")
-            links = ("/live/agents/#hours", "/live/project/?id=proxyclean#now", "/live/chats/#recent", "/live/items/#closed", "/live/items/#reports",
+            links = ("/live/agents/#hours", "/live/project/?id=proxyclean#now", "/live/project/?id=legacy#legacy",
+                     "/live/project/?id=backup#backup", "/live/project/?id=frost#frost", "/live/project/?id=wly0829.cn#readings",
+                     "/live/chats/#recent", "/live/items/#closed", "/live/items/#reports",
                      "/live/project/?id=demo#artifacts", "/live/project/?id=demo#missing")
             (dist / "index.html").write_text("".join(f'<a href="{link}">read</a>' for link in links), encoding="utf-8")
             subprocess.run([sys.executable, "-B", "-X", "utf8", str(ROOT / "site-astro/tools/link_check.py"),

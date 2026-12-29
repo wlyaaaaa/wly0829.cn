@@ -17,6 +17,21 @@
     const known = U.collectionText(label, item, null, key);
     return known.endsWith(U.waitWord) || known.endsWith(U.againWord) ? U.waitMissing(nextAt, U.fieldText(item?.gap, viewer), known.endsWith(U.againWord)) : known;
   };
+  function mediaSize(item, local) {
+    const measured = item?.bytes_count, total = item?.count;
+    if (Number.isInteger(measured) && Number.isInteger(total) && measured >= 0 && measured < total) {
+      const subtotal = measured && item.bytes != null ? `，小计 ${D.bytes(item.bytes)}` : '';
+      return `已统计 ${measured} / ${total} 件${subtotal}`;
+    }
+    if (item?.bytes == null && Number.isInteger(total)) {
+      // 旧媒体清单只在本机原件行标记总大小未登记。没读到整行时仍跟随原来的重读。
+      const why = item.missing?.bytes ?? item.missing_reason ?? (local?.refresh_state === 'read' && !item.q && !item.state && local.missing?.bytes);
+      const code = why?.reason_code || why;
+      if (code === 'read_failed' || item.read_error) return offline() ? '—' : U.waitMissing(nextAt, '大小这次没读到', true);
+      if (code === 'not_recorded' || item.partial?.includes('bytes')) return U.fieldText(why?.text || item.gap, viewer) || '没有完整的大小记录';
+    }
+    return count(item, 'bytes', U.gb.scaled);
+  }
   const gap = item => offline() && /还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|还没读到|未读/.test(item?.gap || '') ? '' : D.gap(item);
   let pointLimit = 5, assetLimit = 5, fileLimit = 5;
   const pathHtml = (value, what = '备份位置', showFull = false) => {
@@ -90,12 +105,14 @@
     })[copy?.outcome?.state];
     // 括号里的分界。按需更新快核（M928）核法：E:/PCConfig/tools/remote-computer-mcp/run_outcomes.py 的 run_outcome，现备上数大于等于没备上数算大部分成功；变了改这句
     const image = D.imageBackupResult(id, key, copy, stamp);
-    const problem = image?.label || tier || (copy?.failed > 0 ? (original ? problems.failed : `${key === 'photos' ? '上传失败' : '失败'} ${D.transferCount(copy, 'failed', key)}`)
+    const checking = key === 'photos' && D.cloudPending(copy);
+    const problem = image?.label || tier || (checking && (U.fieldText(copy.status_text, viewer) || '副本待确认'))
+      || (copy?.failed > 0 ? (original ? problems.failed : `${key === 'photos' ? '上传失败' : '失败'} ${D.transferCount(copy, 'failed', key)}`)
       : problems[copy?.state] || problems[current] || (copy?.stale === true ? problems.stale : copy?.refresh_state === 'failed' ? '本次未刷新' : ''));
     const pending = hState === 'unknown' ? media === '已锁定' ? '等解锁后核实副本' : media ? '等接回后核实副本' : '副本待确认' : '';
     const anomaly = cold && problem && problem !== '本次未刷新' ? '上次记录：' + problem : problem || (hState === 'gap' ? '副本有缺' : pending);
     const priorText = text => cold && typeof text === 'string' ? text.replace(/这轮|本轮/g, '上次') : text;
-    const status = retired ? '已停用，保留旧副本' : copy?.status_text ? priorText(U.fieldText?.(copy.status_text, viewer) ?? sp(copy.status_text))
+    const status = retired ? '已停用，保留旧副本' : checking ? '' : copy?.status_text ? priorText(U.fieldText?.(copy.status_text, viewer) ?? sp(copy.status_text))
       : confirmed ? original ? '已确认有原件' : '上次确认有副本' : '';
     // 带归档数的副本（电脑使用记录的 H 盘）：count 是这一轮核过的受管文件数，归档另有 archive_count 和各自日期，两样分开写，不把文件数写成备份份数（M781、M1069）
     const archives = Number.isInteger(copy?.archive_count) ? copy.archive_count : null;
@@ -141,6 +158,7 @@
     const failure = [image?.note && esc(image.note), failedAt && esc(failedAt) + (cause != null ? '：' + said(cause, '失败原因') : ''),
       !failedAt && cause != null && `<span class="backup-evidence-label">失败原因：</span>${said(cause, '失败原因')}`,
       anomaly && copy?.next_step != null && `<span class="backup-evidence-label">下一步：</span>${said(priorText(copy.next_step), '下一步')}`].filter(Boolean).join(' · ');
+    if (id === 'devconfig' && key === 'g' && copy?.status_note) reasons.unshift(said(copy.status_note, '备份任务说明'));
     if (failure) reasons.unshift(failure);
     const failureText = failedAt ? failedAt + (cause != null ? '：' + U.fieldText(cause, viewer) : '') : cause != null ? `失败原因：${U.fieldText(cause, viewer)}` : '';
     const first = anomaly || status ? `${name} ${lead}` : quantity ? `${cold ? '上次记录' : '已读'} ${name} ${quantity}` : checked || content ? name : '';
@@ -282,16 +300,23 @@
     if (reason === 'task_profile_binding_unavailable') return '<span style="display:block;inline-size:15em;max-inline-size:100%">等待计划任务确认用户目录</span>';
     return said(({ generated_from_system_inventory: '由系统信息生成，没有原件目录', backup_manifest_unavailable: U.waitMissing(nextAt, '备份清单无法使用', true), source_config_unavailable: U.waitMissing(nextAt, '来源配置无法使用', true), not_recorded: '没有位置记录', read_failed: U.waitMissing(nextAt, '', true), not_applicable: '不适用' })[reason] || (offline() ? '—' : empty), '备份位置');
   }
+  // 同一分钟内可能先生成包、几秒后整轮失败，两处都保留各自的时刻。
+  const backupTime = at => id === 'devconfig' && /T\d\d:\d\d:\d\d/.test(at) && Number.isFinite(Date.parse(at))
+    ? `${stamp(at)}:${String(new Date(at).getUTCSeconds()).padStart(2, '0')}` : stamp(at);
+  const pointTime = at => id === 'devconfig' && at ? `包生成于 ${backupTime(at)}` : stamp(at);
   function backupHistory(runs) {
     if (!runs.length) return '';
-    const time = run => `<time datetime="${esc(run.at)}">${esc(stamp(run.at))}</time>`;
-    const result = run => RUN_STATUS[run.status];
+    const time = run => `<time datetime="${esc(run.at)}">${esc(backupTime(run.at))}</time>`;
+    const result = run => id === 'devconfig' ? ({ complete: '整轮成功', failed: '整轮失败', unfinished: '整轮未完成' })[run.status] : RUN_STATUS[run.status];
+    const stages = { package: '打包', selection_recheck: '复核源文件清单', source_capture: '读取源文件', collection: '采集', hot: '写入 G 盘', retention: '清理旧包' };
     const tags = runs.map(run => `<li data-state="${run.status}">${time(run)}${result(run)}</li>`);
     const reasons = runs.map(run => {
-      const reason = D.backupFailureReason(run.reason_code);
-      const detail = reason && reason !== run.reason_code ? reason
-        : reason ? `记录的原因代码是 ${reason}` : run.status === 'failed' ? '失败了，回执没写原因' : '';
-      return detail && `<p class="fe-l3b-note">${time(run)} · ${result(run)}：${said(detail, '备份原因')}</p>`;
+      const reason = D.backupFailureReason(run.reason_text || run.reason_code);
+      const stage = run.status === 'failed' && !run.reason_text && stages[run.failure_stage];
+      const detail = [run.package_reused && !U.fieldText(reason, viewer).includes('复用') && '复用已有包',
+        stage && `${stage}时出错`, reason || (run.status === 'failed' && !stage && '回执没写原因')]
+        .filter(Boolean).map(text => said(text, '备份原因')).join(' · ');
+      return detail && `<p class="fe-l3b-note">${time(run)} · ${result(run)}：${detail}</p>`;
     }).join('');
     return `<div class="dossier-card__part backup-history"><p class="dossier-card__sub">最近几次备份</p><ul aria-label="最近几次备份">${tags.join('')}</ul>${reasons}</div>`;
   }
@@ -385,7 +410,7 @@
     U.html($('actions'), actionHtml(set));
     Light.tone(hero, summary.tone);
     $('media-section').hidden = id !== 'personal_media';
-    if (id === 'personal_media') U.html($('media-counts'), table(['类别', '个数', '大小'], [['photos', '照片'], ['videos', '视频'], ['music', '音乐'], ['audio', '录音']].map(([key, name]) => { const m = set.media?.find(m => m.id === key); return [name, count(m, 'count') + gap(m), esc(count(m, 'bytes', U.gb.scaled))]; }), '照片、视频、音乐、录音'));
+    if (id === 'personal_media') U.html($('media-counts'), table(['类别', '个数', '大小'], [['photos', '照片'], ['videos', '视频'], ['music', '音乐'], ['audio', '录音']].map(([key, name]) => { const m = set.media?.find(m => m.id === key); return [name, count(m, 'count') + gap(m), esc(mediaSize(m, set.local))]; }), '照片、视频、音乐、录音'));
     const localPackage = set.local_package;
     const targets = notApplicable(set.transfer_summary) ? [] : Object.keys(CLOUDS).filter(key => !notApplicable(set[key]));
     const runs = (set.recent_runs || []).filter(run => run.target !== 'drive' &&
@@ -463,7 +488,7 @@
       // 这一份多大（1024 进制）、核对到哪一步、要恢复怎么做：后台给的 bytes、bytes_note、verification、restore_how；大小每份都写，其余点开这一份再写
       const size = Number.isFinite(p.bytes) ? U.gb.scaled(p.bytes) : '';
       const pickedMore = picked ? [['大小', [size, p.bytes_note].filter(Boolean).join('。')], ['核对', p.verification], ['怎么恢复', p.restore_how]].filter(([, v]) => v).map(([k, v]) => `${k}：${U.fieldHtml(v, { name: '恢复点说明', kind: viewer })}`).join('<br>') : '';
-      return { key: p.id, cls: `run${picked || (!point && p === points[0]) ? ' is-now' : ''}${picked ? ' is-picked' : ''}`, html: `${U.status(p, { small: true }).lamp}<p class="run__main"><a class="fe-l3b-point" ${picked ? 'aria-current="true"' : ''} href="${esc(route(`/live/backup/?id=${encodeURIComponent(id)}&point=${encodeURIComponent(p.id)}`))}">${stamp(p.at)} <span>${picked ? '就是这份' : '这份 ›'}</span></a></p><p class="fe-l3b-point-note">${kind}${size ? ` · ${esc(size)}` : ''}${scope}${note ? `<br>${U.fieldHtml(note, { name: '备份内容', kind: viewer })}` : ''}</p>${pickedFacts ? `<p class="fe-l3b-point-pick">${U.fieldHtml(pickedFacts, { name: '备份内容', kind: viewer })}</p>` : ''}${pickedMore ? `<p class="fe-l3b-point-pick">${pickedMore}</p>` : ''}` };
+      return { key: p.id, cls: `run${picked || (!point && p === points[0]) ? ' is-now' : ''}${picked ? ' is-picked' : ''}`, html: `${U.status(p, { small: true }).lamp}<p class="run__main"><a class="fe-l3b-point" ${picked ? 'aria-current="true"' : ''} href="${esc(route(`/live/backup/?id=${encodeURIComponent(id)}&point=${encodeURIComponent(p.id)}`))}">${esc(pointTime(p.at))} <span>${picked ? '就是这份' : '这份 ›'}</span></a></p><p class="fe-l3b-point-note">${kind}${size ? ` · ${esc(size)}` : ''}${scope}${note ? `<br>${U.fieldHtml(note, { name: '备份内容', kind: viewer })}` : ''}</p>${pickedFacts ? `<p class="fe-l3b-point-pick">${U.fieldHtml(pickedFacts, { name: '备份内容', kind: viewer })}</p>` : ''}${pickedMore ? `<p class="fe-l3b-point-pick">${pickedMore}</p>` : ''}` };
     });
     for (const group of groups || []) { const text = group.points?.length ? '' : notes(group.restore_sessions?.text, group.gap); if (text) restored.push({ key: `restore-history:${group.kind}`, cls: 'run', html: `<p class="fe-l3b-point-note">${U.fieldHtml(text, { name: '备份内容', kind: viewer })}</p>` }); }
     const failedRows = (groups || []).flatMap(group => (group.failed_points || []).map(p => {
@@ -737,7 +762,7 @@
   if (!id) showUnavailable('没有说是哪类备份');
   else {
     window.Live.watch('backups', null, {
-      phase(state) { if (!set && !state.meta?.publicationRevoked) { heroRead.set(state); copiesRead.set(state); } },
+      phase(state) { if (!set && !state.publicPaused && !state.meta?.publicationRevoked && state.meta?.status !== 404 && !U.detailFailure(state)) { heroRead.set(state); copiesRead.set(state); } },
       data(data, meta) {
         const next = data?.sets?.find(item => item.id === id) || null;
         if (viewer !== meta.viewer.kind || (next && set ? next.photos?.target !== set.photos?.target || notApplicable(next[filesTarget]) !== notApplicable(set[filesTarget])
@@ -761,7 +786,8 @@
           $('rec').hidden = $('copies-section').hidden = false;
           heroRead.set(state); copiesRead.set(state);
         }
-        else if (!state.offline && [404, 503].includes(state.meta?.status) && state.data == null) showUnavailable(state.meta?.withdrawn ? '没有这类备份记录' : U.waitMissing(state.nextAt, '', state.readFailed));
+        else if (!set && (state.meta?.status === 404 || U.detailFailure(state)))
+          showUnavailable(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这类备份记录' : state.hostOff ? missing() : U.reconnectDetail);
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {
           showUnavailable();
@@ -775,12 +801,15 @@
       $('verification').hidden = false;
       const read = U.reading($('verified'), { ghost: U.ghost.rows(3), name: '这份备份核对的结果', retry: true });
       window.Live.watch('backups/recovery-kit/verification', point ? { point } : null, {
-        phase(state) { if (!verification && !state.meta?.publicationRevoked) read.set(state); },
+        phase(state) { if (!verification && !state.meta?.publicationRevoked && state.meta?.status !== 404 && !U.detailFailure(state)) read.set(state); },
         data(data, meta) { viewer = meta.viewer.kind; verification = data; verificationAt = meta.at; },
         link(state) {
           verificationRevoked = state.meta?.publicationRevoked;
           if (verificationRevoked) { assetLimit = 5; read.done(false); renderVerification(state.nextAt); }
-          else if (!state.offline && [404, 503].includes(state.meta?.status) && !verification) read.set({ ...state, data: null, phase: 'none' });
+          else if (!verification && (state.meta?.status === 404 || U.detailFailure(state))) {
+            read.done(false);
+            U.html($('verified'), `<p class="fe-l3b-note">${esc(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这份核对记录' : state.hostOff ? missing() : U.reconnectDetail)}</p>`);
+          }
           else if (verification) { renderVerification(); read.done(); }
           else { read.set(state); if (state.phase === 'none') U.html($('verified'), `<p class="fe-l3b-note">${state.offline ? esc(missing('这份备份核对的结果')) : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`); }
           U.blockNote($('verification'), state);

@@ -57,7 +57,15 @@ test('SEO, sitemap, robots and custom 404 match the current route set', async ()
     indexable.push(new URL(route, siteUrl).href);
   }
   const sitemap = await readFile(path.join(root, 'dist/sitemap.xml'), 'utf8');
-  assert.deepEqual([...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(decode(m[1])).href).sort(), indexable.sort());
+  const listed = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => new URL(decode(m[1])).href);
+  // 详情页仍校验上面的分享信息和规范地址。缺参数的入口单独排除在站点地图之外。
+  const details = ['item', 'issue', 'chat', 'task', 'backup', 'records',
+    'automation/run', 'automation/category', 'automation/how', 'automation/work'].map(name => siteUrl + '/live/' + name + '/');
+  for (const url of details) {
+    assert.ok(indexable.includes(url), url + ' lacks the detail page metadata checks');
+    assert.ok(!listed.includes(url), url + ' requires parameters');
+  }
+  assert.deepEqual(listed.sort(), indexable.filter(url => !details.includes(url)).sort());
   assert.match(await readFile(path.join(root, 'dist/robots.txt'), 'utf8'), /Sitemap: https:\/\/wly0829\.cn\/sitemap\.xml/);
   const notFound = await readFile(path.join(root, 'dist/404.html'), 'utf8');
   assert.match(notFound, /这里没有这页/);

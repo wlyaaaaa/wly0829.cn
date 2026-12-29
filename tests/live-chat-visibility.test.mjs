@@ -378,3 +378,100 @@ test('archive button advances through four batches and an owner refresh replaces
   assert.match(env.rows, /,14,16,17$/);
   assert.equal(button.hidden, true);
 });
+
+test('配对设备首次失联能看核准的公开名单，恢复时等本人正文，备用不续页', async () => {
+  const id = 'c'.repeat(32), policy = 'policy-11', rules = current, headers = { Date: new Date().toUTCString(), 'Cache-Control': 'no-store' };
+  const off = { host_off_basis: 'windows_poweroff', host_off_at: earlier };
+  for (const route of ['chats', 'ledger']) {
+    const { live, env } = harness(route + '/', true);
+    const row = (kind, at) => ({ v: 1, seq: 1, at, link: { state: 'online' }, viewer: { kind },
+      data: route === 'ledger' ? { history: [{ id: kind }] } : { active: [{ id: kind }] } });
+    const saved = row('public', earlier);
+    let state, connected = false, countOnly = false, requests = 0;
+    env.fetch = async url => {
+      requests++;
+      if (url.endsWith('chats.state.json')) return Response.json({ v: 1, group: 'chats', state: 'host_off',
+        ...off, rules, generation: id, offline_generation: id }, { headers });
+      if (url.endsWith('chats-' + id + '.json')) return Response.json({ v: 1, group: 'chats', state: 'ready',
+        generation: id, rules, prepared_at: earlier, routes: { chats: saved, 'chats?window=72h': saved } });
+      if (url.endsWith('/index.json')) return Response.json({ v: 1, policy, rules, offline_generation: id,
+        generations: [{ id, at: earlier, routes: { ledger: old } }] }, { headers });
+      if (url.endsWith('/fallback.json')) return Response.json({ v: 1, seq: 1, metadata_only: true, at: earlier,
+        publication: { policy, rules, audience: old }, ...off });
+      if (url.endsWith(old + '.json.gz')) return Response.json(saved);
+      const header = url.includes('/home?');
+      if (!connected && !(header && countOnly)) return Response.json(off, { status: 503 });
+      const packet = row('owner', now);
+      return Response.json(header ? { ...packet, data: { chats: { running: 1 } } } : packet);
+    };
+    if (route === 'chats') live.watch('home', { view: 'header' }, {});
+    live.watch(route, null, { link: s => state = s });
+    await new Promise(setImmediate);
+    assert.deepEqual([state.viewer.kind, state.meta.source, state.meta.at, state.conn.stage], ['public', 'fallback', earlier, 'off']);
+    assert.equal(live.canOwnerAct(), false);
+    const before = requests;
+    assert.equal((await live.get(route, { cursor: 50 })).data, null);
+    assert.equal(requests, before);
+    if (route === 'chats') {
+      countOnly = true;
+      await live.refreshPath('home?view=header', true);
+      assert.equal(state.data.active[0].id, 'public');
+    }
+    connected = true; await live.refresh();
+    assert.deepEqual([state.viewer.kind, state.meta.source, state.meta.at], ['owner', 'net', now]);
+  }
+});
+
+test('首页对话换版只撤对话，九张卡和其余独立组继续可见，下一次读取接回新代', async () => {
+  const { live, calls, env } = harness('', false, client.replace('window.Live = {', `window.Live = {
+    cache(file) { fallbackFile = file; },
+    held() { return entry('home', null).data; },`));
+  const other = Object.fromEntries('computer needs ledger tasks agents automation phone backups projects'.split(' ').map(id => [id, { id }]));
+  const timers = [];
+  env.setTimeout = (fn, ms) => { if (!ms) timers.push(fn); };
+  live.watch('home', null, {});
+  const opened = live.get('home');
+  calls[0].resolve(packet({ ...other, chats: { items: [{ id: '前一条' }] } }));
+  await opened;
+  const file = { resources: { home: { data: live.held() }, 'home?view=header': {}, 'chats?window=72h': {}, ledger: {} },
+    homeGroups: { chats: {}, items: {}, automation: {}, backups: {}, 'projects?state=active': {} } };
+  live.cache(file);
+  const changed = live.get('chats');
+  calls[1].resolve(packet({ items: [] }, current));
+  await changed;
+  const { chats, visibility_revision, ...rest } = live.held();
+  assert.deepEqual(rest, other);
+  assert.ok(chats.withdrawn);
+  assert.deepEqual(Object.keys(file.resources), ['ledger']);
+  assert.equal(file.homeRest.data.chats.items.length, 0);
+  for (const [id, value] of Object.entries(other)) assert.deepEqual(file.homeRest.data[id], value);
+  assert.deepEqual(Object.keys(file.homeGroups), ['items', 'automation', 'backups', 'projects?state=active']);
+  live.cache(null);
+  for (const timer of timers) timer();
+  const next = live.get('home');
+  calls[2].resolve(packet({ ...other, chats: { items: [{ id: '新一条' }] } }, current));
+  assert.equal((await next).data.chats.items[0].id, '新一条');
+  const oldBlock = { at: now, items: [{ id: 1 }, { id: 2 }] };
+  assert.equal(live.olderBlock({ at: earlier, items: [{ id: 1 }] }, oldBlock), false);
+  assert.equal(live.olderBlock({ at: earlier, items: [{ id: 1, content_locked: true }, { id: 2 }] }, oldBlock), false);
+  assert.equal(live.olderBlock({ ...oldBlock, at: earlier }, oldBlock), true);
+});
+
+test('普通目录按逐路有效期在读取和确认时判龄，独立组按各自租期倒推', () => {
+  const { live } = harness('', false, client.replace('window.Live = {', 'window.Live = { groupAge, directListed,'));
+  const row = { id: '1'.repeat(32), at: now, routes: { home: old, backups: old, ledger: old },
+    max_age_seconds: { home: 3600, backups: 3600 } };
+  const index = { v: 1, policy: 'policy-11', rules: current, generations: [row] };
+  const check = (path, age) => {
+    const tick = Date.parse(now) - performance.now() + age * 1000;
+    return live.directListed(index, { rules: current }, path, { lower: tick, upper: tick });
+  };
+  for (const path of ['home','ledger','backups']) {
+    const seconds = path === 'backups' ? 3600 : 1800;
+    assert.equal(check(path, seconds - 1).file, old);
+    assert.throws(() => check(path, seconds), /publication-time/);
+  }
+  for (const name of 'security smooth smooth7d backups projects blackbox'.split(' ')) assert.equal(live.groupAge(name), 3_600_000);
+  for (const name of 'items chats automation agents screen'.split(' ')) assert.equal(live.groupAge(name), 1_800_000);
+  assert.equal(live.groupAge('restart'), 120_000);
+});

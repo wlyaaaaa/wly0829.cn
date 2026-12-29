@@ -44,10 +44,19 @@ def atomic_cache_write(path, data):
     try:
         with stream:
             stream.write(data)
-        os.replace(temporary, path)
-    except PermissionError:
-        # Windows 上另一份构建已写完并正在读时，只有完全相同的内容才可复用。
-        if not path.is_file() or path.read_bytes() != data:
+        try:
+            os.replace(temporary, path)
+        except PermissionError:
+            # Windows 并发替换时连读回也可能短暂被拒。只重试核对，不覆盖不同的内容。
+            for delay in (0.01, 0.02, 0.04, 0.08, 0.16):
+                time.sleep(delay)
+                try:
+                    existing = path.read_bytes()
+                except (PermissionError, FileNotFoundError):
+                    continue
+                if existing == data:
+                    return
+                break
             raise
     finally:
         temporary.unlink(missing_ok=True)

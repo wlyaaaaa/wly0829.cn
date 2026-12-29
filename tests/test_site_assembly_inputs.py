@@ -88,8 +88,11 @@ class AssemblyInputs(unittest.TestCase):
             self.assertEqual(entry.read_bytes(), b'font')
             with patch.object(os, 'replace', side_effect=PermissionError):
                 assembly.atomic_cache_write(entry, b'font')
+                with patch.object(Path, 'read_bytes', side_effect=[PermissionError, PermissionError, b'font']):
+                    assembly.atomic_cache_write(entry, b'font')
                 with self.assertRaises(PermissionError):
                     assembly.atomic_cache_write(entry, b'other')
+            self.assertEqual(entry.read_bytes(), b'font')
             self.assertFalse(list(root.glob('.tmp-*')))
 
     def test_assembled_reader_rechecks_missing_and_busy_trees(self):

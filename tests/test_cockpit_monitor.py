@@ -1,4 +1,5 @@
 import importlib.util
+import gzip
 from http.client import RemoteDisconnected
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
@@ -88,6 +89,16 @@ class MonitorClassification(unittest.TestCase):
                 self.assertIn('回源连接不可用', monitor.verdict(rows)[1])
                 self.assertNotIn('过期', monitor.verdict(rows)[1])
 
+    def test_public_delivery_expires_at_thirty_minutes(self):
+        now = 1800000000
+        for age in (960, 1799, 1800):
+            at = monitor.datetime.fromtimestamp(now - age, monitor.timezone.utc).isoformat()
+            response = MagicMock(status=200, headers={'X-Live-Source': 'visitor-content', 'X-Live-Visitor-Content-At': at})
+            response.__enter__.return_value = response
+            response.read.return_value = json.dumps(self.envelope(at=at)).encode()
+            with patch.object(monitor, 'urlopen', return_value=response), patch.object(monitor.time, 'time', return_value=now):
+                self.assertIs(monitor.probe(('api', monitor.URLS['api']))['fresh'], age < 1800)
+
     def test_warming_and_paused_require_complete_expected_packets(self):
         at = monitor.datetime.now(monitor.timezone.utc).isoformat()
         value = dict(v=1, seq=0, rev='public-home-0', at=None, now=at, data=None, q='warming',
@@ -145,7 +156,13 @@ class MonitorClassification(unittest.TestCase):
             def do_GET(self):
                 api = self.path.startswith('/computer-access/')
                 body = json.dumps(packet).encode() if api else b'User-agent: *' if self.path == '/robots.txt' else page
-                self.send_response(status if api else 200); self.end_headers(); self.wfile.write(body)
+                self.send_response(status if api else 200)
+                if api:
+                    if self.headers.get('Accept-Encoding') != 'gzip':
+                        body = b''
+                    self.send_header('Content-Encoding', 'gzip')
+                    body = gzip.compress(body)
+                self.end_headers(); self.wfile.write(body)
             def log_message(self, *args): pass
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
         thread = Thread(target=server.serve_forever, daemon=True); thread.start()

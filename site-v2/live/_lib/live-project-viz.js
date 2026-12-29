@@ -10,7 +10,7 @@
     if (!at) return U.offline?.() ? '' : U.collectionText('改动时间');
     const t = Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}${at.length === 10 ? 'T00:00:00' : ''}+08:00`);
     if (!Number.isFinite(t)) return U.offline?.() ? '' : U.collectionText('改动时间');
-    if (U.offline?.()) return `${U.time(new Date(t).toISOString())} 改动`;
+    if (U.offline?.()) return `${U.cutoffStamp(at)} 改动`;
     const m = Math.max(0, Math.floor((now - t) / 60000));
     return `${m < 1 ? '刚刚' : m < 60 ? `${m} 分钟前` : m < 1440 ? `${Math.floor(m / 60)} 小时前` : `${Math.floor(m / 1440)} 天前`}改动`;
   }

@@ -58,7 +58,7 @@
     const stale = beforeCleanup(v, last), seg = segments(v, barW, stale, viewer);
     const nameAndSize = p => `${p.name} ${K.size(p.bytes)}`;
     const html = `<span class="dk-bar" role="img" aria-label="${esc(`${K.volName(v, viewer)}：${seg.parts.map(nameAndSize).join('，')}`)}">${seg.parts.filter(p => p.label).map(p => {
-      const title = [nameAndSize(p), p.tip, p.stale && `${U.time(stale.measured)} 量的，早于 ${U.time(stale.finished)} 那轮自动清理`].filter(Boolean).join(' · ');
+      const title = [nameAndSize(p), p.tip, p.stale && `${U.cutoffStamp(stale.measured)} 量的，早于 ${U.cutoffStamp(stale.finished)} 那轮自动清理`].filter(Boolean).join(' · ');
       return `<i class="${[p.free && 'is-free', p.stale && 'is-before', p.unsplit && 'is-unsplit'].filter(Boolean).join(' ')}" style="flex:${p.bytes / v.total * 100} 1 0;${p.free ? '' : `background:${p.color}`}" title="${esc(title)}"><span>${esc(p.label)}</span></i>`;
     }).join('')}</span>`;
     const small = seg.parts.filter(p => !p.label).map(p => `<span title="${esc(p.tip || nameAndSize(p))}">${esc(nameAndSize(p))}</span>`).join(' · ');
@@ -68,7 +68,7 @@
     const gap = directoryGap(v, viewer).replace(/[。.，,\s]+$/, ''), why = !measured && (MISSING[code] || '后台没给原因');
     // 回包里这块盘一条文件夹读数都没有（如系统恢复 U 盘、只读整盘的盘）：条下只写后台那句原因，点开也不再留文件夹区、不重复这句（M683）
     const none = !dirs.visible.length && !dirs.hidden;
-    const cap = !measured && dirs.hidden ? '文件夹名称和大小仅本人可见' : stale ? `文件夹是 ${U.time(stale.measured)} 量的，早于 ${U.time(stale.finished)} 那轮自动清理（这盘腾出 ${K.size(stale.freed)}），带斜线的是清理前的大小`
+    const cap = !measured && dirs.hidden ? '文件夹名称和大小仅本人可见' : stale ? `文件夹是 ${U.cutoffStamp(stale.measured)} 量的，早于 ${U.cutoffStamp(stale.finished)} 那轮自动清理（这盘腾出 ${K.size(stale.freed)}），带斜线的是清理前的大小`
       : none && gap ? gap : !measured && gap ? `文件夹没量到：${gap}` : why ? `${code === 'not_recorded' ? why : `文件夹没量到：${why}`}，只分已用和空闲` : '';
     const caption = [small, cap && esc(cap)].filter(Boolean).join(' · ');
     return { html, cap, caption, stale, none, over: seg.over, unsplit: seg.parts.some(p => p.unsplit && p.label), folders: seg.parts.some(p => !p.free && !p.unsplit && p.label) };
@@ -105,7 +105,7 @@
       Number.isFinite(v.used) && Number.isFinite(v.total) && `已用 ${K.size(v.used)} / 共 ${K.size(v.total)}`,
       (Number.isFinite(v.free) || v.space_history) && forecastNote(forecast),
       v.directories_at && `文件夹 ${when(v.directories_at)} 量的${v.directories_complete === false ? '（没量全）' : ''}${v.folder_interval_minutes ? ` · 每 ${v.folder_interval_minutes} 分钟量一次` : ''}`,
-      b?.stale && `这块盘 ${U.time(b.stale.finished)} 那轮自动清理腾出 ${K.size(b.stale.freed)}，条上带斜线的文件夹是清理前量的，下次量完才更新`,
+      b?.stale && `这块盘 ${U.cutoffStamp(b.stale.finished)} 那轮自动清理腾出 ${K.size(b.stale.freed)}，条上带斜线的文件夹是清理前量的，下次量完才更新`,
       b?.over && '文件夹和已用不是同一时刻量的，加起来超过现在的已用；条上只画放得下的几个，“其他”按已用减去画出来的算',
       !b?.none && v.directory_gap && directoryGap(v, viewer),
       v.unclassified_usage?.length && '“其余占用”是没分用途的空间，可能包含左边已量到的文件夹和系统开销。两边有重叠，不能相加。',

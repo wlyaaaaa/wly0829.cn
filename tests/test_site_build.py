@@ -86,3 +86,53 @@ def test_whole_build_checks_links_and_survives_record_failure(tmp_path, monkeypa
     ]
     (folder/'index.html').write_text('<img src="/missing.png">', 'utf-8')
     with pytest.raises(ValueError, match='文件不存在'): build.check_site_links(folder)
+
+
+def test_redirect_shell_skips_deferred_scripts_and_duplicate_canonical(tmp_path, monkeypatch):
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location('redirect_build', root / 'scripts/build-site.py')
+    build = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(build)
+    runtime = build.load('unit_runtime_redirect', 'site-astro/tools/build_runtime.py')
+
+    dist = tmp_path / 'dist'
+    (dist / 'guides/command-my-ai').mkdir(parents=True)
+    redirect_html = (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<title>已合并到手册</title>'
+        '<link rel="canonical" href="https://wly0829.cn/guides/">'
+        '<meta http-equiv="refresh" content="0;url=/guides/">'
+        '<script src="/guides/command-my-ai/redirect.js"></script></head>'
+        '<body><p><a href="/guides/">手册</a></p></body></html>'
+    )
+    normal_html = (
+        '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">'
+        '<title>普通页</title></head><body><main><p>内容</p></main>'
+        '<footer class="site-foot"></footer></body></html>'
+    )
+    (dist / 'guides/command-my-ai/index.html').write_text(redirect_html, encoding='utf-8')
+    (dist / 'guides/index.html').write_text(normal_html, encoding='utf-8')
+
+    build.visitors(dist, runtime, redirects=set())
+
+    shell = (dist / 'guides/command-my-ai/index.html').read_text(encoding='utf-8')
+    normal = (dist / 'guides/index.html').read_text(encoding='utf-8')
+    assert 'visitor-beacon.js' not in shell
+    assert 'footer-email-copy.js' not in shell
+    assert 'visitor-beacon.js' in normal
+    assert 'footer-email-copy.js' in normal
+
+    # Verify assembly.build_page_heads does not emit a duplicate <link rel="canonical"> on redirect shells.
+    (dist / 'live/agents').mkdir(parents=True)
+    (dist / 'live/_lib').mkdir(parents=True)
+    (dist / 'live/agents/moved.js').write_text('', encoding='utf-8')
+    (dist / 'live/_lib/live-ui.js').write_text('', encoding='utf-8')
+    monkeypatch.setattr(assembly, 'SITE', dist)
+    monkeypatch.setattr(assembly, 'SITE_ICONS', [])
+    assembly.build_page_heads({}, [])
+    final_shell = (dist / 'guides/command-my-ai/index.html').read_text(encoding='utf-8')
+    final_normal = (dist / 'guides/index.html').read_text(encoding='utf-8')
+    assert final_shell.count('rel="canonical"') == 1
+    assert 'href="https://wly0829.cn/guides/"' in final_shell
+    assert final_normal.count('rel="canonical"') == 1
+    assert 'href="https://wly0829.cn/guides/"' in final_normal

@@ -42,7 +42,7 @@
       if (!day) return '<td><small>当天没有记录</small></td>';
       const gap = day.missing?.length === 2 ? '两天都没有空闲读数' : day.gap;
       const value = day.growth == null ? `<small>${U.esc(gap)}${day.missing ? `（${U.esc(day.missing.join('、'))}）` : ''}</small>` : signed(day.growth);
-      return `<td>${day.fromFree ? '<small>推算</small>' : ''}${value}${day.at ? `<small class="st-time">截至 ${U.esc(U.time(day.at))}</small>` : ''}</td>`;
+      return `<td>${day.fromFree ? '<small>推算</small>' : ''}${value}${day.at ? `<small class="st-time">截至 ${U.esc(U.cutoffStamp(day.at))}</small>` : ''}</td>`;
     };
     const rows = dates.map(date => `<tr><th scope="row">${U.esc(date)}</th>${totals.map(x => cell(x, date)).join('')}</tr>`).join('');
     const summary = totals.map(x => `<td>${x.total == null ? '<small>七天记录未齐</small>' :
@@ -76,7 +76,7 @@
     const groups = group('增加最多', 1) + group('减少最多', -1);
     const result = !top ? '' : top.growth > 0 ? `${name(top)} 多占 ${U.trafficBytes(top.growth)}，在已比较的类别中最多`
       : measured.some(c => c.growth < 0) ? '已比较的类别都没有增加' : '已比较的类别占用都没变';
-    const cutoff = top?.growth > 0 && U.time(top.growth_to);
+    const cutoff = top?.growth > 0 && U.cutoffStamp(top.growth_to);
     const heading = top ? `近 7 天 · ${result}（${span(top) || '没有记录对比日期'}${cutoff ? `，截至 ${cutoff}` : ''}）` : '';
     const overview = groups ? `<details class="st-detail" data-key="growth-rank"><summary class="live-disclosure">${heading}</summary>${groups}</details>`
       : heading ? `<p class="pj-note">${heading}</p>` : '';

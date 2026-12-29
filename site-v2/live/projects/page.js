@@ -93,6 +93,14 @@
   const STEP = { active: 6, frozen: 6, changes: 5, artifacts: 3 }, MORE = { active: 6, frozen: 6, changes: 5, artifacts: 5, artcards: 6 }, GROUPS = { first: 5, more: 4 }, CARDS = 9;
   const reveals = { active: new Map(), frozen: new Map(), changes: new Map(), artifacts: new Map(), artcards: new Map() };
   let groupsShown = 0;
+  // 只记档位、各组展开数和列表深度。回来后沿用当前名单和新首批的游标。
+  const saved = U.rememberList(() => ({
+    viewer, pick, groupsShown, unpushed: Number($('unpushed')?.dataset.shown),
+    reveals: Object.fromEntries(Object.entries(reveals).map(([key, map]) => [key, [...map]])),
+    depth: { changes: pick.changes === '7d' ? changeRows?.length : ranged.changes[pick.changes]?.rows?.length,
+      artifacts: ranged.artifacts[pick.artifacts]?.rows?.length }
+  }));
+  let restoreDepth = {}, restoreUnpushed, firstViewer = true;
   const redraw = key => key === 'artifacts' || key === 'artcards' ? drawProjectExtras(lastOverview) : key === 'changes' ? renderChanges() : key === 'frozen' ? renderFrozen(states.get('frozen')?.data?.items) : renderActive(p.has('fixture') ? home : states.get('active')?.data);
   $('stage').addEventListener('click', async e => {
     const b = e.target.closest('button.pj-step[data-step-of]');
@@ -468,14 +476,14 @@
   async function refillRange(key, range, old, first, current) {
     const { data, meta } = first, query = range === '7d' ? {} : { range };
     const read = (cursor, project) => window.Live.get(`projects/${key}`, { ...query, project, cursor, ...(project && key === 'changes' ? { view: 'groups' } : {}) });
-    if (!Array.isArray(data.groups)) return Array.isArray(data.items) ? U.refillList(first, () => old.items?.length || 0, async cursor => {
+    if (!Array.isArray(data.groups)) return Array.isArray(data.items) ? U.refillList(first, () => old.depth || old.items?.length || 0, async cursor => {
       const s = await window.Live.get(`projects/${key}`, { ...query, cursor }, undefined, true, changeAt(data));
       if ((s.data?.range ?? '7d') !== range || changeAt(s.data) !== changeAt(data)) return null;
       return range === 'all' ? { ...s, data: { ...s.data, groups: null } } : s;
     }, current) : data;
     const groups = await Promise.all(data.groups.map(g => U.refillList(
       { data: { at: data.at, source_at: data.source_at, ...g, paged: !!g.next }, meta },
-      () => Math.min(old.groups?.find(x => x.key === g.key)?.items.length || 0, STEP[key] + (reveals[key].get(g.key) || 0)),
+      () => Math.min(old.restore ? Infinity : old.groups?.find(x => x.key === g.key)?.items.length || 0, STEP[key] + (reveals[key].get(g.key) || 0)),
       cursor => read(cursor, g.key), current)));
     return groups.every(Boolean) ? { ...data, groups } : null;
   }
@@ -547,10 +555,15 @@
     // 不能拿这些预览拼首批或补续页（同日同文的变化在全表只算一次）。
     let d = range === 'all' && Array.isArray(s.data?.items) ? { ...s.data, groups: null } : s.data;
     if (!failed && prior?.state === 'ok' && prev.first === s.data && prev.scope === scope) return;
-    if (reset) shown[key] = null;
+    if (reset) { shown[key] = null; delete restoreDepth[key]; }
     const current = () => rangeReads[key] === reading && reading.sample === s;
     reading.sample = s;
-    if (!failed && d?.range === range && prev?.scope === scope) d = await refillRange(key, range, { ...prev.data, items: prev.rows }, { data: d, meta: s.meta }, current);
+    if (!failed && d?.range === range && !s.offline && s.meta.source !== 'fallback') {
+      if (Object.hasOwn(restoreDepth, key)) {
+        d = await refillRange(key, range, { restore: true, depth: restoreDepth[key] }, { data: d, meta: s.meta }, current) || d;
+        if (current()) delete restoreDepth[key];
+      } else if (prev?.scope === scope) d = await refillRange(key, range, { ...prev.data, items: prev.rows }, { data: d, meta: s.meta }, current);
+    }
     if (!current()) return;
     const ok = !failed && d?.range === range && (Array.isArray(d.groups) || Array.isArray(d.items));
     ranged[key][range] = ok ? { state: 'ok', first: s.data, data: groupPack(d), rows: d.items, next: d.next ?? null, scope } :
@@ -558,7 +571,7 @@
     if (ok && prev && changeAt(prev.data) !== changeAt(d)) s.refreshParts?.push({ changed: true });
     drawRange(key);
   }
-  let lastOverview = null;
+  let lastOverview = null, changeInput;
   let overviewRead;
   function drawRange(key) { if (key === 'changes') renderChanges(); else drawProjectExtras(lastOverview); }
   const changesHeading = $('changes').querySelector('.part');
@@ -572,6 +585,7 @@
     const key = button.dataset.rangeOf, range = button.dataset.range;
     for (const b of document.querySelectorAll(`[data-range-of="${key}"]`)) b.setAttribute('aria-pressed', String(b === button));
     if (pick[key] === range) return;
+    delete restoreDepth[key];
     pick[key] = range;
     if (key === 'changes') { groupsShown = 0; reveals.changes.clear(); }   // 换了时间档，从头一批批露
     else { reveals.artifacts.clear(); reveals.artcards.clear(); }
@@ -638,10 +652,25 @@
     const text = connection === U.againWord ? `这次没读到${({ active: '在用项目', frozen: '冻结项目', changes: '项目变化' })[notice[0]] || (frozenOnly ? '冻结项目页汇总' : '项目汇总')}` : '';
     U.list($('notices'), notice ? [{ key: notice[0], cls: 'notice glass', html: `<span>${restrictedRead(notice[1]) ? missingReading(notice[1]) : text ? missingReading(notice[1], text, true) : U.fieldHtml(connection, { name: '连接情况', kind: viewer })}</span>` }] : []);
   }
+  function clearPublished(key, paused) {
+    shown.changes = shown.artifacts = lastOverview = null;
+    restoreDepth = {};
+    if (paused || key === 'home') home = null;
+    if (paused || key === 'changes') changes = changeRows = next = changeInput = visibleChanges = null;
+    if (paused) { repaints.clear(); states.clear(); connections.clear(); }
+    else repaints.delete(key);
+    for (const name of Object.keys(ranged)) {
+      if (!paused && key !== (name === 'artifacts' ? 'active' : 'changes')) continue;
+      ranged[name] = {};
+      if (rangeReads[name]) rangeReads[name].sample = null;
+    }
+  }
   function link(key, s) {
+    const revoked = s.publicPaused || s.meta?.withdrawn || s.meta?.publicationRevoked;
+    if (revoked) clearPublished(key, s.publicPaused);
     const rosterChanged = ['active', 'frozen'].includes(key) && states.get(key)?.data !== s.data;
     states.set(key, s);
-    if (s.data || ['none', 'gone'].includes(s.phase)) renderHead();
+    if (s.data || revoked || ['none', 'gone'].includes(s.phase)) renderHead();
     const header = states.get('home');
     if (key === 'home' || key !== 'changes' && header?.viewer?.kind === viewer)
       bar?.set({ ...header, conn: s.conn, cutoffAt: header.shownAt });
@@ -652,7 +681,12 @@
     disconnected = s.offline;
     connections.set(key, s);
     renderConnection(s.conn);
-    if (!s.data && ['none', 'gone'].includes(s.phase)) { if (key === 'home' || key === 'active') renderOverview(states.get('active')?.data || home); if (key === 'changes') { changes = changeRows = next = null; renderChanges(); } if (key === 'active') renderActive(null); else if (!['home', 'changes'].includes(key)) fill(key, null); }
+    if (revoked || !s.data && ['none', 'gone'].includes(s.phase)) {
+      if (key === 'home' || key === 'active') renderOverview(revoked ? null : states.get('active')?.data || home);
+      if (key === 'changes') { changes = changeRows = next = null; renderChanges(); }
+      if (key === 'active') renderActive(null);
+      else if (key === 'frozen') renderFrozen(null);
+    }
     const fallback = s.fallbackNote || s.meta?.fallbackNote || '';
     const fallbackNote = /^数据截止\s/.test(fallback) && (key === 'home' ? s.shownAt : s.data?.at) ? '' : fallback;
     U.blockNote(key === 'home' ? hero.querySelector('.card__body') : $(key), { fallbackNote: key === 'home' && fallbackNote ? `页头 · ${fallbackNote}` : fallbackNote });
@@ -713,7 +747,10 @@
     const field = v => dateHtml(U.fieldHtml(v, { kind: viewer }));
     const section = (id, title, rows, note = '', rest = []) => {
       let box = $(id);
-      if (!rows.length && !note) { if (box) box.hidden = true; return; }
+      if (!rows.length && !note) {
+        if (box) { box.hidden = true; for (const list of box.querySelectorAll('ul')) U.list(list, []); U.html(box.querySelector('[data-extra-note]'), ''); }
+        return;
+      }
       if (!box) {
         box = document.createElement('section'); box.id = id; box.className = `pj-sec pj-extra pj-extra--${id}`;
         box.innerHTML = '<p class="part"><span></span></p><p class="pj-extra__note" data-extra-note></p><ul class="pj-extra__list"></ul><details class="pj-extra__more"><summary class="live-disclosure"><span class="disclosure-closed"></span><span class="disclosure-open">收起</span><span class="disclosure-chev">›</span></summary><ul class="pj-extra__list" data-extra-rest></ul></details>';
@@ -801,7 +838,7 @@
     // 多了才分批，每次多露八张，四列时正好两排。
     const UNITS = 8, total = items.length;
     const fold = U.shouldFold(total - UNITS);
-    const shown = fold ? Number($('unpushed')?.dataset.shown) || UNITS : UNITS;
+    const shown = fold ? Number($('unpushed')?.dataset.shown) || restoreUnpushed || UNITS : UNITS;
     const cut = U.shouldFold(total - shown) ? shown : total;
     // 读不到和真没有分开（页面说明第 12 条）：名册到了、这一块没给或标了读不到，又一项改动都没读到，就写“本地改动暂时读不到”和后台给的原因；真没有改动不留空卡
     const unread = !items.length && (!unpushed || unpushed.q === 'unknown' || unpushed.q === 'error' || isStale(unpushed) || !Array.isArray(unpushed.items)) && !U.offline?.();
@@ -810,6 +847,7 @@
     section('unpushed', '本地还没推的改动', rows.slice(0, Math.max(cut, 1)), note);
     const box = $('unpushed');
     if (!box) return;
+    restoreUnpushed = null;
     box.dataset.shown = fold ? shown : UNITS;
     let more = box.querySelector(':scope > .pj-unpushed-more');
     if (!fold) { more?.remove(); return; }
@@ -964,7 +1002,21 @@
   }
   const acceptViewer = meta => {
     const kind = meta.viewer?.kind || 'public';
+    if (firstViewer) {
+      firstViewer = false;
+      if (saved?.viewer === kind && !meta.withdrawn && !meta.publicationRevoked) {
+        viewer = kind;
+        groupsShown = saved.groupsShown;
+        restoreDepth = { ...saved.depth };
+        restoreUnpushed = saved.unpushed;
+        for (const key of Object.keys(reveals)) reveals[key] = new Map(saved.reveals[key]);
+        Object.assign(pick, saved.pick);
+        for (const b of document.querySelectorAll('[data-range-of]')) b.setAttribute('aria-pressed', String(b.dataset.range === pick[b.dataset.rangeOf]));
+        for (const key of Object.keys(pick)) watchRange(key);
+      }
+    }
     if (kind === viewer) return;
+    restoreDepth = {};
     viewer = kind;
     lastOverview = null;
     for (const key of Object.keys(ranged)) {
@@ -993,13 +1045,18 @@
     renderHead(); renderOverview(d); update('active', () => renderActive(d));
     if (d) reads.active.done();
   }), link: s => link('active', s) };
-  window.Live.watch('projects', { state: 'frozen' }, { phase: s => phase('frozen', s), data: remember('frozen', (d, meta) => { acceptViewer(meta); if (!d) return; update('frozen', () => renderFrozen(d.items)); reads.frozen.done(); }), link: s => link('frozen', s) });
+  window.Live.watch('projects', { state: 'frozen' }, { phase: s => phase('frozen', s), data: remember('frozen', (d, meta) => { acceptViewer(meta); update('frozen', () => renderFrozen(d?.items)); if (d) reads.frozen.done(); }), link: s => link('frozen', s) });
   const changeAt = d => d?.source_at || d?.at;
-  let changeInput;
   const rosterChanges = { phase: s => phase('changes', s), data: remember('changes', async (d, meta) => {
     if (changeInput === meta) { renderChanges(); return; }
     const prev = changeInput; changeInput = meta;
-    if (!d) return;
+    if (!d) { changes = changeRows = next = shown.changes = null; renderChanges(); return; }
+    acceptViewer(meta);
+    if (pick.changes === '7d' && Object.hasOwn(restoreDepth, 'changes') && meta.source !== 'fallback') {
+      d = await refillRange('changes', '7d', { restore: true, depth: restoreDepth.changes }, { data: d, meta }, () => changeInput === meta) || d;
+      if (changeInput !== meta) return;
+      delete restoreDepth.changes;
+    }
     const fresh = changes && (changeAt(d) !== changeAt(changes) || prev?.rev !== meta.rev), same = U.listAudience(meta) === U.listAudience(prev);
     if (changes && same && fresh) d = await refillRange('changes', '7d', { ...changes, items: changeRows }, { data: d, meta }, () => changeInput === meta);
     if (!d || changeInput !== meta) return;

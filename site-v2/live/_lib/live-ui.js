@@ -181,11 +181,12 @@
     function check() {
       const at = local(), next = Math.floor(at / dayMs);
       clearTimeout(timer);
-      timer = setTimeout(check, (next + 1) * dayMs - at);
+      timer = typeof setTimeout === 'function' ? setTimeout(check, (next + 1) * dayMs - at) : null;
+      timer?.unref?.();
       if (day !== next) { day = next; update(); }
     }
-    document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
-    window.addEventListener('pageshow', check);
+    document.addEventListener?.('visibilitychange', () => { if (!document.hidden) check(); });
+    window.addEventListener?.('pageshow', check);
     check();
   }
   // 大小、流量、网速：实况一律按 1024 进位（本人 11-22 07:00），写 B、KB、MB、GB、TB，网速传 unit 'B/s'
@@ -230,7 +231,7 @@
   };
   const isMissingName = text => /^(?:没有标题|没有记录|没有名称|未命名|还没读到|暂未统计|这一项)$/.test(text.trim());
   const isMissingText = text => /^这次没读到|待补读数|没有记录|还在采集|开始记|还没读到|暂未统计|未登记|读取失败|不适用|没读全|还不准|加载中|正在重试/.test(text);
-  // 断线看随站数据时写读数的实际时刻，跟页顶横幅同一写法：今天只写时分，别的日子写月日和时分，不带年份；precision 为 'date' 只写月日。
+  // 备用稿用北京时间完整日期，开着跨日也能辨认。日期精度不补时分。
   function archiveStamp(value, precision) {
     if (typeof value !== 'string') return '';
     if (/^\d{4}-\d\d-\d\d$/.test(value)) return cutoffStamp(value, 'date');
@@ -268,11 +269,13 @@
     return `${label}${meta?.q || meta?.state || missing ? '这次没读到' : '加载中'}`;
   }
   const isStale = data => data?.stale === true || data?.q === 'stale' || data?.state === 'stale';
-  function cutoffStamp(at, precision, now = Date.now()) {
+  function cutoffStamp(at, precision, now = window.Live?.clock?.() ?? Date.now(), full = offline()) {
     const parsed = typeof at === 'number' ? at : Date.parse(/(?:Z|[+-]\d\d:\d\d)$/.test(at) ? at : `${at}${at?.length === 10 ? 'T00:00:00' : ''}+08:00`);
     if (!Number.isFinite(parsed)) return '';
     const beijing = n => new Date((typeof n === 'number' ? n : Date.parse(n)) + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' '), stamp = beijing(parsed);
-    return precision === 'date' || at?.length === 10 ? stamp.slice(5, 10) : stamp.slice(0, 10) === beijing(now).slice(0, 10) ? stamp.slice(11) : stamp.slice(5);
+    const ref = beijing(now), crossYear = stamp.slice(0, 4) !== ref.slice(0, 4);
+    if (full || crossYear) return precision === 'date' || at?.length === 10 ? stamp.slice(0, 10) : stamp;
+    return precision === 'date' || at?.length === 10 ? stamp.slice(5, 10) : stamp.slice(0, 10) === ref.slice(0, 10) ? stamp.slice(11) : stamp.slice(5);
   }
   function staleText(data, at = data?.at, now = Date.now()) {
     if (Object.hasOwn(data || {}, 'source_at')) at = data.source_at;
@@ -289,8 +292,8 @@
       return Number.isFinite(measured) && measured !== snapshot;
     });
     if (!Number.isFinite(snapshot) || source === snapshot || !Number.isFinite(source) && !separateBlock) return data;
-    const note = `数据截止 ${cutoffStamp(snapshotAt)}`;
-    const keys = ['stale_text', 'text', 'why'].filter(key => sameCutoffNote(data[key], note));
+    const notes = [false, true].map(full => `数据截止 ${cutoffStamp(snapshotAt, undefined, Date.now(), full)}`);
+    const keys = ['stale_text', 'text', 'why'].filter(key => notes.some(note => sameCutoffNote(data[key], note)));
     return keys.length ? { ...data, ...Object.fromEntries(keys.map(key => [key, ''])) } : data;
   }
   const olderNote = (at, data) => staleText(data, at);
@@ -313,7 +316,7 @@
   // 多久以前：按后端给的 now 算，不按这台电脑的钟
   function ago(at, now) {
     if (!at) return '';
-    if (offline()) return time(at);
+    if (offline()) return cutoffStamp(at);
     const end = now ? new Date(now).getTime() : Date.now();
     const elapsed = (end - Date.parse(at)) / 60000;
     const m = elapsed < 60 ? Math.round(elapsed) : Math.floor(elapsed);
@@ -321,10 +324,10 @@
     if (m < 60) return `${m} 分钟前`;
     if (m < 24 * 60) return `${Math.floor(m / 60)} 小时前`;
     if (m < 48 * 60) {
-      const stamp = date(at);
-      return `${stamp === date(end - 86400000) ? '昨天' : stamp} ${time(at)}`;
+      const bjDay = n => new Date((typeof n === 'number' ? n : Date.parse(n)) + 8 * 3600000).toISOString().slice(0, 10);
+      return bjDay(at) === bjDay(end - 86400000) ? `昨天 ${time(at)}` : cutoffStamp(at, undefined, end, false);
     }
-    return date(at);
+    return cutoffStamp(at, 'date', end, false);
   }
   function minutes(n) {
     if (n == null) return '';
@@ -364,7 +367,7 @@
   function chatActivity(c, now) {
     const helpers = Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const at = [c.at, ...helpers.map(h => h.at)].filter(Boolean).sort((a, b) => Date.parse(b) - Date.parse(a))[0];
-    if (offline()) return `${c.state === 'waiting' ? '最后提问' : '最后活动'} ${time(at)}`;
+    if (offline()) return `${c.state === 'waiting' ? '最后提问' : '最后活动'} ${cutoffStamp(at)}`;
     const m = ((now ? Date.parse(now) : Date.now()) - Date.parse(at)) / 60000;
     return c.state === 'running' && !helpers.some(h => h.state === 'running') && !c.helpers?.running && m >= 30 ? `已经 ${m >= 60 ? `${Math.floor(m / 60)} 小时` : `${Math.floor(m)} 分钟`}没动静` : `${ago(at, now)}${c.state === 'waiting' ? '问的' : '在动'}`;
   }
@@ -396,7 +399,8 @@
 
   function issueHandling(handling, text) {
     const { state, work_id, work_kind, owner_item_id } = handling || {};
-    const states = { fixing: ['AI 在修', 'blue'], queued: ['排着', 'amber'], retry: ['程序再试', 'gray'], owner: ['等你办', 'amber'], none: ['没人管', 'amber'] };
+    const kind = window.Live?.viewerKind?.() ?? viewer;
+    const states = { fixing: ['AI 在修', 'blue'], queued: ['排着', 'amber'], retry: ['程序再试', 'gray'], owner: [addressed('等你办', kind), 'amber'], none: ['没人管', 'amber'] };
     const [label, tone] = Object.hasOwn(states, state) ? states[state] : [];
     let href = state === 'owner' && owner_item_id ? `/live/?item=${encodeURIComponent(owner_item_id)}#needs` : '';
     if ((state === 'fixing' || state === 'queued') && work_id) {
@@ -409,7 +413,7 @@
       href = url.pathname + url.search + url.hash;
     }
     const lamp = tone ? `<span class="lamp lamp--sm" style="display:inline-block;vertical-align:.06em" data-tone="${tone}" aria-hidden="true"></span> ` : '';
-    const provided = fieldText(text), words = label ? nowrap(provided.trim() ? provided : label) : '';
+    const provided = addressed(fieldText(text, kind), kind), words = label ? nowrap(provided.trim() ? provided : label) : '';
     const html = words ? `<span class="live-unit">${lamp}${href ? `<a href="${esc(href)}">${withChevron(words, true)}</a>` : words}</span>` : '';
     return { label, lamp, words, html };
   }
@@ -485,7 +489,7 @@
     const raw = sp(text || collectionText());
     const parts = raw.split(/ · (?=(?:[^\u2063]*\u2063[^\u2063]*\u2063)*[^\u2063]*$)/);
     const first = parts[0], marked = !!text?.hidden_block || /^(?:[^<>]*：)?(?:可信设备可见|正在换说法|对外换了说法|换了说法)$/.test(first);
-    const names = { chats: 'AI 对话', items: '等你的事', tasks: '计划任务', automation: '自动任务', ledger: 'AI 自动任务账本', projects: '项目', project: '项目', computer: '电脑', phone: '手机', backups: '备份' };
+    const names = { chats: 'AI 对话', items: addressed('等你的事', window.Live?.viewerKind?.() ?? viewer), tasks: '计划任务', automation: '自动任务', ledger: 'AI 自动任务账本', projects: '项目', project: '项目', computer: '电脑', phone: '手机', backups: '备份' };
     const own = name || names[href.split('/')[2]] || (marked || isReadingCutoff(raw) ? document.title?.split(' · ')[0] : '') || '实况';
     const words = marked ? [sp(own), ...parts.slice(1)] : parts, cutoff = [...new Set(words.filter(isReadingCutoff))];
     const [firstWord, ...rest] = words.filter(s => !cutoff.includes(s));
@@ -1271,9 +1275,9 @@
     const word = INTENT[entry?.intent];
     if (!word) return '';
     const at = offline() && window.Live?.upTo?.(); if (at) now = Date.parse(at);
-    const copied = `${time(entry.at)} 已复制「${word}」`;
+    const copied = `${cutoffStamp(entry.at)} 已复制「${word}」`;
     return now - entry.at >= 2 * 3600000
-      ? `${copied}，${at ? `截至 ${time(at)} 仍在清单里` : '这件事仍在清单里'}`
+      ? `${copied}，${at ? `截至 ${cutoffStamp(at)} 仍在清单里` : '这件事仍在清单里'}`
       : `${copied}，粘贴到 AI 对话发送`;
   }
   function refreshReceipts() {
@@ -1448,7 +1452,7 @@
     }
     if (a.kind === 'open') {
       const openItem = async () => {
-        btn.disabled = true;
+        btn.disabled = true; btn.dataset.disabledReason = '正在打开';
         const receipt = itemReceipt('正在打开…');
         try {
           const r = await window.Live.open(item.id, a.target, a.href);
@@ -1458,7 +1462,7 @@
             itemFeedback(ok ? '已复制路径' : '没复制成', { retry: ok ? null : copyPath });
           };
           receipt.set(r.ok ? 'ok' : 'fail', r.text, { retry: r.ok ? null : r.path ? copyPath : openItem, retryLabel: r.path ? '复制路径' : undefined });
-        } finally { btn.disabled = false; }
+        } finally { btn.disabled = false; delete btn.dataset.disabledReason; }
       };
       await openItem();
     }
@@ -1642,7 +1646,7 @@
       if (pending) {
         connWaitBorn ??= performance.now();
         link.classList.add('is-reading-live');
-        if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
+        if (!say.firstElementChild?.querySelector('.wait__tail')) say.innerHTML =
           '<span class="wait wait--ribbon">' + waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>' + waitTrack + '</span>';
         const wait = say.firstElementChild, bar = wait.querySelector('.wait__track > i');
         const tick = () => {
@@ -1665,7 +1669,7 @@
         if (c.homePublication && say.textContent !== c.say) {
           say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
         } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
-          say.innerHTML = esc(c.say).replace(/这是 (?:\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据$/, '<span class="live-conn__data">$&</span>');
+          say.innerHTML = esc(c.say).replace(/这是 (?:(?:\d{4}-)?\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据(?= · |$)/, '<span class="live-conn__data">$&</span>');
         } else if (c.say === '加载中') {
           link.classList.add('is-reading-live');
           if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
@@ -1687,7 +1691,7 @@
       link.dataset.stage = 'back';
       const upTo = c.shownAt;
       put(link.querySelector('b'), refreshed ? '已刷新' : '已连上');
-      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${c.shownAtText || time(upTo)}` : '');
+      put(link.querySelector('.live-conn__at'), upTo ? ` · 数据已更新到 ${c.shownAtText || cutoffStamp(upTo)}` : '');
       connBack = setTimeout(() => { connBack = 0; if (link.isConnected && link.classList.contains('is-back')) close(link); }, 2000);
     }
     const pair = state.publicPaused ? '' : state.pairNotice || '';
@@ -1782,9 +1786,9 @@
     const pendingLabel = '正在读';
     let label = pendingLabel, readingLabel = '', busy = false, paused = false, disconnected = false, last = null, countdown;
     let readingAt = null, readingPath, result = '', resultLabel = '', resultTimer;
-    let detail = '';
+    let detail = '', baseTitle = '点一下重读';
     const clearResult = () => {
-      if (detail) at.title = '点一下重读';
+      if (detail) at.title = baseTitle;
       clearTimeout(resultTimer); result = resultLabel = detail = '';
     };
     function pendingText() {
@@ -1812,7 +1816,10 @@
       } else if (previewing) {
         previewTimer ??= setTimeout(() => { previewLate = true; updatePending(); }, 30000);
         if (previousAt) {
-          const stamp = date(previousAt) === date(Date.now()) ? time(previousAt) : date(previousAt) + ' ' + time(previousAt);
+          const prevDay = new Date(Date.parse(previousAt) + 8 * 3600000).toISOString().slice(0, 10);
+          const nowDay = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+          const stamp = prevDay === nowDay ? time(previousAt)
+            : (prevDay.slice(0, 4) !== nowDay.slice(0, 4) ? prevDay : date(previousAt)) + ' ' + time(previousAt);
           text = Date.now() - Date.parse(previousAt) > 15 * 60000
             ? `上次缓存 ${stamp}${previewLate ? '' : ' · 正在读最新'}` : stamp + ' 读到';
         }
@@ -1950,7 +1957,13 @@
         const wasDisconnected = disconnected;
         disconnected = stage ? stage === 'lost' || stage === 'off' : !!state.offline;
         if (disconnected && !wasDisconnected || state.meta?.publicationRevoked || state.meta?.withdrawn) clearResult();
-        at.title = disconnected ? '点一下重连' : '点一下重读';
+        const incomplete = !disconnected && !paused && state.meta?.source !== 'fixture' &&
+          !state.meta?.publicationRevoked && !state.meta?.withdrawn ? state.conn?.homeIncomplete : null;
+        const incompleteCards = incomplete?.cards || [];
+        const incompleteText = incomplete ? (incompleteCards.length ? `${incompleteCards.length} 张卡未齐` : '部分未齐') : '';
+        const incompleteTitle = incomplete ? (incompleteCards.length ? `${incompleteCards.join('、')}暂未读齐 · 点一下重读` : '首页部分读数暂未齐 · 点一下重读') : '';
+        baseTitle = disconnected ? '点一下重连' : incompleteTitle || '点一下重读';
+        if (!result) at.title = baseTitle;
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
         // 对话页可能还在合并刷新，按已经画出的那份报时，撤回时也同步清空。
         const shown = readPrimary?.(nextViewer);
@@ -1958,15 +1971,16 @@
         const stamp = shown ? shown.at : primary ? state.conn.primaryAt : Object.hasOwn(state, 'readingAt') ? state.readingAt : state.shownAt;
         if (stamp) readingPath = shown ? shown.path : primary ? state.conn.primaryPath : state.readingPath;
         readingAt = stamp || (!shown && state.data && !state.meta?.withdrawn && !state.meta?.publicationRevoked ? readingAt : null);
-        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt) || time(readingAt)} 读到` : '';
+        const atText = readingAt ? `${window.Live?.detailReadTime?.(readingPath, readingAt, disconnected || state.meta?.source === 'fallback') || cutoffStamp(readingAt)} 读到` : '';
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
+        const readyLabel = readingLabel ? (incompleteText ? `${readingLabel} · ${incompleteText}` : readingLabel) : '';
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
         const revoked = !disconnected && state.meta?.publicationRevoked;
         const homeSummary = revoked && state.conn?.homePublication;
         label = stage === 'off' ? '关机了' : disconnected ? '连不上'
           : homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
-          : readingLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
+          : readyLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
             : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText())
             : state.phase === 'ready' && !state.conn?.primaryPending ? '刷新' : pendingLabel);
         at.classList.toggle('is-retrying', retry || !!state.readFailed && !disconnected && state.meta?.source !== 'fixture');
@@ -1974,6 +1988,7 @@
       },
     };
     pillHooks.add(c => { if (last && !paused) api.set({ ...last, conn: c }); });
+    onBeijingDayChange(() => { if (last && !paused) api.set(last); });
     return api;
   }
 
@@ -2316,8 +2331,16 @@
     const hit = visible.find(card => card.key === departingCard?.id) || visible[0];
     return hit && { key: hit.key, top: hit.rect.top };
   }
+  // 只随这条历史记录交接阅读状态，不携带正文或续页游标。
+  let listPosition;
+  function rememberList(capture) {
+    listPosition = capture;
+    window.addEventListener('pagehide', () => { clearTimeout(scrollSave); saveFolds(); });
+    return navigationType === 'back_forward' ? returned?.list : null;
+  }
   function saveFolds() {
     try { history.replaceState({ ...history.state, liveUI: {
+      ...(listPosition && { list: listPosition() }),
       folds: Object.fromEntries([...folds].map(([key, btn]) => [key, btn.getAttribute('aria-expanded') === 'true'])),
       // 确认中再次切版，页面还短，不能把尚未还原的阅读位置改记为页首。
       ...(switched && pendingPosition
@@ -2473,17 +2496,17 @@
     const back = () => window.scrollTo({ left: returned.x, top: returned.y, behavior: 'instant' });
     back();
     if (typeof ResizeObserver !== 'function') return;
-    // 正文是读到数据以后才一段段长出来的：页面每变一次高就再落回原处，停稳 1.5 秒、本人自己动了或过了 8 秒才放手；
+    // 正文是读到数据以后才一段段长出来的：页面每变一次高就再落回原处，停稳 1.5 秒、本人自己动了或过了 8 秒就放手，列表补页可等满一笔读数；
     // 这段时间里换数据不再按可见那一行顶住位置（anchor），免得两边互相拉。
     const inputs = ['wheel', 'touchstart', 'keydown', 'pointerdown'];
     let settle;
     const stop = () => { restoring = false; grow.disconnect(); clearTimeout(timer); clearTimeout(settle); inputs.forEach(type => window.removeEventListener(type, stop, true)); };
     const wait = () => {
       clearTimeout(settle);
-      if (!headerReload || Math.abs(scrollY - returned.y) <= 1) settle = setTimeout(stop, 1500);
+      if (!headerReload && !returned.list || Math.abs(scrollY - returned.y) <= 1) settle = setTimeout(stop, 1500);
     };
     const grow = new ResizeObserver(() => { back(); wait(); });
-    const timer = setTimeout(stop, 8000);
+    const timer = setTimeout(stop, returned.list ? window.Live.readWait || 28000 : 8000);
     restoring = true;
     inputs.forEach(type => window.addEventListener(type, stop, { capture: true, passive: true }));
     grow.observe(document.body);
@@ -2602,19 +2625,29 @@
     plot.style.touchAction = 'pan-y pinch-zoom';
     plot.addEventListener('pointerdown', e => {
       if (e.pointerType === 'mouse') return;
+      const control = e.target.closest?.('.vz-chip-cell,button,a,input,select,textarea,summary,[role="button"]');
+      touch = { id: e.pointerId, x: e.clientX, y: e.clientY, was: pinned, moved: false, control };
+      // 小图在按钮里面。轻点交给按钮，确认横拖后才让图接管。
+      if (control) return;
       e.preventDefault();
-      touch = { id: e.pointerId, x: e.clientX, y: e.clientY, was: pinned, moved: false };
       pinned = true; pinnedPlot = { plot, clear }; at(e); plot.setPointerCapture(e.pointerId);
     });
     plot.addEventListener('pointermove', e => {
       if (e.pointerType === 'mouse') { pinned = false; if (pinnedPlot?.plot === plot) pinnedPlot = null; at(e); }
       else if (touch?.id === e.pointerId) {
-        touch.moved ||= Math.hypot(e.clientX - touch.x, e.clientY - touch.y) * (window.visualViewport?.scale || 1) > 6;
+        const dx = e.clientX - touch.x, dy = e.clientY - touch.y;
+        const moved = Math.hypot(dx, dy) * (window.visualViewport?.scale || 1) > 6;
+        if (touch.control && !touch.moved) {
+          if (!moved || Math.abs(dx) <= Math.abs(dy)) return;
+          pinned = true; pinnedPlot = { plot, clear }; plot.setPointerCapture(e.pointerId);
+        }
+        touch.moved ||= moved;
         at(e);
       }
     });
     plot.addEventListener('pointerup', e => {
       if (touch?.id !== e.pointerId) return;
+      if (touch.control && !touch.moved) { touch = null; return; }
       const close = touch.was && !touch.moved;
       touch = null;
       if (close) clear(); else at(e);
@@ -2687,9 +2720,13 @@
     return cancel;
   }
   let lampOffset = 0;
+  // 详情首读已明确失败，交还正文区显示原因。订阅与页眉重读仍然有效。
+  const detailFailure = s => !s.data && !s.publicPaused && !s.meta?.publicationRevoked && !s.meta?.withdrawn &&
+    ([408, 429].includes(s.meta?.status) || s.meta?.status >= 500 || s.readFailed || s.meta?.readFailed || s.phase === 'retry');
+  const reconnectDetail = '详情暂时没读到，正在自动重连。也可以点页顶的读数重试。';
   const retryingRead = state => (state?.phase === 'none' || state?.readFailed) && !state.publicPaused &&
     !state.meta?.publicationRevoked && !state.meta?.withdrawn &&
-    (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || state.meta?.status === 429 || state.meta?.status >= 500);
+    (state.meta?.status === 0 && state.phase === 'none' && state.readFailed || [408, 429].includes(state.meta?.status) || state.meta?.status >= 500);
   function reading(el, { ghost: inner = ghost.card(), name = '', publicName = '', waitName, inline = false, startedAt,
     retry = !!name && (typeof inner === 'function' || inner.includes('fog__head')) } = {}) {
     const fog = document.createElement(inline ? 'span' : 'div');
@@ -2753,11 +2790,11 @@
         const keep = [...el.children].filter(c => c.matches('[data-keep]')).at(-1);
         if (keep) keep.after(fog); else el.prepend(fog);
       }
-      if (next === 'gone' || next === 'unavailable' && say) {
+      if (next === 'gone' || next === 'unavailable') {
         stop();
         fog.innerHTML = next === 'gone'
           ? (label ? '<p class="card__head fog__head"><span class="lamp" aria-hidden="true"></span><span class="head__lead fog__name">' + esc(label) + '</span></p>' : '') + '<p class="fog__say">' + esc(say) + '</p>'
-          : '<p class="fog__say"><span class="lamp" aria-hidden="true"></span>' + say + '</p>';
+          : '<p class="fog__say"><span class="lamp" aria-hidden="true"></span>' + (say || waitMissingHtml(state?.nextAt, '', state?.readFailed)) + '</p>';
         seen = true;
       } else {
         if (!fog.querySelector(held ? '.fog__stage' : '.wait') || held !== fog.held || template !== fog.template || label !== fog.label) {
@@ -3073,5 +3110,6 @@
     };
   }
   window.LiveUI = { guideNameMasked, guideAlias, projectGuideLink, artifactOpenNote,
-    lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
+    detailFailure, reconnectDetail, rememberList,
+    lineIcon, markLiveView, listAudience, refillList, refreshList, issueHandling, memorySpec, laptopClock, laptopConnection, laptopOfflineSince, laptopUnavailableText, phoneLampLevel, lowBatteryLevel, phoneOnlineHealthy, justSaved, savedWrite, savedItemClosures, savedReminder, confirmedItemState, restoreBack, programName, itemOrigin, itemOriginHtml, collectionText, archiveStamp, cutoffStamp, accumulatingText, offline, offlineCardText, isReadingCutoff, sameReadingReason, isStale, staleText, olderNote, blockNote, isCutoffNote, sameCutoffNote, withoutSnapshotCutoff, isMissingText, hiddenMore, visitorBlock, visitorFieldKind, hiddenReadingTag, projectNameTag, artifactOpenTag, projectHeadline, projectAmount, visitorPrivateTag, visitorPrivateText, visitorRewrittenTag, visitorRewrittenField, visitorLabel, labeledHtml, changeMark, changeHtml, visitorWholeHidden, privateDownload, trustText, visibilityNote, visitorHiddenMark, visitorHiddenTag, blockSentence, fieldText, capText, you, chatJoinedReply, chatPreviewSummary, chatStart, chatWaitLabel, chatProgressText, chatShortName, fieldHtml, mergePrivateRows, privateSummary, itemIntent, itemReopenAction, itemLabels, itemTextUnits, addressed, publicationNote, itemAmountTag, itemTitleMark, itemExplanation, itemTitleField, privateField, itemReceipt, itemFeedback, choiceText, writeItems, showItemDialog, confirmItems, saveItems, itemWriting, itemWriteAction, actionAt, knowledgeCells, esc, sp, nowrap, displayCutoff, dottedParts, withChevron, time, date, onBeijingDayChange, ago, minutes, gb, status, head, actions, goActions, artifactAction, copy, flash, topbar, connection, rememberHeaderPosition, restoredHeaderPosition: () => headerReload, publicPause, html, list, fold, shouldFold, shouldFoldList, anchorFold, fitNativeFolds, pointing, seen, swapped, chartReadings, guard, anchor, reading, againSay, againMark, waitMissing, waitMissingHtml, busyHtml, waitCell, waitLine, waitText, waitBusy, isBusy, isWait, isAgain, waitWord, againWord, paintWaits, waitLeft, waitTick, ghost, order, land, chatActivity, receiptText, pruneReceipts, coldCopyState, backupSummary, trafficBytes, separateTraffic, separateTrafficNote, near };
 })();

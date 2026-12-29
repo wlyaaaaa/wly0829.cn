@@ -576,7 +576,8 @@
   function renderHeading(d) {
     if (listWithdrawal) { missing(listWithdrawal, true); return true; }
     const board = boardOf();
-    const temporary = !board && d?.q === 'unknown' && !U.offline?.() && [404, 503].includes(recentState?.meta?.status);
+    const temporary = !board && d?.q === 'unknown' && !U.offline?.() &&
+      (recentState?.readFailed || [404, 408, 429, 500, 502, 503, 504].includes(recentState?.meta?.status));
     if (temporary) missing(U.againWord, true);
     else if (board) {
       const reading = boardReading(board) ?? d;
@@ -616,7 +617,7 @@
   let listShown = false;
   function markList(shown, home) {
     U.chatFields.shownHome = shown && viewer === 'owner' ? home : null;
-    if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null);
+    if (shown || listShown) window.LiveView?.shown?.(shown ? viewer : null, !!shown, activeListState?.meta?.source === 'fallback');
     listShown = shown;
   }
   function render(d, at) {
@@ -1632,7 +1633,7 @@
   }, phase(s) {
     if (!listShown && s.listView) {
       const { kind, done } = s.listView;
-      window.LiveView?.shown?.(listWithdrawal && kind === 'owner' ? null : kind, done);
+      window.LiveView?.shown?.(listWithdrawal && kind === 'owner' ? null : kind, done, s.meta?.source === 'fallback');
     }
   } }));
   window.Live.watch('chats', { window: '72h' }, forPairing({ data(d, meta) {

@@ -57,7 +57,7 @@
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
 | work.js:314 | 主动改进（已撤）“怎么干”卡：“以前做的是接 AI 和程序递来、别的类都不管的毛病和可改进处，由 AI 核实后一件件跟进。” | 这一类撤掉以前管什么 | PCConfig `tools/remote-computer-mcp/automation/how_to_copy.py` 主动改进那几句；这一类已撤、原句不再变，只有它恢复或改了范围才跟着改。别的已撤类的这张卡直接取回包 `how_to.description`，只有主动改进这一句是写死的（后台那几句还是现在时，直接取会读成仍在接活） |
-| work.js:235 | 传到云端的关机依据不带实况读数，外部定期检查两个入口 | 区分电脑失联和单个入口故障 | 对照[回源说明](publish-and-scan.md#edgeone-live-函数单独发布)和 PCConfig `docs/runtime/dashboard-api-contract.md`。Windows 正常关机凭据和 Cloudflare 双入口探测分开核。后者每分钟一次，10 分钟是记录最长有效期。 |
+| work.js:235 | 传到云端的关机依据不带实况读数，外部定期检查两个入口 | 区分电脑失联和单个入口故障 | 对照[回源说明](publish-and-scan.md#cloudflare-live-函数单独发布)和 PCConfig `docs/runtime/dashboard-api-contract.md`。Windows 正常关机凭据和 Cloudflare 双入口探测分开核。后者每分钟一次，10 分钟是记录最长有效期。 |
 
 ## 通知发送回执（`site-v2/live/notifications/`）
 

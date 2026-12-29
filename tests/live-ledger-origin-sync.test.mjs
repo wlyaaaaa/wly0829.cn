@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
-import edge from '../edge/edgeone/edge-functions/[[path]].js';
+import edge from './cloudflare-edge-loader.mjs';
 
 const clientSource = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
 const boardSource = readFileSync(new URL('../site-v2/live/ledger/board.js', import.meta.url), 'utf8');
@@ -177,6 +177,7 @@ test('live-client originSync bypasses browser-direct OSS, strips stale ETag/gene
   };
   vm.runInNewContext(clientSource, ownerSandbox);
   await ownerSandbox.window.Live.get('ledger', {}, undefined, true, undefined, { originSync: true });
+  assert.equal(ownerSeen[0].url, ORIGIN_PREFIX + 'ledger?opened=page/ledger');
   assert.equal(ownerSeen[0].headers['X-Cockpit-Device'], ownerToken);
   assert.equal(ownerSeen[0].headers['X-Live-Origin-Sync'], undefined);
 });
@@ -197,7 +198,7 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
   const empty = () => '', waiting = text => text || '正在读';
   const LiveUI = {
     esc: s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
-    fieldText: field, fieldHtml: field,
+    fieldText: field, fieldHtml: field, cutoffStamp: at => LiveTape.clock(at),
     visitorLabel: empty, visitorFieldKind: (row, keys) => [].concat(keys).map(k => row.visitor_labels?.[k]).find(Boolean), visitorHiddenTag: empty, itemAmountTag: empty,
     markLiveView() { events.set('marked', sandbox.location.search); },
     visitorWholeHidden: row => Boolean(row?.whole_hidden),
@@ -288,7 +289,7 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
   return { sandbox, root, events, clickButton, html: () => lastHtml };
 }
 
-test('board.js + live-client + EdgeOne: OSS Page 1 -> click 看更早的 syncs head from origin and appends on FIRST click without 这一页没读到', async t => {
+test('board.js + live-client + Cloudflare: OSS Page 1 -> click 看更早的 syncs head from origin and appends on FIRST click without 这一页没读到', async t => {
   const tOss = '2026-12-25T10:00:00.000Z';
   const tOrigin = '2026-12-25T10:05:00.000Z';
   const now = Date.parse('2026-12-25T10:06:00.000Z');
@@ -362,7 +363,7 @@ test('board.js + live-client + EdgeOne: OSS Page 1 -> click 看更早的 syncs h
   await waitFor(() => page.html().includes('源站第四条'), 'origin-synced page 2 render');
 
   // Verify clean first-click append: all 4 origin rows shown, zero error message, zero stale OSS rows spliced,
-  // zero duplicate cursor=50 request, X-Live-Origin-Sync sent to EdgeOne but never leaked to origin.
+  // zero duplicate cursor=50 request, X-Live-Origin-Sync sent to Cloudflare but never leaked to origin.
   const html = page.html();
   assert.ok(html.includes('源站第一条') && html.includes('源站第二条') && html.includes('源站第三条') && html.includes('源站第四条'));
   assert.ok(!html.includes('旧批第一条'), 'must not splice stale OSS rows with origin rows');

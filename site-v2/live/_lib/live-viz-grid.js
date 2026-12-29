@@ -33,6 +33,8 @@
     backup_process_interrupted: '备份做到一半被打断',
     backup_run_result_missing: '只记了开始时间，回执没写结果',
     wechat_hot_resource_busy: '微信正占着文件',
+    backup_io_or_dependency_failure: '文件读写或依赖出错',
+    backup_source_selection_changed_during_collection: '采集期间源文件清单变化',
     backup_sqlite_capture_failed: '没能备好数据库文件',
     backup_vss_cleanup_failed: '备份后没能清理卷影快照',
     backup_vss_delete_target_not_unique: '清理时无法确定唯一的卷影快照',
@@ -41,10 +43,14 @@
     complete_with_skipped_files: '备份完成，有文件跳过',
   };
   function backupFailureReason(value) {
-    if (typeof value === 'string') return Object.hasOwn(BACKUP_FAILURES, value) ? BACKUP_FAILURES[value] : value;
+    if (typeof value === 'string') {
+      const code = value.trim();
+      if (Object.hasOwn(BACKUP_FAILURES, code)) return BACKUP_FAILURES[code];
+      return /^[a-z][a-z0-9_]*_[a-z0-9_]*$/i.test(code) ? '回执只给了错误代码，具体原因不明' : value;
+    }
     if (value && typeof value === 'object') {
-      const key = typeof value.text === 'string' ? 'text' : typeof value.value === 'string' ? 'value' : '';
-      return key && Object.hasOwn(BACKUP_FAILURES, value[key]) ? { ...value, [key]: BACKUP_FAILURES[value[key]] } : value;
+      const key = ['value', 'text', 'label'].find(k => typeof value[k] === 'string');
+      if (key) return { ...value, [key]: backupFailureReason(value[key]) };
     }
     return value;
   }
@@ -81,6 +87,12 @@
     .replace(/软件没有列出取回了哪些文件/, '没记取回了哪些文件')
     .replace(/现有记录只覆盖文件恢复操作，离线整机还原没有可查的记录/, '这页只记文件恢复，整机还原不在这里记') : value;
   const pending = c => { const values = [c.waiting, c.stable].filter(n => n != null); return { target: c.target, count: values.length ? values.reduce((a, n) => a + n, 0) : null, q: values.length < 2 || partial(c, 'waiting') || partial(c, 'stable') ? 'partial' : 'ok' }; };
+  // 已传件数和整轮核对是两件事。旧清单只有已上传待核对数。
+  function cloudPending(copy) {
+    if (!copy || copy.failed > 0 || copy.error || copy.outcome?.state === 'failed' || copy.stale
+        || ['failed', 'missing', 'gap', 'stale'].includes(copy.state)) return false;
+    return copy.copy_evidence ? copy.copy_evidence.state === 'unknown' : copy.state === 'partial' && copy.unconfirmed > 0;
+  }
   function copyState(copy) {
     if (copy?.required === false) return 'none';
     if (!copy || ['unknown', 'offline'].includes(copy.state)) return 'unknown';
@@ -329,5 +341,5 @@
       else list._place = warningBatches(list, groups, rows.length, old?.place);
     }
   }
-  window.LiveDataViz = { nextBatch, warningBatches, backupMember, backupTable, partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
+  window.LiveDataViz = { nextBatch, warningBatches, backupMember, backupTable, partial, bytes, count, gap, pair, transferUnit, transferCount, photoUploadWait, photoQueue, photoReadFailure, cloudPending, tone, backupText, copyState, protection, backupCounts, backupTotals, grid, cell, progress, spaceData, sizeEvidence, sourceSubset, sourceSubsetParts, imageBackupGaps, imageBackupResult, backupFailureReason, backupRestoreNote };
 })();

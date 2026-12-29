@@ -42,8 +42,8 @@
       const pageText = pages > 1 ? ` · 第 ${page + 1}/${pages} 页` : controls ? ` · 每页 ${size} 条` : '';
       U.html(host, `${paint(page * size, (page + 1) * size) || `<p>${empty}</p>`}
         <div class="pp-page"><span>共 ${fmt(total)} 条${pageText}</span>
-        ${controls ? `<button class="more" type="button" data-step="-1"${page ? '' : ' disabled'}>‹ 上一页</button>
-        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled'}>下一页 ›</button>` : ''}
+        ${controls ? `<button class="more" type="button" data-step="-1"${page ? '' : ' disabled title="已是第一页，不能再往前翻"'}>‹ 上一页</button>
+        <button class="more" type="button" data-step="1"${page + 1 < pages ? '' : ' disabled title="已到末页，不能再往后翻"'}>下一页 ›</button>` : ''}
         ${cutoff ? `<small class="pp-page-cut">${esc(cutoff)}</small>` : ''}</div>`, false);
     };
     host.onclick = async event => {
@@ -208,7 +208,7 @@
         const version = start + i + 1;
         return `<div><i></i><b>${noBreak(`第 ${version} 版`)}${version === timeline.length ? ' · ' + noBreak('现在用的') : ''}</b><small>${safe(date(at, stamp))}</small></div>`;
       }).join('')}</div>
-        ${timeline.length > 5 ? `<div class="pp-page"><button class="more" data-direction="1"${start ? '' : ' disabled'}>‹ 更早</button><button class="more" data-direction="-1"${page > 0 ? '' : ' disabled'}>更新 ›</button></div>` : ''}`, false);
+        ${timeline.length > 5 ? `<div class="pp-page"><button class="more" data-direction="1"${start ? '' : ' disabled title="已到最早的记录，不能再往前翻"'}>‹ 更早</button><button class="more" data-direction="-1"${page > 0 ? '' : ' disabled title="已到最新的记录，不能再往后翻"'}>更新 ›</button></div>` : ''}`, false);
       host.onclick = event => {
         const button = event.target.closest('[data-direction]');
         if (button && !button.disabled) draw(page + Number(button.dataset.direction));

@@ -536,6 +536,7 @@ function loadLaptop() {
     waitMissing: () => '待补读数',
     offlineCardText: () => '这块没存下来',
     fieldHtml: v => String(v ?? ''),
+    cutoffStamp: auto.automaticTime,
     laptopClock: () => Date.parse('2026-12-25T10:00:00+08:00'),
     laptopConnection: x => x,
     laptopUnavailableText: () => '',
@@ -624,7 +625,10 @@ test('日用软件临时失败保留名单，明确撤回清除名单和日用�
   section('software').data({ items: [], total: 0 }, { viewer });
   const panel = () => getEl('daily-software').innerHTML, monitor = () => getEl('monitor').innerHTML;
   for (const status of [410, 404]) {
-    const { live, calls } = harness('environment/', true);
+    const { live, calls, env } = harness('environment/', true);
+    // 本例专测源站名单的保留与撤回，独立的备用目录请求不能消费下一笔源站回包。
+    const origin = env.fetch;
+    env.fetch = (url, init) => String(url).includes('.oss.') ? Promise.resolve(new Response(null, { status: 503 })) : origin(url, init);
     const resource = 'projects/pcconfig/records', query = { section: 'software_versions' };
     live.watch(resource, query, daily);
     const send = async response => {

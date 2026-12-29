@@ -1073,8 +1073,15 @@ def prepare(source, base, prefix, output, origin='https://wly0829.cn', allow_tes
 
 
 def release_identity(manifest, manifest_sha256):
-    return {'release_id': manifest['release_id'], 'manifest_sha256': manifest_sha256,
-            'source_commit': manifest.get('source_commit', 'Unknown')}
+    identity = {'release_id': manifest['release_id'], 'manifest_sha256': manifest_sha256,
+                'source_commit': manifest.get('source_commit', 'Unknown')}
+    # 选页可能留着旧项目页。只给最终清单中有对象且引用唯一的周清单。
+    cloud = manifest.get('oss', {})
+    weekly = 'live/project/weekly-new.json'
+    key = cloud.get('objects', {}).get(weekly, {}).get('key')
+    if key and {k for k in cloud.get('reference_keys', ()) if k.endswith('/' + weekly)} == {key}:
+        identity['weekly_new_key'] = key
+    return identity
 
 
 def finalize_dist(dist, full=False, timings=None, source_commit=None, html_files=None):

@@ -278,6 +278,7 @@
   const md = (t) => { const d = bj(t); return `${d.getUTCFullYear() === bj(Date.now() / 1000).getUTCFullYear() ? '' : d.getUTCFullYear() + '-'}${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; };
   const hm = (t) => { const d = bj(t); return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; };
   const weekday = (t) => WEEK[bj(t).getUTCDay()];
+  const actualToday = t => !isOffline() && dayStart(t) === dayStart(new Date(window.Live?.clock?.() ?? Date.now()).getTime() / 1000);
   const dayStart = (t) => Math.floor((t + BJ) / 86400) * 86400 - BJ;
   const sec = (iso) => Date.parse(iso) / 1000;
   const dayLabel = (s) => { const t = sec(`${s}T00:00:00+08:00`); return { md: md(t), wd: weekday(t), t }; };
@@ -579,15 +580,16 @@
       }
       // 字宽按汉字 11.5、别的 6.8 估；挨着上一个、或挤到“现在”的就不写
       const width = (s) => [...s].reduce((a, c) => a + (/[一-鿿]/.test(c) ? 11.5 : 6.8), 0);
+      const endLabel = !actualToday(to) ? md(to) + ' ' + hm(to) : opts.actualEnd ? hm(to) : '现在';
       let end = -99;
       const out = [];
       for (const [t, text, year] of ticks) {
         const xx = x(t), tw = width(text), start = xx < 20 ? xx : xx - tw / 2;
-        if (start + tw > w - 44 || start < end + 14) continue;
+        if (start + tw > w - Math.max(44, width(endLabel) + 14) || start < end + 14) continue;
         out.push(`<span class="vz-tl__tick${xx < 20 ? ' is-start' : ''}${year ? ' is-year' : ''}" style="left:${xx.toFixed(1)}px">${esc(text)}</span>`);
         end = start + tw;
       }
-      out.push(`<span class="vz-tl__tick is-now" style="right:0">${opts.actualEnd || isOffline() ? hm(to) : '现在'}</span>`);
+      out.push(`<span class="vz-tl__tick is-now" style="right:0">${endLabel}</span>`);
       r.axis.innerHTML = out.join('');
     }
 
@@ -1066,6 +1068,8 @@
       next.hidden = !expanded || remote === false || count === 0;
       next.disabled = busy;
       btn.disabled = busy && !expanded;
+      next.title = busy ? '正在读取更多记录' : '';
+      btn.title = btn.disabled ? next.title : '';
       if (!next.hidden) next.textContent = count == null ? '继续显示' : `再显示 ${count} 条`;
     }
     function renderBatch(count, append = false) {
@@ -1143,7 +1147,7 @@
     const at = !missing && (r.text == null ? number : typeof r.text === 'string') ? typeof r.at === 'number' ? r.at : sec(r.at) : NaN;
     const series = meta.series?.find(s => s.id === id);
     const from = sec(series?.from ?? meta.from), to = sec(series?.to ?? meta.to);
-    const short = !(to - from > 36 * 3600) && dayStart(at) === dayStart(Number.isFinite(to) ? to : Date.now() / 1000);
+    const short = actualToday(at) && !(to - from > 36 * 3600) && dayStart(at) === dayStart(Number.isFinite(to) ? to : Date.now() / 1000);
     const time = Number.isFinite(at) ? `<time data-reading-id="${esc(id)}" data-at="${at}">${r.dateOnly ? md(at).slice(-5) : short ? hm(at) : md(at).slice(-5) + ' ' + hm(at)}</time>` : '';
     const note = [time, field(r.caption)].filter(Boolean).join(' · ');
     const main = r.text != null ? field(r.text, '读数', 'body', true) : value == null ? missingReading(meta, true) : number
@@ -1239,6 +1243,7 @@
           const cell = cells.get(c.key);
           cell.item = c;
           cell.b.disabled = c.liveOnly === true;
+          cell.b.title = cell.b.disabled ? '只有当前读数，不能查看历史曲线' : '';
           if (opts.reading) {
             const label = cell.b.querySelector('.vz-chip-cell__k');
             label.title = sp(c.label); html(label, field(c.label, '读数', 'label'), false);

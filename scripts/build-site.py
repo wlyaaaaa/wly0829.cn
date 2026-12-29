@@ -39,6 +39,7 @@ LEGACY_REDIRECTS = {
 }
 sys.path.insert(0, str(ROOT / 'scripts'))
 sys.path.insert(0, str(ROOT / 'scripts/content-refresh'))
+import oss_origins
 import rules_snapshot
 from selected_publish import private_repos, strip_private_sources
 
@@ -155,14 +156,17 @@ def controls(dist, live_projects=None):
             f'</head><body><p>正在打开{label}… <a href="{target}">打开{label}</a></p></body></html>\n',
             encoding='utf-8',
         )
+    detail_pages = {f'live/{name}/index.html' for name in (
+        'item', 'issue', 'chat', 'task', 'backup', 'records',
+        'automation/run', 'automation/category', 'automation/how', 'automation/work')}
     urls = []
     for path in sorted(dist.rglob('*.html')):
-        if path.relative_to(dist).as_posix() in verification_files:
+        rel = path.relative_to(dist).as_posix()
+        if rel in verification_files or rel in detail_pages:
             continue
         text = path.read_text(encoding='utf-8')
         if re.search(r'<meta\b[^>]*name=["\']robots["\'][^>]*content=["\'][^"\']*noindex', text, re.I):
             continue
-        rel = path.relative_to(dist).as_posix()
         if rel == 'live/project/index.html':
             names = live_projects or {}
             path.write_text(text.replace('</head>', project_head(names) + '</head>', 1), encoding='utf-8', newline='')
@@ -275,15 +279,15 @@ def connect_cockpit(dist, live_ids=None):
         for button in buttons:
             button['href'] = target
         cover_id = cover_links.get(path.parent.name)
-        if cover_id and path.with_name('project.html').is_file():
+        if path.with_name('project.html').is_file():
             cover_buttons = data['project'][0].setdefault('buttons', [])
             # 专用按钮图由讲解页在核过实况内容后登记。
-            if (cover_label in config.get('buttonArt', {})
+            if (cover_id and cover_label in config.get('buttonArt', {})
                     and not any(button['label'] in {'看实况', cover_label} for button in cover_buttons)):
                 button = {'label': cover_label, 'href': '/live/project/?id=' + cover_id}
                 cover_buttons.append(button)
                 buttons.append(button)
-            if live_ids is not None and any(b.get('href') == '/live/project/?id=' + cover_id for b in cover_buttons):
+            if cover_id and live_ids is not None and any(b.get('href') == '/live/project/?id=' + cover_id for b in cover_buttons):
                 live_ids.add(cover_id)
             if config.get('repository') and not any(b['label'] == '看源码' for b in cover_buttons):
                 button = {'label': '看源码', 'href': 'https://github.com/' + config['repository']}
@@ -298,16 +302,27 @@ def connect_cockpit(dist, live_ids=None):
 def visitors(dist, runtime, redirects):
     """Keep the existing visitor and email behavior in byte-identical OSS assets."""
     scripts = {'data-site-visitors': 'visitor-beacon.js', 'data-footer-email-copy': 'footer-email-copy.js'}
+    immediate_refresh = re.compile(
+        r'<meta\b(?=[^>]*\bhttp-equiv=["\x27]refresh["\x27])(?=[^>]*\bcontent=["\x27]\s*0\s*;)',
+        re.I,
+    )
+    origin = oss_origins.configured_base()
+    hint = f'<link rel="preconnect" href="{origin}" crossorigin>'
     for name in scripts.values():
         runtime.copy(ROOT / 'scripts' / name, dist / '_site' / name)
     for path in dist.rglob('*.html'):
         relative = path.relative_to(dist).as_posix()
-        if relative in CV_ENTRIES or relative in redirects or relative == 'baidu_verify_codeva-DRgaQnAmTK.html':
+        if relative == 'baidu_verify_codeva-DRgaQnAmTK.html':
             continue
-        body = runtime.visitor_html(path.read_text(encoding='utf-8'))
-        for marker, name in scripts.items():
-            body = re.sub(r'<script ' + marker + r'>[\s\S]*?</script>',
-                          f'<script {marker} src="/_site/{name}"></script>', body)
+        body = path.read_text(encoding='utf-8')
+        if relative not in CV_ENTRIES and relative not in redirects and not immediate_refresh.search(body):
+            body = runtime.visitor_html(body)
+            for marker, name in scripts.items():
+                body = re.sub(r'<script ' + marker + r'>[\s\S]*?</script>',
+                              f'<script {marker} defer src="/_site/{name}"></script>', body)
+        if not re.search(r'<link\b(?=[^>]*\brel=["\x27]preconnect["\x27])[^>]*\bhref=["\x27]' +
+                         re.escape(origin) + r'/?["\x27]', body, re.I):
+            body = re.sub(r'<head\b[^>]*>', lambda m: m[0] + hint, body, count=1, flags=re.I)
         path.write_text(body, encoding='utf-8', newline='')
 
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import edge from '../edge/edgeone/edge-functions/[[path]].js';
+import edge from './cloudflare-edge-loader.mjs';
 import { harness } from './live-client-harness.mjs';
 
 const host = 'wly0829.cn', base = 'https://live.wly0829.cn/computer-access/live/v1/';
@@ -63,8 +63,8 @@ test('初查、502 和同步 504 重读按解析完成时刻判龄，仍拒未�
     if (url.includes('host-watch')) return Response.json({ state: 'online', checked_at: iso(now) });
     if (url.includes('/generations/')) return ok();
     if (!url.endsWith('index.json')) { origin++; return new Response(null, { status: status || 503 }); }
-    const headers = { ETag: '"index"' };
-    if (init.headers['If-None-Match']) { confirms++; return new Response(null, { status: 304, headers }); }
+    const headers = { ETag: `"index-${status}-${future}-${origin}"` };
+    if (init.headers['If-None-Match'] === headers.ETag) { confirms++; return new Response(null, { status: 304, headers }); }
     const stamp = iso(now + (future ? 1201 : 200)), listed = !status || origin;
     const index = Response.json({ v: 1, ...publication, generations: [{ id: '1'.repeat(32), at: stamp,
       published_at: stamp, routes: listed ? { items: 'f'.repeat(64) } : {} }] }, { headers });
@@ -93,7 +93,8 @@ test('分组失败、七天摘要与明细、旧接口共用首次读取的 28 �
     env.AbortSignal = { timeout: delay => ({ end: ms + delay }), any: signals => signals.reduce((a, b) => a.end < b.end ? a : b) };
     env.fetch = async (url, { signal }) => {
       if (url.startsWith('/release-identity.json')) return Response.json({});
-      const route = url.startsWith(base) ? url.slice(base.length).split('&opened=')[0] : url.split('/').at(-1);
+      const endpoint = group ? base : base.replace('live.', 'mcp.');
+      const route = url.startsWith(endpoint) ? url.slice(endpoint.length).split('&opened=')[0] : url.split('/').at(-1);
       calls.push([route, signal.end]);
       if (route.endsWith('.state.json')) { ms += 4200; throw Error('timeout'); }
       if (route === 'automation?view=summary') { ms += 12000; return new Response(null, { status: 404 }); }
