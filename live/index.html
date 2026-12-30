@@ -727,8 +727,8 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: visible clip; overflow-wrap: anywhere;
 }
 @media (min-width: 1025px) {
-  #automation [data-key="excerpt"] .hc-fact { white-space: normal; }
-  #automation [data-key="excerpt"] .hc-fact wbr { display: revert; }
+  #automation .hc-fact { white-space: normal; text-overflow: clip; overflow-wrap: anywhere; }
+  #automation .hc-fact wbr { display: revert; }
 }
 @media (max-width: 1024px) {
   .page--live .board #chats[data-pic="right"] .card__body { padding-right: min(31%, 128px); }
