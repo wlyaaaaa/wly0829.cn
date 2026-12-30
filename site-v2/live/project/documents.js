@@ -173,7 +173,14 @@ export function mount(project, anchor, state, slot = false) {
         if (doc.body.hasAttribute('data-document-list')) list = current;
         frame.title = doc.title || '项目文档';
         size?.disconnect();
-        size = new ResizeObserver(() => { if (frame?.contentDocument === doc) frame.style.height = doc.body.offsetHeight + 'px'; });
+        let heightFrame = 0;
+        size = new ResizeObserver(() => {
+          if (heightFrame) return;
+          heightFrame = requestAnimationFrame(() => {
+            heightFrame = 0;
+            if (frame?.contentDocument === doc && doc.body) frame.style.height = doc.body.offsetHeight + 'px';
+          });
+        });
         size.observe(doc.body);
         doc.addEventListener('input', () => { editing = true; });
         // 文档区只读（M805：来访人备注功能废除，本人 11-24 21:57）：表单只用来筛选、翻页和返回，一律按 GET 重读，不写回后台

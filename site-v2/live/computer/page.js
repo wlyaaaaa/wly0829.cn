@@ -106,7 +106,10 @@
         recoveryPreview.hidden = true;
         el.after(recoveryPreview);
         return { set() {
-        if (stabilityWatch) return;
+        if (stabilityWatch) {
+          if (stabilityWatch === true && offline() && !offlineWait() && !stabilityDetail) U.html(el, '');
+          return;
+        }
         U.html(el, U.waitCell(U.waitWord));
         // 电脑连不上又没存下来：卡顶那行已经写了“这块没存下来”，下面不再写第二遍（r83 返修）
         const read = U.reading(el, { ghost: U.ghost.rows(1), name: '台式机稳不稳', startedAt: null });
@@ -2126,7 +2129,7 @@
       else {
         gfState();
         if (computer) { refresh(); renderHero(computer); renderStability(); drawExits(); }
-        else if (state.phase === 'gone') { paintWeave(charts); refresh(); }
+        else if (state.phase === 'gone') { paintWeave(charts); refresh(); renderStability(); }
       }
       bar?.set(state);
       Light.offline(state.offline);

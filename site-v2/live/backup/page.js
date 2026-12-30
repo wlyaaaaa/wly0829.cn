@@ -7,7 +7,7 @@
   let point = params.get('point'), pointShown = '';
   const route = path => path + (params.has('fixture') ? `${path.includes('?') ? '&' : '?'}fixture=${encodeURIComponent(params.get('fixture'))}` : '');
   let disconnected = false, nextAt = null;
-  const offline = () => U.offline?.() ?? disconnected, missing = (name = '一类备份') => offline() ? '这块没存下来，连上后补上。' : `${name}${U.againWord}`;
+  const offline = () => U.offline?.() ?? disconnected, missing = (name = '一类备份') => offline() ? U.offlineCardText('这块没存下来，连上后补上。') : `${name}${U.againWord}`;
   const stamp = (at, meta, label = '时刻') => at ? `${U.date(at)} ${U.time(at)}` : offline() ? '—' : U.collectionText(label, meta);
   const said = (value, what = '备份内容') => U.fieldHtml(value == null ? offline() ? '—' : U.waitMissing(nextAt) : value, { name: what, kind: viewer });
   const count = (item, key, format) => {
@@ -462,7 +462,7 @@
     const hasRestorePoint = Number(restore?.count) > 0 && restore?.q !== 'unknown' || !!latest;
     $('points-section').querySelector('.dossier-icon').dataset.icon = hasRestorePoint ? 'restore' : 'clock';
     const dates = [...new Set([restore?.earliest_date, restore?.latest_date].filter(Boolean))].join(' 至 ');
-    const restoreMissing = offline() ? '这块没存下来，连上后补上。' : U.waitMissing(nextAt, '恢复点清单没读到', restore?.read_error);
+    const restoreMissing = offline() ? U.offlineCardText('这块没存下来，连上后补上。') : U.waitMissing(nextAt, '恢复点清单没读到', restore?.read_error);
     const restoreResult = Object.hasOwn(set, 'restore_summary')
       ? restore?.count == null || restore.q === 'unknown' ? said(restore?.reason === '这次没有读到恢复点清单' ? U.waitMissing(nextAt, '', true) : restore?.reason || restoreMissing, '恢复点清单')
         : [restore.q === 'stale' && '上次记录', `恢复点 ${D.count(restore, 'count')} 个`, dates && `可退回 ${dates}`, restore.reason].filter(Boolean).map(value => said(value)).join(' · ')
@@ -787,7 +787,7 @@
           heroRead.set(state); copiesRead.set(state);
         }
         else if (!set && (state.meta?.status === 404 || U.detailFailure(state)))
-          showUnavailable(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这类备份记录' : state.hostOff ? missing() : U.reconnectDetail);
+          showUnavailable(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这类备份记录' : state.hostOff ? '电脑已关机，开机后可看。' : U.reconnectDetail);
         else if (set) renderSet();
         else if (bundle || state.phase === 'none') {
           showUnavailable();
@@ -808,7 +808,7 @@
           if (verificationRevoked) { assetLimit = 5; read.done(false); renderVerification(state.nextAt); }
           else if (!verification && (state.meta?.status === 404 || U.detailFailure(state))) {
             read.done(false);
-            U.html($('verified'), `<p class="fe-l3b-note">${esc(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这份核对记录' : state.hostOff ? missing() : U.reconnectDetail)}</p>`);
+            U.html($('verified'), `<p class="fe-l3b-note">${esc(state.meta?.status === 404 || state.meta?.withdrawn ? '没有这份核对记录' : state.hostOff ? '电脑已关机，开机后可看。' : U.reconnectDetail)}</p>`);
           }
           else if (verification) { renderVerification(); read.done(); }
           else { read.set(state); if (state.phase === 'none') U.html($('verified'), `<p class="fe-l3b-note">${state.offline ? esc(missing('这份备份核对的结果')) : U.waitMissingHtml(state.nextAt, '', state.readFailed)}</p>`); }

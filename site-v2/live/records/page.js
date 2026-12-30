@@ -51,7 +51,7 @@
   // 只有 403 表示不给公开；404/503 表示这块暂时取不到，不推断为私人内容。
   const locked = s => s.meta?.status === 403 && s.meta?.viewer?.kind === 'public';
   const batchReadBlocked = (meta, paused) => paused || meta?.status === 403 || meta?.withdrawn || meta?.publicationRevoked;
-  const missingText = (s, what = '这些记录') => s.offline || s.phase === 'gone' || U.offline?.() ? '这块没存下来，连上后补上。'
+  const missingText = (s, what = '这些记录') => s.offline || s.phase === 'gone' || U.offline?.() ? (s.hostOff ? '电脑已关机，开机后可看。' : U.offlineCardText('这块没存下来，连上后补上。'))
     : s.publicPaused && s.text ? s.text : s.meta?.withdrawn ? '没有这份记录'
     : s.meta?.error === 'live_invalid_cursor' ? '下一页的链接已失效，请刷新后再试。'
     : U.waitMissing(s.nextAt, '', s.readFailed || s.meta?.status >= 400);
@@ -86,7 +86,7 @@
     return companionFiles ? value.replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, year, month, day) =>
       `${year ? year + '年' : ''}${+month}月${+day}日`) : value;
   };
-  const text = s => s && typeof s === 'object' ? U.fieldHtml(s, { name: '记录内容', kind: recordViewer }) : U.fieldHtml(sp(format(s == null || U.offline?.() && s === '还没读到' ? U.offline?.() ? '这块没存下来，连上后补上。' : '记录里没有这一项' : s)), { name: '记录内容', kind: recordViewer });
+  const text = s => s && typeof s === 'object' ? U.fieldHtml(s, { name: '记录内容', kind: recordViewer }) : U.fieldHtml(sp(format(s == null || U.offline?.() && s === '还没读到' ? U.offline?.() ? U.offlineCardText('这块没存下来，连上后补上。') : '记录里没有这一项' : s)), { name: '记录内容', kind: recordViewer });
   const count = (n, source, key, unit = '') => { const partial = source?.lower_bound === true || source?.at_least === true || source?.isPartial === true || source?.q === 'partial' && (!source.partial || source.partial.includes(key));
     return n == null ? U.collectionText('', source, null, key) : `${partial ? '至少 ' : ''}${Number(n).toLocaleString('zh-CN')}${unit}${partial && source.gap ? ` · ${source.gap}` : ''}`; };
   const rowName = (r) => r.label === '' ? '' : r.label && r.label !== r.id ? r.label : meaning[r.id] || '这一类结果';
@@ -311,7 +311,7 @@
   }
   function group(title, data, note) {
     const rows = data?.items;
-    if (U.offline?.() && rows == null) return `<p class="rec-part">${text(title)}</p><p class="fe-l3b-note">这块没存下来，连上后补上。</p>`;
+    if (U.offline?.() && rows == null) return `<p class="rec-part">${text(title)}</p><p class="fe-l3b-note">${esc(U.offlineCardText('这块没存下来，连上后补上。'))}</p>`;
     return `<p class="rec-part">${text(title)}</p>${Array.isArray(rows) ? rows.length ? table(['原因或状态', '数量'], rows.map((r) => [
       `${U.labeledHtml(r, ['$', 'title', 'label', 'name'], '这项记录的名称', recordViewer, text(rowName(r)))}${marker(r, recordViewer, '这项记录的内容') ? `<small>${marker(r, recordViewer, '这项记录的内容')}</small>` : ''}`, text(count(r.count, r.q ? r : data, 'count')),
     ])) : '<p class="fe-l3b-note">这份范围内没有这一类记录</p>' : `<p class="fe-l3b-note">${esc(packetGap(projectRead, data))}</p>`}

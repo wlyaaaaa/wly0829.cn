@@ -2901,8 +2901,9 @@
     });
   }
   // 独立卡只认本组前后两次许可，不借共享页、不替首页或另一组作证。各自交付，不等慢组。
-  function homeGroupReadings(signal, cards, issued, token, file) {
+  function homeGroupReadings(signal, cards, issued, token, file, pending) {
     const groups = { items: itemKeys, chats: chatKeys, automation: ['automation'], backups: ['backups'], projects: [activeProjects], agents: ['agents'] };
+    pending.count = 0;
     file.homeGroupsPending = 0;
     for (const [name, keys] of Object.entries(groups)) {
       const path = keys[0];
@@ -2922,9 +2923,11 @@
         if (held?.generation === id && held.rules === rules) return held;
         discard();
       };
-      file.homeGroupsPending++;
+      pending.count++;
+      file.homeGroupsPending = pending.count;
       groupObject(signal, 'last', null, { name, keys: new Set(keys), previous }).then(({ routes, value }) => {
-        if (!current() || file.proof && value.rules !== file.proof.rules ||
+        const proof = fallbackFile?.proof || file.proof;
+        if (!current() || proof && value.rules !== proof.rules ||
             !keys.every(key => routes[key].viewer.device === 'none') ||
             ['automation', 'projects', 'agents'].includes(name) && !completeDetail(routes, name)) return;
         const packet = routes[path], data = packet.data;
@@ -2941,7 +2944,11 @@
         notify();
       }, error => { if (!cloudReadFailed(error)) discard(); })
       .finally(() => {
-        if (file.homeGroupsPending > 0 && --file.homeGroupsPending === 0 && fallbackFile === file) notify();
+        if (pending.count > 0) pending.count--;
+        if (fallbackFile?.homeGroups === cards) {
+          fallbackFile.homeGroupsPending = pending.count;
+          if (pending.count === 0) notify();
+        }
       });
     }
   }
@@ -2949,7 +2956,7 @@
     if (lastReading || publicPaused || document.hidden || keepPairedList(e)) return;
     const issued = chatPage ? ++readSequence : 0;
     const signal = AbortSignal.timeout(15000);
-    let homeGroups;
+    let homeGroups, homeGroupsPending;
     const request = lastReading = lastPublic(signal, (row, rules, audience) => {
       // 先从旧稿撤掉已不准看的读数。别路读不到时保留其余原稿，新稿核齐后再整份换。
       const old = fallbackFile;
@@ -3017,12 +3024,15 @@
           fallbackFile.records.set(item.path, recordList(fallbackFile, item.path, head));
       }
       fallbackFile.wait = keepList || keepLiveReadings(keepSection || keep && !!fallbackFile.resources[e.path]);
-      if (unfilteredHome && backupAllowed() && (file.directoryMissing || file.noHome)) {
-        if (homeGroups) file.homeGroups = homeGroups;
-        else {
-          const same = prior?.proof?.rules === file.proof?.rules && prior?.proof?.audience === file.proof?.audience;
-          homeGroups = file.homeGroups = same ? { ...prior?.homeGroups } : {};
-          homeGroupReadings(signal, homeGroups, issued, e.token, file);
+      if (unfilteredHome && backupAllowed() && (fallbackFile.directoryMissing || fallbackFile.noHome)) {
+        if (homeGroups) {
+          fallbackFile.homeGroups = homeGroups;
+          fallbackFile.homeGroupsPending = homeGroupsPending?.count || 0;
+        } else {
+          const same = prior?.proof?.rules === fallbackFile.proof?.rules && prior?.proof?.audience === fallbackFile.proof?.audience;
+          homeGroups = fallbackFile.homeGroups = same ? { ...prior?.homeGroups } : {};
+          homeGroupsPending = { count: 0 };
+          homeGroupReadings(signal, homeGroups, issued, e.token, fallbackFile, homeGroupsPending);
         }
       }
       for (const item of connectionEntries()) if (item.listeners.size) emit(item);

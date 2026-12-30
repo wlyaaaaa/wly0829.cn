@@ -302,14 +302,14 @@
     for (const r of [...items(d.due_today), ...items(d.items)]) if (r && typeof r === 'object' && r.id && !rows.has(r.id)) rows.set(r.id, { ...r, title: r.title ?? r.plain_title ?? r.text });
     const all = [...rows.values()], t = Date.parse(now) || Date.now(), start = dayStart(now), end = start + DAY_MS;
     const inGroup = g => items(d.items).length ? items(d.items).filter(r => r.group === g).length : null;
-    const owed = count(d.owed) ? d.owed : count(d.groups?.owed?.count) ? d.groups.owed.count : inGroup('owed');
-    const parked = count(d.parked) ? d.parked : count(d.groups?.parked?.count) ? d.groups.parked.count : inGroup('parked');
+    const owed = count(d.owed) ? d.owed : count(d.summary?.owed) ? d.summary.owed : count(d.groups?.owed?.count) ? d.groups.owed.count : inGroup('owed');
+    const parked = count(d.parked) ? d.parked : count(d.summary?.parked) ? d.summary.parked : count(d.groups?.parked?.count) ? d.groups.parked.count : inGroup('parked');
     // 今天要看的：约好今天看的，加上已经过了日子还没看的（overdue）；到点没看的排前面，其余照钟点
     const late = r => r.overdue === true || Date.parse(r.next_at) <= t;
     const today = all.filter(r => R.timed(r.next_at) && (Date.parse(r.next_at) < end && (Date.parse(r.next_at) >= start || r.overdue === true)))
       .sort((a, b) => late(b) - late(a) || Date.parse(a.next_at) - Date.parse(b.next_at));
     const after = all.filter(r => R.timed(r.next_at) && Date.parse(r.next_at) >= end).sort((a, b) => Date.parse(a.next_at) - Date.parse(b.next_at))[0];
-    const closed = count(d.closed_7d) ? d.closed_7d : count(nl?.closed_7d?.count) ? nl.closed_7d.count : null;
+    const closed = count(d.closed_7d) ? d.closed_7d : count(d.summary?.closed_7d) ? d.summary.closed_7d : count(nl?.closed_7d?.count) ? nl.closed_7d.count : null;
     const closedHref = site(nl?.closed_7d?.href) || (nl?.closed && nl.closed.count === closed ? site(nl.closed.href) : null) || site(d.closed_7d_link?.href) || '/live/ledger/#history';
     return { owed, parked, today, late, after, closed, closedHref,
       opened: count(nl?.opened?.count) ? nl.opened.count : null, openedHref: site(nl?.opened?.href),
@@ -341,8 +341,8 @@
     // 后台写了 new_ledger:null：新账还没生效，卡上写“正在重算”。旧包根本没有这个字段：照原来的字段画；账本页筛不出同样件数的数只写字、不带链接
     if (Object.hasOwn(d, 'new_ledger')) return { ...base, pending: true };
     const due = Array.isArray(d.due_today) ? d.due_today : null, plain = n => ({ n: count(n) ? n : null, href: null });
-    return { ...base, legacy: true, since: null, open: { ...plain(d.open), href: '/live/ledger/' }, due: plain(due?.length), overdue: plain(due?.filter(r => r.overdue).length),
-      opened: plain(d.opened_7d), closed: plain(d.closed_7d) };
+    return { ...base, legacy: true, since: null, open: { ...plain(d.open ?? d.summary?.open), href: '/live/ledger/' }, due: plain(due?.length), overdue: plain(due?.filter(r => r.overdue).length),
+      opened: plain(d.opened_7d ?? d.summary?.opened_7d), closed: plain(d.closed_7d ?? d.summary?.closed_7d) };
   }
 
   // 首页整包没读到（实况在线、只是 home 这一项读不到，或电脑连不上又没存下来）时，l1.js 给的是空的：

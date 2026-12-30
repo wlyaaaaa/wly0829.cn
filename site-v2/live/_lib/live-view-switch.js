@@ -24,7 +24,7 @@
   let notifyOnFailure = !!resume && !publicView, notifySwitchedBack = notifyOnFailure;
   const navigation = window.performance?.getEntriesByType?.('navigation')[0]?.type;
   const switched = live && navigation === 'navigate' && window.history?.state?.liveUI?.switched;
-  let spinning = (switched || navigation === 'reload') && resume?.at || 0, stopping = 0, nextView, finished;
+  let spinning = (switched || navigation === 'reload') && resume?.at || 0, stopping = 0, reloadTimer = 0, nextView, finished, persistedChanged = false;
   const ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke-width="2.25" stroke-linecap="round">'
     + '<g stroke="currentColor" fill="currentColor"><path d="M4.95 14.57A7.5 7.5 0 0 1 16.4 5.9" fill="none"/><path d="M18.5 7.4 14.3 7.7 17.5 3.4Z" stroke-width=".8" stroke-linejoin="round"/></g>'
     + '<g stroke="#00a650" fill="#00a650" transform="rotate(180 12 12)"><path d="M4.95 14.57A7.5 7.5 0 0 1 16.4 5.9" fill="none"/><path d="M18.5 7.4 14.3 7.7 17.5 3.4Z" stroke-width=".8" stroke-linejoin="round"/></g></svg>';
@@ -121,7 +121,9 @@
         if (reloadPending) return;
         const clicked = Date.now(); // 再点从本次算交接时限，原来的起转时刻只用来接上角度。
         turn(clicked);
-        setTimeout(() => {
+        clearTimeout(reloadTimer);
+        reloadTimer = setTimeout(() => {
+          reloadTimer = 0;
           // 两版各自在新文档取数，展开区只交接位置，不复用上一版正文。
           try { sessionStorage.setItem(RESUME, JSON.stringify({ at: spinning, clicked })); } catch { /* 记不下：新页面照常显示，只少接着转那一段 */ }
           // 同址替换让浏览器按原有效期取公共模板。带锚点（包括空 #）会留在旧文档，来源和配对也照原路。
@@ -172,7 +174,7 @@
         parent.removeEventListener('abort', abort);
       } };
     },
-    selectionChanged: () => selectedPublic(publicView) !== publicView,
+    selectionChanged: () => persistedChanged || selectedPublic(publicView) !== publicView,
     isPublic: () => publicView || nextView === 'public',
     headers: token => ({ ...(!site ? { 'X-Wly-View': publicView ? 'public' : 'owner' } : {}),
       ...(!publicView && token ? { 'X-Cockpit-Device': token } : {}) }),
@@ -211,8 +213,9 @@
       if (!live || finished == null && !window.Live?.readSequence?.()) settle();
     }, 8000);
   }
-  (window.addEventListener || globalThis.addEventListener)?.('pageshow', event => {
-    if (!event.persisted) return;
+  function cancelPendingSwitch() {
+    clearTimeout(reloadTimer);
+    reloadTimer = 0;
     nextView = undefined;
     if (spinning) {
       clearTimeout(stopping);
@@ -220,11 +223,22 @@
       button?.classList.remove('is-switching');
       button?.removeAttribute('aria-busy');
     }
+  }
+  const listen = window.addEventListener || globalThis.addEventListener;
+  listen?.('pagehide', cancelPendingSwitch);
+  listen?.('pageshow', event => {
+    if (!event.persisted) return;
+    cancelPendingSwitch();
     const fresh = selectedPublic(publicView);
     if (fresh !== publicView) {
+      persistedChanged = true;
+      Promise.resolve().then(() => { persistedChanged = false; });
       publicView = fresh;
       if (!live && !window.LiveView.retryOwner) return void location.reload();
-      if (!live && publicView) { shown = 'public'; finished = true; }
+      if (!live) {
+        shown = publicView ? 'public' : null;
+        finished = publicView;
+      }
     }
     if (button) render();
   });

@@ -1706,7 +1706,13 @@
         const edge = axis.getBoundingClientRect().right, off = [...axis.children].map(li => li.getBoundingClientRect().right - edge).reduce((a, b) => Math.abs(b) < Math.abs(a) ? b : a, Infinity);
         if (Number.isFinite(off) && Math.abs(off) > 1) axis.scrollLeft += off;
       };
-      axis._whole = new ResizeObserver(() => axis._snap());
+      axis._whole = new ResizeObserver(() => {
+        if (axis._snapFrame) return;
+        axis._snapFrame = requestAnimationFrame(() => {
+          axis._snapFrame = 0;
+          if (axis.isConnected) axis._snap();
+        });
+      });
       axis._whole.observe(axis);
     }
     if (axis && left < 0) { axis.scrollLeft = left; axis._snap?.(); }

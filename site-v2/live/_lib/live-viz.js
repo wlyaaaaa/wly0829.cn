@@ -156,7 +156,14 @@
       });
       if (stopped) { next.stop(); return; }
       current = next;
-      if (legacy) probeTimer = setTimeout(() => subscribe(measure()), 5 * 60 * 1000);
+      if (legacy) {
+        const reprobe = () => {
+          if (stopped || !legacy) return;
+          if (isOffline()) { probeTimer = setTimeout(reprobe, 5 * 60 * 1000); return; }
+          subscribe(measure());
+        };
+        probeTimer = setTimeout(reprobe, 5 * 60 * 1000);
+      }
     }
     function resize() {
       clearTimeout(resizeTimer);

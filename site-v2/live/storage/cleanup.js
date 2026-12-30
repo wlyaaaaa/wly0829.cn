@@ -608,7 +608,14 @@
     const key = JSON.stringify(data);
     if (key !== lastTrend?.key || host.clientWidth !== lastTrend?.w) { lastTrend = { key, w: host.clientWidth, data }; drawTrend(host, data); }
     if (!observer && typeof ResizeObserver === 'function') {
-      observer = new ResizeObserver(() => { if (lastTrend && host.clientWidth !== lastTrend.w) { lastTrend.w = host.clientWidth; drawTrend(host, lastTrend.data); } });
+      let trendFrame = 0;
+      observer = new ResizeObserver(() => {
+        if (trendFrame) return;
+        trendFrame = requestAnimationFrame(() => {
+          trendFrame = 0;
+          if (lastTrend && host.clientWidth !== lastTrend.w) { lastTrend.w = host.clientWidth; drawTrend(host, lastTrend.data); }
+        });
+      });
       observer.observe(host);
     }
   }

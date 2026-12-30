@@ -73,7 +73,7 @@
       clearTimeout(expiry);
       const reading = latest || fallback;
       const data = reading?.data, freshFor = reading?.expires - performance.now();
-      if (!data && !blocked && !absent && !failed && !previous) return;
+      if (!data && !blocked && !absent && !failed && !hostOff && !previous) return;
       const view = data == null ? null : readings(data, freshFor >= 0, LiveUI);
       const values = host.querySelector('dl')?.querySelectorAll('dd');
       host.hidden = data == null && (blocked || absent);
@@ -117,6 +117,7 @@
       if (freshFor >= 0 && data.current_hung_count != null) expiry = setTimeout(paint, freshFor + 1);
     }
     async function poll() {
+      if (!hostOff && Live.hostOff?.()) { hostOff = true; paint(); }
       if (document.hidden || pending || absent || mainBlocked || hostOff || Live.hostOff?.() || !RESOURCE) return;
       clearTimeout(retry);
       pending = true;
@@ -184,6 +185,7 @@
         paint();
       }
       if (hostOff && !data) paint();
+      if (wasHostOff && !hostOff && !data && !latest && !fallback && !blocked && !absent && !failed) LiveUI.html(host, loading, false);
       if (started && (wasBlocked || wasHostOff) && !hostOff && !absent) poll();
     } });
     LiveUI.onBeijingDayChange?.(paint);

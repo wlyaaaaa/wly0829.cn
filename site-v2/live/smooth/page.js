@@ -391,7 +391,11 @@
         if (left !== undefined) { item.style.left = `${left}px`; occupied.push([left, left + size]); }
       }
     }
-    new ResizeObserver(draw).observe(plot);
+    let resizeFrame = 0;
+    new ResizeObserver(() => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; draw(); });
+    }).observe(plot);
     const svg = plot.querySelector('.chart__svg');
     function alignFrameGradient() {
       const area = svg.querySelector('.chart__area[fill$="-current)"]');
@@ -449,7 +453,11 @@
         return `<i${fill ? '' : ' data-unknown'} style="left:${(a - from) / range * 100}%;width:${width}%;--fill:${fill}"></i>`;
       }).join(''), false);
     }
-    new ResizeObserver(draw).observe(plot);
+    let resizeFrame = 0;
+    new ResizeObserver(() => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => { resizeFrame = 0; draw(); });
+    }).observe(plot);
     return (row, paints) => { day = row; colors = paints; draw(); };
   }
   // 整段省略的空格和显式 null 一样断线；只需标出缺段的起点。

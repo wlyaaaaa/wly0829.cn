@@ -509,7 +509,7 @@
       delete root._html;
       const loading = !data && (!state || P.retrying(state) || ['idle', 'wait', 'slow'].includes(state?.phase));
       const missing = state?.meta?.status === 404 ? state.meta.withdrawn ? (work ? '没有找到这件活' : '没有找到这一类') : '这件活或这一类暂时打不开' : '';
-      const text = missing || state?.text || U.waitWord;
+      const text = missing || (state?.offline && (state?.hostOff || Live.hostOff?.()) ? '电脑已关机，开机后可看。' : state?.text) || U.waitWord;
       const waiting = !state?.offline && (loading || state?.meta?.publicationRevoked || U.isWait(text));
       const name = type === 'improvements' ? '主动改进清单' : '自动任务清单';
       if (waiting && state?.readFailed && P.retrying(state) && Date.parse(state.nextAt) > Date.now()) {

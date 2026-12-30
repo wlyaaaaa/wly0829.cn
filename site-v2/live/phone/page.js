@@ -667,7 +667,15 @@
     legend.addEventListener('pointerleave', () => { muted = null; if (hovered != null) { hovered = null; show(); } });
     legend.addEventListener('click', e => { const li = itemOf(e); if (li) toggle(li); });
     legend.addEventListener('keydown', e => { const li = (e.key === 'Enter' || e.key === ' ') && itemOf(e); if (li) { e.preventDefault(); toggle(li); } });
-    new ResizeObserver(() => { const w = Math.round(plot.clientWidth); if (w !== W) { W = w; draw(); } }).observe(plot);
+    let resizeFrame = 0;
+    new ResizeObserver(() => {
+      if (resizeFrame) return;
+      resizeFrame = requestAnimationFrame(() => {
+        resizeFrame = 0;
+        const w = Math.round(plot.clientWidth);
+        if (w !== W) { W = w; draw(); }
+      });
+    }).observe(plot);
     function paintNote() {
       const last = data?.days.at(-1);
       let cutoff = '';

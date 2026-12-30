@@ -627,7 +627,7 @@
     if (id === 'automation') return hasAutomation(d);
     if (id === 'tasks') return !!d.card || d.readable_total != null;
     if (id === 'agents') return !!d.today || Array.isArray(d.providers);
-    if (id === 'ledger') return Object.hasOwn(d, 'new_ledger') || d.open != null || d.items?.length > 0;
+    if (id === 'ledger') return Object.hasOwn(d, 'new_ledger') || d.open != null || d.summary?.open != null || d.items?.length > 0;
     if (id === 'projects') return !!d.recent_artifacts?.href || d.total != null || d.active != null || d.frozen != null || d.items?.length || d.changes?.length;
     if (id === 'phone') return d.state === 'offline' || !!d.link?.route || !!d.received?.last_at || (d.metrics || []).some(m => m.value != null);
     return !!d.why || typeof d.text === 'object' && !!d.text || /开机|主机开了|\d\s*(?:℃|°C)/.test(d.text) || (d.metrics || []).some(computerHasValue) || Number.isFinite(home?.screen?.uptime);
@@ -2764,8 +2764,55 @@
   function backupAgents(data) {
     if (!data || typeof data !== 'object') return null;
     if (data.today || Array.isArray(data.providers)) return data;
-    const today = data.work_stats?.today, providers = data.health?.providers;
-    return today || Array.isArray(providers) ? { ...data, today, providers: Array.isArray(providers) ? providers : [] } : null;
+    const rawToday = data.work_stats?.today && typeof data.work_stats.today === 'object' ? data.work_stats.today : null;
+    const msgProviders = Array.isArray(data.message_stats?.providers) ? data.message_stats.providers : [];
+    const healthProviders = Array.isArray(data.health?.providers) ? data.health.providers : null;
+    if (!rawToday && !msgProviders.length && !healthProviders) return null;
+    const ids = ['claude', 'codex', 'antigravity'];
+    const msgById = new Map(msgProviders.map(row => [String(row?.id || row?.host || '').toLowerCase(), row]));
+    const todayDate = rawToday?.date || msgProviders.find(row => row?.today?.date)?.today?.date || null;
+    const numOrNull = v => typeof v === 'number' && Number.isFinite(v) ? v : null;
+    let today = null;
+    if (rawToday || msgProviders.length) {
+      const todayProviders = Array.isArray(rawToday?.providers) ? rawToday.providers : ids.map(id => {
+        const host = rawToday?.hosts?.[id] || {};
+        const msg = msgById.get(id) || {};
+        const msgToday = msg.today && (!todayDate || !msg.today.date || msg.today.date === todayDate) ? numOrNull(msg.today.count) : null;
+        return {
+          id,
+          actual_minutes: numOrNull(host.actual_minutes),
+          starts: numOrNull(host.starts),
+          messages: msgToday,
+          last_at: { work: host.previous_actual_at ?? null, starts: host.previous_start_at ?? null, messages: msg.last_at ?? null },
+          href: `/live/agents/?family=${id}#work`,
+        };
+      });
+      const sumAll = key => {
+        const vals = todayProviders.map(row => numOrNull(row?.[key]));
+        return vals.length && vals.every(v => v != null) ? Math.round(vals.reduce((a, b) => a + b, 0) * 100) / 100 : null;
+      };
+      const rawTotal = rawToday?.total && typeof rawToday.total === 'object' ? rawToday.total : {};
+      today = {
+        ...(rawToday || {}),
+        ...(todayDate ? { date: todayDate } : {}),
+        as_of: rawToday?.as_of || data.message_stats?.as_of || data.health?.at || data.at || null,
+        providers: todayProviders,
+        total: {
+          ...rawTotal,
+          actual_minutes: numOrNull(rawTotal.actual_minutes) ?? sumAll('actual_minutes'),
+          starts: numOrNull(rawTotal.starts) ?? sumAll('starts'),
+          messages: numOrNull(rawTotal.messages) ?? sumAll('messages'),
+        },
+      };
+    }
+    return {
+      ...data,
+      at: data.health?.at || data.at,
+      rule_version: data.rule_version || data.health?.rule_version || data.published_rules_version || null,
+      hooks_7d: data.hooks_7d || data.health?.hooks_7d || null,
+      today,
+      providers: healthProviders || [],
+    };
   }
   function backupCard(id) {
     const read = partialHome(lastState)?.[backupPaths[id]];
