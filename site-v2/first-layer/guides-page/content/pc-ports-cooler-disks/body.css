@@ -82,7 +82,7 @@ summary::-webkit-details-marker { display: none; }
   text-decoration-color: #00a65080;
 }
 :is(.case-view,.board,.recovery,.rescue,#pitfalls) p a:hover { text-decoration-color: var(--green); }
-#slots, #unlock, #mount-v, #rescue-e, #restore-c { scroll-margin-top: calc(var(--stick) + 1em); }
+#slots, #unlock, #rescue-e, #restore-c { scroll-margin-top: calc(var(--stick) + 1em); }
 
 .devices {
   grid-column: 1 / -1;
@@ -627,7 +627,7 @@ kbd {
 }
 .outside { display: flex; gap: .45em 1.65em; justify-content: center; flex-wrap: wrap; padding: .7em; background: #f5f5f1; border-radius: .65em; font-size: .92em; }
 .retention { margin: .8em .6em 1em; font-size: .91em; color: #46534b; }
-.cases { display: grid; grid-template-columns: repeat(4, 1fr); border-top: var(--edge); }
+.cases { display: grid; grid-template-columns: repeat(3, 1fr); border-top: var(--edge); }
 .cases label { text-align: center; padding: .7em .25em; font-weight: 700; grid-row: 1; border-bottom: 3px solid #eeeee9; }
 .cases label:has(:checked) { color: #007137; border-color: var(--green); background: linear-gradient(transparent, var(--wash)); }
 .cases p { display: none; grid-column: 1 / -1; padding: .95em .65em .5em; margin: 0; }
@@ -644,8 +644,6 @@ kbd {
 .scale-note { font-size: 1.05em; font-weight: 700; }
 .scale-note small { font-weight: 400; }
 .drives { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.drives > div:last-child { grid-column: 1/-1; }
-.drives > div:last-child .capacity { width: calc(50% - 3.12em - 1px); }
 .drives strong { color: #007539; font-size: 1.14em; }
 .drives h4 { margin: .64em .9em .25em; }
 .drives p { margin: .3em 1em .6em; color: #41423d; }
@@ -842,7 +840,6 @@ th { background: #f2f5f2; color: #214a35; }
   .notifications { display: contents; }
   .notifications > div { margin: 1em .4em 0; }
   .notifications > div + div { order: 1; }
-  .drives > div:last-child .capacity { width: auto; }
   .board, .routes, .monitor, .cooler { padding: .75em; }
   .hotkeys { gap: .65em; }
   .flow { grid-template-columns: 1fr; justify-items: center; }
