@@ -234,7 +234,7 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   #project-11 .picture-actions > a[href="/pcconfig/project.html"] { width: 12.99rem; }
   #chinese-asr-02 .picture-actions > a[href="/chinese-asr/回听核对.html"] { width: 8.93rem; }
   #开口输入-06 > .picture-actions { min-height: 4.8046875rem; }
-  #开口输入-06 .picture-actions > a[href="/pcconfig/project.html"] { width: 9.24rem; }
+  #开口输入-06 .picture-actions > a[href="/pcconfig/project.html"] { width: 14.16rem; }
 ` }));
 
 window.PAGE_DATA = {
