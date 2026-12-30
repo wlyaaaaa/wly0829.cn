@@ -691,7 +691,12 @@
   const page = T.boot({ resource: 'agents', ask: () => '请看实况智能体页：三家规则、钩子和设置有没有对上，工期估得准不准。先用大白话说，别动手。',
     onState(next) { state = next; draw(); pinHooks?.(); } });
   U.onBeijingDayChange(() => { if (state?.data && !state.publicPaused && !state.meta?.publicationRevoked && !state.meta?.withdrawn) draw(); });
-  new ResizeObserver(measureCardSeparators).observe(page.root);
+  let sepFrame = 0;
+  const scheduleCardSeparators = () => {
+    if (sepFrame) return;
+    sepFrame = requestAnimationFrame(() => { sepFrame = 0; measureCardSeparators(); });
+  };
+  new ResizeObserver(scheduleCardSeparators).observe(page.root);
   document.fonts.ready.then(measureCardSeparators);
   if (landed && performance.getEntriesByType('navigation')[0]?.type !== 'back_forward') {
     const input = new AbortController();

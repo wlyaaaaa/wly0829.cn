@@ -58,6 +58,7 @@
     let embedded, fallback, latest, audience, pending, expiry, retry, nextAt, previous;
     let delay = POLL_MS, failed = false, started = false, blocked = false, generation = 0;
     let absent = false, mainBlocked = false, disconnected = false;
+    let inView = typeof IntersectionObserver !== 'function' || typeof host?.getBoundingClientRect !== 'function';
     const denied = meta => meta?.withdrawn || meta?.publicationRevoked || [401, 403, 410].includes(meta?.status);
     function clear() {
       latest = fallback = embedded = null;
@@ -142,11 +143,22 @@
         delay = ok || !failed ? POLL_MS : Math.min(MAX_POLL_MS, delay * 2);
         failed = !ok;
         nextAt = new Date(Date.now() + delay).toISOString();
-        if (!absent && !mainBlocked) retry = setTimeout(poll, current !== generation && !blocked ? 0 : delay);
+        const ready = Boolean(latest || fallback);
+        if (!absent && !mainBlocked && (inView || !ready)) retry = setTimeout(poll, current !== generation && !blocked ? 0 : delay);
         paint();
       }
     }
-    document.addEventListener('visibilitychange', () => { if (started && !document.hidden) { paint(); poll(); } });
+    document.addEventListener('visibilitychange', () => { if (started && !document.hidden && (inView || !latest && !fallback)) { paint(); poll(); } });
+    // 首开距视口 1200px 内即提前首读一次，避免滚到卡片后出现空卡等待；拿到首数且卡片尚未进视口时暂不续轮询，滚近即恢复 5 秒实时刷新。
+    if (typeof IntersectionObserver === 'function' && typeof host?.getBoundingClientRect === 'function') {
+      new IntersectionObserver(entries => {
+        const seen = entries.some(e => e.isIntersecting);
+        if (seen === inView) return;
+        inView = seen;
+        if (!seen && (latest || fallback)) clearTimeout(retry);
+        else if (seen && started && !document.hidden && !absent && !mainBlocked) poll();
+      }, { rootMargin: '200px 0px 200px 0px' }).observe(host);
+    }
     // 和电脑页共用同一个请求，从 link 取得内嵌块所在回包的服务端时钟。
     Live?.watch?.('computer', null, { link(state) {
       const wasBlocked = mainBlocked;
@@ -168,7 +180,7 @@
       }
       if (started && wasBlocked && !absent) poll();
     } });
-    LiveUI.near(host, () => { started = true; poll(); });
+    LiveUI.near(host, () => { started = true; poll(); }, false, 1200);
     return (data, viewer) => {
       if (audience !== viewer) {
         latest = null;

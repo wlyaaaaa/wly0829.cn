@@ -1286,7 +1286,12 @@
       }
       schedule();
     } });
-  new ResizeObserver(measureResults).observe(page.root);
+  let resultsFrame = 0;
+  const scheduleMeasureResults = () => {
+    if (resultsFrame) return;
+    resultsFrame = requestAnimationFrame(() => { resultsFrame = 0; measureResults(); });
+  };
+  new ResizeObserver(scheduleMeasureResults).observe(page.root);
   const excerptText = R.watchDates(schedule, { excerpt: true, rollover() { if (relative(filter.date)) watchRuns(true); } });
   P.onWideChange(schedule);   // 页面宽跨过 1920 照新宽度重切字（presentation.js onWideChange）
   document.fonts.ready.then(measureResults);

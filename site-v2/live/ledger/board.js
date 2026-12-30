@@ -9,6 +9,10 @@
     const year = T.dayKey(at).slice(0, 4);
     return year && year !== T.dayKey(Live?.clock?.() ?? new Date().toISOString()).slice(0, 4) ? year + '-' : '';
   };
+  const dayText = at => {
+    const text = day(at);
+    return text && !/^\d{4}-/.test(text) ? yearPrefix(at) + text : text;
+  };
   const when = at => {
     const text = T.when(at);
     return text && !/^\d{4}-/.test(text) ? yearPrefix(at) + text : text;
@@ -332,13 +336,22 @@
     const all = owed(d), blocks = filteredGroups(all);
     const now = Date.now(), today = Math.floor((now + 8 * 3600000) / DAY) * DAY - 8 * 3600000;
     const first = Math.min(...all.map(it => stamp(it.accepted)).filter(Boolean), today - 7 * DAY);
-    const from = Math.max(first - DAY, today - 21 * DAY), to = today + 5 * DAY;
+    const from = Math.max(first - DAY, today - 21 * DAY), baseTo = today + 5 * DAY;
+    const laneW = page?.root?.querySelector('.lg-lane')?.clientWidth || Math.max(240, Math.min(800, (window.innerWidth || 1280) - 720));
+    const shownItems = [...visibleGroup(blocks.owed, 'owed'), ...visibleGroup(blocks.parked, 'parked')];
+    const farWidths = shownItems.filter(it => (stamp(nextOf(it)) ?? 0) > baseTo).map(it => dayText(nextOf(it)).length * 7 + 28);
+    let to = baseTo;
+    if (farWidths.length) {
+      const needRatio = Math.min(.4, Math.max(...farWidths) / Math.max(200, laneW));
+      const needTo = (Math.max(now, today + DAY) - needRatio * from) / (1 - needRatio);
+      if (needTo > baseTo) to = baseTo + Math.min(5, Math.ceil((needTo - baseTo) / DAY)) * DAY;
+    }
     const span = to - from, x = t => Math.max(0, Math.min(100, (t - from) / span * 100));
     const ticks = []; for (let t = from + DAY - (from + 8 * 3600000) % DAY; t <= to; t += DAY) ticks.push(t);
     const hasYearTick = ticks.some(t => day(new Date(t).toISOString()).length > 5);
     const step = Math.ceil(ticks.length / (hasYearTick ? 8 : 14));
     const axis = `<div class="lg-axis${hasYearTick ? ' lg-axis--wide' : ''}">${ticks.map((t, i) => i % step ? '' : `<span style="left:${x(t)}%">${esc(day(new Date(t).toISOString()))}</span>`).join('')}</div>`;
-    const laneW = page?.root?.querySelector('.lg-lane')?.clientWidth || 640;
+    const rightRoom = laneW * (100 - x(now)) / 100;
     const row = (it, group) => {
       const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
       const checks = list(it.checks).filter(c => stamp(c.at));
@@ -350,7 +363,9 @@
         : it.outcome === 'not_fixed' ? '<span class="tp-tag" data-tone="bad">没修好</span>' : it.outcome === 'wont_fix' ? `<span class="tp-tag" data-tone="soft">${you()}定了不修</span>` : '';
       const bar = acc ? `<i class="lg-bar" style="left:${px('start')}%;width:${Math.max(.6, x(now) - px('start'))}%"></i><i class="lg-start${acc < from ? ' is-cut' : ''}" style="left:${px('start')}%"></i>` : '';
       const dots = pts.filter(p => p.k === 'check').map(({ x: l, c }) => `<i class="lg-check" style="left:${l}%" title="${esc(when(c.at))} 看过${c.text ? '：' + esc(U.fieldText(c.text, viewer)) : ''}"></i>`).join('');
-      const next = nx ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="${full(it) && over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}"></i>${nx > to ? `<span class="lg-farlabel">${esc(yearPrefix(nextOf(it)) + day(nextOf(it)))} ›</span>` : ''}` : '';
+      const farText = nx > to ? dayText(nextOf(it)) : '';
+      const farBefore = Boolean(farText) && rightRoom < farText.length * 7 + 24;
+      const next = nx ? `${nx > now ? `<i class="lg-link" style="left:${x(now)}%;width:${Math.max(0, px('next') - x(now))}%"></i>` : ''}<i class="lg-next${over ? ' is-over' : ''}${nx > to ? ' is-far' : ''}" style="left:${px('next')}%" title="${full(it) && over ? '原定' : nextLabel(it)} ${esc(when(nextOf(it)))}"></i>${farText ? `<span class="lg-farlabel${farBefore ? ' is-before-now' : ''}">${esc(farText)} ›</span>` : ''}` : '';
       return `<li class="lg-item${up.id === it.id ? ' is-picked' : ''}" data-pick="${esc(it.id)}"><div class="lg-item__text"><button type="button" class="lg-title" data-pick="${esc(it.id)}">${F(titleOf(it), '事项标题')}</button>${titleMark(it)}${tag}<p>${itemMeta(it, group, now)}</p></div>
         <div class="lg-lane">${bar}${dots}${next}</div></li>`;
     };
@@ -359,7 +374,7 @@
     const board = (group, empty) => {
       const items = blocks[group], fold = U.shouldFold(items.length - 10), shown = visibleGroup(items, group);
       const more = fold ? `<button type="button" class="lg-more" data-more="${group}" aria-expanded="${showAll[group]}"><span class="tp-chev">${showAll[group] ? '收起' : `再看 ${items.length - 10} 件`}</span></button>` : '';
-      return items.length ? `<div class="lg-board"><div class="lg-head"><span></span>${axis}</div><div class="lg-tracks"><ul class="lg-list">${shown.map(it => row(it, group)).join('')}</ul><div class="lg-now" style="--x:${x(now)}" data-from="${from}" data-span="${span}"><span>现在</span></div></div></div>${more}${keyIn === group ? legend : ''}`
+      return items.length ? `<div class="lg-board"><div class="lg-head"><span></span>${axis}</div><div class="lg-tracks" style="--now-x:${x(now)}%"><ul class="lg-list">${shown.map(it => row(it, group)).join('')}</ul><div class="lg-now" style="--x:${x(now)}" data-from="${from}" data-span="${span}"><span>现在</span></div></div></div>${more}${keyIn === group ? legend : ''}`
         : `<p class="tp-empty">${kind ? `“${KINDS.find(([k]) => k === kind)[1]}”里` : 'AI 手上'}${empty}</p>`;
     };
     return `<section class="tp-panel lg-owed" id="owed"><div class="tp-panel__head"><h2>欠着 · ${int(blocks.owed.length)} 件${U.isStale(d) || U.offline() || publicBackup() ? '' : '<span class="lg-live">实时</span>'}<small>包括已接手、等接手和到点没了结的。按下次看的日子排，到点还没看的在最前${known(d.summary?.open) && d.summary.open !== all.length ? `；后台合计 ${int(d.summary.open)} 件，这里读到 ${int(all.length)} 件` : ''}${decided(d).length ? `；${you()}定了不修的 ${int(decided(d).length)} 件不算欠着，在下面“定了不修”里` : ''}</small></h2>${asOf(d) ? `<span class="tp-asof">截至 ${asOf(d)}</span>` : ''}</div>
@@ -369,7 +384,11 @@
   }
   // “现在”竖线跟着时间往右走
   setInterval(() => {
-    for (const line of document.querySelectorAll('.lg-now')) line.style.setProperty('--x', Math.min(100, (Date.now() - Number(line.dataset.from)) / Number(line.dataset.span) * 100));
+    for (const line of document.querySelectorAll('.lg-now')) {
+      const pct = Math.min(100, (Date.now() - Number(line.dataset.from)) / Number(line.dataset.span) * 100);
+      line.style.setProperty('--x', pct);
+      line.parentElement?.style?.setProperty('--now-x', `${pct}%`);
+    }
   }, 30000);
 
   // —— 最近了结的 ——
@@ -904,7 +923,7 @@
     // 新账起算时间不随清单刷新。跨日或断线时，标题和各行都以这份清单的截至时刻为准。
     const at = readingAt(d), historical = state?.offline || publicBackup() || U.isStale(d) || T.dayKey(at) !== T.dayKey(new Date().toISOString());
     const now = historical ? stamp(at) : Date.now();
-    const date = t => esc(yearPrefix(t) + day(t));
+    const date = t => esc(dayText(t));
     let heading = VIEW[view];
     if (historical && view === 'due') heading = at ? `截至 ${date(at)} 到日子的` : '到日子的';
     if (historical && view.endsWith('_7d')) {
@@ -929,7 +948,7 @@
       return `<li data-key="${esc(it.id)}">${tag}<span>${it.href ? link(it.href, title) : title}${hidden ? '' : titleMark(it)}${sub ? `<small class="lg-view__sub">${sub}</small>` : ''}</span><time>${meta}</time></li>`;
     };
     return `<section class="tp-panel lg-done lg-view" id="view"><div class="tp-panel__head"><h2>${heading} ${int(total)} 件${hint ? `<small>${hint}</small>` : ''}</h2>
-        <span class="tp-asof">${since ? `新账从 ${esc(yearPrefix(since) + day(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
+        <span class="tp-asof">${since ? `新账从 ${esc(dayText(since))} ${esc(T.clock(since))} 起算` : U.waitCell(U.waitWord, '新账')} · ${link('/live/ledger/', '看全部账本 ›')}</span></div>
       <ul class="lg-settled">${rows.map(row).join('') || `<li class="tp-empty">${!since ? '新账算好了这里列出来。' : d.view === view ? empty : U.waitMissingHtml(state?.nextAt, '清单待补读数', state?.readFailed)}</li>`}</ul>
       <div class="lg-done__foot">${moreButton(next)}<span class="tp-small">已列出 ${int(rows.length)} 件，共 ${int(total)} 件</span></div></section>`;
   }

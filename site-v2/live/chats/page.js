@@ -1229,7 +1229,11 @@
   // 重建本人列表时，先来的公开备用也能画出同编号的行。只等本人名单确认后再交给展开和定位。
   let returning = saved?.viewer === 'public' ? { ...saved } : null;
   let pendingReturn = saved?.viewer === 'owner' && !window.LiveView?.isPublic?.() ? { ...saved, rebuilding: true } : null;
-  function stopReturn() { returning?.watch?.disconnect(); returning = pendingReturn = null; }
+  function stopReturn() {
+    if (returning?.frame) cancelAnimationFrame(returning.frame);
+    returning?.watch?.disconnect();
+    returning = pendingReturn = null;
+  }
   // 备用组没有可用的稿，照常清旧内容。只留原在线名单的浏览进度，不带观察器或旧游标。
   const missingBackup = meta => meta.source === 'fallback' && meta.publicationRevoked;
   function holdReturn(meta) {
@@ -1255,7 +1259,13 @@
   // 上方各块后到的读数改变高度时，只校正这一行。重建名单排好后也沿用这一步。
   function followReturn(target) {
     if (typeof ResizeObserver !== 'function') { stopReturn(); return; }
-    target.watch = new ResizeObserver(() => alignReturn(target));
+    target.watch = new ResizeObserver(() => {
+      if (target.frame || returning !== target) return;
+      target.frame = requestAnimationFrame(() => {
+        target.frame = 0;
+        alignReturn(target);
+      });
+    });
     target.watch.observe(document.body);
     for (const block of $('stage').children) target.watch.observe(block);
   }

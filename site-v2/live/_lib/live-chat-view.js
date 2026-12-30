@@ -487,7 +487,7 @@
       const missingReply = (typeof gapReason === 'string' ? gapReason.replace(/^最新回复[：: ]*/u, '').replace(/ · 没有最新回复[。.]?$/u, '') : gapReason) || '没有可显示的回复';
       const e = chat.estimate, actual = Object.hasOwn(chat, 'worked_seconds') ? chat.worked_seconds : Number.isFinite(e?.worked_min) ? Math.round(e.worked_min * 60) : null;
       const timing = [showElapsed && Number.isFinite(chat.elapsed_seconds) && `${automation ? 'AI 对话历时' : '历时'} ${duration(chat.elapsed_seconds)}`,
-        showElapsed && Number.isFinite(actual) && `上次登记工时 ${duration(actual)}`, showElapsed && !automation && turnTime(chat)].filter(Boolean).join(' · ');
+        showElapsed && Number.isFinite(actual) && `上次登记工时 ${duration(actual)}`, showElapsed && !automation && turnTime(chat)].filter(Boolean);
       const plan = planInfo(chat), log = locked ? [] : events({ includeSteps: includeLogSteps }), end = recordEnd(log);
       const progress = locked ? plan.label || plan.count : plan.plan[plan.current] && plan.label;
       const rawReply = locked ? null : detailReply(chat);
@@ -502,7 +502,7 @@
       }
       if (validTime(chat.at)) dates.push(`主对话更新 ${when(chat.at)}`);
       if (validTime(end)) dates.push(`${hasNewTimes() ? '数据截至' : '最近一条记录'} ${when(end)}`);
-      const meta = [who(chat, true), U.chatFields.originLabel(chat, false), locked && stageLabel(chat), progress, ...dates, e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, timing, e?.over_min > 0 && `超了 ${U.minutes(e.over_min)}`, helpers === 0 ? '没有派帮手' : helpers && `帮手 ${helpers} 个`].filter(Boolean);
+      const meta = [who(chat, true), U.chatFields.originLabel(chat, false), locked && stageLabel(chat), progress, ...dates, e?.planned_min != null && `报 ${Math.round(e.planned_min)} 分钟`, ...timing, e?.over_min > 0 && `超了 ${U.minutes(e.over_min)}`, helpers === 0 ? '没有派帮手' : helpers && `帮手 ${helpers} 个`].filter(Boolean);
       const project = (chat.project || chat.project_name) && projectInfo(chat);
       const app = U.chatFields.appTag(chat);
       return { locked, name, hiddenName, title, missingReply, plan, log, progress, rawReply, hasReply, meta, project, app };

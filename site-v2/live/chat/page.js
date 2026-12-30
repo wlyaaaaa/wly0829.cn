@@ -71,19 +71,30 @@
 
   const logBox = $('log-box'), helpersBox = $('helpers-box');
   const columns = logBox.parentElement, wideChat = matchMedia('(width > 1100px)');
+  let layoutFrame = 0, lastTrack = '', lastCut = '', lastOverlap = null;
   function fitHelperRows() {
     if (!rec.hasAttribute('data-chat-full') || !wideChat.matches || rec.hidden) return;
     const log = logBox.getBoundingClientRect();
     const gap = parseFloat(getComputedStyle(columns).columnGap);
-    const cut = Math.max(0, log.bottom + gap - helpersBox.getBoundingClientRect().top);
-    columns.style.setProperty('--chat-log-track', `${log.width + gap}px`);
-    columns.style.setProperty('--chat-log-cut', `${cut}px`);
-    helpersBox.toggleAttribute('data-log-overlap', cut > 0);
+    const cut = Math.max(0, Math.round((log.bottom + gap - helpersBox.getBoundingClientRect().top) * 2) / 2);
+    const track = `${Math.round((log.width + gap) * 2) / 2}px`;
+    const cutPx = `${cut}px`;
+    const overlap = cut > 0;
+    if (track !== lastTrack) { lastTrack = track; columns.style.setProperty('--chat-log-track', track); }
+    if (cutPx !== lastCut) { lastCut = cutPx; columns.style.setProperty('--chat-log-cut', cutPx); }
+    if (overlap !== lastOverlap) { lastOverlap = overlap; helpersBox.toggleAttribute('data-log-overlap', overlap); }
   }
-  // 过程记录或思考摘要变高时当帧重排，滚动本身不必重算。
-  const chatLayout = new ResizeObserver(fitHelperRows);
+  function scheduleHelperRows() {
+    if (layoutFrame) return;
+    layoutFrame = requestAnimationFrame(() => {
+      layoutFrame = 0;
+      fitHelperRows();
+    });
+  }
+  // 过程记录或思考摘要变高时下一帧重排，避免回调内同步改布局触发 ResizeObserver 循环报错。
+  const chatLayout = new ResizeObserver(scheduleHelperRows);
   for (const box of [logBox, $('think-box')]) chatLayout.observe(box);
-  wideChat.addEventListener('change', fitHelperRows);
+  wideChat.addEventListener('change', scheduleHelperRows);
 
   // —— 航线：计划逐行作站点，不改名、不加项；只照数据画勾和“在做”，当前这一步按 step_index 标出（每一站的字由共用模块出） ——
   const station = V.station;

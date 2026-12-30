@@ -90,7 +90,8 @@
 .lg-next { position: absolute; top: 50%; width: 10px; height: 10px; translate: -50% -50%; border: 2px solid var(--ink); border-radius: 50%; background: #fff; }
 .lg-next.is-over { border-color: var(--tp-amber); background: var(--tp-amber); animation: lg-due 1.6s ease-out infinite; }
 .lg-next.is-far { left: 100% !important; }
-.lg-farlabel { position: absolute; right: 12px; top: -1px; font-family: var(--mono); font-size: 11.5px; color: #6c6b64; }
+.lg-farlabel { position: absolute; right: 10px; bottom: calc(50% + 5px); font-family: var(--mono); font-size: 11px; line-height: 1; color: #6c6b64; white-space: nowrap; pointer-events: none; }
+.lg-farlabel.is-before-now { right: calc(100% - var(--now-x, 82%) + 8px); }
 @keyframes lg-due { 0% { box-shadow: 0 0 0 0 rgb(212 136 6 / .55); } 100% { box-shadow: 0 0 0 9px rgb(212 136 6 / 0); } }
 .lg-now { position: absolute; top: 0; bottom: 0; left: calc(var(--text) + var(--gap) + (100% - var(--text) - var(--gap)) * var(--x) / 100); width: 0; border-left: 1.5px solid var(--tp-green); pointer-events: none; transition: left 1s linear; }
 .lg-now span { position: absolute; top: auto; bottom: -22px; left: 0; translate: -50% 0; white-space: nowrap; padding: 0 6px; border-radius: 4px; background: var(--tp-green); color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; }

@@ -1403,7 +1403,11 @@
     const hide = ticks.map(tick => tick.getBoundingClientRect().right > limit);
     ticks.forEach((tick, i) => { tick.hidden = hide[i]; });
   }
-  new ResizeObserver(fitWeaveAxis).observe(weaveHost);
+  let weaveAxisFrame = 0;
+  new ResizeObserver(() => {
+    if (weaveAxisFrame) return;
+    weaveAxisFrame = requestAnimationFrame(() => { weaveAxisFrame = 0; fitWeaveAxis(); });
+  }).observe(weaveHost);
   function weaveData(d) {
     const list = (d?.series || []).filter(s => s.group !== '长期' && (s.id !== 'mem-pressure' || pressureLine() !== 'memory') && (WEAVE_LABEL[s.id] || seriesName(s))).map(({ from, to, ...s }) => s);
     // 稀疏的分钟数据可能全在右端。像切换时间档一样淡入，让已有实测立即开始显现。
@@ -2491,7 +2495,11 @@
   const landOn = key => { landKey = key; landUntil = Date.now() + 2 * (window.Live?.readWait || 28000) + 14000; requestAnimationFrame(pinLanding); };
   new ResizeObserver(pinLanding).observe($('stage'));
   for (const event of ['wheel', 'touchmove', 'pointerdown', 'keydown']) window.addEventListener(event, () => { landKey = ''; }, { passive: true });
-  new ResizeObserver(() => { if (computer) renderTags(); }).observe(hero);
+  let tagsFrame = 0;
+  new ResizeObserver(() => {
+    if (!computer || tagsFrame) return;
+    tagsFrame = requestAnimationFrame(() => { tagsFrame = 0; if (computer) renderTags(); });
+  }).observe(hero);
   U.near(weaveCard, () => { weaveNear = true; paintWeave(charts); updateChartTargets(); });
   window.addEventListener('beforeprint', () => {
     for (const card of board.cards()) chartCards.add(card);

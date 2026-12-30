@@ -105,7 +105,7 @@ body.page--route {
 }
 .route-head .row__meta { font-size: 14px; color: var(--route-muted); }
 .route-head__meta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 29px; overflow: hidden; margin: 10px 0 0; font-size: 16px; line-height: 26px; letter-spacing: .02em; color: var(--route-soft); font-variant-numeric: tabular-nums; }
-.route-head__meta > span { position: relative; white-space: nowrap; }
+.route-head__meta > span { position: relative; max-width: 100%; overflow-wrap: anywhere; }
 /* 竖线放在每一项左边的空当里；换行后行首那根落在框外被裁掉 */
 .route-head__meta > span::before { content: ""; position: absolute; left: -15px; top: 6px; width: 1px; height: 14px; background: var(--route-line); }
 .route-head__meta a { color: var(--route-accent-deep); font-weight: 600; text-decoration: none; }
