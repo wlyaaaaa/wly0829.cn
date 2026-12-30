@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=1440">
 <title>验证弹窗、资料锁与加密边界速查 · 手册</title>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9275a177916c23fbb52a2e2b0310d1dcfee78a92126b065f9f1289aea9bda552/header/topbar.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b59bedb4a400fc66636ead2fa6ffd382ed208837b73f82b993079d692eae8b54/guides/guides.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e35fd2b64992a26809a78299c982ca1ce7711f3c8ea801ad16fb81bcb54cec34/guides/guides.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ef3b4787a410cf221cfb9dd9a24f370f95f8ef749b24bf8648fa00313ada5677/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/55c10539f47ddda122bfecb52708cb4eac2ca4c98ff89c9e86f4f73ae83f8ddf/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/34cdc51d4acd58fd5c736348e0b04b6ad98d1004bc21af38950e13ce5362f36a/motion/motion.js"></script>
@@ -21,8 +21,8 @@
 <meta property="og:description" content="用台式机、笔记本远控或单独用笔记本时，在哪确认、选哪种授权、什么时候失效。另查手机审批、资料锁和四种加密工具。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/8e50ea97722a3ddcffc60663a26365c6d88b13e0ee2533dfd7eb22641a65ac39/images/screen1-text-v2.webp">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7154c4e55fd59173bd20aa6eac5e62e72de5dddb3eb515f6a8b2ee79e5bbbe2b/%E5%85%AC%E7%94%A8/fonts/ui-82b82ef81d139db1.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7154c4e55fd59173bd20aa6eac5e62e72de5dddb3eb515f6a8b2ee79e5bbbe2b/%E5%85%AC%E7%94%A8/fonts/ui-82b82ef81d139db1.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/995806667650d4068d7e7a519e469073131e420f6ce23c25448c1ac9f83a07a0/%E5%85%AC%E7%94%A8/fonts/article-10d6303ab07c9785.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/995806667650d4068d7e7a519e469073131e420f6ce23c25448c1ac9f83a07a0/%E5%85%AC%E7%94%A8/fonts/article-10d6303ab07c9785.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/492c11b53a9e3144d7daa247c490cb16ab4a5d8aa3f0359782e858a073e4820c/%E5%85%AC%E7%94%A8/fonts/ui-84d2682071b3ebe4.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/492c11b53a9e3144d7daa247c490cb16ab4a5d8aa3f0359782e858a073e4820c/%E5%85%AC%E7%94%A8/fonts/ui-84d2682071b3ebe4.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3580339519521195a93e656474c4344db015ad52c4338bbd4ecb373f892388cf/%E5%85%AC%E7%94%A8/fonts/article-d3aa8ada36078bad.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3580339519521195a93e656474c4344db015ad52c4338bbd4ecb373f892388cf/%E5%85%AC%E7%94%A8/fonts/article-d3aa8ada36078bad.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -58,6 +58,7 @@
       </details>
       <span class="level">C 档 · 部分改写</span>
       <span class="badge temporary" hidden>临时 · 改完自动撤</span>
+      <span class="badge archived" hidden>已归档</span>
       <span>核对 <time>2026-12-30</time></span>
       <span class="applies" >台式机 · 笔记本 · 手机</span>
     </div>
@@ -70,6 +71,7 @@
       <button type="button" aria-pressed="false" data-filter="laptop">笔记本</button>
     </div>
   </div>
+  <p class="archived-note" role="note"></p>
   <div class="workspace">
     <nav class="chapters" aria-label="本篇目录" data-mo-rise><a href="#popup-choice" aria-current="location"><span class="number">01</span><span>弹窗怎么选</span></a><a href="#entries-and-factors"><span class="number">02</span><span>去哪验证</span></a><a href="#privacy-lock-scope"><span class="number">03</span><span>锁上资料挡住谁</span></a><a href="#encryption-boundaries"><span class="number">04</span><span>加密工具怎么分</span></a></nav>
     <article class="guide-body" data-slug="auth-lock-encryption" data-mo-rise><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/81e2dd495c6ff92d658b254df962d4e0e6c29e25435db246da37d07291ae3eb6/guides/auth-lock-encryption/body.css"><section id="popup-choice" data-copy-text="版本：C 档公开改写版&#10;以下是手册说明和示例，不代表本人已下达指令或同意任何授权。&#10;&#10;【只放行这次】&#10;只批准眼前这一步。例如转移一个 GitHub 仓库、查一条磁盘恢复密钥或改一次验证方式。换对象或动作要重新确认。&#10;不解锁资料，也不延长已有授权。电脑弹窗等 5 分钟。手机申请最多等 30 分钟，批准后 AI 须在 5 分钟内领取。&#10;&#10;【解锁个人资料】&#10;台式机上的对话共用。AI 能查私人文件夹，也能查看、复制或代填单个普通账号的密码。换窗口、开新对话都不续期。&#10;不开也不延长无限制授权。下方六类操作仍要本人验证。时长按当前设置预填，可填 0.5–72 小时，支持小数。&#10;&#10;【开无限制授权】&#10;AI 在电脑上新开窗口，默认选「本机全部对话」。只给这一场用，就切到「当前对话」。已指定范围时按指定值预选，重试或续期没另说就沿用原范围。核对范围和时长，点「确认并验证」。从密码中心手动开，固定给本机全部对话。&#10;同一次验证也解锁台式机资料。授权范围内，下面六类操作免重复验证。即使只给当前对话授权，资料仍在台式机上共用。&#10;&#10;【在哪台电脑上确认？】&#10;&#10;【台式机前】&#10;工作在哪　用台式机上的 AI 查这台电脑的资料&#10;在哪确认　在台式机弹窗里核对事项和对象&#10;换个对话　只能沿用资料解锁和有效的全局授权&#10;&#10;【笔记本远控台式机】&#10;工作在哪　远控画面里的 AI 和文件都在台式机&#10;在哪确认　直接在远端桌面的弹窗里确认&#10;断开画面　台式机的授权仍按原时间到期&#10;&#10;【笔记本独立】&#10;工作在哪　台式机离线，用笔记本上已有的文件&#10;在哪确认　开始菜单 → 电脑授权 → 副机 · 这台笔记本&#10;能办什么　可以给本机单次放行或限时授权，不能解锁台式机资料&#10;台式机上，09:00 给当前对话开 6 小时无限制授权，原定 15:00 结束。资料原来锁着或只开到 13:00，就解锁到 15:00。原来开到 19:00，就保留到 19:00。即使 11:00 提前结束授权，也不缩短资料的解锁时间。&#10;&#10;【只解锁资料，这六类仍须本人验证】&#10;1. 批量导出或成批外发私人资料、聊天记录&#10;2. 够扣款的银行卡信息、支付密码、网银密码或 Windows 登录密码&#10;3. 取 BitLocker（磁盘加密）恢复密钥原文&#10;4. 删除、转移 GitHub 仓库或把私有仓库改为公开&#10;5. 改验证或恢复方式，增减可用授权的 AI，改动或放松授权保护&#10;6. 成批删除散落难找的重要个人资料唯一原件&#10;&#10;【从笔记本换到台式机，或者让 AI 跨机查文件，授权跟着走吗？】&#10;只换了显示画面　通过 Moonlight（远控软件）（https://wly0829.cn/guides/remote-streaming-mobile/#daily-remote）操作台式机，回家坐到台式机前继续原对话，没到期、没被结束的授权照用。只断开画面不会锁资料。&#10;在笔记本本地确认台式机的事　若申请由笔记本发起，打开开始菜单 →「电脑授权」→「主机 · 台式机」，在笔记本上确认。看两台电脑各自的入口（https://wly0829.cn/guides/auth-lock-encryption/#entries-and-factors）&#10;从本机请 AI 去另一台电脑　看这一步在哪台电脑执行。笔记本的 AI 到台式机查资料，只看台式机的权限。反过来，台式机的 AI 到笔记本办事，先查笔记本自己的授权。看两台电脑怎样分工（https://wly0829.cn/guides/#dual-ai）&#10;全局授权只能从台式机借给笔记本　两台电脑这次都开机以后，台式机新开的全局无限制授权，笔记本能当场核实仍有效才可沿用。任一台重启，旧授权就不能再跨机用。笔记本重启不影响台式机自己继续用。&#10;不能跨机用的　个人资料的解锁时间各管各的。单次放行和「当前对话」授权连同机的新对话也不能用。打开密码库也不会给任何电脑授权。台式机失联时怎样用笔记本（https://wly0829.cn/guides/remote-streaming-mobile/#laptop-alone）&#10;同一台电脑换 AI　已接入的 AI、受它委派的助手、电脑连接服务（MCP）和剪贴板历史共用资料的解锁时间。助手缺权限，由接单的对话请本人确认，换 AI、换模型都不扩大任务范围。&#10;&#10;【人不在电脑前，手机上点哪里？怎么知道这件事办完了？】&#10;先认申请　AI 发来链接后，用已配对的手机打开，或进「授权与状态」（https://wly0829.cn/computer-access/），在顶部「临时验证」卡核对来源、目标电脑、动作和对象。没有对话号也能申请。看错对象就点「拒绝」。&#10;只办这一步　点「只放行这件事」，输入 6 位动态码。申请最多等 30 分钟。看到「本次已批准」后，AI 须在 5 分钟内通过原连接领取一次。只核验这件事，不解锁资料。实际办没办成，回原对话看结果。&#10;连续办几件　点「全局限时无限制授权」，选时长并输码。开的是台式机全局授权，也会解锁它的资料。看下方「无限制授权」卡的剩余时间。30 分钟是等人审批的时间，和授权持续多久无关。&#10;台式机离线　笔记本转来的手机申请也要经过台式机。这时改在笔记本的「电脑授权」里办本机的事。若页面提示「还没确认授权结果」，先核对状态，别重复提交。&#10;&#10;【改这次时长、点「延长」、改默认值，或取消，分别影响什么？】&#10;只改这次　资料解锁和无限制授权都可填 0.5–72 小时，支持小数。点常用值只是填入，验证成功才开始计时。重开窗口、刷新页面都不重新计时。&#10;延长　从原截止往后加，剩余加新增最多 72 小时。超出就按提示减少。原来的已到期，就从再次验证成功时起算。&#10;改预填值　「以后默认选 X 小时 · 修改」只影响以后。只开了资料时，改默认值还要本人验证。两项预填值都读密码中心的 duration_policy.default_minutes。上次核对为 24 小时，以窗口为准，出厂值是 8 小时。&#10;取消或超时　本机窗口第一次显示起等 5 分钟。取消、按 Esc、关窗、拒绝或超时，只结束这次请求。已有权限仍按原截止算，AI 不自动重试或换个方式再来。&#10;&#10;【看几段聊天也算批量导出吗？收款账号、唯一原件怎么分？】&#10;批量导出要同时满足两点　一是做成了能带走的东西，如 PDF、ZIP、表格、拷盘、上传或把整段原文全文贴进对话。二是其中包含某人或某类私人资料的全部或大部分原件。分几次要，合起来是一整份也算。看内容，不按条数或用途划线。一单验一次。&#10;这些不算　AI 为回答摘几段，微信联系人同步或手机照片归档，挑选编排的合同、报销或签证材料、个人小结（挑完仍是一整块的除外），已登记的备份和定时归档，以及已长期授权的发送。&#10;收款和扣款　只有户名、开户行和收款账号，仍受资料锁保护，外发要本人同意。卡资料够拿去付款就要验证，显示、复制、付款、转账或登录网银都算。密码中心标为高价值的条目（High Value/），改名或重新导入仍受保护。查看、复制、使用、改写或停用，只有适用的无限制授权才能免验。&#10;改保护和删原件　改密码中心、资料锁或无限制授权的设置，包括默认时长，都算改保护。原件集中在一个文件夹，问一句 AI 就能说出路径，不算散落难找。&#10;遇到没列出的事　若旁人借 AI 说一句就能做成、自己点几下做不到，而且做完难以追回或能留下后门，也要验证。无限制授权范围和时限内，本人的明确指令优先于 AI 自己的规则。登记新通行密钥或账号仍须提供真实凭据，验证通过也不会替本人决定要不要执行。">
@@ -354,7 +356,7 @@
 </article>
     <aside aria-label="手册信息" data-mo-rise>
       <dl>
-        <div><dt>可见</dt><dd><span class="visibility">部分内容已对外改写</span> <span class="badge temporary" hidden>临时</span></dd></div>
+        <div><dt>可见</dt><dd><span class="visibility">部分内容已对外改写</span> <span class="badge temporary" hidden>临时</span> <span class="badge archived" hidden>已归档</span></dd></div>
         <div><dt>核对</dt><dd><time>2026-12-30</time> <span>北京时间</span></dd></div>
         <div ><dt>设备</dt><dd class="devices">台式机 · 笔记本 · 手机</dd></div>
         <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册"></nav></dd></div>
@@ -368,7 +370,7 @@
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0ebde09e5bb6dd883f0f0c22fb85d02bbb07203c5a2aab716e09c6b4a840e990/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/93a9ff7ad716fbec3df0a4ae46b11259bfd23b81324af558da842ce6a1298770/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1db04ef25474c0b153ba6d941f83be1cdd3c2abc3ba63dc874797c4be80b8e17/guides/guides.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a113be2368800f8b27e57576568e90e2735f5febd589038d3624217795e04927/guides/guides.js"></script>
 <script data-site-visitors defer src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/93ba623c0868eeb546a78aa749ac67995f2b466c9b49aa64fb4a31a064c25da0/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy defer src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>

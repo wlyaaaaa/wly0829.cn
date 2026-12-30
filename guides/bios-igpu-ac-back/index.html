@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=1440">
 <title>BIOS 核显、来电与休眠改动 · 手册</title>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/9275a177916c23fbb52a2e2b0310d1dcfee78a92126b065f9f1289aea9bda552/header/topbar.css">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/b59bedb4a400fc66636ead2fa6ffd382ed208837b73f82b993079d692eae8b54/guides/guides.css">
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/e35fd2b64992a26809a78299c982ca1ce7711f3c8ea801ad16fb81bcb54cec34/guides/guides.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/ef3b4787a410cf221cfb9dd9a24f370f95f8ef749b24bf8648fa00313ada5677/trust-modal/trust-modal.css">
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/55c10539f47ddda122bfecb52708cb4eac2ca4c98ff89c9e86f4f73ae83f8ddf/motion/motion.css">
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/34cdc51d4acd58fd5c736348e0b04b6ad98d1004bc21af38950e13ce5362f36a/motion/motion.js"></script>
@@ -21,8 +21,8 @@
 <meta property="og:description" content="技嘉 X870E AORUS PRO ICE · F4b。先存两份设置，再把核显预留调到 128 MB、来电开机设为 Always On，开启 9950X3D 核心休眠。实际设置待进 BIOS 核对。">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/680d1dd7884b4fe2d8500817a7431b3c844dc508f3d61db90d3c031602cbd579/guides/bios-igpu-ac-back/assets/mobile-bios-card.png">
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7154c4e55fd59173bd20aa6eac5e62e72de5dddb3eb515f6a8b2ee79e5bbbe2b/%E5%85%AC%E7%94%A8/fonts/ui-82b82ef81d139db1.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/7154c4e55fd59173bd20aa6eac5e62e72de5dddb3eb515f6a8b2ee79e5bbbe2b/%E5%85%AC%E7%94%A8/fonts/ui-82b82ef81d139db1.css"></noscript>
-<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/995806667650d4068d7e7a519e469073131e420f6ce23c25448c1ac9f83a07a0/%E5%85%AC%E7%94%A8/fonts/article-10d6303ab07c9785.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/995806667650d4068d7e7a519e469073131e420f6ce23c25448c1ac9f83a07a0/%E5%85%AC%E7%94%A8/fonts/article-10d6303ab07c9785.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/492c11b53a9e3144d7daa247c490cb16ab4a5d8aa3f0359782e858a073e4820c/%E5%85%AC%E7%94%A8/fonts/ui-84d2682071b3ebe4.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/492c11b53a9e3144d7daa247c490cb16ab4a5d8aa3f0359782e858a073e4820c/%E5%85%AC%E7%94%A8/fonts/ui-84d2682071b3ebe4.css"></noscript>
+<link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3580339519521195a93e656474c4344db015ad52c4338bbd4ecb373f892388cf/%E5%85%AC%E7%94%A8/fonts/article-d3aa8ada36078bad.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/3580339519521195a93e656474c4344db015ad52c4338bbd4ecb373f892388cf/%E5%85%AC%E7%94%A8/fonts/article-d3aa8ada36078bad.css"></noscript>
 <link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css" media="print" data-async-font><noscript><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/bd90ba0eb4b1bff521290711a186107594771472aec3fca52833032a8d0ccdf5/%E5%85%AC%E7%94%A8/fonts/mono-fac4000d49c9c843.css"></noscript>
 </head>
 <body>
@@ -58,6 +58,7 @@
       </details>
       <span class="level">D 档 · 全部公开</span>
       <span class="badge temporary" >临时 · 改完自动撤</span>
+      <span class="badge archived" hidden>已归档</span>
       <span>核对 <time>2026-12-27</time></span>
       <span class="applies" >台式机</span>
     </div>
@@ -70,6 +71,7 @@
       <button type="button" aria-pressed="false" data-filter="laptop">笔记本</button>
     </div>
   </div>
+  <p class="archived-note" role="note"></p>
   <div class="workspace">
     <nav class="chapters" aria-label="本篇目录" data-mo-rise><a href="#before" aria-current="location"><span class="number">01</span><span>改前必做 · 先存两份设置</span></a><a href="#igpu"><span class="number">02</span><span>核显预留内存（2 GB → 128 MB）</span></a><a href="#ac-back"><span class="number">03</span><span>停电后来电自动开机</span></a><a href="#cstate-pss"><span class="number">04</span><span>9950X3D 休眠与核心调度</span></a><a href="#save-and-redline"><span class="number">05</span><span>保存重启与退回</span></a><a href="#verify"><span class="number">06</span><span>开机后，核对这四项</span></a><a href="#troubleshoot"><span class="number">07</span><span>画面对不上，或改完出了问题</span></a></nav>
     <article class="guide-body" data-slug="bios-igpu-ac-back" data-mo-rise><link rel="stylesheet" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0875cf3ea575aec55b11e41ae67dbfd626c112bbfc29e518d0340ab4ad65d08a/guides/bios-igpu-ac-back/body.css"><section id="before" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
@@ -184,7 +186,7 @@
 AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 中的目标值，不拔电测试。
 若出现 BitLocker 蓝色恢复界面，由本人按屏幕密钥 ID 前 8 位，在手机「密码中心」离线库或微软账号（https://aka.ms/myrecoverykey）查找对应的 C 盘 48 位恢复密钥，只在本机输入。不要把恢复密钥发到聊天里。RebootCount 1 只管一次，首次回 Windows 后让 AI 确认 C 盘已恢复 Protection On。下次再动核显或安全启动前要重新暂停，只退 03 也建议再暂停一次。
 3–7 天内只在待机或浏览网页等轻载时突然重启，可能跟负压下核心休眠有关。只把 03 的 PSS Support、Global C-state Control 改回 Disabled，F10 确认只改这两项再选 Yes，保留 128M 和 Always On。不要用 F4 读回整份旧设置。
-正常进桌面。任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存应从 61.61 GB 到约 63.5 GB，硬件保留从约 2.4 GB 到约 0.5 GB。设备管理器里 AMD Radeon(TM) Graphics 保持禁用。核对「平衡」电源计划、amd3dvcacheSvc 运行、空闲降频，进游戏后在资源监视器（resmon）→ CPU 看非 3D 缓存核心是否显示「已停靠（Parked）」。轻载观察 3–7 天无异常重启，以上核对都通过后，AI 将新设置写回 E:\PCConfig\docs\recovery\bios-settings.md 并同步到 RECOVER U 盘和 G、H 备份盘，再撤册。">
+正常进桌面。任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存应从 61.61 GB 到约 63.5 GB，硬件保留从约 2.4 GB 到约 0.5 GB。设备管理器里 AMD Radeon(TM) Graphics 保持禁用。核对「平衡」电源计划、amd3dvcacheSvc 运行、空闲降频，进游戏后在资源监视器（resmon）→ CPU 看非 3D 缓存核心是否显示「已停靠（Parked）」。轻载观察 3–7 天无异常重启，以上核对都通过后，AI 将新设置写回 E:\PCConfig\docs\recovery\bios-settings.md 并同步到 RECOVER U 盘和 G、H 备份盘，再把这本临时手册转为归档手册留存。">
   <h2>开机后，核对这四项</h2>
   <div class="checks">
     <div><h3>① 正常进桌面</h3><p>直接进入 Windows，没弹出蓝色的 BitLocker 恢复界面。AC BACK 原来已是 Always On 时看设置页，这次改过就看 F10 中的目标值。不要拔电测试。</p></div>
@@ -192,7 +194,7 @@ AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 �
     <div><h3>③ C 盘保护已恢复</h3><p>这次只暂停一次。即使没改就退出，回到 Windows 后也让 AI 确认 BitLocker 显示 <b>Protection On</b>（保护已开启）。</p></div>
     <div><h3>④ 9950X3D 调度生效，轻载稳定</h3><p>电源计划为「平衡」，<code>amd3dvcacheSvc</code> 服务运行中。空闲核心能降频。打开资源监视器（<code>resmon</code>）→ CPU 页，进游戏后非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启。</p></div>
   </div>
-  <p class="archive-to">四项都通过后，让 AI 把新设置写回 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，同步到 RECOVER U 盘和 G、H 备份盘，再撤下这本临时手册。</p>
+  <p class="archive-to">四项都通过后，让 AI 把新设置写回 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，同步到 RECOVER U 盘和 G、H 备份盘，再把这本临时手册转为归档手册留存。</p>
 </section>
 
 <section id="troubleshoot" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。
@@ -257,7 +259,7 @@ AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 �
 </article>
     <aside aria-label="手册信息" data-mo-rise>
       <dl>
-        <div><dt>可见</dt><dd><span class="visibility">全部公开</span> <span class="badge temporary" >临时</span></dd></div>
+        <div><dt>可见</dt><dd><span class="visibility">全部公开</span> <span class="badge temporary" >临时</span> <span class="badge archived" hidden>已归档</span></dd></div>
         <div><dt>核对</dt><dd><time>2026-12-27</time> <span>北京时间</span></dd></div>
         <div ><dt>设备</dt><dd class="devices">台式机</dd></div>
         <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册"></nav></dd></div>
@@ -271,7 +273,7 @@ AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 �
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/0ebde09e5bb6dd883f0f0c22fb85d02bbb07203c5a2aab716e09c6b4a840e990/header/topbar.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/c11a374215c9f8f43ac70e7f7305983b8c5de90915d252c6b56e38f35dfffefd/trust-modal/trust-modal.js"></script>
 <script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/93a9ff7ad716fbec3df0a4ae46b11259bfd23b81324af558da842ce6a1298770/live/_lib/live-view-switch.js"></script>
-<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/1db04ef25474c0b153ba6d941f83be1cdd3c2abc3ba63dc874797c4be80b8e17/guides/guides.js"></script>
+<script src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/a113be2368800f8b27e57576568e90e2735f5febd589038d3624217795e04927/guides/guides.js"></script>
 <script data-site-visitors defer src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/93ba623c0868eeb546a78aa749ac67995f2b466c9b49aa64fb4a31a064c25da0/_site/visitor-beacon.js"></script>
 <script data-footer-email-copy defer src="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/releases/d2aaa6e5ca65eac89aaf6cfc8e4ea7170b020e509ce3590da1e93fc1b985305f/_site/footer-email-copy.js"></script>
 </body>
