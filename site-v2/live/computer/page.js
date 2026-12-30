@@ -13,6 +13,7 @@
   const $ = (id) => document.getElementById(id);
   const params = new URLSearchParams(location.search);
   const offline = () => !!U.offline?.();
+  const offlineWait = () => offline() && !!(window.Live?.offlineLoading?.() || window.Live?.fallbackLoading?.());
   const unread = (state = lastState, reason = '', failed = state?.readFailed) => offline() ? U.offlineCardText() : U.waitMissing(state?.nextAt, reason, failed);
   const missing = (d, key) => offline() ? U.offlineCardText() : computer || lastState?.readFailed
     ? unread(lastState, fieldGap(d, key) || d?.gap || d?.reason, d?.read_error || lastState?.readFailed) : U.waitWord;
@@ -98,7 +99,7 @@
     const line = revoked ? '' : d && gaps.length && !offline() ? label + U.againMark(stabilityState?.nextAt, label ? ' · ' : '') : summary;
     stabilityBoard.set([{ ...(d || s), level: undefined, reason: d ? '' : s?.reason, key: 'stability', name: '台式机稳不稳', line, palette: ['teal', 'violet'],
       ...(revoked && { wait: true }),
-      fallbackLoading: !s && !stabilityDetail && offline(),
+      fallbackLoading: !s && !stabilityDetail && offlineWait(),
       figures: [], build(el) {
         stabilityEl = el;
         recoveryPreview = document.createElement('div');
@@ -1239,9 +1240,10 @@
       const hasReadings = groupHasReadings(g.key);
       const hasHistory = hasChartSamples(pack);
       const b = V.blockState(meta, gfOff, hasHistory ? pack : null);
-      const ended = offline() && !pack && (savedChartsRead() || chartDone.has(g.group));
-      const waiting = !savedChartsRead() && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
-      const loading = offline() && meta?.state !== 'unavailable' && !hasHistory && !hasReadings;
+      const offlineDone = offline() && !offlineWait();
+      const ended = offline() && !pack && (savedChartsRead() || offlineDone || chartDone.has(g.group));
+      const waiting = !savedChartsRead() && !offlineDone && (b ? b.wait && !hasHistory : !pack && !chartDone.has(g.group));
+      const loading = offlineWait() && meta?.state !== 'unavailable' && !hasHistory && !hasReadings;
       const revoked = !offline() && publicationRevoked(chartStates.get(g.group)?.meta);
       const chartWait = loading || waiting || revoked && !hasReadings;
       const wait = chartWait || waitingGuard(g.key);
@@ -1261,7 +1263,7 @@
     });
     const st = stutterGroup(), j = judge('stutter');
     // 这两组只靠 /computer：它还在读时自己在雾里（不跟曲线那一读），读完了才说“还没读到”
-    const loading = !computer && offline();
+    const loading = !computer && offlineWait();
     const wait = loading || !computer && (!stateDone || mainRevoked);
     if (!computer?.groups || j || computer.stutters != null) out.splice(1, 0, { ...st, ...j, partial: j?.missing_readings?.length ? j.missing_readings : j?.partial, missingNames: j?.missing_names, reason: j?.reason, wait, readName: '卡顿记录', fallbackLoading: loading, readHeight: 108 });
     const accountIndex = out.findIndex(g => g.key === 'network');
@@ -2109,7 +2111,7 @@
   window.Live.watch('computer', null, {
     phase(state) {
       if (state.data != null || mainRevoked) return;
-      heroRead.set(state.offline ? { phase: 'wait' } : state);
+      heroRead.set(state.offline && offlineWait() ? { phase: 'wait' } : state);
       if (!stateDone && (state.phase === 'none' || state.phase === 'gone')) { stateDone = true; refresh(); }
     },
     data() { mainChanged = true; },

@@ -793,7 +793,7 @@
   // 只有本人能点的按钮：访客版加 data-need-trusted，现成的可信设备弹框（trust-modal.js）在捕获阶段拦下、弹“这一步只有可信设备能做”；本人版不加，照常
   const ownerOnly = action => viewer === 'owner' ? '' : ` data-need-trusted="${esc(action)}"`;
   const waitingOn = id => notices.waiting(id) ? ' aria-busy="true"' : '';
-  const categoryGap = () => state?.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
+  const categoryGap = () => state?.offline ? esc(U.offlineCardText()) : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
   function switchCell(c, offline) {
     if (state?.meta?.source === 'previous') return U.waitCell(U.waitWord, '开关');
     // 开关只照读数和后台回包里的 current 显示：后台回之前留在原档，浮窗写“正在保存…”

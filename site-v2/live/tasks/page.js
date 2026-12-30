@@ -582,7 +582,7 @@
     const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time>${taskTitle(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(t.id)}`))}${U.visitorLabel(t, ['$', 'name', 'display_name'], '即将运行的任务名称', viewer)}` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;
     const firstRows = list.length ? list.slice(0, split).map(entry)
-      : unread ? empty(U.offline?.() ? '这块没存下来，连上后补上。' : U.waitMissing(nextReadAt, U.fieldText(page?.upcoming_gap, viewer), page?.read_error), keepTaskWords)   // 按词折，“自动”不拆开
+      : unread ? empty(U.offline?.() ? U.offlineCardText('这块没存下来，连上后补上。') : U.waitMissing(nextReadAt, U.fieldText(page?.upcoming_gap, viewer), page?.read_error), keepTaskWords)   // 按词折，“自动”不拆开
       : empty(complete ? '没有排定运行的任务' : '');
     U.list(box.querySelector('ul'), firstRows, { animate: false });
     U.list(box.querySelector('details ul'), list.slice(split).map(entry), { animate: false });
@@ -738,7 +738,7 @@
     }
     return note.replace(/^数据截止 /, '清单来源截至 ');
   }
-  const loadingBelowBanner = s => s.data == null && (s.offline || s.meta?.sectionUnavailable);
+  const loadingBelowBanner = s => s.data == null && (s.offline ? s.phase === 'wait' || !!window.Live?.offlineLoading?.() : !!(s.meta?.sectionUnavailable && s.meta?.sectionLoading));
   function link(s) {
     const dayChanged = s.now && U.date(s.now) !== U.date(now);
     const duePassed = maintenance && s.now && rows.some(t => {

@@ -612,7 +612,7 @@
           requestAnimationFrame(lightUp);
           return;
         }
-        if (state.offline) missing('这一条现在看不了');
+        if (state.offline) missing(state.hostOff ? '电脑已关机，开机后可看。' : '这一条现在看不了');
         else if (absent) missing(notFound);
         else if (status === 403) missing(state.text, true);
         else if (state.meta?.publicationRevoked) missing(state.text);

@@ -545,7 +545,7 @@
         empty(s.hostOff ? s.say : note, false, issue ? '这条账本' : '这件事'); return;
       }
       heroRead.set(s); detailsRead.set(s);
-      if (s.phase === 'gone') empty(issue ? '离线时没存这件的详情' : s.say || '这块没存下来，连上后补上。');
+      if (s.phase === 'gone') empty(s.hostOff ? s.say || '电脑已关机，开机后可看。' : issue ? '离线时没存这件的详情' : s.say || '这块没存下来，连上后补上。');
       else if (s.phase === 'none') empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed));
       } finally {
         U.blockNote(heroBody, detailRetrying && record ? retryNote : s);

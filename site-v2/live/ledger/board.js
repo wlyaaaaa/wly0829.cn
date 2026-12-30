@@ -521,7 +521,7 @@
   }
   // 点开的这件为什么没有经过、正在读、读不到，写一句
   const endText = s => s.state?.denied ? U.fieldHtml({ visibility: 'owner' }, { name: '这件事的详情', kind: 'public' }) : s.state?.notFound ? '这件不在账上了，可能已经并进别的一件。' : '';
-  const offlineText = () => '这件的详情暂时没读到，正在重连。';
+  const offlineText = s => s?.state?.hostOff || window.Live?.hostOff?.() ? '电脑已关机，开机后可看。' : '这件的详情暂时没读到，正在重连。';
   const again = s => `<button type="button" class="lg-more" data-${s === up ? 'pick' : 'rep'}="${esc(s.id)}">${retry(s.state)}</button>`;
   function readNote(s, lines) {
     const st = s.state, oldAt = when(st?.shownAt);

@@ -2759,12 +2759,20 @@
   const partialHome = state => !home && state?.offline && !state.publicPaused && state.viewer?.kind === 'public' &&
     state.conn?.homePartial && state.conn.homeCards;
   const backupPaths = { needs: 'items', ledger: 'ledger', computer: 'computer', tasks: 'tasks?scope=scheduled',
-    chats: 'chats', automation: 'automation', backups: 'backups', projects: 'projects?state=active' };
+    chats: 'chats', automation: 'automation', backups: 'backups', projects: 'projects?state=active',
+    phone: 'phone', agents: 'agents' };
+  function backupAgents(data) {
+    if (!data || typeof data !== 'object') return null;
+    if (data.today || Array.isArray(data.providers)) return data;
+    const today = data.work_stats?.today, providers = data.health?.providers;
+    return today || Array.isArray(providers) ? { ...data, today, providers: Array.isArray(providers) ? providers : [] } : null;
+  }
   function backupCard(id) {
     const read = partialHome(lastState)?.[backupPaths[id]];
+    const payload = id === 'automation' ? read?.data?.card : id === 'agents' ? backupAgents(read?.data) : read?.data;
     return read?.offline && !read.publicPaused && read.meta?.source === 'fallback' &&
       read.viewer?.kind === 'public' && read.meta.viewer?.kind === 'public' && timed(read.meta.at) &&
-      !needsRestricted(read) && hasCardData(id, id === 'automation' ? read.data?.card : read.data) ? read : null;
+      !needsRestricted(read) && hasCardData(id, payload) ? read : null;
   }
   function earlyState(id) {
     const read = early.get(id);
@@ -2812,6 +2820,12 @@
       if (shown !== data) mergeHomeHardware(shown, hardware, 'preview');
       renderComputer(shown, undefined, undefined, read.meta.visitorAt || null);
     }
+    if (id === 'phone') renderPhone(data);
+    if (id === 'agents') {
+      const adapted = backupAgents(data);
+      if (!adapted) return false;
+      paintBatchCards({ agents: adapted, at: read.shownAt }, [id]);
+    }
     if (id === 'ledger') paintBatchCards({ ledger: data, at: read.shownAt }, [id]);
     if (id === 'needs') {
       if (!Array.isArray(data.items)) return false;
@@ -2821,7 +2835,7 @@
       renderNeeds(data, null, blockAt(data) || read.shownAt, true);
       renderIssueSummary(summary?.issue_summary, summary?.recovery_reviews);
     }
-    if (!['ledger', 'automation', 'backups'].includes(id)) paintStatus(id, data);
+    if (!['ledger', 'agents', 'automation', 'backups'].includes(id)) paintStatus(id, data);
     card.classList.remove('card--empty', 'card--warming');
     reads[id].done(!home && arriving());
     const recorded = id === 'needs' && timed(blockAt(data)) ||

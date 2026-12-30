@@ -58,7 +58,7 @@
     const { Live, LiveUI } = window;
     let embedded, fallback, latest, audience, pending, expiry, retry, nextAt, previous;
     let delay = POLL_MS, failed = false, started = false, blocked = false, generation = 0;
-    let absent = false, mainBlocked = false, disconnected = false;
+    let absent = false, mainBlocked = false, disconnected = false, hostOff = false;
     let inView = typeof IntersectionObserver !== 'function' || typeof host?.getBoundingClientRect !== 'function';
     const denied = meta => meta?.withdrawn || meta?.publicationRevoked || [401, 403, 410].includes(meta?.status);
     function clear() {
@@ -79,8 +79,8 @@
       host.hidden = data == null && (blocked || absent);
       const changed = [];
       if (!previous || !view || !values?.length) {
-        LiveUI.html(host, view ? markup(view) : host.hidden ? '' : !failed ? loading :
-          `<div class="card__glass glass"><p class="l2-part">近 5 分钟电脑响应</p><p class="row__main">${LiveUI.waitMissingHtml(disconnected || LiveUI.offline?.() ? null : nextAt, '电脑响应没读到，' + LiveUI.againWord, true)}</p></div>`, false);
+        LiveUI.html(host, view ? markup(view) : host.hidden ? '' : !failed && !hostOff ? loading :
+          `<div class="card__glass glass"><p class="l2-part">近 5 分钟电脑响应</p><p class="row__main">${hostOff ? '电脑已关机，开机后可看。' : LiveUI.waitMissingHtml(disconnected || LiveUI.offline?.() ? null : nextAt, '电脑响应没读到，' + LiveUI.againWord, true)}</p></div>`, false);
         const detail = host.querySelector('.computer-responsiveness__detail');
         if (detail && view) detail._html = view.details;
       } else {
@@ -117,15 +117,16 @@
       if (freshFor >= 0 && data.current_hung_count != null) expiry = setTimeout(paint, freshFor + 1);
     }
     async function poll() {
-      if (document.hidden || pending || absent || mainBlocked || !RESOURCE) return;
+      if (document.hidden || pending || absent || mainBlocked || hostOff || Live.hostOff?.() || !RESOURCE) return;
       clearTimeout(retry);
       pending = true;
       const viewer = audience, current = generation;
       let ok = false;
       try {
-        const { data, meta, now, offline, publicPaused } = await Live.get(RESOURCE);
+        const { data, meta, now, offline, publicPaused, hostOff: replyHostOff } = await Live.get(RESOURCE);
         if (current === generation && (audience === viewer || audience === meta.viewer?.kind)) {
           disconnected = !!offline;
+          hostOff = !!(replyHostOff || Live.hostOff?.());
           if (meta.status === 404 && !publicPaused && !denied(meta)) {
             latest = null;
             absent = true;
@@ -145,11 +146,11 @@
         failed = !ok;
         nextAt = new Date(Date.now() + delay).toISOString();
         const ready = Boolean(latest || fallback);
-        if (!absent && !mainBlocked && (inView || !ready)) retry = setTimeout(poll, current !== generation && !blocked ? 0 : delay);
+        if (!absent && !mainBlocked && !hostOff && !Live.hostOff?.() && (inView || !ready)) retry = setTimeout(poll, current !== generation && !blocked ? 0 : delay);
         paint();
       }
     }
-    document.addEventListener('visibilitychange', () => { if (started && !document.hidden && (inView || !latest && !fallback)) { paint(); poll(); } });
+    document.addEventListener('visibilitychange', () => { if (started && !document.hidden && !hostOff && !Live.hostOff?.() && (inView || !latest && !fallback)) { paint(); poll(); } });
     // 首开距视口 1200px 内即提前首读一次，避免滚到卡片后出现空卡等待；拿到首数且卡片尚未进视口时暂不续轮询，滚近即恢复 5 秒实时刷新。
     if (typeof IntersectionObserver === 'function' && typeof host?.getBoundingClientRect === 'function') {
       new IntersectionObserver(entries => {
@@ -157,7 +158,7 @@
         if (seen === inView) return;
         inView = seen;
         if (!seen && (latest || fallback)) clearTimeout(retry);
-        else if (seen && started && !document.hidden && !absent && !mainBlocked) poll();
+        else if (seen && started && !document.hidden && !absent && !mainBlocked && !hostOff && !Live.hostOff?.()) poll();
       }, { rootMargin: '200px 0px 200px 0px' }).observe(host);
     }
     // 和电脑页共用同一个请求，从 link 取得内嵌块所在回包的服务端时钟。
@@ -166,7 +167,10 @@
       mainBlocked = !!(state.publicPaused || denied(state.meta));
       if (mainBlocked) { clearTimeout(retry); clear(); paint(); return; }
       const data = state.data?.responsiveness;
+      const wasHostOff = hostOff;
       disconnected = !!state.offline;
+      hostOff = !!(state.hostOff || Live.hostOff?.());
+      if (hostOff) { clearTimeout(retry); }
       const current = !state.offline && !state.publicPaused && [200, 304].includes(state.meta.status)
         && !['copy', 'fallback'].includes(state.meta.source);
       const old = embedded;
@@ -179,7 +183,8 @@
         fallback = embedded;
         paint();
       }
-      if (started && wasBlocked && !absent) poll();
+      if (hostOff && !data) paint();
+      if (started && (wasBlocked || wasHostOff) && !hostOff && !absent) poll();
     } });
     LiveUI.onBeijingDayChange?.(paint);
     LiveUI.near(host, () => { started = true; poll(); }, false, 1200);

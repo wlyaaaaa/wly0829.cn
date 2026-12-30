@@ -531,7 +531,7 @@
         if (item) { if (s.offline) render(); return; }
         if (ended) return;
         const phase = readBody(s);
-        if (phase === 'gone' || s.readFailed) { empty(U.waitMissing(s.nextAt, '这件的详情暂时没读到，正在重连', true)); ended = false; }
+        if (phase === 'gone' || s.readFailed) { empty(s.hostOff ? '电脑已关机，开机后可看。' : U.waitMissing(s.nextAt, '这件的详情暂时没读到，正在重连', true)); ended = false; }
         else if (phase === 'none') { empty(U.waitMissing(s.nextAt, U.fieldText(s.data?.gap, viewer), s.readFailed)); ended = false; }
       } finally {
         const old = !ended && item && at && !s.offline && (s.warming || [408, 429].includes(s.meta?.status) || s.meta?.status >= 500) && !s.meta?.publicationRevoked;

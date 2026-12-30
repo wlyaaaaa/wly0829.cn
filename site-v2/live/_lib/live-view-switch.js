@@ -211,6 +211,23 @@
       if (!live || finished == null && !window.Live?.readSequence?.()) settle();
     }, 8000);
   }
+  (window.addEventListener || globalThis.addEventListener)?.('pageshow', event => {
+    if (!event.persisted) return;
+    nextView = undefined;
+    if (spinning) {
+      clearTimeout(stopping);
+      stopping = spinning = 0;
+      button?.classList.remove('is-switching');
+      button?.removeAttribute('aria-busy');
+    }
+    const fresh = selectedPublic(publicView);
+    if (fresh !== publicView) {
+      publicView = fresh;
+      if (!live && !window.LiveView.retryOwner) return void location.reload();
+      if (!live && publicView) { shown = 'public'; finished = true; }
+    }
+    if (button) render();
+  });
   if (live && document.readyState === 'loading' && !ready()) {
     observer.observe(bar, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
     addEventListener('DOMContentLoaded', start, { once: true });

@@ -488,7 +488,7 @@
       S.finish(d, { power: ['summary', 'power', 'days', 'carbon'], scenes: ['scenes', 'periods'], supply: ['ac', 'rails', 'five_volt'] });
     },
   });
-  window.Live.watch('computer/smooth', { range: '24h' }, { data(d, meta) {
+  window.Live.watch('computer/smooth', null, { data(d, meta) {
     const history = d?.game_history ?? d?.game_status?.history;
     gameSession = history?.played === true ? history.latest_session : null;
     gameViewer = meta?.viewer?.kind;

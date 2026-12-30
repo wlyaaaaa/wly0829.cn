@@ -366,7 +366,7 @@
     const [choice, modelAt] = reading('model', c.model && { host: c.host, model: c.model, effort: c.model_effort });
     const model = choice && [choice.model, choice.effort].filter(Boolean).map(esc).join(' · ');
     const [schedule, scheduleAt] = reading('schedule', F(c.schedule_text, '排期说明'));
-    const miss = state?.offline ? '这块暂时没读到，正在重连。' : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
+    const miss = state?.offline ? esc(U.offlineCardText()) : U.waitMissingHtml(state?.nextAt, '', state?.readFailed);
     const rows = [['做什么', esc(g.purpose || g.short || '') || miss], ['谁来做', model ? model + P.readingNote(modelAt) + '（跟着模型清单走）' : miss],
       ['什么时候跑', mode(c) === 'off' && g.offWhen ? esc(g.offWhen) : schedule ? schedule + P.readingNote(scheduleAt) : miss]];
     if (['weekly-laptop', 'weekly-mcp'].includes(id) && g.off) rows.push(['关了会怎样', esc(g.off)]);

@@ -2779,6 +2779,7 @@
       if (next === 'gone') {
         const detail = /(?:^|[?&])id(?:=|&|$)/.test(typeof location === 'object' ? location.search : '');
         if (!detail && window.Live?.offlineLoading?.()) next = 'wait';
+        else if (state?.hostOff || window.Live?.hostOff?.()) say = '电脑已关机，开机后可看。';
         else say = detail ? '电脑连不上，这一条现在看不了' : offlineCardText();
       }
       const held = startedAt === null && !state?.offline && !offline() && ['idle', 'wait', 'slow'].includes(next);

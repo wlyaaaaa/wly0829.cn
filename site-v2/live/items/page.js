@@ -933,7 +933,7 @@
     const query = project ? { project } : null;
     const subscribe = resource === 'home' ? cb => window.LiveHeader.watch(query, cb, { keepRevoked: true }) : cb => window.Live.watch(resource, query, cb);
     const label = resource === 'reports' ? '待答汇报' : resource === 'items/closed' ? labels.closed : '';
-    const unavailable = (meta, warming) => missing(label && U.publicationNote(label, meta) || readGap(meta, label || addressed('等你的事', viewer), warming), meta);
+    const unavailable = (meta, warming) => missing((!states.get(resource)?.offline && label && U.publicationNote(label, meta)) || readGap(meta, label || addressed('等你的事', viewer), warming), meta);
     const show = s => (resource === 'home' ? readers.home.slice(0, 1) : readers[resource]).forEach(r => showRead(r, s));
     subscribe({ phase(s) { if (s.data == null && !s.meta.publicationRevoked) show(s); }, data(d, meta) {
       viewer = meta.viewer?.kind || 'public';
@@ -951,7 +951,7 @@
       }
       L.lightUp([$('hero'), $('groups'), $('closed'), $('reports'), $('notices')]); }, link(s) {
       states.set(resource, s);
-      if (resource === 'home' && !s.meta.publicationRevoked) {
+      if (resource === 'home' && (s.offline || !s.meta.publicationRevoked)) {
         if (shownReading?.at && !shownReading.path) shownReading.path = s.readingPath;
         bar?.set(s);
       }
@@ -970,9 +970,9 @@
     const currentViewer = ((meta.publicationRevoked || savedCounts(openRows)) && openRows?.items && openRows.meta.viewer) || meta.viewer;
     viewer = currentViewer?.kind || viewer;
     const header = states.get('home');
-    if (header?.meta.publicationRevoked) bar?.set({ ...header, viewer: currentViewer || header.viewer });
+    if (header?.meta.publicationRevoked && !header.offline) bar?.set({ ...header, viewer: currentViewer || header.viewer });
     pageTitle();
-    const note = U.publicationNote(addressed('等你的事', viewer), meta) || text;
+    const note = (!header?.offline && U.publicationNote(addressed('等你的事', viewer), meta)) || text;
     U.html($('stats'), ''); U.html($('head'), ''); U.html($('note'), U.fieldHtml(note, { kind: meta.status === 403 ? 'public' : viewer }));
     L.tone($('hero'), 'off');
     renderHome({ needs: {} }, { ...meta, viewer: { kind: viewer }, headerMissing: true, blockMissing: meta.publicationRevoked ? '' : text });
