@@ -22,6 +22,7 @@ STATUS = {'B': '正文仅本人可见', 'C': '部分内容已对外改写', 'D':
 MARKDOWN = MarkdownIt('commonmark', {'html': False}).enable('table')
 LEVELS = {'A': '仅本人', 'B': '正文仅本人可见', 'C': '部分改写', 'D': '全部公开'}
 TEMP = '<small class="badge temporary">临时</small>'
+ARCH = '<small class="badge archived">已归档</small>'
 PART = re.compile('[a-z0-9][a-z0-9-]{0,63}')
 
 
@@ -73,8 +74,48 @@ def resolve_assets(guide, text):
                   attribute, text, flags=re.I)
 
 
+def normalize_archived(guide):
+    raw = guide.get('archived')
+    if not isinstance(raw, dict) or 'retired' in guide:
+        return None
+    info = {}
+    if at := (raw.get('at') or raw.get('done_at') or '').strip():
+        info['at'] = at
+    if reason := (raw.get('reason') or raw.get('summary') or '').strip():
+        info['reason'] = reason
+    if ref := (raw.get('archive_ref') or '').strip():
+        info['archive_ref'] = ref
+    return info
+
+
+def is_archived(guide):
+    return isinstance(guide.get('archived'), dict) and 'retired' not in guide
+
+
+def is_temporary(guide):
+    return bool(guide.get('temporary')) and not is_archived(guide)
+
+
+def archived_note_text(info):
+    if info is None:
+        return ''
+    at = (info.get('at') or info.get('done_at') or '').strip()
+    reason = (info.get('reason') or info.get('summary') or '').strip()
+    ref = (info.get('archive_ref') or '').strip()
+    head = f'已归档（{at}）' if at else '已归档'
+    if not reason and not ref:
+        return f'{head}，通常不再维护。'
+    parts = [f'{head}：{reason.rstrip("。；")}' if reason else head]
+    if ref:
+        parts.append(f'归档去向：{ref.rstrip("。；")}')
+    if '不再维护' not in reason:
+        parts.append('通常不再维护')
+    return '；'.join(parts) + '。'
+
+
 def order(guide):
-    return bool(guide.get('temporary')), guide.get('order', 999), guide['slug'] != DEFAULT, guide['slug']
+    tier = 2 if is_archived(guide) else 1 if is_temporary(guide) else 0
+    return tier, guide.get('order', 999), guide['slug'] != DEFAULT, guide['slug']
 
 
 def read_guides(folder, *, private=False):
@@ -106,6 +147,13 @@ def read_guides(folder, *, private=False):
         for key in ('temporary', 'requires_privacy_unlock'):
             if key in guide and not isinstance(guide[key], bool):
                 raise ValueError(f'{key} 须为布尔值')
+        if 'archived' in guide:
+            arch = guide['archived']
+            if not isinstance(arch, dict):
+                raise ValueError('archived 须为对象')
+            for key in ('at', 'done_at', 'reason', 'summary', 'archive_ref'):
+                if key in arch and not isinstance(arch[key], str):
+                    raise ValueError(f'archived.{key} 须为字符串')
         if 'retired' not in guide:
             load_content(guide, path.parent if path.parent != folder else None, private)
         result[slug] = guide
@@ -241,11 +289,14 @@ def owner_payload(public, private):
             continue
         slug = guide['slug']
         toc, body, count = render_sections(guide)
+        archived = normalize_archived(guide)
         meta = {key: guide[key] for key in ('slug', 'title', 'visibility', 'updated_at')}
         meta.update(summary=guide.get('summary', ''), devices=guide.get('devices', []), item_count=count)
-        meta.update(layout=guide.get('layout', 'standard'), temporary=guide.get('temporary', False),
+        meta.update(layout=guide.get('layout', 'standard'), temporary=is_temporary(guide),
                     order=guide.get('order', 999),
                     requires_privacy_unlock=guide.get('requires_privacy_unlock', guide['visibility'] != 'D'))
+        if archived is not None:
+            meta['archived'] = archived
         note = guide.get('public_diff_note', '')
         if guide['visibility'] == 'C' and not note and not any(s.get('rewritten') for s in guide.get('sections', [])):
             raise ValueError('请指出公开稿改写了哪一处')
@@ -285,9 +336,12 @@ def catalog_link(guide, selected):
     badge = f'<small class="badge {level}">{BADGES[level]}</small>' if level in BADGES else ''
     current = ' aria-current="page"' if selected else ''
     rank = guide.get('order', 999)
-    temp_attr = ' data-temporary="true"' if guide.get('temporary') else ''
-    return (f'<a href="{href(guide)}" data-slug="{guide["slug"]}" data-order="{rank}"{temp_attr}{current}>'
-            f'<span>{escape(guide["title"])}</span>{TEMP if guide.get("temporary") else ""}{badge}</a>')
+    archived = is_archived(guide)
+    temporary = is_temporary(guide)
+    state_attr = ' data-archived="true"' if archived else ' data-temporary="true"' if temporary else ''
+    state_badge = ARCH if archived else TEMP if temporary else ''
+    return (f'<a href="{href(guide)}" data-slug="{guide["slug"]}" data-order="{rank}"{state_attr}{current}>'
+            f'<span>{escape(guide["title"])}</span>{state_badge}{badge}</a>')
 
 
 def veil(guide):
@@ -387,11 +441,15 @@ def write_public(public, site, header, with_motion):
         devices = escape(' · '.join(DEVICES.get(key, key) for key in guide.get('devices', [])))
         mark = '' if level == 'D' else f'<span>公开版</span><span>{status}</span>'
         layout = guide.get('layout', 'standard')
-        temporary = guide.get('temporary', False)
+        archived = normalize_archived(guide)
+        temporary = is_temporary(guide)
         note = guide.get('temporary_note') or guide.get('done_when', '')
         text = template.substitute(
             header=header, slug=slug, title=title, level=level, status=status, layout=layout,
-            label=LEVELS[level], temp_hidden='' if temporary else 'hidden', note=escape(note) if temporary else '',
+            label=LEVELS[level], temp_hidden='' if temporary else 'hidden',
+            archived_hidden='' if archived is not None else 'hidden',
+            note=escape(note) if temporary else '',
+            archived_note=escape(archived_note_text(archived)) if archived is not None else '',
             menu=links if layout != 'standard' else '', links=links if layout == 'standard' else '',
             date=escape(guide['updated_at']), devices=devices, devices_hidden='' if devices else 'hidden',
             summary=escape(guide['summary']) if level == 'B' else '', mark=mark,

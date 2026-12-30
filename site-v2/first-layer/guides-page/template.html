@@ -20,6 +20,7 @@ $header
       </details>
       <span class="level">$level 档 · $label</span>
       <span class="badge temporary" $temp_hidden>临时 · 改完自动撤</span>
+      <span class="badge archived" $archived_hidden>已归档</span>
       <span>核对 <time>$date</time></span>
       <span class="applies" $devices_hidden>$devices</span>
     </div>
@@ -32,12 +33,13 @@ $header
       <button type="button" aria-pressed="false" data-filter="laptop">笔记本</button>
     </div>
   </div>
+  <p class="archived-note" role="note">$archived_note</p>
   <div class="workspace">
     <nav class="chapters" aria-label="本篇目录" data-mo-rise>$toc</nav>
     <article class="guide-body" data-slug="$slug" data-mo-rise>$body</article>
     <aside aria-label="手册信息" data-mo-rise>
       <dl>
-        <div><dt>可见</dt><dd><span class="visibility">$status</span> <span class="badge temporary" $temp_hidden>临时</span></dd></div>
+        <div><dt>可见</dt><dd><span class="visibility">$status</span> <span class="badge temporary" $temp_hidden>临时</span> <span class="badge archived" $archived_hidden>已归档</span></dd></div>
         <div><dt>核对</dt><dd><time>$date</time> <span>北京时间</span></dd></div>
         <div $devices_hidden><dt>设备</dt><dd class="devices">$devices</dd></div>
         <div><dt>手册</dt><dd><nav class="guides" aria-label="全部手册">$links</nav></dd></div>
