@@ -109,7 +109,7 @@
 /* 接下来几次 */
 .ak-up__how { margin: 0 0 8px; font-size: 14.5px; line-height: 23px; color: #57564f; }
 .ak-up { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-.ak-up li { display: grid; grid-template-columns: 110px minmax(0, 1fr); gap: 10px; font-size: 14.5px; line-height: 22px; }
+.ak-up li { display: grid; grid-template-columns: minmax(110px, max-content) minmax(0, 1fr); gap: 10px; font-size: 14.5px; line-height: 22px; }
 .ak-up time { font-family: var(--mono); font-weight: 600; color: #3d3d3a; }
 .ak-up li.is-next time { color: var(--tp-green-ink); font-weight: 800; }
 .ak-up__none { margin: 0; font-size: 14.5px; color: #57564f; }
