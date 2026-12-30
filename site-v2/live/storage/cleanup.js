@@ -588,11 +588,14 @@
       ? '可重建的缓存直接删。临时文件等先挪到同盘待删区，暂不腾空间，通常留 30 天。每盘上限取 150 GB 和该盘总容量的 20% 中较小者。超限或空闲空间低于警戒线时，只提前清这块盘，从最老的一批开始。G、H 盘的备份后悔期目录另算。'
       : '按各自的保留期处理缓存、临时目录和旧 AI 对话。');
     const bin = d?.recycle_bin;
+    const excludedText = Array.isArray(bin?.excluded_volumes) && bin.excluded_volumes.length
+      ? `${bin.excluded_volumes.join('、')} 盘不动。`
+      : '全盘覆盖（含 D 盘及带回收站的可移动盘）。';
     K.put(document.getElementById('recycle-policy'), bin?.retention_days === 30 && bin.ai_retention_hours === 720
-      ? '回收站每小时检查，可重建的缓存随查随清，其余留满 30 天。空间紧张时也只清到期的。G、H 盘都留满 30 天，D 盘不动。'
+      ? `回收站每小时检查，可重建的缓存随查随清，其余普通项和残缺异常项留满 30 天。空间紧张时也只清到期的。G、H 盘都留满 30 天，${excludedText}`
       : bin?.retention_days === 7 && bin.ai_retention_hours === 0
-        ? '按上次回收站记录，每小时检查一次，登记的 AI 产物可立即清理，其他留 7 天。D 盘不动。'
-        : '回收站另算，每小时检查一次。D 盘不动。');
+        ? `按上次回收站记录，每小时检查一次，登记的 AI 产物可立即清理，其他留 7 天。${excludedText}`
+        : `回收站另算，每小时检查一次。${excludedText}`);
     K.put(document.getElementById('cleanup-withheld'), withheld ? ` · ${esc(withheld)}` : '');
     K.put(document.getElementById('cleanup-total'), total(g, viewer, status));
     const hasDiskRemoval = Object.values(g?.last?.removed_by_volume || {}).some(row => removalBytes(row) != null);
