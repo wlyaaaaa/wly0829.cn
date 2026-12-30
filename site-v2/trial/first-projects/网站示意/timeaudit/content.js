@@ -399,13 +399,13 @@ window.PAGE_DATA = {
         "记哪几种：文字、网址、复制文件时的路径和支持的图片。只存文件路径，不把文件本身收进来。支持 PNG 和 Windows 位图，不能用或超限的只记跳过原因。",
         "重复复制怎么算：文字、网址和路径每复制一次各记一条，同样的正文只存一份。图片按尺寸和完整像素去重，重复复制会更新排序，从历史里再取同一张不会刷出一排副本。",
         "图片留多少：一张图最多 2400 万像素，存成无损 PNG 后最多 12 MB。图片和缩略图合计最多 120 MB，最多 50 张。优先淘汰最早且没置顶的图，全被置顶图占满就跳过新图。",
-        "按 `Ctrl+Alt+V` 打开或收起快捷剪贴板。热键脚本启动时会在后台预热一个原生窗口，每次复用同一个。`Win+V` 仍打开 Windows 自带的剪贴板历史记录。",
-        "个人资料解锁后，打开就能输入关键词（首次弹出不闪黑屏），也能搜“图片”或尺寸找截图，看缩略图挑选。点图钉置顶，图钉变绿，卡片排到最上面。按回车或左键点卡片把完整内容贴回原窗口。切不回去时只复制并提示。右侧双框只复制。右键或按上下方向键选中后可发往手机或笔记本。按 Esc 或点窗外关闭。中文选词时，方向键、回车和 Esc 都留给输入法，确认选词不会误粘贴。",
+        "按 `Ctrl+Alt+V` 打开或收起快捷剪贴板。它基于开源 EcoPaste v2.4.1（纯 Go + Direct2D）薄分叉编成原生程序，由热键脚本按同级权限拉起（保留向管理员窗口粘贴的能力）并每 30 秒巡检自愈；`Win+V` 仍原样留给 Windows 自带的剪贴板历史记录。首次检测到个人资料解锁时，以只读方式一次性从旧历史库导入最近最多 60 条（置顶优先，不重复导入）。",
+        "个人资料锁闸门由程序原生校验共享状态、系统开机时间、墙上时钟与单调时钟；锁定、过期或状态异常时立即清屏，并隐藏设置、备份、清理与筛选入口，只保留“解锁个人资料”按钮。解锁后输入即搜文字、网址、路径或截图缩略图，单击卡片或按回车先复制并等物理修饰键松开后直贴回原窗口（若修饰键超时未松则安全取消）；右键或快捷键支持仅复制（`Ctrl+C`）、纯文本（`Ctrl+Alt+C`）、置顶（`Ctrl+T`）与收藏（`Ctrl+D`）；底栏与右键提供“发给笔记本”“发给手机”“取手机新图”。读取剪贴板前先按三层排除格式与疑似密钥规则跳过密文，不拦截云剪贴板同步标记。按 Esc 或点窗外关闭；中文选词时，方向键、回车和 Esc 留给输入法不误粘贴。",
         "再复制一次：从历史里选一条点“再次复制”，文字就回到剪贴板；这一次也会记成一条，并标明是从哪条旧记录复制回来的，分得清哪次是新复制、哪次是翻出来再用。",
         "能暂停：窗口里能暂停、继续，暂停期间的复制只知道有过，不读内容；窗口上还看得到正在记还是已暂停、上一次报到是几秒前。",
         "边记边备份：剪贴历史有独立的数据库。记录程序没报到时怎么恢复、每天怎样备份，见〔记录不断线〕第 12 张。",
         "和手机、笔记本传东西：自动记录的是本机剪贴板。“取手机新图”另从手机截图和相机目录取最近一张支持的图片。发给笔记本会先恢复到本机剪贴板并按本机序号核对回执，避免与紧挨着复制的另一条搞混，开着同步的手机也可能收到。跨设备取图或发送最多等 120 秒，超时会提示并恢复操作。发送超时先看对面收到没有，免得重发。发送提示不能证明对面已经粘贴。",
-        "出处：`clipboard_history/README.md`（采集范围、快捷剪贴板）、`clipboard_history/model.py`（`looks_like_secret`）、`clipboard_history/collector.pyw`、`clipboard_history/viewer.pyw`、`clipboard_history/personal_access.py`、`clipboard_history/storage.py`、`clipboard_history/backup.py`、`TimeAudit.ahk`、`clipboard_history/QuickClipboard.cs`、`clipboard_history/QuickActions.cs`"
+        "出处：`clipboard_history/README.md`（采集范围、快捷剪贴板）、`clipboard_history/ecopaste/`、`clipboard_history/Install-QuickClipboard.ps1`、`clipboard_history/quick_transfer.py`、`clipboard_history/model.py`（`looks_like_secret`）、`clipboard_history/collector.pyw`、`clipboard_history/viewer.pyw`、`clipboard_history/personal_access.py`、`clipboard_history/storage.py`、`clipboard_history/backup.py`、`TimeAudit.ahk`"
       ],
       "buttons": [
         {

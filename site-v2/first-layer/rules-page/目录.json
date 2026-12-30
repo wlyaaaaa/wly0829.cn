@@ -39,10 +39,10 @@
     {"label": "冻结的项目", "heading": "冻结的项目", "level": 1},
     {"label": "日用、偶用、存档三档", "heading": "三档维护", "level": 1},
     {"label": "长任务接续", "heading": "长任务接续", "level": 1},
+    {"label": "项目说明", "heading": "项目说明", "level": 2},
     {"label": "先读哪份文件", "heading": "碰到项目和压缩后先读哪份", "level": 2},
     {"label": "上下文压缩前后", "heading": "压缩前后", "level": 2},
     {"label": "一样东西只存一处", "heading": "一样东西只存一处", "level": 2},
-    {"label": "写之前先查", "heading": "写之前先查", "level": 2},
     {"label": "经验和规矩记到哪", "heading": "共享经验的落点", "level": 2}
   ]},
   "agents.execution-coordination.md": {"toc": [
@@ -73,7 +73,6 @@
     {"label": "登录是否影响判断", "heading": "登录是否影响判断", "level": 2},
     {"label": "桌面应用的注册表视图", "heading": "桌面应用的注册表视图", "level": 1},
     {"label": "常用入口", "heading": "常用入口", "level": 1},
-    {"label": "云端素材通道", "heading": "云端素材通道", "level": 1},
     {"label": "浏览器", "heading": "浏览器", "level": 1},
     {"label": "画面", "heading": "画面", "level": 1},
     {"label": "汇报、网站和自动运行", "heading": "汇报、网站和自动运行的东西", "level": 1},
@@ -116,12 +115,10 @@
     {"label": "派别家", "heading": "派别家（共用包装器）", "level": 1},
     {"label": "钩子", "heading": "钩子", "level": 1},
     {"label": "浏览器", "heading": "浏览器", "level": 1},
-    {"label": "生图", "heading": "生图", "level": 1},
     {"label": "临时目录", "heading": "临时目录", "level": 1},
     {"label": "技能、MCP 和记忆", "heading": "技能、MCP 和记忆", "level": 1},
     {"label": "提问、收尾和另开对话", "heading": "提问、收尾和另开对话", "level": 1},
     {"label": "额度和 AI 点数", "heading": "额度和 AI 点数", "level": 1},
-    {"label": "官方升级", "heading": "官方升级", "level": 1},
-    {"label": "缺口", "heading": "缺口", "level": 1}
+    {"label": "官方升级", "heading": "官方升级", "level": 1}
   ]}
 }

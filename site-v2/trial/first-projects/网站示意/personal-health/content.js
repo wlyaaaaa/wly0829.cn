@@ -48,7 +48,7 @@ window.PROJECT_CONFIG = {
     },
     "personal-health": {
       "title": "健康答疑",
-      "meta": "健康答疑 · 技能",
+      "meta": "技能 · 健康答疑",
       "nav": "技能",
       "href": "personal-health.html"
     }

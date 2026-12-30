@@ -184,6 +184,26 @@
     "去〔录音转文字〕技能页": [
       "按钮-音效配乐-03.compressed.webp",
       "13.2rem"
+    ],
+    "看实况 · 原话存档": [
+      "live-quotes-v1.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 工期准不准": [
+      "live-estimate-v1.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 派了多少活": [
+      "live-work-v2.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 规则版本": [
+      "live-rule-history-v2.compressed.webp",
+      "14.3505rem"
+    ],
+    "看实况 · 钩子清单": [
+      "live-hooks-v1.webp",
+      "14.3505rem"
     ]
   },
   "sections": {

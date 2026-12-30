@@ -8,7 +8,10 @@
   "background": "assets/背景-v1.webp",
   "projectNav": "project",
   "buttonArt": {
-    "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
+    "看本项目实况": [
+      "cover-live-v1.webp",
+      "10.8rem"
+    ],
     "去〔动手实验课〕": [
       "go-lab-v1.compressed.webp",
       "12rem"
@@ -36,6 +39,10 @@
     "去〔中文速记员〕项目页": [
       "go-asr-v1.compressed.webp",
       "9.5rem"
+    ],
+    "看实况 · 老师备了什么": [
+      "live-prepared-v2.compressed.webp",
+      "16.6848rem"
     ]
   },
   "sections": {

@@ -8,12 +8,30 @@
   "background": "assets/背景-v1.webp",
   "skillNav": "phone-direct",
   "buttonArt": {
-    "看存储": ["go-storage-v1.webp", "16.01rem"],
-    "去〔Gmail 邮箱〕连接器": ["go-connector-gmail-v1.webp", "16.64rem"],
-    "去〔Google 网盘〕连接器": ["go-connector-gdrive-v1.webp", "16.5rem"],
-    "去〔手机〕连接器": ["go-connector-phone-v1.webp", "15.21rem"],
-    "去〔台式机〕连接器": ["go-connector-desktop-v1.webp", "15.59rem"],
-    "去〔笔记本〕连接器": ["go-connector-laptop-v1.webp", "15.57rem"],
+    "看存储": [
+      "go-storage-v1.webp",
+      "16.01rem"
+    ],
+    "去〔Gmail 邮箱〕连接器": [
+      "go-connector-gmail-v1.webp",
+      "16.64rem"
+    ],
+    "去〔Google 网盘〕连接器": [
+      "go-connector-gdrive-v1.webp",
+      "16.5rem"
+    ],
+    "去〔手机〕连接器": [
+      "go-connector-phone-v1.webp",
+      "15.21rem"
+    ],
+    "去〔台式机〕连接器": [
+      "go-connector-desktop-v1.webp",
+      "15.59rem"
+    ],
+    "去〔笔记本〕连接器": [
+      "go-connector-laptop-v1.webp",
+      "15.57rem"
+    ],
     "去〔备份与恢复〕": [
       "go-backup-v1.compressed.webp",
       "12rem"
@@ -69,6 +87,30 @@
     "去〔密码中心〕项目页": [
       "go-password-v1.compressed.webp",
       "12.6rem"
+    ],
+    "看实况 · 卡顿明细": [
+      "live-smooth-v2.compressed.webp",
+      "12.5093rem"
+    ],
+    "看实况 · 总接线": [
+      "live-wiring-v2.compressed.webp",
+      "12.6062rem"
+    ],
+    "看实况 · 恢复点": [
+      "live-restore-v2.compressed.webp",
+      "12.5575rem"
+    ],
+    "看实况 · 手机采集": [
+      "live-phone-collect-v2.compressed.webp",
+      "12.515rem"
+    ],
+    "看实况 · 最近几次保养": [
+      "live-software-runs-v2.compressed.webp",
+      "12.725rem"
+    ],
+    "看实况 · 电脑户口本": [
+      "live-register-v2.compressed.webp",
+      "12.5633rem"
     ]
   },
   "sections": {

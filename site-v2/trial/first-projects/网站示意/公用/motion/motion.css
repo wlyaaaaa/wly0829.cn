@@ -93,7 +93,7 @@ html.mo-on:has(.topbar) { scrollbar-gutter: stable; }
   /* 2.7 细节栏 */
   --mo-sheet: 560ms;
   --mo-sheet-lag: 60ms;      /* 纸比图晚这么久 */
-  --mo-sheet-text: 240ms;    /* 纸上的字在最后这么长里淡入 */
+  --mo-sheet-text: 160ms;    /* 纸上的字在抽屉左缘完全离开左图后再淡入 */
   --mo-sheet-dim: 300ms;     /* 别的东西暗下去 */
   --mo-sheet-close: 420ms;
   --mo-flip: 260ms;
