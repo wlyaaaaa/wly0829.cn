@@ -3,6 +3,7 @@
     "row_blank_px": 200, "row_blank_fraction": 0.2, "screen_blank_viewport_fraction": 0.4,
     "imbalance_ratio": 1.8, "imbalance_px": 200,
     "overlap_px": 4, "glyph_overlap_px": 2, "clip_px": 1, "clip_tolerance_px": 4, "image_frame_px": 40, "opaque_alpha": 0.95,
+    "seam_gap_px": 8, "button_row_cy_px": 12, "button_height_ratio": 1.45, "button_height_diff_px": 16, "detail_collision_px": 4,
     "text_rect_px": 0.5, "excerpt_chars": 180, "duplicate_card_chars": 25,
     "duplicate_image_width": 250, "duplicate_image_height": 150, "probe_band_fraction": 0.5, "probe_margin_fraction": 0.25
   },

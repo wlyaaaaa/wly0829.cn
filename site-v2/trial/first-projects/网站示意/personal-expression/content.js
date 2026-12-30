@@ -200,9 +200,9 @@ window.PAGE_DATA = {
     {
       "id": "project-02",
       "title": "它管哪些事，现在谁接了班",
-      "image": "assets/总览-02-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-02-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "**讲给我听**",
         "平时读得短：当年手册越记越厚，AI 平时读到的仍是短短几条讲法；以前的来源和案例，只在整理新教训、查重时才翻出来。",
@@ -230,9 +230,9 @@ window.PAGE_DATA = {
     {
       "id": "project-03",
       "title": "说记住了，要真改到、读回来",
-      "image": "assets/总览-03-v1.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-03-v2.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "当场办完：改稿、写回、读回，都在这件事办完之前做完，不留到以后。",
         "不凑、不虚报：没有新教训就不记；手册当时写不进去，就不说已经记下。",

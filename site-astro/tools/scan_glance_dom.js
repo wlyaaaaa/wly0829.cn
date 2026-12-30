@@ -262,7 +262,149 @@ window.scanGlance = config => {
     }
   }
   scrollTo({top:origin.y,left:origin.x,behavior:'instant'});
+  // 门禁2（DOM）：封面与连接器入口卡禁止网页普通黑体字（.piece__caption）或发白渐变遮罩叠加在插画上。
+  const overlayFallbacks = [];
+  const isWhiteMist = bg => {
+    if (!bg || !/gradient\(/iu.test(bg)) return false;
+    return [...bg.matchAll(/rgba?\(\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)\s*[,\s]\s*(\d+(?:\.\d+)?)(?:\s*[,/]\s*(\d*\.?\d+%?))?\s*\)/giu)].some(([, r, g, b, a]) => {
+      const alpha = a == null ? 1 : a.endsWith('%') ? parseFloat(a) / 100 : parseFloat(a);
+      return Number(r) >= 235 && Number(g) >= 235 && Number(b) >= 235 && alpha >= 0.15;
+    });
+  };
+  const checkMistOn = (target, label) => {
+    if (isWhiteMist(css(target).backgroundImage)) {
+      overlayFallbacks.push(pack(target, target.textContent, label + '禁止使用发白渐变遮罩'));
+    }
+    for (const pseudo of ['::before', '::after']) {
+      const ps = getComputedStyle(target, pseudo);
+      if (ps.content !== 'none' && ps.display !== 'none' && Number(ps.opacity) > 0 && isWhiteMist(ps.backgroundImage)) {
+        overlayFallbacks.push(pack(target, target.textContent, label + '伪元素（' + pseudo + '）禁止使用发白渐变遮罩'));
+      }
+    }
+  };
+  for (const card of body.querySelectorAll('#wall .piece:not(.piece--todo):not(.piece--sample), .connector-card, .project-cover')) {
+    if (!visible(card)) continue;
+    const caption = card.querySelector('.piece__caption');
+    if (caption && visible(caption)) {
+      overlayFallbacks.push(pack(caption, caption.textContent, '封面或连接器卡禁止叠加网页普通黑体字（.piece__caption）'));
+    }
+    checkMistOn(card, '封面或连接器卡');
+    const frame = card.querySelector(':scope > .piece__frame');
+    if (frame && visible(frame)) checkMistOn(frame, '封面或连接器卡画框');
+    for (const child of card.querySelectorAll(':scope > *:not(img):not(.piece__frame):not(.piece__find-label):not(.piece__tag), :scope > .piece__frame > *:not(img):not(.piece__find-label):not(.piece__tag)')) {
+      if (visible(child)) checkMistOn(child, '封面或连接器卡叠层');
+    }
+  }
+  // 门禁4（DOM）：讲解页相邻屏白带/buttons-below、同排按钮等高差、「细节」按钮碰撞，并收集缝隙坐标供门禁5裁图。
+  const seamGaps = [], buttonHeightMismatches = [], detailCollisions = [], seamPositions = [];
+  const picturesEl = body.querySelector('#pictures');
+  const pics = picturesEl ? [...picturesEl.querySelectorAll(':scope > .picture')].filter(visible) : [];
+  if (pics.length) {
+    const firstCover = pics[0];
+    checkMistOn(firstCover, '讲解页封面');
+    const draftCopy = firstCover.querySelector(':scope > .picture-overlay > .picture-copy');
+    if (draftCopy && visible(draftCopy)) {
+      overlayFallbacks.push(pack(draftCopy, draftCopy.textContent, '讲解页封面禁止叠加普通网页文字底纸（.picture-copy）'));
+    }
+    const seamGapPx = t.seam_gap_px ?? 8;
+    const rowCyPx = t.button_row_cy_px ?? 12;
+    const heightRatioMax = t.button_height_ratio ?? 1.45;
+    const heightDiffMax = t.button_height_diff_px ?? 16;
+    const collisionPx = t.detail_collision_px ?? 4;
+    const overlapBox = (a, b) => {
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+      const h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      return w > collisionPx && h > collisionPx ? { width: Math.round(w * 10) / 10, height: Math.round(h * 10) / 10 } : null;
+    };
+    const picMeta = pics.map(pic => {
+      const img = pic.querySelector(':scope > img');
+      const more = pic.querySelector(':scope > .more');
+      const groups = [...pic.querySelectorAll(':scope > .picture-actions')].filter(visible);
+      const pills = groups.flatMap(g => [...g.querySelectorAll(':scope > .pill')].filter(visible));
+      return { pic, r: pic.getBoundingClientRect(), imgR: img && visible(img) ? img.getBoundingClientRect() : pic.getBoundingClientRect(), more: more && visible(more) ? more : null, groups, pills };
+    });
+    for (let i = 0; i < picMeta.length; i++) {
+      const cur = picMeta[i];
+      if (cur.pic.classList.contains('buttons-below')) {
+        seamGaps.push(pack(cur.pic, cur.pic.id || '', '讲解页图节禁止使用 buttons-below 外挂按钮白条', { pictureId: cur.pic.id || null }, cur.r));
+      }
+      if (i + 1 < picMeta.length) {
+        const nxt = picMeta[i + 1];
+        const boxGap = nxt.r.top - cur.r.bottom;
+        const imgGap = nxt.imgR.top - cur.imgR.bottom;
+        seamPositions.push({
+          index: i,
+          prev_id: cur.pic.id || null,
+          next_id: nxt.pic.id || null,
+          y: Math.round(((cur.imgR.bottom + nxt.imgR.top) / 2 + scrollY) * 10) / 10,
+          prev_bottom: Math.round((cur.imgR.bottom + scrollY) * 10) / 10,
+          next_top: Math.round((nxt.imgR.top + scrollY) * 10) / 10,
+          gap: Math.round(Math.max(boxGap, imgGap) * 10) / 10
+        });
+        if (boxGap > seamGapPx || (imgGap > seamGapPx && !cur.pic.classList.contains('buttons-below'))) {
+          const gapTop = Math.min(cur.r.bottom, cur.imgR.bottom);
+          const gapH = Math.max(boxGap, imgGap, 16);
+          seamGaps.push(pack(cur.pic, `${cur.pic.id || i} → ${nxt.pic.id || (i + 1)}`, '相邻讲解屏之间存在超过阈值的空白间隙', {
+            prevId: cur.pic.id || null, nextId: nxt.pic.id || null,
+            boxGap: Math.round(boxGap * 10) / 10, imgGap: Math.round(imgGap * 10) / 10
+          }, { left: Math.min(cur.r.left, nxt.r.left), top: gapTop, width: Math.max(cur.r.width, nxt.r.width), height: gapH }));
+        }
+      }
+      for (const group of cur.groups) {
+        const items = [...group.querySelectorAll(':scope > .pill')].filter(visible).map(el => {
+          const r = el.getBoundingClientRect();
+          return { el, r, h: r.height, cy: (r.top + r.bottom) / 2 };
+        });
+        let worst = null;
+        for (let a = 0; a < items.length; a++) {
+          for (let b = a + 1; b < items.length; b++) {
+            if (Math.abs(items[a].cy - items[b].cy) >= rowCyPx) continue;
+            const tall = items[a].h >= items[b].h ? items[a] : items[b];
+            const short = items[a].h >= items[b].h ? items[b] : items[a];
+            if (short.h <= 0) continue;
+            const ratio = tall.h / short.h, diff = tall.h - short.h;
+            if (ratio > heightRatioMax && diff > heightDiffMax && (!worst || ratio > worst.ratio)) {
+              worst = { tall, short, ratio, diff };
+            }
+          }
+        }
+        if (worst) {
+          buttonHeightMismatches.push(pack(worst.tall.el, worst.tall.el.textContent, '同一行可见按钮高度比与像素差同时超阈值', {
+            pictureId: cur.pic.id || null,
+            tallText: norm(worst.tall.el.textContent).slice(0, t.excerpt_chars),
+            shortText: norm(worst.short.el.textContent).slice(0, t.excerpt_chars),
+            tallHeight: Math.round(worst.tall.h * 10) / 10,
+            shortHeight: Math.round(worst.short.h * 10) / 10,
+            ratio: Math.round(worst.ratio * 100) / 100,
+            diff: Math.round(worst.diff * 10) / 10
+          }, worst.tall.r));
+        }
+      }
+      if (cur.more) {
+        const mr = cur.more.getBoundingClientRect();
+        const targets = [
+          ...cur.pills,
+          ...(i > 0 ? picMeta[i - 1].pills : []),
+          ...(i + 1 < picMeta.length ? picMeta[i + 1].pills : []),
+          ...picMeta.slice(i + 1).map(m => m.more).filter(Boolean)
+        ];
+        for (const other of targets) {
+          const or = other.getBoundingClientRect();
+          const hit = overlapBox(mr, or);
+          if (hit) {
+            detailCollisions.push(pack(cur.more, cur.more.textContent, '「细节」按钮与同屏/邻屏按钮或其他「细节」发生重叠', {
+              pictureId: cur.pic.id || null,
+              otherSelector: sel(other),
+              otherText: norm(other.textContent).slice(0, t.excerpt_chars),
+              otherRect: rect(or),
+              intersection: hit
+            }, mr));
+          }
+        }
+      }
+    }
+  }
   const classify=(category,rows)=>rows.map(r=>({category,...r}));
-  return {title:document.title,height:Math.max(body.scrollHeight,document.documentElement.scrollHeight),links,failures:[...classify('blank',blank.filter(r=>r.emptyScreen)),...classify('overlap',overlaps),...classify('clipped',clipped),...classify('image',images),...classify('blocked',blocked)],hints:[...classify('blank',blank.filter(r=>!r.emptyScreen)),...classify('imbalance',imbalance),...classify('hidden',hidden),...classify('placeholder',placeholders),...classify('duplicate_heading',duplicateHeadings),...classify('duplicate_card',duplicateCards),...classify('duplicate_image',duplicateImages),...classify('overflow',overflowElements),...classify('date',dates)]};
+  return {title:document.title,height:Math.max(body.scrollHeight,document.documentElement.scrollHeight),links,seams:seamPositions,failures:[...classify('blank',blank.filter(r=>r.emptyScreen)),...classify('overlap',overlaps),...classify('clipped',clipped),...classify('image',images),...classify('blocked',blocked),...classify('overlay_fallback',overlayFallbacks),...classify('seam_gap',seamGaps),...classify('button_height_mismatch',buttonHeightMismatches),...classify('detail_collision',detailCollisions)],hints:[...classify('blank',blank.filter(r=>!r.emptyScreen)),...classify('imbalance',imbalance),...classify('hidden',hidden),...classify('placeholder',placeholders),...classify('duplicate_heading',duplicateHeadings),...classify('duplicate_card',duplicateCards),...classify('duplicate_image',duplicateImages),...classify('overflow',overflowElements),...classify('date',dates)]};
 };
 void 0;

@@ -462,7 +462,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-11",
-      "buttonsBelow": true,
+      "detailPos": [
+        53.5,
+        3
+      ],
       "title": "旧曲线照样能看",
       "image": "assets/总览-11-v2.webp",
       "width": 1983,

@@ -20,7 +20,7 @@ window.PROJECT_CONFIG = {
     ],
     "看实况": [
       "button-live-v2.compressed.webp",
-      "6rem"
+      "7.4rem"
     ],
     "去〔回听核对〕": [
       "button-03-v1.compressed.webp",
@@ -28,7 +28,7 @@ window.PROJECT_CONFIG = {
     ],
     "去〔长录音接力〕": [
       "button-04-v1.compressed.webp",
-      "7rem"
+      "9.0rem"
     ],
     "去〔开口输入〕": [
       "button-05-v1.compressed.webp",
@@ -227,13 +227,11 @@ window.PROJECT_CONFIG = {
     "实况入口": ""
   }
 };
-// 纸条上的牌匾按同排可见高度排；画内并排的牌匾在该图节单独对齐。
+// 画内并排或窄空位里的牌匾在该图节单独对齐。
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
-  #project-01.buttons-below .picture-actions > .pill--art:nth-child(n+2) { --paper-plaque-height: 3.3rem; }
-  .buttons-below .picture-actions > a[href="/chinese-asr/chinese-asr.html"] { --paper-plaque-height: 3.12rem; }
-  #project-08.buttons-below .picture-actions > a[href="/personal-media/media-person-self.html"] { --paper-plaque-height: 3.27rem; }
-  #project-11.buttons-below .picture-actions > .pill--art { --paper-plaque-height: 3.37rem; }
-  #chinese-asr-03.buttons-below .picture-actions > a[href="/wechat-direct/project.html"] { --paper-plaque-height: 3.27rem; }
+  #project-01 .picture-actions { row-gap: .3rem; }
+  #project-05 .picture-actions > .pill--art { width: 9.5rem; }
+  #project-11 .picture-actions > a[href="/pcconfig/project.html"] { width: 12.99rem; }
   #chinese-asr-02 .picture-actions > a[href="/chinese-asr/回听核对.html"] { width: 8.93rem; }
   #开口输入-06 > .picture-actions { min-height: 4.8046875rem; }
   #开口输入-06 .picture-actions > a[href="/pcconfig/project.html"] { width: 9.24rem; }
@@ -243,7 +241,15 @@ window.PAGE_DATA = {
   "project": [
     {
       "id": "project-01",
-      "buttonsBelow": true,
+      "buttonArea": [
+        3,
+        6,
+        28
+      ],
+      "detailPos": [
+        28,
+        86
+      ],
       "title": "封面",
       "image": "assets/总览-01-v2.webp",
       "width": 1983,
@@ -298,7 +304,11 @@ window.PAGE_DATA = {
         }
       ],
       "imageText": "它管哪些事\n录音转成字：一份录音、几个小时的长录音，现在都在本机转写，断了能接上；一整个文件夹的录音，也在本机一份份转。云端通道开没开、最近一次成没成，实况上还看得到。\n核对：要在本机交叉核对时，两个模型一起听，一个主转写、一个对照；对不上的、像是多出来的，都列成疑点，切成小段等人回听。\n找原话：转过的录音按内容找回旧稿和每段的时间；手上有现成文案的，直接标出每个字词在录音里的起止。\n分清几个人：已有逐句分段材料时可做说话人归属，人数和归属按依据实报，缺句段直接报缺。\n开口输入：先点输入框，再按 Win+H，张嘴就打字。\n语音消息：连着来几条短语音，每条很快拿到整条文字。\n换模型：新模型先拿同一批考题分项比过，确实更好才换上。",
-      "buttonsBelow": true
+      "buttonArea": [
+        73.5,
+        2.2,
+        24.5
+      ]
     },
     {
       "id": "project-03",
@@ -323,16 +333,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-04",
-      "buttonsBelow": true,
       "title": "把录音交一次，隔天还能从原处接",
       "detailPos": [
-        78.7,
-        62.5
+        95,
+        15
       ],
       "buttonArea": [
-        29,
-        4.7,
-        20
+        9.8,
+        2.2,
+        13.8
       ],
       "image": "assets/总览-04-v6.webp",
       "width": 1983,
@@ -354,9 +363,17 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-05",
-      "buttonsBelow": true,
+      "buttonArea": [
+        88.4,
+        6.8,
+        10.6
+      ],
+      "detailPos": [
+        59,
+        15
+      ],
       "title": "任何输入框，按 Win+H 张嘴就打字",
-      "image": "assets/总览-05-v3.webp",
+      "image": "assets/总览-05-v4.webp",
       "width": 1983,
       "height": 793,
       "detail": [
@@ -394,7 +411,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-07",
-      "buttonsBelow": true,
+      "detailPos": [
+        94,
+        91
+      ],
       "title": "模型装上先认准，退回不碰别的",
       "image": "assets/总览-07-v2.webp",
       "width": 1774,
@@ -412,7 +432,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-08",
-      "buttonsBelow": true,
+      "buttonArea": [
+        7,
+        6,
+        30
+      ],
+      "detailPos": [
+        33,
+        88
+      ],
       "title": "分清说话人，按逐句材料实报",
       "image": "assets/总览-08-v3.webp",
       "width": 1774,
@@ -473,7 +501,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-11",
-      "buttonsBelow": true,
+      "buttonArea": [
+        55,
+        6,
+        42
+      ],
+      "detailPos": [
+        94,
+        88
+      ],
       "title": "连着来几条语音，每条都整条交回",
       "image": "assets/总览-11-v5.webp",
       "width": 1774,
@@ -501,7 +537,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-12",
-      "buttonsBelow": true,
+      "detailPos": [
+        23,
+        89
+      ],
       "title": "两份稿都挺通顺，哪一句还得回去听",
       "image": "assets/总览-12-v6.webp",
       "width": 1774,
@@ -598,7 +637,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "chinese-asr-03",
-      "buttonsBelow": true,
+      "buttonArea": [
+        3,
+        5,
+        19
+      ],
+      "detailPos": [
+        20,
+        86
+      ],
       "title": "说要什么就走哪条路",
       "image": "assets/录音转文字-03-v3.webp",
       "width": 1774,
@@ -630,7 +677,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "chinese-asr-04",
-      "buttonsBelow": true,
+      "buttonArea": [
+        3,
+        6,
+        22
+      ],
+      "detailPos": [
+        94,
+        88
+      ],
       "title": "只碰点名的那一份",
       "image": "assets/录音转文字-04-v2.webp",
       "width": 1774,
@@ -703,7 +758,6 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-03",
-      "buttonsBelow": true,
       "title": "差一个符号，整段再像也要听",
       "image": "assets/回听核对-03-v2.webp",
       "width": 1774,
@@ -722,7 +776,6 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-04",
-      "buttonsBelow": true,
       "title": "声音很轻，稿子却突然多出一长串字",
       "image": "assets/回听核对-04-v3.webp",
       "width": 1774,
@@ -739,7 +792,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-05",
-      "buttonsBelow": true,
+      "detailPos": [
+        95,
+        13
+      ],
       "title": "两份稿子断句不同，先把声音对上",
       "image": "assets/回听核对-05-v3.webp",
       "width": 1774,
@@ -776,7 +832,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-07",
-      "buttonsBelow": true,
+      "detailPos": [
+        92,
+        78
+      ],
       "title": "回听页只在本机打开，笔记钉在那一段上",
       "image": "assets/回听核对-07-v4.webp",
       "width": 1774,
@@ -794,7 +853,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "回听核对-08",
-      "buttonsBelow": true,
+      "buttonArea": [
+        47,
+        6,
+        28
+      ],
+      "detailPos": [
+        94,
+        90
+      ],
       "title": "一份稿子连同它的依据，打成一包",
       "image": "assets/回听核对-08-v3.webp",
       "width": 1774,
@@ -845,7 +912,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-02",
-      "buttonsBelow": true,
+      "detailPos": [
+        52,
+        86
+      ],
       "title": "切开拼回，一秒不扔一句不误删",
       "image": "assets/长录音接力-02-v2.webp",
       "width": 1774,
@@ -863,7 +933,6 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-03",
-      "buttonsBelow": true,
       "title": "上回转到一半，哪些段还能用",
       "image": "assets/长录音接力-03-v4.webp",
       "width": 1774,
@@ -898,7 +967,11 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-05",
-      "buttonsBelow": true,
+      "buttonArea": [
+        3,
+        2,
+        24
+      ],
       "title": "改了文件名，为什么还能找回旧稿",
       "image": "assets/长录音接力-05-v5.webp",
       "width": 1774,
@@ -942,7 +1015,11 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-07",
-      "buttonsBelow": true,
+      "buttonArea": [
+        6,
+        3,
+        26
+      ],
       "title": "交稿时，哪些字还不能直接用",
       "image": "assets/长录音接力-07-v5.webp",
       "width": 1600,
@@ -966,7 +1043,11 @@ window.PAGE_DATA = {
     },
     {
       "id": "长录音接力-08",
-      "buttonsBelow": true,
+      "buttonArea": [
+        4,
+        5,
+        20
+      ],
       "title": "什么情况下才会把录音交给云端",
       "image": "assets/长录音接力-08-v9.webp",
       "width": 1774,
@@ -1083,7 +1164,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "开口输入-04",
-      "buttonsBelow": true,
+      "detailPos": [
+        75,
+        56
+      ],
       "title": "轻声的字不剪，听不清不乱打",
       "image": "assets/开口输入-04-v2.webp",
       "width": 1774,
@@ -1207,7 +1291,6 @@ window.PAGE_DATA = {
     },
     {
       "id": "开口输入-10",
-      "buttonsBelow": true,
       "title": "电脑放声音也能出实时字幕，点一句就能回听",
       "image": "assets/开口输入-10-v2.webp",
       "width": 1408,
