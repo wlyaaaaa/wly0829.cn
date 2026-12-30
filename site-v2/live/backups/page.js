@@ -608,7 +608,7 @@
       local:'M3 4h18v13H3z M12 17v3 M8 20h8 M3 14h18',
       google:'M6 18a4.5 4.5 0 0 1 .3-9A6 6 0 0 1 18 9a4.5 4.5 0 1 1 0 9z',
     };
-    const card = (key, label, value, extra = '', href = '') => `<div class="backup-${key}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg><div><span>${href ? `<a href="${esc(route(href))}">${esc(label)} ›</a>` : esc(label)}</span>${value}${extra}</div></div>`;
+    const card = (key, label, value, extra = '', href = '', brandHtml = '') => `<div class="backup-${key}">${brandHtml ? `<span class="backup-summary-brand" aria-hidden="true">${brandHtml}</span>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>`}<div><span>${href ? `<a href="${esc(route(href))}">${esc(label)} ›</a>` : esc(label)}</span>${value}${extra}</div></div>`;
     function requiredUnread() {
       // G 盘三个数各说各的（M382）：required_missing 确认没有副本，required_unconfirmed 副本这一轮没核对成，
       // required_unread 只是副本没记内容日期、照样核过有副本，不写成“没确认有副本”（M849）；没给的不写
@@ -642,8 +642,9 @@
       pending.count == null && offline() ? '' : photoWait(photos, pending).join(' · '),
       photos.failed > 0 && `上传失败 ${D.count(photos,'failed')} 项`, D.photoReadFailure(photos)].filter(Boolean);
     const compact = photoCounts(photos);
+    const photoBrand = window.LiveBrands?.img(photos.provider_name, { cls: 'backup-card-logo', size: 36 }) || '';
     cards.push(card('photos', `${photos.provider_name || '照片云'}（${photos.scope || '照片视频'}）`, big(known ? `${pair} 项` : pair, known),
-      disclose(esc(compact || notes.join(' · ')), compact && `<small>${esc(notes.join(' · '))}</small>`) + (readError ? '' : gap(photos, true))));
+      disclose(esc(compact || notes.join(' · ')), compact && `<small>${esc(notes.join(' · '))}</small>`) + (readError ? '' : gap(photos, true)), '', photoBrand));
     cards.push(card('local','仅本地未上云', local.local_only == null ? `<small>${U.waitMissingHtml(nextAt, U.fieldText(local.gap, viewer), failedRead)}</small>`
       : big((local.local_only === 0 && D.partial(local, 'local_only') ? '已读范围内 0' : D.count(local, 'local_only')) + ' 类', true), unknown ? '' : gap(local)));
     // Google 账号空间：云盘、邮件和相册共用一份配额；照各自回包给，旧值带原来的测量时刻并标没刷新（PCConfig dashboard-api-contract 459、657）
@@ -655,7 +656,8 @@
       const value = Number.isFinite(g?.free_bytes) ? `<b>${tableUnit(tb(g.free_bytes))}</b>` :
         `<small>${offline() ? esc(missing()) : U.waitMissingHtml(nextAt, '待补读数', failedRead || g?.read_error)}</small>`;
       const facts = [Number.isFinite(g?.total_bytes) && '共 ' + tb(g.total_bytes), note, at && `测于 ${stamp(at)}`].filter(Boolean);
-      const label = `<span class="cloud-balance">${name} ${value}</span>` + (old ? `<small>没刷新${at ? ' · ' + stamp(at) : ''}</small>` : '');
+      const brand = window.LiveBrands?.img(name, { cls: 'backup-cloud-logo', size: 18 }) || '';
+      const label = `<span class="cloud-balance"><span class="cloud-balance__name">${brand}${esc(name)}</span> ${value}</span>` + (old ? `<small>没刷新${at ? ' · ' + stamp(at) : ''}</small>` : '');
       return disclose(label, `<small>${esc(facts.join(' · '))}</small>`);
     };
     cards.push(card('google', '云盘剩余', quota('夸克', d.quark, '主盘'), quota('Google', d.google_drive, '云盘、邮件和相册共用'), '/live/storage/#cloud-card'));

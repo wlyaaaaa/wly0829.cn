@@ -202,7 +202,10 @@
       }
       const [label, icon] = programs.get(typeof name === 'string' ? name.toLowerCase().replace(/\.exe$/, '') : '') || [name, 'apps'];
       const original = label !== name ? ` title="${U.esc(name)}"` : '';
-      return `<tr><td><span class="laptop-program"${original}><svg class="laptop-icon" aria-hidden="true"><use href="#li-${icon}"/></svg><span>${keep(field(label, '程序名'))}</span></span></td><td>${keep(measure(sampled ? row.cpu_pct : null, 'CPU', pct))}</td><td>${keep(measure(row.memory_bytes, '内存', processMemory))}</td></tr>`;
+      const brand = window.LiveBrands?.img(label, { cls: 'laptop-brand-icon', size: 22 })
+        || window.LiveBrands?.img(name, { cls: 'laptop-brand-icon', size: 22 });
+      const iconHtml = brand || `<svg class="laptop-icon" aria-hidden="true"><use href="#li-${icon}"/></svg>`;
+      return `<tr><td><span class="laptop-program"${original}>${iconHtml}<span>${keep(field(label, '程序名'))}</span></span></td><td>${keep(measure(sampled ? row.cpu_pct : null, 'CPU', pct))}</td><td>${keep(measure(row.memory_bytes, '内存', processMemory))}</td></tr>`;
     }).join('');
   }
 

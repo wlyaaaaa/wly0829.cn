@@ -71,6 +71,7 @@
 .laptop-remote i[data-state="error"] { background: #ae5b2d; }
 .laptop-program { display: flex; align-items: center; gap: 13px; }
 .laptop-program .laptop-icon { width: 25px; height: 25px; padding: 4px; border-radius: 7px; color: #4d5767; background: #edeef2; }
+.laptop-program .laptop-brand-icon { width: 25px; height: 25px; padding: 2px; border-radius: 7px; object-fit: contain; box-sizing: border-box; flex: none; }
 .laptop-notes { display: flex; flex: 1; flex-direction: column; list-style: none; margin: 0; padding: 6px 30px 16px; }
 .laptop-notes li { flex: 1; padding: 14px 9px; display: flex; align-items: center; gap: 16px; border-bottom: 1px solid var(--hair); font-size: 17px; }
 .laptop-notes li:last-child, .laptop-panel tr:last-child td { border-bottom: 0; }

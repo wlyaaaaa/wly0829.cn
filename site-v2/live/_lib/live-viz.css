@@ -549,6 +549,9 @@ button.vz-moment__hit:hover { background: rgb(255 255 255 / .55); }
 .page--live .vz-rank--detail .vz-rank__name { display: block; }
 .page--live .vz-rank--detail .vz-rank__label { display: block; }
 .page--live .vz-mark { color: #3d3c38; font-weight: 600; }
+.vz-mark--brand, .page--live .vz-mark--brand { background: none; box-shadow: none; border-radius: 7px; text-shadow: none; }
+.vz-mark--brand .vz-brand-img { width: 24px; height: 24px; object-fit: contain; }
+.vz-rank__row.is-top .vz-mark--brand .vz-brand-img { width: 26px; height: 26px; }
 .page--live .vz-rank__row.is-top .vz-mark { width: 28px; height: 28px; font-size: 14px; }
 .page--live .vz-metrics .vz-rank__v { font-size: 28px; }
 .page--live .vz-chip-cell__note { grid-column: 1 / -1; margin-top: -6px; }

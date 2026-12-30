@@ -57,6 +57,10 @@ body:has(#backup-cold.is-open) .cold-closed, body:not(:has(#backup-cold.is-open)
 #backup-summary .backup-google summary { display: block; }
 #backup-summary .backup-google summary::after { display: none; }
 #backup-summary .cloud-balance { display: flex; align-items: baseline; flex-wrap: wrap; justify-content: space-between; column-gap: .6em; color: var(--ink); font-size: clamp(15px,1vw,19px); }
+#backup-summary .backup-summary-brand { display: grid; place-items: center; width: clamp(30px,2.4vw,45px); height: clamp(30px,2.4vw,45px); flex: none; }
+#backup-summary .backup-card-logo { width: 100%; height: 100%; object-fit: contain; }
+#backup-summary .cloud-balance__name { display: inline-flex; align-items: center; gap: 6px; }
+#backup-summary .backup-cloud-logo { width: 18px; height: 18px; object-fit: contain; flex: none; }
 #backup-summary .cloud-balance b { font-size: inherit; margin: 0; }
 #backup-summary :is(.backup-unit,.live-unit) { display: inline; font: inherit; color: inherit; }
 #backup-summary :is(small,details) { color: var(--muted); font-size: clamp(13px,.8vw,15px); line-height: 1.5; }
@@ -156,5 +160,5 @@ body:has(#backup-cold.is-open) .cold-closed, body:not(:has(#backup-cold.is-open)
 .page--backups .backup-latest__date { font-size: 22px; font-variant-numeric: tabular-nums; color: #0a532b; white-space: nowrap; }
 .page--backups .backup-tag-stale { margin-left: 8px; color: #94631e; background: #fff0d6; box-shadow: none; }
 </style>
-<script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-viz-grid.js"></script><script src="/live/backups/page.js"></script></body></html>
+<script src="/trust-modal/trust-modal.js"></script><script src="/live/_lib/live-view-switch.js"></script><script src="/live/_lib/live-client.js"></script><script src="/live/_lib/live-wait.js"></script><script src="/live/_lib/live-brands.js"></script><script src="/live/_lib/live-ui.js"></script><script src="/header/topbar.js"></script><script src="/live/_lib/live-light.js"></script><script src="/live/_lib/live-viz-grid.js"></script><script src="/live/backups/page.js"></script></body></html>
 

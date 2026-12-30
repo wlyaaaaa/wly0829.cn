@@ -213,7 +213,12 @@
 }
 .env-stack .env-item--focus::before { background: #101113; }
 .env-item:not(.env-item--rest) summary { min-height: 34px; padding-right: 28px; }
-.env-product { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 .55em; font-size: clamp(16px, 1.34vw, 22px); font-weight: 650; line-height: 1.45; }
+.env-product { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .55em; font-size: clamp(16px, 1.34vw, 22px); font-weight: 650; line-height: 1.45; }
+.env-row-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; flex: none; }
+.env-row-icon span { display: grid; place-items: center; width: 100%; height: 100%; font-size: 12px; font-weight: 700; color: #465d51; background: #e5f3eb; border-radius: 7px; }
+.env-item--rest .env-row-icon { width: 20px; height: 20px; }
+.env-item--rest .env-row-icon span { font-size: 11px; border-radius: 6px; }
+.env-rest-name { display: inline-flex; align-items: center; gap: 9px; min-width: 0; }
 .env-version { font-family: inherit; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .env-product .env-version { font-size: .97em; }
 .env-decision { font-size: 16px; font-weight: 500; line-height: 1.5; white-space: nowrap; }
@@ -249,7 +254,7 @@
 .env-app summary { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 5px 14px; flex: 1; }
 #board .env-app summary::after { position: absolute; right: 0; bottom: 0; font-size: 15px; line-height: 20px; }
 .env-icon { display: grid; place-items: center; width: 35px; height: 35px; align-self: center; }
-.env-icon svg { display: block; width: 100%; }
+.env-icon svg, .env-icon img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .env-icon span { font-size: 20px; color: #465d51; background: #e5f3eb; border-radius: 10px; text-align: center; width: 100%; line-height: 35px; }
 .env-app__text { display: grid; gap: 3px; font-size: 14px; line-height: 1.38; font-variant-numeric: tabular-nums; }
 .env-app__text:only-of-type { grid-column: 1/-1; }
@@ -370,7 +375,9 @@
 .is-normal .env-shell__version span { background: #d9f8e5; color: #136b3e; border-color: #abebc6; }
 .is-normal .env-shell__version span::before { content: "✓"; }
 .env-shell small { grid-column: 1 / -1; color: var(--env-low); border-top: 1px solid var(--env-line); padding-top: 9px; font-size: 14px; }
-.env-ubuntu { grid-column: 1 / -1; }
+.env-shell-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: none; }
+.env-ubuntu { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; }
+.env-ubuntu__logo { width: 20px; height: 20px; flex: none; }
 .env-details { margin-top: 14px; font-size: 14px; line-height: 1.8; }
 .env-details > summary { cursor: pointer; color: var(--ink-soft); }
 .env-details[open] > summary { margin-bottom: 16px; }
