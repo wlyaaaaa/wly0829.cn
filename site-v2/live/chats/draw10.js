@@ -79,8 +79,8 @@
     running: { col: 'working', tone: 'mint', label: '在干', verb: '起在干' },   // 和卡头“在干”同一个说法（R20，r83 返修第二轮）
     reconnecting: { col: 'working', tone: 'cyan', label: '在重连', verb: '起在重连' },
     queued: { col: 'working', tone: 'slate', label: '排队', verb: '起排队' },
-    quota_exhausted: { col: 'working', tone: 'orange', label: '额度用完', verb: '起额度用完' },
-    login_failed: { col: 'working', tone: 'yellow', label: '登录失效 · 等你重登', verb: '起登录失效' },
+    quota_exhausted: { col: 'stopped', tone: 'orange', label: '额度用完', verb: '起额度用完' },
+    login_failed: { col: 'stopped', tone: 'yellow', label: '登录失效 · 等你重登', verb: '起登录失效' },
     waiting_owner: { col: 'waiting', tone: 'yellow', label: '等你回答', verb: '问你' },
     quota_overdue: { col: 'waiting', tone: 'yellow', label: '过了预计恢复点 · 说一句“继续”', verb: '过了恢复点' },
     failed: { col: 'stopped', tone: 'pink', label: '出错停下', verb: '停下' },
