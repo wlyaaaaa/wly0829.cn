@@ -134,13 +134,13 @@
   };
   narrowBoard.addEventListener('change', fitChatSummary);
   fitChatSummary();
-  let shown = defaultCounts, chatTotal = 0, chatWorking = false, needsTotal = 0;
-  const chatMore = (active, done) => Math.max(chatTotal - (chatWorking ? active : done), 0);
+  let shown = defaultCounts, chatMode = 'idle', chatActiveTotal = 0, chatStoppedTotal = 0, chatAllZero = false, needsTotal = 0;
+  const activeCap = () => chatMode === 'idle' ? 3 : defaultCounts.active;
   const directRows = list => [...list.children].filter(row => row.dataset.key && !row.classList.contains('row--preview-note'));
   const cardPart = (card, key) => card.querySelector('[data-part="' + key + '"]');
   function previewGroups(card) {
     const rows = key => directRows(cardPart(card, key));
-    if (card.id === 'chats') return [rows('active'), [...rows('done'), ...rows('recent-rest')]];
+    if (card.id === 'chats') return [[...rows('working'), ...rows('waiting'), ...rows('stopped')], [...rows('done'), ...rows('recent-rest')]];
     return [rows('main')];
   }
   const expandedReplies = new Set();
@@ -272,7 +272,7 @@
   }
   function fitCard(id, counts = shown, card = cards[id], p = parts[id]) {
     const [rows, done] = previewGroups(card), [key] = cardGroups[id];
-    const count = counts[key];
+    const count = id === 'chats' ? Math.min(counts[key], activeCap()) : counts[key];
     rows.forEach((row, i) => { row.hidden = i >= count && !(id === 'needs' && row.querySelector('details[open]')); });
     if (id === 'needs') compactMore(id, p.more, needsTotal - Math.min(count, rows.length), '条');
     if (id === 'backups') compactMore(id, p.more, Number(card.dataset.homeTotal) - Math.min(count, rows.length), '类没备齐');
@@ -281,10 +281,29 @@
     for (const row of done.slice(0, counts.done)) if (row.parentElement !== p.done) p.done.append(row);
     for (const row of done.slice(counts.done).reverse()) if (row.parentElement === p.done) p['recent-rest'].prepend(row);
     p['recent-more'].hidden = done.length <= counts.done;
-    // 在干的多到收不下时，“还有 N 个”紧跟在在干那几行下面，不排到已完成后面让人以为是做完的。
-    const moreAfter = chatWorking ? p.active : p['recent-more'];
+    const visibleOf = list => directRows(list).filter(row => !row.hidden).length;
+    const workingShown = visibleOf(p.working);
+    const waitingShown = visibleOf(p.waiting);
+    const stoppedShown = visibleOf(p.stopped);
+    const doneShown = directRows(p.done).length;
+    p['working-label'].hidden = !workingShown;
+    p.working.hidden = !workingShown;
+    p['waiting-label'].hidden = !waitingShown;
+    p.waiting.hidden = !waitingShown;
+    p['stopped-label'].hidden = !stoppedShown;
+    p.stopped.hidden = !stoppedShown;
+    p['done-label'].hidden = !doneShown;
+    p.done.hidden = !doneShown;
+    p.empty.hidden = !chatAllZero || workingShown > 0 || waitingShown > 0 || stoppedShown > 0 || doneShown > 0;
+    // 活跃态“还有 N 个对话”紧跟活跃区末尾，空闲态“还有 N 个停下没归档”紧跟停下区末尾，均不排到已完成后面。
+    const overflow = chatMode === 'active'
+      ? Math.max(chatActiveTotal - (workingShown + waitingShown), 0)
+      : Math.max(chatStoppedTotal - stoppedShown, 0);
+    const moreAfter = chatMode === 'active'
+      ? (waitingShown ? p.waiting : p.working)
+      : p.stopped;
     if (moreAfter.nextElementSibling !== p.more) moreAfter.after(p.more);
-    compactMore(id, p.more, chatMore(Math.min(count, rows.length), Math.min(counts.done, done.length)), '个对话');
+    compactMore(id, p.more, overflow, chatMode === 'active' ? '个对话' : '个停下没归档', chatMode === 'active' ? '' : '#stopped');
   }
   function applyCounts(counts) {
     shown = counts;
@@ -325,7 +344,9 @@
     const available = Object.fromEntries(Object.entries(cardGroups).flatMap(([id, keys]) => {
       const groups = previewGroups(cards[id]);
       return keys.map((key, i) => [key, keepTaskPreview && key === 'tasks'
-        ? Math.min(defaultCounts.tasks, groups[i].length) : groups[i].length]);
+        ? Math.min(defaultCounts.tasks, groups[i].length)
+        : key === 'active' ? Math.min(activeCap(), groups[i].length)
+        : groups[i].length]);
     }));
     const keys = Object.keys(available);
     const candidate = counts => {
@@ -450,8 +471,14 @@
     chats: `<p class="card__head" data-part="head"></p>
       <p class="row__sub chat-background" data-part="background" hidden></p>
       <div data-part="sources" style="overflow-wrap:anywhere" hidden></div>
-      <ul class="rows" data-part="active"></ul>
-      <span class="part" data-part="done-label"></span>
+      <span class="part" data-part="working-label" hidden></span>
+      <ul class="rows" data-part="working"></ul>
+      <span class="part" data-part="waiting-label" hidden></span>
+      <ul class="rows" data-part="waiting"></ul>
+      <span class="part" data-part="stopped-label" hidden></span>
+      <ul class="rows" data-part="stopped"></ul>
+      <p class="row__sub chat-empty" data-part="empty" hidden></p>
+      <span class="part" data-part="done-label" hidden></span>
       <ul class="rows" data-part="done"></ul>
       <details data-part="recent-more" hidden><summary class="more">再看已完成的 <span class="more__chev">›</span></summary><ul class="rows" data-part="recent-rest"></ul></details>
       <button class="more" type="button" data-part="more" hidden></button>`,
@@ -534,8 +561,8 @@
   document.fonts.ready.then(balanceHome);
   document.fonts.addEventListener('loadingdone', balanceHome);
   parts.needs.main.addEventListener('toggle', balanceHome, true);
-  function compactMore(id, more, n, unit) {
-    more.hidden = !(n > 0); more.href = href(id);
+  function compactMore(id, more, n, unit, hash = '') {
+    more.hidden = !(n > 0); more.href = href(id) + hash;
     const text = `还有 ${n} ${unit} ›`;
     paintHTML(more, id === 'backups' ? `<span>${text}</span>` : text, more === parts[id].more);
   }
@@ -562,7 +589,7 @@
     // 行由列表单独更新，旧的空字符串标记不能代替本次清空。宽度变化也不能重画已撤回的时间条。
     for (const list of card.querySelectorAll('.rows,.hc-rows')) { list.replaceChildren(); delete list._html; }
     (p.lead || p.batch)?._runWidth?.disconnect();
-    if (id === 'chats') { chatTotal = 0; chatWorking = false; }
+    if (id === 'chats') { chatMode = 'idle'; chatActiveTotal = 0; chatStoppedTotal = 0; chatAllZero = false; }
     if (id === 'needs') needsTotal = 0;
     delete card.dataset.homeTotal;
     card.removeAttribute('aria-label');
@@ -1172,8 +1199,13 @@
     return rows.length ? `<details id="${esc(key)}"${$(key)?.open ? ' open' : ''} class="row__sub" style="overflow-wrap:anywhere"><summary>帮手详情</summary><ul class="helpers" style="white-space:normal">${rows.join('')}</ul></details>` : '';
   }
   function chatWhen(value, precision) {
-    const seconds = Math.floor((Date.parse(lastState?.now || at) - Date.parse(value)) / 1000);
-    if (lastState?.offline || !(seconds >= 0 && seconds < 86400) || ['minute', 'date'].includes(precision)) return recordStamp(value, precision);
+    if (!timed(value)) return '';
+    const nowRef = window.Live?.clock?.() ?? (timed(lastState?.now) ? lastState.now : timed(at) ? at : Date.now());
+    const ref = timed(lastState?.now) ? lastState.now : timed(at) ? at : nowRef;
+    const sameDay = day(value) === day(nowRef);
+    const seconds = Math.floor((Date.parse(ref) - Date.parse(value)) / 1000);
+    if (!sameDay || lastState?.offline || !(seconds >= 0 && seconds < 86400) || ['minute', 'date'].includes(precision))
+      return recordStamp(value, precision);
     if (seconds < 60) return seconds ? seconds + ' 秒前' : '刚刚';
     return seconds < 3600 ? Math.floor(seconds / 60) + ' 分钟前' : Math.floor(seconds / 3600) + ' 小时前';
   }
@@ -1181,8 +1213,15 @@
     const archived = c.status_kind ? c.status_kind === 'archived' : c.archived === true;
     const archiveTime = archived && c.sort_at_source === 'archived_at' && timed(c.sort_at);
     const unknown = (c.status_kind || c.state) === 'unknown';
-    const useSort = archiveTime || (unknown || ['last_activity', 'ended_at'].includes(c.sort_at_source)) && timed(c.sort_at);
-    return { archived, archiveTime, unknown, value: useSort ? c.sort_at : c.at, precision: useSort ? undefined : c.at_precision };
+    const running = !archived && U.chatFields.isRunning(c);
+    const value = running
+      ? (timed(c.last_activity_at) ? c.last_activity_at : timed(c.at) ? c.at : timed(c.sort_at) ? c.sort_at : c.stopped_at)
+      : archiveTime ? c.sort_at
+      : timed(c.sort_at) ? c.sort_at
+      : timed(c.stopped_at) ? c.stopped_at
+      : timed(c.last_activity_at) ? c.last_activity_at : c.at;
+    const precision = value === c.at ? c.at_precision : undefined;
+    return { archived, archiveTime, unknown, value, precision };
   }
   function chatRow(c, { heading, finished, hint } = {}) {
     const { archived, archiveTime, unknown, value, precision } = chatEvent(c);
@@ -1192,7 +1231,12 @@
     const quota = !U.chatFields.statusKind(c) && U.chatFields.quota(c, viewer);
     const word = archived && !archiveTime ? '已归档' : quota ? U.fieldText(U.chatProgressText(c.text, c, viewer), viewer) : U.chatFields.rowState(c, viewer);
     const plainParts = parts => metaJoin(parts.filter(Boolean).map(text => esc(sp(text))));
-    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : archived || unknown || c.content_locked || ['stopped', 'done', 'running'].includes(c.state) ? plainParts([word, ago]) : esc(word);
+    const nowRef = window.Live?.clock?.() ?? (timed(lastState?.now) ? lastState.now : timed(at) ? at : Date.now());
+    const crossDay = timed(value) && day(value) !== day(nowRef);
+    const showAgo = !!(ago && (archived || unknown || c.content_locked || crossDay ||
+      ['stopped', 'done', 'running', 'failed'].includes(c.state) ||
+      U.chatFields.KINDS[c.status_kind]?.col === 'stopped'));
+    const state = lastState?.offline ? plainParts([`离线前${word}`, ago]) : showAgo ? plainParts([word, ago]) : esc(word);
     const helperRows = U.chatFields.helperList ? U.chatFields.helperList(c) : Array.isArray(c.helpers) ? c.helpers : c.helpers?.active || [];
     const helpers = U.chatFields.workingHelpers(c);
     const detail = helperRows.some(h => h.owner_detail != null) ? chatHelperDetails(helperRows, viewer, c.id) : '';
@@ -1288,8 +1332,8 @@
     const arrow = url && showArrow ? ' <span class="head__tail chat-head-arrow" aria-hidden="true">›</span>' : '';
     const title = `<span class="chat-head-title"><span class="head__lead">AI 对话</span> <small class="chat-head-scope">不含定时和自动</small>${arrow}</span>`;
     const stamp = recorded ? `<span data-recorded="${esc(recorded)}">${esc(recorded)} 记录：</span> ` : '';
-    // 「在干 4（其中额度用完 1）」和「（11:42 记录）」各自整块，放不下时在两块之间折，不把括号里的数拆到下一行。
-    const words = text => esc(sp(text)).replace(/在干 [^（\s]+（[^（）]+）|（[^（）]+ 记录）|截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
+    // 「停下没归档 4（其中额度用完 1）」和「（11:42 记录）」各自整块，放不下时在两块之间折，不把括号里的数拆到下一行。
+    const words = text => esc(sp(text)).replace(/(?:在干|停下没归档) [^（\s]+（[^（）]+）|（[^（）]+ 记录）|截至 (?:\d{1,2}-\d{2} )?\d{2}:\d{2}|近 72 小时/g, '<span class="live-unit">$&</span>');
     const regular = text => text && `<a class="head__link" style="display:inline" href="${esc(url)}">${text}</a>`;
     const first = summary.filter(Boolean).map(words);
     const last = reply && fittedLine(sp(reply).split(/(?<=的)(?=近 72 小时)/).map(keepWord).join('<wbr>'), ';letter-spacing:var(--chat-reply-spacing)');
@@ -1359,18 +1403,46 @@
       }
       return key === 'working' && partialWork ? confirmed(n) : n;
     };
+    const isStoppedKind = c => U.chatFields.KINDS[c.status_kind]?.col === 'stopped';
+    const rows = board && (partialWork || ['working', 'waiting', 'stopped', 'archived'].some(key => Array.isArray(board.columns[key]?.items)));
+    const rawWorking = rows ? colItems('working') : (d.active || []).filter(c => {
+      const col = U.chatFields.KINDS[c.status_kind]?.col;
+      return col ? col === 'working' : ['running', 'queued', 'reconnecting'].includes(c.state);
+    });
+    const misplacedStopped = rows ? rawWorking.filter(isStoppedKind) : [];
+    const workingList = bySortAt(rows ? rawWorking.filter(c => !isStoppedKind(c)) : rawWorking);
+    const waitingList = bySortAt(rows ? colItems('waiting') : (d.active || []).filter(c => {
+      const col = U.chatFields.KINDS[c.status_kind]?.col;
+      return col ? col === 'waiting' : c.state === 'waiting';
+    }));
+    const stoppedList = bySortAt(rows
+      ? [...new Map([...colItems('stopped'), ...misplacedStopped].map(c => [c.id, c])).values()]
+      : (d.active || []).filter(c => {
+        const col = U.chatFields.KINDS[c.status_kind]?.col;
+        return col ? col === 'stopped' : !['running', 'queued', 'reconnecting', 'waiting', 'done'].includes(c.state);
+      }));
+    const misplacedCount = peopleIn(misplacedStopped);
+    const rawWorkingTotal = board ? colTotal('working') : null;
+    const effectiveWorkingTotal = rawWorkingTotal == null ? null : Math.max(peopleIn(workingList), rawWorkingTotal - misplacedCount);
+    const effectiveWaitingTotal = board ? colTotal('waiting') : null;
+    const rawStoppedTotal = board ? colTotal('stopped') : null;
+    const effectiveStoppedTotal = rawStoppedTotal == null ? null : Math.max(peopleIn(stoppedList), rawStoppedTotal + misplacedCount);
     let summary = pieces, stopped = '', reply = null, headStamps = stamps;
     if (board) {
-      const stoppedLabel = `停下没归档 ${boardCount('stopped')}`;
-      stopped = colTotal('stopped') > 0 ? stoppedLabel : '';
-      // “在干”计数统一对齐 running_sample.n（真正在干），避免拿分栏总数 working.total（含排队/重连）导致与首页打架；
-      // 额度用完属于本栏的另一状态而非 running_sample.n 的子集，避免出现“在干 0（其中额度用完 1）”。
+      const quotaN = Number.isInteger(board.quota_exhausted) && board.quota_exhausted > 0 ? board.quota_exhausted : 0;
+      // Track 6 起 quota_exhausted 与 login_failed 归入 stopped（停下没归档），不再归入 working（在干），
+      // 避免出现“在干 0（其中额度用完 1）”或重复计数。
+      const quotaInStopped = quotaN > 0 && Number.isInteger(effectiveStoppedTotal) && effectiveStoppedTotal >= quotaN;
+      const stoppedCountText = effectiveStoppedTotal == null ? boardCount('stopped') : effectiveStoppedTotal;
+      const stoppedLabel = `停下没归档 ${stoppedCountText}${quotaInStopped ? `（其中额度用完 ${quotaN}）` : ''}`;
+      stopped = (effectiveStoppedTotal || 0) > 0 ? stoppedLabel : '';
+      // “在干”计数统一对齐 running_sample.n（真正在干），避免拿分栏总数 working.total（含排队/重连）导致与首页打架。
       const sampleRunning = sample && running.n != null;
-      const workingCount = sampleRunning ? (runningPartial ? confirmed(running.n) : running.n) : boardCount('working');
+      const workingCount = sampleRunning ? (runningPartial ? confirmed(running.n) : running.n)
+        : effectiveWorkingTotal == null ? boardCount('working') : (partialWork ? confirmed(effectiveWorkingTotal) : effectiveWorkingTotal);
       const workingSeen = sampleRunning ? (runningAt || boardSeen) : boardSeen;
-      const quotaIncluded = !sampleRunning && board.quota_exhausted > 0 && Number.isInteger(colTotal('working')) && colTotal('working') >= board.quota_exhausted;
-      const quotaSeparate = board.quota_exhausted > 0 && !quotaIncluded ? `额度用完 ${board.quota_exhausted}` : '';
-      summary = [`在干 ${workingCount}${quotaIncluded ? `（其中额度用完 ${board.quota_exhausted}）` : ''}${workingSeen ? `（${workingSeen} 记录）` : ''}`,
+      const quotaSeparate = quotaN > 0 && !quotaInStopped ? `额度用完 ${quotaN}` : '';
+      summary = [`在干 ${workingCount}${workingSeen ? `（${workingSeen} 记录）` : ''}`,
         quotaSeparate, source !== 'previous' && addressed(`等你 ${boardCount('waiting')}`), !stopped && stoppedLabel];
       const pendingText = (text, name) => text === U.waitWord ? readStateText(d, true, name) : `${name}：${text}`;
       reply = boardReply || pendingText(U.collectionText('', history), '近 72 小时已回复数');
@@ -1384,53 +1456,62 @@
     p.background.hidden = !(background?.n > 0);
     paintHTML(p.background, background?.n > 0 ? `<a class="b6-go" href="${esc(route(background.href))}">后台另有 ${background.n} 个在跑 ›</a>` : '');
     if (p.sources) renderChatSources(p.sources, d);
-    const rank = c => ['working', 'waiting'].includes(U.chatFields.KINDS[c.status_kind]?.col) ||
-      ['running', 'waiting', 'queued', 'reconnecting'].includes(c.state) ? 0 : 1;
     const runningNow = sample ? running.n : d.q === 'warming' ? null : d.running;
-    const rows = board && (partialWork || ['working', 'waiting', 'stopped', 'archived'].some(key => Array.isArray(board.columns[key]?.items)));
-    // 停下没归档的（出错、叫停、回完了没归档、状态不明）照改前一样列在卡上，排在在干、等你后面；几行露在外面照旧由卡高定，其余进“还有 N 个”
-    const active = rows ? [...bySortAt([...colItems('working'), ...colItems('waiting')]), ...bySortAt(colItems('stopped'))] : (d.active || []).filter(c => c.state !== 'done');
-    const working = board ? active.length > 0 || colTotal('working') > 0 || colTotal('waiting') > 0 : active.length > 0 || runningNow > 0 || d.waiting > 0;
+    // HOMEAI1230（方案 A 增强版）：活跃态（在干或等你 > 0）分节列「在干」→「等你/等本人」→「已完成」，停下没归档留在卡头链接；
+    // 空闲态（在干与等你皆为 0）分节列「停下没归档」（最多 3 条）→「已完成」（由 balanceDesktopCards 补齐高度）；四项全零给平静空态。
+    const hasActive = workingList.length > 0 || waitingList.length > 0 ||
+      (board ? (effectiveWorkingTotal || 0) > 0 || (effectiveWaitingTotal || 0) > 0 : (runningNow || 0) > 0 || (d.waiting || 0) > 0);
+    const mode = hasActive ? 'active' : 'idle';
+    const topWorking = hasActive ? workingList : [];
+    const topWaiting = hasActive ? waitingList : [];
+    const topStopped = hasActive ? [] : stoppedList;
+    const excludeFromDone = new Set([...workingList, ...waitingList, ...stoppedList].map(c => c.id));
     // 归档栏只有计数时，用同包已确认的归档时刻补全预览。最近活动与归档先后可能不同。
     function completedPreview() {
-      if (Array.isArray(board?.columns.archived?.items)) return bySortAt(colItems('archived'));
+      if (Array.isArray(board?.columns.archived?.items)) {
+        return bySortAt(colItems('archived').filter(c => !excludeFromDone.has(c.id))).slice(0, 13);
+      }
       const archived = c => c.status_kind ? ['archived', 'side_done'].includes(c.status_kind) : c.archived === true && c.state === 'done';
       const byId = new Map([...(d.recent || []), ...(d.fallback || [])]
         .filter(c => rows ? archived(c) : c.state === 'done')
         .map(c => [c.id, c]));
-      if (!rows) return bySortAt([...byId.values()]);
-      const week = board.archived7, end = Date.parse(week?.as_of ?? board.as_of);
-      for (const c of week?.items || []) {
-        const age = end - Date.parse(c.sort_at);
-        if (age >= 0 && age <= 72 * 3600000 && !byId.has(c.id)) byId.set(c.id, c);
+      if (rows) {
+        const week = board.archived7, end = Date.parse(week?.as_of ?? board.as_of);
+        for (const c of week?.items || []) {
+          const age = end - Date.parse(c.sort_at);
+          if (age >= 0 && age <= 72 * 3600000 && !byId.has(c.id)) byId.set(c.id, c);
+        }
       }
-      for (const c of active) byId.delete(c.id);
+      for (const id of excludeFromDone) byId.delete(id);
       return bySortAt([...byId.values()]).slice(0, 13);
     }
     const recent = completedPreview();
-    const all = rows ? (working ? active : recent) :
-      bySortAt([...new Map((working ? active : [...d.recent || [], ...d.fallback || []]).map(c => [c.id, c])).values()]).sort((a, b) => rank(a) - rank(b));
-    const activePreview = working ? all : [];
-    const previewChats = [...activePreview, ...recent.slice(0, 13)];
+    const previewChats = [...topWorking, ...topWaiting, ...topStopped, ...recent];
     const lockedNote = viewer === 'public' && previewChats.some(c => c.content_locked) ? '计划、思考摘要和回复仅本人可见' : '';
     const notes = [note, lockedNote].filter(Boolean).map(text => `<span class="row__sub chat-count-note">${text}</span>`).join('');
     paintChatHead(heading + notes + (!board && missing.length && !marker ? `<br><span class="row__sub">${esc(readStateText(d, true, missing.join('、')))}</span>` : ''));
     if (source === 'previous') {
-      for (const key of ['active', 'done', 'recent-rest']) p[key].replaceChildren();
-      p['done-label'].hidden = p['recent-more'].hidden = p.more.hidden = true;
+      for (const key of ['working', 'waiting', 'stopped', 'done', 'recent-rest']) p[key].replaceChildren();
+      for (const key of ['working-label', 'waiting-label', 'stopped-label', 'done-label', 'waiting', 'stopped', 'done', 'empty', 'recent-more', 'more']) p[key].hidden = true;
+      p.working.hidden = false;
       const space = parseFloat(cards.chats.style.getPropertyValue('--previous-height')) || 225;
       // 等新名单时只留高度。占位行也交给同一份列表管理，新行到了就一起撤下。
       const html = U.waitCell(U.waitWord, '对话');
-      paintList(p.active, Array.from({ length: Math.max(1, Math.floor((space - 125) / 72)) },
+      paintList(p.working, Array.from({ length: Math.max(1, Math.floor((space - 125) / 72)) },
         (_, i) => ({ key: 'waiting-' + i, cls: 'row row--preview-note', html })), { animate: false });
       return;
     }
-    p['done-label'].hidden = false;
     const preview = chatPreviewRows(previewChats);
     for (const id of expandedReplies) if (!preview.some(row => row.key === id)) expandedReplies.delete(id);
-    const activeEnd = activePreview.length, focus = document.activeElement;
-    const groups = [[p.active, preview.slice(0, activeEnd)], [p.done, preview.slice(activeEnd, activeEnd + shown.done)],
-      [p['recent-rest'], preview.slice(activeEnd + shown.done)]];
+    const wEnd = topWorking.length, waEnd = wEnd + topWaiting.length, sEnd = waEnd + topStopped.length;
+    const focus = document.activeElement;
+    const groups = [
+      [p.working, preview.slice(0, wEnd)],
+      [p.waiting, preview.slice(wEnd, waEnd)],
+      [p.stopped, preview.slice(waEnd, sEnd)],
+      [p.done, preview.slice(sEnd, sEnd + shown.done)],
+      [p['recent-rest'], preview.slice(sEnd + shown.done)],
+    ];
     // 跨组也用回同一行，滚动锚点和按下的链接才能继续指向原对话。
     const hosts = new Map(groups.flatMap(([list, rows]) => rows.map(r => [r.key, list])));
     for (const [list] of groups) for (const row of directRows(list)) {
@@ -1438,13 +1519,31 @@
       if (dest && dest !== list) dest.append(row);
     }
     for (const [list, rows] of groups) paintList(list, rows, { animate: false, keepRank: false });
-    chatWorking = working;
-    // 列出来的在干行比计数多（比如状态不明的）时按列出来的算，多出来没摆的也写进“还有 N 个”，不悄悄藏掉。
-    chatTotal = board ? (working ? Math.max((colTotal('working') || 0) + (colTotal('waiting') || 0) + (Array.isArray(board.columns.stopped?.items) ? colTotal('stopped') || 0 : 0), all.length) : all.length)
-      : working ? Math.max(sample ? (runningNow || 0) + (d.waiting || 0) : d.total ?? (d.running || 0) + (d.waiting || 0), all.length) : all.length;
+    chatMode = mode;
+    const activeRowsCount = topWorking.length + topWaiting.length;
+    // 活跃态溢出只算在干与等你，不把隐藏在卡头链接里的停下没归档计入活跃溢出。
+    chatActiveTotal = hasActive
+      ? (board
+        ? Math.max((effectiveWorkingTotal || 0) + (effectiveWaitingTotal || 0), activeRowsCount)
+        : Math.max(sample ? (runningNow || 0) + (d.waiting || 0) : d.total ?? (d.running || 0) + (d.waiting || 0), activeRowsCount))
+      : 0;
+    chatStoppedTotal = !hasActive
+      ? (board
+        ? (Array.isArray(board.columns.stopped?.items) || topStopped.length > 0 ? Math.max(effectiveStoppedTotal || 0, topStopped.length) : 0)
+        : topStopped.length)
+      : 0;
+    const archivedTotal = board ? (totalOf(board.columns.archived) ?? totalOf(board.archived7)) : null;
+    const doneKnownZero = archivedTotal != null ? archivedTotal === 0 : history.done72 === 0;
+    const countsConfirmZero = board ? effectiveWorkingTotal === 0 && effectiveWaitingTotal === 0 && effectiveStoppedTotal === 0 : runningNow === 0 && d.waiting === 0 && !topStopped.length;
+    chatAllZero = !hasActive && !topStopped.length && !(effectiveStoppedTotal > 0) && !recent.length && doneKnownZero && countsConfirmZero;
+    paintHTML(p['working-label'], '在干', false);
+    paintHTML(p['waiting-label'], addressed('等你'), false);
+    paintHTML(p['stopped-label'], '停下没归档', false);
+    paintHTML(p['done-label'], '已完成', false);
+    paintHTML(p.empty, '近 72 小时暂无对话记录', false);
+    shown = { ...shown, active: activeCap() };
     fitCard('chats');
     if (focus !== document.activeElement && cards.chats.contains(focus) && !focus.closest('[hidden]')) focus.focus({ preventScroll: true });
-    paintHTML(p['done-label'], recent.length ? '已完成' : '');
     balanceHome();
   }
 

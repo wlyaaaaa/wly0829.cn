@@ -2054,7 +2054,9 @@
     const go = () => {
       if (linkInterrupted) return;
       if (document.documentElement.classList.contains('mo-hide') && performance.now() - t0 < 2000) { requestAnimationFrame(go); return; }
-      el.scrollIntoView({ block: 'start', behavior: 'instant' });
+      const barBottom = document.getElementById('topbar')?.getBoundingClientRect().bottom || 0;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < barBottom || rect.bottom > innerHeight) el.scrollIntoView({ block: 'start', behavior: 'instant' });
       deepLink = { id: name, y: scrollY };
     };
     requestAnimationFrame(go);
