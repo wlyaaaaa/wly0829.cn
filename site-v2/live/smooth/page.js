@@ -336,12 +336,97 @@
     } };
   }
 
-  function alignForeground(pack, frame) {
-    const day = pack?.rows?.day, from = seconds(frame.from), to = seconds(frame.to);
+  function awayStateLabel(state) {
+    if (!state) return '';
+    const id = String(state.id ?? '').trim();
+    const label = String(state.display_label ?? state.label ?? '').trim();
+    if (id === 'away' || id === 'idle' || id === '键鼠静止' || label === '键鼠静止') return '键鼠静止';
+    if (id === 'sleep' || id === '睡眠' || label === '睡眠' || label === '绝对睡眠') return '睡眠';
+    if (label === '屏幕关闭或锁定') return '屏幕关闭或锁定';
+    if (id === 'screen-off' || id === '屏幕关闭' || /^屏幕关闭/.test(label)) return '屏幕关闭';
+    if (id === '屏幕锁定' || label === '屏幕锁定') return '屏幕锁定';
+    return '';
+  }
+  function subtractIntervals(intervals, blocks) {
+    if (!intervals.length || !blocks?.length) return intervals;
+    let out = intervals;
+    for (const span of blocks) {
+      const ga = seconds(span?.[0]), gb = seconds(span?.[1]);
+      if (!(gb > ga)) continue;
+      const next = [];
+      for (const [a, b, tag] of out) {
+        if (b <= ga || a >= gb) { next.push([a, b, tag]); continue; }
+        if (a < ga) next.push([a, ga, tag]);
+        if (gb < b) next.push([gb, b, tag]);
+      }
+      out = next;
+    }
+    return out;
+  }
+  function alignForeground(pack, frame, usage, unrecordedSpans) {
+    const day = pack?.rows?.day;
+    const fromIso = frame?.from ?? day?.from, toIso = frame?.to ?? day?.to;
+    const from = seconds(fromIso), to = seconds(toIso);
     if (!day?.spans?.length || !(to > from)) return pack;
     const dayEnd = seconds(day.to);
-    const spans = dayEnd < to ? [...day.spans.filter(([t]) => t < dayEnd), [dayEnd, null]] : day.spans;
-    return { ...pack, rows: { day: { ...day, label: '前台程序', from: frame.from, to: frame.to, spans } } };
+    const baseSpans = dayEnd < to ? [...day.spans.filter(([t]) => t < dayEnd), [dayEnd, null]] : day.spans;
+    const fgIntervals = [];
+    if (baseSpans[0][0] > from) fgIntervals.push([from, Math.min(to, baseSpans[0][0]), null]);
+    for (let i = 0; i < baseSpans.length; i++) {
+      const a = Math.max(from, baseSpans[i][0]);
+      const b = Math.min(to, baseSpans[i + 1]?.[0] ?? to);
+      if (b > a) fgIntervals.push([a, b, baseSpans[i][1]]);
+    }
+    const usageDay = usage?.rows?.day;
+    let awayIntervals = [];
+    if (usageDay?.spans?.length) {
+      const uFrom = finite(seconds(usageDay.from)) ? seconds(usageDay.from) : from;
+      const uTo = finite(seconds(usageDay.to)) ? seconds(usageDay.to) : to;
+      for (let i = 0; i < usageDay.spans.length; i++) {
+        const [t, idx] = usageDay.spans[i];
+        if (idx == null) continue;
+        const name = awayStateLabel(usage.states?.[idx]);
+        if (!name) continue;
+        const a = Math.max(from, uFrom, t);
+        const b = Math.min(to, uTo, usageDay.spans[i + 1]?.[0] ?? uTo);
+        if (b > a) awayIntervals.push([a, b, name]);
+      }
+      awayIntervals = subtractIntervals(awayIntervals, unrecordedSpans).sort((x, y) => x[0] - y[0]);
+    }
+    if (!awayIntervals.length) {
+      return { ...pack, rows: { day: { ...day, label: '前台程序', from: fromIso, to: toIso, spans: baseSpans } } };
+    }
+    const states = [...(pack.states || [])];
+    const awayIndex = new Map();
+    const indexForAway = name => {
+      if (!awayIndex.has(name)) {
+        awayIndex.set(name, states.length);
+        states.push({ id: `__away:${name}`, label: `${name}，不计前台`, hue: 'stone', away: true });
+      }
+      return awayIndex.get(name);
+    };
+    const merged = [];
+    const pushSpan = (a, b, s) => {
+      if (!(b > a)) return;
+      const prev = merged.at(-1);
+      if (prev && prev[2] === s && prev[1] === a) prev[1] = b;
+      else merged.push([a, b, s]);
+    };
+    for (const [a, b, state] of fgIntervals) {
+      if (state != null) { pushSpan(a, b, state); continue; }
+      let cur = a;
+      for (const [wa, wb, name] of awayIntervals) {
+        if (wb <= cur) continue;
+        if (wa >= b) break;
+        if (wa > cur) pushSpan(cur, wa, null);
+        const end = Math.min(b, wb);
+        pushSpan(Math.max(cur, wa), end, indexForAway(name));
+        cur = end;
+      }
+      if (cur < b) pushSpan(cur, b, null);
+    }
+    const spans = merged.map(([a, , s]) => [a, s]);
+    return { ...pack, states, rows: { day: { ...day, label: '前台程序', from: fromIso, to: toIso, spans } } };
   }
   function frameLabelRail(plot) {
     const rail = document.createElement('div'); rail.className = 'smooth-frame-sources'; plot.append(rail);
@@ -366,7 +451,7 @@
           if (Math.round(previous.fps) !== Math.round(source.fps)) previous.fps = null;
         } else labels.push({ ...source });
       }
-      const visible = labels.filter(s => s.game || (s.end - s.start) * width / span > 20);
+      const visible = labels.filter(s => !s.wallpaper && (s.game || (s.end - s.start) * width / span > 20));
       U.html(stack, visible.map(s => `<span${s.game ? ' data-game' : ''}>${U.nowrap(label(s))}</span>`).join(''), false);
       const occupied = [];
       const inset = 3, toX = time => (time - from) * width / span;
@@ -429,7 +514,8 @@
         const process = U.sp(frameSource(s.process_name));
         const gameName = s.game_name || games.find(g => g.start <= start && g.end >= end && g.label === process)?.game_name;
         const name = playedTitle({ game_name: gameName }) || process;
-        return [{ start, end, name, game: Boolean(gameName), fps: s.fps }];
+        const isWallpaper = Boolean(wallpaperName(s.process_name) || /^(?:动态壁纸|壁纸设置窗口)(?:（Wallpaper Engine）)?$/.test(process));
+        return [{ start, end, name, game: Boolean(gameName), wallpaper: isWallpaper, fps: s.fps }];
       }).sort((a, b) => a.start - b.start);
       point.hidden = true;
       draw();
@@ -446,14 +532,17 @@
       for (const [i, [at, state]] of day.spans.entries()) {
         const a = Math.max(from, at), b = Math.min(to, day.spans[i + 1]?.[0] ?? to);
         if (!(b > a)) continue;
-        const fill = colors[state] ? (b - a < 2 * pixel ? '#eae7ec' : colors[state]) : '';
+        const paint = state == null ? '' : colors[state];
+        const kind = paint === 'away' ? 'away' : paint ? 'app' : 'unknown';
+        const fill = kind === 'app' ? (b - a < 2 * pixel ? '#e6e3dd' : paint) : '';
         const prev = pieces.at(-1);
-        if (prev?.fill === fill && prev.b === a) prev.b = b;
-        else pieces.push({ a, b, fill });
+        if (prev?.kind === kind && prev.fill === fill && prev.b === a) prev.b = b;
+        else pieces.push({ a, b, kind, fill });
       }
-      U.html(layer, pieces.map(({ a, b, fill }) => {
+      U.html(layer, pieces.map(({ a, b, kind, fill }) => {
         const width = (b - a) / range * 100;
-        return `<i${fill ? '' : ' data-unknown'} style="left:${(a - from) / range * 100}%;width:${width}%;--fill:${fill}"></i>`;
+        const attr = kind === 'away' ? ' data-away' : kind === 'unknown' ? ' data-unknown' : '';
+        return `<i${attr} style="left:${(a - from) / range * 100}%;width:${width}%;${fill ? `--fill:${fill}` : ''}"></i>`;
       }).join(''), false);
     }
     let resizeFrame = 0;
@@ -535,7 +624,7 @@
       '<button type="button" data-range="7d" aria-pressed="false" disabled title="需要先读到当天的帧率数据">近 7 天</button></span><span class="frame-step" hidden></span>');
     const picker = card.querySelector('.frame-range'), step = card.querySelector('.frame-step');
     const note = document.createElement('p'), dates = document.createElement('div');
-    note.className = 'frame-note'; note.setAttribute('role', 'status'); el.append(note);
+    note.className = 'frame-note'; note.setAttribute('role', 'status'); wrap.before(note);
     dates.className = 'session-ticks'; card.querySelector('.grp__hero .chart__plot').append(dates);
     let group;
     function refreshFrames() {
@@ -561,6 +650,7 @@
     });
     const tl = V.timeline(host, { rows: [{ key: 'day', label: '前台程序' }], actualEnd: true });
     wrap.insertAdjacentHTML('beforebegin', '<ul class="smooth-legend"><li class="smooth-rail">细灰底轨表示短缺段</li><li class="smooth-gap-block">淡灰块表示较长缺段</li></ul>');
+    const fpsLegend = el.querySelector('.smooth-legend');
     const plot = host.querySelector('.vz-tl__plot'), cursor = document.createElement('i');
     const paintForeground = foregroundPaint(plot);
     cursor.className = 'smooth-sync-cursor'; cursor.hidden = true; plot.append(cursor);
@@ -582,8 +672,11 @@
       picker.lastElementChild.disabled = !data;
       picker.lastElementChild.title = data ? '' : '需要先读到当天的帧率数据';
       for (const button of picker.children) button.ariaPressed = String(button.dataset.range === (week ? '7d' : '24h'));
-      step.hidden = note.hidden = dates.hidden = !week;
       const measuredSeries = framePack.series?.filter(measured) || [];
+      const empty24h = !week && Boolean(data) && !measuredSeries.length;
+      step.hidden = dates.hidden = !week;
+      note.hidden = !week && !empty24h;
+      if (fpsLegend) fpsLegend.hidden = !measuredSeries.length;
       const pack = !week && data?.foreground;
       const fg = gameStatus().foreground;
       const gameNames = [...new Set([fg?.classification === 'game' && fg.game_name, ...sessions.map(g => g.game_name)].filter(Boolean))];
@@ -594,11 +687,17 @@
         hue: hues.size > 1 && s.hue || ['blue', 'pink', 'violet', 'apricot', 'teal'][i % 5],
       }));
       wrap.hidden = !pack?.rows?.day?.spans?.length;
-      const aligned = alignForeground({ ...pack, states }, framePack);
+      const unrecordedSpans = [
+        ...(data?.off_spans || []),
+        ...(data?.confirmed_off_spans || []),
+        ...(data?.pre_login_spans || []),
+      ];
+      const aligned = alignForeground({ ...pack, states }, framePack, data?.usage ?? framePack?.usage, unrecordedSpans);
       from = seconds(aligned.rows?.day?.from); to = seconds(aligned.rows?.day?.to);
       if (!wrap.hidden) tl.set(aligned);
-      paintForeground(aligned.rows?.day, (states || []).map(({ label }, i) => {
-        const name = U.sp(label);
+      paintForeground(aligned.rows?.day, (aligned.states || []).map((st, i) => {
+        if (st.away) return 'away';
+        const name = U.sp(st.label);
         if (/未知|未分类|没记下|未记录/.test(name)) return '';
         return gameNames.some(game => name.endsWith(U.sp(game))) ? '#00A650' : palette[i % palette.length];
       }));
@@ -607,7 +706,13 @@
       const chip = card.querySelector('.vz-chip-cell[data-key="fps"] .vz-chip-cell__k');
       const fps = g.chips.find(c => c.key === 'fps');
       if (chip && fps) chip.title = chip.textContent = fps.label;
-      el.hidden = !week && wrap.hidden && !measuredSeries.length;
+      if (empty24h) {
+        const fpsBlock = block('fps');
+        const fpsGap = U.fieldText(fpsBlock?.gap || fpsBlock?.reason);
+        const noGame = history()?.played === false && !fpsBlock?.read_error && !fpsBlock?.error && fpsBlock?.state !== 'unavailable';
+        U.html(note, U.esc(fpsGap || (noGame ? '近 24 小时未打游戏，无有效前台帧率样本' : '近 24 小时无有效前台帧率样本')), false);
+      }
+      el.hidden = !week && wrap.hidden && !measuredSeries.length && !empty24h;
       const chart = card.querySelector('.grp__hero');
       const active = measuredSeries.find(s => s.id === chart.querySelector('[data-line]')?.dataset.line) || measuredSeries[0];
       const mainPlot = chart.querySelector('.chart__plot');
@@ -1790,8 +1895,10 @@
     const lastTime = cutoff(exactFrame ? sourceAt : latest);
     const label = exactFrame ? '最后一帧于' : frame?.id === 'low' ? '最低 1% 读到' : frame && `${frame.label}读到`;
     const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
+    const fpsBlock = block('fps');
+    const noGameEmpty = !frame && history()?.played === false && !fpsBlock?.read_error && !fpsBlock?.error && fpsBlock?.state !== 'unavailable';
     return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${label} ${lastTime}`,
-      !frame && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
+      !frame && (U.fieldText(fpsBlock?.gap || fpsBlock?.reason) || (noGameEmpty ? '近 24 小时未打游戏，无有效前台帧率样本' : '这份整机记录没有帧率曲线')));
   }
   function groups() {
     const grafana = V.grafanaGroup(data?.grafana);
@@ -1841,12 +1948,23 @@
   function plotFrameSeries(series, sparse) {
     if (series.id === 'frametime') return { ...series, points: frametimePoints(series.points, FRAME_MINUTE_SECONDS) };
     if (series.unit !== 'FPS') return series;
-    // 短暂恢复的零星出帧单独画点，包括 0；原时刻和指读都保留。
-    const ends = series.points.filter(([t, v], i, points) => {
-      const next = points[i + 1];
-      return sparse.has(t) && finite(v) && (!finite(next?.[1]) || next[0] - t > FRAME_MINUTE_SECONDS);
-    });
-    return { ...series, break_before: ends.map(([t]) => t) };
+    // 短暂恢复的零星出帧单独画点，包括 0；非游戏桌面偶发单分钟 0 暂停夹在正帧率间也断成独立点，游戏内 0 FPS 冻结照常相连。
+    const gameSources = (data?.fps?.sources || []).filter(s => s.game_name)
+      .map(s => [seconds(s.start), seconds(s.end)]);
+    const isGameAt = t => sessions.some(g => inFront(g, t)) || gameSources.some(([a, b]) => a <= t && t < b);
+    const breaks = [];
+    for (let i = 0; i < series.points.length; i++) {
+      const [t, v] = series.points[i];
+      if (!finite(v)) continue;
+      const prev = series.points[i - 1], next = series.points[i + 1];
+      if (sparse.has(t) && (!finite(next?.[1]) || next[0] - t > FRAME_MINUTE_SECONDS)) breaks.push(t);
+      if (v === 0 && !isGameAt(t) &&
+          finite(prev?.[1]) && prev[1] > 0 && t - prev[0] <= FRAME_MINUTE_SECONDS &&
+          finite(next?.[1]) && next[1] > 0 && next[0] - t <= FRAME_MINUTE_SECONDS) {
+        breaks.push(t, next[0]);
+      }
+    }
+    return { ...series, break_before: [...new Set(breaks)] };
   }
   LiveDetail.mount({ resource: 'computer/smooth', board: detailBoard, merge: () => framePack,
     statusData: d => ({ level: stutterLevel(d) }),
@@ -1866,6 +1984,7 @@
       dayPack.exact_buckets = true;
       dayPack.confirmed_off_spans = d?.confirmed_off_spans;
       dayPack.sleep_spans = d?.sleep_spans;
+      dayPack.usage = d?.usage;
       const bounds = [d?.fps, d?.frametime, d?.jitter].find(p => p?.series?.some(measured));
       if (bounds) { dayPack.from = bounds.from; dayPack.to = bounds.to; }
       const sparse = sparseFrameMinutes(data?.fps?.sources || []);

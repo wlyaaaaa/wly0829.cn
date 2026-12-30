@@ -60,15 +60,15 @@
 /* 指上去的药丸：白底、细边、小字；第一样加粗 */
 .vz-tip {
   position: absolute;
-  z-index: 3;
+  z-index: 4;
   display: inline-flex;
   align-items: center;
   gap: 12px;
   height: 26px;
   padding: 0 11px;
   border-radius: 999px;
-  background: rgb(255 255 255 / .95);
-  box-shadow: 0 0 0 1px rgb(20 20 19 / .06), 0 6px 16px -6px rgb(20 28 36 / .3);
+  background: var(--paper, #fffefb);
+  box-shadow: 0 0 0 1px rgb(20 20 19 / .08), 0 6px 16px -6px rgb(20 28 36 / .3);
   font-size: 12.5px;
   letter-spacing: .03em;
   color: var(--ink-soft);
@@ -131,7 +131,9 @@
   color: #68665f;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  transition: opacity calc(120ms * var(--sp)) ease;
 }
+.vz-tl__tick.is-covered { opacity: 0; }
 .vz-tl__tick::before { content: ""; position: absolute; left: 50%; top: -6px; width: 1px; height: 4px; background: rgb(20 20 19 / .14); }
 .vz-tl__tick.is-start { translate: 0 0; }
 .vz-tl__tick.is-start::before { left: 0; }
@@ -487,12 +489,13 @@ button.vz-moment__hit:hover { background: rgb(255 255 255 / .55); }
 }
 .vz-weave__when {
   position: absolute;
+  z-index: 3;
   top: 2px;
   translate: -50% 0;
   height: 24px;
   padding: 0 10px;
   border-radius: 999px;
-  background: #fff;
+  background: var(--paper, #fffefb);
   box-shadow: 0 0 0 1px rgb(20 20 19 / .08), 0 6px 14px -6px rgb(20 28 36 / .35);
   font-size: 12.5px;
   line-height: 24px;
@@ -502,10 +505,11 @@ button.vz-moment__hit:hover { background: rgb(255 255 255 / .55); }
 }
 .vz-weave__when[hidden] { display: none; }
 /* 靠近顶上卡顿的药丸时让开，写到底下时间轴上（盖住那一处的刻度字） */
-.vz-weave__when.is-low { z-index: 1; top: auto; bottom: -27px; }
+.vz-weave__when.is-low { z-index: 3; top: auto; bottom: -27px; }
 .vz-weave__axis { position: relative; height: 24px; margin: 4px calc(var(--wv) + var(--wgap)) 0 calc(var(--wg) + var(--wn) + var(--wgap)); border-top: 1px solid rgb(20 20 19 / .1); }
-.vz-weave__axis span { position: absolute; top: 6px; translate: -50% 0; font-size: 12px; color: #68665f; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.vz-weave__axis span { position: absolute; top: 6px; translate: -50% 0; font-size: 12px; color: #68665f; font-variant-numeric: tabular-nums; white-space: nowrap; transition: opacity calc(120ms * var(--sp)) ease; }
 .vz-weave__axis span.is-now { translate: -100% 0; color: var(--ink-soft); }
+.vz-weave__axis span.is-covered { opacity: 0; }
 .vz-weave .chart--ribbon .chart__cursor line { stroke: rgb(20 20 19 / .32); }
 
 /* 详情页共用：次要图和长审计按需展开，数字读数沿用排行的取数和空值处理。 */

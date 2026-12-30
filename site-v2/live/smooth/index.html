@@ -102,9 +102,10 @@
 .page--smooth .grp__hero .chart__curves:has([fill$="-current)"]) .chart__line:has(.chart__area:not([fill$="-current)"])) .chart__now { display: none; }
 .page--smooth .grp__hero .chart__curves:has(:is([fill$="-current)"],[fill$="-average)"],[fill$="-low)"])) .chart__area { opacity: .45; }
 .frame-sync .vz-tl__plot > canvas { opacity: 0; }
-.smooth-foreground-spans { position: absolute; inset: 1px 0; overflow: hidden; border-radius: 8px; pointer-events: none; background: #eae7ec; }
+.smooth-foreground-spans { position: absolute; inset: 1px 0; overflow: hidden; border-radius: 8px; pointer-events: none; background: #f3f1ed; }
 .smooth-foreground-spans i { position: absolute; inset-block: 0; background: var(--fill); }
-.smooth-foreground-spans i[data-unknown] { background: repeating-linear-gradient(135deg, #ddd9e1 0 2px, #f1eef2 2px 6px); }
+.smooth-foreground-spans i[data-away] { background: transparent; }
+.smooth-foreground-spans i[data-unknown] { background: repeating-linear-gradient(135deg, #dcd9d2 0 1.5px, #f3f1ed 1.5px 6px); }
 .page--smooth .grp:is([data-key="fps"],[data-key="session"],[data-key="games"]) .grp__head { padding: 18px 22px 0 36px; }
 .page--smooth .grp:is([data-key="fps"],[data-key="session"],[data-key="games"]) .grp__chapter { padding: 12px 22px 18px 36px; }
 .page--smooth .grp:is([data-key="fps"],[data-key="session"],[data-key="games"]) .grp__title { flex-direction: row; align-items: baseline; gap: 2px 18px; }
@@ -122,6 +123,8 @@
 .frame-step { border-left: 1px solid #48393145; padding-left: clamp(12px,1.3vw,24px); }
 .frame-note { margin: 0; }
 .grp[data-week].fps-empty .frame-note { min-height: 176px; display: grid; align-content: center; }
+.grp:not([data-week]).fps-empty .frame-note:not([hidden]) { margin: 2px 0 12px; }
+.grp:not([data-week]).fps-empty .frame-note:not([hidden]):last-child { margin-bottom: 0; }
 .grp[data-week] .grp__hero .chart__tip { top: -6px; bottom: auto; }
 .grp[data-week] .session-ticks span { white-space: nowrap; }
 .page--smooth .grp[data-week] :is(.grp__line,.grp__say,.frame-sync,.smooth-frame-sources,.session-window,.chart__gap-link,.chart__mark,.chart__flag,.chart__x,.chart__grid .is-time) { display: none; }

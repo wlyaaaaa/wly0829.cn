@@ -607,8 +607,47 @@
     const curves = el('g', { class: 'chart__curves' });
     plot.prepend(svg);
 
-    let payload = null, data = null, on = [], vals = {}, headKey = null;
-    let gapNotes, drawnMode, gapHints = [], touching = false;
+    let payload = null, data = null, on = [], vals = {}, sharedEl = null, headKey = null;
+    let gapNotes, drawnMode, gapHints = [], xTicks = [], touching = false;
+    const textWidth = s => [...String(s ?? '')].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0);
+    function clearCoveredTicks() {
+      for (const tick of xTicks) tick.el.classList.remove('is-covered');
+    }
+    function updateCoveredTicks(xx, label) {
+      if (!xTicks.length) return;
+      if (tip.hidden || tiny) { clearCoveredTicks(); return; }
+      const plotRect = plot.getBoundingClientRect?.();
+      const scale = plotRect?.width > 0 ? W / plotRect.width : 0;
+      const tipRect = scale ? tip.getBoundingClientRect?.() : null;
+      let tipLeft, tipRight, tipTop = 0, tipBottom = 0;
+      const hasTipRect = Boolean(tipRect && tipRect.width > 0);
+      if (hasTipRect) {
+        tipLeft = (tipRect.left - plotRect.left) * scale;
+        tipRight = (tipRect.right - plotRect.left) * scale;
+        tipTop = (tipRect.top - plotRect.top) * scale;
+        tipBottom = (tipRect.bottom - plotRect.top) * scale;
+      } else {
+        const estW = Math.min(Math.max(W - 16, 100), tip.offsetWidth || (textWidth(label) + 16));
+        tipLeft = Math.max(0, Math.min(W - estW, xx - estW / 2));
+        tipRight = tipLeft + estW;
+      }
+      const padX = 8;
+      for (const tick of xTicks) {
+        if (!tick.measured && scale) {
+          const r = tick.el.getBoundingClientRect?.();
+          if (r && r.width > 0) {
+            tick.left = (r.left - plotRect.left) * scale;
+            tick.right = (r.right - plotRect.left) * scale;
+            tick.top = (r.top - plotRect.top) * scale;
+            tick.bottom = (r.bottom - plotRect.top) * scale;
+            tick.measured = true;
+          }
+        }
+        const hOverlap = tick.left < tipRight + padX && tick.right > tipLeft - padX;
+        const vOverlap = !(tick.measured && hasTipRect && tipRect.height > 0) || (tick.top < tipBottom && tick.bottom > tipTop);
+        tick.el.classList.toggle('is-covered', hOverlap && vOverlap);
+      }
+    }
     const modeAt = t => window.LiveUI?.offline?.() ? 0 : Math.abs(Date.now() / 1000 - t) < 90 ? 2 : 1;
     let W = 0, H = 0, sc = null, unit = view.unit || '', hover = null, cursor = null, marked = null, markText = '', markEl = null;
     // 自然日图用每一天的中心放读数，边界放缺段。首尾两天也各占一整格。
@@ -629,8 +668,11 @@
       const shown = list.length ? list : all.filter((l) => view.ids.includes(l.id)).slice(0, 1);
       nameEl.textContent = spaced(list.length === 1 && !view.title ? list[0].series?.label || list[0].label : view.title || shown[0]?.label || '').replace(/\s*[(（](?:次|次\/秒|次\/s|个|人|项|份|条|秒|分钟|小时|%|℃|W|V|A|kWh|度|ms|FPS|MHz|GHz|[GMKT]?B(?:\/s)?)[)）]\s*$/, '');
       nameEl.title = nameEl.textContent;
-      valsEl.innerHTML = shown.map((l) => `<span class="chart__val" data-line="${esc(l.id)}" style="--c:${l.color}"><i class="chart__key"></i>${shown.length > 1 ? `<span class="chart__label">${esc(l.label)}</span>` : ''}<b></b></span>`).join('');
+      valsEl.classList.remove('is-shared-gap');
+      valsEl.innerHTML = shown.map((l) => `<span class="chart__val" data-line="${esc(l.id)}" style="--c:${l.color}"><i class="chart__key"></i>${shown.length > 1 ? `<span class="chart__label">${esc(l.label)}</span>` : ''}<b></b></span>`).join('')
+        + (shown.length > 1 ? '<span class="chart__head-shared" hidden></span>' : '');
       vals = Object.fromEntries([...valsEl.querySelectorAll('.chart__val')].map((n) => [n.dataset.line, n.querySelector('b')]));
+      sharedEl = shown.length > 1 ? valsEl.querySelector('.chart__head-shared') : null;
     }
     heading([]);
 
@@ -652,7 +694,7 @@
       gapHints = [];
       plot.removeAttribute('title');
       cursor = null;
-      if (!data || W <= pad.left || H <= pad.top + pad.bottom) { axis.innerHTML = ''; return; }
+      if (!data || W <= pad.left || H <= pad.top + pad.bottom) { axis.innerHTML = ''; xTicks = []; return; }
       const noteIntervals = [];
       drawnMode = modeAt(data.t1);
       svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -765,7 +807,7 @@
 
       // 横线（很淡）+ 坐标字（HTML，叠在图上）
       const grid = el('g', { class: 'chart__grid' });
-      const labels = [];
+      const labels = [], xSpecs = [];
       if (!tiny) {
         const ys = kind === 'hero' ? [sc.ticks[0], sc.ticks.at(-1)] : sc.ticks;
         for (const v of sc.ticks) {
@@ -775,25 +817,38 @@
         if (data.hasValues) for (const v of [...new Set(ys)]) labels.push(`<span class="chart__y" style="top:${y(v).toFixed(1)}px;width:${pad.left - 10}px">${esc(view.axisUnit === '' ? trim(v, 2) : v === 0 && unit !== 'GB' ? '0' : formatValue(v, unit))}</span>`);
         const freshEnd = !data.daily && drawnMode === 2 && today(new Date(data.t1 * 1000));
         const endText = freshEnd && on.some((l) => !l.series.stale && l.series.state !== 'stale' && l.series.points.at(-1)?.[1] != null && Math.abs(l.series.points.at(-1)[0] - data.t1) < 60) ? '现在' : when(data.t1, data);
-        const endWidth = [...endText].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0) + 14;
+        const endWidth = textWidth(endText) + 14;
         const startText = (data.daily || opts.showStartDate) && data.t1 - data.t0 > 36 * 3600 ? md(new Date(data.t0 * 1000)) : '';
         const startWidth = startText ? startText.length * 7 + 10 : 6;
         const first = data.daily ? Math.max(pad.left, x(data.t0) - startWidth / 2) : pad.left;
         const last = data.daily ? Math.max(0, W - x(data.t1) - endWidth / 2) : 0;
         let ticks = timeTicks(data.t0, data.t1).filter(([t, text]) => {
-          const xx = x(t), half = [...text].reduce((n, c) => n + (/[一-鿿]/.test(c) ? 12 : 7), 0) / 2;
+          const xx = x(t), half = textWidth(text) / 2;
           return xx - half >= first + startWidth && xx + half <= W - last - (kind === 'hero' ? endWidth : 6);
         });
         if (kind === 'hero' && ticks.length > 4) ticks = ticks.filter((_, i) => i % Math.ceil(ticks.length / 4) === 0);
         for (const [t, text] of ticks) {
           const xx = Math.round(x(t)) + .5;
+          const half = textWidth(text) / 2;
           grid.append(el('line', { x1: xx, x2: xx, y1: pad.top - 4, y2: H - pad.bottom, class: 'is-time' }));
           labels.push(`<span class="chart__x" style="left:${xx}px">${esc(text)}</span>`);
+          xSpecs.push({ left: xx - half, right: xx + half });
         }
-        if (startText) labels.push(`<span class="chart__x is-now" style="left:${first}px">${esc(startText)}</span>`);
-        if (kind === 'hero') labels.push(`<span class="chart__x is-now" style="right:${last}px">${esc(endText)}</span>`);
+        if (startText) {
+          const tw = textWidth(startText);
+          labels.push(`<span class="chart__x is-now" style="left:${first}px">${esc(startText)}</span>`);
+          xSpecs.push({ left: first, right: first + tw });
+        }
+        if (kind === 'hero') {
+          const tw = textWidth(endText);
+          labels.push(`<span class="chart__x is-now" style="right:${last}px">${esc(endText)}</span>`);
+          xSpecs.push({ left: W - last - tw, right: W - last });
+        }
       }
       axis.innerHTML = labels.join('');
+      xTicks = Array.from(axis.querySelectorAll?.('.chart__x') || [], (node, i) => ({
+        el: node, left: xSpecs[i]?.left ?? 0, right: xSpecs[i]?.right ?? 0, measured: false,
+      }));
       markEl = el('g', { class: 'chart__mark' });
       svg.append(grid, markEl);
       mark(marked, markText);
@@ -887,7 +942,16 @@
       if (opts.headValue) window.LiveUI.html(node, next, false);
       else if (node.innerHTML !== next) node.innerHTML = next;
     }
+    function clearSharedGap() {
+      if (hasHead) valsEl.classList.remove('is-shared-gap');
+      if (sharedEl) {
+        sharedEl.hidden = true;
+        if (sharedEl._html !== undefined || sharedEl.textContent !== '') { delete sharedEl._html; sharedEl.textContent = ''; }
+      }
+      for (const b of Object.values(vals)) if (b) b.hidden = false;
+    }
     function noReadout(t) {
+      clearSharedGap();
       if (opts.headValue) for (const [id, node] of Object.entries(vals)) {
         const custom = opts.headValue(id, null, t);
         if (custom != null) headHtml(node, custom);
@@ -895,7 +959,7 @@
       opts.onRead?.([], t);
     }
     function readout(t, samples) {
-      const out = [];
+      const out = [], entries = [];
       for (const [i, l] of on.entries()) {
         const p = t == null ? l.series.points.findLast(q => Number.isFinite(q[1]))
           : samples ? samples[i] : sample(l, t);
@@ -913,13 +977,35 @@
         const row = { id: l.id, label: l.label, value: v, unit: view.unit || l.series.unit, text, at: v == null ? null : p[0], ...(reason ? { reason } : {}) };
         out.push(row);
         const node = vals[l.id];
-        if (node) {
-          const custom = opts.headValue?.(l.id, row, t);
+        const custom = node ? opts.headValue?.(l.id, row, t) : null;
+        const gapMarkup = v == null && custom == null
+          ? (t == null && !['warming', 'computing'].includes(l.series.state || l.series.q) && window.LiveUI.isWait(text)
+            ? window.LiveUI.waitMissingHtml(payload?.nextAt, unavailable, window.LiveUI.isAgain(text))
+            : window.LiveUI.waitText(text, { nextAt: payload?.nextAt }))
+          : null;
+        entries.push({ row, node, custom, gapMarkup });
+      }
+      const sharedGap = hasHead && sharedEl && entries.length > 1 &&
+        entries.every(e => e.row.value == null && e.custom == null && e.row.text &&
+          e.row.text === entries[0].row.text && e.gapMarkup === entries[0].gapMarkup);
+      if (sharedGap) {
+        valsEl.classList.add('is-shared-gap');
+        for (const { node } of entries) {
+          if (!node) continue;
+          node.hidden = true;
+          if (node._html !== undefined || node.textContent !== '') { delete node._html; node.textContent = ''; }
+          if (node.style.fontSize) node.style.cssText = '';
+        }
+        sharedEl.hidden = false;
+        headHtml(sharedEl, entries[0].gapMarkup);
+      } else {
+        clearSharedGap();
+        for (const { row, node, custom, gapMarkup } of entries) {
+          if (!node) continue;
           if (custom != null) headHtml(node, custom);
-          else if (v == null) headHtml(node, t == null && !['warming', 'computing'].includes(l.series.state || l.series.q) && window.LiveUI.isWait(text)
-            ? window.LiveUI.waitMissingHtml(payload?.nextAt, unavailable, window.LiveUI.isAgain(text)) : window.LiveUI.waitText(text, { nextAt: payload?.nextAt }));
-          else if (node._html !== undefined || node.textContent !== text) { delete node._html; node.textContent = text; }
-          if (!!node.style.fontSize !== (v == null)) node.style.cssText = v == null ? 'font-size:13.5px;font-weight:400;color:var(--muted)' : '';
+          else if (row.value == null) headHtml(node, gapMarkup);
+          else if (node._html !== undefined || node.textContent !== row.text) { delete node._html; node.textContent = row.text; }
+          if (!!node.style.fontSize !== (row.value == null)) node.style.cssText = row.value == null ? 'font-size:13.5px;font-weight:400;color:var(--muted)' : '';
         }
       }
       opts.onRead?.(out, t);
@@ -930,8 +1016,9 @@
       hover = t;
       const off = !cursor || !data || t == null || t < data.t0 || t > data.t1;
       host.classList.toggle('is-pointing', !off);
-      if (off) tip.hidden = true;
       if (off) {
+        tip.hidden = true;
+        clearCoveredTicks();
         cursor?.classList.remove('is-on');
         plot.removeAttribute('title');
         if (data && t == null) readout(null); else noReadout(t);
@@ -985,6 +1072,7 @@
         tip.style.transform = `translateX(${xx}px)`;
       }
       readout(t, samples);
+      updateCoveredTicks(xx, tip.textContent);
     }
 
     // 一刻：半透明粉色竖带（前后 10 分钟），大图顶上一颗小药丸写一句；跨度超过 8 天的图不画
@@ -1087,6 +1175,8 @@
       on = [];
       svg.replaceChildren();
       axis.innerHTML = '';
+      xTicks = [];
+      clearSharedGap();
       gapNotes?.replaceChildren();
       plot.removeAttribute('title');
       opts.onGapNotes?.([]);
@@ -1135,12 +1225,16 @@
       wait.classList.toggle('fog__text', !window.LiveUI?.offline?.() && next.some((l) => l.series.state === 'computing'));
       const hasValues = Number.isFinite(lo);
       if (!hasValues) {
-        if (next.some(({ series: s }) =>
+        const allIdle = payload.framePlot && !payload.missing_intervals?.length &&
+          !next.some(({ series: s }) => s.chart_window?.missing_intervals?.length) &&
+          !payload.confirmed_off_spans?.length && !payload.sleep_spans?.length &&
+          !payload.frame_unmeasured_spans?.length;
+        if (!allIdle && next.some(({ series: s }) =>
           Date.parse(s.chart_window?.from ?? s.from ?? payload.from) < Date.parse(s.chart_window?.to ?? s.to ?? payload.to)
           && (s.chart_window?.missing_intervals?.length || payload.missing_intervals?.length ||
             !['warming', 'computing'].includes(s.state || s.q || payload.state || payload.q) &&
             !/不适用|仅本人可见|只对本人开放/.test(s.reason)))) { lo = 0; hi = 1; }
-        else { empty([...new Set(next.map((l) => l.series.reason).filter(Boolean))].join('；') || (next.some((l) => l.series.state === 'computing') ? window.LiveUI.waitWord : '这段时间没有读数'), payload?.nextAt); return true; }
+        else { empty([...new Set(next.map((l) => l.series.reason).filter(Boolean))].join('；') || (next.some((l) => l.series.state === 'computing') ? window.LiveUI.waitWord : allIdle ? (payload.emptyText || '近 24 小时未打游戏，无有效前台帧率样本') : '这段时间没有读数'), payload?.nextAt); return true; }
       }
       unit = view.unit || next[0].series.unit;
       const span = next[0].series.from ? next[0].series : payload;
