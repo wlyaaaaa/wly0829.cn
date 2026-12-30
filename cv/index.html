@@ -1,4 +1,4 @@
-<!doctype html><html lang="zh-CN"><head><meta name="referrer" content="strict-origin-when-cross-origin"><meta charset="utf-8"><title>吴乐阳 · 个人网站</title><meta name="robots" content="noindex"><noscript><meta http-equiv="refresh" content="0;url=/"></noscript><script data-site-visitors>(() => {
+<!doctype html><html lang="zh-CN"><head><meta name="referrer" content="strict-origin-when-cross-origin"><link rel="preconnect" href="https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com" crossorigin><meta charset="utf-8"><title>吴乐阳 · 个人网站</title><meta name="robots" content="noindex"><noscript><meta http-equiv="refresh" content="0;url=/"></noscript><script data-site-visitors>(() => {
   const endpoint = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/_v.gif';
   const randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(36) + Math.random().toString(36).slice(2);
   const rootEntry = /^\/cv\/?$/.test(location.pathname);
@@ -54,7 +54,8 @@
     sessionReady = true;
   } catch { /* 会话存储受限不丢失浏览器编号和入口。 */ }
   self = query.get('self') === '1' || (query.get('self') !== '0' && self);
-  const monitor = query.get('monitor') === '1' || query.get('automation') === '1' || query.has('fixture') || globalThis.navigator?.webdriver === true;
+  const monitor = query.get('monitor') === '1' || query.get('automation') === '1' || query.has('fixture') ||
+    globalThis.navigator?.webdriver === true || /Antigravity\//i.test(globalThis.navigator?.userAgent || '');
   const internal = self || monitor || /^#pair=[A-Za-z0-9_-]{43}$/.test(location.hash || '');
   let classification;
   if (!internal && /^[A-Za-z0-9_-]{43}$/.test(device)) {
