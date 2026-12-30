@@ -212,3 +212,39 @@ test('多久满：按近 14 天空闲的实际变化算，60 天内会满才写�
   assert.equal(forecast.end[1], 600 * GiB);
   assert.equal(chart.series[0].pts.at(-1)[1], forecast.end[1]);
 });
+
+test('volumes 不含 V 盘时，每块盘和自动清理都不强塞灰色 V 盘占位行', () => {
+  const trendHost = { clientWidth: 720, querySelectorAll: () => [], querySelector: () => ({ querySelector: () => ({}) }) };
+  const elements = new Map([
+    ...['disks', 'disks-note', 'disks-foot', 'cleanup-card', 'cleanup-vols'].map(id => [id, { querySelectorAll: () => [] }]),
+    ['cleanup-trend', trendHost],
+  ]);
+  const w = load({ getElementById: id => elements.get(id) });
+  w.LiveUI.nowrap = text => text;
+  w.LiveUI.offline = w.LiveUI.isStale = () => false;
+  w.LiveUI.pointing = () => {};
+  w.LiveChart.limits = sets => ({ min: 0, max: Math.max(1, ...sets.flat()) });
+  w.LiveChart.trace = () => ({ line: '', band: '', bins: [] });
+  w.LiveChart.extremes = () => '';
+  const data = {
+    at: new Date().toISOString(),
+    volumes: [
+      { id: 'C:', total: 500 * GiB, free: 200 * GiB, directories: [] },
+      { id: 'E:', total: 2000 * GiB, free: 900 * GiB, directories: [] },
+    ],
+    cleanup: { interval_hours: 6, runs: [run(1, { volumes: [{ id: 'E:', free_before: 890 * GiB, free_after: 900 * GiB }] })] },
+  };
+  for (const viewer of ['owner', 'public']) {
+    w.StorageDisks.render(data, viewer);
+    const disksHtml = elements.get('disks').innerHTML;
+    assert.match(disksHtml, /C 盘/);
+    assert.match(disksHtml, /E 盘/);
+    assert.doesNotMatch(disksHtml, /V 盘|data-key="V"|is-missing|还没接进存储读数/);
+    assert.doesNotMatch(elements.get('disks-note').innerHTML, /灰斜线/);
+    w.StorageCleanup.render(data, viewer);
+    const cleanupVolsHtml = elements.get('cleanup-vols').innerHTML;
+    assert.match(cleanupVolsHtml, /C 盘/);
+    assert.match(cleanupVolsHtml, /E 盘/);
+    assert.doesNotMatch(cleanupVolsHtml, /V 盘|尚未纳入容量统计/);
+  }
+});
