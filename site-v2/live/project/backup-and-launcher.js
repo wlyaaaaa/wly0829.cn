@@ -30,7 +30,13 @@
     growth: 'M4 19h16 M6 15v-4m6 4V5m6 10V8',
     ledger: 'M12 6C8 3 4 4 2 5v15c4-2 7-2 10 0 3-2 6-2 10 0V5c-4-2-8-1-10 1v14',
   };
-  const icon = key => paths[key] ? `<svg class="b2-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>` : '';
+  const icon = key => {
+    if (key === 'wechat') {
+      const logo = window.LiveBrands?.img('微信', { cls: 'b2-icon b2-brand-icon', size: 20 });
+      if (logo) return logo;
+    }
+    return paths[key] ? `<svg class="b2-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="${paths[key]}"/></svg>` : '';
+  };
   const headingIcon = key => icon(({ 'dev-retained': 'artifacts', restore: 'repo', stored: 'config', installed: 'aicli', 'aicli-interface': 'aicli', unpushed: 'file' })[key] || key);
   const settings = { separateHistory: true, fixedGrid: true, changeLabel: '最近改动', headingIcon, compactChangeNotes: true };
   const repoLines = (...rows) => `<div class="b2-repo-lines">${rows.join('')}</div>`;

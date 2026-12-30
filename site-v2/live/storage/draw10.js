@@ -54,7 +54,9 @@
     });
     const subtitle = role ? `<small>${E(role)}</small>` : '';
     const info = detail.length ? `<small>${detail.map(part => `<span class="st-cloud__unit">${E(part)}</span>`).join(' · ')}</small>` : '';
-    return `<section class="st-cloud" aria-label="${E(label)}"><b>${E(name)}${subtitle}</b><p>${items.join(' ')}${info}</p></section>`;
+    const logo = window.LiveBrands?.img(label, { cls: 'st-cloud__logo', size: 20 })
+      || window.LiveBrands?.img(name, { cls: 'st-cloud__logo', size: 20 }) || '';
+    return `<section class="st-cloud" aria-label="${E(label)}"><b class="st-cloud__head">${logo}<span>${E(name)}${subtitle}</span></b><p>${items.join(' ')}${info}</p></section>`;
   }
   function aliyun(a, viewer, nextAt) {
     if (hidden(a, viewer)) return { facts: ['阿里云已用空间仅本人可见'] };

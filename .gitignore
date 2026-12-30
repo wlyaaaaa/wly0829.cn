@@ -50,6 +50,7 @@ site-v2/first-layer/rules-page/demo/*.diff.txt
 
 # New image sources are the WebP files used by the site; PNG exports stay temporary.
 site-v2/**/*.png
+!/site-v2/live/img/brands/*.png
 .live/
 
 # 原字体只在本机，不进公开仓库。

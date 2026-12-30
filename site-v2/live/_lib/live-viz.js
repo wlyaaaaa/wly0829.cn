@@ -1091,11 +1091,13 @@
       const marker = !hiddenName && name !== esc(sp(r.name)) ? field(r.name, opts.name || '程序', 'body', true) : '';
       // visitor_tag：页面给的本人版小签（U.visitorLabel 生成），挂在副行；name_tag 挂在名字那一行（标的是名字本身时用），名字自带签只替代名称签，副行另算
       const own = marker.includes('live-mark'), note = r.visitor_tag || '', nameTag = hiddenName ? '' : own ? marker : r.name_tag || '';
+      const brand = !hiddenName && m ? window.LiveBrands?.img(r.brandName ?? r.name, { cls: 'vz-brand-img', size: 24 }) : '';
+      const markHtml = brand ? `<span class="vz-mark vz-mark--brand" aria-hidden="true">${brand}</span>` : m ? `<span class="vz-mark" style="--c:${c}" aria-hidden="true">${window.LiveUI.lineIcon(m) || esc(String(m).toUpperCase())}</span>` : '';
       const sub = r.sub;
       return {
         key: r.key,
         cls: `vz-rank__row${i === 0 && opts.top !== false && rowsLen > 1 ? ' is-top' : ''}`,
-        html: `${opts.bar === false ? '' : `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${c};--v:${max ? Math.max((r.value || 0) / max, 0).toFixed(4) : 0}"></i></span>`}${m ? `<span class="vz-mark" style="--c:${c}" aria-hidden="true">${window.LiveUI.lineIcon(m) || esc(String(m).toUpperCase())}</span>` : ''}<span class="vz-rank__name" title="${esc(sp(r.name))}">${r.time ? `<span class="vz-rank__t">${esc(r.time)}</span>` : ''}${nameTag ? `<span class="vz-rank__line"><span class="vz-rank__label">${name}</span>${nameTag}</span>` : `<span class="vz-rank__label">${name}</span>`}${sub || note ? `<small>${[sub ? field(sub) : '', note].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="vz-rank__v">${missingHtml(r.text ?? fmt(r.value, r.unit ?? opts.unit) ?? window.LiveUI.collectionText(r.name, r))}</span>${opts.trailing?.(r) || ''}`,
+        html: `${opts.bar === false ? '' : `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${c};--v:${max ? Math.max((r.value || 0) / max, 0).toFixed(4) : 0}"></i></span>`}${markHtml}<span class="vz-rank__name" title="${esc(sp(r.name))}">${r.time ? `<span class="vz-rank__t">${esc(r.time)}</span>` : ''}${nameTag ? `<span class="vz-rank__line"><span class="vz-rank__label">${name}</span>${nameTag}</span>` : `<span class="vz-rank__label">${name}</span>`}${sub || note ? `<small>${[sub ? field(sub) : '', note].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="vz-rank__v">${missingHtml(r.text ?? fmt(r.value, r.unit ?? opts.unit) ?? window.LiveUI.collectionText(r.name, r))}</span>${opts.trailing?.(r) || ''}`,
       };
     };
     const markup = (r) => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.html}</li>`;

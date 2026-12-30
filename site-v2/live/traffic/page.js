@@ -128,7 +128,8 @@
       const proxyClaude = separate && [name, original].some(label => /^Claude(?:\.exe)?$/i.test(label));
       const note = [proxyClaude && '按代理计数', sp(p.gap)].filter(Boolean).join(' · ');
       const sub = tightText([`上传 ${upload}`, `下载 ${download}`, note].filter(Boolean).join(' · '));
-      return { key: p.id, name, original: process, total, value: total == null ? null : total / 2 ** 30, text, sub, upload, download, note };
+      const brandName = window.LiveBrands?.slug(name) ? name : (name !== unassigned && window.LiveBrands?.slug(process) ? process : undefined);
+      return { key: p.id, name, original: process, brandName, total, value: total == null ? null : total / 2 ** 30, text, sub, upload, download, note };
     });
     // Claude 单独实测的那笔和别的程序一样排进列表；不加进代理总数，行上一句话说清，计量时段放在明细的说明里
     if (separate) {

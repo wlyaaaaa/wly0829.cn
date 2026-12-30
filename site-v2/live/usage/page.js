@@ -35,8 +35,6 @@
   const clock = (iso) => U.time(iso);
   const recentClock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai',
     hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' });
-  const usageMark = name => ({ 'Claude 桌面端': 'star', ChatGPT: 'chat', 'Google Chrome': 'globe',
-    '文件资源管理器': 'folder', 'Windows 终端': 'terminal', 'PowerShell 7（命令行）': 'terminal' })[name];
   const BJ = 8 * 3600;
   const dayStart = (t) => Math.floor((t + BJ) / 86400) * 86400 - BJ;
   const dayKey = (t) => new Date((t + BJ) * 1000).toISOString().slice(0, 10);
@@ -217,7 +215,7 @@
       : valid ? `${scope}窗口标题共 ${countWords(n)}，其中一部分只有本人看得到，这里没列出来` : `${scope}窗口标题有一部分只有本人看得到，这里没列出来`);
   }
   function appRows(d) {
-    return d?.apps ? d.apps.map((a, i) => S.row({ key: `app:${i}`, private_value: a.name_field ?? a.name, name: sp(U.programName(a.name)), mark: usageMark(a.name), visitor_tag: U.visitorLabel(a, ['$', 'name'], '这个程序名', viewer), sub: a.name_field && typeof a.name_field === 'object' ? a.name_field : CAT[a.category] || '', value: a.seconds, text: a.seconds == null ? (U.offline?.() ? '' : U.collectionText('使用时长', a)) : dur(a.seconds), hue: catHue(a.category) }, a, 'seconds')) : null;
+    return d?.apps ? d.apps.map((a, i) => S.row({ key: `app:${i}`, private_value: a.name_field ?? a.name, name: sp(U.programName(a.name)), visitor_tag: U.visitorLabel(a, ['$', 'name'], '这个程序名', viewer), sub: a.name_field && typeof a.name_field === 'object' ? a.name_field : CAT[a.category] || '', value: a.seconds, text: a.seconds == null ? (U.offline?.() ? '' : U.collectionText('使用时长', a)) : dur(a.seconds), hue: catHue(a.category) }, a, 'seconds')) : null;
   }
   const statesForView = (states) => states.map((s) => ({ ...s, label: { work: '在用', active: '在用', sleep: '睡着' }[s.id] || s.label, note: '' }));
   // 屏幕关闭、睡着、关机这几样，后台在这段时间一条记录都没有时给来源说明（summary.state_notes）：
@@ -558,7 +556,7 @@
           const hues = new Map();
           for (const a of d.apps || []) if (!hues.has(a.name)) hues.set(a.name, catHue(a.category));
           return d.recent.map((r, i) => ({
-            key: `recent:${offset + i}`, name: r.app, mark: usageMark(r.app), hue: hues.get(r.app) || catHue(), name_tag: appTag(r), visitor_tag: titleTag(r),
+            key: `recent:${offset + i}`, name: r.app, hue: hues.get(r.app) || catHue(), name_tag: appTag(r), visitor_tag: titleTag(r),
             get sub() { return [Number.isFinite(Date.parse(r.at)) && recentClock.format(new Date(r.at)), visibleTitle(r), S.partial(r, 'seconds') && r.gap].filter(Boolean).map(sp).join(' · '); },
             get text() { return read(r, 'seconds', n => n >= 60 ? dur(n) : Math.round(n) + ' 秒'); },
           }));
