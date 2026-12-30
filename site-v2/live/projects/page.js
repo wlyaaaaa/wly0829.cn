@@ -229,12 +229,18 @@
     U.html($('head'), status.lamp + U.head(title, { lamp: false }) + wait + cutoff + (status.note ? ` <span class="row__meta">${dateHtml(status.note)}</span>` : '') + (!frozenOnly && privateSummary ? ` <span class="row__meta">${dateHtml(U.fieldHtml(matchingHome.text, { name: '项目说明', kind: viewer }))}</span>` : ''));
   }
   let changesPack = null;
-  let changesWidth;
+  let changesWidth, changesFrame = 0;
+  const changesList = $('changes-list');
   new ResizeObserver(([entry]) => {
     const width = entry.contentRect.width, resized = changesWidth && width !== changesWidth;
     changesWidth = width;
-    if (width && resized && changesPack) renderChanges();
-  }).observe($('changes-list'));
+    if (!width || !resized || !changesPack || changesFrame) return;
+    changesFrame = requestAnimationFrame(() => {
+      changesFrame = 0;
+      if (changesList.isConnected === false || !changesPack) return;
+      renderChanges();
+    });
+  }).observe(changesList);
   function balancedChanges(rows) {
     const first = GROUPS.first, gap = 24;
     if (!U.shouldFold(rows.length - first)) return rows.length;

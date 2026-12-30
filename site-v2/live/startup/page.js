@@ -436,7 +436,7 @@
     U.near(el, () => {
       if (key === 'changes') reads.changes = U.reading($('changes-body'), { ghost: U.ghost.rows(2) });
       watch(key);
-    });
+    }, false, 1000);
   }
   const watch = key => window.Live.watch(recordResource(key), { section: sections[key] }, {
     phase(s) {

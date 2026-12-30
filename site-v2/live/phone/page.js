@@ -778,7 +778,7 @@
       const row = document.createElement('div'); row.className = 'use-two'; el.append(row);
       const idle = document.createElement('p'); idle.className = 'use-note'; idle.hidden = true; el.append(idle);
       const shareOptions = { center: '已归类应用用时' }, shareHost = chartHost(row, '用在哪类应用'), share = V.share(shareHost, shareOptions), rankHost = chartHost(row, '哪个应用用得最久'), rank = V.rank(rankHost, { show: Infinity, keepNameOnlyRows: true, more: n => `展开（还有 ${n} 条）` });
-      let usageItems, shareSource, shareWidth;
+      let usageItems, shareSource, shareWidth, shareFrame = 0;
       const paintUsageShare = () => {
         const folded = usageSlices(usageItems, viewer), legend = shareHost.querySelector('.vz-share__list');
         shareHost.style.minHeight = ''; legend.style.alignSelf = '';
@@ -795,7 +795,12 @@
         const width = entry.contentRect.width;
         if (!width || width === shareWidth) return;
         shareWidth = width;
-        paintUsageShare();
+        if (shareFrame) return;
+        shareFrame = requestAnimationFrame(() => {
+          shareFrame = 0;
+          if (shareHost.isConnected === false) return;
+          paintUsageShare();
+        });
       }).observe(shareHost);
       const heatHost = chartHost(el, '几点在用 · 近 14 天'), heat = V.heatmap(heatHost, { max: 60, what: '用了', missingText: '这一小时没记全', today: true, ramp: 'hue', hue: 'pink' });
       let checkedApps, rankItems;
@@ -1614,7 +1619,7 @@
       if (viewer !== meta.viewer?.kind || !d || denied(meta) || chartPrivate(d.network?.traffic)) clearDays();
       if (viewer !== meta.viewer?.kind && trafficProject?.viewer === viewer) trafficProject = null;
       phone = U.withoutSnapshotCutoff(d, meta.at); viewer = meta.viewer?.kind || 'public'; done = true; render(); read.done(); lightUp();
-      if (first) for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key));
+      if (first) for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), false, 1000);
     },
     link(s) {
       phoneRead = s;
@@ -1711,6 +1716,6 @@
   groupHash();
   U.onBeijingDayChange(() => { if (phone) render(); });
   window.addEventListener('hashchange', groupHash);
-  for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), key !== 'usage');
+  for (const key of Object.keys(names)) U.near($(`grp-${key}`), () => watchBlock(key), key !== 'usage', 1000);
   requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.add('is-ready')));
 })();

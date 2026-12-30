@@ -2084,8 +2084,18 @@
   document.fonts?.ready?.then(fitPage);
   let resized; window.addEventListener('resize', () => { clearTimeout(resized); resized = setTimeout(fitPage, 200); });
   // 读数条自己变宽变窄（例如各页窄屏样式在数据到后才套上）也重排格子，不只等窗口改大小
-  let stripWidth = 0; const stripBox = part('links');
-  if (stripBox && window.ResizeObserver) new ResizeObserver(([e]) => { const w = Math.round(e.contentRect.width); if (w && w !== stripWidth) { stripWidth = w; fitStrip(); } }).observe(stripBox);
+  let stripWidth = 0, stripFrame = 0; const stripBox = part('links');
+  if (stripBox && window.ResizeObserver) new ResizeObserver(([e]) => {
+    const w = Math.round(e.contentRect.width);
+    if (!w || w === stripWidth) return;
+    stripWidth = w;
+    if (stripFrame) return;
+    stripFrame = requestAnimationFrame(() => {
+      stripFrame = 0;
+      if (stripBox.isConnected === false) return;
+      fitStrip();
+    });
+  }).observe(stripBox);
 
   if (!id) {
     renderEmptyHero('地址里没有说是哪个项目');

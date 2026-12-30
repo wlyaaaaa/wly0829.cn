@@ -255,7 +255,7 @@
     if (location.hash === '#software-changes') requestAnimationFrame(() => host.scrollIntoView());
     U.near(host, () => window.Live.watch(RESOURCE, QUERY, {
       data: refresh, link: unavailable,
-    }));
+    }), false, 1000);
   }
   window.EnvironmentDraw10 = { changes, weeks, mount };
 })();

@@ -5,9 +5,10 @@
   const remaining = (data, now) => Math.min(FRESH_MS, Date.parse(data.activity_last_sample_at) + FRESH_MS - now);
   const labels = ['近 5 分钟帧时间突增', '当前无响应', '近 5 分钟无响应'];
 
-  function readings(data, fresh, { esc, time }) {
+  function readings(data, fresh, { esc, time, cutoffStamp }) {
     const count = (n, unit) => `${esc(n)} ${unit}`;
-    const clock = at => Number.isFinite(Date.parse(at)) ? esc(time(at)) : '';
+    const formatTime = cutoffStamp || time;
+    const clock = at => Number.isFinite(Date.parse(at)) ? esc(formatTime(at)) : '';
     const last = (n, at) => {
       const stamp = n > 0 && clock(at);
       return stamp ? ` · 最近一次 ${stamp}` : '';
@@ -180,6 +181,7 @@
       }
       if (started && wasBlocked && !absent) poll();
     } });
+    LiveUI.onBeijingDayChange?.(paint);
     LiveUI.near(host, () => { started = true; poll(); }, false, 1200);
     return (data, viewer) => {
       if (audience !== viewer) {

@@ -355,13 +355,25 @@
     if (host._html === html) return;
     const open = new Set([...host.querySelectorAll('.hl-brief-fold.is-open')].map(box => box.id));
     const previousScroll = host.querySelector('.hl-brief-scroll')?.scrollTop || 0;
+    if (host.briefFrame) { typeof cancelAnimationFrame === 'function' && cancelAnimationFrame(host.briefFrame); host.briefFrame = 0; }
     host.briefResize?.disconnect();
     U.html(host, html, false);
     const scroll = host.querySelector('.hl-brief-scroll');
     if (!scroll) return;
     const firstList = scroll.firstElementChild;
-    const size = () => scroll.style.maxHeight = `${firstList.offsetHeight}px`;
-    host.briefResize = new ResizeObserver(size);
+    const size = () => {
+      if (scroll.isConnected === false || firstList.isConnected === false) return;
+      const next = `${firstList.offsetHeight}px`;
+      if (scroll.style.maxHeight !== next) scroll.style.maxHeight = next;
+    };
+    const scheduleSize = () => {
+      if (host.briefFrame) return;
+      host.briefFrame = requestAnimationFrame(() => {
+        host.briefFrame = 0;
+        size();
+      });
+    };
+    host.briefResize = new ResizeObserver(scheduleSize);
     host.briefResize.observe(firstList);
     size();
     for (const btn of host.querySelectorAll('.hl-brief-more')) {

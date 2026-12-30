@@ -1340,7 +1340,15 @@
       read({ row, start, group, whole: mark === '2', x: s.cut ? (s.left + s.right) / 2 : timed || at != null ? s.position(start) : x, label: join(label, ...ranges) });
     }
     // 初次绘制、换场都会改变图高，只有宽度变了才需要重新排五条曲线。
-    new ResizeObserver(() => { if (root.clientWidth !== paintedWidth) paint(); }).observe(root);
+    let paintFrame = 0;
+    new ResizeObserver(() => {
+      if (root.clientWidth === paintedWidth || paintFrame) return;
+      paintFrame = requestAnimationFrame(() => {
+        paintFrame = 0;
+        if (root.isConnected === false || root.clientWidth === paintedWidth) return;
+        paint();
+      });
+    }).observe(root);
     return (g, worst) => {
       if (g === game && packet === data) return;
       packet = data;

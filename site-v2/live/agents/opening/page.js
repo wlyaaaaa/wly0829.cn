@@ -221,7 +221,7 @@
   const whenOpen = o => o.id === 'no_project' ? `${o.name}时` : `选${/^[A-Za-z0-9]/.test(o.name) ? ' ' : ''}${o.name}时`;
   const agyEstimate = r => r.method === 'antigravity_settings_estimate' || r.method === 'antigravity_settings';
   const tokens = n => known(n) ? `<b>${int(n)}</b> token` : 'token 没算出来';
-  const staleNote = x => x?.staleAt ? `<small class="op-stale">（${esc(T.clock(x.staleAt))} 的数）</small>` : '';
+  const staleNote = x => x?.staleAt ? `<small class="op-stale">（${esc(T.when(x.staleAt))} 的数）</small>` : '';
   const EV = { observed: '看到的', inferred: '按加载规则推算', unavailable: '未采集到' };
   const ev = kind => `<span class="op-ev" data-ev="${EV[kind] ? kind : 'unavailable'}">${EV[kind] || '没标'}</span>`;
   function modeRow(m, h) {
@@ -285,7 +285,7 @@
     const asOf = state?.shownAt || state?.meta?.at;
     if (known(full) && asOf) byteTotals.set(key, { full, asOf });
     const old = byteTotals.get(key);
-    const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${T.clock(old.asOf)} 的数）`
+    const size = known(full) ? `${int(full)} 字节` : old ? `${int(old.full)} 字节（${esc(T.when(old.asOf))} 的数）`
       : sized.length ? `${int(sized.length)} 份文件共 ${int(bytes)} 字节` : '';
     const missingList = !r.files.length && r.count > 0;
     const amount = missingList ? `有 ${int(r.count)} 份${known(r.characters) ? `，共 ${words(r.characters)}` : ''}，本次未带回文件清单`
@@ -429,6 +429,7 @@
   const page = T.boot({ resource: 'agents/startup', back: '/live/agents/',
     ask: () => '请看实况开场页：三家 AI 开对话时先读到的那一整页，和规则页有哪里不一样。先用大白话说，别动手。',
     onState(next) { state = next; draw(); } });
+  U.onBeijingDayChange?.(() => { if (state?.data) draw(); });
   page.root.addEventListener('click', e => {
     const modeBtn = e.target.closest('[data-mode]');
     if (modeBtn) {

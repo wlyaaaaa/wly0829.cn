@@ -601,8 +601,8 @@
       if (key === 'software' && !started.lower && softwareSettled()) {
         started.lower = Date.now();
         window.EnvironmentDraw10?.mount();
-        U.near($('daily-software'), watchDaily);
-        for (const k of ['runtime', 'startup']) U.near(hosts[k], () => watchSection(k, resources[k]));
+        U.near($('daily-software'), watchDaily, false, 1000);
+        for (const k of ['runtime', 'startup']) U.near(hosts[k], () => watchSection(k, resources[k]), false, 1000);
       }
     },
     data: refresh,
