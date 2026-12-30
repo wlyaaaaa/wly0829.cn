@@ -398,17 +398,20 @@
     }).observe(plot);
     const svg = plot.querySelector('.chart__svg');
     function alignFrameGradient() {
-      const area = svg.querySelector('.chart__area[fill$="-current)"]');
-      if (!area || area.hasAttribute('data-joined')) return;
-      const gradient = svg.querySelector('linearGradient[id$="-current"]');
       const bounds = svg.querySelector('clipPath rect');
-      if (gradient && bounds) {
-        const top = Number(bounds.getAttribute('y'));
-        gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
-        gradient.setAttribute('y1', top);
-        gradient.setAttribute('y2', top + Number(bounds.getAttribute('height')));
+      if (!bounds) return;
+      const top = Number(bounds.getAttribute('y'));
+      const bottom = top + Number(bounds.getAttribute('height'));
+      for (const area of svg.querySelectorAll('.chart__area:not([data-joined])')) {
+        const match = /^url\(#(.+)\)$/.exec(area.getAttribute('fill') || '');
+        const gradient = match && svg.querySelector(`linearGradient[id="${CSS.escape(match[1])}"]`);
+        if (gradient) {
+          gradient.setAttribute('gradientUnits', 'userSpaceOnUse');
+          gradient.setAttribute('y1', top);
+          gradient.setAttribute('y2', bottom);
+        }
+        area.setAttribute('data-joined', '');
       }
-      area.setAttribute('data-joined', '');
     }
     alignFrameGradient();
     new MutationObserver(alignFrameGradient).observe(svg, { childList: true });
@@ -557,7 +560,7 @@
       refreshFrames();
     });
     const tl = V.timeline(host, { rows: [{ key: 'day', label: '前台程序' }], actualEnd: true });
-    wrap.insertAdjacentHTML('beforebegin', '<ul class="smooth-legend"><li style="--swatch:#989791">灰线表示短缺段</li><li class="smooth-hatch">斜纹表示较长缺段</li></ul>');
+    wrap.insertAdjacentHTML('beforebegin', '<ul class="smooth-legend"><li class="smooth-rail">细灰底轨表示短缺段</li><li class="smooth-gap-block">淡灰块表示较长缺段</li></ul>');
     const plot = host.querySelector('.vz-tl__plot'), cursor = document.createElement('i');
     const paintForeground = foregroundPaint(plot);
     cursor.className = 'smooth-sync-cursor'; cursor.hidden = true; plot.append(cursor);
@@ -615,7 +618,7 @@
         step.textContent = join(interval && (interval === 3600 ? '每小时一格' : `每 ${interval / 60} 分钟一格`), stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
         U.html(dates, active ? Array.from({ length: 8 }, (_, i) =>
           `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
-        U.html(note, active ? join('斜线表示这项没有读数，指向图中可看说明', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
+        U.html(note, active ? join('细灰底轨表示短缺段，淡灰块表示较长缺段，指向图中可看说明', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
       } else if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
       renderFpsContext(card.querySelector('.grp__say'));
     } };
