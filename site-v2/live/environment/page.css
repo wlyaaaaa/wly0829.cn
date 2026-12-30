@@ -238,6 +238,7 @@
 .env-daily__head { display: flex; gap: 20px; justify-content: space-between; align-items: center; margin-bottom: 15px; }
 .env-badge { border: 1px solid #d7d8d5; background: #ffffff85; border-radius: 999px; padding: 5px 14px; font-size: 14px; font-weight: 500; }
 .env-apps { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin: 0; padding: 0; }
+.env-apps:has(.env-app > details[open]) { align-items: start; }
 .env-app {
   display: flex;
   flex-direction: column;

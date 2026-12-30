@@ -543,6 +543,7 @@
     name.innerHTML = `<a class="head__link env-title-link" href="${esc(startupHref)}">${esc(text)}<span class="head__tail">›</span></a>`;
   }
   let lit = false;
+  const expandedBadges = new Set();
   function paint() {
     const groups = window.LiveAdaptive?.groups(header, Object.keys(resources).map(group)) || Object.keys(resources).map(group);
     for (const key of Object.keys(boards)) if (!groups.some(g => g.key === key)) { hosts[key].remove(); delete hosts[key]; delete boards[key]; }
@@ -559,6 +560,10 @@
           title.querySelector('.grp__name').after(slot);
         }
         U.html(slot, g.summary || '');
+        for (const cls of expandedBadges) {
+          const btn = slot.querySelector(`.${cls}`);
+          if (btn) btn.setAttribute('aria-expanded', 'true');
+        }
       }
       if (g.key === 'software' && card) {
         card.querySelector('.grp__said').id = 'env-checks';
@@ -607,7 +612,12 @@
   repaint();
   $('board').addEventListener('click', e => {
     const toggle = e.target.closest('.env-guard, .env-locks');
-    if (toggle) toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
+    if (toggle) {
+      const next = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(next));
+      const cls = toggle.classList.contains('env-locks') ? 'env-locks' : 'env-guard';
+      if (next) expandedBadges.add(cls); else expandedBadges.delete(cls);
+    }
   });
   $('daily-software').addEventListener('click', e => {
     if (e.target.closest('[data-daily-more]')) { dailyShown += DAILY_STEP; repaint(); }

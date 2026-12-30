@@ -3283,6 +3283,7 @@
                 e.failure || obsolete() || e.stopped || e.withdrawn || e.publicationRevoked || confirmedHostOff ||
                 heartbeatStopped(latestConnection()) || e.token && e.token === rejectedToken) throw error;
             // 先串行重连，别让第一次断流就把本人页换成公开稿。补读不重复登记打开，也不再加发。
+            clearTimeout(backupTimer);
             reconnected = true;
             onHeaders?.();
             return receivePacket(requestUrl === url ? target.url : requestUrl, signal, pinned, etag, null, groupFile);

@@ -656,9 +656,10 @@
                           '.switcher .guides', '.level', '.eyebrow > .temporary', '.eyebrow > .archived',
                           '.eyebrow time', '.applies', '.guide > .temporary-note', '.guide > .archived-note']) {
         if (keepBody && (name === '.guide-body' || name === '.chapters')) continue;
-        const source = initial.querySelector(name);
-        find(name).replaceChildren(...source.cloneNode(true).childNodes);
-        find(name).hidden = source.hidden;
+        const source = initial.querySelector(name), dest = find(name);
+        if (!source || !dest) continue;
+        dest.replaceChildren(...source.cloneNode(true).childNodes);
+        dest.hidden = source.hidden;
       }
       filters.hidden = initial.querySelector('.filters').hidden;
       rendered = null;
@@ -715,10 +716,15 @@
     eyebrow.querySelector('time').textContent = aside.querySelector('time').textContent = updated_at;
     const isArchived = Boolean(archived && typeof archived === 'object');
     const isTemp = Boolean(temporary) && !isArchived;
-    find('.eyebrow > .temporary').hidden = aside.querySelector('.temporary').hidden = !isTemp;
-    find('.eyebrow > .archived').hidden = aside.querySelector('.archived').hidden = !isArchived;
-    find('.guide > .temporary-note').textContent = isTemp ? temporary_note || done_when || '' : '';
-    find('.guide > .archived-note').textContent = isArchived ? archivedNoteText(archived) : '';
+    const tempMark = find('.eyebrow > .temporary'), asideTemp = aside.querySelector('.temporary');
+    if (tempMark) tempMark.hidden = !isTemp;
+    if (asideTemp) asideTemp.hidden = !isTemp;
+    const archMark = find('.eyebrow > .archived'), asideArch = aside.querySelector('.archived');
+    if (archMark) archMark.hidden = !isArchived;
+    if (asideArch) asideArch.hidden = !isArchived;
+    const tempNote = find('.guide > .temporary-note'), archNote = find('.guide > .archived-note');
+    if (tempNote) tempNote.textContent = isTemp ? temporary_note || done_when || '' : '';
+    if (archNote) archNote.textContent = isArchived ? archivedNoteText(archived) : '';
     const names = aside.querySelector('.devices');
     names.textContent = keys.map(key => deviceNames[key] || key).join(' · ');
     find('.applies').textContent = names.textContent;

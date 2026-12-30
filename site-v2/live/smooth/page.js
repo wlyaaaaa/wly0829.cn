@@ -1899,7 +1899,7 @@
     const fpsBlock = block('fps');
     const noGameEmpty = !frame && history()?.played === false && !fpsBlock?.read_error && !fpsBlock?.error && fpsBlock?.state !== 'unavailable';
     return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${label} ${lastTime}`,
-      !frame && (U.fieldText(fpsBlock?.gap || fpsBlock?.reason) || (noGameEmpty ? '近 24 小时未打游戏，无有效前台帧率样本' : '这份整机记录没有帧率曲线')));
+      !frame && !noGameEmpty && (U.fieldText(fpsBlock?.gap || fpsBlock?.reason) || '这份整机记录没有帧率曲线'));
   }
   function groups() {
     const grafana = V.grafanaGroup(data?.grafana);
