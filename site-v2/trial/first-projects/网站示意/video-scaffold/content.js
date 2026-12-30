@@ -10,7 +10,7 @@ window.PROJECT_CONFIG = {
   "skillNav": "video-production",
   "buttonArt": {
     "看实况 · 出片时的检查": ["live-film-checks-v2.compressed.webp", "19.4579rem"],
-    "看本项目实况": ["cover-live-v1.webp", "11.4rem"],
+    "看本项目实况": ["cover-live-v1.webp", "13.2rem"],
     "去〔纪实镜头〕": [
       "button-01-v1.compressed.webp",
       "13rem"
@@ -307,7 +307,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-04",
-      "buttonsBelow": true,
+      "buttonArea": [
+        4,
+        4.7,
+        25
+      ],
+      "detailPos": [
+        95,
+        14
+      ],
       "title": "画面踩着念到的那个字",
       "image": "assets/总览-04-v3.webp",
       "width": 1774,
@@ -353,7 +361,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-06",
-      "buttonsBelow": true,
+      "buttonArea": [
+        4,
+        4.7,
+        18
+      ],
+      "detailPos": [
+        95,
+        16.5
+      ],
       "title": "说过一次的毛病以后都替我查",
       "image": "assets/总览-06-v1.webp",
       "width": 1983,
@@ -374,7 +390,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-07",
-      "buttonsBelow": true,
+      "buttonArea": [
+        4,
+        4.5,
+        24
+      ],
+      "detailPos": [
+        95.2,
+        16.5
+      ],
       "title": "网页一帧一帧拍成片",
       "image": "assets/总览-07-v1.webp",
       "width": 1983,
@@ -394,6 +418,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-08",
+      "detailPos": [
+        95,
+        48
+      ],
       "title": "两个 AI 同题公平比",
       "image": "assets/总览-08-v1.webp",
       "width": 1774,
@@ -436,9 +464,9 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-10",
-      "buttonsBelow": true,
+      "buttonArea": [84.2, 5.5, 14.8],
       "title": "开工前先摆几个开头",
-      "image": "assets/总览-10-v2.webp",
+      "image": "assets/总览-10-v3.webp",
       "width": 1774,
       "height": 887,
       "detail": [
@@ -554,8 +582,7 @@ window.PAGE_DATA = {
         "出处：`docs/VOICE.md`、`docs/WORKFLOW.md`、`docs/QUALITY.md`、`docfilm/narrate.py`、`docfilm/assemble.py`、`docfilm/mix.py`、`skills/sound-generation/SKILL.md`"
       ],
       "buttons": [],
-      "imageText": "一句旁白、一声动作，最后怎么合在一起\n一段画面里，旁白要讲清楚，动作也得让人听见。先把定稿里需要念的字挑出来，另外写一份怎么停、怎么读的表演稿。配音回来，按实际念到每个词的时间安排画面。缺了这张时间表，拿已有声音和定稿重新对一遍，不必整段重配。读法改过以后，字幕依旧照着定稿显示。环境声、动作声和铺底音乐分开做，哪一声抢了话，就单独调整那一条。合起来时以人声为准，讲到关键处让背景轻下来，需要听清原声的地方就把音乐让开。最后从导出的视频里再听一遍，确认动作落得准，轻声说的字也没被盖住。",
-      "buttonsBelow": true
+      "imageText": "一句旁白、一声动作，最后怎么合在一起\n一段画面里，旁白要讲清楚，动作也得让人听见。先把定稿里需要念的字挑出来，另外写一份怎么停、怎么读的表演稿。配音回来，按实际念到每个词的时间安排画面。缺了这张时间表，拿已有声音和定稿重新对一遍，不必整段重配。读法改过以后，字幕依旧照着定稿显示。环境声、动作声和铺底音乐分开做，哪一声抢了话，就单独调整那一条。合起来时以人声为准，讲到关键处让背景轻下来，需要听清原声的地方就把音乐让开。最后从导出的视频里再听一遍，确认动作落得准，轻声说的字也没被盖住。"
     }
   ],
   "纪实镜头": [
@@ -949,7 +976,11 @@ window.PAGE_DATA = {
     },
     {
       "id": "出片质检-08",
-      "buttonsBelow": true,
+      "buttonArea": [
+        3,
+        1.2,
+        23
+      ],
       "title": "先不看稿听一遍，再逐字核对",
       "image": "assets/出片质检-08-v3.webp",
       "width": 1774,
@@ -990,7 +1021,6 @@ window.PAGE_DATA = {
     },
     {
       "id": "出片质检-09",
-      "buttonsBelow": true,
       "title": "电脑听着没问题，为什么换台设备还要播",
       "image": "assets/出片质检-09-v1.webp",
       "width": 1774,
@@ -1073,7 +1103,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "网页拍成片-04",
-      "buttonsBelow": true,
+      "detailPos": [
+        72,
+        21
+      ],
       "title": "声音也是代码算的，和画面同一把尺",
       "image": "assets/网页拍成片-04-v2.webp",
       "width": 1774,
@@ -1127,7 +1160,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "网页拍成片-07",
-      "buttonsBelow": true,
+      "detailPos": [
+        19.5,
+        19
+      ],
       "title": "拍两次，逐格比出一样不一样",
       "image": "assets/网页拍成片-07-v2.webp",
       "width": 1983,
@@ -1143,6 +1179,7 @@ window.PAGE_DATA = {
     },
     {
       "id": "网页拍成片-08",
+      "detailPos": [95, 29],
       "title": "不拍整片，也能先看准任何一刻",
       "image": "assets/网页拍成片-08-v2.webp",
       "width": 1774,
@@ -1194,7 +1231,15 @@ window.PAGE_DATA = {
     },
     {
       "id": "图文动画-02",
-      "buttonsBelow": true,
+      "buttonArea": [
+        4,
+        4.7,
+        25
+      ],
+      "detailPos": [
+        65.5,
+        22
+      ],
       "title": "字一个都不早",
       "image": "assets/图文动画-02-v2.webp",
       "width": 1774,
@@ -1302,13 +1347,11 @@ window.PAGE_DATA = {
     },
     {
       "id": "图文动画-08",
-      "buttonAreas": {
-        "去〔纪实镜头〕": [
-          26.1,
-          2.9,
-          42
-        ]
-      },
+      "buttonArea": [
+        3.8,
+        2.9,
+        44
+      ],
       "title": "它还管哪些事",
       "image": "assets/图文动画-08-v4.webp",
       "width": 1774,
@@ -1478,4 +1521,5 @@ window.PAGE_DATA = {
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   :is(#纪实镜头-01, #网页拍成片-01, #图文动画-01) .picture-actions > a:last-child { width: 12.8238rem; }
   :is(#纪实镜头-01, #网页拍成片-01, #图文动画-01) .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0177rem; }
+  #project-10 .picture-actions > .pill--art { width: 13.3rem; }
 ` }));

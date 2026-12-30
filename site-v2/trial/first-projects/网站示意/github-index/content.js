@@ -190,9 +190,9 @@ window.PAGE_DATA = {
     {
       "id": "project-02",
       "title": "它管哪些事",
-      "image": "assets/总览-02-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-02-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "**总表**",
         "一页看完：当年把全部代码仓库、每份副本在哪、还要处理的事放在同一页，写明是什么时候看到的。举个例子，一行写的是：“示例仓库｜公开｜电脑上 3 份：D:\\代码\\示例 和两份 AI 临时副本｜2 份还有改动没交回主线”。",
@@ -246,7 +246,7 @@ window.PAGE_DATA = {
       "detail": [
         "停用的日子：2026 年 10 月 31 日起不再维护、不再运行；电脑上的旧副本已删，GitHub 上的代码仓库和删之前的完整归档都留着。",
         "旧文件：代码仓库里的文件按停用时的样子留着，只作历史参考，不是现在的事实。",
-        "出处：`README.md`；`AGENTS.md`（停用说明和冻结决定，写明职责并到了哪里）；现在的去处：`.agents` 规则《事实来源与任务上下文》、〔电脑大本营〕`registries/project_cards.json`、`skills/project-entry-gate/SKILL.md`"
+        "出处：`README.md`；`AGENTS.md`（停用说明和冻结决定，写明职责并到了哪里）；现在的去处：`.agents` 规则《事实来源与任务上下文》、〔电脑大本营〕`registries/repository-paths.json`、`registries/website-projects.json`、`registries/public-project-private-companion.json`、`skills/project-entry-gate/SKILL.md`"
       ],
       "buttons": [
         {

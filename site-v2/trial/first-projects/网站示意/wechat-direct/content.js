@@ -976,7 +976,11 @@ window.PAGE_DATA = {
     },
     {
       "id": "wechat-direct-05",
-      "buttonsBelow": true,
+      "buttonArea": [
+        51.5,
+        3,
+        20
+      ],
       "title": "掉线那一刻，哪条话不能再发一次",
       "image": "assets/代管微信-05-v3.webp",
       "width": 1983,

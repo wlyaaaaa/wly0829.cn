@@ -10,9 +10,9 @@ window.PROJECT_CONFIG = {
   "skillNav": null,
   "repository": "wlyaaaaa/OpenClawGateway",
   "buttonArt": {
-    "看源码": ["cover-source-v1.webp", "8.8rem"],
+    "看源码": ["cover-source-v1.webp", "12.2rem"],
     "分块页实况牌匾": ["live-project-v3.compressed.webp", "11.9963rem"],
-    "看本项目实况": ["cover-live-v1.webp", "8.8rem"],
+    "看本项目实况": ["cover-live-v1.webp", "12.2rem"],
     "去〔电脑大本营〕项目页": [
       "go-pcconfig-v1.compressed.webp",
       "16rem"
@@ -209,12 +209,12 @@ window.PAGE_DATA = {
     {
       "id": "project-02",
       "title": "它管哪些事，现在谁接了班",
-      "image": "assets/总览-02-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-02-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "**现在从哪交办**",
-        "手机上让 AI 操作电脑：〔电脑大本营〕的电脑 MCP。",
+        "手机上让 AI 隔空操作电脑：〔电脑大本营〕的电脑 MCP；平时在电脑前直接用 Claude、Codex 桌面版，出门想自己看和操作电脑桌面，用〔随身桌面〕。",
         "**当年怎么交办**",
         "聊天渠道：Telegram 和飞书；另有一个可选的渠道，样板里默认关着。",
         "各管各的：模型、聊天渠道和对话都归 OpenClaw 自己管；这个项目只管让它跑稳，不另存一份登录用的密码和钥匙。",
@@ -227,7 +227,7 @@ window.PAGE_DATA = {
         "看过再决定：解出来的只供查看，要不要换上，用户看过再说。",
         "只放私人的地方：包里有私人状态，不能放进公开的代码仓库。",
         "**已存档**",
-        "原因的原话：读到的原因只有一句，“这个 AI 代理本身不好用”（代理就是指 OpenClaw 这个 AI 助手），没有逐条说。",
+        "停下原因：它依托的 OpenClaw 这个 AI 助手本身不好用，体验比不上直接用电脑上的 Claude 和 Codex。",
         "旧备份去哪了：2026 年 9 月 26 日起，后台程序、心跳、备份、升级和自动上传这几个定时程序都停用了、没删，换电脑也不再装回；当年存下的快照、备份盘和私有云端上的旧备份原样留着。",
         "Codex 的对话备份：不归这里，归〔AI 存档室〕，那个项目管几个 AI 工具的对话怎么每天存、怎么取回。",
         "出处：`README.md`；`docs/OPENCLAW.md`；`docs/USAGE.md`；`tools/backup-config.ps1`；`tools/restore-config.ps1`；停用原因见这个网站旧版的项目页；停用的定时程序：〔电脑大本营〕`registries/task_purpose_catalog.json`"
@@ -284,9 +284,9 @@ window.PAGE_DATA = {
     {
       "id": "project-05",
       "title": "每天自动传上 GitHub，不卷走手上的活",
-      "image": "assets/总览-05-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-05-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "有变化才记：没有真改动，就不凭空多记一笔。",
         "失败照实报：哪一步出错就记下“中止”，返回失败，不假装成功。",
@@ -321,9 +321,9 @@ window.PAGE_DATA = {
     {
       "id": "project-07",
       "title": "传上云端，要核实真传上去了",
-      "image": "assets/总览-07-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-07-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "现在的备份：这两份旧备份随项目停了；电脑上的开发配置现在由〔配置搬家箱〕备份，各处副本的状态在实况的备份页看。",
         "云端没传上，前两份还在：传云端失败时，电脑上和备份位置上那两份照样留着，这一轮报失败。",
@@ -381,9 +381,9 @@ window.PAGE_DATA = {
     {
       "id": "project-10",
       "title": "门默认关着",
-      "image": "assets/总览-10-v1.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-10-v2.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "没填完不开工：样板里该填的没填完，就先指出差哪几处，什么都不装。",
         "可以先预演：先看一遍要做哪些事，新设置合不合格也当场查出来，电脑上什么都不装、不改。",
@@ -469,9 +469,9 @@ window.PAGE_DATA = {
     {
       "id": "upgrade-04",
       "title": "装完，回头查一遍不许变的东西",
-      "image": "assets/升级不翻车-04-v4.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/升级不翻车-04-v5.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "全列出来：当年查到几处不对就列几处，不是碰到第一个就停。",
         "只查不改：这一步只读设置，不改设置、不碰凭据、不发消息。",
@@ -484,9 +484,9 @@ window.PAGE_DATA = {
     {
       "id": "upgrade-05",
       "title": "没验过就说没验过，人和 AI 走同一份",
-      "image": "assets/升级不翻车-05-v3.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/升级不翻车-05-v4.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "同一份程序：当年手动的入口只查一下有没有管理员权限，就交给同一套去办，两边不会一边改了一边没改、悄悄走岔。",
         "每段三种写法：过了、没过、没轮到；图上哪段没过是为讲清看法举的例子。",
@@ -504,3 +504,8 @@ if (["upgrade"].includes(document.body.dataset.page)) {
   const art = window.PROJECT_CONFIG.buttonArt;
   art["看本项目实况"] = art["分块页实况牌匾"];
 }
+
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01 .picture-actions > a[href="/pcconfig/project.html"],
+  #project-01 .picture-actions > a[href="/openclaw-gateway/升级不翻车.html"] { width: 12.6rem; }
+` }));

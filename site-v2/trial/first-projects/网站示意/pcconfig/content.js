@@ -634,7 +634,10 @@ window.PAGE_DATA = {
     },
     {
       "id": "project-14",
-      "buttonsBelow": true,
+      "detailPos": [
+        83,
+        3
+      ],
       "title": "几处小机关",
       "image": "assets/总览-14-v6.webp",
       "width": 1983,
@@ -1136,7 +1139,6 @@ window.PAGE_DATA = {
     },
     {
       "id": "incidents-04",
-      "buttonsBelow": true,
       "title": "什么时候叫我，什么时候不吵我",
       "image": "assets/故障值班-04-v10.webp",
       "width": 1983,

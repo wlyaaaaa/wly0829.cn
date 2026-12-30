@@ -424,6 +424,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                 stem = hashlib.sha256((target if bare else route).encode()).hexdigest()[:12] + f"--{width}" + ("--retry" if attempt else "")
                 if live_lock and (route in ("/", "/computer-access/", "/mcp/") or route.startswith(("/live/", "/cockpit/"))):
                     active_route.enter_context(live_lock)
+                seam_positions = []
                 try:
                     page.goto(base + target, wait_until="load", timeout=30000)
                     row['navigation'] = []
@@ -457,6 +458,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     }""")
                     active_route.close()
                     page.evaluate(script + "\n;void 0;"); dom = page.evaluate("(config)=>window.scanGlance(config)", config)
+                    seam_positions = dom.get("seams") or []
                     row["failures"].extend(classify_images(dom["failures"], (proxy_results or {}) | resource_errors)); row["hints"].extend(dom["hints"])
                     for item in link_items:
                         if route_name(item["page"]) == route:
@@ -492,6 +494,34 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                             w = min(r["width"] + 48, width, full.width - x); h = min(r["height"] + 48, height, full.height - y)
                             path = args.out / "screenshots" / f"{stem}--fail-{n:04}.png"
                             full.crop((int(x), int(y), int(x + w), int(y + h))).save(path); item["screenshot"] = str(path)
+                        seam_width = getattr(args, "seam_width", 1536)
+                        if (getattr(args, "seam_strips", True) and seam_positions
+                                and (seam_width == 0 or width == seam_width or (seam_width == 1440 and width == 1536))):
+                            seams_dir = args.out / "seams"
+                            seams_dir.mkdir(parents=True, exist_ok=True)
+                            crops = []
+                            pad = 140
+                            x0, x1 = 0, full.width
+                            if seam_width == 1440 and full.width > 1440:
+                                x0 = (full.width - 1440) // 2
+                                x1 = x0 + 1440
+                            for seam in seam_positions:
+                                cy = int(round(seam["y"]))
+                                top = max(0, cy - pad)
+                                bottom = min(full.height, cy + pad)
+                                if bottom > top:
+                                    crops.append(full.crop((x0, top, x1, bottom)).convert("RGB"))
+                            if crops:
+                                divider = 2
+                                total_h = sum(c.height for c in crops) + divider * (len(crops) - 1)
+                                strip = Image.new("RGB", (x1 - x0, total_h), (0, 166, 80))
+                                cursor = 0
+                                for idx, crop in enumerate(crops):
+                                    strip.paste(crop, (0, cursor))
+                                    cursor += crop.height + (divider if idx + 1 < len(crops) else 0)
+                                seam_path = seams_dir / f"{stem}--seams.jpg"
+                                strip.save(seam_path, "JPEG", quality=86, optimize=True)
+                                row["seam_strip"] = str(seam_path)
                     if bare:
                         row["detail_gap"] = details.detail_gap(page, route, target)
                     if (route in details.LISTS and row["final_route"] == route and (route not in details.DETAILS or bare)
@@ -584,6 +614,8 @@ def main():
     parser.add_argument("--live-cache-ttl", type=int, default=120, help="本次扫描内实况读口缓存秒数，0 关闭")
     parser.add_argument("--merge-from", type=Path, help="从指定 scan-result.json 续扫，不限原输出目录")
     parser.add_argument("--out", type=Path); parser.add_argument("--config", type=Path, default=HERE / "scan_glance.json")
+    parser.add_argument("--seam-strips", action=argparse.BooleanOptionalAction, default=True, help="讲解页（>=2 屏）自动从全页截图裁剪相邻屏交界上下各 140px 拼成 seams/<stem>--seams.jpg")
+    parser.add_argument("--seam-width", type=int, default=1536, help="导出连屏缝隙拼接图的视口宽（默认 1536；传 1440 按 1440 居中裁切；传 0 全部视口）")
     parser.add_argument("--chrome", default=r"C:\Program Files\Google\Chrome\Application\chrome.exe"); parser.add_argument("--port", type=int, default=0)
     args = parser.parse_args(); args.dist = args.dist.resolve(); args.out = (args.out or args.dist.parent / "scan-glance").resolve()
     if not args.dist.is_dir(): parser.error("dist 不存在")

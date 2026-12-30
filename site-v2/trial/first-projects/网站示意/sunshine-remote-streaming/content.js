@@ -198,9 +198,13 @@ window.PAGE_DATA = {
   "project": [
     {
       "id": "project-01",
-      "buttonsBelow": true,
+      "buttonArea": [
+        12.3,
+        13.0,
+        30.0
+      ],
       "title": "封面",
-      "image": "assets/总览-01-v2.webp",
+      "image": "assets/总览-01-v3.webp",
       "width": 1983,
       "height": 793,
       "detail": [
@@ -745,10 +749,10 @@ window.PAGE_DATA = {
 };
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
-  /* 封面上「只让自己连」宽牌匾和实况牌匾均按「窗口归位」的可见高度排。 */
-  #project-01.buttons-below > .picture-actions { min-height: 6.45rem; }
-  #project-01.buttons-below .picture-actions > .pill--art:first-child { --paper-plaque-height: 3.1rem; }
-  #project-01.buttons-below .picture-actions > .pill--art:nth-child(3) { --paper-plaque-height: 4.225rem; }
+  #project-01 .picture-actions { gap: .5rem; flex-wrap: nowrap; align-items: center; }
+  #project-01 .picture-actions > a[href="/sunshine-remote-streaming/tailscale-safe-exposure.html"] { width: 11.48rem; }
+  #project-01 .picture-actions > a[href="/sunshine-remote-streaming/窗口归位.html"] { width: 6.46rem; }
+  #project-01 .picture-actions > a:last-child { width: 7.04rem; }
   :is(#project-02, #project-10) > .picture-actions { min-height: 6.698rem; }
   :is(#project-02, #project-10) .picture-actions > a[href="/sunshine-remote-streaming/tailscale-safe-exposure.html"] > img { object-position: center; translate: 0 .4rem; }
   #project-02 .picture-actions > a[href="/pcconfig/project.html"] > img { translate: 0 .4rem; }

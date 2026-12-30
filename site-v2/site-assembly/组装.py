@@ -1769,9 +1769,105 @@ def check_links():
                         target /= 'index.html'
                     if href and target.is_file():
                         bad.append((f.relative_to(OUT).as_posix()+'#'+card['id'], f'灰按钮「{label}」已有目标 {href}'))
+    for loc, msg in check_wall_overlay_output(OUT):
+        bad.append((loc, msg))
     for page, route in sorted(unfinished):
         print(f'实况施工中：{page} → {route}')
     return sorted(set(bad)), sorted(set(page_warnings))
+
+
+BUTTONS_BELOW_RE = re.compile(r'["\']?buttonsBelow["\']?\s*:\s*true\b')
+CONSTRUCTION_STATE_RE = re.compile(r'正在[^\n。；，]{0,8}迁入中|分批迁入中|切换前主维护|尚未切换|当前施工中|正在施工中')
+WHITE_MIST_GRADIENT_RE = re.compile(
+    r'(?:linear|radial)-gradient\s*\([^;{}]*(?:#fff(?:fff)?(?![0-9a-f])|rgba?\(\s*2[345]\d\s*[,\s]\s*2[345]\d\s*[,\s]\s*2[345]\d|white\b)',
+    re.I,
+)
+OVERLAY_TARGET_SELECTOR_RE = re.compile(
+    r'\.(?:piece(?:__frame|__caption)?|hang--connectors|connector-card|project-cover)\b',
+    re.I,
+)
+
+
+def _enabled_web_dirs():
+    """返回已启用项目的网站示意目录（含 connectors）；无归属表时回退到全部现有项目目录。"""
+    if TABLE.is_file() and WEBSITE_PROJECTS.is_file():
+        projects, _ = load_catalog()
+        active = {row['项目ID'] for row in projects}
+        connectors_rows = read_table(TABLE.read_text(encoding='utf-8-sig'), '连接器表')
+        if any(row['状态'] in LIVE for row in connectors_rows):
+            active.add('connectors')
+        return [WEB / pid for pid in sorted(active) if (WEB / pid).is_dir()]
+    return [d for d in sorted(WEB.iterdir()) if d.is_dir() and d.name != '公用']
+
+
+def check_wall_overlay_output(out_dir):
+    """门禁2（成品 HTML 核验）：项目/技能/连接器活卡不得叠加 .piece__caption 普通黑体字或发白渐变遮罩。"""
+    violations = []
+    out_root = Path(out_dir)
+    for wall_rel in ('skills/index.html', 'projects/index.html'):
+        wall_html = out_root / wall_rel
+        if not wall_html.is_file():
+            continue
+        soup = BeautifulSoup(wall_html.read_text(encoding='utf-8-sig'), 'html.parser')
+        for card in soup.select('a.piece, .connector-card, .project-cover'):
+            classes = set(card.get('class') or [])
+            if classes & {'piece--todo', 'piece--sample'}:
+                continue
+            ident = card.get('id') or '?'
+            if card.select_one('.piece__caption'):
+                violations.append((wall_rel, f'门禁2：成品卡片 #{ident} 禁止叠加 .piece__caption 普通黑体字'))
+            if WHITE_MIST_GRADIENT_RE.search(card.get('style') or ''):
+                violations.append((wall_rel, f'门禁2：成品卡片 #{ident} 禁止内联发白渐变遮罩'))
+    return violations
+
+
+def check_visual_contracts(out_dir=None):
+    """视觉契约静态硬门禁（门禁 1/2/3）：禁 buttonsBelow: true、禁黑体白雾叠层、禁临时施工态词。"""
+    violations = []
+    for folder in _enabled_web_dirs():
+        pid = folder.name
+        content_js = folder / 'content.js'
+        if content_js.is_file():
+            rel = content_js.relative_to(S.parent).as_posix()
+            for lineno, line in enumerate(content_js.read_text(encoding='utf-8-sig').splitlines(), 1):
+                if BUTTONS_BELOW_RE.search(line):
+                    violations.append((f'{rel}:{lineno}', f'门禁1：禁止使用 buttonsBelow: true（项目 {pid} 第 {lineno} 行）'))
+                for match in CONSTRUCTION_STATE_RE.finditer(line):
+                    violations.append((f'{rel}:{lineno}', f'门禁3：禁止临时施工态词「{match.group(0)}」（{line.strip()[:120]}）'))
+        project_json = folder / 'project.json'
+        if project_json.is_file():
+            rel = project_json.relative_to(S.parent).as_posix()
+            raw = project_json.read_text(encoding='utf-8-sig')
+            for lineno, line in enumerate(raw.splitlines(), 1):
+                for match in CONSTRUCTION_STATE_RE.finditer(line):
+                    violations.append((f'{rel}:{lineno}', f'门禁3：禁止临时施工态词「{match.group(0)}」（{line.strip()[:120]}）'))
+            if pid == 'connectors':
+                config = json.loads(raw)
+                draft_paper = config.get('background')
+                for name, sec in config.get('sections', {}).items():
+                    card_img = sec.get('cardImage')
+                    sec_draft = sec.get('draftPaper') or draft_paper
+                    if not card_img or card_img == sec_draft or not (folder / card_img).is_file():
+                        violations.append((rel, f'门禁2：连接器「{name}」缺少成品入口卡图 cardImage，不得回退到空白纸面叠字'))
+    for css_path in [*sorted(WALL_SRC.glob('*.css')), MATERIAL / 'wall-extra.css']:
+        if not css_path.is_file():
+            continue
+        rel = css_path.relative_to(S.parent).as_posix()
+        cleaned = re.sub(r'/\*.*?\*/', '', css_path.read_text(encoding='utf-8-sig'), flags=re.S)
+        for match in re.finditer(r'([^{}]+)\{([^{}]*)\}', cleaned):
+            selector, body = match.group(1), match.group(2)
+            if OVERLAY_TARGET_SELECTOR_RE.search(selector) and WHITE_MIST_GRADIENT_RE.search(body):
+                violations.append((rel, f'门禁2：禁止在封面或连接器卡样式使用发白渐变遮罩（{selector.strip()}）'))
+    for html_path in sorted(WALL_SRC.glob('*.html')):
+        rel = html_path.relative_to(S.parent).as_posix()
+        text = html_path.read_text(encoding='utf-8-sig')
+        if re.search(r'class\s*=\s*["\'][^"\']*\bpiece__caption\b', text):
+            violations.append((rel, '门禁2：列表页模板禁止在封面或连接器卡上叠加 .piece__caption 普通黑体字'))
+        if WHITE_MIST_GRADIENT_RE.search(text):
+            violations.append((rel, '门禁2：列表页模板禁止使用发白渐变遮罩'))
+    if out_dir is not None:
+        violations.extend(check_wall_overlay_output(out_dir))
+    return violations
 
 
 def report_page_links(warnings):
@@ -2164,6 +2260,12 @@ def run_assembly(args):
     CACHE, FULL = args.cache_dir.resolve(), args.full
     ART_CACHE = CACHE / 'art' / version('Pillow')
     check_catalog(args.只检查)
+    contract_errors = check_visual_contracts(OUT if args.只检查 else None)
+    if contract_errors:
+        print(f'视觉契约硬门禁拦截 {len(contract_errors)} 处：', file=sys.stderr)
+        for loc, msg in contract_errors:
+            print(f'  {loc} → {msg}', file=sys.stderr)
+        sys.exit(1)
     guide_sync_notes = check_guide_syncs()
     for note in guide_sync_notes:
         print('手册同步提示：' + note, file=sys.stderr)

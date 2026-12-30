@@ -15,7 +15,7 @@ window.PROJECT_CONFIG = {
     "看实况 · 等你的事": ["live-needs-v1.compressed.webp", "11.7625rem"],
     "去〔手机直取〕技能页（分块首格）": ["slim-phone-direct-v2.webp", "11rem"],
     "看实况 · 手机和相册": ["live-phone-copies-v2.compressed.webp", "11.8718rem"],
-    "看本项目实况": ["cover-live-v1.webp", "13.6rem"],
+    "看本项目实况": ["cover-live-v1.webp", "12.6rem"],
     "去〔照片去留〕": [
       "button-01-v1.compressed.webp",
       "11.55rem"

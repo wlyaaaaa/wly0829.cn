@@ -10,7 +10,7 @@ window.PROJECT_CONFIG = {
   "skillNav": null,
   "buttonArt": {
     "看实况 · 存了什么": ["live-stored-v1.compressed.webp", "9.7487rem"],
-    "看本项目实况": ["cover-live-v1.webp", "12rem"],
+    "看本项目实况": ["cover-live-v1.webp", "10.3rem"],
     "去〔对话存得牢〕": [
       "go-archive-v1.compressed.webp",
       "10rem"
