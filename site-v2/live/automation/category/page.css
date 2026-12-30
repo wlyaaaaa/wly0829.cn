@@ -70,7 +70,7 @@
 /* 最近几轮：左边一根竖线串起各轮 */
 .ak-runs { position: relative; margin: 0; padding: 0; list-style: none; }
 .ak-runs::before { content: ""; position: absolute; left: 6px; top: 16px; bottom: 16px; width: 2px; background: #e4e3dd; }
-.ak-run { position: relative; display: grid; grid-template-columns: 14px 150px 90px minmax(0, 1fr) auto; align-items: start; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--tp-hair); }
+.ak-run { position: relative; display: grid; grid-template-columns: 14px minmax(150px, max-content) 90px minmax(0, 1fr) auto; align-items: start; gap: 0 12px; padding: 12px 0; border-bottom: 1px solid var(--tp-hair); }
 .ak-run:last-child { border-bottom: 0; }
 .ak-run__node { position: relative; z-index: 1; width: 14px; height: 14px; margin-top: 4px; border: 2px solid #c9c7bf; border-radius: 50%; background: #fff; }
 .ak-run time { font-family: var(--mono); font-size: 14.5px; font-weight: 600; line-height: 22px; }
@@ -155,5 +155,5 @@
 @media (max-width: 1024px) {
   .ak-hero { grid-template-columns: minmax(0, 1fr) 32%; }
   .ak-hero__art { width: 32%; }
-  .ak-run { grid-template-columns: 14px 132px 78px minmax(0, 1fr) auto; column-gap: 8px; }
+  .ak-run { grid-template-columns: 14px minmax(132px, max-content) 78px minmax(0, 1fr) auto; column-gap: 8px; }
 }
