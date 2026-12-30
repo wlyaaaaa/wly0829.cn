@@ -666,14 +666,18 @@
       const layers = view.stack ? stacked() : on.map((l) => ({ l, pts: l.series.points, base: null }));
       const parts = layers.map(({ l, pts }) => segments(pts, l));
       const session = opts.intervalStarts;
-      const dotRadius = 3.5;
+      const { framePlot } = payload;
+      const dotRadius = framePlot && !session ? 2 : 3.5;
       const markerX = t => opts.insetEdgeDots ? Math.min(x(t), W - dotRadius - 1) : x(t);
-      const pattern = el('pattern', { id: `${id}-gap`, patternUnits: 'userSpaceOnUse', width: 8, height: 8 });
-      pattern.append(el('rect', { width: 8, height: 8, fill: session ? 'none' : 'rgba(100,99,91,.08)' }),
-        el('path', { d: 'M-2 2L2-2M0 8L8 0M6 10L10 6', stroke: session ? 'rgba(100,99,91,.14)' : 'rgba(100,99,91,.18)', 'stroke-width': 1 }));
-      defs.append(pattern);
-      // 多线同一缺段共用斜纹和说明，单独缺数只占自己的行。
+      if (session) {
+        const pattern = el('pattern', { id: `${id}-gap`, patternUnits: 'userSpaceOnUse', width: 8, height: 8 });
+        pattern.append(el('rect', { width: 8, height: 8, fill: 'none' }),
+          el('path', { d: 'M-2 2L2-2M0 8L8 0M6 10L10 6', stroke: 'rgba(100,99,91,.14)', 'stroke-width': 1 }));
+        defs.append(pattern);
+      }
+      // 多线同一缺段共用底轨/淡灰块和说明，单独缺数只占自己的行；无画面空闲段留白并保留悬停说明。
       const spans = new Map(), height = H - pad.bottom - pad.top;
+      const shortGapPx = 6;
       const maskAttr = {};
       if (session) {
         const dots = parts.flat().filter(run => run.length === 1);
@@ -707,19 +711,40 @@
         const detail = prefix + (kind ? label : `${range} ${label}`);
         if (!session) gapHints.push({ a, b, detail, kind });
         let fits = false;
-        for (const i of common ? [0] : rows) {
-          const top = pad.top + i * laneHeight;
-          const group = el('g', { class: 'chart__gap', ...(!common ? { 'data-line': on[i].id } : {}) });
-          group.append(el('rect', { x: session ? a : Math.min(a, W - 1), y: top, width: session ? width : Math.max(width, 1), ...maskAttr, height: laneHeight,
-            fill: !session && width < 3 ? 'rgba(100,99,91,.44)' : `url(#${id}-gap)` }));
-          svg.append(group);
-          if (tiny || width <= 38 || !common || (namedGap && label.includes(GAP_LABEL))) continue;
-          const text = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (session ? 0 : 4), fill: '#837f78', 'font-size': width < 50 ? 10 : 12, 'text-anchor': 'middle' });
-          text.textContent = kind ? spanLabel(kind) : label;
-          group.append(text);
-          fits = text.getComputedTextLength() + 12 <= width;
-          if (!fits) text.remove();
-          else if (text.textContent.includes(GAP_LABEL)) namedGap = true;
+        const idleBlank = !session && kind === 'frame_idle';
+        const railOnly = !session && !idleBlank && (width < shortGapPx || (tiny && (framePlot || !common)) || (framePlot && !common));
+        if (!idleBlank) {
+          for (const i of common || railOnly ? [0] : rows) {
+            const top = pad.top + i * laneHeight;
+            const group = el('g', {
+              class: 'chart__gap',
+              ...(!common && !railOnly ? { 'data-line': on[i].id } : {}),
+              ...(!session ? { 'data-gap-style': railOnly ? 'rail' : 'block' } : {}),
+            });
+            if (session) {
+              group.append(el('rect', { x: a, y: top, width, ...maskAttr, height: laneHeight, fill: `url(#${id}-gap)` }));
+            } else if (railOnly) {
+              const railH = tiny ? 2 : 3;
+              const railW = tiny ? Math.max(width, .5) : Math.max(width, 1);
+              group.append(el('rect', {
+                x: Math.min(a, W - railW), y: H - pad.bottom - railH, width: railW, height: railH,
+                fill: tiny ? 'rgba(100,99,91,.18)' : 'rgba(100,99,91,.28)',
+              }));
+            } else {
+              group.append(el('rect', {
+                x: Math.min(a, W - 1), y: top, width: Math.max(width, 1), height: laneHeight,
+                fill: 'rgba(100,99,91,.06)',
+              }));
+            }
+            svg.append(group);
+            if (tiny || railOnly || width <= 38 || !common || (namedGap && label.includes(GAP_LABEL))) continue;
+            const text = el('text', { x: (a + b) / 2, y: top + laneHeight / 2 + (session ? 0 : 4), fill: '#837f78', 'font-size': width < 50 ? 10 : 12, 'text-anchor': 'middle' });
+            text.textContent = kind ? spanLabel(kind) : label;
+            group.append(text);
+            fits = text.getComputedTextLength() + 12 <= width;
+            if (!fits) text.remove();
+            else if (text.textContent.includes(GAP_LABEL)) namedGap = true;
+          }
         }
         if (tiny || session) continue;
         if (opts.onGapNotes && !kind && reason) { noteIntervals.push([from, to, reason]); continue; }
@@ -777,7 +802,6 @@
       const bottom = H - pad.bottom;
       const marks = [];
       const primary = on.findIndex(l => l.primary);
-      const { framePlot } = payload;
       const { px, keepDetail } = sampling(parts, W - pad.left, sc, framePlot, tiny);
       let previous = new Map();
       layers.forEach(({ l, pts, base }, li) => {
@@ -813,15 +837,19 @@
         g.append(el('path', { d: area, fill: `url(#${id}-${l.id})`, class: 'chart__area' }));
         if (band && bandPath && !view.stack) g.append(el('path', { d: bandPath, class: 'chart__band' }));
         if (opts.glow) g.append(el('path', { d: line, class: 'chart__halo', filter: `url(#${id}-blur)` }));
-        const style = muted ? 'stroke-width:1.15;opacity:.58' : framePlot ? (dense ? 'stroke-width:1.65' : '') :
-          tiny ? 'stroke-width:1.15' : 'stroke-width:1.5';
+        const style = framePlot && !session
+          ? (tiny ? 'stroke-width:1.25' : muted ? 'stroke-width:1.2;opacity:.82' : 'stroke-width:1.55')
+          : (muted ? 'stroke-width:1.15;opacity:.58' : framePlot ? (dense ? 'stroke-width:1.65' : '') :
+            tiny ? 'stroke-width:1.15' : 'stroke-width:1.5');
         g.append(el('path', { d: line, class: 'chart__stroke', style }));
-        for (const [cx,cy] of dots) g.append(el('circle', { class: 'chart__dot', r: tiny ? 2 : dense ? 1.8 : dotRadius, cx: opts.insetEdgeDots ? Math.min(cx, W - dotRadius - 1) : cx, cy, fill: l.color }));
+        const isolatedR = tiny ? 1.5 : dense ? 1.8 : dotRadius;
+        const dotOpacity = framePlot && !session && muted ? { opacity: '.88' } : {};
+        for (const [cx,cy] of dots) g.append(el('circle', { class: 'chart__dot', r: isolatedR, cx: opts.insetEdgeDots ? Math.min(cx, W - dotRadius - 1) : cx, cy, fill: l.color, ...dotOpacity }));
         const last = pts.at(-1), lastRun = parts[li].at(-1);
         const edgeDot = (opts.showEdgeDot || opts.edgeDotLines?.includes(l.id)) && last && lastRun?.at(-1)?.[0] === last[0] &&
           last[0] >= l.time.t0 && last[0] <= l.time.t1 && Number.isFinite(last[1]);
         const dot = last && lastRun?.at(-1)?.[0] === last[0] && Number.isFinite(last[1]) && (tiny || lastRun.length !== 1 || edgeDot)
-          ? el('circle', { class: 'chart__now', r: tiny ? 2.5 : dotRadius, cx: markerX(last[0]).toFixed(1), cy: y(last[1]).toFixed(1) }) : null;
+          ? el('circle', { class: 'chart__now', r: tiny ? 2 : framePlot && !session ? 2.5 : dotRadius, cx: markerX(last[0]).toFixed(1), cy: y(last[1]).toFixed(1) }) : null;
         if (dot && !edgeDot) g.append(dot);
         curves.append(g);
         if (edgeDot) {
