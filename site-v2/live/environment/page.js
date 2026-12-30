@@ -212,6 +212,27 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q1 6 9 10 8-4 9-10V6Z"/></svg>${parts.join(' · ')}</button>`
       + (alerts.length ? `<span id="env-alerts">${alerts.join('')}</span>` : '');
   }
+  function lockSummary(locks) {
+    if (!locks || !Number.isInteger(locks.total) || locks.total <= 0 || !Array.isArray(locks.items) || !locks.items.length) return '';
+    const ok = Number.isInteger(locks.ok) ? locks.ok : 0;
+    const alert = Number.isInteger(locks.alert) ? locks.alert : 0;
+    const unknown = Number.isInteger(locks.unknown) ? locks.unknown : 0;
+    const label = alert > 0
+      ? `版本锁保护 <b class="has-alert">${alert} 项异常</b>`
+      : unknown > 0
+        ? `版本锁保护 <b>${ok}</b>/${locks.total} 已核`
+        : `版本锁保护 <b>${ok}</b> 项正常`;
+    const rows = locks.items.map(item => {
+      const st = item.status === 'ok' ? '正常' : item.status === 'alert' ? '需检查' : '未核实';
+      const cls = item.status === 'ok' ? 'is-ok' : item.status === 'alert' ? 'is-alert' : 'is-unknown';
+      const ver = item.version ? ' ' + softwareField(item.version, '版本') : '';
+      const note = item.note ? ' · ' + softwareField(item.note, '说明') : '';
+      return `<span class="env-lock-item"><i class="env-lock-dot ${cls}" aria-hidden="true"></i>${softwareField(item.name || item.id, '软件')}${ver}（${st}${note}）</span>`;
+    });
+    return `<button type="button" class="env-locks${alert > 0 ? ' is-alert' : ''}" aria-expanded="false" aria-controls="env-lock-list" title="防误升版本锁保护明细">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5.5v5.8c0 5 3.4 9.5 8 10.7 4.6-1.2 8-5.7 8-10.7V5.5Z"/><path d="m9 12 2 2 4-4"/></svg><span>${label}</span></button>`
+      + `<span id="env-lock-list">${rows.join('')}</span>`;
+  }
   function updateWay(r, { seconds, next, retry }) {
     if (isUninstalled(r)) return '—';
     if (isDisabled(r)) return '已停用';
@@ -354,11 +375,27 @@
       const result = comparable ? ({ equal: '与官网相同', ahead: '比官网新', behind: '有新版' })[comparison.relation] : '比不了新旧';
       const target = comparable ? `官网最新版 ${field(comparison.target_version, '官网最新版')}` : gap ? field(gap, '不能比较的原因') : comparison.relation === 'channel_mismatch' ? relations.channel_mismatch : '比不了';
       const icon = appIcon(row.name);
+      const devices = row.devices && typeof row.devices === 'object' ? row.devices : null;
+      const peerCompact = [], peerDetail = [];
+      for (const [devKey, devLabel] of [['secondary_laptop', '笔记本'], ['phone', '手机']]) {
+        const dev = devices?.[devKey];
+        if (!dev || typeof dev !== 'object') continue;
+        if (dev.installed === true && dev.version) {
+          const devVer = field(dev.version, `${devLabel}版本`);
+          const devDay = validAt(dev.last_success_at || dev.at) ? `（${U.date(dev.last_success_at || dev.at)} 核对）` : '';
+          peerCompact.push(`<span class="env-peer">${devLabel} ${devVer}</span>`);
+          peerDetail.push(`${devLabel} ${devVer}${devDay}`);
+        } else if (dev.installed === false) {
+          peerDetail.push(`${devLabel} 未装`);
+        }
+      }
+      const peersHtml = peerCompact.length ? `<div class="env-app__peers">${peerCompact.join('<span class="env-peer-sep" aria-hidden="true"> · </span>')}</div>` : '';
       return `<li class="env-app"><details${foldAttrs('daily-' + (row.component_id || (typeof row.name === 'string' ? row.name : i)))}>
         <summary>${icon ? `<span class="env-icon">${icon}</span>` : ''}<span class="env-app__text"><b>${field(row.name, '软件')}</b>
           <span>${version}${change?.recent ? `<i class="env-dot is-current" aria-label="近七天更新"></i>` : ''}</span></span>
+          ${peersHtml}
           <small>${result}${comparable && comparison.relation === 'behind' ? ' ' + field(comparison.target_version, '官网最新版') : ''}${day ? ' · ' + unit(day) : ''}</small></summary>
-        <div class="env-item__detail">${[target, history].filter(Boolean).join(' · ')}</div></details></li>`;
+        <div class="env-item__detail">${[...peerDetail, target, history].filter(Boolean).join(' · ')}</div></details></li>`;
     });
     const cutoff = validAt(d.observed_at) || validAt(d.at);
     const left = items.length - dailyShown;
@@ -366,7 +403,7 @@
       <span class="env-badge">仅提醒 · 不自动升级</span></div>
       ${tiles.length ? `<ul class="env-apps">${tiles.join('')}</ul>` : '<p class="env-note">这一轮没有日用软件条目</p>'}
       ${left > 0 ? `<button type="button" class="more" data-daily-more>再看 ${Math.min(left, DAILY_STEP)} 项 ›</button>` : ''}
-      <p class="env-note">固定常用和重要软件，按近 30 天使用记录补充。只比较同一下载渠道，点开看官网版本和安装或升级日。${cutoff ? `　截至 ${esc(date(cutoff))}` : ''}</p>`;
+      <div class="env-daily__foot"><p class="env-note">固定常用和重要软件，按近 30 天使用记录补充。只比较同一下载渠道，点开看官网版本、多端明细和安装或升级日。${cutoff ? `　截至 ${esc(date(cutoff))}` : ''}</p><span class="env-uniget-hint">其余常规软件在双机 UniGetUI 一键查新与更新</span></div>`;
   }
   function software(el) {
     el.innerHTML = '<p class="env-note"></p><div class="env-versions"></div><div data-software-more></div>';
@@ -485,7 +522,7 @@
         ? '，没开机就开机后补查' : '';
       name += ` · ${count(d.total ?? rows.length, '', d)}`;
       line = [snapshot(checkedAt(key), key), schedule(seconds, next, { catchUp, retry }), inventory, targetNote(rows)].filter(Boolean).join(' · ');
-      summary = guardSummary(d.guard_summary, rows);
+      summary = guardSummary(d.guard_summary, rows) + lockSummary(d.version_locks);
     }
     if (key === 'runtime' && r) {
       // 命令环境的回包按日刷新，PowerShell 实测周期单独由条目给出。
@@ -572,8 +609,8 @@
   function repaint() { details().forEach(rememberFold); paint(); updateNotes(); }
   repaint();
   $('board').addEventListener('click', e => {
-    const guard = e.target.closest('.env-guard');
-    if (guard) guard.setAttribute('aria-expanded', String(guard.getAttribute('aria-expanded') !== 'true'));
+    const toggle = e.target.closest('.env-guard, .env-locks');
+    if (toggle) toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
   });
   $('daily-software').addEventListener('click', e => {
     if (e.target.closest('[data-daily-more]')) { dailyShown += DAILY_STEP; repaint(); }

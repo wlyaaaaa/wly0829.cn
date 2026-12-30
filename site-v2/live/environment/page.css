@@ -123,7 +123,7 @@
   align-items: center;
   gap: 9px;
   width: fit-content;
-  margin-left: clamp(34px, 12vw, 226px);
+  margin-left: clamp(22px, 5vw, 72px);
   padding: 5px 14px;
   border: 1px solid var(--env-line);
   border-radius: 999px;
@@ -136,14 +136,42 @@
   white-space: nowrap;
   cursor: pointer;
 }
-.env-guard svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; }
-.env-guard b { color: var(--env-green); }
-.env-guard b.has-alert { color: #9d4028; }
-.env-guard::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg); }
-.env-guard[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
-.env-guard:hover, .env-guard[aria-expanded="true"] { background: #f2faf5; }
-#env-alerts { flex-basis: 100%; display: grid; color: var(--env-low); font-size: 13px; line-height: 1.6; }
+.env-locks {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  width: fit-content;
+  margin-left: 10px;
+  padding: 5px 13px;
+  border: 1px solid #bfe7cf;
+  border-radius: 999px;
+  background: #f4fbf6e6;
+  color: var(--env-ink);
+  font: inherit;
+  font-size: 14.5px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.env-locks.is-alert { border-color: #e2b8ac; background: #fdf6f4; }
+.env-guard svg, .env-locks svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; flex-shrink: 0; }
+.env-locks svg { stroke: var(--env-green); }
+.env-locks.is-alert svg { stroke: #9d4028; }
+.env-guard b, .env-locks b { color: var(--env-green); }
+.env-guard b.has-alert, .env-locks b.has-alert { color: #9d4028; }
+.env-guard::after, .env-locks::after { content: ""; width: 6px; height: 6px; border: solid currentColor; border-width: 0 1px 1px 0; transform: translateY(-2px) rotate(45deg); }
+.env-guard[aria-expanded="true"]::after, .env-locks[aria-expanded="true"]::after { transform: translateY(2px) rotate(225deg); }
+.env-guard:hover, .env-guard[aria-expanded="true"], .env-locks:hover, .env-locks[aria-expanded="true"] { background: #e8f7ee; }
+.env-locks.is-alert:hover, .env-locks.is-alert[aria-expanded="true"] { background: #faeae5; }
+#env-alerts, #env-lock-list { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--env-low); font-size: 13px; line-height: 1.6; margin-top: 4px; }
+#env-alerts { display: grid; }
+.env-lock-item { display: inline-flex; align-items: center; gap: 6px; }
+.env-lock-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; background: #bcc3bf; }
+.env-lock-dot.is-ok { background: var(--env-green); }
+.env-lock-dot.is-alert { background: #c8261d; }
 #software:has(.env-guard[aria-expanded="false"]) :is(#env-checks, #env-alerts) { display: none; }
+#software:has(.env-locks[aria-expanded="false"]) #env-lock-list { display: none; }
 .env-stack { display: grid; gap: 14px 20px; }
 .env-stack + .env-stack { margin-top: 17px; }
 .env-stack--auto, .env-differences, .env-runtime { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -206,8 +234,10 @@
 .env-badge { border: 1px solid #d7d8d5; background: #ffffff85; border-radius: 999px; padding: 5px 14px; font-size: 14px; font-weight: 500; }
 .env-apps { list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; margin: 0; padding: 0; }
 .env-app {
+  display: flex;
+  flex-direction: column;
   min-width: 0;
-  padding: 12px clamp(12px, 1.32vw, 24px);
+  padding: 12px clamp(12px, 1.32vw, 22px);
   border-radius: 15px;
   background: linear-gradient(120deg, #ffffffc9, #faf9f88c);
   box-shadow: inset 0 1px 1px white, var(--env-tile);
@@ -215,19 +245,35 @@
   overflow-wrap: anywhere;
 }
 .env-app:hover { translate: 0 -2px; }
-.env-app summary { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 5px 16px; }
+.env-app > details { display: flex; flex-direction: column; flex: 1; }
+.env-app summary { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto auto 1fr; align-items: start; gap: 5px 14px; flex: 1; }
 #board .env-app summary::after { position: absolute; right: 0; bottom: 0; font-size: 15px; line-height: 20px; }
-.env-icon { display: grid; place-items: center; width: 35px; height: 35px; }
+.env-icon { display: grid; place-items: center; width: 35px; height: 35px; align-self: center; }
 .env-icon svg { display: block; width: 100%; }
 .env-icon span { font-size: 20px; color: #465d51; background: #e5f3eb; border-radius: 10px; text-align: center; width: 100%; line-height: 35px; }
 .env-app__text { display: grid; gap: 3px; font-size: 14px; line-height: 1.38; font-variant-numeric: tabular-nums; }
 .env-app__text:only-of-type { grid-column: 1/-1; }
 .env-app__text b { font-size: 16px; font-weight: 650; }
 .env-app .env-dot { margin-left: 8px; vertical-align: .12em; }
-.env-app small { grid-column: 1 / -1; padding-right: 10px; font-size: 13px; line-height: 1.5; color: var(--env-low); }
+.env-app__peers { grid-column: 1 / -1; margin-top: 2px; font-size: 12.5px; line-height: 1.45; color: var(--env-low); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.env-peer { display: inline; }
+.env-app small { grid-column: 1 / -1; grid-row: 3; align-self: end; margin-top: 4px; padding-right: 12px; font-size: 13px; line-height: 1.5; color: var(--env-low); }
 .env-app small .live-unit { white-space: nowrap; }
 .env-app .env-item__detail { font-size: 13px; border-top: 1px solid var(--env-line); margin-top: 6px; }
-#daily-software .env-note { margin-top: 12px; }
+.env-daily__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
+#daily-software .env-daily__foot .env-note { margin: 0; }
+.env-uniget-hint {
+  margin-left: auto;
+  padding: 4px 12px;
+  border: 1px solid #b5e4c9;
+  border-radius: 999px;
+  background: #effaf3;
+  color: #166c3f;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  white-space: nowrap;
+}
 
 #board #software-changes .grp__chapter { padding: 16px var(--env-pad); }
 .env-changes { margin-top: 14px; }
@@ -414,7 +460,8 @@
   .env-app summary { gap: 5px 9px; }
   .env-icon { width: 29px; height: 29px; }
   .env-app__text b { font-size: 15px; }
-  .env-guard { margin-left: 36px; }
+  .env-guard { margin-left: 20px; }
+  .env-locks { margin-left: 8px; font-size: 14px; }
   .env-boot { margin-left: 25px; }
   .env-item--rest summary { gap: 8px; }
 }
@@ -422,13 +469,17 @@
   .page--environment .live-siblings .l2-nav__groups { gap: 2px; }
   .page--environment .live-siblings .l2-nav__groups a { padding-inline: 7px; }
   .env-app { padding: 12px 10px; }
-  .env-app summary { grid-template-columns: minmax(0, 1fr); justify-items: center; text-align: center; }
+  .env-app summary { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto 1fr; justify-items: center; text-align: center; }
   .env-app__text { font-size: 13px; }
   .env-app__text b { display: grid; align-items: center; min-height: 2.76em; text-wrap: balance; }
-  .env-app small { padding: 0; font-size: 12px; }
+  .env-app small { grid-row: 4; padding: 0; font-size: 12px; }
   #board .env-app summary::after { top: 0; right: 0; bottom: auto; }
   .env-app__text > span { min-height: 1.38em; }
+  .env-app__peers { display: grid; gap: 2px; font-size: 11px; line-height: 1.4; }
+  .env-peer { display: block; white-space: nowrap; }
+  .env-peer-sep { display: none; }
   .env-app .env-dot { margin-left: 4px; }
+  .env-uniget-hint { font-size: 12.5px; white-space: normal; }
   .env-changes--weekly { grid-template-columns: minmax(0, 1fr); }
   .env-changes--weekly .env-weekly { order: -1; width: 100%; max-width: 720px; margin: 0 auto 20px; border: 0; padding: 0; }
   .env-shell { padding: 14px; gap: 10px 14px; }
@@ -440,5 +491,6 @@
   .env-item:not(.env-item--rest)::before { left: 12px; }
   .env-boot { margin-left: 0; flex-basis: 100%; font-size: 14px; }
   .env-boot__counts { text-align: left; }
-  .env-guard { font-size: 14px; margin-left: 15px; }
+  .env-guard { font-size: 14px; margin-left: 12px; }
+  .env-locks { font-size: 13.5px; margin-left: 0; }
 }
