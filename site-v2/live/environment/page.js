@@ -146,7 +146,7 @@
   const ownerManaged = r => ['owner_managed', 'owner_approval'].includes(r.update_mode);
   const decisions = {
     approved_pending: 'AI 已审定', approved_updated: '已更新', reboot_window_pending: '待重启窗',
-    deferred: '暂缓', apply_failed: '安装异常待查', declined: '不升级',
+    deferred: '暂缓', apply_failed: '安装异常待查', declined: '不升级', notified: '已提醒',
   };
   const policies = { default_approve: '默认同意', security_or_compat: '仅安全或兼容性更新', manual_only: '仅手动确认', disabled: '已停用' };
   const mechanisms = {
@@ -159,7 +159,7 @@
     const focus = [], auto = [], rest = [];
     for (const r of rows) {
       const review = r.review_decision, oldBehind = !review && !inactive(r) && r.relation === 'behind';
-      if (stalled(r) || ['reboot_window_pending', 'apply_failed'].includes(review?.status) || oldBehind && ownerManaged(r)) focus.push(r);
+      if (stalled(r) || ['reboot_window_pending', 'apply_failed', 'notified'].includes(review?.status) || oldBehind && ownerManaged(r)) focus.push(r);
       else if (review?.status === 'approved_pending' || oldBehind && r.update_mode === 'automatic') auto.push(r);
       else rest.push(r);
     }
@@ -176,7 +176,7 @@
     const { focus } = versionGroups(rows), d = data.software;
     const partial = d.next || window.ComputerStat.partial(d, 'items') || d.total > rows.length;
     const reboot = focus.length && focus.every(r => r.review_decision?.status === 'reboot_window_pending' && !stalled(r));
-    const known = rows.every(r => r.review_decision || r.relation !== 'behind' || ownerManaged(r) || r.update_mode === 'automatic');
+    const known = rows.every(r => r.review_decision || r.relation !== 'behind' || ownerManaged(r) || r.update_mode === 'automatic' || r.review_policy === 'manual_only');
     const headline = `${partial ? '已读到 ' : ''}${focus.length} 项${reboot ? '待重启窗' : `需${you()}处理`}`;
     const apps = daily?.data?.items, loaded = Array.isArray(apps) && (apps.length || daily.data.q === 'ok');
     const other = rows.length - focus.length;
