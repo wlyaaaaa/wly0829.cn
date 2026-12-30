@@ -222,7 +222,6 @@
     const rest = all.filter(v => !seen.has(K.letter(v))).sort(K.order).map(v => ({ r: null, v }));
     const deleted = v => removalBytes(diskRemoval(run, v)) ?? 0;
     const rows = [...fromRun.sort((a, b) => deleted(b.v) - deleted(a.v) || K.order(a.v, b.v)), ...rest];
-    if (all.length && !live.has('V') && !seen.has('V')) rows.push({ r: null, v: { id: 'V:' } });
     if (!rows.length) return '';
     let anyRemoved = false;
     return `<ul class="cl-vols">${rows.map(({ r, v }) => {
@@ -244,7 +243,7 @@
       const bar = totalBytes > 0 && free != null
         ? `<span class="cl-bar" role="img" aria-label="${esc(`${K.volName(v)} ${text}`)}"><i style="width:${((totalBytes - free) / totalBytes * 100).toFixed(2)}%"></i>${segment ? `<b style="width:${segment.toFixed(2)}%"></b>` : ''}</span>`
         : '<span></span>';
-      const unread = free != null ? '' : K.letter(v) === 'V' && !live.has('V') ? '尚未纳入容量统计' : K.waitMissing(nextAt, v, 'free', viewer);
+      const unread = free != null ? '' : K.waitMissing(nextAt, v, 'free', viewer);
       return `<li${free == null ? ' class="is-gray"' : ''}><span class="cl-vol">${esc(K.volName(v))}</span>${bar}<span class="cl-vol__t">${esc(text)}${free == null ? (text ? ' · ' : '') + unread : ''}</span></li>`;
     }).join('')}</ul><p class="cl-key"><span><i class="is-used"></i>蓝＝占用</span>${anyRemoved ? '<span><i class="is-freed"></i>绿＝这轮删除的文件大小</span>' : ''}<span><i class="is-free"></i>白＝${anyRemoved ? '其余' : ''}空闲</span>${rows.some(x => x.v.state === 'offline') ? '<span><i class="is-none"></i>斜线＝离线</span>' : ''}</p>`;
   }

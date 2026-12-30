@@ -191,12 +191,11 @@
     const stale = staleStorage(d);
     const unread = vols.filter(v => !Number.isFinite(v.free) || !(v.total > 0));
     const offline = unread.filter(v => v.state === 'offline'), lost = unread.filter(v => v.state !== 'offline');
-    const missingV = vols.length && !vols.some(v => K.letter(v) === 'V');
     const marked = (d?.volumes || []).filter(v => v.level === 'gray');
-    if (!stale && status.tone !== 'gray' && !marked.length && !d?.gray_count && !unread.length && !missingV) return null;
+    if (!stale && status.tone !== 'gray' && !marked.length && !d?.gray_count && !unread.length) return null;
     const names = list => list.map(v => K.letter(v) || K.volName(v)).join('、') + ' 盘';
     const at = d?.at || d?.measured;
-    const tail = [offline.length && `${names(offline)}离线`, lost.length && `${names(lost)}容量缺项` + U.againMark(nextAt, ' · '), missingV && 'V 盘还没接进读数'].filter(Boolean);
+    const tail = [offline.length && `${names(offline)}离线`, lost.length && `${names(lost)}容量缺项` + U.againMark(nextAt, ' · ')].filter(Boolean);
     const lead = stale ? (at ? `${when(at)} 的磁盘读数` : '磁盘读数已过期') : '磁盘读数不全';
     const count = Number(d?.gray_count) || 0;
     const grayNote = marked.length ? `${count || marked.length} 项读数还不能确认 · 灰灯已标出 ${names(marked)}`
