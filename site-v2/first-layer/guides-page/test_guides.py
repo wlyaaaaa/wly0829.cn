@@ -247,7 +247,7 @@ class GuideBuild(unittest.TestCase):
         for button in doc.select('.matrix td button'):
             if button.select('.ban'):
                 self.assertEqual(len(button.select('span')), 1)
-        self.assertEqual(len(doc.select('.automation tbody tr')), 13)
+        self.assertEqual(len(doc.select('.automation tbody tr')), 14)
         self.assertEqual(len(doc.select('.scenarios tbody tr')), len(self.ai_fixture()[0]['SCENES']))
         scenario_titles = [tr.th.text for tr in doc.select('.scenarios tbody tr')]
         self.assertTrue(any('声音生成' in t for t in scenario_titles))
@@ -390,7 +390,7 @@ class GuideBuild(unittest.TestCase):
             self.assertIn('#' + part['id'], failover['data-copy-text'])
         self.assertEqual(evidence['id'], 'evidence-details')
         self.assertEqual(len(evidence.select('.panel')), 6)
-        self.assertEqual(len(jobs.select('.automation tbody tr')), 13)
+        self.assertEqual(len(jobs.select('.automation tbody tr')), 14)
         # 第 04 节的原有直达地址和列头引用仍指向对应实测。
         metrics = evidence.select('.metric[id^=ev-]')
         linked = {button['data-fact'] for button in page.select('.matrix [data-fact]')}

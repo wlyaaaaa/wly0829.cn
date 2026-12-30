@@ -397,7 +397,6 @@ export const errorMessages = {
   public_windows_lock_disabled: "公网Windows锁屏入口已停用。",
   public_owner_end_disabled: "公网结束无限制授权入口已停用。",
   public_action_result_unknown: "本次结果暂无法确认。请查询原请求，不要重复提交。",
-  public_windows_lock_not_executed: "本次未执行Windows锁屏，请刷新状态后手动重试。",
   interactive_screen_lock_request_failed: "Windows未接受本次锁屏请求，请检查当前桌面状态。",
   interactive_screen_lock_status_unavailable: "暂时无法读取Windows桌面状态，本次未执行锁屏。",
   interactive_screen_lock_status_invalid: "Windows桌面状态读取异常，本次未执行锁屏。",

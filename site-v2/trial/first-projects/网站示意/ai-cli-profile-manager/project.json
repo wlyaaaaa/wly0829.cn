@@ -10,8 +10,14 @@
   "skillNav": "project",
   "repository": "wlyaaaaa/ai-cli-profile-manager",
   "buttonArt": {
-    "看源码": ["cover-source-v1.webp", "11.58rem"],
-    "看本项目实况": ["cover-live-v1.webp", "10.8rem"],
+    "看源码": [
+      "cover-source-v1.webp",
+      "11.58rem"
+    ],
+    "看本项目实况": [
+      "cover-live-v3.webp",
+      "11.58rem"
+    ],
     "去〔桌面换模型〕": [
       "button-01.compressed.webp",
       "12rem"
@@ -43,6 +49,10 @@
     "去〔AI 发射台〕项目页": [
       "button-08.compressed.webp",
       "14rem"
+    ],
+    "看实况 · 装的是哪版": [
+      "live-installed-v3.compressed.webp",
+      "13.6919rem"
     ]
   },
   "detailArt": [

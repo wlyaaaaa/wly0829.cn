@@ -545,9 +545,9 @@ window.PAGE_DATA = {
     {
       "id": "project-04",
       "title": "我的原话一字不改存着",
-      "image": "assets/总览-04-v5.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/总览-04-v6.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "《他要什么》：大工程才有。只有能供翻译官取材的 Claude、Codex、Antigravity 桌面对话首次写大工程汇报页时，才自动登记专门读懂我话的翻译官，照我说过的话写一页；其他未接入入口建页不自动登记，续写原页时能读已有登记；整件收工时一起关，之后改叫《工程定稿》。",
         "存在哪：每条一个文件，存在放规矩的私有代码仓库里；后台每三小时用纯程序把最近 30 天漏存的补上，不用 AI。",
@@ -781,9 +781,9 @@ window.PAGE_DATA = {
     {
       "id": "project-13",
       "title": "成批出图一张不丢",
-      "image": "assets/总览-13-v4.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/总览-13-v5.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "画面要求不走样：主持写好的画图要求一个字不改交给画图模型，接活的 AI 不自己改画面。",
         "主持和接活的分开数：看图张数按主持和每个子代理各自算，由规矩自觉遵守，原先负责弹窗提醒和第 4 次硬拦的读图钩子已经撤掉。单次对话最多看 24 张，同一张原图最多看 2 次、难认才看第 3 次；把局部放大裁成新图不算重复看原图，但仍计入 24 张总数。对话一压缩就从零重数，压缩以后早先看过的图已经不在它眼前了。",
@@ -814,7 +814,7 @@ window.PAGE_DATA = {
         "派活程序的副本另算：一轮结束满 2 小时，临时目录和试跑副本进待删区，可重建的构建结果直接删。干净副本等任务结束满 12 小时、24 小时续作期也过了才删，分支不动，没挂在分支上的提交先留住。带未提交改动的，等整单到期、不能续接也不在等验收，再由自动清理留好补丁和 Git 包，副本进待删区。",
         "哪里能找回：台式机先去原来那块盘的待删区看。一般保留 30 天，C、E、G、H、V 五块盘各算各的上限（取 150 GB 与该盘总容量 20% 里较小的一个），超了哪块盘的上限或哪块盘余量低于警戒线，就只从那块盘最老的批次提前清；备份盘的后悔期和笔记本的回收站另算。别的任务的改动、已存档项目、正在用的和恢复要用的材料受保护。我拍的、录的、写的、和真人聊的，连同个人资料，有实际用处或回忆价值的才算个人原件，删前要先问我。两样都没有的，按普通清理办。密码和密钥的明文当场销毁。",
         "规则表在哪：每隔几小时跑一轮的自动清理、各处多久到期，讲在〔电脑大本营〕。",
-        "出处：`docs/contracts/agents.engineering-delivery.md`“下载、临时文件和清理”“Git 收尾”，电脑大本营 `docs/runtime/automatic-cleanup.md`，`skills/dispatch-work/SKILL.md`、`skills/cloud-asset-channel/SKILL.md`"
+        "出处：`docs/contracts/agents.engineering-delivery.md`“下载、临时文件和清理”“Git 收尾”，电脑大本营 `docs/runtime/automatic-cleanup.md`，`skills/dispatch-work/SKILL.md`、`skills/personal-cloud/references/r2-cloud-asset-channel.md`"
       ],
       "buttons": [
         {
@@ -943,9 +943,9 @@ window.PAGE_DATA = {
         35
       ],
       "title": "替我说话跟我商量的两门手艺",
-      "image": "assets/总览-20-v3.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/总览-20-v4.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "一个对外一个对内：〔替我回话〕是 AI 替我跟别人说话，〔先问再做〕是 AI 跟我自己商量事。",
         "坏了的不拿来问我：毛病是 AI 自己的事，它从我要的用处把东西想清楚，能改的直接改；真要我定的，题从做成什么样、我会看到什么写起，不拿毛病当由头让我拍板。",
@@ -972,7 +972,7 @@ window.PAGE_DATA = {
       "detail": [
         "交前核对哪几样：〔排成 PDF〕等页面和字体加载完，再查图取没取到、样式载没载进来、有没有东西被拦下，有一样不对就算失败，交之前还打开成品核对页数和该有的字；〔逐页过目〕动手前先给 PDF 拍一份不变快照，保证成批检查图永远对得上那一版。",
         "哪一步出的问题：交不出 PDF，是图、样式文件没到位或被拦下，排版那一步就停了；交出来的排歪了，看〔逐页过目〕那张按页码排好的缩略总览，再打开那一页的原样大图，图对得上拍了快照的那一版。",
-        "出处：`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`、`plugins/md-pdf-toolkit/skills/pdf-render-safe/SKILL.md`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`（原 `md-to-pdf` 与 `pdf-render-safe` 已合并为统一插件技能 `md-pdf-toolkit`）"
       ],
       "buttons": [
         {
@@ -1138,9 +1138,9 @@ window.PAGE_DATA = {
     {
       "id": "一本规矩-06",
       "title": "先验完整，再整套退回",
-      "image": "assets/一本规矩-06-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/一本规矩-06-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "平常核一版：平常只核正在用的这一版，不联网、不写任何东西；点名要求时连上一版一起核。",
         "退回也一个一个来：退回和发布一样，同一时刻只能有一个，动手前核对标签没被别人换过。",
@@ -1180,9 +1180,9 @@ window.PAGE_DATA = {
     {
       "id": "一本规矩-08",
       "title": "厂商写好的说明也能删几句",
-      "image": "assets/一本规矩-08-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/一本规矩-08-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "怎么看它生效了：新开一个 Codex 桌面版对话，看它读到的是不是删过句子的那一份；审核用的对话另有自己一套说明，不算没生效。",
         "平时它自己做的：每次照模型最新的自带说明重新删一遍；没打开这项功能时，什么也不写。",
@@ -1198,9 +1198,9 @@ window.PAGE_DATA = {
     {
       "id": "一本规矩-09",
       "title": "规矩再多开场只带一页",
-      "image": "assets/一本规矩-09-v4.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/一本规矩-09-v5.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "按用途分清单：日常运行的治理、整套规矩和电脑配置的总体重审，各有一份清单，各列一组主要的和一组碰到才读的。",
         "能挑能排除：可以按用途、按负责的项目挑，也可以排除某个项目；名字认不出、挑完是空的，直接报错。",
@@ -1311,9 +1311,9 @@ window.PAGE_DATA = {
     {
       "id": "规矩落地-04",
       "title": "收工前只查三样",
-      "image": "assets/规矩落地-04-v5.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/规矩落地-04-v6.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "三家怎么查：三家主持收工都查这三类。Claude 还认本轮实际调用个人资料技能且确认资料仍锁着的情形。派出去的 GPT 要有正在运行的等候程序，最近两分钟内还得报过平安。同一轮最多拦一次，Antigravity 再碰上时把提醒留到下次叫模型。",
         "只认这一轮：只看这一轮真发生的事；读文件、搜代码时碰到的同样字眼，不当成这一轮的事。",
@@ -1415,9 +1415,9 @@ window.PAGE_DATA = {
     {
       "id": "规矩落地-08",
       "title": "AI 问我的那一句丢不了",
-      "image": "assets/规矩落地-08-v10.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/规矩落地-08-v11.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "实况入口：左下角接实况的按钮，点开看这个项目在实况里的数据。",
         "问题从哪来：Claude 收工时，对话下方会弹出一个“下一步”的提问框，取的就是那里的一问；Codex 取它弹出的问题卡，或它在回复最后一行特意标出的待答问题。卡片刚弹出、我还没作答，不算回答。",
@@ -1629,9 +1629,9 @@ window.PAGE_DATA = {
     {
       "id": "派出去的活-05",
       "title": "时限是闹钟不是闸刀",
-      "image": "assets/派出去的活-05-v4.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/派出去的活-05-v5.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "说不清就记不知道：等待的记录不完整、到一轮结束还有没收尾的等待，这一段干活时间就记成“不知道”，不硬算。",
         "没结束的等待有上限：一段还没结束的等待，最多先扣 30 分钟。",
@@ -1732,8 +1732,8 @@ window.PAGE_DATA = {
     },
     {
       "id": "派出去的活-10",
-      "width": 1774,
-      "height": 887,
+      "width": 1408,
+      "height": 704,
       "detail": [
         "传多少记多少：每一单传了多少、收了多少，按这一单自己的程序记账，别的单子、同一个程序先前的旧账都排除在外；传得超过上限就中止这一单。",
         "上限是默认值：传图上限默认约 40MB（MB 是文件大小的单位，一张手机照片通常几 MB），是 AI 定的默认值，不是我定死的规矩；新派的单子记下派出时的上限，已经在跑的照它自己记下的算。",
@@ -1750,7 +1750,7 @@ window.PAGE_DATA = {
       ],
       "title": "出图的单子",
       "imageText": "出图的单子：传图不走样，接图不认错\n交给 AI 画图、改图、审图的单子，要把参考图传过去。图要传得省，又一点不能走样：程序先用不丢任何细节的办法把文件压小，再试一种更小的存法；每次压完都重新打开，和原图上的每一个小点（像素）逐个比颜色，全对上才用。图的尺寸不缩、张数不减，一块也不少传。\n画好的图，不去文件夹里找“最新那张”：几单同时在画，最新那张可能是别的单子的。程序直接从这一次画图的记录里接图，放进单子指定的那个空位置，已有的文件不覆盖，同一张也不会放两份。\n审图的单子分两段：先只用文字理清要看哪些图、按什么顺序、什么标准，再把要看的图一次附齐，看完直接交结论。看图以后不再动别的工具、不再追问，因为每多一次来回，这批图就得跟着再传一遍；这样一批图只传一次。\n〔画图改图〕是教 AI 画图、改图的那份做事说明，出图的活由它写好要求派出来。",
-      "image": "assets/派出去的活-10-v1.webp",
+      "image": "assets/派出去的活-10-v2.webp",
       "buttons": [
         {
           "label": "去〔画图改图〕技能页",
@@ -1994,9 +1994,9 @@ window.PAGE_DATA = {
     {
       "id": "工期账本-02",
       "title": "开工报的数不许改，只有我的话能加时间",
-      "image": "assets/工期账本-02-v9.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/工期账本-02-v10.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "为什么不许改：AI 报的工期一超，最顺手的说法就是“需求变了”“比想的复杂”；开工报的数改不了，这句话就推不掉。",
         "原话从哪找：接入〔原话存档〕的 AI 会自动存下我说的话。要加减工期，程序得核对我开工后说的那句话。我在选项框里点的回答，另到对话记录里核。",
@@ -2066,9 +2066,9 @@ window.PAGE_DATA = {
     {
       "id": "工期账本-04",
       "title": "停着不算，干着才算",
-      "image": "assets/工期账本-04-v4.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/工期账本-04-v5.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "什么算叫醒：我发的消息、我在汇报页交的答复被送进对话、后台任务的通知、别的对话发来的消息、到点运行的任务，都把停着的那一段结束。",
         "Codex 那边：先按 Codex 自己记的每一轮起止算，两轮之间都算停着；没有可用的轮次记录时，从我的输入、工具调用和最后答复这些消息认起止。下一轮不一定是我发话开的：我在汇报页交的答复会让停着的对话在后台接着跑；因为忙或限流断掉的那一轮，原对话还开着、也没开新轮，才会过 10 分钟自动重试；这些都从新的一轮真正开跑算起，答复送到了不等于在干活。都认不出分界，就说算不了，不硬算。",
@@ -2421,9 +2421,9 @@ window.PAGE_DATA = {
     {
       "id": "design-with-owner-04",
       "title": "纠正好几次就换一种商量法",
-      "image": "assets/先问再做-04-v4.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/先问再做-04-v5.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "哪几种不算次数：纠正它的做法、只指出局部毛病的，当场改掉就是；说它答偏了、没听懂我的，先把我的问题复述一遍再答；只是质疑某一处、没有纠正方案本身的，先把这一处答清楚。它自己觉得这一版能想全，不能拿来免算。",
         "更强的找谁：哪个模型最强，照〔新模型摸底〕定下的分工清单；它替我摸清新出的模型能干什么，定好各类活交给谁、用哪一档。",
@@ -2504,6 +2504,7 @@ window.PAGE_DATA = {
       "height": 887,
       "detail": [
         "规矩原句也算：设计稿里抄进去的规矩原句，我看过、同意了，也算点过头。图上说的“每一句都算”，是整份设计稿我看过、说了同意；在长页里选了一个选项并交回，照第 5 张只管我选的那一道题；只点了没交的，算没答。",
+        "成熟软件与开源优先：新做或重写给人用的软件、独立交互界面、成熟品类功能或长期维护组件，先按「成熟软件或本机工具配接 → 优质开源改造 → 最小自写」取舍，有现成或优质开源可改造的就不从零硬写，也不因额度免费或宽松就自研。",
         "轻版和重版：活超过 20 分钟，又要改整体结构、加新机制，或者有轻重两条路可选的，先摆两版：轻版够用、省心；重版多做什么、多花多久、以后多维护什么。用人话讲到我一眼看懂再定。",
         "改什么都先讲思路：先说我会得到什么、为什么值得改、还牵动哪里。预计施工满 120 分钟，先把核心思路放在回复开头（做成什么样、走哪条路、为什么不走另一条、动哪些不动哪些、要多久、几点前做完有几成把握），我回了、没否定才开工；满 3 小时要我明确说行。同一件事预计或实际施工满 6 小时，或者有事实说明可能不成、不成要返工满 6 小时的，还要说凭什么走得通、为什么这样验、看到什么就停。把握以八成为准，给不出八成当场说，同时给出放开哪些条件后八成能做到的底线和时间。中途换大路，或剩下的还要 120 分钟以上，再说一次。20 分钟内的小事直接做，做完说一句。",
         "什么时候请我拍板：净施工时间、实际交付时长和各路 AI 合计工时分别跟各自原估对照，按占原估的比例看差额；途中重估不抹掉原约，小波动只记账不反复打扰，缺账只报核实过的下限。影响判断或守不住已报钟点时，当场交代做出了什么、原估哪里错、下一步凭什么能成；重估后到了该我批准的时间档、会比原来晚很多，或要改我定的取舍，才问我。能推进的接着做，证实按原要求做不到的才停下来，把可行的选择和代价给我看。预计要 5 天以上的工程，我同意后按需求分别估，整件只报预报。",
@@ -2606,9 +2607,9 @@ window.PAGE_DATA = {
     {
       "id": "news-quickcheck-03",
       "title": "用我的账号进站，把原帖整篇读回来",
-      "image": "assets/四处打听-03-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/四处打听-03-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "看原帖，也听评论：打开最相关的原帖不只看主楼，连底下的实质评论、反例和触发版本条件一起读回来；只拿到摘要、节选或评论区未登录时照实标明，不拿半截当全貌。",
         "不算正文的：标题、导航栏、登录页都不算正文；只读到摘要或被截断的，照实标明。",
@@ -2654,9 +2655,9 @@ window.PAGE_DATA = {
     {
       "id": "news-quickcheck-05",
       "title": "先查再答，读过原帖才算查过",
-      "image": "assets/四处打听-05-v6.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/四处打听-05-v7.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "不查的四种：答案全在我给的材料或电脑里（翻译、改写、计算、读改电脑上的文件）；多年不变的教科书原理；我说了不搜；看人、定大方向这类靠直觉判断、查到什么都不改变结论的。只要官方说法的，读发布方原页，原页答全就够；图上说的“原帖”也包括这种原页，都得真打开读过原文才算查过。",
         "出主意先看什么：技术方案、选型、头脑风暴，动笔前先看有没有现成的、现在主流怎么做、别人踩过什么坑，再出自己的。",
@@ -2750,9 +2751,9 @@ window.PAGE_DATA = {
     {
       "id": "news-quickcheck-08",
       "title": "老用不上的站下次排到第二波",
-      "image": "assets/四处打听-08-v5.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/四处打听-08-v6.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "只看最近的：每个站在每类题里只看最近 10 次。",
         "试用和对照分开记：Muse 哪类活真跟这边对照过、证明多给了材料，哪类只是我同意先试着用，分开记；试用不冒充对照通过。",
@@ -2835,9 +2836,9 @@ window.PAGE_DATA = {
     {
       "id": "browser-control-continuity-02",
       "title": "我照常用，它在后台办",
-      "image": "assets/网页跑腿-02-v4.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/网页跑腿-02-v5.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "谁来动手：有现成程序或授权入口直接拿得到的，先走程序、不开浏览器。确实要进网页时，Claude、Codex 不启用各自自带的浏览器，网页上的活按模型清单派给 GPT 那边专管操作浏览器的执行 AI，在后台标签页里干；操作网页的 AI 在现场遇歧义或反馈不明时，可直接截图看现场核实，做独立审图或成批审图时才把截图交回给审图单看。Antigravity 碰上 AI 自查或免登录操作、又用不着我 Chrome 登录状态的页（免登录公开页、任务自有的本机预览；汇报页严禁开内置浏览器，需看版面走汇报页技能只读截图），直接用它自带的浏览器，撞上登录墙、或要用我 Chrome 和账号的，同样交给 GPT。",
         "GPT 那边用不了时：额度、订阅或账号出了问题，先在安全的地方停下这一单，按出错账号和周期只问一次我有没有别的 Codex 账号可换（已答过没有的不再重复打扰）；我没回话就一直等，睡着、出门也一样，不依赖它的活照做。我说没有，主持的 AI 又确认这一单重做一遍不会出事，才改由 Antigravity 的命令行工具接上我正开着的同一个 Chrome，在新开的后台页里沿用原来的登录办，不另登录、不搬登录信息。Chrome 每接一次新连接都要我在电脑前点一下“允许”；连不上，只把要用我 Chrome 的那一步交回给我，不用登录的网页改在 Antigravity 自带的浏览器里接着办。操作电脑桌面的活不换人，等 GPT 恢复。",
@@ -2902,7 +2903,7 @@ window.PAGE_DATA = {
     {
       "id": "browser-control-continuity-04",
       "title": "非我不可的递到眼前",
-      "image": "assets/网页跑腿-04-v9.webp",
+      "image": "assets/网页跑腿-04-v10.webp",
       "width": 1408,
       "height": 704,
       "detail": [
@@ -2968,9 +2969,9 @@ window.PAGE_DATA = {
     {
       "id": "browser-control-continuity-07",
       "title": "登录才拿得到的文件在后台页里取",
-      "image": "assets/网页跑腿-07-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/网页跑腿-07-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "先走正经的路：网站本来有官方导出、授权过的接口拿得到的，先走那条；拿不到，或者要登录、要在页面上操作，才用我的 Chrome 取。",
         "不按固定秒数判：取文件不拿一个统一的等待时间判成败，看实际进度；大文件可以给长一点的时限，一块一块写进硬盘。",
@@ -3014,9 +3015,9 @@ window.PAGE_DATA = {
     {
       "id": "browser-control-continuity-09",
       "title": "修只动该动的，退得回去",
-      "image": "assets/网页跑腿-09-v4.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/网页跑腿-09-v5.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "修之前先看：不指定看哪里时，先问电脑上现在装的是哪一版、装在哪；这一步只看不写。",
         "一个文件一个文件对：拿官方插件的全部文件和电脑上这一版逐个对校验码，不只看几个运行文件。",
@@ -3055,8 +3056,8 @@ window.PAGE_DATA = {
         "**守住的边**",
         "敏感的不上云：文件的位置或用途里明显写着密码、凭据（让程序不用每次输密码就能登录的那把“钥匙”）、恢复码、证件、银行卡的，直接拒绝；放凭据常用的那几种扩展名（文件名最后那几个字母）也拒绝。\n  > 它认的是名字和用途，不读文件内容去判断。传上去的文件挂在公开的网址上，所以别的东西能不能传，照规矩里“对外公开的边界”那两层办：普通资料和工程事实照常能放，少数私事不点明是哪一类，具体细节不往外放。",
         "不经手凭据：上传用的是电脑上已经登录好的官方工具，程序自己不读凭据、不新建凭据、不自动登录。",
-        "技能 ID：cloud-asset-channel（跟 AI 点名时用得上）",
-        "出处：`skills/cloud-asset-channel/SKILL.md`（“什么时候用”“云端读者状态与保留用法”）、`docs/cloud-asset-channel-reader.md`、`tools/cloud_asset_channel.py`、`config/cloud-asset-channel.json`、`docs/contracts/agents.privacy-data.md`（“对外公开的边界”）。"
+        "归属技能：personal-cloud（原独立技能 `cloud-asset-channel` 已并入〔个人云盘〕的共享 R2 素材通道专节）",
+        "出处：`skills/personal-cloud/SKILL.md`、`skills/personal-cloud/references/r2-cloud-asset-channel.md`、`docs/cloud-asset-channel-reader.md`、`tools/cloud_asset_channel.py`、`config/cloud-asset-channel.json`、`docs/contracts/agents.privacy-data.md`（“对外公开的边界”）。"
       ],
       "buttons": [
         {
@@ -3077,7 +3078,7 @@ window.PAGE_DATA = {
         "云上有我没记的：云上已经有一份，但我电脑这边没登记过，就先下载回来重算校验码和大小，完全一样才认下；大小一样、内容不同的，拒绝。",
         "云上的名字跟着内容走：云上那份直接拿校验码起名，内容一变名字就变，两份不一样的内容不会挂在同一个名字下。",
         "每次都重算：不拿上一次给出的网址当现在的版本。",
-        "出处：`skills/cloud-asset-channel/SKILL.md`、`tools/cloud_asset_channel.py`、`tests/test_cloud_asset_channel.py`"
+        "出处：`skills/personal-cloud/references/r2-cloud-asset-channel.md`、`tools/cloud_asset_channel.py`、`tests/test_cloud_asset_channel.py`"
       ],
       "buttons": [],
       "imageText": "认内容，不认名字：同一份材料在云上只放一份\n按文件名认材料，会两头出错：同一张图挪了个文件夹、换了个用途，或者扩展名从 .PNG 写成 .png，就被当成新材料又传一遍；名字一个字没变、内容却改过了，又被当成老样子，AI 读到的还是旧稿。\n这里两头都按内容认：每次交给 AI 之前，都重新算一遍文件的校验码。内容一样，不管叫什么、放在哪、做什么用，云上都只有一份，网址照用；内容变了，哪怕名字没动，也传上新的一版，旧的那份标成“已被替换”，不再交出去。\n两件活同时要传同一份，也只传一次：先到的去传，后到的等它传完，直接用现成的。\n换新版只换这个文件在这件事上用的那一份；别的事还在用旧版的，照用不误。"
@@ -3107,7 +3108,7 @@ window.PAGE_DATA = {
         "只查一件也不漏：可以只查跟某一条记录有关的那份材料，但删不删，仍看那份材料的全部记录。没挑中的也一样：还在挑的留着；定了不要、记上一笔才清，不看放了多久。",
         "删的回复丢了也不慌：删之前、删之后都查一遍；回复丢了、但再查已经没了，就按删掉算。",
         "测试的用完就清：试读用的图和结论按用途清掉；云上裁图要用的工具包是有用的，留着。",
-        "出处：`skills/cloud-asset-channel/SKILL.md`、`tools/cloud_asset_channel.py`、`tests/test_cloud_asset_channel.py`"
+        "出处：`skills/personal-cloud/references/r2-cloud-asset-channel.md`、`tools/cloud_asset_channel.py`、`tests/test_cloud_asset_channel.py`"
       ],
       "buttons": [],
       "imageText": "清云上的副本，先看还有谁在用\n按放了多久来清云上的东西，看着省事，可放得久不等于没人用：一份材料可能这件活早用完了，另一件活还在读它，按日子一删，就从正在干的活底下把它抽走了。\n这里清不清只看一件事：还有没有哪件活在用它，或者还在挑它。用它的每件活都记着一条；只要还有一条在用、在挑，就留着；每一条都已经换了新版或者说了不要，才清。所以有用的版本，放多久都不会被清掉。\n没挑中的，也不会放着放着就自己被清掉。\n清理默认只列清单，看过了再下令真删；删完再查一遍云上真没了，没删掉的不记成已删。\n云上删了以后，网上为了打开得快另外暂存的那份也记着，每次清理都再查一遍。\n我电脑上的原件，一律不动。"
@@ -3125,7 +3126,7 @@ window.PAGE_DATA = {
         "两栏分开记：账上记的和实际测到的分两栏，不加在一起。",
         "测全的不能比账少：报“测全了”的上传、下载数，哪一边比账上记的还少，就不收成完整的数。",
         "不拿画质换数字：不靠压低画质、拖长时间去凑好看的流量数。",
-        "出处：`skills/cloud-asset-channel/SKILL.md`、`tools/cloud_asset_channel.py`、`docs/cloud-asset-channel-reader.md`、`config/cloud-asset-channel.json`"
+        "出处：`skills/personal-cloud/references/r2-cloud-asset-channel.md`、`tools/cloud_asset_channel.py`、`docs/cloud-asset-channel-reader.md`、`config/cloud-asset-channel.json`"
       ],
       "buttons": [],
       "imageText": "给 AI 读材料，传了多少都记在账上\n一批图要 AI 一张张反复看，同一张图很容易被来回传好几遍；多传的每一遍，都是从我电脑实打实走出去的流量，不记账，谁也说不清到底传了几遍。\n这里每件活单独一本账：用了哪些材料、每次传了多少，都写下来；同一版材料在一件活里用几次，也只算一份。\n标准很明确：一份材料理想上只经过我电脑两趟，下载下来一趟（比如从画图平台取回生成的图）、传上云一趟，之后谁要读都从云上取。所以一件活传得明显比这多，就提醒去查哪里在重复传。\n账要记实：不知道的就写“不知道”，不当成零，也不拿没测全的数说自己省下了。\n云上存的东西快占满免费额度了，就提醒我；但不拦着，照样能传。"
@@ -3158,7 +3159,7 @@ window.PAGE_DATA = {
         "20 张是该用途的对照要求，配置中已通过用途为空。接得通、裁全了、读得对各用各的证据。只有本机和云端对这一用途的同一批图逐张核对通过，才可登记采用。一次试读只证明那一次的结果。",
         "交活的话不算证据：它得说出凭什么知道自己是哪个模型，比如运行它的系统告诉它的身份；交活时我写进去的型号要求不算数，那是我要的，不是它真用的。",
         "额度或登录出问题就停：额度不够、登录失效时，停止交新的活，交回去告诉我。\n  > 对照是开放一种用途之前的一道关；开放以后，每一份交回的结论仍照上一张那样逐块核对。",
-        "出处：`skills/cloud-asset-channel/SKILL.md`、`docs/cloud-asset-channel-reader.md`、`config/codex-cloud-reader.json`、`tools/codex_cloud_reader.py`"
+        "出处：`skills/personal-cloud/references/r2-cloud-asset-channel.md`、`docs/cloud-asset-channel-reader.md`、`config/codex-cloud-reader.json`、`tools/codex_cloud_reader.py`"
       ],
       "buttons": [],
       "imageText": "看全一张图，和读对一张图，分开验\n\n一张表格里的小数点看错了，整页照样能切成一块不缺，交回来的文字甚至读得很顺。所以备用的看图办法还留了另一道检查。拿小字多、容易认错的原图作例子，把同一批图交给本机和云端分别读，拿回结果一张张比。哪张漏了字，哪张看错了一行，得能回到那张图上找。交回结果时，还要知道究竟是哪一个模型读的。派单时写了谁，只能说明原本想请谁来，不能证明最后真是它读完的。只有按这个用途做过对照并登记通过，结论才能正式采用。即便这一批小字读得准，也不能顺手替别的用途签字。日常看图仍由本机处理。"
@@ -3166,9 +3167,9 @@ window.PAGE_DATA = {
     {
       "id": "cloud-asset-channel-08",
       "title": "交一次收一次",
-      "image": "assets/云端中转-08-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/云端中转-08-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "这是备用审图的一次交接示例。第 6 屏看版本和图块有没有对上，第 7 屏看这个用途的读图结果能不能采用。这里的收件记录只证明交接，不证明图读对了。",
         "取结论认准编号：按单子上的任务编号去找，几件活同时在跑也不会拿错别人的结论；找遍了没有就明说，不当成做完了。",
@@ -3177,7 +3178,7 @@ window.PAGE_DATA = {
         "结论有长度上限：最多 65536 字节，约两万个汉字；按真收到的一块块数，对方自己报的长度不算数。",
         "并行各交各的：几件活同时做，各用各的单子同时交。",
         "没做完就再等：查到云端还在做，就过一会儿再查同一张单子，不重交。",
-        "出处：`skills/cloud-asset-channel/SKILL.md`、`docs/cloud-asset-channel-reader.md`、`tools/codex_cloud_reader.py`、`tools/cloud_asset_inbox.py`、`workers/cloud-asset-inbox/src/index.mjs`"
+        "出处：`skills/personal-cloud/references/r2-cloud-asset-channel.md`、`docs/cloud-asset-channel-reader.md`、`tools/codex_cloud_reader.py`、`tools/cloud_asset_inbox.py`、`workers/cloud-asset-inbox/src/index.mjs`"
       ],
       "buttons": [],
       "imageText": "交一次，收一次：同一件活不重交、不重收\n云端看图这一路接通时，交出去的活超时了、没回音，顺手再交一遍最省事；可它也许早就交上了、正在云上干着，再交一遍，同一件活就被办了两回。\n这里每件活先在我电脑上写好一张单子，一张单子只交一次，拿到任务编号才算交上。没拿到编号，就先去核对交没交上，绝不自动再交。\n收结论的地方也只收一次，像一个只能投一次的信箱：每件活一个随机的长地址，里面先放一张“等结论”的空卡；结论交来时，要那张空卡还在才换得进去。两份同时交，只有一份换得进去；换进去以后空卡就没了，再来的，不管是重复交的，还是清理以后才赶到的迟到信，都投不进去，也不用一直记着谁交过。"
@@ -3492,9 +3493,9 @@ window.PAGE_DATA = {
         "可以提要求：排出来正好几页、哪几句必须印出来，交之前它照这几条核一遍。",
         "什么时候不交：图、样式文件没载进来或被拦下，或者点名的页数、必须印出来的句子对不上，就不交；之前交过的那份原样留着，不被半成品盖掉。页数和文字只按点名的条件核，默认不逐字和原稿比，也不保证每个字的字形都印对；想确保哪句话能从 PDF 里复制出来，交稿时把它点出来。",
         "版式：默认是中性的版式；原版、个人、公司三套定好的样式归〔薄荷稿纸〕，要用就请 AI 按点名的那一套导出。版式要紧的稿，排完再交给〔逐页过目〕一页页看。",
-        "技能 ID：md-to-pdf（跟 AI 点名时用得上）",
+        "归属技能：md-pdf-toolkit（原 `md-to-pdf` 与 `pdf-render-safe` 已合并为统一插件技能 `md-pdf-toolkit`，跟 AI 点名时用得上）",
         "属于哪个项目：〔AI 百工谱〕，各家 AI 共用的规矩和一套手艺都在这里。",
-        "出处：`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`；`plugins/md-pdf-toolkit/skills/md-to-pdf/agents/openai.yaml`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`；`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/agents/openai.yaml`"
       ],
       "buttons": [
         {
@@ -3517,7 +3518,7 @@ window.PAGE_DATA = {
         "失败时报什么：报出是哪一类没到位（图、样式文件、被挡下的东西、对方回的错误、页面里的小程序出错），附上最后一段出错信息。",
         "放开网上的东西：用户明说才开；开了也只取图、样式这类附带的东西，不让页面整个跳到网上去。稿子里的小程序也一样，只给信得过的稿子开。",
         "每次用同一套工具：排 PDF 背后用的那几样工具，每次都是网站上另一个项目〔电脑大本营〕（电脑上装了什么、自动运行什么都从那里管）登记好的那一套，不用电脑上碰巧先找到的哪一份，所以每次排都过同样的检查；缺了或坏了就直说缺什么、请到那边修，不拿别的 AI 工具自带的那份凑合。",
-        "出处：`plugins/md-pdf-toolkit/scripts/print_html_pdf_playwright.js`；`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（找浏览器、打印、超时那几段）；`plugins/md-pdf-toolkit/scripts/runtime_registry.py`；`plugins/md-pdf-toolkit/scripts/build_docs_pdf.py`；`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`"
+        "出处：`plugins/md-pdf-toolkit/scripts/print_html_pdf_playwright.js`；`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（找浏览器、打印、超时那几段）；`plugins/md-pdf-toolkit/scripts/runtime_registry.py`；`plugins/md-pdf-toolkit/scripts/build_docs_pdf.py`；`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`"
       ],
       "buttons": [
         {
@@ -3540,7 +3541,7 @@ window.PAGE_DATA = {
         "两份样式打架听谁的：稿子自带的样式排在递来的样式文件后面，同一处字体、颜色、间距，两边写得一样具体、又都管打印时，听稿子自带的；它没提到的地方照样式文件。选了不用稿子自带的样式，就只按递来的样式和默认版式排。",
         "必须带样式：用户可以要求这份一定要带上自带或递来的样式；一份不空的都没有就不排，默认的中性版式不算数。这一关只查样式带没带上，不能证明打印时每一条都真的用上了。",
         "> 不当真不等于删掉：代码框里的示例在 PDF 里原样印出来；注释里的示例本来就不印，只是不会被当成指令。",
-        "出处：`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（读稿和认指令那一段）；`plugins/md-pdf-toolkit/tests/test_build_docs_pdf_css.py`；`plugins/md-pdf-toolkit/tests/test_build_styled_markdown_pdf.py`；`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`"
+        "出处：`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（读稿和认指令那一段）；`plugins/md-pdf-toolkit/tests/test_build_docs_pdf_css.py`；`plugins/md-pdf-toolkit/tests/test_build_styled_markdown_pdf.py`；`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`"
       ],
       "buttons": [],
       "imageText": "示例照原样印，分页只认正文里的记号\n左边是稿子，右边是排出来的 PDF：\n稿子里单独一行 <!-- PDF_PAGE_BREAK -->：排到这里，真的换到下一页。\n同一行字写在代码框里：只是讲给人看的例子，原样印出来，不换页。\n代码框里示范“把正文全部藏起来”的样式，也只是印出来，不会让整份 PDF 一片空白。\n稿子自带的真样式照样生效；不想要，也可以关掉。"
@@ -3557,7 +3558,7 @@ window.PAGE_DATA = {
         "记录里还有：用的是哪套版式、稿子自带的样式是照用还是不用、从哪几个文件夹取过东西；事后查得到这份 PDF 是怎么排出来的。",
         "带密码的不收：排出来的 PDF 如果加了密码，不自动接收。",
         "〔逐页过目〕：把 PDF 一页页变成检查图，先看按页码排好的总览，再看真实页面，有疑点的页放大看。",
-        "出处：`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（验成品、记录那两段）；`plugins/md-pdf-toolkit/scripts/build_styled_markdown_pdf.py`；`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`“Verification”一节"
+        "出处：`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（验成品、记录那两段）；`plugins/md-pdf-toolkit/scripts/build_styled_markdown_pdf.py`；`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`“Verification”一节"
       ],
       "buttons": [
         {
@@ -3576,7 +3577,7 @@ window.PAGE_DATA = {
       "detail": [
         "只排不发：排成 PDF 只是排好，不等于可以传到网上、发邮件或分享给谁；要发另外说。",
         "AI 不往里藏密码：AI 排稿时，样式、注释、文件信息和看不见的文字里一律不放密码，交出去的 PDF 不会夹带这些。",
-        "出处：`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（同一时刻只许一件、换上新文件那两段）；`plugins/md-pdf-toolkit/tests/test_build_docs_pdf_css.py`；`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`"
+        "出处：`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（同一时刻只许一件、换上新文件那两段）；`plugins/md-pdf-toolkit/tests/test_build_docs_pdf_css.py`；`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`"
       ],
       "buttons": [],
       "imageText": "重排失败，上一份好好的 PDF 还在\n稿子改了要重排时，最容易出事的是手上那份已经交过的 PDF：排到一半出错，两件同时往同一个文件写，或者排的途中稿子又被改了，都可能把它弄坏，或者换成一份对不上稿子的。\n先认清位置：成品要放的地方正好是原稿本身，就不排，原稿永远不会被成品盖掉。\n新 PDF 先在别处排好、过完检查；途中原稿被改过，这次就作废，旧的 PDF 原样留着。\n全部过关，才一下子把新的换上去，不会留下写了一半的文件。\n同一个位置同一时刻只许一件在排，不会两件混着写；排了一半的东西都清干净。"
@@ -3593,7 +3594,7 @@ window.PAGE_DATA = {
         "〔薄荷稿纸〕的导出：它自己把整套样式配齐，排好的 PDF 名字后面还加上是哪一套的中文后缀。",
         "成批排排哪些：给了清单就排清单上的；没给就排文件夹里不以下划线开头的 Markdown 稿。",
         "成批排怎么报数：清单上列了、文件却找不到的稿子，跳过不排，但照样算进总份数；最后报“排成几份、一共几份”，全部排成才算这一批成了。",
-        "出处：`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`；`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（默认版式那一段）；`plugins/md-pdf-toolkit/scripts/build_docs_pdf.py`；`plugins/md-pdf-toolkit/scripts/Invoke-MdPdfToolkit.ps1`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`；`plugins/md-pdf-toolkit/scripts/pdf_export_core.py`（默认版式那一段）；`plugins/md-pdf-toolkit/scripts/build_docs_pdf.py`；`plugins/md-pdf-toolkit/scripts/Invoke-MdPdfToolkit.ps1`"
       ],
       "buttons": [
         {
@@ -3622,9 +3623,9 @@ window.PAGE_DATA = {
         "检查图：PDF 的每一页原样画成的一张图片，人看、AI 看都行。",
         "什么 PDF 都能查：不管 PDF 是怎么做出来的都能交给它。最常和〔排成 PDF〕接着用：那一门把写好的稿子排成能直接交给别人的 PDF，排完就来这里一页页看。",
         "归在哪：〔AI 百工谱〕，各家 AI 共用的做事规定和手艺都在这里。",
-        "技能 ID：pdf-render-safe（跟 AI 点名时用得上）",
+        "归属技能：md-pdf-toolkit（原 `pdf-render-safe` 与 `md-to-pdf` 已合并为统一插件技能 `md-pdf-toolkit`，跟 AI 点名时用得上）",
         "放在哪、叫什么：检查图放进哪个文件夹、这一套叫什么名字，用户可以指定，没指定就由 AI 定；没起名字，就用 PDF 的文件名。",
-        "出处：`plugins/md-pdf-toolkit/skills/pdf-render-safe/SKILL.md`、`plugins/md-pdf-toolkit/skills/pdf-render-safe/agents/openai.yaml`、`plugins/md-pdf-toolkit/scripts/Invoke-MdPdfToolkit.ps1`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`、`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/agents/openai.yaml`、`plugins/md-pdf-toolkit/scripts/Invoke-MdPdfToolkit.ps1`"
       ],
       "buttons": [
         {
@@ -3652,7 +3653,7 @@ window.PAGE_DATA = {
         "卡住不会一直等：画一次默认最多等两分钟，过时就停下报错。",
         "和〔排成 PDF〕分工：那一门在交件前自己核对 PDF 的准确页数和该有的文字；排版要紧的稿子，它排完就接着来这里看，还要多看一样：稿子里贴的程序代码，换行有没有乱。",
         "> 页数对不对、该有的字在不在，归出 PDF 的那一步核对；这里只证明每一页画得成图，有没有毛病要人或 AI 看过才算。",
-        "出处：`plugins/md-pdf-toolkit/skills/pdf-render-safe/SKILL.md`、`plugins/md-pdf-toolkit/skills/pdf-render-safe/scripts/render_pdf_safe.py`、`plugins/md-pdf-toolkit/skills/md-to-pdf/SKILL.md`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`、`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/scripts/render_pdf_safe.py`、`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`"
       ],
       "buttons": [
         {
@@ -3675,7 +3676,7 @@ window.PAGE_DATA = {
         "画图程序是固定的那一个：用的是这台电脑上事先登记好的那个 PDF 画图程序（叫 Poppler，一套公开免费的 PDF 工具）；没登记好就先停下，修好登记再画，不随手另找一个凑合。",
         "图只进指定的文件夹：一套图的名字里要是带了斜杠这类能指向别处的符号，直接拒绝，免得图写到别的文件夹去。",
         "> 报告只说明“这一代图是从这一版 PDF 完整画出来的”，不写哪页有没有毛病。",
-        "出处：`plugins/md-pdf-toolkit/skills/pdf-render-safe/SKILL.md`、`plugins/md-pdf-toolkit/skills/pdf-render-safe/scripts/render_pdf_safe.py`、`plugins/md-pdf-toolkit/tests/test_render_pdf_safe.py`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`、`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/scripts/render_pdf_safe.py`、`plugins/md-pdf-toolkit/tests/test_render_pdf_safe.py`"
       ],
       "buttons": [],
       "imageText": "看到的图，永远是同一版 PDF 完整的一套\n先拍快照（把某一刻的样子原样记一份，事后好比较或退回）：把 PDF 复制一份，核对副本和原件一模一样，之后数页数、画图，都只读这份快照。\n每画一轮，图都放进一个新的文件夹，叫“一代”，不往旧图上覆盖。图先在一旁攒齐，张张打得开才往下走。\n发布之前再核一次：画图这段时间原件被改过，这一代就不发布。\n发布只有一个动作：名字固定的那份报告，整份换成指向新的一代。看图的人和 AI 只照报告里写的位置开图，不按文件名猜哪张最新。\n中途哪一步失败，没发布的这一代送进回收站，上一份报告原样不动。两次画图同时跑，也不会混在一起。\n所以任何时候打开报告，看到的都是同一版 PDF 画出的完整一套，不会一半新、一半旧。"
@@ -3690,7 +3691,7 @@ window.PAGE_DATA = {
         "各管各的名下：只看同一个文件夹里、同一个名字底下的那几代。整本的那一套和疑点重画另起名字的那一套，各自默认留最新一代和上一代，第三次画成功，才收掉第一代；要留得更久，提前说“全部保留”。",
         "没发布的也进回收站：画到一半失败的那一代、暂存处、画图时用的临时文件夹，用完也都送回收站，不直接删。",
         "不在后台偷偷清：只在一次画图成功发布以后，顺手收这一套自己的旧代。",
-        "出处：`plugins/md-pdf-toolkit/skills/pdf-render-safe/SKILL.md`、`plugins/md-pdf-toolkit/skills/pdf-render-safe/scripts/render_pdf_safe.py`、`plugins/md-pdf-toolkit/tests/test_render_pdf_safe.py`、`tools/Move-TaskItemToRecycleBin.ps1`"
+        "出处：`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/SKILL.md`、`plugins/md-pdf-toolkit/skills/md-pdf-toolkit/scripts/render_pdf_safe.py`、`plugins/md-pdf-toolkit/tests/test_render_pdf_safe.py`、`tools/Move-TaskItemToRecycleBin.ps1`"
       ],
       "buttons": [
         {
@@ -4162,9 +4163,9 @@ window.PAGE_DATA = {
     {
       "id": "dispatch-work-04",
       "title": "验收看我会看到的结果",
-      "image": "assets/派活验收-04-v3.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/派活验收-04-v4.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "先看大小：交回来的改动先看和这件事配不配；单子没要、多写出来的东西，退回去删掉，只留单子要的。",
         "有错就地改：明确的错，带上反例和要验的结果送回原来那段对话，只改相关的部分，不从头重做；纠不回来，或会造成损失、越权，或我叫停时，才停下；还要跑很久、结果明摆着用不上的，照下一张算账再停。",

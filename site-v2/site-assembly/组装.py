@@ -1838,6 +1838,8 @@ def build_page_heads(real_pages, skill_cards, projects=(), public_guides=()):
             metadata[path] = (description, image)
     guides = {c['ID']: [c['地址'], re.split(r'(?<=[。！？])', metadata[SITE / c['地址'].lstrip('/')][0], maxsplit=1)[0], c['名字']]
               for c in skill_cards if c['真']}
+    if 'md-to-pdf' in guides and 'md-pdf-toolkit' not in guides:
+        guides['md-pdf-toolkit'] = guides['md-to-pdf']
     for script, key, values in [('agents/moved.js', 'AgentSkillGuides', guides), ('_lib/live-ui.js', 'ProjectGuideTitles', project_titles)]:
         path = SITE / 'live' / script
         prefix = f'window.{key} = {json.dumps(values, ensure_ascii=False)};\n'
