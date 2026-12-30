@@ -1,24 +1,4 @@
 /* 项目插画；背景光由 live-light.js 统一随机。 */
-/* 窄电脑窗口里先给两组操作让出宽度，避免读数盖过菜单。 */
-@media (max-width: 1160px) {
-  .page--live:is(.page--project, :has(.pj-board)) #topbar {
-    grid-template-columns: max-content minmax(20px, 1fr) max-content;
-  }
-  .page--live:is(.page--project, :has(.pj-board)) #topbar .brand {
-    box-sizing: border-box;
-    width: 100%;
-    padding-inline: 4px;
-    justify-content: center;
-    container-type: inline-size;
-  }
-  @container (max-width: 248px) {
-    .page--live:is(.page--project, :has(.pj-board)) #topbar .brand__word {
-    max-width: 0;
-    margin-left: 0;
-    overflow: hidden;
-    }
-  }
-}
 @media (max-width: 800px) {
   .page--live:is(.page--project, :has(.pj-board)) #topbar {
     --side: 10px;

@@ -1821,7 +1821,7 @@
           const stamp = prevDay === nowDay ? time(previousAt)
             : (prevDay.slice(0, 4) !== nowDay.slice(0, 4) ? prevDay : date(previousAt)) + ' ' + time(previousAt);
           text = Date.now() - Date.parse(previousAt) > 15 * 60000
-            ? `上次缓存 ${stamp}${previewLate ? '' : ' · 正在读最新'}` : stamp + ' 读到';
+            ? `缓存 ${stamp}${previewLate ? '' : ' · 补新中'}` : stamp + ' 读到';
         }
         if (previewLate) text = [text, previousAt ? '还没等到新数' : '部分读数还没更新'].filter(Boolean).join(' · ');
       }
@@ -1962,7 +1962,9 @@
         const incompleteCards = incomplete?.cards || [];
         const incompleteText = incomplete ? (incompleteCards.length ? `${incompleteCards.length} 张卡未齐` : '部分未齐') : '';
         const incompleteTitle = incomplete ? (incompleteCards.length ? `${incompleteCards.join('、')}暂未读齐 · 点一下重读` : '首页部分读数暂未齐 · 点一下重读') : '';
-        baseTitle = disconnected ? '点一下重连' : incompleteTitle || '点一下重读';
+        const revoked = !disconnected && state.meta?.publicationRevoked;
+        const homeSummary = revoked && state.conn?.homePublication;
+        baseTitle = disconnected ? '点一下重连' : revoked && !homeSummary ? '这块正在更新访客版，稍后自动补上 · 点一下重读' : incompleteTitle || '点一下重读';
         if (!result) at.title = baseTitle;
         const primary = Object.hasOwn(state.conn || {}, 'primaryAt');
         // 对话页可能还在合并刷新，按已经画出的那份报时，撤回时也同步清空。
@@ -1975,10 +1977,8 @@
         readingLabel = atText && state.atLabel ? `${state.atLabel} ${atText}` : atText;
         const readyLabel = readingLabel ? (incompleteText ? `${readingLabel} · ${incompleteText}` : readingLabel) : '';
         const retry = state.meta?.source !== 'fixture' && stage === 'retrying';
-        const revoked = !disconnected && state.meta?.publicationRevoked;
-        const homeSummary = revoked && state.conn?.homePublication;
         label = stage === 'off' ? '关机了' : disconnected ? '连不上'
-          : homeSummary ? pendingLabel : revoked ? '这块正在更新访客版，稍后自动补上。'
+          : homeSummary ? pendingLabel : revoked ? '访客版更新中'
           : state.meta?.source === 'fixture' ? `示意数${atText ? ` · ${atText}` : ''}`
           : readyLabel || (retry || stage === 'loading' ? (state.conn?.badge === '连不上' ? state.conn.badge : pendingLabel)
             : state.conn?.homePartial ? '已连上' : state.phase === 'none' ? (state.meta?.status >= 400 && state.text || collectionText())

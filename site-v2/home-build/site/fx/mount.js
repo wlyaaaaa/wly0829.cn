@@ -17,7 +17,7 @@ const registry = [
 ];
 registry.forEach(d => { d.values = { ...HOME_CONFIG.fx[d.name] }; d.on = true; });
 layer.style.isolation = 'isolate'; // 子层 z-index 不越过后面的标题层。
-let active = [], localImage, timer, resolution = 0;
+let active = [], localImage, timer, resolution = 0, bootWatch = 0;
 let started = false, bootAt = 0, paused = false;
 let preparing = false, prepareAgain = false;
 const drawCosts = new Map(), drawDue = new Map();
@@ -65,6 +65,8 @@ function visibility() {
   }
 }
 function dispose(items) {
+  clearTimeout(bootWatch);
+  bootWatch = 0;
   for (const item of items) { item.handle?.destroy(); item.box.remove(); item.skyBox?.remove(); }
 }
 function protect(box) {
@@ -193,6 +195,9 @@ async function refresh() {
 }
 function open() {
   started = true; bootAt = performance.now();
+  clearTimeout(bootWatch);
+  const lightsItem = active.find(i => i.def.name === 'lights');
+  const startFrames = lightsItem?.handle?.stats?.().frames ?? 0;
   for (const item of active) {
     if (item.def.opening === 'spinUp') item.handle.spinUp({ ...item.def.values.spinUp, to: item.def.values.speed });
     else if (item.def.opening) item.handle[item.def.opening](item.def.values.bootSeconds);
@@ -202,6 +207,14 @@ function open() {
   performance.mark('home-fx-start');
   home.fxStartedAt = bootAt;
   visibility();
+  bootWatch = setTimeout(() => {
+    bootWatch = 0;
+    if (paused || document.hidden) return;
+    const current = active.find(i => i.def.name === 'lights');
+    if (!current || !current.def.on || !current.handle.panelReady || (current.handle.stats?.().frames ?? 0) <= startFrames) {
+      home.screen?.still?.(true);
+    }
+  }, 600);
   console.info('[home fx] opening', registry.filter(d => active.some(i => i.def === d)).map(d => d.name).join(','));
 }
 home.fxModules = {

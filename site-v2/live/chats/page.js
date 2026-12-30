@@ -805,16 +805,21 @@
     if (!board?.pin_readings || !Array.isArray(board.pinned)) return supplement;
     return !board.pin_readings[id] && supplement.pin_readings[id] ? supplement : board;
   }
-  function countHtml(value, col, name, detail = false) {
+  function countHtml(value, col, name, detail = false, compact = false) {
     if (value != null) return esc(String(value));
     const { blocked, loading, nextAt, failed } = listRead(col);
-    if (blocked) return esc(listWithdrawal ? `${name}没读到` : blocked);
+    if (compact) {
+      if (blocked) return esc(listWithdrawal || !loading ? '没读到' : '读取中');
+      if (loading) return esc('读取中');
+      return esc(failed ? '没读到' : '待补');
+    }
+    if (blocked) return esc(listWithdrawal ? '没读到' : blocked);
     return detail && !loading ? U.waitMissingHtml(nextAt, col?.gap, failed)
       : U.waitCell(loading ? U.waitWord : U.againWord, name, false, nextAt);
   }
-  function archiveCount(col) {
+  function archiveCount(col, compact = false) {
     const total = totalOf(col);
-    return countHtml(total != null && col.q !== 'warming' ? U.collectionText('', col, total, 'total') : null, col, '近 7 天做完数', !!col);
+    return countHtml(total != null && col.q !== 'warming' ? U.collectionText('', col, total, 'total') : null, col, '近 7 天做完数', !!col, compact);
   }
   function boardRowState(c) {
     const kind = statusKind(c);
@@ -944,10 +949,10 @@
     const workExtra = [scope, workLogin && `登录失效 ${workLogin} 场`, workBlocked && `额度用完 ${workBlocked}`].filter(Boolean).join(' · ');
     const stoppedExtra = [stoppedLogin && `登录失效 ${stoppedLogin} 场`, stoppedBlocked && `额度用完 ${stoppedBlocked}`,
       unconfirmed && `另有 ${unconfirmed} 场状态还没确认`, !quotaPick && listed('stopped')].filter(Boolean).join(' · ');
-    return tile('working', 'play', '在干', countHtml(workingVal, cols.working, '在干场数'), workExtra)
-      + tile('waiting', 'chat', colName('waiting'), countHtml(waiting, cols.waiting, `${colName('waiting')}的场数`), quotaPick ? '' : listed('waiting'))
-      + tile('stopped', 'moon', '停下没归档', countHtml(stoppedVal, cols.stopped, '停下没归档的场数'), stoppedExtra)
-      + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archiveCount(archived));
+    return tile('working', 'play', '在干', countHtml(workingVal, cols.working, '在干场数', false, true), workExtra)
+      + tile('waiting', 'chat', colName('waiting'), countHtml(waiting, cols.waiting, `${colName('waiting')}的场数`, false, true), quotaPick ? '' : listed('waiting'))
+      + tile('stopped', 'moon', '停下没归档', countHtml(stoppedVal, cols.stopped, '停下没归档的场数', false, true), stoppedExtra)
+      + tile('archived', 'check', `近 ${ARCHIVED_DAYS} 天做完`, archiveCount(archived, true));
   }
   function boardHeading(b, reading) {
     // 名单还在读时不写摘要的时刻，名单一到会往回倒（M1968）
@@ -996,7 +1001,7 @@
     });
     pinRows = groups.flatMap(g => g.group);
     const short = { quota_exhausted: '额度用完', waiting_owner: viewer === 'public' ? '等本人' : '等你', archived: '做完' };
-    const rows = ({ id, name, group, note }) => {
+    const rows = ({ id, name, group, note }, wide) => {
       const cards = group.map(c => {
         const word = boardRowState(c), label = isCurrentQuota(c, boardOf()) && short[statusKind(c)] || word;
         const keep = html => `<span class="live-parts__keep">${html}</span>`;
@@ -1005,13 +1010,26 @@
           dayClock(c.sort_at) ? keep(esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)) : dayClock(c.at) && keep(esc(`${dayClock(c.at)} 最后记录`))];
         return `<li>${statusPill(c, label)}<div>${chatTitle(c).title}${statusReason(c, detail)}</div></li>`;
       });
-      return `<div data-pin-source="${id}" data-app="${id}"><h3 class="chat-tag chat-app">${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
+      return `<div class="chat-pins__group${wide ? ' chat-pins__group--wide' : ''}" data-pin-source="${id}" data-app="${id}"><h3 class="chat-tag chat-app">${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
     };
+    const emptyRow = ({ id, name, note }) =>
+      `<div class="chat-pins__empty-item" data-pin-source="${id}" data-app="${id}"><h3 class="chat-tag chat-app">${name}</h3>${note ? `<p>${esc(note)}</p>` : ''}</div>`;
+    const filled = groups.filter(g => g.group.length > 0);
+    const empty = groups.filter(g => !g.group.length);
+    const narrow = filled.filter(g => g.group.length <= 4);
+    const useSideBySide = narrow.length >= 2;
+    const cols = useSideBySide ? narrow.length : 1;
+    const orderedFilled = useSideBySide ? [...narrow, ...filled.filter(g => g.group.length > 4)] : filled;
+    const emptyHtml = empty.length ? `<div class="chat-pins__empty">${empty.map(emptyRow).join('')}</div>` : '';
+    const filledHtml = orderedFilled.map(g => rows(g, !useSideBySide || g.group.length > 4)).join('');
     const allRead = groups.every(g => g.complete);
     const whoPinned = viewer === 'public' ? '本人' : '你';
     const note = !pinRows.length && allRead ? `<p>${whoPinned}在 Claude、Codex 或 Antigravity 置顶一场，就会出现在这里。</p>` : '';
     U.html($('chat-pins-title'), `<h2>置顶${pinRows.length ? `<small>${pinRows.length} 场</small>` : ''}</h2>${note}`, false);
-    U.html($('chat-pins-grid'), groups.map(rows).join(''), false);
+    const grid = $('chat-pins-grid');
+    if (grid.style?.setProperty) grid.style.setProperty('--pin-cols', String(cols));
+    if (grid.dataset) grid.dataset.cols = String(cols);
+    U.html(grid, emptyHtml + filledHtml, false);
     host.hidden = false;
   }
   function clearPins() {

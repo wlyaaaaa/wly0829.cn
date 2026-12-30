@@ -264,7 +264,7 @@ function visitorPublicationTime(generation, route, now, maxAge) {
   return published <= now && routeAt <= now && now - start < maxAge ? start : NaN;
 }
 
-async function visitorReadout(request, headers, instant, debug, {route, clientEncoding, recovery, deadline = Infinity}) {
+async function visitorReadout(request, headers, instant, debug, {route, clientEncoding, recovery, deadline = Infinity, paged = false}) {
   const maxAge = row => Math.max(recovery ? 30 * 60_000 : 0, visitorAge(row, route));
   const pinned = request.headers.get(VISITOR_GENERATION);
   const expired = () => {
@@ -286,9 +286,10 @@ async function visitorReadout(request, headers, instant, debug, {route, clientEn
   };
   try {
     debug.step = 'read-directory';
-    const online = recovery || visitorTimed(debug, 'live_metadata', cloudSnapshot)
+    const startOnline = () => recovery || visitorTimed(debug, 'live_metadata', cloudSnapshot)
       .then(status => status?.unmarked ? status : null)
       .catch(error => visitorException(debug, 'read-metadata', error));
+    let online = paged && !recovery ? null : startOnline();
     // 8 秒里给探测最多 1 秒先行，已知关机就省掉重读。慢探测与余下 7 秒重读并行。
     let recoveryRules;
     if (recovery) {
@@ -304,22 +305,38 @@ async function visitorReadout(request, headers, instant, debug, {route, clientEn
       if (controller.signal.aborted) return null;
     }
     const index = await readVersion(directoryUrl, controller.signal, debug);
-    if (index.status !== 200 && !await online) return null;
-    if (index.status === 404) return expired();
-    if (index.status !== 200) return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
+    if (index.status !== 200) {
+      if (index.status === 404 && pinned && !recovery) {
+        online ||= startOnline();
+        if (await online) return expired();
+        return null;
+      }
+      if (!online) return index.status === 404 ? null : visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
+      if (!await online) return null;
+      if (index.status === 404) return expired();
+      return visitorFailure(debug, 'read-directory', 'HTTPError', String(index.status));
+    }
     if (!index.etag) return visitorFailure(debug, 'read-directory', 'MetadataError', 'Missing ETag');
     const manifest = index.value;
     if (!validVisitorDirectory(manifest)) return null;
     if (controller.signal.aborted || recoveryRules && manifest.rules !== recoveryRules) return null;
-    const admitted = online.then(status => status?.rules === manifest.rules);
     const selected = visitorGeneration(manifest, pinned);
     // 目录在请求途中可能刚发布。按解析完成时刻判龄，总预算和耗时仍从原请求起算。
     const at = Date.parse(selected?.at), parsedAt = Date.now();
     const published = visitorPublicationTime(selected, route, parsedAt, maxAge(selected));
     if (!/^[a-f0-9]{32}$/.test(selected?.id || '') ||
-        !Number.isFinite(at) || at > parsedAt || !Number.isFinite(published)) return await admitted ? expired() : null;
+        !Number.isFinite(at) || at > parsedAt || !Number.isFinite(published)) {
+      online ||= startOnline();
+      return await online.then(status => status?.rules === manifest.rules) ? expired() : null;
+    }
     const file = visitorFile(selected, route);
-    if (!/^[a-f0-9]{64}$/.test(file || '')) return null;
+    if (!/^[a-f0-9]{64}$/.test(file || '')) {
+      debug.unlisted = true;
+      controller.abort();
+      return null;
+    }
+    online ||= startOnline();
+    const admitted = online.then(status => status?.rules === manifest.rules);
     const etag = '"visitor-' + selected.id + '-' + file + '"';
     const conditional = !recovery && (request.headers.get('If-None-Match') || '').split(',')
       .some(value => ['*', etag].includes(value.trim().replace(/^W\//, '')));
@@ -412,14 +429,16 @@ export default async function onRequest({request, env = {}, clientEncoding = req
   const missingHomePack = () => fail('live_missing', '没有这份访客首页成品', 404);
   if (homePack && (String(url.searchParams) || request.headers.has('X-Cockpit-Device') ||
       request.headers.has(VISITOR_GENERATION) || request.headers.has(ORIGIN_SYNC))) return missingHomePack();
-  let route;
+  let route, visitorUnlisted = false;
+  const pagedRequest = url.searchParams.has('cursor');
   if (!old && !request.headers.has('X-Cockpit-Device')) {
     const debug = {step: 'route', timing: []};
     try {
       route = visitorRoute(url, request.headers.get(VISITOR_GENERATION));
       if (route && request.headers.get(ORIGIN_SYNC) !== '1') {
-        const visitor = await visitorReadout(request, new Headers(Array.from(headers.entries())), instant, debug, {route, clientEncoding});
+        const visitor = await visitorReadout(request, new Headers(Array.from(headers.entries())), instant, debug, {route, clientEncoding, paged: pagedRequest});
         if (visitor) return visitor;
+        visitorUnlisted = Boolean(debug.unlisted);
       }
     } catch (error) {
       visitorException(debug, debug.step, error);
@@ -429,7 +448,9 @@ export default async function onRequest({request, env = {}, clientEncoding = req
   }
   if (homePack) return missingHomePack(); // The reader falls back to the original routes; the computer has no bundle route.
   // 网页等 28 秒。留 2 秒传输，探测和重读共用最后 8 秒，初读用时也从回源预算中扣除。
-  const canRetry = route && request.method === 'GET';
+  // 带 cursor= 的分页路由未入 OSS 清单（或显式回源同步）时不白扣回源预算，给满 22s。
+  const skipPagedRetry = pagedRequest && (visitorUnlisted || request.headers.get(ORIGIN_SYNC) === '1');
+  const canRetry = route && !skipPagedRetry && request.method === 'GET';
   const deadline = canRetry ? instant + 26_000 : Infinity;
   const originWait = old ? 10000 : remaining(22000, deadline - RECOVERY_WAIT);
   const controller = new AbortController(), timer = setTimeout(() => controller.abort(), originWait);

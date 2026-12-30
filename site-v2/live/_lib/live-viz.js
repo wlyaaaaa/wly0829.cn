@@ -1213,7 +1213,7 @@
         if (!list || isOffline() && !list.length) { html(host, `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`); return; }
         html(host, list.map((f) => `<div class="vz-fig" data-key="${esc(f.key)}">
           <span class="vz-fig__k" title="${esc(sp(f.label))}">${field(f.label, '读数', 'label')}</span>
-          <span class="vz-fig__v">${f.text != null ? lowerBoundHtml(f, readingHtml(f.text)) : f.value == null ? `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText(f.label, f))}</span>` : lowerBoundHtml(f, fmtHtml(f.value, f.unit))}</span>
+          <span class="vz-fig__v">${f.text != null ? lowerBoundHtml(f, readingHtml(f.text)) : f.value == null ? `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText('', f), { name: f.label })}</span>` : lowerBoundHtml(f, fmtHtml(f.value, f.unit))}</span>
           ${f.frac == null ? '' : `<span class="vz-fig__bar"><i style="--c:${color(f.hue)};--v:${Math.min(Math.max(f.frac, 0), 1).toFixed(4)}"></i></span>`}
           ${[].concat(f.sub || []).filter(Boolean).map((x) => `<span class="vz-fig__sub">${esc(sp(x))}</span>`).join('')}
           ${field(f.label, '读数', 'label') !== esc(sp(f.label)) ? `<span class="vz-fig__sub">${field(f.label, '读数', 'body', true)}</span>` : ''}
@@ -1253,7 +1253,7 @@
       if (c.value != null) return lowerBoundHtml(c, fmtHtml(c.value, c.unit));
       const ids = (c.lines || []).map((l) => l.id ?? l);
       const got = ids.map(id => latestPoint(payload, id)).filter(Boolean);
-      if (!got.length) return `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(c.label, { ...payload, ...c })))}</span>`;
+      if (!got.length) return `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText('', { ...payload, ...c })), { name: c.label })}</span>`;
       return got.slice(0, 2).map((g) => lowerBoundHtml(c, fmtHtml(g.value, c.unit ?? g.unit))).join('<i class="vz-chip-cell__dot">·</i>');
     }
     return {

@@ -227,7 +227,7 @@
     const detail = [played, breakdown, notMeasured, ...gaps].filter(Boolean).join('，');
     const end = stutterCutoff(), games = cutoff(h?.at);
     const footer = join(end, games && games !== cutoff(classifiedWindow()?.to) && `游戏记录截至 ${games}`,
-      `每 ${PAGE_REFRESH_MINUTES} 分钟读取历史`, currentFPS && '帧率每 5 秒刷新');
+      `每 ${PAGE_REFRESH_MINUTES} 分钟读取历史`, currentFPS && (window.Live.viewerKind() === 'owner' ? '帧率每 5 秒刷新' : '帧率按公开更新节奏同步'));
     const head = total === null ? '卡顿和游戏帧率' : `近 24 小时记到 ${total} 次卡顿`;
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const historyGap = !U.offline?.() && gameHistoryGap(h, playing);
@@ -1175,7 +1175,7 @@
       if (since !== undefined) change('low-since', since
         ? `整段游戏的最低 1% 从 ${since} 起算。`
         : '还没有测出整段游戏的最低 1%，从首次测到的那天起算。');
-      change('period', `${sampling ? sampling + '。' : ''}网页每 5 秒读取前台和帧率，每 ${PAGE_REFRESH_MINUTES} 分钟读取历史。游戏记录在后台服务启动时和每小时 05 分、35 分更新，算完前显示上次的结果，刷新网页不会提前重算。哪一块超过 ${CLOSE_AFTER / 60} 分钟没取到新数，那一块会写“最后记录于几点”。`);
+      change('period', `${sampling ? sampling + '。' : ''}${window.Live.viewerKind() === 'owner' ? '网页每 5 秒读取前台和帧率' : '网页按公开更新节奏同步前台和帧率'}，每 ${PAGE_REFRESH_MINUTES} 分钟读取历史。游戏记录在后台服务启动时和每小时 05 分、35 分更新，算完前显示上次的结果，刷新网页不会提前重算。哪一块超过 ${CLOSE_AFTER / 60} 分钟没取到新数，那一块会写“最后记录于几点”。`);
     } };
   }
 

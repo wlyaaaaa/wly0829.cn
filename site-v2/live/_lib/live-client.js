@@ -2438,20 +2438,37 @@
     if (timer) clearInterval(timer);
     timer = null;
   }
-  const ACTIVITY_POLL_SECONDS = 30, DEFAULT_POLL_SECONDS = 60, TICK_SECONDS = 5, HARDWARE = 'computer/hardware';
+  const ACTIVITY_POLL_SECONDS = 30, DEFAULT_POLL_SECONDS = 60, SLOW_POLL_SECONDS = 300, TICK_SECONDS = 5, HARDWARE = 'computer/hardware';
+  const GROUP_POLL_SECONDS = {
+    items: ACTIVITY_POLL_SECONDS,
+    chats: ACTIVITY_POLL_SECONDS,
+    agents: DEFAULT_POLL_SECONDS,
+    automation: DEFAULT_POLL_SECONDS,
+    backups: DEFAULT_POLL_SECONDS,
+    projects: DEFAULT_POLL_SECONDS,
+    security: DEFAULT_POLL_SECONDS,
+    blackbox: DEFAULT_POLL_SECONDS,
+  };
   const pollSeconds = e => e.path === 'screen' || e.path === 'chats' || /^chats\/[^/?]+$/.test(e.path)
     ? ACTIVITY_POLL_SECONDS : DEFAULT_POLL_SECONDS;
-  // 外层指定网页读数间隔。只有来源间隔时跟上快读数，慢采样不压慢原来查新一版的节奏。
+  // 外层指定网页读数间隔。访客分组按各组真实后端节奏兼顾撤回响应（30s/60s）轮询；慢速或定时采集放宽到 300 秒上限，避免每分钟空刷。
   function pollEvery(e) {
     if (e.path === ACCESS) return TICK_SECONDS;
     if (visitorHardware(e)) return ACTIVITY_POLL_SECONDS;
     if (e.path === HARDWARE) return TICK_SECONDS;
-    if (!screenGroup && !smoothKey && (mainGroup.ready || boardRoute(e)) && e.etag?.startsWith(groupTag)) return 2 * TICK_SECONDS;
-    if (e.refresh_seconds > 0) return e.refresh_seconds;
-    const seconds = e.data?.refresh_seconds;
+    if (!screenGroup && !smoothKey && (mainGroup.ready || boardRoute(e)) && e.etag?.startsWith(groupTag)) {
+      const groupName = readingGroup(e)?.name;
+      return GROUP_POLL_SECONDS[groupName] ?? DEFAULT_POLL_SECONDS;
+    }
+    const mode = e.refresh_mode ?? e.data?.refresh_mode;
+    const outerSeconds = e.refresh_seconds > 0 ? e.refresh_seconds : 0;
+    const dataSeconds = e.data?.refresh_seconds > 0 ? e.data.refresh_seconds : 0;
+    const slow = mode === 'scheduled' || outerSeconds >= 600 || dataSeconds >= 600;
+    if (outerSeconds > 0) return slow ? Math.min(outerSeconds, SLOW_POLL_SECONDS) : outerSeconds;
+    const cap = slow ? SLOW_POLL_SECONDS : pollSeconds(e);
     // 访客整代里的实时样本随整代发布，不为同一份存储容量每 5 秒重读一次。
-    if (!(seconds > 0) || e.visitorAt && seconds < ACTIVITY_POLL_SECONDS) return pollSeconds(e);
-    return Math.min(seconds, pollSeconds(e));
+    if (!(dataSeconds > 0) || e.visitorAt && dataSeconds < ACTIVITY_POLL_SECONDS) return cap;
+    return Math.min(dataSeconds, cap);
   }
   function pollDue(e, resume) {
     if (itemDetail(e) && e.status === 403 && e.viewer.device === 'invalid') return false;
@@ -3263,6 +3280,7 @@
         (!(openingList || openingScreen) || globalThis.navigator?.onLine !== false && !confirmedHostOff &&
           !heartbeatStopped(latestConnection()) && e.viewer.device !== 'invalid' && (!e.token || e.token !== rejectedToken));
       if (demoSlow) await new Promise(resolve => later(resolve, demoSlow));
+      let backupTimer;
       try {
         const target = fixture === null ? readRequest(e.variantBase || e.path, e.token) : {
           url: '/live/_fixtures/' + (fixture ? encodeURIComponent(fixture) + '/' : '') + e.resource + '.json',
@@ -3274,7 +3292,7 @@
         const url = opened.attach(target.url, e, isInitial, target.headers, card);
         const syncOrigin = originSync && fixture === null && site && !target.headers['X-Cockpit-Device'];
         const generation = !syncOrigin && fixture === null && !target.headers['X-Cockpit-Device'] && firstPageGeneration(e);
-        let doubled = false, manualRetried = false, reconnected = false, backupTimer;
+        let doubled = false, manualRetried = false, reconnected = false;
         const canRetryManual = () => !manualRetried && e.listeners.size && !e.withdrawn && !e.publicationRevoked && !publicPaused && (!backupAllowed() || waitingForChatList());
         const fetchPacket = async (requestUrl, signal, pinned, etag = e.etag, onHeaders, groupFile = false) => {
           try { return await receivePacket(requestUrl, signal, pinned, etag, onHeaders, groupFile); }
@@ -3298,10 +3316,12 @@
           const options = groupFile ? { credentials: 'omit', redirect: 'error' } : { credentials: target.credentials,
             headers: { ...target.headers, ...(syncOrigin ? { [ORIGIN_SYNC]: '1' } : {}), ...(pinned ? { [GENERATION]: pinned } : {}), ...(etag ? { 'If-None-Match': etag } : {}) } };
           if (previousDb && viewerKind !== 'owner' && (e.path === 'home?view=header' || e.path === 'computer/hardware')) options.priority = 'high';
-          // 首开整页还空着、主读口正文没收齐，先查原有公开备用。响应头只管停掉原本的加发。
+          // 首开整页还空着、主读口正文没收齐，先查原有公开备用。本人直连收到 200 头即取消，避免流式传输中闪现公开备用。
+          clearTimeout(backupTimer);
           if (coldMain && !groupFile && !doubled && !reconnected && !e.restartedBody && requestUrl === url) {
             backupTimer = later(() => {
               if (signal.aborted || obsolete() || e.stopped || document.hidden || !firstBody() || lastReading || fallbackFile ||
+                  receivedHead && target.headers['X-Cockpit-Device'] ||
                   e.viewer.device === 'invalid' || e.token && e.token === rejectedToken || previousAt || previousParts() ||
                   connectionEntries().some(row => row.listeners.size && (row.data || row.publicFallback))) return;
               e.previewRead = id;
@@ -3310,8 +3330,10 @@
           }
           const combined = idle && joinSignals([signal, idle.signal]);
           const receive = async response => {
-            if (response.status === 200) receivedHead = true;
-            else if (!edgeLimited(response.status)) clearTimeout(backupTimer);
+            if (response.status === 200) {
+              receivedHead = true;
+              if (target.headers['X-Cockpit-Device']) clearTimeout(backupTimer);
+            } else clearTimeout(backupTimer);
             onHeaders?.();
             if (obsolete() || publicPaused && response.headers.get('X-Live-Source') === 'oss') return { response, body: null };
             if (response.status === 304 && e.awaitingPairing) {
@@ -3535,7 +3557,7 @@
               else if (lagging() && !takesPriority(body.data)) throw Error('previous-publication');
             }
           } finally {
-            if (!edgeLimited(response?.status)) clearTimeout(backupTimer);
+            clearTimeout(backupTimer);
             quiet.forEach(clearTimeout);
           }
           if (obsoleteBody()) await replaceBody(readSignal);
@@ -3556,6 +3578,8 @@
         await retryOrSettle(notListening, !notListening && longFailure(error));
         if (obsolete()) return discarded();
         return retryDone(emit(e));
+      } finally {
+        clearTimeout(backupTimer);
       }
       if (obsolete()) return discarded();
       e.receiving = null;
@@ -3719,7 +3743,7 @@
           e.instance = instance;
           e.detailRules = detailRules; e.detailAudience = detailAudience;
           e.visitorAt = visitorAt; e.visitorGeneration = pagingGeneration;
-          e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds;
+          e.stale_after = body.stale_after; e.refresh_seconds = body.refresh_seconds; e.refresh_mode = body.refresh_mode;
           if (response.status === 200) {
             if (e.awaitingPairing) delete e.awaitingPairing;
             receivedReadingAt = readingAt(e, true);
@@ -3870,9 +3894,9 @@
       return { ok: false, at: null };
     }
     if (!path && !publicPaused) window.showRestart?.refresh(fresh === 'manual');
-    // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮。
+    // 手动重读只更新订阅中的资源，旧请求的迟到回包和非订阅资源的旧断线不参与本轮；豁免同身份在途翻页请求。
     if (fresh && !path) for (const e of entries.values()) {
-      if (e.listeners.size || e.pending && pairedLedger(e) && paged(e)) continue;
+      if (e.listeners.size || e.pending && paged(e) && e.token === device()) continue;
       Object.assign(e, { stopped: true, readId: 0, pending: null, receivedAt: null });
       clearFailure(e); freshArrived(e); end(e);
     }

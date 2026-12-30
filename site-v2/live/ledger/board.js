@@ -1022,7 +1022,7 @@
     restoreReading();
   }
   function beginReading() {
-    if (!reading) unlockTimer = setTimeout(allowRetry, Math.min(Live.readWait, 8000));
+    if (!reading) unlockTimer = setTimeout(allowRetry, Math.min(Live.readWait, 15000));
     return reading = { slow: !!reading?.slow };
   }
   function endReading() {
@@ -1112,7 +1112,7 @@
     return !s.readFailed && !s.meta?.readFailed && [200, 304].includes(s.meta?.status);
   }
   // 两种清单的游标都是本批里的位置。件数不变也会换行，换批后从新首段接到原深度，再一起换上。
-  async function extend(base, clicked = false, realignsLeft = clicked ? 2 : 1, prefetched = null) {
+  async function extend(base, clicked = false, realignsLeft = clicked ? 2 : 1, prefetched = null, retrying = false) {
     let d = base.data;
     const read = beginReading();
     if (clicked) depth = Math.max(depth, d[field].length + 1);
@@ -1121,16 +1121,44 @@
     while (needsPage(d)) {
       const cursor = d.next;
       let s;
+      const cached = extend.inflight;
       if (prefetched && prefetched.cursor === cursor && sameBatch(base, prefetched.state)) {
         s = prefetched.state;
         prefetched = null;
+      } else if (cached?.state && cached.cursor === cursor && sameBatch(base, cached.state) &&
+          (cached.state.data?.view || '') === view && Array.isArray(cached.state.data?.[field]) &&
+          cached.state.data.next !== cursor && !withdrawn(cached.state) && !narrowed(cached.state)) {
+        s = cached.state;
+        extend.inflight = null;
       } else {
         if (prefetched && !sameBatch(base, prefetched.state)) prefetched = null;
-        // 手动重试的首段已回源，续页也要重取，不能接回上一笔挂起的请求。
-        const options = { originSync: clicked && failed, onPageRetry() {
+        const prior = cached && cached.cursor === cursor && cached.audience === audience(base) && !cached.done ? cached : null;
+        // 手动重试的首段已回源，续页也要重取；仍在途的同批请求若先给出有效回包也复用。
+        const options = { originSync: clicked && (failed || retrying), onPageRetry() {
           if (reading === read) allowRetry(true);
         } };
-        s = await Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base), options).catch(() => null);
+        const req = { cursor, audience: audience(base), state: null, done: false, promise: null };
+        req.promise = Live.get('ledger', { ...query, cursor }, undefined, true, cutoff(base), options)
+          .catch(() => null)
+          .then(res => {
+            req.done = true;
+            if (res?.data && !res.readFailed && !res.meta?.readFailed && [200, 304].includes(res.meta?.status) &&
+                (res.data.view || '') === view && Array.isArray(res.data?.[field]) && res.data.next !== cursor) {
+              req.state = res;
+            }
+            return res;
+          });
+        extend.inflight = req;
+        s = prior ? await new Promise(resolve => {
+          let settled = false;
+          const finish = res => { if (!settled) { settled = true; resolve(res); } };
+          prior.promise.then(res => {
+            if (res && sameBatch(base, res) && (res.data?.view || '') === view &&
+                Array.isArray(res.data?.[field]) && res.data.next !== cursor && !withdrawn(res) && !narrowed(res)) finish(res);
+          });
+          req.promise.then(finish);
+        }) : await req.promise;
+        if (extend.inflight === req && req.done) extend.inflight = null;
       }
       if (reading !== read) return;
       if (withdrawn(s) || invalid(s, audience(base)) ||
@@ -1188,7 +1216,7 @@
     if (reset || !next.data) {
       blockedHead = denied || !next.data ? cutoff(first) || blockedHead : null;
       endReading();
-      first = pendingRealign = null;
+      first = pendingRealign = extend.inflight = null;
       depth = 0;
       failed = false;
       clearDetails();
@@ -1204,10 +1232,10 @@
     }
     if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&
         (next.meta?.rev ? next.meta.rev === first.meta?.rev : next.data === first.data)) {
-      // 失败时 state 仍是屏上整批，first 是待补首段。只在主读口真正确认后重试（含 304）。
-      if (failed && (!reading || pendingRealign?.clicked) && next.refreshParts) {
+      // 失败或慢速重试时 state 仍是屏上整批，first 是待补首段。只在主读口真正确认后重试（含 304）。
+      if ((failed || pendingRealign?.retry) && (!reading || pendingRealign?.clicked) && next.refreshParts) {
         const sync = pendingRealign; pendingRealign = null;
-        return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
+        return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched, Boolean(sync?.retry));
       }
       if (!reading && !failed) show({ ...next, data: state.data });
       return;
@@ -1215,7 +1243,7 @@
     first = next;
     const sync = pendingRealign; pendingRealign = null;
     if (needsPage(next.data)) {
-      return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched);
+      return extend(next, Boolean(sync?.clicked), sync ? sync.realignsLeft : 1, sync?.prefetched, Boolean(sync?.retry));
     }
     endReading();
     failed = false;
@@ -1268,9 +1296,9 @@
     }
     if (e.target.closest('[data-older], [data-viewmore]') && (!reading || reading.slow)) {
       if (failed || reading?.slow) {
+        const wasFailed = failed;
         endReading();
-        failed = true;
-        const sync = pendingRealign = { clicked: true, realignsLeft: 1, prefetched: null };
+        const sync = pendingRealign = { clicked: true, retry: true, realignsLeft: 1, prefetched: null };
         const read = beginReading();
         draw();
         Live.get('ledger', query, undefined, true, undefined, { originSync: true })
@@ -1278,7 +1306,8 @@
           .finally(() => {
             if (pendingRealign === sync) pendingRealign = null;
             // 首段失败时没有确认通知，必须由这次请求自己恢复重试入口。
-            if (reading === read) { endReading(); draw(); }
+            if (reading === read) { failed = true; endReading(); draw(); }
+            else if (!wasFailed && !reading) failed = false;
           });
       } else if (state?.data?.next) extend(state, true);
     }

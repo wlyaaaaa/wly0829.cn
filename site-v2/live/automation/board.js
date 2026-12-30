@@ -1122,7 +1122,13 @@
       } else if (!row || row.state === 'error' || shortGap) row = { state: 'ok', at };
     }
     const text = Live.automaticResult?.(row, {failure: '没更新'})?.inline;
-    return text ? `<span class="au-automatic-reading"><b>自动任务读数（每分钟更新）</b>　${esc(text)}</span>` : '';
+    const interval = known(d?.refresh_seconds) && d.refresh_seconds > 0 ? d.refresh_seconds
+      : known(row?.refresh_seconds) && row.refresh_seconds > 0 ? row.refresh_seconds : null;
+    const cadence = interval == null ? '每 2–3 分钟更新'
+      : interval >= 3600 && interval % 3600 === 0 ? `每 ${interval / 3600} 小时更新`
+      : interval >= 60 ? (interval === 60 ? '每分钟更新' : `每 ${Math.round(interval / 60)} 分钟更新`)
+      : `每 ${Math.round(interval)} 秒更新`;
+    return text ? `<span class="au-automatic-reading"><b>自动任务读数（${esc(cadence)}）</b>　${esc(text)}</span>` : '';
   }
   function callSummary(d) {
     const u = d.ai_usage || {}, day = usageDay(d);

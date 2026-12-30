@@ -1187,8 +1187,11 @@
       const token = U.isWait(text) ? text.trim() : W.tailWait.exec(String(text ?? '').trim())?.[2];
       wait.hidden = false;
       host.classList.add('is-empty');
-      for (const [id, b] of Object.entries(vals)) {
-        headHtml(b, !off && token ? U.waitCell(token, all.find(l => l.id === id)?.label) : '');
+      const valEntries = Object.entries(vals);
+      const singleName = valEntries.length === 1 && nameEl?.textContent?.trim();
+      for (const [id, b] of valEntries) {
+        const lineLabel = all.find(l => l.id === id)?.label;
+        headHtml(b, !off && token ? U.waitCell(token, singleName && lineLabel === singleName ? '' : lineLabel) : '');
         b.style.cssText = '';
       }
       noReadout(null);

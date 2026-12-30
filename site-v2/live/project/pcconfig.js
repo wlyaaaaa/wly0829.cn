@@ -138,13 +138,19 @@
     const covered = fullDay ? '' : typeof remote.explanation_text === 'string' && remote.explanation_text || (finite(span) ? '现有日志覆盖 ' + amount(Math.floor(span / 60), '分钟') : '');
     const times = amount(remote.total, '次'), desk = say('桌面', number(remote.desktop));
     const remoteCounts = (fullDay ? [say('近 24 小时', times), desk] : [covered, covered ? say('共', times) : times, desk]).filter(Boolean);
+    const detailCadence = (() => {
+      const s = finite(data.refresh_seconds) && data.refresh_seconds > 0 ? data.refresh_seconds : 600;
+      if (s >= 3600 && s % 3600 === 0) return `约每 ${s / 3600} 小时读`;
+      if (s >= 60) return s === 60 ? '每分钟读' : `约每 ${Math.round(s / 60)} 分钟读`;
+      return `每 ${Math.round(s)} 秒读`;
+    })();
     const wiring = '<div class="pc-signals">' +
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
         remoteCounts.length ? remoteCounts : '',
         // 范围照这项自己的 label（主机日志满 24 小时才是“近 24 小时”，不满是实际覆盖的分钟数或“现有日志”）；跟上面的操作次数分开算
         say(typeof metric('rule_requests').label === 'string' && metric('rule_requests').label.trim() || '规则和资料状态读取（现有日志）', amount(v('rule_requests'), '次')),
-      ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
+      ], rec('remote_tools', '逐工具') + signalSmall(at('remote', detailCadence))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
         egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对没通过' : '',
         join(({ observe: '守护在观察', enforce: '守护在执行保护' })[guard.mode], say('失败缓冲', amount(v('proxy_failures'), '条'))),
