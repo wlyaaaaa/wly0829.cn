@@ -39,6 +39,7 @@ JOBS = {
     'ai-commitments-command': ('约定指令', '处理对约定事项的操作指令'),
     'owner-condition-review': ('条件复核', '核对待办的触发条件是否满足'),
     'excerpt': ('短摘要', '把程序记录压成一句话'),
+    'cleanup-judgment': ('自动清理判定', '判断大件下载与每周发现的文件是否可安全清理'),
 }
 
 # 清单中的场景有长段内部操作说明，以题名匹配公开摘要，不按数组下标取。
@@ -357,6 +358,7 @@ JOB_WHY = {
     'ai-commitments-command': '命令由程序执行，这里只读回执。',
     'owner-condition-review': '@A 读回执、改提醒用 medium，亲自做网站多步恢复才用 high。登录每轮只试首个可用者，已有执行人不重复派。',
     'excerpt': '只摘一句，超时交原文，不等第二个模型。',
+    'cleanup-judgment': '对照清单与规则判断大件和新增缓存能否安全删，不碰仍在用的文件。',
 }
 
 
