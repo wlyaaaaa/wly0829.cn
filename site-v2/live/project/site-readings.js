@@ -321,7 +321,7 @@
     const attemptParts = [outcome, elapsed && `<span class="site-no-break">${esc(elapsed)}</span>`, commit && `源码 ${esc(commit.slice(0, 7))}`].filter(Boolean);
     if (paired && readback) attemptParts.push(`<span class="site-readback">${esc(readback)}</span>`);
     return `<div class="site-halves">
-      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${viewer === 'owner' ? externalReadings(results) : ''}<ul class="site-expiries">${expiry}</ul>
+      <section id="external"><h2>${withIcon('link', '外网打不打得开')}</h2><p class="site-lead">${result}</p><ul class="site-probes">${probes}</ul>${externalReadings(results)}<ul class="site-expiries">${expiry}</ul>
         <p class="site-cut">本机经公网路径检查${latest(reachability) ? ` · 入口截至 ${esc(when(latest(reachability)))}` : ''}${latest(expirations) ? ` · 证书和域名截至 ${esc(when(latest(expirations)))}` : ''}</p>
         ${link(inspect, '巡检记录 · 自动任务', 'site-go')}</section>
       <section><h2>${withIcon('layers', '外人看到的是哪一版')}</h2><p class="site-published"><strong>${esc(when(publishedAt) || missingReading())}</strong>${publishedAt ? ' <span>成功发布并回读</span>' : ''}</p>

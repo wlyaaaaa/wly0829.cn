@@ -194,9 +194,8 @@
   const cantOpenTag = () => U.visitorHiddenTag('这次提交的链接', '', 'owner').replace('title="访客看不到 ·', 'title="访客打不开 ·')
     .replace(/data-trust-explanation="[^"]*"/, `data-trust-explanation="${esc(CANT_OPEN[viewer === 'owner' ? 'owner' : 'public'])}"`)
     .replace('<span class="live-mark__label">访客看不到</span>', '<span class="live-mark__label">访客打不开</span>');
-  // 巡检回执只在本人版提供。用检查对象和原证据，恢复、清理和遗留各自列明。
+  // 巡检回执两版照给（按后端访客词表脱敏）。用检查对象和原证据，恢复、清理和遗留各自列明。
   function patrolReceipt(receipt) {
-    if (viewer !== 'owner') return '';
     const names = { network: '网络', private_repo: '私有仓库', codex_cli: 'Codex 命令行',
       offline_password_center: '离线密码中心', local_backup: '本地备份', remote_control: '远程控制' };
     const states = { pass: '通过', fail: '未通过', failed: '未通过', not_verified: '没有核实', skipped: '跳过' };
@@ -208,7 +207,7 @@
     });
     const group = (title, rows) => {
       const lines = rows.filter(Boolean).map(line => `<li>${keepWords(esc(line))}</li>`).join('');
-      return lines ? `<p class="ar-sub">${title}${U.visitorHiddenTag(title, '', viewer)}</p><ul class="ar-recorded">${lines}</ul>` : '';
+      return lines ? `<p class="ar-sub">${title}</p><ul class="ar-recorded">${lines}</ul>` : '';
     };
     return group('逐项检查', checks) + group('已恢复', list(receipt.recovered).map(item => item.evidence)) +
       group('清理情况', [receipt.cleanup]) +

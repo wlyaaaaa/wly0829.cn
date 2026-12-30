@@ -90,50 +90,54 @@
       signedOut && `${signedOut} 个未登录`, unknown && `${unknown} 个还未确认`, blocked && `${blocked} 个站搜索受阻`);
   }
   const yuan = n => `${n.toFixed(2)} 元`;
-  function balanceState(name, row) {
+  function balanceState(name, row, viewer = 'owner') {
     const value = row?.balance_yuan, threshold = row?.threshold_yuan;
-    const known = Number.isFinite(value);
-    const current = known && row.q === 'ok' && Number.isFinite(Date.parse(row.at)) &&
+    const known = Number.isFinite(value), masked = !known && row?.balance_hidden === true;
+    const current = (known || masked) && row.q === 'ok' && Number.isFinite(Date.parse(row.at)) &&
       !(row.stale_after > 0 && Date.parse(window.Live.clock()) - Date.parse(row.at) > row.stale_after * 1000);
     const low = current && row.low_balance === true;
     const level = low ? 'red' : current && row.low_balance === false ? 'ok' : 'gray';
     const limit = Number.isFinite(threshold) ? `${name}低于 ${threshold} 元` : '';
     const amount = known && low && Number(value.toFixed(2)) >= threshold ? `${value} 元` : known && yuan(value);
-    const remaining = known ? `${current ? '' : '上次'}${value < 0 ? '余额' : '剩'} ${amount}` : '';
+    const remaining = known ? `${current ? '' : '上次'}${value < 0 ? '余额' : '剩'} ${amount}`
+      : masked ? `${current ? '' : '上次'}${row.low_balance === true ? '余额不足' : row.low_balance === false ? '余额够' : ''}` : '';
     const costs = row?.costs, days = costs?.days_remaining_rounded ?? costs?.days_remaining;
-    const daysText = known && value > 0 && Number.isFinite(days) && days >= 0
+    const daysText = (known ? value > 0 : masked) && Number.isFinite(days) && days >= 0
       ? `${current && !U.isStale(costs) ? '够用' : '上次估计可用'}${Math.round(days) ? `约 ${Math.round(days)} 天` : '不到 1 天'}` : '';
     const spends = dotted(daysText,
       Number.isFinite(costs?.month_spend_yuan) && `${U.isStale(costs) ? '账期花费' : '本月花了'} ${yuan(costs.month_spend_yuan)}`);
     const extra = dotted(low && limit && `低于提醒线 ${threshold} 元`, spends);
     const recovered = level === 'ok' && checkTime(row.recovered_at);
-    const note = dotted(!current && (row?.gap || (known ? '余额待更新' : U.waitMissing(null, `${name}余额待补读数`))),
+    const note = dotted(!current && (row?.gap || (known || masked ? '余额待更新' : U.waitMissing(null, `${name}余额待补读数`))),
       recovered && `${recovered} 余额已恢复`, spends && costs.at && `花费按${U.isStale(costs) ? '上次' : ''} ${checkTime(costs.at)} 的数`, costs?.gap);
     return { name, level, limit, every: interval(row?.refresh_seconds), note,
       html: `<span class="account-pill" data-level="${level}">${lamp(level)}<b>${name}</b>
         ${remaining && `<span>${E(remaining)}</span>`}${extra && `<span>${E(extra)}</span>`}${timeTag(row?.at)}</span>` };
   }
-  function balances(d, href) {
-    const rows = [balanceState('阿里云', d?.aliyun), balanceState('DeepSeek', d?.deepseek)];
+  function balances(d, href, viewer = 'owner') {
+    const rows = [balanceState('阿里云', d?.aliyun, viewer), balanceState('DeepSeek', d?.deepseek, viewer)];
     const names = level => rows.filter(b => b.level === level).map(b => b.name).join('、');
     const low = names('red'), missing = names('gray');
-    const line = dotted(low && `${low} 余额不够，要你充值`, missing && `${missing} 余额待更新`) || '余额都够';
-    const action = `<a class="more" href="${E(href)}">要你做 ›</a>`;
+    const line = dotted(low && `${low} 余额不够，${U.addressed('要你充值', viewer)}`, missing && `${missing} 余额待更新`) || '余额都够';
+    const action = `<a class="more" href="${E(href)}">${E(U.addressed('要你做\u00a0›', viewer))}</a>`;
     const pills = rows.map(b => `<div>${b.html}${b.level === 'red' ? action : ''}</div>`).join('');
     const notes = rows.filter(b => b.note).map(b => `${b.name} · ${E(b.note)}`).join('　');
     const pace = rows[0].every && rows[0].every === rows[1].every ? `余额${rows[0].every}` :
       rows.filter(b => b.every).map(b => `${b.name} ${b.every}`).join('，');
     const limits = rows.map(b => b.limit).filter(Boolean);
     const reminder = [pace, limits.length && `${limits.join('、')}时提醒充值，充到各自的提醒线后自动撤下`].filter(Boolean).join('。');
+    const ownerTag = viewer === 'owner'
+      ? U.visitorHiddenTag('具体余额数字和可用天数', '访客能看到余额是否够用、云服务花费和提醒线，看不到具体余额数字与可用天数', 'owner', '具体余额访客看不到')
+      : '';
     return { line, low, missing, reminder, html: `<div class="account-balances"><strong>余额</strong>${pills}
-      ${U.visitorHiddenTag('余额和充值提醒', '', 'owner')}</div>${notes && `<p class="account-note">${notes}</p>`}` };
+      ${ownerTag}</div>${notes && `<p class="account-note">${notes}</p>`}` };
   }
   function accounts(d, viewer, href, missing) {
     const source = allowed(d?.site_logins, viewer) && d.site_logins;
     const items = (source?.items || []).filter(x => allowed(x, viewer));
     const latest = items.reduce((at, x) => Date.parse(x.checked_at) > (Date.parse(at) || 0) ? x.checked_at : at, null);
     const every = interval(source?.refresh_seconds);
-    const owner = viewer === 'owner', money = owner && d && balances(d.balances, href);
+    const owner = viewer === 'owner', money = d && allowed(d.balances, viewer) && balances(d.balances, href, viewer);
     const check = [`AI 用${U.you(viewer)}的账号去这些站搜东西、查记录`, every, latest && `最近检查 ${stamp(latest)}`].filter(Boolean).join(' · ');
     const names = items.length ? `<ul class="computer-logins">${items.map(x => loginPill(x, viewer)).join('')}</ul>` :
       `<p>${E(missing)}</p>`;
@@ -144,7 +148,7 @@
       ${money?.reminder ? `<p>${E(U.sp(money.reminder))}。</p>` : ''}</div>`;
     const red = money?.low || items.some(x => x.status === 'expired');
     const warn = !items.length || money?.missing || items.some(x => x.status !== 'authenticated' || x.search_issue?.text);
-    return { key: 'accounts', name: owner ? '账号和余额' : '账号登录', pic: '/live/img/route-flowers.webp', palette: ['pink', 'apricot'],
+    return { key: 'accounts', name: money || owner ? '账号和余额' : '账号登录', pic: '/live/img/route-flowers.webp', palette: ['pink', 'apricot'],
       line: dotted(loginSummary(items), money?.line), level: !d ? 'none' : red ? 'red' : warn ? 'yellow' : 'ok', content,
       build: el => ({ set: group => U.html(el, group.content) }) };
   }

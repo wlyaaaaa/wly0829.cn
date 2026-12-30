@@ -102,7 +102,7 @@
     if (failedTranslation) {
       const rest = failure.slice(headline.length).replace(/^。\s*/u, '');
       const beforeAI = r.who.program;
-      const project = viewer === 'owner' ? summary.match(failurePrefix)?.[1].replace(/ · $/u, '') : '';
+      const project = summary.match(failurePrefix)?.[1].replace(/ · $/u, '') || '';
       detail = [[beforeAI && '还没叫 AI，不算一轮', rest].filter(Boolean).join('；'), project].filter(Boolean).join(' · ');
       if (beforeAI && r.previousVersion > 0) {
         detail = `还没叫 AI，不算一轮；仍用第 ${r.previousVersion} 版${project ? ` · ${project}` : '。'}`;
@@ -191,9 +191,9 @@
   }
   function translatorResult(c, text, otherRound) {
     const failure = /^(?:(.+?) · )?((?:这一轮)?没做成[：:]\s*)(.*)$/su.exec(text);
-    const project = viewer === 'owner' && (failure?.[1] || list(c.projects)
+    const project = failure?.[1] || list(c.projects)
       .map(p => F(p.name, '工程')).filter(name => name && text.startsWith(`${name} · `))
-      .sort((a, b) => b.length - a.length)[0]);
+      .sort((a, b) => b.length - a.length)[0];
     const body = failure ? (otherRound ? '' : failure[2]) + failure[3]
       : project ? text.slice(project.length + 3) : text;
     const withoutStop = value => value.trimEnd().replace(/[。！？.!?；;，,]+$/u, '');
