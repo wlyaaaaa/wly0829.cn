@@ -100,7 +100,7 @@
     const summary = data?.summary;
     const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds, unknown = summary?.game_unrecognized_seconds;
     const lead = h?.played == null && finite(unknown) ? (unknown > 0
-      ? `近 24 小时有 ${unknown < 60 ? '不到 1' : Math.floor(unknown / 60)} 分钟认不出是不是游戏`
+      ? `近 24 小时有${unknown < 60 ? '不到 1' : ` ${Math.floor(unknown / 60)}`} 分钟认不出是不是游戏`
       : playing ? '' : '近 24 小时有记录的时间里没打游戏') : '';
     if (summary?.game_recording_basis !== 'foreground_or_usage' || !Array.isArray(spans) || !spans.length || !finite(uncovered)) return lead;
     const longest = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best);

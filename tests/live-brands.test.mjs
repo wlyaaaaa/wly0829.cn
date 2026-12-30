@@ -109,7 +109,8 @@ test('核心软件、日用程序、云盘与常见进程名都能解析到对�
     const html = B.img(input, { size: 24 });
     assert.match(html, new RegExp(`src="${expected.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}"`));
     assert.match(html, /alt=""/);
-    assert.match(html, /loading="lazy"/);
+    assert.doesNotMatch(html, /loading="lazy"/);
+    assert.match(B.img(input, { size: 24, lazy: true }), /loading="lazy"/);
     assert.match(html, /decoding="async"/);
   }
 });

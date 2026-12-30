@@ -404,7 +404,7 @@
     const extra = typeof opts.cls === 'string' ? opts.cls.trim() : typeof opts.className === 'string' ? opts.className.trim() : '';
     const cls = extra ? (/\bbrand-logo\b/.test(extra) ? extra : `brand-logo ${extra}`) : 'brand-logo';
     const size = Number.isFinite(opts.size) && opts.size > 0 ? ` width="${opts.size}" height="${opts.size}"` : '';
-    const loading = opts.eager ? '' : ' loading="lazy"';
+    const loading = opts.lazy ? ' loading="lazy"' : '';
     return `<img class="${esc(cls)}" src="${src}" alt=""${size}${loading} decoding="async">`;
   }
 
