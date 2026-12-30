@@ -287,7 +287,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 未配对访客看自动任务总览，摘要、进行中和近 72 小时已结束共用一份 `automation` 组正文。`routes.automation` 仍是整表，另从 `board` 取 `automation?view=summary` 和两份 `automation/runs?scope=board&status=running|finished`。三份须与整表同序号、同采时，列表必须已收齐所有页。取新正文前后核对组状态、代号、规则和有效期。自动刷新每 10 秒查状态，同代保留原数，手点新发的重读会再取正文。组关闭、撤回或换规则先清掉不再获准的组数据。没有附上整批或核对失败时，三路都沿原入口读，各看各的采时，不能当作同批。普通目录的续页只用该目录的代号。已核准的新数不被迟到的旧答复盖掉。重连时即使在线组未变，也要与断连时刚显示的同权限公开读数比较。收紧公开和换身份时仍按新权限处理。按日、账本、摘一句和断连时的公开备用仍用各自原入口。
 
-项目总页 `/live/projects/` 的未配对访客从 `projects` 组读完整的在用名册 `projects?state=active`，按原采样时刻显示。电脑大本营和电脑心电图项目页仍优先用 `blackbox` 组；其余项目单页 `/live/project/?id=…` 的未配对访客直接在线按需读取原入口 `projects/<id>`，不再把单页正文塞进 `projects` 组。页眉和另取的默认读数按普通目录开关取，翻页和配对设备沿用原路。
+项目总页 `/live/projects/` 的未配对访客从 `projects` 组读完整的在用名册 `projects?state=active`，按原采样时刻显示。电脑大本营和电脑心电图项目页（`projects/pcconfig`、`projects/timeaudit` 及 `projects/timeaudit/records?section=days`）仍优先用 `blackbox` 组；其余项目单页 `/live/project/?id=…` 及黑匣子组的辅助读口（详情 `projects/<id>`、成品及同代翻页 `projects/<id>/artifacts`、记录首页 `projects/<id>/records?section=…`、项目变化首页 `projects/changes?project=<id>[&range=30d|all]`）在未配对访客端按普通目录开关优先直读上海 `visitor-content/index.json`（未列项回原路，不塞进 `projects` 组），主机离线时按核准的 `offline_generation` 提供公开备用；变化翻页、记录翻页、其他带 `project` 筛选读口及配对设备沿原路。
 
 断连时，项目冻结名册、项目变化和安全页的 24 小时、七天读数先看各自已核准的组包。组里未带的读口与自动任务类别的轮次，按完整查询从普通目录单独核准，和主表的公开规则须一致。目录撤下一项时保留仍获准的主表。智能体开场只等电脑恢复，不查普通目录。配对设备此时从公开版切回本人模式，在原页立即直连电脑。本人直连本身收到 429 时，仍按该读口原倒数重试。页眉版名跟着实际正文，恢复后自动显示本人版。
 

@@ -405,12 +405,18 @@
         'startup_summary', 'startup_own', 'startup_windows', 'startup_other', 'startup_changes'].includes(section);
   }
   const excerptDay = e => e.resource === 'automation/runs' && /^category=excerpt&(?:cursor=\d{1,9}&)?date=\d{4}-\d\d-\d\d$/.test(e.query);
+  const isProjectDetail = e => /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}$/.test(e.resource) && !['projects/changes', 'projects/artifacts'].includes(e.resource) && !e.query;
+  const isProjectArtifacts = e => /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/artifacts$/.test(e.resource) && (!e.query || /^cursor=\d{1,9}$/.test(e.query));
+  const isProjectRecordFirst = e => /^projects\/[a-zA-Z][a-zA-Z0-9_.-]{0,79}\/records$/.test(e.resource) && /^section=[a-zA-Z][a-zA-Z0-9_-]{0,79}$/.test(e.query);
+  const isProjectChangesFirst = e => e.resource === 'projects/changes' && /^project=[a-zA-Z][a-zA-Z0-9_.-]{0,79}(?:&range=(?:30d|all))?$/.test(e.query);
+  const isProjectDirect = e => isProjectDetail(e) || isProjectArtifacts(e) || isProjectRecordFirst(e) || isProjectChangesFirst(e);
   const onlineOnly = e => e.resource === 'agents/startup' || e.resource.startsWith('automation/types/') ||
-    /^projects\/(?!(?:changes|artifacts)$)/.test(e.resource) && !isRecordVariant(e) ||
-    new URLSearchParams(e.query).has('project') || new URLSearchParams(e.query).has('date') && !excerptDay(e);
+    /^projects\/(?!(?:changes|artifacts)$)/.test(e.resource) && !isRecordVariant(e) && !isProjectDetail(e) && !isProjectArtifacts(e) && !isProjectRecordFirst(e) ||
+    new URLSearchParams(e.query).has('project') && !isProjectChangesFirst(e) ||
+    new URLSearchParams(e.query).has('date') && !excerptDay(e);
   function canReadDirect(e, card, replace, generation) {
     // 续页只直读和首批同代的正文。
-    const continuation = generation && (isRecordVariant(e) || excerptDay(e) ||
+    const continuation = generation && (isRecordVariant(e) || excerptDay(e) || isProjectArtifacts(e) ||
       liveRoute === '/live/tasks' && /^tasks\?cursor=\d+&scope=scheduled$/.test(e.path));
     return livePage && directVisitor(e) && !offline() && directEnabled() && !card && !replace &&
       !groupRoute(e) && !sessionDetail(e) && (!paged(e) || continuation) && !itemDetail(e) && e.resource !== ACCESS && (e.resource !== HARDWARE || visitorHardware(e)) &&
@@ -2596,8 +2602,8 @@
       e.resource === ['projects', pageQuery.get('project') || pageQuery.get('id'), 'records'].join('/')) &&
     !(e && !directGroup && (e.resource.startsWith('projects/') || new URLSearchParams(e.query).has('date')) && onlineOnly(e)) &&
     !(pageQuery.has('project') && ['home', 'items', 'tasks', 'ledger'].includes(mainResource || e?.resource)) &&
-    (directGroup || (e ? isRecordVariant(e) : ['/live/environment', '/live/startup'].includes(liveRoute)) ||
-      !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|agents\/startup$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(mainResource || e?.resource));
+    (directGroup || (e ? isRecordVariant(e) || liveRoute === '/live/project' && isProjectDirect(e) : ['/live/environment', '/live/startup', '/live/project'].includes(liveRoute)) ||
+      !/^(?:(?:items|tasks|chats|reports|ledger)\/|automation\/(?!runs$|types\/)|projects\/(?!(?:changes|artifacts)$)|agents\/startup$|computer\/(?:hardware|usage|responsiveness|displays\/recovery)$|backups\/recovery-kit\/verification$)/.test(liveRoute === '/live/project' && e ? e.resource : mainResource || e?.resource));
   const cloudReadFailed = error => error.status >= 500 || [408, 429].includes(error.status) ||
     ['TypeError', 'TimeoutError', 'AbortError'].includes(error.name);
   // 主机仍应答，按这一项的路径独立核末份。不给全页置断线，也不把公开数写进本人的条件请求。
@@ -2653,7 +2659,7 @@
     !detailReadPath.test(e.path) && !e.withdrawn && !e.publicationRevoked && directoryPage(e);
   async function lastPublic(signal, restrict, apply, only) {
     const active = only ? [only] : connectionEntries().filter(e => (e.listeners.size || e.pending) && directoryPage(e) &&
-      (directGroup || !onlineOnly(e)) && !e.withdrawn && !e.publicationRevoked && !itemDetail(e));
+      (directGroup || !onlineOnly(e) && cloudPage(e)) && !e.withdrawn && !e.publicationRevoked && !itemDetail(e));
     const primaryGroup = directGroup ? mainGroup : boardGroup;
     if (primaryGroup && !only) {
       const requested = [primaryGroup], groups = new Map(), resources = Object.create(null);
@@ -2694,9 +2700,10 @@
     const first = await directJson(directDir, signal, 'initial-directory'), index = first.value, row = index?.generations?.[0];
     if (!row?.id || index.offline_generation !== row.id || index.v !== 1 || index.policy !== visitorPolicy) throw Error('public-rules');
     restrict(row, index.rules);
+    const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
+    if (!liveHome && !fallbackFile && !only && ![...paths].some(path => Object.hasOwn(row.routes || {}, path))) return null;
     const before = directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
     restrict(row, before.rules, before.audience);
-    const paths = new Set(active.map(e => e.path)), resources = Object.create(null);
     // 环境和自启动断连时只展开手上的行。仅为已订阅的首段并行核准同一代的续页。
     const records = new Set(active.filter(e => isRecordVariant(e) && !paged(e) && validAudience(row.routes?.[e.path])).map(e => e.path));
     if (records.size) for (const path of Object.keys(row.routes)) {
