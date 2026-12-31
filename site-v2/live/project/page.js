@@ -822,13 +822,14 @@
     const path = /releases\/[a-f0-9]{64}\/live\/project\/weekly-new\.json$/;
     const loading = new Map();
     let shown, latest;
-    function update(key) {
+    function update(key, force = false) {
       if (viewerEpoch !== audience) return;
       const url = typeof key === 'string' && key.match(path)?.index === 0 ? bundled.replace(path, key) : shown || bundled;
-      if (url === latest?.url) return latest.read;
+      if (!force && url === latest?.url) return latest.read;
       const current = latest = { url };
-      if (url === shown) return;
-      if (!loading.has(url)) loading.set(url, fetch(url, { signal: AbortSignal.timeout(15000) })
+      if (!force && url === shown) return;
+      const init = force ? { signal: AbortSignal.timeout(15000), cache: 'no-cache' } : { signal: AbortSignal.timeout(15000) };
+      if (force || !loading.has(url)) loading.set(url, fetch(url, init)
         .then(r => r.ok ? r.json() : null).catch(() => null).finally(() => loading.delete(url)));
       return current.read = loading.get(url).then(data => {
         if (latest !== current || viewerEpoch !== audience) return;
@@ -842,6 +843,11 @@
         }
       });
     }
+    const onPageShow = event => {
+      if (event?.persisted && viewerEpoch === audience) update(undefined, true);
+    };
+    window.addEventListener?.('pageshow', onPageShow);
+    additionWatches.push({ stop: () => window.removeEventListener?.('pageshow', onPageShow) });
     return update(window.Live.watchWeekly?.(update));
   }
   function readAdditions(reads, watch) {
@@ -1853,7 +1859,7 @@
     const halves = [daily && `每天 ${daily} 开始量`, next && `下次 ${next}${daily ? '' : ' 开始量'}`].filter(Boolean), plan = halves.join('，');
     // “旧了”签挂在格名“规模 截止”旁边（设计图在右上角），不压在日期下面
     if (sizeDay && (size.text || size.docs_chars != null || size.code_lines != null || Number.isFinite(size.code_chars))) tail.push(cell(old ? '规模数据截至<span class="pj-old">旧了</span>' : '规模数据截至', sizeDay.split(' ').map(t => `<span class="pj-no-split">${esc(t)}</span>`).join(' '),
-      { kind: 'scale', sub: halves.map((t, i) => `<span class="pj-no-split">${esc(t)}${i < halves.length - 1 ? '，' : ''}</span>`).join(''), title: `文档、代码的数据截至 ${sizeDay}${old ? '，旧了' : ''}${plan ? `；${plan}` : ''}` }));
+      { kind: 'scale', sub: [daily && `<span class="pj-no-split">每天 ${esc(daily)} 开始量${next ? '，' : ''}</span>`, next && `<span class="pj-no-split">下次</span> <span class="pj-no-split">${esc(next)}</span>${daily ? '' : ' <span class="pj-no-split">开始量</span>'}`].filter(Boolean).join(''), title: `文档、代码的数据截至 ${sizeDay}${old ? '，旧了' : ''}${plan ? `；${plan}` : ''}` }));
     return { head, tail, spark, trend };
   }
   // 主仓近 30 天提交：总数＋一条小折线（后端 projects 的 activity，按天，缺少计数的日子不画，总数写“至少”）

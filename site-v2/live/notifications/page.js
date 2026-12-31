@@ -3,13 +3,13 @@
   const U=window.LiveUI,L=window.LiveLight,V=window.LiveViz,$=id=>document.getElementById(id),{esc}=U;
   U.date = window.LiveChart.date;
   const params=new URLSearchParams(location.search),fixture=params.has('fixture'),resource='notifications/deliveries',sync=window.LiveChart.sync();
-  const stamp=t=>t&&typeof t==='object'?t:t?`${U.date(t)===U.date(new Date().toISOString())?'':U.date(t)+' '}${U.time(t)}`:(U.offline?.()?'':U.collectionText()),at=r=>r.at||r.started_at||r.queued_at;
+  const stamp=t=>t&&typeof t==='object'?t:t?`${isSameDay(t,Date.now())?'':showDay(t)+' '}${U.time(t)}`:(U.offline?.()?'':U.collectionText()),at=r=>r.at||r.started_at||r.queued_at;
   const HOUR=3600000, DAY=24*HOUR;
   const parse=t=>typeof t==='string'?Date.parse(t):NaN;
-  const beijingDay=t=>new Date(t+8*HOUR).toISOString().slice(0,10);
+  const beijingDay=t=>new Date(t+8*HOUR).toISOString().slice(0,10),toMs=t=>typeof t==='number'?t:parse(t),isSameDay=(a,b)=>{const x=toMs(a),y=toMs(b);return Number.isFinite(x)&&Number.isFinite(y)?beijingDay(x)===beijingDay(y):U.date(a)===U.date(b);},showDay=t=>{const n=toMs(t);if(!Number.isFinite(n))return U.date(t);const d=beijingDay(n);return d.slice(0,4)===beijingDay(Date.now()).slice(0,4)?d.slice(5):d;};
   function interval(from,to){
     if(!hasWindow({from,to}))return '';
-    const start=beijingDay(parse(from)),end=beijingDay(parse(to)),display=d=>start.slice(0,4)===end.slice(0,4)?d.slice(5):d;
+    const start=beijingDay(parse(from)),end=beijingDay(parse(to)),year=beijingDay(Date.now()).slice(0,4),display=d=>start.slice(0,4)===end.slice(0,4)&&d.slice(0,4)===year?d.slice(5):d;
     return `${display(start)} ${U.time(from)}–${start===end?'':display(end)+' '}${U.time(to)}`;
   }
   const combine=values=>values.find(v=>v&&typeof v==='object')||values.filter(Boolean).join(' · ');
@@ -174,7 +174,7 @@
   const detailWords={provider_network_error:'连接发信服务时网络出错',effect_unknown:'Gmail 发信接口没回“已发出”，也没给邮件编号，可能发出去了也可能没有',provider_response_invalid:'发信程序的回话看不懂',provider_response_oversize:'发信程序的回话太长，没法读',
     process_timeout:'发信程序超时',mail_timeout:'发信程序超时',phone_timeout:'等手机回话超时',process_start_failed:'发信程序没启动起来',mail_worker_start_failed:'发信程序没启动起来',
     process_interrupted:'正发的时候通知程序重启了',mail_exception:'发信程序出错了',phone_exception:'推手机的程序出错了',dry_run:'只是试发，没有真的发'};
-  const clock=t=>{const n=parse(t);if(!Number.isFinite(n))return '';const s=new Date(n+8*HOUR).toISOString(),day=s.slice(5,10);return `${day===beijingDay(Date.now()).slice(5)?'':day+' '}${s.slice(11,19)}`;};
+  const clock=t=>{const n=parse(t);if(!Number.isFinite(n))return '';const s=new Date(n+8*HOUR).toISOString(),full=s.slice(0,10),today=beijingDay(Date.now()),day=full.slice(0,4)===today.slice(0,4)?full.slice(5):full;return `${full===today?'':day+' '}${s.slice(11,19)}`;};
   const detailKey=r=>`${r.channel}|${at(r)}`;
   const detailOpen=new Set();
   // 明细 = 原始记录：提醒原标题、几个时刻精确到秒、原始原因代码。同一件事另一路怎样卡片上已经写了，一次含几件事或另一路也出了错时才在这里逐件写
@@ -259,7 +259,7 @@
       const cards=issues.map(r=>{
         if(r.private_count||hiddenBatch(r))return `<div class="delivery-private">${privateLine(r)}</div>`;
         const result=attentionResult(r),duration=result.duration??took(r),why=result.recovered?'':stuck(r);
-        return `<div class="stut__card" data-status="${result.recovered?'recovered':kindOf(r)}"><span class="stut__t"><small>${at(r)&&typeof at(r)==='object'?'':U.date(at(r))===U.date(new Date().toISOString())?'':esc(U.date(at(r)))}</small>${at(r)&&typeof at(r)==='object'?shown(at(r),'时刻'):esc(U.time(at(r)))}</span>`
+        return `<div class="stut__card" data-status="${result.recovered?'recovered':kindOf(r)}"><span class="stut__t"><small>${at(r)&&typeof at(r)==='object'?'':isSameDay(at(r),Date.now())?'':esc(showDay(at(r)))}</small>${at(r)&&typeof at(r)==='object'?shown(at(r),'时刻'):esc(U.time(at(r)))}</span>`
           +`<span class="stut__s">${result.statusHtml??shown(stateWord(r),'到没到')}</span><span class="stut__w"><b class="notify-what">${what(r,keepTitleWords)}<span class="notify-nw">&nbsp;· 走${shown(channel(r),'渠道')}</span></b>`
           +`${why?`<span class="notify-why">${esc(why)}</span>`:''}<span class="notify-other">${esc(otherLine(r))}</span>${notificationLinks(r)?`<span class="notify-link">${notificationLinks(r)}</span>`:''}`
           +`${duration?`<small class="notify-took">${shown(duration,'耗时')}</small>`:''}</span>${detailHtml(r)}</div>`;
@@ -377,7 +377,7 @@
     }
     const cards=rows.map(r=>r.private_count||hiddenBatch(r)
       ?`<li>${privateLine(r,'封')}</li>`
-      :`<li><b>${esc(U.date(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${retryReceipt(r)||esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
+      :`<li><b>${esc(showDay(at(r))+' '+U.time(at(r)))}</b> · ${what(r)} · ${retryReceipt(r)||esc(stateWord(r))}<div class="notify-why">${esc(stuck(r))}</div><div class="notify-other">${esc(otherLine(r))}</div></li>`);
     const missing=(emailOpenScope??emailScope)?.count>rows.length, shortfall=`还有 ${(emailOpenScope??emailScope)?.count-rows.length} 封邮件缺发送明细。`;
     U.html($('email-gaps').querySelector('[data-email-gaps]'),(cards.length?`<ul class="rows list">${cards.join('')}</ul>`:'')
       +(missing?`<p class="delivery-note">${direct?esc(shortfall):collecting?U.waitLine(U.waitWord,'这一周的邮件'):U.offline?.()?'其余几封没有存到这份离线数据里。':reading?.next||reading?.failed?U.waitMissingHtml(reading?.failedAt||readState?.nextAt,shortfall,reading?.failed):esc(shortfall)}</p>`:''));
@@ -445,7 +445,7 @@
     const note=!known.length?'这段时间没有可绘制的发送记录':complete&&total>0&&total===sent?`${total} 次全部到了`:`${total} 次，到了 ${sent} 次`;
     const series=['sent','attention','total'].map((id,i)=>({id,label:['到了','没送到或没收到回执','全部'][i],unit:'次',points:points.map(p=>[p[0],p[i+1]])}));
     // 斜纹区和图下这句都叫“没记录”（M1335）：共用图表只画斜纹，图下这句本页写，时刻到分钟，同一天只写一次日期，跨天两头都写
-    const receiptNote=(at,gapEnd)=>{const hour=new Date(Math.floor(parse(at)/HOUR)*HOUR).toISOString();return `首条发送回执 ${U.date(at)===U.date(gapEnd)?'':U.date(at)+' '}${U.time(at)}，算进 ${U.time(hour)} 这一小时`;};
+    const receiptNote=(at,gapEnd)=>{const hour=new Date(Math.floor(parse(at)/HOUR)*HOUR).toISOString();return `首条发送回执 ${isSameDay(at,gapEnd)?'':showDay(at)+' '}${U.time(at)}，算进 ${U.time(hour)} 这一小时`;};
     const gap_note=missing_intervals.map(([a,b,at])=>`${interval(iso(a*1000),iso(b*1000))} 没记录${at?`，${receiptNote(at,iso(b*1000))}`:''}`).join('；');
     return {from:iso(from),to:iso(end),series,complete,scope:`${span} · ${scope}`,note,bucket_seconds:3600,missing_intervals:missing_intervals.map(([a,b])=>[a,b,'']),gap_note};
   }
@@ -598,7 +598,8 @@
     const sourceAt=Object.hasOwn(d,'source_at')?d.source_at:observed?.to??d.coverage?.at??d.at,stale=d.gray_reason==='stale'||d.q==='stale'||d.stale===true||d.state==='stale';
     const cutoffOnly=v=>{
       const text=U.sp(v),time=/(?:((?:\d{4}-)?\d\d-\d\d)\s+)?(\d\d:\d\d)/.exec(text);
-      return time&&time[2]===U.time(sourceAt)&&(!time[1]||time[1].endsWith(U.date(sourceAt).slice(-5)))&&
+      const sourceDay=Number.isFinite(parse(sourceAt))?beijingDay(parse(sourceAt)):'';
+      return time&&time[2]===U.time(sourceAt)&&(!time[1]||(sourceDay?(time[1].length===10?time[1]===sourceDay:time[1]===sourceDay.slice(5)):time[1].endsWith(U.date(sourceAt).slice(-5))))&&
         (U.isReadingCutoff(v)||/^(?:上次记录于|沿用)\s*\d/.test(text));
     };
     const oldReading=stale&&!failed&&['gray','off'].includes(d.level)&&Number.isFinite(parse(sourceAt));

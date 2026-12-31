@@ -1440,7 +1440,11 @@
   const dateFormat = new Intl.DateTimeFormat('sv-SE', {
     timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit'
   });
-  const stamp = (at, full = false) => dateFormat.format(new Date(at)).slice(full ? 0 : 5) + ' ' + time(at);
+  const stamp = (at, full) => {
+    const d = dateFormat.format(new Date(at));
+    const showYear = full ?? (d.slice(0, 4) !== dateFormat.format(new Date(typeof clock === 'function' ? clock() : Date.now())).slice(0, 4));
+    return (showYear ? d : d.slice(5)) + ' ' + time(at);
+  };
   const shortStamp = at => {
     const d = dateFormat.format(new Date(at)), today = dateFormat.format(new Date(clock()));
     return d === today ? time(at) : stamp(at, d.slice(0, 4) !== today.slice(0, 4));

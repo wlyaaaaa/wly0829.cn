@@ -36,8 +36,20 @@
   const sources = { msi_or_portable: 'MSI 安装或便携版', windows_builtin: 'Windows 自带' };
   const startupSummary = d => Array.isArray(d?.items) ? d.items[0] || null : null;
   const num = v => typeof v === 'number' && Number.isFinite(v);
-  const referenceTime = key => offline() ? clocks[key] || window.Live.upTo?.() || observed[key] || data[key]?.at || null : new Date().toISOString();
-  const date = (at, key = 'software') => at ? `${U.date(at) === U.date(referenceTime(key) || at) ? '' : U.date(at) + ' '}${U.time(at)}` : U.collectionText();
+  const dayKey = at => new Date(at + 8 * 3600000).toISOString().slice(0, 10);
+  const bjDay = at => {
+    if (typeof at === 'string' && /^\d{4}-\d\d-\d\d$/.test(at)) return at;
+    const n = typeof at === 'number' ? at : Date.parse(at);
+    return Number.isFinite(n) ? dayKey(n) : '';
+  };
+  const referenceTime = key => offline() ? clocks[key] || window.Live.upTo?.() || observed[key] || data[key]?.at || null : window.Live?.clock?.() || new Date().toISOString();
+  const showDay = (at, key = 'software') => {
+    const d = bjDay(at);
+    if (!d) return U.date(at);
+    const ref = bjDay(referenceTime(key) || Date.now());
+    return ref && d.slice(0, 4) === ref.slice(0, 4) ? d.slice(5) : d;
+  };
+  const date = (at, key = 'software') => at ? `${bjDay(at) === bjDay(referenceTime(key) || at) ? '' : showDay(at, key) + ' '}${U.time(at)}` : U.collectionText();
   const validAt = at => typeof at === 'string' && Number.isFinite(Date.parse(at)) ? at : null;
   const checkedAt = key => {
     const d = data[key];
@@ -57,7 +69,7 @@
   const uncomparable = r => !inactive(r) && !compared(r);
   const count = (n, unit, meta, key = 'total') => window.ComputerStat.text(n, unit, meta, key);
   // 保留可换行的说明文字，把日期和钟点连在一起。
-  const stamp = at => [U.date(at).replace('-', '\u2011'), U.time(at)].filter(Boolean).join('\u00a0');
+  const stamp = at => [showDay(at).replaceAll('-', '\u2011'), U.time(at)].filter(Boolean).join('\u00a0');
   function snapshot(at, key) {
     if (!at) return '';
     const days = Math.max(0, Math.floor((Date.parse(offline() ? referenceTime(key) || at : new Date().toISOString()) - Date.parse(at)) / 86400000));
@@ -86,7 +98,7 @@
     // 这一轮开始查的时刻（attempted_at）不晚于上次查完的时刻，就是这一轮已经查完了，不算没查完
     if (validAt(d.attempted_at) && validAt(checked) && Date.parse(d.attempted_at) <= Date.parse(checked)) return null;
     const tried = validAt(d.attempted_at) || null;
-    const next = validAt(d.next_run_at) ? stamp(d.next_run_at) : tried ? `${U.date(Date.parse(tried) + 86400000).replace('-', '\u2011')}\u00a0零点后` : '';
+    const next = validAt(d.next_run_at) ? stamp(d.next_run_at) : tried ? `${showDay(Date.parse(tried) + 86400000, 'startup').replaceAll('-', '\u2011')}\u00a0零点后` : '';
     return { tried, next };
   }
   const maintenanceTime = '23:30';
@@ -245,7 +257,7 @@
     // 还落后的自动项顺带写下次几号再试（放这列，“现在”那列就能一行写完上次的结果）
     if (r.update_mode === 'automatic') {
       const w = retry ? '日' : Number(seconds) === 604800 && weekday(next);
-      return `${w ? `每周${w}自动` : '自动更新'}${isBehind(r) && validAt(next) ? `，下次${retry ? '重试' : ''} ${U.date(next)}` : ''}`;
+      return `${w ? `每周${w}自动` : '自动更新'}${isBehind(r) && validAt(next) ? `，下次${retry ? '重试' : ''} ${showDay(next)}` : ''}`;
     }
     return fieldFallback('', r, 'update_mode');
   }
@@ -259,7 +271,7 @@
       return [relations[r.relation] || r.state_text || relations.unknown, reason].filter(Boolean).map(v => softwareField(v, '版本比较')).join(' · ');
     }
     if (r.update_mode !== 'automatic') return '落后';
-    const u = r.last_update || {}, when = validAt(u.at) ? `${U.date(u.at)} ` : '';
+    const u = r.last_update || {}, when = validAt(u.at) ? `${showDay(u.at)} ` : '';
     if (u.status === 'updated') return `仍落后，${when || '上次'}更新过`;
     if (u.status === 'unknown' || !u.status) return '还没有自动更新的记录';
     const result = ({ deferred: '已推迟', failed: '没更新成功' })[u.status];
@@ -272,7 +284,7 @@
     const days = new Set(rows.filter(hasTarget).map(targetDay));
     if (!days.size || days.size === 1 && days.has('')) return '';
     if (days.size > 1) return days.has('') ? '部分官网版本缺核对日期' : '官网版本分日核对';
-    return `官网版本核对日 ${[...days][0].slice(5)}`;
+    return `官网版本核对日 ${showDay([...days][0])}`;
   }
   function versionRow(r, timing, tier) {
     const review = r.review_decision, way = updateWay(r, timing), checked = targetDay(r);
@@ -281,7 +293,7 @@
     const current = isUninstalled(r) ? '未装' : version(r.current_version, '装的版本');
     const target = version(r.target_version ?? review?.target_version, '最新版本');
     const versions = `<span class="env-version">${current}${target !== '—' && (tier !== 'rest' || !isLatest(r)) && (r.relation !== 'equal' || current !== target) ? ` <span>→</span> ${target}` : ''}</span>`;
-    const checkedText = checked ? `${checked.slice(5)} 核对` : '';
+    const checkedText = checked ? `${showDay(checked)} 核对` : '';
     const state = nowState(r), decision = decisions[review?.status];
     const summary = review?.summary ? softwareField(review.summary, '审核摘要') : '';
     const reason = review?.reason ? softwareField(review.reason, '审核原因') : '';
@@ -324,15 +336,14 @@
   const DAILY_STEP = 10, DAY = 86400000;
   const refillNotes = {};
   let daily = null, dailyShown = DAILY_STEP;
-  const dayKey = at => new Date(at + 8 * 3600000).toISOString().slice(0, 10);
   function dailyChange(change, d) {
     const now = Date.parse(referenceTime('software') || new Date().toISOString());
     const recent = at => Number.isFinite(at) && now >= at && now - at < 7 * DAY;
     const date = Date.parse(`${change?.at}T00:00:00+08:00`);
-    if (Number.isFinite(date)) return { text: `${U.date(date)} 起用这版`, recent: recent(date) };
+    if (Number.isFinite(date)) return { text: `${showDay(date)} 起用这版`, recent: recent(date) };
     if (validAt(change?.after) && validAt(change?.by)) {
       const from = Date.parse(change.after), by = Date.parse(change.by);
-      const a = U.date(from), b = U.date(by);
+      const a = showDay(from), b = showDay(by);
       return { text: a === b ? `${a} 换成这版` : `${a} 到 ${b} 之间换成这版`, recent: recent(by) };
     }
     const start = Date.parse(d.started_at), seen = Date.parse(d.observed_at);
@@ -367,7 +378,7 @@
       const gap = row.official_comparison_gap;
       const comparison = { ...row.official_comparison, installed: row.installed, current_version: row.version };
       const comparable = !gap && !noVersion(comparison.target_version) && compared(comparison);
-      const day = validAt(comparison.checked_at) ? `${U.date(comparison.checked_at)} 核对` : '';
+      const day = validAt(comparison.checked_at) ? `${showDay(comparison.checked_at)} 核对` : '';
       const result = comparable ? ({ equal: '与官网相同', ahead: '比官网新', behind: '有新版' })[comparison.relation] : '比不了新旧';
       const target = comparable ? `官网最新版 ${field(comparison.target_version, '官网最新版')}` : gap ? field(gap, '不能比较的原因') : comparison.relation === 'channel_mismatch' ? relations.channel_mismatch : '比不了';
       const icon = appIcon(row.name);
@@ -378,7 +389,7 @@
         if (!dev || typeof dev !== 'object') continue;
         if (dev.installed === true && dev.version) {
           const devVer = field(dev.version, `${devLabel}版本`);
-          const devDay = validAt(dev.last_success_at || dev.at) ? `（${U.date(dev.last_success_at || dev.at)} 核对）` : '';
+          const devDay = validAt(dev.last_success_at || dev.at) ? `（${showDay(dev.last_success_at || dev.at)} 核对）` : '';
           peerCompact.push(`<span class="env-peer">${devLabel} ${devVer}</span>`);
           peerDetail.push(`${devLabel} ${devVer}${devDay}`);
         } else if (dev.installed === false) {

@@ -36,8 +36,9 @@
   const pausedText = (v, brk = ' ') => {
     const at = untilIso(v);
     if (!at) return '';
-    const d = new Date(T.stamp(at) + 8 * 3600000);
-    return T.dayKey(at) === today() ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日${brk}周${'日一二三四五六'[d.getUTCDay()]} ${T.clock(at)}`;
+    const d = new Date(T.stamp(at) + 8 * 3600000), key = T.dayKey(at);
+    const year = key.slice(0, 4) !== today().slice(0, 4) ? `${d.getUTCFullYear()} 年 ` : '';
+    return key === today() ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${year}${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日${brk}周${'日一二三四五六'[d.getUTCDay()]} ${T.clock(at)}`;
   };
   const pauseOf = d => list(d.provider_pauses).find(p => list(p.categories).includes(id));
   function pauseText(p) {
@@ -204,7 +205,7 @@
   }
   function excerptDelivery(d, c) {
     const date = T.dayKey(d.results_today?.from || d.at || state.shownAt);
-    const day = date && date !== today() ? date.slice(5) + ' ' : '今天';
+    const day = date && date !== today() ? (date.slice(0, 4) === today().slice(0, 4) ? date.slice(5) : date) + ' ' : '今天';
     const failed = c.ai_usage?.today_fallbacks, delay = c.ai_usage?.average_phone_delay_seconds;
     const result = known(failed) && d.ai_usage?.q !== 'unknown' ? `有 ${int(failed)} 次没写成摘要` : '没写成的次数没查全';
     const phone = known(delay) ? `手机通知平均晚 ${T.dec(delay)} 秒` : '还没记到手机通知的送达时间';

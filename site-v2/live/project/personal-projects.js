@@ -38,9 +38,10 @@
     const parsed = Date.parse(value);
     if (!Number.isFinite(parsed)) return unavailable();
     const parts = Object.fromEntries(beijing.formatToParts(parsed).map(part => [part.type, part.value]));
-    const day = `${parts.month}月${parts.day}日`;
-    if (precision === 'year') return `${parts.year}年${day}`;
-    return precision === 'day' || value.length === 10 ? day : `${day} ${parts.hour}:${parts.minute}`;
+    const nowYear = beijing.formatToParts(Date.now()).find(part => part.type === 'year').value;
+    const showYear = precision === 'year' || parts.year !== nowYear;
+    const day = `${showYear ? `${parts.year}年` : ''}${parts.month}月${parts.day}日`;
+    return precision === 'day' || precision === 'year' || value.length === 10 ? day : `${day} ${parts.hour}:${parts.minute}`;
   };
   const nearbyImages = new IntersectionObserver(entries => {
     for (const { target, isIntersecting } of entries) if (isIntersecting) {
@@ -105,7 +106,7 @@
     const replica = m.replica_history?.value, plugins = m.plugins?.value, themes = m.themes?.value;
     const active = themes?.current_active ?? (delta ? themes?.active : null);
     const comparison = add('comparison', '跟现在的 Steam 对得上吗', '', `<div class="pp-split">
-      <div><h3>现在谁在备份</h3><p>Steam 设置跟着系统盘整盘镜像一起备份</p><p class="pp-muted">每周单独备份 11月23日 起停用</p>${link('/live/backup/?id=system_images', '去备份页看系统盘镜像')}</div>
+      <div><h3>现在谁在备份</h3><p>Steam 设置跟着系统盘整盘镜像一起备份</p><p class="pp-muted">每周单独备份 2026年11月23日 起停用</p>${link('/live/backup/?id=system_images', '去备份页看系统盘镜像')}</div>
       <div><p>${esc(U.fieldText(m.saved_at?.label, viewer) || '这身打扮存下的日子')}<br>${saved}</p>
       <div class="pp-stats">${stat('多出', n(delta?.added))}${stat('改了', n(delta?.modified))}${stat('少了', n(delta?.deleted))}</div>
       ${detail(m.changes, '看改了哪些')}</div></div>`, m.changes, '这里比较已保存的 Steam 设置和现在的文件。游戏本体不在衣橱里。');
@@ -163,7 +164,7 @@
     add('contribution-snake', '贡献小蛇', coverage, `<div class="pp-stats">
       ${stat('最长一段连续', n(m.longest_streak?.value), '天')}${stat('最近一天有贡献', date(m.last_active?.value))}</div>
       <div class="pp-mirror">${stat('GitHub 生成', date(source?.at))}<b aria-hidden="true">→</b>${stat('本机取到', date(mirror?.value))}${old(mirror || source)}</div>
-      <a class="pp-snake-link" href="${fullSnake}" target="_blank" rel="noopener"><img class="pp-snake" data-preview-src="${snake}" width="1440" height="253" decoding="async" alt="GitHub 贡献小蛇，截图截至 11 月 29 日"><span>11 月 29 日预览 · 点开看最新贡献图 ›</span></a>`,
+      <a class="pp-snake-link" href="${fullSnake}" target="_blank" rel="noopener"><img class="pp-snake" data-preview-src="${snake}" width="1440" height="253" decoding="async" alt="GitHub 贡献小蛇，截图截至 2026 年 11 月 29 日"><span>2026 年 11 月 29 日预览 · 点开看最新贡献图 ›</span></a>`,
       mirror, '贡献天数、覆盖日期及图取同一次 GitHub 输出。本机每次取到后记成功时间。');
     const profile = m.image_kinds != null;
     const mark = value => value === unavailable() ? value : `<b class="pp-no-split">${esc(value)}</b>`;
@@ -238,7 +239,7 @@
       <div class="row__text"><p class="row__main"><span class="row__title">泡泡屏保 · 画面</span></p>
       <p class="row__sub">雨林壁纸上的彩色泡泡（旧场景示例）</p>
       <div class="acts"><a class="btn btn--sm" href="${bubbleImage}" target="_blank" rel="noopener" data-mo-press>打开画面</a></div></div>
-      <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">11-28 04:54</time></li>`);
+      <time class="pj-at" datetime="2026-11-28T04:54:53+08:00">2026-11-28 04:54</time></li>`);
     const note = board.querySelector('#artifacts [data-p="note"]')?.firstChild;
     const label = note?.data?.replace(/^共 ([\d,]+) 份/, '成品 $1 份，另有屏保画面 1 张');
     if (label && label !== note.data) note.data = label;

@@ -403,7 +403,7 @@
     artifactNote: '文件名和日期公开，认出来的字只在可信设备上打开。个别文件名对外换了说法。',
   });
   if (id === 'localocr') config.interfaceCard = 'interface';
-  if (id === 'proxyclean') config.interfaceNote = '三张图右下原有的“维护工具”入口 11月27日已撤下，图上已去掉。';
+  if (id === 'proxyclean') config.interfaceNote = '三张图右下原有的“维护工具”入口 2026年11月27日已撤下，图上已去掉。';
   if (id === 'sunshine-remote-streaming') config.historyInGrid = true;
   config.board = (data, viewer, graph, host, { route, records }) => {
     host.dataset.equipment = id;

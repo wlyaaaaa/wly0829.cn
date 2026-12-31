@@ -28,15 +28,17 @@
     const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value]));
     return { y: +f.year, m: +f.month, d: +f.day, time: `${f.hour}:${f.minute}` };
   };
-  const md = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日` : ''; };
-  const mdTime = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
+  const yearFmt = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' });
+  const currentYear = () => +yearFmt.format(new Date(window.Live?.clock?.() ?? Date.now()));
+  const md = at => { const z = zoned(at); return z ? `${z.y === currentYear() ? '' : `${z.y}年`}${z.m}月${z.d}日` : ''; };
+  const mdTime = at => { const z = zoned(at); return z ? `${md(at)}${z.time ? ` ${z.time}` : ''}` : ''; };
   const iso = z => `${z.y}-${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}`;
   const ymd = at => { const z = zoned(at); return z ? iso(z) : ''; };
   // 条数：十万以上写“约 X 万”（一百万以上取整），十万以下写原数（原来页上的 12,021 这类照旧看得到）
   const wan = n => n >= 1e6 ? `约 ${int(n / 1e4)} 万` : n >= 1e5 ? `约 ${+(n / 1e4).toFixed(1)} 万` : int(n);
   const tip = s => typeof s === 'string' && s.trim() ? ` title="${esc(s.trim())}"` : '';
   const keep = s => `<span class="hl-keep">${esc(s)}</span>`;
-  const prose = s => esc(s).replace(/增删|空档|\d{1,2}月\d{1,2}(?:–\d{1,2})?日(?: \d{2}:\d{2})?|\d[\d,]* (?:小时|天|条|份|种)/g, keep);
+  const prose = s => esc(s).replace(/增删|空档|(?:\d{4}年)?\d{1,2}月\d{1,2}(?:–\d{1,2})?日(?: \d{2}:\d{2})?|\d[\d,]* (?:小时|天|条|份|种)/g, keep);
   // —— 两版同一套（本人 11-24 禁令、11-27 22:23）：访客看不到的（后台给 {value:null, visibility:'owner', hidden_what}）在原位写
   //    “〔这是什么〕仅本人可见”（共用写法），不悄悄消失；本人版同一处按后台 visitor_labels 挂共用的“访客看不到”／“对外换了说法”签 ——
   let viewing = 'public';
@@ -75,7 +77,7 @@
   }
 
   // —— 现在是北京时间哪一天（实况读数时校准过的服务器时间）——
-  const todayIso = () => ymd(window.Live?.clock?.() || new Date().toISOString());
+  const todayIso = () => ymd(window.Live?.clock?.() || new Date(Date.now()).toISOString());
   const addDays = (s, n) => { const t = new Date(`${s}T00:00:00Z`); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
   const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 
@@ -114,9 +116,10 @@
     }
     cells.push('<i class="is-pad"></i>'.repeat(42 - pad - daysIn(y, m)));   // 每个月都占 6 行，月份下面那行字对齐
     const sum = w.months?.[ym];
-    const label = last < w.start || first > today || !sum?.collected_days && !sum?.recorded_days ? '未开始'
-      : `记了 ${finite(sum?.recorded_days) ? sum.recorded_days : 0}/${finite(sum?.collected_days) ? sum.collected_days : 0} 天`;
     const quiet = last < w.start || first > today;
+    const label = quiet ? '未开始'
+      : !sum?.collected_days && !sum?.recorded_days ? '待收集'
+      : `记了 ${finite(sum?.recorded_days) ? sum.recorded_days : 0}/${finite(sum?.collected_days) ? sum.collected_days : 0} 天`;
     return `<li class="hl-month${quiet ? ' is-quiet' : ''}"><p class="hl-month__name">${m}月</p><div class="hl-cal" role="img" aria-label="${esc(`${m}月：${label}`)}">${cells.join('')}</div><p class="hl-month__sum">${esc(label)}</p></li>`;
   }
   // 图例里“还没收集”后面写这一年哪几天（程序按数据算）
@@ -131,7 +134,7 @@
     return spans.map(([from, to]) => {
       if (from === to) return md(from);
       const a = zoned(from), z = zoned(to);
-      return a.m === z.m ? `${a.m}月${a.d}–${z.d}日` : `${md(from)}–${md(to)}`;
+      return a.y === z.y && a.m === z.m ? `${a.y === currentYear() ? '' : `${a.y}年`}${a.m}月${a.d}–${z.d}日` : `${md(from)}–${md(to)}`;
     }).join('、');
   }
   function statsHtml(v) {
@@ -187,7 +190,16 @@
     if (wide.nextElementSibling !== boardEl || wide.parentNode !== boardEl.parentNode) boardEl.before(wide);
     const today = todayIso();
     const first = w?.start ? +w.start.slice(0, 4) : null, last = +today.slice(0, 4);
-    if (year == null || first == null || year < first || year > last) year = last;
+    if (year == null || first == null || year < first || year > last) {
+      const dataYears = [];
+      const through = ymd(w?.collected_through);
+      if (through) dataYears.push(+through.slice(0, 4));
+      for (const [ym, sum] of Object.entries(w?.months || {})) {
+        if (/^\d{4}-\d\d$/.test(ym) && (sum?.collected_days > 0 || sum?.recorded_days > 0)) dataYears.push(+ym.slice(0, 4));
+      }
+      const valid = dataYears.filter(y => Number.isFinite(y) && (first == null || y >= first) && y <= last);
+      year = valid.length ? Math.max(...valid) : last;
+    }
     const sig = JSON.stringify([w, stats, year, today, viewing, wearLock]);
     if (sig === drawn) return;
     drawn = sig;

@@ -436,17 +436,17 @@ svg.screen ~ .screen, svg.desktop ~ .desktop { visibility: visible; }
 .proof-table tr.matched td.rate { background-image: linear-gradient(to right, var(--green) var(--rate), #cde7d4 var(--rate)); }
 .automation tr > :first-child { width: 18%; }
 .automation tr > :nth-child(2) { width: 36%; }
-.fallback tr > :first-child, .gates tr > :first-child { width: 13%; }
+.fallback tr > :first-child, .gates tr > :first-child { width: 15%; }
 .commands tr > :first-child { width: 10.25%; }
 .commands tr > :nth-child(2) { width: 34.75%; }
 .hosts tr > :first-child { width: 10.7%; }
 .hosts tr > :nth-child(2) { width: 27.3%; }
 .hosts tr > :nth-child(3) { width: 33%; }
 .fallback tr > :nth-child(2) { width: 28%; }
-.fallback tr > :nth-child(3) { width: 39%; }
-.slash tr > :first-child { width: 9.5%; }
-.slash tr > :nth-child(2) { width: 34%; }
-.slash tr > :nth-child(3) { width: 30%; }
+.fallback tr > :nth-child(3) { width: 37%; }
+.slash tr > :first-child { width: 11.5%; }
+.slash tr > :nth-child(2) { width: 33%; }
+.slash tr > :nth-child(3) { width: 29%; }
 :is(.fallback,.hosts,.gates,.commands,.slash) tbody th { color: var(--leaf); }
 :is(.slash,.commands) code { display: inline-block; margin-block: .035em; max-width: 100%; }
 .slash tr:is(.located,:target) { background: var(--mint); }

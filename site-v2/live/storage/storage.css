@@ -123,7 +123,7 @@
 .dk-left > span { font-size: 12.5px; line-height: 18px; color: var(--muted); white-space: nowrap; }
 .dk-go { font-size: 18px; color: var(--muted); transition: transform .2s ease; justify-self: center; }
 .dk-row[open] .dk-go { transform: rotate(90deg); }
-.dk-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr); gap: 28px; padding: 6px 40px 18px 96px; }
+.dk-more { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 28px; padding: 6px 40px 18px 96px; }
 /* 没有文件夹读数或没有登记用途的盘少一栏：剩下那一栏照原宽，口径占剩下的（M683） */
 .dk-more--two { grid-template-columns: minmax(0, 1fr) minmax(0, 2.15fr); }
 .dk-more h4 { margin: 4px 0 8px; font-size: 13px; line-height: 18px; font-weight: 700; color: var(--ink); }
@@ -216,7 +216,7 @@
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
-.page--storage .resource-card.storage-mini .grp__name { margin: 0; font-size: 23px; line-height: 30px; font-weight: 800; }
+.page--storage .resource-card.storage-mini .grp__name { margin: 0; font-size: 23px; line-height: 30px; font-weight: 800; word-break: keep-all; text-wrap: balance; }
 .page--storage .resource-card.storage-mini .resource-head { min-height: 78px; padding: 20px 100px 12px 24px; box-sizing: border-box; }
 .page--storage #storage-totals-card .resource-head { padding-right: 24px; }
 .page--storage .resource-card.storage-mini .resource-head > .pj-note:empty { display: none; }
@@ -310,12 +310,13 @@
 .page--storage .storage-mini .pj-figs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
 .page--storage .storage-mini .pj-fig { min-width: 0; }
 .page--storage .storage-mini .pj-fig + .pj-fig { border-left: 1px solid var(--hair); padding-left: 16px; }
-.page--storage .storage-mini .pj-fig__v { font-size: 27px; line-height: 34px; font-weight: 800; overflow-wrap: anywhere; }
+.page--storage .storage-mini .pj-fig__v { font-size: clamp(19px, 1.85vw, 27px); line-height: 34px; font-weight: 800; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 .st-cloud { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: start; gap: 10px; padding: 8px 0; font-size: 13px; }
 .st-cloud__head { display: flex; align-items: flex-start; gap: 7px; }
 .st-cloud__logo { width: 20px; height: 20px; margin-top: 1px; object-fit: contain; flex: none; }
 .st-cloud + .st-cloud { border-top: 1px solid var(--hair); }
-.st-cloud > p { margin: 0; overflow-wrap: anywhere; }
+.st-cloud > p { margin: 0; overflow-wrap: anywhere; text-wrap: pretty; }
+.page--storage .resource-card .pj-note { text-wrap: pretty; }
 .st-cloud small { display: block; margin-top: 3px; color: var(--muted); font-size: 12px; font-weight: 500; }
 .st-cloud[aria-label="夸克网盘"] b small { color: #00A650; font-weight: 700; }
 /* 一条说明放得下时整条换行，比说明列宽的才在条内折行。 */

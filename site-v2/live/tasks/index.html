@@ -55,8 +55,10 @@
 #task-side > details > summary { font-size: 14px; cursor: pointer; color: var(--muted); }
 #upcoming { margin-bottom: 8px; }
 #upcoming > .part { margin: 0 0 6px; }
-#upcoming .row { grid-template-columns: 100px minmax(0, 1fr); min-height: 0; padding: 4px 0; font-size: 13px; line-height: 18px; }
+#upcoming .row { grid-template-columns: 112px minmax(0, 1fr); min-height: 0; padding: 4px 0; font-size: 13px; line-height: 18px; }
 #upcoming .row__meta { margin: 0; white-space: nowrap; font-variant-numeric: tabular-nums; }
+#upcoming .upcoming-task { min-width: 0; }
+#upcoming .upcoming-task > .live-mark { max-inline-size: none; }
 .page--tasks .task-private-title { display: inline-flex; align-items: baseline; gap: 4px; min-width: 0; max-width: 100%; }
 #upcoming .row--empty { grid-template-columns: 0 minmax(0, 1fr); }   /* 没有排程时那一句从栏左边起，不空出钟点那一列（M1377） */
 #upcoming summary { margin-top: 6px; font-size: 13px; }
@@ -86,10 +88,14 @@
   .page--tasks #groups .lb:not(.is-single) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page--tasks #groups .lb.task-pair:not(.is-single) > [data-key="vendor"]:nth-child(2n of .lb-card:not([hidden])) { grid-column: 1 !important; }
 }
+.page--tasks .lb-card__cols { padding-inline: 14px; column-gap: 6px; }
+.page--tasks .lb-card .lb-rows { padding: 0 6px; }
+.page--tasks .lb-card .lb-rows > .lb-row { padding-inline: 8px; column-gap: 6px; }
+.page--tasks .task-unit { display: inline-block; white-space: nowrap; }
 .page--tasks .task-compact { min-height: 46px; padding-block: 5px; }
 .task-compact .lb-cell--name p { margin: 0; }
 .task-compact .lb-cell--name { overflow-wrap: normal; }
-.task-compact .lb-cell--name > p:first-child { text-wrap: balance; }
+.task-compact .lb-cell--name > p:first-child { word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
 .task-compact .task-purpose { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* 任务名下面那行用途整句显示，放不下就换行，不截成“…”（M760） */
 .page--tasks .task-compact .task-purpose { white-space: normal; overflow: visible; text-overflow: clip; text-wrap: pretty; }

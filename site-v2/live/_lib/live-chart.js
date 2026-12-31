@@ -474,7 +474,12 @@
     return n;
   };
   const dateFormat = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const date = at => at ? dateFormat.format(new Date(at)).replace(dateFormat.format(new Date()).slice(0, 5), '') : '';
+  const date = at => {
+    if (!at) return '';
+    const s = dateFormat.format(new Date(at));
+    const prefix = dateFormat.format(new Date(window.Live?.clock?.() ?? Date.now())).slice(0, 5);
+    return s.startsWith(prefix) ? s.slice(5) : s;
+  };
   const md = d => date(d);
   function gapRange(from, to, bucketSeconds) {
     const start = new Date(from * 1000), end = new Date(to * 1000);
@@ -825,6 +830,13 @@
         let ticks = timeTicks(data.t0, data.t1).filter(([t, text]) => {
           const xx = x(t), half = textWidth(text) / 2;
           return xx - half >= first + startWidth && xx + half <= W - last - (kind === 'hero' ? endWidth : 6);
+        });
+        let prevRight = -Infinity;
+        ticks = ticks.filter(([t, text]) => {
+          const xx = Math.round(x(t)) + .5, half = textWidth(text) / 2;
+          if (xx - half < prevRight + 8) return false;
+          prevRight = xx + half;
+          return true;
         });
         if (kind === 'hero' && ticks.length > 4) ticks = ticks.filter((_, i) => i % Math.ceil(ticks.length / 4) === 0);
         for (const [t, text] of ticks) {

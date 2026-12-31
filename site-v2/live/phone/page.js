@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const U = window.LiveUI, V = window.LiveViz, C = window.LiveChart, Light = window.LiveLight, { esc, sp } = U;
-  const shortDate = U.date;
+  const bjDay = t => { if (typeof t === 'string' && /^\d{4}-\d\d-\d\d$/.test(t)) return t; const n = typeof t === 'number' ? t : Date.parse(t); return Number.isFinite(n) ? new Date(n + 8 * 3600000).toISOString().slice(0, 10) : ''; }, isTodayDay = t => { const d = bjDay(t); return !!d && d === bjDay(Date.now()); }, showDay = t => { const d = bjDay(t); return !d ? U.date(t) : d.slice(0, 4) === bjDay(Date.now()).slice(0, 4) ? d.slice(5) : d; }, shortDate = showDay;
   const SIM1_HUE = 'teal';
   U.date = window.LiveChart.date;
   const $ = id => document.getElementById(id), hero = $('hero'), part = k => hero.querySelector(`[data-part="${k}"]`);
@@ -83,16 +83,16 @@
     return `<p class="use-note">${sim} 系统流量限额 ${limit} · ${usage}${reset}</p>`;
   }
   const temperature = n => n == null ? unread() : typeof n === 'number' ? `${Number(n.toFixed(1))}℃` : sp(n);
-  const stamp = t => t && typeof t === 'object' ? sp(t) : t ? `${U.date(t)} ${U.time(t)}` : unread();
-  const humanText = text => window.LiveWait.hasAgainMark(text) ? text : sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : U.date(t)));
+  const stamp = t => t && typeof t === 'object' ? sp(t) : t ? `${showDay(t)} ${U.time(t)}` : unread();
+  const humanText = text => window.LiveWait.hasAgainMark(text) ? text : sp(sp(text ?? (pcOffline() ? missing : unread())).replace(/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})/g, stamp).replace(/\b\d{4}-\d{2}-\d{2}(?: \d{2}:\d{2}(?::\d{2})?)?\b/g, t => t.includes(' ') ? stamp(t.replace(' ', 'T') + '+08:00') : showDay(t)));
   function nightText(id, text) {
     if (id !== 'night_gap' || typeof text !== 'string') return text;
     // 旧包的 at 是手机执行时刻，不能据此推算哪一夜。
     const end = Date.parse(metric(id)?.period_date), dated = Number.isFinite(end);
-    if (dated && !pcOffline() && U.date(end) === U.date(Date.now())) return text;
-    const start = dated ? U.date(end - 86400000) : '';
+    if (dated && !pcOffline() && isTodayDay(end)) return text;
+    const start = dated ? showDay(end - 86400000) : '';
     return text.replaceAll('昨夜', dated ? `${start} 夜间` : '夜间')
-      .replace('昨晚', dated ? ` ${start}` : '晚上').replace(/今早|今天早上/, dated ? ` ${U.date(end)} 早上` : '次日早上');
+      .replace('昨晚', dated ? ` ${start}` : '晚上').replace(/今早|今天早上/, dated ? ` ${showDay(end)} 早上` : '次日早上');
   }
   function reading(id) {
     const m = metric(id), n = val(id);
@@ -115,7 +115,7 @@
       return stamp ? `${stamp} ` : unknown;
     }
     if (!at) return unknown;
-    return U.date(at) === U.date(Date.now()) ? '今天' : `${U.date(at)} `;
+    return typeof isTodayDay === 'function' ? (isTodayDay(at) ? '今天' : `${showDay(at)} `) : U.date(at) === U.date(Date.now()) ? '今天' : `${U.date(at)} `;
   }
   function networkDay(id) {
     return networkPrivate(metric(id)) ? '' : readingDay(id).trim();
@@ -139,7 +139,7 @@
   }
   function headText(d) {
     // 和实况首页手机卡同一套说法（主持 11-26 定）：调试连接和 Tailscale 都找不到手机才叫离线，只有调试连接断叫“电脑连不上手机”
-    const at = value => Number.isFinite(Date.parse(value)) ? `${U.date(value) !== U.date(Date.now()) ? `${U.date(value)} ` : ''}${U.time(value)}` : '';
+    const at = value => Number.isFinite(Date.parse(value)) ? `${!isTodayDay(value) ? `${showDay(value)} ` : ''}${U.time(value)}` : '';
     if (d?.presence?.state === 'offline') return at(d.offline_since) ? `手机 ${at(d.offline_since)} 起离线` : '手机离线';
     if (d?.state === 'offline') return `电脑连不上手机${at(d.offline?.since) ? ` · ${at(d.offline.since)} 起` : ''}`;
     const screenOn = val('screen_on');
@@ -577,7 +577,7 @@
     const sum = n => n >= 36000 ? `${Math.round(n / 3600)} 小时` : V.dur(n);
     const partialDay = day => day.elapsed_s < DAY - 1;
     const dayStart = day => Date.parse(`${day.date}T00:00:00+08:00`) / 1000;
-    const isToday = date => date === V.md(Date.now() / 1000);
+    const isToday = day => day?.date === bjDay(Date.now());
     const clock = day => U.time(iso(dayStart(day) + day.elapsed_s));
     const isPower = (st, lane) => st.id === 'shutdown' || st.id === 'sleep' && lane === 'computer';
     function legendHtml() {
@@ -632,7 +632,7 @@
       xs.style.paddingLeft = `${LEFT}px`; xs.style.setProperty('--bw', `${bw}px`); xs.style.setProperty('--gap', `${gap}px`);
       xs.innerHTML = data.days.map((day, i) => {
         const date = V.md(dayStart(day));
-        return `<span class="phone-days__lab${i === hover ? ' is-on' : ''}"><span class="phone-days__lanes"${i ? ' style="visibility:hidden"' : ''}>${lanes.map(([, name]) => `<small>${name}</small>`).join('')}</span>${esc(date)}${partialDay(day) && isToday(date) ? '<small>今天</small>' : ''}</span>`;
+        return `<span class="phone-days__lab${i === hover ? ' is-on' : ''}"><span class="phone-days__lanes"${i ? ' style="visibility:hidden"' : ''}>${lanes.map(([, name]) => `<small>${name}</small>`).join('')}</span>${esc(date)}${partialDay(day) && isToday(day) ? '<small>今天</small>' : ''}</span>`;
       }).join('');
     }
     function point(i, redraw = false) {
@@ -646,7 +646,7 @@
         const parts = data.states.filter(st => Number(day[lane][st.id]) > 0).map(st => `<span>${chip(st)}${esc(st.label)}<em>${esc(V.dur(Number(day[lane][st.id])))}</em></span>`);
         return `<small>${name}</small>${parts.join('') || '<span>没有记录</span>'}`;
       });
-      tip.innerHTML = `<b>${esc(date)} ${esc(V.weekday(t))}${partialDay(day) ? `（${isToday(date) ? '今天，' : ''}到 ${clock(day)}）` : ''}</b>${lines.join('')}`;
+      tip.innerHTML = `<b>${esc(date)} ${esc(V.weekday(t))}${partialDay(day) ? `（${isToday(day) ? '今天，' : ''}到 ${clock(day)}）` : ''}</b>${lines.join('')}`;
       tip.hidden = false;
       const band = (W - LEFT) / data.days.length, bw = Math.max(8, Math.min(band * .27, 30)), cx = LEFT + band * i + band / 2, w = tip.offsetWidth;
       const right = cx + bw + 14, left = cx - bw - 14 - w;
@@ -681,7 +681,7 @@
       let cutoff = '';
       if (last && partialDay(last)) {
         const date = V.md(dayStart(last)), time = clock(last);
-        const label = isToday(date) ? `今天（${date}）` : date;
+        const label = isToday(last) ? `今天（${date}）` : date;
         cutoff = `${label}的图只画到 ${time}。`;
       }
       const coverage = last ? data.states.flatMap(st => lanes.flatMap(([lane, name]) => {
@@ -817,7 +817,7 @@
         const categoryData = chartPrivate(categories) ? null : categories, appData = chartPrivate(apps) ? null : apps, appItems = appData?.items;
         const period = usagePeriod(categoryData, appData), rankPeriod = usagePeriod(appData, categoryData);
         shareSource = categories; usageItems = categoryData?.items;
-        const previous = (items, day) => items?.length && day && day !== '今天' && day.trim() !== U.date(Date.now());
+        const previous = (items, day) => items?.length && day && day !== '今天' && day.trim() !== bjDay(Date.now()) && day.trim() !== showDay(Date.now());
         const quiet = shownRanges[key] === '7d' || previous(usageItems, period) || previous(appItems, rankPeriod) ? '' : idleToday();
         const values = categoryData?.basis ? usageItems?.map(item => item.value).filter(Number.isFinite) : null;
         shareOptions.center = `${period}${categoryData?.center_label || '已归类应用用时'}`;
@@ -1006,8 +1006,8 @@
     const old = traffic?.state === 'stale' || trafficAt && traffic?.stale_after != null
       && (Date.parse(phoneVisitorAt) || Date.now()) - Date.parse(traffic.at) > traffic.stale_after * 1000;
     const trafficNote = [trafficAt && `截至 ${trafficAt}`, old && '旧读数'].filter(Boolean).join(' · ');
-    const monthAt = traffic?.at, monthDay = Number.isFinite(Date.parse(monthAt)) ? U.date(monthAt) : '';
-    const month = monthDay ? `${Number(monthDay.slice(-5, -3))} 月` : '本月';
+    const monthAt = traffic?.at, monthDay = Number.isFinite(Date.parse(monthAt)) ? bjDay(monthAt) : '';
+    const month = monthDay ? `${monthDay.slice(0, 4) === bjDay(Date.now()).slice(0, 4) ? '' : monthDay.slice(0, 4) + ' 年 '}${Number(monthDay.slice(5, 7))} 月` : '本月';
     const today = readingDay('traffic_today_mobile', pcOffline(), data('traffic_today_mobile'));
     const trafficFields = [
       ['traffic_today_mobile', `${today}移动流量`],
@@ -1219,7 +1219,7 @@
       const gaps = days.filter(d => d.phone?.unrecorded > 0 || d.phone?.pending > 0);
       if (!gaps.length) return '';
       const observed = days.reduce((s, d) => s + d.elapsed_s - (d.phone?.unrecorded || 0) - (d.phone?.pending || 0), 0);
-      return `手机用时在 ${gaps.map(d => d.date.slice(5)).join('、')} 没记全${Number.isFinite(observed) ? '，记录覆盖 ' + V.dur(observed) : ''}`;
+      return `手机用时在 ${gaps.map(d => showDay(d.date)).join('、')} 没记全${Number.isFinite(observed) ? '，记录覆盖 ' + V.dur(observed) : ''}`;
     }
     if (key === 'usage') return compareText(phone?.usage?.compare_text) || '';
     if (key === 'network') return val('net_kind') == null && !pcOffline() ? unread() : '';
@@ -1271,7 +1271,7 @@
     return typeof at === 'string' && Number.isFinite(Date.parse(at)) ? U.time(at) : '';
   }
   const chargingAt = () => metric('charging')?.source_at ?? metric('charging')?.at;
-  const readingStamp = at => phoneReadingTime(at) && (U.date(at) === U.date(Date.now()) ? U.time(at) : stamp(at));
+  const readingStamp = at => phoneReadingTime(at) && (isTodayDay(at) ? U.time(at) : stamp(at));
   function networkHistory(reading) {
     const at = reading?.source_at ?? reading?.at;
     // 与采集端同样按三个刷新周期判旧；断连时即使最后一笔刚到也不称为现在。
@@ -1477,7 +1477,7 @@
   function datedHeaderNote(value, at) {
     if (typeof value !== 'string' || !Number.isFinite(Date.parse(at))) return value;
     return value.replace(/((?:最近一次记录于|数据截[止至])\s*)(\d{1,2}:\d{2})(?!\d)/g,
-      (text, lead, time) => U.time(at) === time ? `${lead.trimEnd()} ${U.date(at)} ${time}` : text);
+      (text, lead, time) => U.time(at) === time ? `${lead.trimEnd()} ${showDay(at)} ${time}` : text);
   }
   function collectionLag(d) {
     if (pcOffline() || !['online', 'partial'].includes(d?.state) || ['offline', 'unknown'].includes(d.presence?.state) ||
@@ -1544,7 +1544,7 @@
     const noteHtml = value => U.fieldHtml(value, { name: '手机状态', place: 'body', kind: viewer });
     const lastOnline = lastOnlineNote(phone, pcOffline());
     const dated = pcOffline() || !!lastOnline || [phone?.why, ...(phone?.groups || []).map(g => g.why)]
-      .some(text => /(?:最近一次记录于|数据截[止至])\s*\d{1,2}-\d{2}\s+\d{1,2}:\d{2}/.test(sp(text)));
+      .some(text => /(?:最近一次记录于|数据截[止至])\s*(?:\d{4}-)?\d{1,2}-\d{2}\s+\d{1,2}:\d{2}/.test(sp(text)));
     const noteText = [...new Set([phoneStatusNote(phone, dated), unclear && '手机连接正在核对',
       noteHtml(dated ? datedHeaderNote(old || usageGap, phone?.state === 'offline' && old ? phone?.received?.last_at : screen?.source_at ?? screen?.at) : old || usageGap),
       headingGap && noteHtml(heading), nameMark('手机读数', phone?.metrics?.flatMap(m => [m.label, m.value]))].filter(Boolean))].join(' · ');

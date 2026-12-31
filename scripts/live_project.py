@@ -19,6 +19,12 @@ PUBLICATION_MARKER = re.compile(
     r'成品 ([a-f0-9]{12,64})，源码 ([a-f0-9]{7,40})[）)]$')
 
 
+def beijing_stamp(at):
+    dt = datetime.fromisoformat(at)
+    text = (dt.astimezone(BEIJING) if dt.tzinfo else dt).strftime('%Y-%m-%d %H:%M')
+    return text.removeprefix(f'{datetime.now(BEIJING).year}-')
+
+
 def read(path):
     return json.loads(Path(path).read_text(encoding='utf-8-sig'))
 
@@ -201,7 +207,7 @@ def save_views(root, paths, kind, metrics, at, scope, artifact, version, routes,
         if version is not None:
             data['versions'][kind] = version
             if data['versions'].get('build'):
-                text = data['times']['build'][:16].replace('T', ' ').removeprefix('2026-') + (' 组装好，这版已发布' if data['versions'].get('publication') == data['versions']['build'] else ' 组装好，尚未发布')
+                text = beijing_stamp(data['times']['build']) + (' 组装好，这版已发布' if data['versions'].get('publication') == data['versions']['build'] else ' 组装好，尚未发布')
                 data['metrics']['local_build'] = text
                 build_at = data['times']['build']
                 data['times']['version'] = max(build_at, data['times'].get('publication', build_at), key=datetime.fromisoformat)
@@ -263,7 +269,7 @@ def publication(root, record, dist, build_receipt, *, retained_skills=None):
     manifest = record['manifest']
     skills_html = retained_skills if retained_skills is not None else (dist / 'skills/index.html').read_bytes()
     released_build = build_readings(dist, build_receipt, manifest, skills_html.count(b'<a class="piece" id="s-'))
-    metrics = package(manifest, 'published_') | dict(published=at[:16].replace('T', ' ').removeprefix('2026-') + ' 成功发布并回读')
+    metrics = package(manifest, 'published_') | dict(published=beijing_stamp(at) + ' 成功发布并回读')
     artifact = dict(at=at, kind='published-site', title=f"已发布网站：{metrics['published_html_files']} 个 HTML 文件",
         recent_title='已发布的网站', recent_detail=f"本次发布包含 {metrics['published_html_files']} 个网页文件，入口可查看网站首页。",
         status='completed', public='same', source_commit=record.get('source_commit') or manifest.get('source_commit'),

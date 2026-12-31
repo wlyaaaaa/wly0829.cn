@@ -80,13 +80,21 @@
   word.style.setProperty('--n', chars.length);
 
   // 量这行字有多宽、每个字母离灯多远（字体载入后、窗口变了都重量一次）
+  function unzoomedWidth(el, zoom) {
+    if (typeof el.getBoundingClientRect !== 'function') return 0;
+    const rectW = el.getBoundingClientRect().width;
+    const baseW = Math.max(el.scrollWidth || 0, el.offsetWidth || 0);
+    // WebKit 在 CSS zoom 下可能返回未缩放的包围盒宽；按元素自身未缩放宽比对，避免反复除以 zoom 放大。
+    if (baseW > 0 && Math.abs(rectW - baseW) < Math.abs(rectW / zoom - baseW)) return rectW;
+    return rectW / zoom;
+  }
   function measure() {
     const first = chars[0];
     if (!first) return;
     const base = first.offsetLeft;
     const rawZoom = typeof getComputedStyle === 'function' ? parseFloat(getComputedStyle(bar).zoom) : 1;
     const zoom = rawZoom > 0 ? rawZoom : 1;
-    const rectW = typeof line.getBoundingClientRect === 'function' ? line.getBoundingClientRect().width / zoom : 0;
+    const rectW = unzoomedWidth(line, zoom);
     const rawW = Math.max(line.scrollWidth || 0, line.offsetWidth || 0, rectW || 0);
     if (!rawW) return;
     const w = Math.ceil(rawW) + 2;
@@ -110,32 +118,39 @@
     const gaps = 2 * (parseFloat(bs.columnGap) || 0);
     const rawZoom = parseFloat(bs.zoom);
     const zoom = rawZoom > 0 ? rawZoom : 1;
-    const [left, right] = groups.map(group => group.getBoundingClientRect().width / zoom);
+    const [left, right] = groups.map(group => unzoomedWidth(group, zoom));
     const named = (parseFloat(br.paddingLeft) || 0) + (lamp.offsetWidth || 0) + NAME_GAP + w + (parseFloat(br.paddingRight) || 0);
     const needed = Math.ceil(frame + left + named + right + gaps);
-    // 按固定页眉实际拿到的窗口宽度算，包含两侧边距，但不把纵向滚动条的留白算进去。
-    const room = Math.min(document.documentElement.clientWidth, window.innerWidth || Infinity) - 2;
+    // 按固定页眉实际拿到的宽度算（含两侧边距），扣掉 scrollbar-gutter 预留的滚动条槽宽。
+    const barW = typeof bar.getBoundingClientRect === 'function' ? bar.getBoundingClientRect().width : 0;
+    const boxRoom = barW > 0 ? Math.floor(barW + inset * zoom) - 2 : Infinity;
+    const vpRoom = Math.min(document.documentElement.clientWidth, window.innerWidth || Infinity) - 2;
+    const room = Math.min(vpRoom, boxRoom);
     if (!(room > 0)) return;
     if (room >= needed) bar.style.removeProperty('--fit-zoom');
     // 放大时才容许取整误差。内容一旦超宽就重算，页眉连同站名一起缩。
     else if (needed * zoom > room + .01 || needed * zoom < room - 2) bar.style.setProperty('--fit-zoom', room / needed);
   }
-  // 按钮换字、增减时，整组的自然宽度跟着变。
-  let scheduled = false;
+  // 按钮换字、增减时只重算整条缩放，不观察 line/bar 以免 WebKit 缩放触发 ResizeObserver 死循环。
+  let measureScheduled = false, fitScheduled = false;
   function scheduleMeasure() {
-    if (scheduled) return;
-    scheduled = true;
-    const run = () => { scheduled = false; measure(); };
+    if (measureScheduled) return;
+    measureScheduled = true;
+    const run = () => { measureScheduled = false; fitScheduled = false; measure(); };
     if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
     else run();
   }
-  const sized = new ResizeObserver(scheduleMeasure);
-  sized.observe(line);
-  const pills = new MutationObserver(scheduleMeasure);
+  function scheduleFit() {
+    if (fitScheduled || measureScheduled) return;
+    fitScheduled = true;
+    const run = () => { fitScheduled = false; fit(); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else run();
+  }
+  const sized = new ResizeObserver(scheduleFit);
+  const pills = new MutationObserver(scheduleFit);
   groups.forEach(group => pills.observe(group, { childList: true, subtree: true, characterData: true }));
   groups.forEach(group => sized.observe(group));
-  sized.observe(bar);
-  sized.observe(document.documentElement);
 
   const TOP = 12;     // 离顶上这么近都算“在最顶上”
   const JITTER = 6;   // 小于这个的抖动不算滑动

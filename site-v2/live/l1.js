@@ -1762,7 +1762,7 @@
         const name = { secondary: '笔记本', secondary_laptop: '笔记本', remote: '远程' }[x.id] || sp(x.label || x.name || x.title || x.text) || x.id;
         // 笔记本连不上时和旁边手机一样写从几点起（后台 offline_since，M918）
         const offSince = x.state === 'offline' && x.id === 'secondary_laptop' && Number.isFinite(Date.parse(x.offline_since))
-          ? `\u00a0· ${U.date(x.offline_since) !== U.date(Date.now()) ? `${U.date(x.offline_since)} ` : ''}${U.time(x.offline_since)} 起` : '';
+          ? `\u00a0· ${day(x.offline_since) !== day(window.Live?.clock?.() ?? Date.now()) ? `${U.date(x.offline_since)} ` : ''}${U.time(x.offline_since)} 起` : '';
         // 笔记本的本轮连接读数晚了，还能显示后台留的最近一次在线时间。
         const lastOnline = x.availability === 'unavailable' && ['secondary', 'secondary_laptop'].includes(x.id) && recordStamp(x.last_online);
         // 状态内部的“·”照旧，各台设备之间由设备行的间距分开。
@@ -1776,7 +1776,7 @@
             const tail = status.slice('状态还没读到'.length).replace(/^\u00a0·\s*/, '');
             return `<a class="kv__link kv-device-state" style="display:block;max-inline-size:100%;white-space:normal" href="${esc(route('/live/laptop/'))}">${tail ? `${esc(name + '状态还没读到')}<wbr><span class="live-unit">（${esc(tail)}） ›</span>` : U.withChevron(esc(name + '状态还没读到'), true)}</a>`;
           }
-          const reading = (name + status).match(/^(.*?) ((?:\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
+          const reading = (name + status).match(/^(.*?) ((?:(?:\d{4}-)?\d{1,2}-\d{2} )?\d{1,2}:\d{2}(?::\d{2})?(?: 起)?)$/);
           const label = reading ? `${fittedLine(esc(reading[1]))} <wbr>${U.withChevron(esc(reading[2]))}`
             : U.withChevron(shutdown && !savedLaptop
               ? esc(name + status).replace(/读不到$/, '<span class="live-unit">读不到</span>') : esc(name + status), true);
@@ -2281,7 +2281,15 @@
       const m = snapshotMinute != null && savedReading(text).match(/(?:(\d{4})-)?(?:(\d\d)-(\d\d)\s+)?(\d\d):(\d\d)$/);
       if (!m) return false;
       const base = new Date(Date.parse(end) + 8 * 3600000);
-      const minute = (Date.UTC(m[1] ? +m[1] : base.getUTCFullYear(), m[2] ? m[2] - 1 : base.getUTCMonth(), m[3] ? +m[3] : base.getUTCDate(), +m[4], +m[5]) - 8 * 3600000) / 60000;
+      let y = m[1] ? +m[1] : base.getUTCFullYear();
+      const mo = m[2] ? m[2] - 1 : base.getUTCMonth();
+      let d = m[3] ? +m[3] : base.getUTCDate();
+      let minute = (Date.UTC(y, mo, d, +m[4], +m[5]) - 8 * 3600000) / 60000;
+      if (!m[1] && minute > snapshotMinute + 60) {
+        if (m[2]) y -= 1;
+        else d -= 1;
+        minute = (Date.UTC(y, mo, d, +m[4], +m[5]) - 8 * 3600000) / 60000;
+      }
       return minute >= snapshotMinute - 2;
     };
     // 手机连不上是总原因，卡头已经写了“电脑连不上手机 · 几点起”，各行自己标了截至：不再一组组列待补读数（M1841）

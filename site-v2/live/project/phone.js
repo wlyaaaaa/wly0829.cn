@@ -25,12 +25,13 @@
     const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value]));
     return { y: +f.year, m: +f.month, d: +f.day, time: `${f.hour}:${f.minute}`, day: `${f.year}-${f.month}-${f.day}` };
   };
-  const md = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日` : ''; };
-  const mdTime = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
-  const dash = day => { const z = zoned(day); return z ? `${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}` : ''; };
+  const thisYear = () => zoned(new Date().toISOString()).y;
+  const md = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}年`}${z.m}月${z.d}日` : ''; };
+  const mdTime = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}年`}${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
+  const dash = day => { const z = zoned(day); return z ? `${z.y === thisYear() ? '' : `${z.y}-`}${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}` : ''; };
   const todayDay = () => zoned(new Date().toISOString()).day;
   const isoText = t => typeof t === 'string' ? t.replace(/\b\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?/g, x => x.length > 10 ? mdTime(x) : md(x)) : '';
-  const shortParts = /(\d{1,2}月\d{1,2}日(?:起| \d\d:\d\d)?|\d\d:\d\d|\d[\d,.]*(?:[ \u00a0]*(?:分钟|小时|天|个))?|增删|空档|新装|卸载|亮屏|解锁)/g;
+  const shortParts = /((?:\d{4}年)?\d{1,2}月\d{1,2}日(?:起| \d\d:\d\d)?|\d\d:\d\d|\d[\d,.]*(?:[ \u00a0]*(?:分钟|小时|天|个))?|增删|空档|新装|卸载|亮屏|解锁)/g;
   const wrapShort = text => text.split(shortParts).map((part, i) => i % 2 ? `<span class="ph-keep">${esc(part)}</span>` : esc(part)).join('');
 
   // —— 访客看不到的值（这页现在没有；以后接口真给了就照全站写法原位占位挂签，两版都挂）——
@@ -112,7 +113,7 @@
   function gridHtml(days, kinds) {
     if (!days.length) return '';
     const today = todayDay(), rows = ROWS.filter(([, k]) => kinds.includes(k));
-    const head = `<span class="ph-rl ph-rl--head" aria-hidden="true"></span>${days.map(d => d.date === today ? `<span class="ph-d is-today">今天</span>` : `<span class="ph-d">${esc(dash(d.date))}</span>`).join('')}`;
+    const head = `<span class="ph-rl ph-rl--head" aria-hidden="true"></span>${days.map((d, i) => d.date === today ? `<span class="ph-d is-today" title="${esc(d.date)}">今天</span>` : `<span class="ph-d" title="${esc(d.date)}">${esc(i === 0 || d.date.slice(0, 4) !== days[i - 1].date.slice(0, 4) ? dash(d.date) : d.date.slice(5))}</span>`).join('')}`;
     const body = rows.map(([field, key, name]) => {
       const vals = days.map(d => d[field]).filter(finite), max = Math.max(0, ...vals), min = Math.min(max, ...vals);
       const cells = days.map(d => {
@@ -125,7 +126,7 @@
       }).join('');
       return `<span class="ph-rl">${esc(name)}</span>${cells}`;
     }).join('');
-    const through = days.map(d => { const z = zoned(d.through); return `<span class="ph-t">${z ? (z.day !== d.date ? `<time>${esc(dash(z.day))}</time>` : '') + esc(z.time) : ''}</span>`; }).join('');
+    const through = days.map(d => { const z = zoned(d.through), dz = zoned(d.date); return `<span class="ph-t">${z ? (z.day !== d.date ? `<time>${esc(dz && z.y === dz.y ? z.day.slice(5) : dash(z.day))}</time>` : '') + esc(z.time) : ''}</span>`; }).join('');
     const at = days.findIndex(d => d.date === today);
     const ring = at >= 0 ? `<i class="ph-ring" style="grid-column:${at + 2};grid-row:2 / ${rows.length + 2}" aria-hidden="true"></i>` : '';
     return `<div class="ph-grid" style="--n:${days.length};--r:${rows.length}" role="table" aria-label="每天收到了什么">${head}${body}<span class="ph-rl ph-rl--t">收到至：</span>${through}${ring}</div>`;

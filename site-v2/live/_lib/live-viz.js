@@ -188,7 +188,7 @@
     const notes = new Map(), said = sp(line);
     for (const b of blocks || []) {
       if (summarizeCutoffs && b.state === 'unavailable') continue; // 仍由安全页原有的缺项提示处理。
-      const text = (b.text || '').replace(/数据截止 (?:\d{2}-\d{2} )?\d{2}:\d{2}/g, s => said.includes(sp(s)) ? '' : s).replace(/^[ ·]+|[ ·]+$/g, '');
+      const text = (b.text || '').replace(/数据截止 (?:(?:\d{4}-)?\d{2}-\d{2} )?\d{2}:\d{2}/g, s => said.includes(sp(s)) ? '' : s).replace(/^[ ·]+|[ ·]+$/g, '');
       if (!text || said.includes(sp(text)) || isOffline() && b.empty) continue;
       const entry = notes.get(text) || { ...b, text, names: [] }; entry.names.push(BLOCK_NAME[b.key] || name); notes.set(text, entry);
     }
@@ -197,7 +197,7 @@
     const render = b => wrap(b, `${names(b)} · ${esc(sp(b.text)).replace(/(?:数据)?截至 (?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}(?::\d{2})?/g, '<span class="live-unit">$&</span>')}`);
     const entries = [...notes.values()];
     if (summarizeCutoffs && !isOffline()) {
-      const dated = entries.filter(b => /^截至 \d{2}-\d{2} \d{2}:\d{2}$/.test(b.text) && !b.empty && !b.wait && b.state !== 'stale');
+      const dated = entries.filter(b => /^截至 (?:\d{4}-)?\d{2}-\d{2} \d{2}:\d{2}$/.test(b.text) && !b.empty && !b.wait && b.state !== 'stale');
       const at = b => Date.parse(b.source_at ?? b.window?.to ?? b.to ?? b.at);
       const latest = dated.reduce((top, b) => !top || at(b) > at(top) ? b : top, null);
       if (latest) {
@@ -282,7 +282,7 @@
   // —— 北京时间 ——
   const bj = (t) => new Date((t + BJ) * 1000);
   const pad2 = (n) => String(n).padStart(2, '0');
-  const md = (t) => { const d = bj(t); return `${d.getUTCFullYear() === bj(Date.now() / 1000).getUTCFullYear() ? '' : d.getUTCFullYear() + '-'}${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; };
+  const md = (t) => { const d = bj(t); return `${d.getUTCFullYear() === bj(new Date(window.Live?.clock?.() ?? Date.now()).getTime() / 1000).getUTCFullYear() ? '' : d.getUTCFullYear() + '-'}${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`; };
   const hm = (t) => { const d = bj(t); return `${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}`; };
   const weekday = (t) => WEEK[bj(t).getUTCDay()];
   const actualToday = t => !isOffline() && dayStart(t) === dayStart(new Date(window.Live?.clock?.() ?? Date.now()).getTime() / 1000);
@@ -703,7 +703,7 @@
       }
       if (!focusedMark && restart != null && (!marked || rDist <= mDist || (states[marked.state]?.id === 'unrecorded' && rDist <= 4))) {
         r.cursor.hidden = true;
-        const stamp = bj(restart).toISOString().slice(5, 19).replace('T', ' ');
+        const stamp = `${md(restart)} ${bj(restart).toISOString().slice(11, 19)}`;
         const before = spans.findLast(([t0]) => t0 < restart);
         showTip(r, `<b>开机或重启</b><span>${esc(stamp)} · ${isShutdown(states[before?.[1]]) ? '前面那段算关机' : '关机时刻不明'}</span>`, (box.left - hostBox.left) * scale + px, tipY, top, box, hostBox, scale);
         return;
@@ -1193,7 +1193,7 @@
     const series = meta.series?.find(s => s.id === id);
     const from = sec(series?.from ?? meta.from), to = sec(series?.to ?? meta.to);
     const short = actualToday(at) && !(to - from > 36 * 3600) && dayStart(at) === dayStart(Number.isFinite(to) ? to : Date.now() / 1000);
-    const time = Number.isFinite(at) ? `<time data-reading-id="${esc(id)}" data-at="${at}">${r.dateOnly ? md(at).slice(-5) : short ? hm(at) : md(at).slice(-5) + ' ' + hm(at)}</time>` : '';
+    const time = Number.isFinite(at) ? `<time data-reading-id="${esc(id)}" data-at="${at}">${r.dateOnly ? md(at) : short ? hm(at) : md(at) + ' ' + hm(at)}</time>` : '';
     const note = [time, field(r.caption)].filter(Boolean).join(' · ');
     const main = r.text != null ? field(r.text, '读数', 'body', true) : value == null ? missingReading(meta, true) : number
       ? surface === 'hero' || surface === 'weave' ? esc(fmt(value, unit)) : lowerBoundHtml(meta, fmtHtml(value, unit))

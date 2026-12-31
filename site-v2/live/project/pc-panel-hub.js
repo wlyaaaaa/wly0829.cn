@@ -59,11 +59,11 @@ if (heroPicture) {
   screens.className = 'ph-hero-screens';
   screens.innerHTML = `
     <figure class="ph-hero-vertical">
-      <figcaption><time datetime="2026-12-01T05:36:35+08:00">12月1日 05:36</time> 实拍</figcaption>
+      <figcaption><time datetime="2026-12-01T05:36:35+08:00">2026年12月1日 05:36</time> 实拍</figcaption>
     </figure>
     <figure>
       <div class="ph-hero-curve-frame"></div>
-      <figcaption><time datetime="2026-12-01T02:33+08:00">12月1日 02:33</time> 实拍</figcaption>
+      <figcaption><time datetime="2026-12-01T02:33+08:00">2026年12月1日 02:33</time> 实拍</figcaption>
     </figure>`;
   const vertical = heroPicture.querySelector('img');
   vertical.alt = '机箱竖屏';
@@ -135,7 +135,7 @@ function render(proj, viewer, graph, board, ctx) {
   const at = key => metrics.get(key)?.at;
   const vertical = screen(graph, 'turzx', '机箱竖屏', '它还在送画面吗，读数有没有缺？', badgeOf(metrics, 'elapsed_ms', ...metrics.keys()));
   const curved = screen(graph, 'hs2', '曲面屏', '上面现在有什么，它帮我挪走了多少窗口？', badgeOf(metrics, 'elapsed_ms', ...metrics.keys()));
-  const keepDates = html => html.replace(/（\d{1,2}月\d{1,2}日[^（）]*）/g, '<span class="ph-date">$&</span>');
+  const keepDates = html => html.replace(/（(?:\d{4}年)?\d{1,2}月\d{1,2}日[^（）]*）/g, '<span class="ph-date">$&</span>');
   if (!vertical.gallery) vertical.gallery = mountInterface(proj.id || 'pc-panel-hub', vertical.viz, keepDates,
     { embedded: true, figureHosts: [vertical.picture, curved.picture] });
 

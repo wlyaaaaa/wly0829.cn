@@ -30,8 +30,10 @@
 
   function date(at, short = false) {
     if (!at || !Number.isFinite(Date.parse(at))) return '';
-    const [m, d] = U.date(at).split('-');
-    return [short ? `${m}-${d}` : `${Number(m)}月${Number(d)}日`, U.time(at)].filter(Boolean).join(' ');
+    const parts = U.date(at).split('-');
+    const [y, m, d] = parts.length === 3 ? parts : ['', parts[0], parts[1]];
+    const dayText = short ? (y ? `${y}-${m}-${d}` : `${m}-${d}`) : `${y ? `${y}年` : ''}${Number(m)}月${Number(d)}日`;
+    return [dayText, U.time(at)].filter(Boolean).join(' ');
   }
 
   function cutoff(at, stale, label = '截止') {

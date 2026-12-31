@@ -105,7 +105,7 @@
 .lbp-tools > * { margin: 0; }
 .lbp-search { flex: none; flex-wrap: nowrap; }
 .lbp-search input { width: 420px; padding-left: 36px; background: rgb(255 255 255 / .72) no-repeat 12px 50% / 16px url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2374736d' stroke-width='2' stroke-linecap='round'><circle cx='10.8' cy='10.8' r='6'/><path d='M15.4 15.4l4.4 4.4'/></svg>"); }
-.lbp-tools .l2-filter select { max-width: 240px; padding-right: 30px; -webkit-appearance: none; appearance: none; background: rgb(255 255 255 / .72) no-repeat right 11px center / 11px url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2374736d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 4.5 6 8l3.5-3.5'/></svg>"); cursor: pointer; }
+.lbp-tools .l2-filter select { max-width: 240px; padding-right: 30px; -webkit-appearance: none; -moz-appearance: none; appearance: none; background: rgb(255 255 255 / .72) no-repeat right 11px center / 11px url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%2374736d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'><path d='M2.5 4.5 6 8l3.5-3.5'/></svg>"); cursor: pointer; }
 .lbp-tools__end { display: flex; align-items: center; gap: 2px; margin-left: auto !important; }
 .lbp-tools__end .more { margin: 0; translate: 0 0; }
 

@@ -84,7 +84,11 @@
     const step = 5 * 2 ** Math.max(0, Math.ceil(Math.log2(typical / 15)));
     const ceiling = 3 * step;
     const ticks = Array.from({ length: 4 }, (_, i) => `<span>${fmt(ceiling - i * step)}</span>`).join('');
-    const day = value => String(value).slice(5).replace('-0', '-').replace(/^0/, '').replace('-', '月') + '日';
+    const bjYear = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric' }).format(Date.now());
+    const day = value => {
+      const m = /^(\d{4})-(\d\d)-(\d\d)/.exec(String(value));
+      return m ? `${m[1] === bjYear ? '' : `${m[1]}年`}${+m[2]}月${+m[3]}日` : String(value);
+    };
     return `<div class="pp-chart" role="img" aria-label="近 30 天每日向程序交付次数，纵轴每格 ${step} 次">
       <div class="pp-y-axis" aria-hidden="true">${ticks}</div><div class="pp-plot">
       ${series.days.map((d, i) => {
@@ -104,9 +108,9 @@
     ['手机批准来回', '约 5–20 秒'],
     ['Windows 锁屏', '约 1 秒'],
     ['Windows 解锁屏幕', '约 2–5 秒'],
-    ['打开界面', '9.44 秒', '12月8日 · 实测'],
-    ['程序冷启动取用', '6.78 秒', '12月4日 · 实测'],
-    ['程序热启动取用', '1.38 秒', '12月4日 · 实测'],
+    ['打开界面', '9.44 秒', '2026年12月8日 · 实测'],
+    ['程序冷启动取用', '6.78 秒', '2026年12月4日 · 实测'],
+    ['程序热启动取用', '1.38 秒', '2026年12月4日 · 实测'],
   ];
 
   function password(add, m, d, viewer, ctx) {
@@ -173,7 +177,7 @@
       <small>${esc(cut(m.recovery_set?.at, stamp, '截至'))} · 恢复演练另算</small> ${link(route('/live/backup/?id=password_center_recovery_sets'), '副本详情 · 备份')}</section>`, '',
       '过期提醒按每天检查结果更新。恢复集完整表示登记的副本都已核对。');
     add('desktop-speed', '电脑上这几步有多快', '一次性快照',
-      `<div class="pp-speeds">${desktopTimings.map(([label, duration, moment = '12月1日 · 估算']) =>
+      `<div class="pp-speeds">${desktopTimings.map(([label, duration, moment = '2026年12月1日 · 估算']) =>
         `<div><b>${esc(label)}</b><strong>${esc(duration)}</strong><small>${esc(moment)}</small></div>`).join('')}</div>`, '',
       '估算按电脑已醒、验证设备已就绪。解开资料包含本人确认，手机批准包含来回等待，解锁屏幕从登录界面开始计。');
     history(add, ctx);
@@ -299,10 +303,12 @@
         if (cell(m, 'local_file')?.exists === false) return '';
         const at = cell(m, 'modified'), time = new Date(at);
         if (!at || !Number.isFinite(+time)) return '';
-        const parts = Object.fromEntries(new Intl.DateTimeFormat('zh-CN', {
-          timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
-        }).formatToParts(time).map(({ type, value }) => [type, value]));
-        return `<div class="pj-cell"><span class="pj-cell__k">最后改动</span><span class="pj-cell__v"><b>${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}</b></span></div>`;
+        const fmt = new Intl.DateTimeFormat('zh-CN', {
+          timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+        });
+        const parts = Object.fromEntries(fmt.formatToParts(time).map(({ type, value }) => [type, value]));
+        const nowYear = fmt.formatToParts(Date.now()).find(({ type }) => type === 'year').value;
+        return `<div class="pj-cell"><span class="pj-cell__k">最后改动</span><span class="pj-cell__v"><b>${parts.year === nowYear ? '' : `${parts.year}年`}${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}</b></span></div>`;
       },
       adapt: d => {
         d = { ...d, about: '给选定文件加密、解密，并核对备份能否恢复。' };

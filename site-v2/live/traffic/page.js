@@ -3,6 +3,9 @@
   'use strict';
   const U = window.LiveUI, Light = window.LiveLight, $ = id => document.getElementById(id), { esc, sp } = U;
   U.date = window.LiveChart.date;
+  const bjDay = at => { if (typeof at === 'string' && /^\d{4}-\d\d-\d\d$/.test(at)) return at; const n = typeof at === 'number' ? at : Date.parse(at); return Number.isFinite(n) ? new Date(n + 8 * 3600000).toISOString().slice(0, 10) : ''; };
+  const showDay = at => { const d = bjDay(at); return !d ? U.date(at) : d.slice(0, 4) === bjDay(Date.now()).slice(0, 4) ? d.slice(5) : d; };
+  const sameDay = (a, b) => { const x = bjDay(a), y = bjDay(b); return x && y ? x === y : U.date(a) === U.date(b); };
   const params = new URLSearchParams(location.search), hero = $('hero'), states = new Map();
   const route = href => { const url = new URL(href, location.href); if (params.has('fixture')) url.searchParams.set('fixture', params.get('fixture')); return url.pathname + url.search + url.hash; };
   document.querySelectorAll('.stage a[href^="/live/"]').forEach(a => { a.href = route(a.getAttribute('href')); });
@@ -57,15 +60,15 @@
     if (!d) { daily.set(null); $('days-quality').textContent = ''; $('days-note').hidden = true; return; }
     U.html($('curve-window'), [shownDays === '7' ? '近 7 天 · 小时均值' : `曲线画近 24 小时 · 小时均值，上面的总数从${totalDay(d)} 0 点算`, U.olderNote?.(d.curve?.at || d.at || d.curve?.to || d.to, d.curve || d)].filter(Boolean).map(esc).join(' · '));
     const keys = ['upload', 'download'], rows = d.days || [], quality = Object.fromEntries(keys.map(key => [key, rows.map(day => dayPartial(day, key, d) ? 'partial' : 'ok')]));
-    daily.set(d.days == null ? null : { labels: rows.map(day => ({ text: U.date(day.at || day.date), title: U.date(day.at || day.date) })), values: Object.fromEntries(keys.map(key => [key, rows.map(day => day[key] ?? null)])), quality });
+    daily.set(d.days == null ? null : { labels: rows.map(day => { const text = showDay(day.at || day.date); return { text, title: bjDay(day.at || day.date) || text }; }), values: Object.fromEntries(keys.map(key => [key, rows.map(day => day[key] ?? null)])), quality });
     let column = 0; const lower = rows.flatMap((day, i) => keys.flatMap(key => day[key] > 0 ? (++column, quality[key][i] === 'partial' ? [column] : []) : []));
     // 虚线框的柱子直接在图下说清：那天哪段没测到，实际只多不少（不用切到“近 7 天”看折线下的缺测）
     const gapsOf = day => { const start = Date.parse((day.date || day.at?.slice(0, 10)) + 'T00:00:00+08:00'), end = start + 86400000;
       return [...(d.curve?.gaps || []), ...(d.gaps || [])].map(g => [Math.max(start, Date.parse(g.from)), Math.min(end, Date.parse(g.to))]).filter(([a, b]) => a < b)
         .map(([a, b]) => `${U.time(new Date(a).toISOString())}–${b === end ? '24:00' : U.time(new Date(b).toISOString())}`); };
     const dashed = rows.filter((day, i) => keys.some(key => day[key] > 0 && quality[key][i] === 'partial')).map(day => {
-      const spans = [...new Set(gapsOf(day))], why = spans.length ? `${spans.join('、')} 没测到` : sp(day.gap || '') || (U.date(day.at || day.date) === U.date(Date.now()) ? '今天还没过完、有一段还没测到' : '有一段没测到');
-      return `${U.date(day.at || day.date)}（${why}）`; });
+      const spans = [...new Set(gapsOf(day))], why = spans.length ? `${spans.join('、')} 没测到` : sp(day.gap || '') || (sameDay(day.at || day.date, Date.now()) ? '今天还没过完、有一段还没测到' : '有一段没测到');
+      return `${showDay(day.at || day.date)}（${why}）`; });
     const notes = dashed.length ? [`虚线框的柱子是那天没测全，实际只会比画出来的多：${dashed.join('；')}`] : [];
     if (rows.length && d.month?.gap_details?.length) notes.push('柱图按小时记录和采样是否中断来标缺口。月记还列出偶尔没记到是哪个程序在用的时段，即使柱子没有虚线，也可能有这类漏记。');
     $('days-note').textContent = notes.join('。');
@@ -74,9 +77,9 @@
   }
   const bar = U.topbar({ ask: () => traffic ? `请看实况海外流量：上传 ${bytes(traffic.upload, partial(traffic, 'upload'))}，下载 ${bytes(traffic.download, partial(traffic, 'download'))}。请说明现在的情况。` : '' });
   const partial = (o, key) => o?.lower_bound === true || o?.at_least === true || o?.q === 'partial' && (!o.partial || o.partial.includes(key));
-  const when = at => at ? `${U.date(at)} ${U.time(at)}` : (U.offline?.() ? '' : U.collectionText());
+  const when = at => at ? `${showDay(at)} ${U.time(at)}` : (U.offline?.() ? '' : U.collectionText());
   const tightText = text => String(text).replace(/(\d) ([KMGT]?B(?:\/s)?)/g, '$1\u00a0$2').replace(/ · /g, '\u00a0· ');
-  const dayLabel = at => at && U.date(at) !== U.date(Date.now()) ? U.date(at) : '今天';
+  const dayLabel = at => at && !sameDay(at, Date.now()) ? showDay(at) : '今天';
   const totalDay = (d, cutoff) => dayLabel(d?.window?.from || d?.from || d?.window?.to || d?.to || d?.at || cutoff);
   function dayPartial(day, key, data) {
     if (partial(day, key) || day.partial?.includes(key)) return true;
@@ -84,9 +87,9 @@
     const start = Date.parse((day.date || day.at?.slice(0, 10)) + 'T00:00:00+08:00');
     if ([...(data.curve?.gaps || []), ...(data.gaps || [])].some(g =>
       Date.parse(g.from) < start + 86400000 && Date.parse(g.to) > start)) return true;
-    return !!today?.to && U.date(day.at || day.date) === U.date(today.to) && partial(today, key);
+    return !!today?.to && sameDay(day.at || day.date, today.to) && partial(today, key);
   }
-  const span = (from, to) => !from || !to ? U.collectionText("时间") : U.date(from) === U.date(to) ? `${U.time(from)}–${U.time(to)}` : `${when(from)}–${when(to)}`;
+  const span = (from, to) => !from || !to ? U.collectionText("时间") : sameDay(from, to) ? `${U.time(from)}–${U.time(to)}` : `${when(from)}–${when(to)}`;
   const coverage = d => [...new Set([d.from && d.to ? `读到 ${span(d.from, d.to)}` : '', d.note, d.q === 'partial' && ![d.why, d.month?.note, d.month?.gap].filter(Boolean).some(note => sp(note) === sp(d.gap)) ? d.gap : ''].filter(Boolean))].join(' · ');
   const programs = window.LiveViz.rank($('program-rank'), { unit: 'GB', mark: true, top: false, empty: '没有程序流量记录' });
   const details = $('program-details'), summary = details.querySelector('summary'), detailRows = $('program-detail-rows');
@@ -112,7 +115,7 @@
     const period = week ? '近 7 个自然日' : totalDay(d, cutoff);
     const basis = table?.basis?.replace(/^今日|^今天/, period) || `${period}已记录的海外代理流量`;
     $('program-title').textContent = [basis, '按代理计数归到程序'].join(' · ');
-    $('program-window').textContent = cutoff ? `数据截至 ${U.date(cutoff).slice(-5)} ${U.time(cutoff)}` : d ? '这份统计未标采集时刻' : '';
+    $('program-window').textContent = cutoff ? `数据截至 ${showDay(cutoff)} ${U.time(cutoff)}` : d ? '这份统计未标采集时刻' : '';
     if (!source.length && !separate) { programs.wait(Array.isArray(table?.rows ?? d?.programs) && d.q === 'ok' && d.upload === 0 && d.download === 0 && !table?.gap ? '这段时间没有海外流量' : d ? missing('traffic', table?.gap) : U.waitWord); return; }
     const measuredBytes = (value, lower, reason) => Number.isFinite(value) ? bytes(value, lower) : missing('traffic', reason);
     const rows = source.map(p => {

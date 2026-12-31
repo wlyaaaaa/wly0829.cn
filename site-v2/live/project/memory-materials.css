@@ -111,9 +111,6 @@
 @media (max-width: 520px) {
   #pj-hero.mm-hero .card__pic { width: min(48%, 165px); }
   #pj-hero.mm-hero .card__pic img { object-position: right 36%; }
-  .page--project:has(.pj-board--memory-materials) #topbar[data-fit="zoom"] {
-    zoom: min(calc(var(--fit-zoom, 1) * .95), calc(100vw / 620px));
-  }
   .page--project .stage:has(> .pj-board--memory-materials) { width: calc(100% - 24px); }
   .stage:has(> .pj-board--memory-materials) #pj-hero.card[data-pic] { --win: min(62%, 260px); }
   .page--project .stage:has(> .pj-board--memory-materials) #pj-hero .card__glass {

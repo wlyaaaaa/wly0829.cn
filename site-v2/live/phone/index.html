@@ -67,7 +67,8 @@ html .page--phone .grp__line { column-gap:.3em; }
 /* 页顶大字长了在词间折行，状态灯固定在第一行旁边，照实况首页手机卡；“至少”用小字灰字，跟各组大数里的一个样子（M1634） */
 .page--phone .card--machine .card__head { display:block; position:relative; padding-left:var(--gut); }
 .page--phone .card--machine .card__head > .lamp { position:absolute; left:0; top:15px; margin:0; }
-.page--phone .card--machine .head__lead { white-space:normal; overflow-wrap:normal; word-break:keep-all; }
+.page--phone .card--machine .head__lead { white-space:normal; overflow-wrap:break-word; word-break:keep-all; text-wrap:pretty; }
+.page--phone .grp__name { text-wrap:balance; }
 .page--phone .card--machine .card__head > .head__tail { margin-left:14px; white-space:nowrap; }
 .page--phone .card--machine .card__head > :is(.head__cutoff,.head__marker) { display:block; margin-left:0; }
 .page--phone :is(.head__keep,.phone-keep) { white-space:nowrap; }
@@ -93,7 +94,7 @@ html .page--phone .grp__line { column-gap:.3em; }
   column-gap:8px;
   line-height:20px;
 }
-.page--phone :is([data-key="usage"],[data-key="network"]) :is(.vz-rank__name,.vz-rank__label) { display:block; white-space:normal; overflow:visible; overflow-wrap:anywhere; }
+.page--phone :is([data-key="usage"],[data-key="network"]) :is(.vz-rank__name,.vz-rank__label) { display:block; white-space:normal; overflow:visible; overflow-wrap:anywhere; text-wrap:pretty; }
 .page--phone :is([data-key="usage"],[data-key="network"]) .vz-rank__name small { margin-inline-start:8px; white-space:nowrap; }
 .page--phone .phone-details + .use-note, .page--phone .use-note + h3 { margin-top:24px; }
 .page--phone :is(.grp__fv,.mach__tag,.vz-rank__v,.phone-details dd) { white-space:nowrap; overflow-wrap:normal; }

@@ -12,6 +12,7 @@
   background-size: cover, 72% auto; background-position: center, right 62%; background-repeat: no-repeat;
 }
 .laptop-hero__info { display: flex; align-items: flex-start; gap: 26px; max-width: 58%; }
+.laptop-hero__info > div { min-width: 0; }
 .laptop-hero__icon {
   display: grid; place-content: center; flex: 0 0 76px; height: 76px; border-radius: 50%;
   background: #f6eef9; box-shadow: 0 3px 10px #39285216; color: #865cba;
@@ -38,7 +39,7 @@
 .laptop-panel header { padding: 14px 25px; background: #edf4ef; }
 .laptop-panel + .laptop-panel header { background: #f7eff7; }
 #laptop-notes-title .laptop-icon { color: #865cba; background: #f9f1fa; }
-.laptop-panel h2 { gap: 13px; font-size: 23px; margin: 0; }
+.laptop-panel h2 { flex-wrap: wrap; gap: 4px 13px; font-size: 23px; margin: 0; }
 .laptop-panel h2 .laptop-icon { width: 48px; height: 48px; padding: 13px; border-radius: 50%; background: #f3fbf6; box-shadow: 0 2px 6px #332b3520; }
 .laptop-panel small { font-size: 16px; font-weight: 500; }
 .laptop-panel table { width: calc(100% - 60px); margin: 0 30px 16px; table-layout: fixed; font-variant-numeric: tabular-nums; }
@@ -62,7 +63,7 @@
 .laptop-remote thead th:first-child { width: 21%; }
 .laptop-remote thead th:nth-child(2) { width: 21%; }
 .laptop-remote table:has([data-clipboard-report]) thead th:nth-child(2) { width: 216px; }
-.laptop-remote tbody th { color: var(--ink); font-size: 16px; font-weight: 650; }
+.laptop-remote tbody th { color: var(--ink); font-size: 16px; font-weight: 650; word-break: keep-all; text-wrap: balance; }
 .laptop-remote td:nth-child(2) { font-size: 15px; overflow-wrap: normal; word-break: keep-all; }
 .laptop-remote td:last-child { color: var(--ink-soft); font-size: 15px; }
 .laptop-remote-clause { display: inline-block; max-width: 100%; word-break: keep-all; overflow-wrap: normal; }
@@ -70,6 +71,7 @@
 .laptop-remote i:is([data-state="ok"], [data-state="recovered"], [data-state="waiting"]) { background: #00a650; }
 .laptop-remote i[data-state="error"] { background: #ae5b2d; }
 .laptop-program { display: flex; align-items: center; gap: 13px; }
+.laptop-program > span { min-width: 0; text-wrap: pretty; }
 .laptop-program .laptop-icon { width: 25px; height: 25px; padding: 4px; border-radius: 7px; color: #4d5767; background: #edeef2; }
 .laptop-program .laptop-brand-icon { width: 25px; height: 25px; padding: 2px; border-radius: 7px; object-fit: contain; box-sizing: border-box; flex: none; }
 .laptop-notes { display: flex; flex: 1; flex-direction: column; list-style: none; margin: 0; padding: 6px 30px 16px; }

@@ -83,7 +83,12 @@
   // —— 小零件 ——
   const sum = (v, keys) => keys.reduce((a, h) => a + (known(v?.[h.id]) ? v[h.id] : 0), 0);
   const partial = (v, keys, lower = {}) => keys.some(h => !known(v?.[h.id]) || lower[h.id]);
-  const md = date => date ? `${date.slice(5, 7)}-${date.slice(8, 10)}` : '';
+  const todayKey = () => T.dayKey(window.Live?.clock?.() ?? new Date().toISOString());
+  const md = date => {
+    const k = dateKey(date);
+    if (!k) return '';
+    return /^\d{4}-\d\d-\d\d$/.test(k) && k.slice(0, 4) === todayKey().slice(0, 4) ? k.slice(5) : k;
+  };
   const sinceWord = start => start ? `${md(start)} 起` : '';
   const lead = (p, start) => p === 'all' ? (start ? sinceWord(start) : '一共') : PERIODS.find(x => x[0] === p)[1];
   const lastText = at => !at ? '' : /T/.test(at) ? `上次 ${T.when(at)}` : `上次 ${md(at)}`;
@@ -120,7 +125,8 @@
       const label = f ? (known(mine) ? int(mine) : '') : all > 0 ? int(all) : '';
       if (label !== '' && n <= 31) out += `<text class="ag-val${f ? ' is-focus' : ''}" x="${cx}" y="${top - 6}" text-anchor="middle"${f ? ` style="fill:${fam(f).color}"` : ''}>${label}</text>`;
       // 最后一天总标；按间隔标的那天离最后一天太近（两个日期会挤成“11-2111-24”）就少标这一个
-      if (i === n - 1 || i % step === 0 && (n - 1 - i) * w / n >= 40) out += `<text x="${cx}" y="${H - 7}" text-anchor="middle">${esc(md(r.date))}</text>`;
+      const tick = md(r.date);
+      if (i === n - 1 || i % step === 0 && (n - 1 - i) * w / n >= (tick.length > 5 ? 64 : 40)) out += `<text x="${cx}" y="${H - 7}" text-anchor="middle">${esc(tick)}</text>`;
     });
     out += `<line class="tp-axis" x1="${pad.l}" x2="${pad.l + w}" y1="${pad.t + h}" y2="${pad.t + h}"/>`;
     return `<svg class="tp-chart ag-cols" viewBox="0 0 ${W} ${H}" role="img" aria-label="按天">${out}</svg>`;
@@ -229,7 +235,7 @@
       ${chips()}
       ${rows.length ? bars(rows, hs, s, w)
         : `<p class="tp-empty">${missing.length === hs.length ? esc(missingText('这段时间的技能统计')) : '这段时间没记到用过技能。'}</p>`}${never}${more}
-      <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/\d{2}-\d{2} 起才有记录|没算进来/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
+      <div class="ag-mfoot"><p class="tp-small">${notes.length ? `${esc(notes.join('；')).replace(/(?:\d{4}-)?\d{2}-\d{2} 起才有记录|没算进来/g, '<span class="ag-keep">$&</span>')}。` : ''}</p>${T.link(s.href, '全部技能 ›')}</div></section>`;
   }
   window.AgentsMoved = {
     html(d, kind, opts = {}) {

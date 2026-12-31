@@ -18,11 +18,13 @@
   const F = (v, name) => T.field(v, viewer, name);
   const cn = v => id === 'message-review' ? R.catName(id, viewer)
     : viewer === 'owner' || typeof v !== 'string' ? v : v.replace(/^替你/, '替本人');
+  const today = () => T.dayKey(window.Live?.clock?.() ?? new Date().toISOString());
   const pausedText = v => {
     const t = typeof v === 'number' ? v * 1000 : T.stamp(v);
     if (!Number.isFinite(t)) return '暂停中';
-    const at = new Date(t).toISOString(), d = new Date(t + 8 * 3600000);
-    return T.dayKey(at) === T.dayKey(new Date().toISOString()) ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日 ${T.clock(at)}`;
+    const at = new Date(t).toISOString(), d = new Date(t + 8 * 3600000), key = T.dayKey(at);
+    const year = key.slice(0, 4) !== today().slice(0, 4) ? `${d.getUTCFullYear()} 年 ` : '';
+    return key === today() ? `暂停到今天 ${T.clock(at)}` : `暂停到 ${year}${d.getUTCMonth() + 1} 月 ${d.getUTCDate()} 日 ${T.clock(at)}`;
   };
   const card = (title, body, extra = '') => `<section class="tp-panel ah-card"${extra}><h2>${title}</h2>${body}</section>`;
   // 前端拼的句子接后台原句：前一句以中文标点收尾就直接接上，不多一个空格（M1444）

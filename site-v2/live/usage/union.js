@@ -55,8 +55,18 @@
       + (unknown ? `有 ${dur(unknown)}无法判断是否在用。` : '')
       + (used ? '各项时长分别按分钟取整。' : '');
   }
-  const date = iso => new Date(Date.parse(iso) + 8 * 3600000).toISOString().slice(5, 16).replace('T', ' ');
-  const period = w => `${date(w.from)}–${date(w.to)}`;
+  const bjStamp = ms => new Date(ms + 8 * 3600000).toISOString().slice(0, 16).replace('T', ' ');
+  const date = (iso, withYear = false) => {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return '';
+    const s = bjStamp(t), year = bjStamp(Date.now()).slice(0, 4);
+    return withYear || s.slice(0, 4) !== year ? s : s.slice(5);
+  };
+  const period = w => {
+    const a = Date.parse(w.from), b = Date.parse(w.to);
+    const cross = Number.isFinite(a) && Number.isFinite(b) && bjStamp(a).slice(0, 4) !== bjStamp(b).slice(0, 4);
+    return `${date(w.from, cross)}–${date(w.to, cross)}`;
+  };
   const windowSeconds = w => (Date.parse(w.to) - Date.parse(w.from)) / 1000;
   // 两段都记全了才比较；页头和下面这句用同一个判断。没有对比数据（旧数据包）时返回 null。
   function comparable(c) {

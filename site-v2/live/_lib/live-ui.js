@@ -163,18 +163,28 @@
       visible.map((part, i) => '<span>' + (i ? dot : '') + part + '</span>').join(' ') + '</span>';
   };
   // 只包展示文字；各宽度都把读数、完整时长、日期和时刻连在一起。
-  const nowrapWords = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
+  const nowrapWords = s => displayCutoff(esc(s)).replace(/AI[ \t]+在修[ \t]+\d+[ \t]+件|（(?:(?:记录到|截至|上次)\s*)?(?:(?:\d{4}-)?\d{1,2}-\d{2}\s+)?\d{1,2}:\d{2}(?::\d{2})?）|(?:还剩|共)\s*\d+(?:\.\d+)?\s*[GMKT]B|\d+[ \t]*(?:天|小时|分钟|秒|分)(?:[ \t]*\d+[ \t]*(?:天|小时|分钟|秒|分))+(?:前|后)?|\d{4}-\d{2}-\d{2}|\d{1,2}-\d{2}|\d{1,2}:\d{2}(?::\d{2})?|\d+×\d+|\d+(?:[.,]\d+)*[ \t]*(?:[GMKT]?B(?:\/s)?|kWh|ms|FPS|[GM]?Hz|W|%|℃|°C|小时|分钟|秒|分|天|个月|年|个|件|项|次|份|台|条|帧(?:\/秒)?)(?:前|后)?/g, '<span class="live-unit">$&</span>');
   // 汉字和数字、字母之间留一个空：后端给“2个在干”，页上写“2 个在干”
   const nowrap = s => hasAgainMark(s) ? s.split(/(\u2063[^\u2063]*\u2063)/).map((part, i) => i % 2 ? esc(part) : nowrapWords(part)).join('') : nowrapWords(s);
+  const nowMs = () => {
+    const c = window.Live?.clock?.();
+    const t = typeof c === 'number' ? c : typeof c === 'string' ? Date.parse(c) : NaN;
+    return Number.isFinite(t) ? t : Date.now();
+  };
   const sp = (s) => String(s && typeof s === 'object' ? fieldText(s) : typeof s === 'number' && !Number.isFinite(s) ? '' : s ?? '')
-    .replace(/数据截止 (\d{2}-\d{2}) (\d{2}:\d{2})/g, (s, d, t) => d === new Date(Date.now() + 8 * 3600000).toISOString().slice(5, 10) ? `数据截止 ${t}` : s)
+    .replace(/数据截止 (\d{2}-\d{2}) (\d{2}:\d{2})/g, (s, d, t) => d === new Date(nowMs() + 8 * 3600000).toISOString().slice(5, 10) ? `数据截止 ${t}` : s)
     .replace(/([一-鿿])([0-9A-Za-z])/g, '$1 $2')
     .replace(/([0-9A-Za-z%℃])([一-鿿])/g, '$1 $2');
 
   const clock = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const day = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit' });
-  const time = (at, precision = at?.at_precision) => { at = typeof at === 'object' && at ? at.at : at; return at && precision !== 'date' && !/^\d{4}-\d\d-\d\d$/.test(at) ? clock.format(new Date(at)) : ''; };
-  const date = (at) => (at = typeof at === 'object' && at ? at.at : at) ? day.format(new Date(at)).replace('/', '-') : '';
+  const fullDay = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const time = (at, precision = at?.at_precision) => { at = typeof at === 'object' && at && !(at instanceof Date) ? at.at : at; return at && precision !== 'date' && !/^\d{4}-\d\d-\d\d$/.test(at) ? clock.format(new Date(at)) : ''; };
+  const date = (at) => {
+    at = typeof at === 'object' && at && !(at instanceof Date) ? at.at : at;
+    if (!at) return '';
+    const d = fullDay.format(new Date(at));
+    return d.slice(0, 4) === fullDay.format(new Date(nowMs())).slice(0, 4) ? d.slice(5) : d;
+  };
   function onBeijingDayChange(update) {
     const dayMs = 86400000, local = () => Date.now() + 8 * 3600000;
     let day = Math.floor(local() / dayMs), timer;
@@ -263,7 +273,7 @@
     }
     const since = meta?.since || meta?.from || meta?.coverage?.from, at = Date.parse(since && !/(?:Z|[+-]\d\d:\d\d)$/.test(since) ? `${since}${since.length === 10 ? 'T00:00:00' : ''}+08:00` : since);
     if (Number.isFinite(at)) {
-      const start = new Date(at + 8 * 3600000).toISOString().slice(0, 10), year = new Date(Date.now() + 8 * 3600000).getUTCFullYear();
+      const start = new Date(at + 8 * 3600000).toISOString().slice(0, 10), year = new Date(nowMs() + 8 * 3600000).getUTCFullYear();
       return `从 ${start.startsWith(String(year)) ? start.slice(5) : start} 开始记`;
     }
     return `${label}${meta?.q || meta?.state || missing ? '这次没读到' : '加载中'}`;
@@ -446,7 +456,7 @@
     if (why && !shared && why !== data.text && !sameCutoffNote(why, cutoff) && !cutoffShown?.(why)) notes.push(fieldHtml(why, { name: '状态说明' }));
     const alert = data.alert_at;
     if (tone === 'red' && Number.isFinite(Date.parse(alert)) && !sp(why).includes('最后读到')) {
-      notes.push(`告警读到 ${nowrap([date(alert) !== date(Date.now()) && date(alert), time(alert)].filter(Boolean).join(' '))}`);
+      notes.push(`告警读到 ${nowrap([date(alert) !== date(nowMs()) && date(alert), time(alert)].filter(Boolean).join(' '))}`);
     }
     if (tone === 'gray') {
       if (!why && !cutoff && !shared) notes.push(nowrap(collectionText('', { ...data, source_at: at })));
@@ -1161,8 +1171,9 @@
       const left = [...failed, ...unsure, ...(!copied ? follow : [])];
       const savedText = ({ item, intent }) => {
         if (intent !== 'later') return CONFIRM_ITEM[intent].saved;
-        const r = receipts[item.id], when = r?.until ? date(r.until).split('-').map(Number).join('月') + '日 ' + time(r.until)
-          : String(r?.message || '').match(/(\d{1,2}月\d{1,2}日 \d{1,2}:\d{2}) 再提醒/)?.[1];
+        const r = receipts[item.id], parts = r?.until ? date(r.until).split('-').map(Number) : null;
+        const when = parts ? `${parts.length === 3 ? `${parts[0]}年` : ''}${parts.at(-2)}月${parts.at(-1)}日 ${time(r.until)}`
+          : String(r?.message || '').match(/((?:\d{4}年)?\d{1,2}月\d{1,2}日 \d{1,2}:\d{2}) 再提醒/)?.[1];
         return '已放到你放着' + (when ? '，' + when + ' 再提醒' : '');
       };
       const reportSaved = saved.filter(p => p.intent === 'close_report').length;
@@ -1483,7 +1494,7 @@
   function header() {
     const bar = document.getElementById('topbar');
     if (!bar) return;
-    const links = [['实况', '/live/'], ['原理', '/principles/'], ['规则', '/rules/'], ['技能', '/skills/'], ['项目', '/projects/']];
+    const links = [['实况', '/live/'], ['原理', '/principles/'], ['规则', '/rules/'], ['技能', '/skills/'], ['项目', '/projects/'], ['手册', '/guides/']];
     if (bar.querySelector('.brand')) {
       const addresses = new Map([...links, ['连接电脑', '/mcp/'], ['授权与状态', '/computer-access/']]);
       bar.querySelectorAll('.pill').forEach(a => { if (addresses.has(a.textContent.trim())) a.href = addresses.get(a.textContent.trim()); });

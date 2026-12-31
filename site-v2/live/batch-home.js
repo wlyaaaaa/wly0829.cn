@@ -230,7 +230,7 @@
     const at = ms => Math.max(0, Math.min(100, (ms - start) / DAY_MS * 100));
     // 柱子画到这一轮读数那一刻为止（as_of 所在那格只画到 as_of）；竖线在线时标此刻，断线或数不是今天的标读数那一刻
     const end = asOf != null ? at(asOf) : Math.min(100, Math.max(0, ...given.map(slots => slots.length)) / SLOTS * 100);
-    const t = Date.parse(now), today = !offline && Number.isFinite(t) && dayStart(window.Live?.clock?.() ?? new Date().toISOString()) === start;
+    const t = Date.parse(now), today = !offline && Number.isFinite(t) && dayStart(window.Live?.clock?.() ?? new Date(Date.now()).toISOString()) === start;
     const line = today ? Math.max(end, at(t)) : end;
     const lineAt = start + line / 100 * DAY_MS;
     return { hosts, top, start, end, line, any: given.length > 0,
@@ -322,7 +322,8 @@
     const site = h => typeof h === 'string' && h.startsWith('/live/') ? h : null;
     const num = (x, view) => ({ n: count(x?.count) ? x.count : null, href: site(x?.href) || `/live/ledger/?view=${view}` });
     // 今天没有到日子的：写下一件哪天看，用后台给的 next_due={date（北京日期）, href}；没有下一件时后台给 null
-    const nd = nl?.next_due, next = nd && /^\d{4}-\d\d-\d\d/.test(nd.date || '') ? { day: nd.date.slice(5, 10), href: site(nd.href) } : null;
+    const nd = nl?.next_due, nextDay = nd && /^\d{4}-\d\d-\d\d/.test(nd.date || '') ? nd.date.slice(0, 10) : '';
+    const next = nextDay ? { day: nextDay.slice(0, 4) === homeDay.format(new Date(window.Live?.clock?.() ?? Date.now())).slice(0, 4) ? nextDay.slice(5) : nextDay, href: site(nd.href) } : null;
     const oldest = d.oldest ? { ...d.oldest, title: d.oldest.title ?? d.oldest.plain_title ?? d.oldest.text } : null;
     // 一件也没有时卡上整句写“AI 暂无待跟事项”；手上有事但后台没挑出最久那件，就不写这一行（后台照给 oldest_text“现在没有 AI 正在跟的事”也不写，免得自相矛盾，M671）
     const oldestText = U.fieldHtml(d.oldest_text, { name: '跟得最久', kind: viewer });

@@ -33,7 +33,15 @@
       }
     }
   }
-  const nextAt = at => `${U.date(at) === U.date(window.Live?.clock?.() ?? Date.now()) ? '今天' : U.date(at)} ${U.time(at)}`;
+  const bjDay = at => {
+    const ms = typeof at === 'number' ? at : Date.parse(at);
+    return Number.isFinite(ms) ? new Date(ms + 8 * 3600000).toISOString().slice(0, 10) : '';
+  };
+  const nextAt = at => {
+    const day = bjDay(at), today = bjDay(window.Live?.clock?.() ?? Date.now());
+    const date = day && today && day === today ? '今天' : day && today && day.slice(0, 4) !== today.slice(0, 4) ? day : U.date(at);
+    return `${date} ${U.time(at)}`;
+  };
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
   const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(window.LiveWait.againMarksHtml(U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|正在读|正在准备/.test(sp(text)) || sp(text).includes(U.waitWord)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer })))}</p>` }] : [];
   const confirmedFailure = t => t.confirmed_failure === true && t.level === 'yellow' && t.last?.result === 'failed';
@@ -168,6 +176,8 @@
   const stateDot = (value, label = '') => `<i class="task-state-dot" data-state="${value}" ${label ? `role="img" aria-label="${label}"` : 'aria-hidden="true"'}></i>`;
   const missingTree = (reason = '', failed = false) => U.offline?.() ? '—' : U.waitMissing(nextReadAt, reason, failed);
   const taskTimeText = word => window.LiveWait.hasAgainMark(word) ? `<span class="task-missing">${esc(word)}</span>` : esc(word);
+  const scheduledTimeText = word => window.LiveWait.hasAgainMark(word) ? taskTimeText(word)
+    : esc(word).replace(/每\s*\d+\s*(?:分钟|小时|秒|天)|(?:\d+(?:\.\d+)?)\s*(?:分钟|小时|秒|天)|一次|每天|每小时|开机时|登录时|一直开着|有事才跑|叫了才跑|正在运行|已停用/g, '<span class="task-unit">$&</span>');
   const shortStatus = { ok: '成功', failed: '出错', warn: '要留意', running: '正在跑', skipped: '跳过', disabled: '停用', never: '没跑过', unknown: '—' };
   const ended = last => Number.isFinite(Date.parse(last?.end));
   const retainedResult = t => Number.isFinite(Date.parse(t.last_read_at)) && (ended(t.last) || ['ok', 'failed', 'warn'].includes(t.last?.result));
@@ -292,7 +302,7 @@
       return { key: t.id, cls: `row row--flat lb-row task-compact${issue ? ' is-attention' : ''}${fixing ? ' is-fixing' : ''}`, html:
         `<span class="lb-row__lamp">${stateDot(lamp, issue ? outcomeWord : fixing ? 'AI 在修' : shortStatus[lamp])}</span><div class="lb-cell lb-cell--name"><p>${U.labeledHtml(t, ['$', 'display_name', 'name'], '这项计划任务的名称', viewer, taskTitle(title, detail))}</p>${purpose ? `<p class="lb-sub task-purpose" title="${esc(fullPurpose)}">${U.labeledHtml(t, t.purpose != null ? 'purpose' : sentence ? 'text' : 'project_name', '这项计划任务的用途', viewer, keepTaskWords(purpose))}</p>` : ''}${verified}${fixNote}${keepTaskWords(why)}</div>${retryNote}
         <div class="lb-cell lb-cell--time task-last">${shownAt ? `<time>${lastLabel}${stamp(shownAt)}</time>` : ''}${lastState || issue ? `<span data-task-state${lastTitle}>${outcomeDot}${taskTimeText(outcomeWord)}</span>` : taskTimeText(missingTree(shown === 'unread' ? '上次运行结果这次没读到' : '', shown === 'unread'))}${oldAt && shown !== 'unread' && lastState ? `<small>（${esc(oldAt)} 的数）</small>` : ''}${running}${showWeek ? week(t) : ''}</div>
-        <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${taskTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
+        <div class="lb-cell lb-cell--time"><span data-task-state${triggerTitle}>${scheduledTimeText(scheduled)}</span></div><div class="row__acts">${actions}</div>` };
     }
     const nameBody = U.fieldHtml(name, { name: '自动任务', kind: viewer, marker: true });
     const nameNote = U.visitorPrivateText(title, viewer) ? '' : (/live-mark|trust-note/.test(nameBody) ? nameBody.slice(nameBody.startsWith(`${title} `) ? title.length + 1 : 0) : '') || U.visitorLabel(t, ['$', 'name', 'display_name'], '这个任务的名字', viewer);
@@ -453,7 +463,7 @@
     if (received == null) { waiting(d ? U.waitMissing(nextReadAt, U.fieldText(d.gap, viewer), d.read_error) : U.waitWord); taskHead(); if (d != null) { groupsRead.done(false); changesRead.done(false); } return; }
     d = page;
     vendorBackground(maintenance ? null : d.vendor_background);
-    const retain = maintenance && d.q !== 'ok' && !received.length && maintenanceRowsAt && U.date(maintenanceRowsAt) === U.date(now);
+    const retain = maintenance && d.q !== 'ok' && !received.length && maintenanceRowsAt && bjDay(maintenanceRowsAt) === bjDay(now);
     if (!retain) {
       rows = append ? [...new Map([...rows, ...received].map(t => [t.id, t])).values()] : received;
       if (maintenance) maintenanceRowsAt = rows.length ? dataAt : null;
@@ -579,7 +589,7 @@
     const changes = $('changes-box'), fill = !!unread && Array.isArray(page?.changes7) && page.changes7.length > 0;
     if (!changesTouched && changes.open !== fill && (fill || changesAuto)) { changes.dataset.auto = '1'; changes.open = changesAuto = fill; changes.toggleAttribute('data-filled', fill); }
     box.querySelector('.part').textContent = dataAt && !unread ? `${complete ? '24 小时排程' : '已读到的排程'} · ${nextAt(dataAt)} 起${complete ? '' : ' 24 小时'}` : '24 小时排程';
-    const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time>${taskTitle(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(t.id)}`))}${U.visitorLabel(t, ['$', 'name', 'display_name'], '即将运行的任务名称', viewer)}` });
+    const entry = t => ({ key: t.id, cls: 'row row--flat', html: `<time class="row__meta" datetime="${esc(taskNext(t))}">${nextAt(taskNext(t))}</time><span class="upcoming-task">${taskTitle(U.fieldHtml(taskName(t), { name: '自动任务', place: 'title', kind: viewer }), route(`/live/task/?id=${encodeURIComponent(t.id)}`))}${U.visitorLabel(t, ['$', 'name', 'display_name'], '即将运行的任务名称', viewer)}</span>` });
     const split = U.shouldFold(list.length - 6) ? 6 : list.length;
     const firstRows = list.length ? list.slice(0, split).map(entry)
       : unread ? empty(U.offline?.() ? U.offlineCardText('这块没存下来，连上后补上。') : U.waitMissing(nextReadAt, U.fieldText(page?.upcoming_gap, viewer), page?.read_error), keepTaskWords)   // 按词折，“自动”不拆开
@@ -740,7 +750,7 @@
   }
   const loadingBelowBanner = s => s.data == null && (s.offline ? s.phase === 'wait' || !!window.Live?.offlineLoading?.() : !!(s.meta?.sectionUnavailable && s.meta?.sectionLoading));
   function link(s) {
-    const dayChanged = s.now && U.date(s.now) !== U.date(now);
+    const dayChanged = s.now && bjDay(s.now) !== bjDay(now);
     const duePassed = maintenance && s.now && rows.some(t => {
       const due = Date.parse(taskNext(t));
       return due > Date.parse(now) && due <= Date.parse(s.now);
@@ -812,7 +822,7 @@
           if (clear || meta.at !== batchAt) resetGroups();
           viewer = kind; nextReadAt = meta.nextAt; batchAt = meta.at; now = meta.now || meta.at;
           dataAt = maintenance ? packet?.at : Object.hasOwn(packet || {}, 'roster_at') ? packet.roster_at : packet?.at ?? meta.at;
-          if (maintenance && U.date(page?.at) !== U.date(now)) readings.clear();
+          if (maintenance && bjDay(page?.at) !== bjDay(now)) readings.clear();
           const reading = scheduledRunning(packet);
           if (packet?.scheduled_counts && Object.hasOwn(packet.scheduled_counts, 'running')) runningReading = reading;
           else if (reading && (!runningReading || Date.parse(reading.at) >= Date.parse(runningReading.at))) runningReading = reading;
@@ -964,7 +974,7 @@
     const modern = Object.hasOwn(d, 'changes_window');
     const window = modern ? d.changes_window : Array.isArray(d.coverage) && d.coverage.find(c => c?.id === 'identity-changes');
     const start = Date.parse(window?.from), end = Date.parse(window?.to);
-    const from = Number.isFinite(start) ? U.date(window.from).replace(/(\d+)-(\d+)/, (_, month, day) => `${Number(month)} 月 ${Number(day)} 日`) : '';
+    const from = Number.isFinite(start) ? U.date(window.from).replace(/^(?:(\d{4})-)?(\d+)-(\d+)$/, (_, year, month, day) => `${year ? `${year} 年 ` : ''}${Number(month)} 月 ${Number(day)} 日`) : '';
     const since = modern && end - start >= 7 * 864e5 ? '近 7 天' : from ? `${from}起` : modern && Number.isFinite(end) ? `截至 ${U.date(window.to)}` : '已读';
     const title = since === '已读' ? '已读变化' : `${since}的变化${modern && Number.isFinite(start) && Number.isFinite(end) ? `（截至 ${U.date(window.to)} ${U.time(window.to)}）` : ''}`;
     const empty = `${since === '已读' ? '已读范围内' : since}没有任务变化`;

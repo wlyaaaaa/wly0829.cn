@@ -106,9 +106,9 @@
   // 按工时的北京自然日标注。昨天的截止是次日零点，不能当作统计日。
   function workDates(d) {
     const t = d.work_stats?.today, a = t?.activity, p = a?.periods?.today || a, y = a?.periods?.yesterday;
-    const now = T.dayKey(new Date().toISOString());
+    const now = T.dayKey(window.Live?.clock?.() ?? new Date().toISOString());
     const previous = date => Number.isFinite(Date.parse(date)) ? T.dayKey(new Date(Date.parse(date) - 86400000).toISOString()) : '';
-    const label = (date, target) => /^\d{4}-\d\d-\d\d$/.test(date) && date !== target ? date.slice(5) : '';
+    const label = (date, target) => /^\d{4}-\d\d-\d\d$/.test(date) && date !== target ? (date.slice(0, 4) === now.slice(0, 4) ? date.slice(5) : date) : '';
     const day = p?.date || T.dayKey(p?.window_start) || t?.date || T.dayKey(p?.as_of || a?.as_of || t?.as_of || d.work_stats?.as_of || d.at);
     const before = y?.date || T.dayKey(y?.window_start) || previous(T.dayKey(y?.as_of) || day);
     return { today: label(day, now), yesterday: label(before, previous(now)) };
@@ -428,13 +428,19 @@
       if (!surfaces.length) return keepWords(gone('入口核对记录'));
       const status = (value, old) => value === '生效' ? `<span><span class="ag-yes" role="img" aria-label="生效">✓</span>${old ? ' 旧版' : ''}</span>`
         : `<span>${value === '不生效' ? '不生效' : '没测过'}</span>`;
+      const normAt = v => typeof v === 'string' && /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d/.test(v) && !/(?:Z|[+-]\d\d:?\d\d)$/i.test(v) ? v.replace(' ', 'T') + '+08:00' : v;
+      const formatAt = (v, dateOnly = false) => {
+        const n = normAt(v), d = T.day(n);
+        if (!d) return v;
+        return dateOnly || /^\d{4}-\d\d-\d\d$/.test(v) ? d : `${d} ${T.clock(n)}`;
+      };
       const rows = surfaces.map(s => {
         const version = ruleVersion(s.rules_version);
         const old = version && local && Number(version.slice(1)) < Number(local.slice(1));
         const used = old ? `<br><span>${version}（${esc(T.day(s.rules_at))}）</span>` : '';
         const at = s.hook_at || s.checked_on;
-        const date = !at ? '还没跑过' : s.source === '官方说明' ? `<span>照官方说明，</span><time>${esc(at.slice(5, 10))} 查的</time>`
-          : `<time>${esc(at.slice(5, 16).replace('T', ' '))}</time>${used}`;
+        const date = !at ? '还没跑过' : s.source === '官方说明' ? `<span>照官方说明，</span><time>${esc(formatAt(at, true))} 查的</time>`
+          : `<time>${esc(formatAt(at))}</time>${used}`;
         return `<div class="ag-entry"><b>${F(s.surface, '入口')}</b>${status(s.rules, old)}${status(s.hooks)}<span>${date}</span></div>`;
       });
       return `<div class="ag-coverage"><div class="ag-entry-head"><span>入口</span><span>规矩</span><span>钩子</span><span>最近一次真跑到</span></div>${rows.join('')}</div>`;

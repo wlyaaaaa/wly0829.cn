@@ -49,13 +49,14 @@
     const b = blockMeta(d, 'summary');
     return b.window?.to || cutoff(b) || d?.at || at;
   }
+  const shortDay = (day, ref = beijing(Date.now()).slice(0, 10)) => day && ref && day.slice(0, 4) === ref.slice(0, 4) ? day.slice(5) : day;
   const powerDay = (d) => {
-    const day = dayOf(summaryCutoff(d));
-    return day && day !== beijing(Date.now()).slice(0, 10) ? day.slice(5) + ' ' : '今天';
+    const day = dayOf(summaryCutoff(d)), today = beijing(Date.now()).slice(0, 10);
+    return day && day !== today ? shortDay(day, today) + ' ' : '今天';
   };
   function stamp(t, day = beijing(Date.now()).slice(0, 10)) {
-    const date = dayOf(t);
-    return date && `${date === day ? '' : date.slice(5) + ' '}${window.LiveUI.time(t)}`;
+    const date = dayOf(t), today = beijing(Date.now()).slice(0, 10);
+    return date && `${date === day ? '' : shortDay(date, day || today) + ' '}${window.LiveUI.time(t)}`;
   }
   function dayParts(d) {
     const s = blockMeta(d, 'summary'), end = s.window?.to || cutoff(s);
@@ -173,7 +174,8 @@
   const gameFailed = (b) => read.readFailed || b?.read_error || failed(b?.state === 'unavailable' ? { ...b, state: '' } : b);
   const gameDay = t => {
     const day = beijing(t * 1000);
-    return `${+day.slice(5, 7)} 月 ${+day.slice(8, 10)} 日`;
+    const year = day.slice(0, 4) !== beijing(Date.now()).slice(0, 4) ? `${day.slice(0, 4)} 年 ` : '';
+    return `${year}${+day.slice(5, 7)} 月 ${+day.slice(8, 10)} 日`;
   };
   const gameReasons = {
     hardware_not_recorded: '没有电脑硬件采样，无法对照帧数和功率',
@@ -248,7 +250,8 @@
   function carbonNote(d, has) {
     const b = blockMeta(d, 'carbon'), w = b.window, from = dayOf(w?.from), to = dayOf(w?.to);
     const range = has && w?.label === '当月' && from && to;
-    const offset = from.slice(0, 4) === to.slice(0, 4) ? 5 : 0;
+    const todayYear = beijing(Date.now()).slice(0, 4);
+    const offset = from.slice(0, 4) === to.slice(0, 4) && from.slice(0, 4) === todayYear ? 5 : 0;
     const U = window.LiveUI, until = stamp(w?.to);
     const notes = readingNote(b, '月碳排', has).split(' · ').filter(note => !range ||
       note !== `截至 ${until}` && !U.sameCutoffNote(note, `数据截至 ${until}`) && !U.sameCutoffNote(note, `数据截至 ${stamp(w.to, '')}`));
@@ -387,7 +390,7 @@
             daily.hidden = days.length < 2;
             const absent = stats.filter((f) => f.value == null).map((f) => f.label); if (daily.hidden) absent.push(`每日${kind(data, 'days')}用电`); missing.hidden = off() || !absent.length; U.html(missing, missing.hidden ? '' : U.esc(`${absent.join('、')}：${unread()}`));
             if (!daily.hidden) bars.set({
-              labels: days.map(({ day }, i) => ({ text: i % 5 === 0 || i === days.length - 1 ? day.slice(5) : '', title: day })), values: { energy: days.map((r) => r.value) },
+              labels: days.map(({ day }, i) => ({ text: i % 5 === 0 || i === days.length - 1 ? shortDay(day) : '', title: day })), values: { energy: days.map((r) => r.value) },
               quality: { energy: days.map((r) => r.source !== '当天摘要' && !(instant(r.asOf) > instant(original)) && (S.partial(data?.days, 'energy') || S.partial(b, 'energy')) ? 'partial' : '') },
               notes: { energy: days.map((r) => {
                 const when = stamp(r.at, r.day), replaced = when && instant(r.at) !== instant(original);

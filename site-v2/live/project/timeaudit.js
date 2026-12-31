@@ -34,10 +34,11 @@
     const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value]));
     return { y: +f.year, m: +f.month, d: +f.day, time: `${f.hour}:${f.minute}` };
   };
-  const md = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日` : ''; };
-  const mdTime = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
+  const thisYear = () => zoned(new Date().toISOString()).y;
+  const md = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}年`}${z.m}月${z.d}日` : ''; };
+  const mdTime = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}年`}${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
   const hm = at => zoned(at)?.time || '';
-  const dash = at => { const z = zoned(at); return z ? `${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}` : ''; };
+  const dash = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}-`}${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}` : ''; };
   const dayNo = at => { const z = zoned(at); return z ? Date.UTC(z.y, z.m - 1, z.d) / 864e5 : NaN; };
   const todayNo = () => dayNo(new Date().toISOString());
   const isToday = at => dayNo(at) === todayNo();
@@ -128,8 +129,9 @@
     const top = clip || sorted[0] || 1;
     const bars = list.map((d, i) => {
       const x = mins[i], over = clip && x > clip, h = Math.max(4, Math.min(1, x / top) * 100), today = isToday(d.date);
-      const label = today ? '今天' : d.date.slice(5);
-      const title = typeof d.text === 'string' && d.text ? d.text : `${label}：没记上 ${one(x)} 分钟`;
+      const fullLabel = today ? '今天' : dash(d.date);
+      const label = today ? '今天' : i === 0 || d.date.slice(0, 4) !== list[i - 1].date.slice(0, 4) ? fullLabel : d.date.slice(5);
+      const title = typeof d.text === 'string' && d.text ? d.text : `${fullLabel}：没记上 ${one(x)} 分钟`;
       return `<li class="ta-bar${over ? ' is-over' : ''}${today ? ' is-today' : ''}" title="${esc(title)}"><span class="ta-bar__v">${esc(one(x))} 分</span><span class="ta-bar__plot"><i style="height:${h.toFixed(1)}%"></i></span><span class="ta-bar__x">${esc(label)}</span></li>`;
     }).join('');
     return `<ol class="ta-bars" aria-label="最近 ${list.length} 天每天没记上几分钟">${bars}</ol>`;

@@ -28,9 +28,10 @@
     const f = Object.fromEntries(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(t)).map(p => [p.type, p.value]));
     return { y: f.year, m: +f.month, d: +f.day, time: `${f.hour}:${f.minute}` };
   };
-  const md = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日` : ''; };
-  const mdTime = at => { const z = zoned(at); return z ? `${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
-  const dash = at => { const z = zoned(at); return z ? `${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}${z.time ? ` ${z.time}` : ''}` : ''; };
+  const thisYear = () => zoned(new Date().toISOString()).y;
+  const md = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}年`}${z.m}月${z.d}日` : ''; };
+  const mdTime = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}年`}${z.m}月${z.d}日${z.time ? ` ${z.time}` : ''}` : ''; };
+  const dash = at => { const z = zoned(at); return z ? `${z.y === thisYear() ? '' : `${z.y}-`}${String(z.m).padStart(2, '0')}-${String(z.d).padStart(2, '0')}${z.time ? ` ${z.time}` : ''}` : ''; };
   const cutoff = at => md(at) ? `截止 ${md(at)}` : '';
   const dayMs = at => { const z = zoned(at); return z ? Date.UTC(+z.y, z.m - 1, z.d) : NaN; };
   const today = () => { const z = zoned(new Date().toISOString()); return Date.UTC(+z.y, z.m - 1, z.d); };
