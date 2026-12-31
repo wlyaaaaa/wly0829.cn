@@ -388,6 +388,11 @@
       remember(null); waiting([], false); setOpen(null);
       return toast(false, '上次的结果确认不了', '请核对' + remoteNames[old.target] + ' 的状态');
     }
+    if (!old.action) {
+      message(''); remember(null); waiting([], false);
+      if (openKey === old.key) setOpen(null);
+      return toast(false, '上次的结果确认不了', '请看现在的状态');
+    }
     const key = ({ 'personal-data': 'pd', unrestricted: 'ur', windows: 'win', 'windows-unlock': 'win' })[old.action];
     const unlock = old.action === 'windows-unlock', needsCode = unlock || key === 'pd' || meta.viewer?.kind !== 'owner';
     const grant = state?.[fields[key]];
@@ -401,10 +406,10 @@
     } else if (key && needsCode && again) openLock(key);
     else if (openKey === key) setOpen(null);   // 不再开码框时，收起刚才写着“结果还没确认”的那一栏
   }
-  // 锁定、结束、锁屏、解锁、取消的结果没出来：起头那几次查完以后，每 30 秒再查一次原号，直到出结果或查不到，
+  // 锁定、结束、锁屏、解锁、取消和授权办理的结果没出来：起头那几次查完以后，每 30 秒再查一次原号，直到出结果或查不到，
   // 不靠刷新或切回这个标签页（页面写着“会自己再核对”）。只查不重办
   let recheckTimer = 0;
-  function recheckLater() { clearTimeout(recheckTimer); recheckTimer = setTimeout(() => { if (pending?.action || pending?.cancel_unconfirmed) query(); }, 30000); }
+  function recheckLater() { clearTimeout(recheckTimer); recheckTimer = setTimeout(() => { if (pending && !disconnected) query(); }, 30000); }
   const cancelWaiting = '已提交取消，还没等到结果';
   function cancelResult(value, submitted) {
     if (['cancelled', 'succeeded', 'partial'].includes(value?.state)) return receipt(value);
@@ -428,7 +433,10 @@
       const path = '/requests/' + encodeURIComponent(old.request_id);
       let value = await apiRequest(base, path);
       if (pending !== old) return;   // 查的途中这次请求已经有了结果（比如“取消请求”先回了话），这次查到的不再算数
-      if ((old.action || old.cancel_unconfirmed) && value.error === 'public_request_not_found') return lost(old);
+      if (!cancel && value.error === 'public_request_not_found') {
+        if (!old.action && old.factor_submitted === false) { message('码还没提交，请重新办。'); remember(null); return; }
+        return lost(old);
+      }
       if (old.target) return remoteReceipt(value);
       if (cancel) {
         if (value.csrf_token && grantResultNeedsQuery(value)) {
@@ -448,11 +456,11 @@
       else if (old.cancel_unconfirmed && error?.data?.error === 'public_request_not_found') lost(old);
       else if (old.cancel_unconfirmed) message(cancelWaiting);
       else if (!pending?.action && canRestartUnsubmittedGrant(pending, null, error)) { message('码还没提交，请重新办。'); remember(null); }
-      else if (pending?.action && error?.data?.error === 'public_request_not_found') lost(pending);
+      else if (error?.data?.error === 'public_request_not_found') lost(pending);
       else if (pending?.action === 'windows-unlock') windowsUnlockReceipt = '解锁结果待确认';
       else message(unsure);
     }
-    finally { busy = false; if (cancel || !pending) refreshAccess(); render(); if (pending?.action || pending?.cancel_unconfirmed) recheckLater(); }
+    finally { busy = false; if (cancel || !pending) refreshAccess(); render(); if (pending) recheckLater(); }
   }
   function canRetryPending(key) {
     return !!pending && !pending.action && !pending.cancel_unconfirmed && pending.key === key && pending.state === 'pending' && pending.request_created && pending.factor_submitted === false;
@@ -528,7 +536,7 @@
     }
     finally { busy = false; waiting([], false); refreshAccess(); render(); if (openKey) refreshCooldown(); if (pending) recovery.start(); }
   }
-  const recovery = createGrantRecovery(() => query(), { canQuery: () => !local && !!pending && !busy && !cancelling });
+  const recovery = createGrantRecovery(() => query(), { canQuery: () => !local && !!pending && !busy && !cancelling && !disconnected });
   // Windows 解锁：配对和没配对的设备都输六位码；正文只有请求号和码，不附状态版本
   async function unlockWindows(code) {
     if (local) return entry();
@@ -1275,7 +1283,8 @@
         }
       }
       if (id && !enabled) note(!uuid.test(id) ? '临时验证链接不完整，请从原对话重新打开。'
-        : reading || disconnected ? '正在读取临时验证申请…' : '请在已配对的本人设备上打开临时验证链接。');
+        : disconnected ? (accessRead?.hostOff ? '电脑关机了，开机后再读取临时验证申请。' : '暂时连不上电脑，连上后再读取临时验证申请。')
+        : reading ? '正在读取临时验证申请…' : '请在已配对的本人设备上打开临时验证链接。');
       for (const card of cards.values()) { card.form?.defaults(); card.form?.sync(); }
     }
     addEventListener('hashchange', () => sync(true));
@@ -1285,6 +1294,7 @@
   }
   const syncTemporary = !local && temporaryRequests();
   function renderLink(s) {
+    const wasDisconnected = disconnected;
     accessRead = s;
     meta = s.meta;
     window.CockpitViewer = s.viewer;
@@ -1303,6 +1313,7 @@
       setOpen(null);
     }
     render();
+    if (wasDisconnected && !disconnected && !local && pending && !busy && !cancelling) recovery.start();
   }
   window.Live.watch('access', {}, { data(value, m) { rememberReading(value, m?.viewer?.kind); state = m.source === 'fallback' ? value : keepShown(value); if (pending?.action !== 'windows') winMessage = ''; }, link: renderLink });
   // 进场那一下绿点逐个亮起；之后状态变了灯立刻跟着变

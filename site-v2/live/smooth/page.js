@@ -364,7 +364,13 @@
           quality[id] = days.map(d => d[`${id}_complete`] === false ? 'partial' : '');
           notes[id] = values[id].map((v, i) => v === 0 && quality[id][i] === 'partial' ? '（仅部分时段）' : '');
         }
-        daily.set({ labels: days.map(d => ({ text: d.day.slice(5), title: d.day })), values, quality, notes });
+        const bjYear = new Date((Date.parse(window.Live?.clock?.() || '') || Date.now()) + 8 * 3600000).toISOString().slice(0, 4);
+        const crossYear = days.some(d => typeof d.day === 'string' && d.day.slice(0, 4) !== bjYear);
+        daily.set({ labels: days.map((d, i) => ({
+          text: d.day.slice(5),
+          sub: crossYear && (i === 0 || d.day.slice(0, 4) !== days[i - 1].day.slice(0, 4)) ? d.day.slice(0, 4) : '',
+          title: d.day,
+        })), values, quality, notes });
       }
       mark();
     } };

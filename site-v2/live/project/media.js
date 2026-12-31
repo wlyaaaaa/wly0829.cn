@@ -50,7 +50,7 @@
     audio: 'M9 5a3 3 0 0 1 6 0v6a3 3 0 0 1-6 0z M6 11a6 6 0 0 0 12 0m-6 6v4m-3 0h6',
   }[name]}"/></svg>`;
   const inks = ['#008c43', '#00a650', '#80d58c', '#9ce6cc', '#dddf73', '#f7cf52', '#d4eac9'];
-  const links = name => [['layers', '备份', `本机、G 盘、H 盘各存了多少，${name}传到哪。`, '/live/backup/'],
+  const links = name => [['layers', '备份', `本机、G 盘、H 盘各存了多少，${name}传到哪。`, '/live/backups/'],
     ['phone', '手机', '手机还剩多少空间、照片备份到哪天。', '/live/phone/']];
   let yearPage = 0, recentPage = 0, selectedDay, refresh;
 

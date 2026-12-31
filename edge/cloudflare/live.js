@@ -482,7 +482,7 @@ export default async function onRequest({request, env = {}, clientEncoding = req
       bytes = empty || stream ? null : new Uint8Array(await upstream.arrayBuffer());
     } catch (error) {
       // A broken error body is still an HTTP error, especially for 503.
-      transportFailure = !upstream || [200, 502, 504].includes(upstream.status);
+      transportFailure = !upstream || [200, 502, 504, 520, 521, 522, 523, 524, 530].includes(upstream.status);
       throw error;
     } finally {
       const elapsed = (stream ? 'live_upstream_headers' : 'live_upstream') + ';dur=' + (Date.now() - began);
@@ -502,7 +502,7 @@ export default async function onRequest({request, env = {}, clientEncoding = req
           'live_variant_unavailable', 'agents_startup_unavailable', 'agent_hooks_source_unavailable']
           .includes((bytes && await plain().catch(() => null))?.error));
       if (!preserve503) {
-        transportFailure = [502, 504].includes(upstream.status);
+        transportFailure = [502, 504, 520, 521, 522, 523, 524, 530].includes(upstream.status);
         if ([500, 503].includes(upstream.status)) connection = 'service';
         throw Error('origin');
       }

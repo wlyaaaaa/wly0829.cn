@@ -489,7 +489,7 @@
         isAudio ? '' : custom.headingIcon('file'),
         `<span class="pj-at">${esc(dayStamp(it.at, it.at_precision))}</span>`,
         isAudio ? `<span class="eq-artifact-route">${audio?.[2] || ''}</span><span class="eq-artifact-length">${audio ? esc(audio[3]) : ''}</span>` : '',
-        `<div class="row__title">${keepWords(audio ? titleText(audio[1]) : name, false, true)}${noteLine}</div>`,
+        `<div class="row__title">${keepWords(audio ? titleText(audio[1].replace(/[（(]\s*([（(](?:手机号|电话号|手机号码|电话号码)[）)])\s*[）)]/g, '$1')) : isAudio && typeof name === 'string' ? name.replace(/[（(]\s*([（(](?:手机号|电话号|手机号码|电话号码)[）)])\s*[）)]/g, '$1') : name, false, true)}${noteLine}</div>`,
         `<span class="eq-artifact-tag">${nameTag}</span><div class="acts">${action}</div>`,
       ];
       return { key: item.id, cls: 'row row--flat pj-item eq-artifact', html: cells.join('') };
@@ -1043,7 +1043,7 @@
     const locked = restricted(it) || restricted(it.text);
     const title = U.changeHtml(projectChange(it), projectViewer);
     const count = Number.isFinite(it.count) && (it.count > 1 || locked) ? `<span class="row__meta">${esc(num(it.count))} 次提交</span>` : '';
-    return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(historyStamp(it.at, it.at_precision))}</span><span class="pj-tl-copy"><span class="row__title">${keepWords(title, true)}</span>${count}</span></p></div><span></span>` };
+    return { key: it.id || `change-${index}`, cls: 'row row--flat pj-item', html: `<span></span><div class="row__text"><p class="row__main"><span class="pj-tl-at">${esc(historyStamp(it.at, it.at_precision))}</span><span class="pj-tl-copy"><span class="row__title">${title.trim() ? keepWords(title, true) : '<span class="pj-none">本次只有内部改动，无对外说明</span>'}</span>${count}</span></p></div><span></span>` };
   }
   // 整项目的可见范围已写在标题旁，保留单条变化自己的改写标记。
   function projectChange(row) {

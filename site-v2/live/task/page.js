@@ -330,9 +330,11 @@
       return { ...day, state: shown, name, started };
     });
     if (!cells.some(day => day.state !== 'unknown' || day.started)) return unavailable;
+    const currentYear = dateKey(now).slice(0, 4);
     const marks = cells.map(day => {
       const label = esc(day.date + ' ' + (window.LiveBoard.taskDayRuns(day) || day.name + (day.counts || '')));
-      return `<li title="${label}">${dayMark(day.state)}<time datetime="${esc(day.date)}" aria-label="${label}">${esc(day.date.slice(5))}</time></li>`;
+      const shown = day.date.slice(0, 4) === currentYear ? day.date.slice(5) : day.date;
+      return `<li title="${label}">${dayMark(day.state)}<time datetime="${esc(day.date)}" aria-label="${label}">${esc(shown)}</time></li>`;
     }).join('');
     const legend = [...new Map(cells.map(day => [day.name, day])).values()].map(day => `<span>${dayMark(day.state, true)}${day.name}</span>`).join('');
     return `<div class="task-week">${head}<ol aria-label="最近七天每天的结果">${marks}</ol><div class="task-week__key">${legend}${quiet && quiet !== quietMissing ? `<span>${quiet}</span>` : ''}</div></div>`;

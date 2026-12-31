@@ -273,7 +273,7 @@
       `<button type="button" data-hperiod="${id}" aria-pressed="${period === id}">${dates[id] || label}</button>`).join('')}</div>`;
     const first = p?.earliest_record_at || m?.earliest, gap = period !== 'all' && Date.parse(p?.window_start) < Date.parse(first);
     const lag = isToday && m?.source && p?.as_of && Date.parse(p.as_of) - Date.parse(m.source) > 6e5 ? `对话和帮手只记到 ${T.when(m.source)}` : '';
-    const dayBadge = period === 'yesterday' && p?.date ? `${dates.yesterday || '昨日 ' + p.date.slice(5)} · 00:00–24:00` : '';
+    const dayBadge = period === 'yesterday' && p?.date ? `${dates.yesterday || '昨日 ' + T.day(p.date)} · 00:00–24:00` : '';
     const asof = [dayBadge || (p?.as_of && (last?.asof ? last.asof(p.as_of) : `截至 ${T.when(p.as_of)}`)), lag, gap && `${T.day(first)} 起才有记录`].filter(Boolean).join(' · ');
     const head = `<div class="tp-panel__head ag-hhead${isDay ? ' is-day' : ''}"><h2>${esc(title)}<small>${host ? '' : '三家'}实际在干的时间，同时在干的对话和帮手各算各的</small></h2>
       <div class="ag-hside">${seg}${asof ? `<span class="tp-asof">${esc(asof)}</span>` : ''}</div></div>`;

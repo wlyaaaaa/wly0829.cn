@@ -227,14 +227,17 @@
   const connectionEntries = () => currentEntries().filter(e => !e.stopped);
   const publicPauseText = '实况暂时不公开';
   let publicPaused = false, publicationVersion = 0, pausedEntry;
-  let connectionSequence = 0, confirmedHostOff = null, offReadSequence = 0;
+  const directOrigin = e => Boolean(opened.headers(e.token)['X-Cockpit-Device'] || e.path === ACCESS);
+  let connectionSequence = 0, confirmedHostOff = null, offReadSequence = 0, hostOffProbe = null, hostOffProbeAt = 0;
   function observedConnection(e, link, liveRead = false) {
     if (hostOffline(link) || link?.state === 'offline' && isMain(e)) window.showRestart?.clear();
     if (hostOffline(link)) {
       confirmedHostOff = link = { ...link, state: 'offline', offSince: stampOf(link.offSince) || confirmedHostOff?.offSince || null };
       offReadSequence = readSequence;
-    } else if (confirmedHostOff && isMain(e) && e.readId > offReadSequence && (offlinePage || liveRead && link.state === 'online')) {
+    } else if (confirmedHostOff && isMain(e) && e.readId > offReadSequence &&
+        (liveRead && link.state === 'online' || offlinePage && (link.state === 'online' || !directOrigin(e)))) {
       confirmedHostOff = null;
+      hostOffProbeAt = 0;
     }
     e.receivedAt = ++connectionSequence;
     e.link = e.validatedLink = link;
@@ -505,7 +508,10 @@
     if (packet?.v !== 1 || packet.metadata_only !== true || !last && (packet.host_off_basis || packet.host_off_at) ||
         !Number.isInteger(packet.seq) || !stampOf(packet.at) || proof?.policy !== visitorPolicy ||
         !validAudience(proof.audience) || !validAudience(proof.rules)) throw Error('online-rules');
-    return last ? { ...proof, off: packet.host_off_at } : proof;
+    if (!last) return proof;
+    const offSince = packet.host_off_basis === 'windows_poweroff' && typeof packet.host_off_at === 'string'
+      ? stampOf(packet.host_off_at) : null;
+    return { ...proof, off: packet.host_off_at, hostOff: Boolean(offSince), offSince };
   }
   function directListed(index, proof, path, time, last = false) {
     if (index?.v !== 1 || index.policy !== visitorPolicy || index.rules !== proof.rules ||
@@ -560,7 +566,7 @@
     const verified = backup ? null : await confirmBatch();
     const after = verified ? verified.after : directOnline((await directJson(directMeta, signal, 'metadata')).value, true);
     // 元数据已明确收紧时立即撤下，不让随后的目录断连掩盖撤回。
-    if (after.audience !== before.audience || after.rules !== before.rules || backup && after.off !== before.off) throw Error('publication-changed');
+    if (after.audience !== before.audience || after.rules !== before.rules || backup && (after.off !== before.off || after.hostOff !== before.hostOff)) throw Error('publication-changed');
     const last = verified ? verified.last : await directJson(directDir, signal, 'directory');
     const time = { lower: Math.max(first.clock.lower, last.clock.lower), upper: Math.min(first.clock.upper, last.clock.upper) };
     if (time.lower >= time.upper) throw Error('directory-date-changed');
@@ -615,10 +621,12 @@
       if (value?.v !== 1 || value.group !== group.name) throw Error('group-state');
       const hostOff = value.state === 'host_off' && value.host_off_basis === 'windows_poweroff' &&
         typeof value.host_off_at === 'string' && Date.parse(value.host_off_at) <= clock.upper + performance.now();
+      const offSince = hostOff ? stampOf(value.host_off_at) : null;
       if (screenHistory === 'last') {
         if (value.state !== 'ready' && !hostOff || !validAudience(value.rules) ||
-            !/^[a-f0-9]{32}$/.test(value.generation || '') || value.offline_generation !== value.generation) throw Error('group-closed');
-        return row;
+            !/^[a-f0-9]{32}$/.test(value.generation || '') || value.offline_generation !== value.generation)
+          throw Object.assign(Error('group-closed'), offSince ? { hostOff: true, offSince } : {});
+        return { ...row, hostOff: Boolean(offSince), offSince };
       }
       if (screenHistory) {
         if (value.state !== 'ready' && !hostOff) throw Error('group-closed');
@@ -629,7 +637,7 @@
         // 关机标记可以只有内层规则；没有指针也可能是关机前来不及核准。
         if (!hostOff && (!validAudience(value.rules) || !generationOk(value.generation))) throw Error('group-state');
         if (!Object.hasOwn(value, 'last_today')) {
-          if (hostOff) throw Error('group-state');
+          if (hostOff) throw Object.assign(Error('group-state'), offSince ? { hostOff: true, offSince } : {});
           return { ...row, emptyToday: true };
         }
         const reading = value.last_today;
@@ -639,9 +647,9 @@
             typeof reading.at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(reading.at) ||
             !(stamp <= now) || reading.day !== screenDay.format(stamp) ||
             stampOf(reading.at.slice(0, 10))?.slice(0, 10) !== reading.at.slice(0, 10))
-          throw Error('group-state');
-        if (reading.day !== today) return { ...row, emptyToday: true };
-        return { ...row, reading };
+          throw Object.assign(Error('group-state'), offSince ? { hostOff: true, offSince } : {});
+        if (reading.day !== today) return { ...row, emptyToday: true, hostOff: Boolean(offSince), offSince };
+        return { ...row, reading, hostOff: Boolean(offSince), offSince };
       }
       if (hostOff) {
         groupSeen = true;
@@ -793,16 +801,31 @@
   async function screenHistory() {
     if (!screenGroup || !visitorHost || fixture !== null || publicPaused || directOverride === false) return null;
     const version = publicationVersion;
+    const markHostOff = offSince => {
+      if (!offSince || version !== publicationVersion || publicPaused) return;
+      const screen = connectionEntries().find(row => row.path === 'screen');
+      if (!screen || !(offline() || screen.failure || screen.failSince)) return;
+      if (confirmedHostOff?.offSince === offSince) return;
+      freshArrived(screen); screen.missCount = 0;
+      observedConnection(screen, { state: 'offline', basis: 'windows_poweroff', reason: 'host-off', offSince });
+      settle(screen);
+      emit(screen);
+    };
     try {
       const result = await groupObject(AbortSignal.timeout(directBudget), true);
       if (version !== publicationVersion || publicPaused) return null;
+      const info = result.last || result;
+      if (info.hostOff && info.offSince) markHostOff(info.offSince);
       if (result.emptyToday) return { cells: [], emptyToday: true };
       const { at, data: { cells } } = result.routes.screen;
       const ids = ['ai', 'need', 'maintenance', 'computer'];
       if (at !== result.last.reading.at || !Array.isArray(cells) || cells.length !== ids.length ||
           !ids.every((id, i) => cells[i]?.id === id)) return null;
       return { cells };
-    } catch { return null; }
+    } catch (error) {
+      if (error?.hostOff && error?.offSince) markHostOff(error.offSince);
+      return null;
+    }
   }
   function sharedGroupRoute(state, path) {
     const [id, file, at, publishedAt] = Array.isArray(state.value.shared?.[path]) ? state.value.shared[path] : [];
@@ -2384,6 +2407,9 @@
     // 明确关机连翻页读口也可证实，普通翻页失败仍只管自己这一块。
     const off = offlinePage ? !!mark : via === 'host-off' || hostOffline(link);
     if (!reachable && cloudPage(e) && (off || isMain(e) || pairedChats(e) && e.path === 'chats' || backupAllowed() && directoryExtra(e) && !fallbackBlock(e.path)) && !e.withdrawn) readLast(e);
+    else if (!reachable && !off && !e.withdrawn && !edgeLimited(status) && status !== 500 && status !== 503 && isMain(e) &&
+      (connectAuth || directOrigin(e) && !cloudPage(e)) &&
+      (!connectAuth || e.path === ACCESS || directOrigin(e))) probeHostOff(e);
     if ((paged(e) || sessionDetail(e)) && !off) { markOld(e); return; }
     const reason = via || (edgeLimited(status) ? 'rate-limit' : body?.error === 'owner_read_failed' ? 'owner-read' :
       body?.error === 'preview_upstream_not_listening' || [500, 503].includes(status) && !body?.error?.startsWith('snapshot_') ? 'service' : 'unreachable');
@@ -2685,8 +2711,10 @@
     if (primaryGroup && !only) {
       const requested = [primaryGroup], groups = new Map(), resources = Object.create(null);
       if (smoothWeekKey && active.some(e => e.path === smoothWeekKey)) requested.push(smoothWeekGroup);
+      let groupHostOff = null;
       const ids = await Promise.all(requested.map(async group => {
         const result = await groupObject(signal, 'last', null, group).catch(error => {
+          if (error?.hostOff && error.offSince) groupHostOff ||= error.offSince;
           if (group === primaryGroup && !boardGroup && !active.some(directoryExtra)) throw error;
           if (cloudReadFailed(error)) return fallbackFile?.groups?.get(group);
         });
@@ -2697,10 +2725,17 @@
         if (group === boardGroup && value?.routes?.automation) resources.automation = value.routes.automation;
         return version.etag;
       }));
-      if (boardGroup && !groups.size) return lastDirectory(signal, restrict, apply, active, only);
+      if (boardGroup && !groups.size) {
+        const dir = await lastDirectory(signal, restrict, apply, active, only).catch(error => {
+          if (groupHostOff) throw Object.assign(error, { hostOff: true, offSince: groupHostOff });
+          throw error;
+        });
+        return dir && groupHostOff && !dir.proof?.hostOff ? { ...dir, hostOff: true, offSince: groupHostOff }
+          : dir || (groupHostOff ? { last: 'missing', resources: {}, hostOff: true, offSince: groupHostOff } : dir);
+      }
       if (timePair && liveRoute === '/live/project' && resources[timeProject]) resources[timeProject].data.visitorDays = resources[week].data;
       if (tableGroup === 'automation' && resources.automation) resources[boardSummary] = resources.automation;
-      const file = { last: ids.join(':') || 'missing', resources, groups };
+      const file = { last: ids.join(':') || 'missing', resources, groups, ...(groupHostOff && { hostOff: true, offSince: groupHostOff }) };
       const missing = active.filter(e => directoryExtra(e) && !resources[e.path]);
       if (!missing.length) return file;
       if (!fallbackFile && groups.size && !apply(file, true)) return file;
@@ -2980,7 +3015,31 @@
       });
     }
   }
-  function readLast(e) {
+  function probeHostOff(e) {
+    if (hostOffProbe || !visitorHost || fixture !== null || publicPaused ||
+        document.hidden || globalThis.navigator?.onLine === false) return;
+    if (confirmedHostOff && Date.now() - hostOffProbeAt < 30000) return;
+    const version = publicationVersion, token = e.token;
+    const request = hostOffProbe = directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata')
+      .then(packet => {
+        const info = directOnline(packet.value, true);
+        if (version !== publicationVersion || publicPaused || e.stopped || e.token !== device() || e.token !== token) return;
+        if (!(offline() || e.failure || e.failSince)) return;
+        hostOffProbeAt = Date.now();
+        if (info.hostOff && info.offSince) {
+          if (confirmedHostOff?.offSince === info.offSince) return;
+          freshArrived(e); e.missCount = 0;
+          observedConnection(e, { state: 'offline', basis: 'windows_poweroff', reason: 'host-off', offSince: info.offSince });
+          settle(e);
+          emit(e);
+        } else if (confirmedHostOff?.basis === 'windows_poweroff') {
+          confirmedHostOff = null;
+          hostOffProbeAt = 0;
+          emit(e);
+        }
+      }).catch(() => {}).finally(() => { if (hostOffProbe === request) hostOffProbe = null; });
+  }
+  function readLast(e, preview = false) {
     if (lastReading || publicPaused || document.hidden || keepPairedList(e)) return;
     const issued = chatPage ? ++readSequence : 0;
     const signal = AbortSignal.timeout(15000);
@@ -2996,7 +3055,8 @@
       if (selected.size !== old.selected.size || old.homeGroups && !same || old.homeRest && (!same || old.last !== row.id)) apply({ ...old, selected, homeRest: null, homeGroups: null, noHome: false,
         resources: Object.fromEntries(Object.entries(old.resources).filter(([path]) => selected.has(path) || old.groups && !old.selected.has(path))) }, true);
     }, apply).catch(error => cloudReadFailed(error) ? null : { last: 'missing', resources: {},
-      directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory' });
+      directoryMissing: liveHome && error.status === 404 && error.message === 'initial-directory',
+      hostOff: Boolean(error?.hostOff), offSince: error?.offSince || null });
     request.then(apply);
     function apply(file, interim = false) {
       if (request !== lastReading) return;
@@ -3004,10 +3064,30 @@
       if (e.stopped || e.token !== device() || publicPaused || e.withdrawn || keepPairedList(e)) return;
       // 先前已读到主数时仍按原有三次失败判定；首次进来没有正文才先给公开稿。
       // 最新清单已经不准读时，绝不能把底下的旧正文重新显示出来。
+      const previewOnly = preview && !offline() && !e.failure && !e.failSince && e.previewRead === e.readId;
       if (!file) {
+        if (!previewOnly && directOrigin(e) && !edgeLimited(e.status) && e.status !== 500 && e.status !== 503) probeHostOff(e);
         // 云端也没连上，保留已核准的内容。没有缓存时结束等待。
         if (!fallbackFile && offline()) for (const item of connectionEntries()) if (item.listeners.size) emit(item);
         return;
+      }
+      const missingFile = !file.last || file.last === 'missing';
+      if (previewOnly && missingFile) return;
+      const groupOff = file.groups && [...file.groups.values()].find(g => g?.last?.hostOff && g.last.offSince)?.last.offSince;
+      const offSince = file.proof?.hostOff && file.proof.offSince || groupOff || file.hostOff && file.offSince || null;
+      if (!previewOnly && offSince) {
+        if (!confirmedHostOff || confirmedHostOff.offSince !== offSince) {
+          freshArrived(e); e.missCount = 0;
+          observedConnection(e, { state: 'offline', basis: 'windows_poweroff', reason: 'host-off', offSince });
+          settle(e);
+        }
+      } else if (!previewOnly) {
+        if (confirmedHostOff?.basis === 'windows_poweroff' && directOrigin(e) && file.proof && !file.proof.hostOff) {
+          confirmedHostOff = null;
+          hostOffProbeAt = 0;
+        } else if (!file.proof && directOrigin(e) && !edgeLimited(e.status) && e.status !== 500 && e.status !== 503) {
+          probeHostOff(e);
+        }
       }
       if (chatPage) {
         // 先核齐整包，避免只采纳第一项就淘汰仍有效的修订，或让后一项切回旧稿。
@@ -3224,7 +3304,7 @@
       if (fallbackFile?.groups) return fallbackFile.groups.get(mainGroup)?.last.value.state === 'ready' &&
         (e.resource === 'home' || Object.hasOwn(fallbackFile.resources, e.path));
       // 先查云端时缺这一份，主读仍要按原时机补读。已确认关机照旧。
-      return (receivedHead && e.previewRead === e.readId || fallbackFile?.selected?.has(e.path)) && !fallbackFile?.proof?.off;
+      return (receivedHead && e.previewRead === e.readId || fallbackFile?.selected?.has(e.path)) && !fallbackFile?.proof?.hostOff;
     };
     const firstBody = () => (livePage || openingScreen) && fixture === null && (!bounded || itemPage(e)) && !card && e.listeners.size &&
       (openingList || openingWeek || isMain(e) || liveRoute === '/live/computer' && e.resource === 'computer/charts' && !paged(e)) &&
@@ -3329,7 +3409,7 @@
                   e.viewer.device === 'invalid' || e.token && e.token === rejectedToken || previousAt || previousParts() ||
                   connectionEntries().some(row => row.listeners.size && (row.data || row.publicFallback))) return;
               e.previewRead = id;
-              readLast(e);
+              readLast(e, true);
             }, 5000);
           }
           const combined = idle && joinSignals([signal, idle.signal]);

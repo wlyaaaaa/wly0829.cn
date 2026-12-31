@@ -59,9 +59,11 @@
     const latest = rows.map(w => w.week).sort().at(-1);
     const from = parse(history?.events_observed_from || history?.observed_from);
     const end = latest || monday(beijingDate(Number.isFinite(from) ? Math.max(from, now) : now));
+    const currentYear = beijingDate(now).slice(0, 4);
     return [shift(end, -7), end].map(week => {
       const w = rows.find(r => r.week === week), to = shift(week, 6);
-      const label = `${week.slice(5)} ~ ${to.slice(5)}`;
+      const full = week.slice(0, 4) !== to.slice(0, 4) || week.slice(0, 4) !== currentYear;
+      const label = `${full ? week : week.slice(5)} ~ ${full ? to : to.slice(5)}`;
       if (!w) return { week, label, published: null, rolled_back: null, partial: false, before: Number.isFinite(from) && Date.parse(`${shift(week, 7)}T00:00:00+08:00`) <= from };
       const complete = weekly ? w.complete === true : true;
       const pick = key => complete ? w[key] : w[`observed_${key}`] ?? null;

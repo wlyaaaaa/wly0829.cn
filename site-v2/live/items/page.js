@@ -433,7 +433,12 @@
     const last = days[days.length-1];
     // M946：后台每天数的是那天结束时清单上还挂着的全部事项，四类都算（你放着、要你知道也在里面），不只是要你做、要你选；不叫“未办／待办”，免得和页头“等你 N 件”对不上
     const also = addressed('含你放着、要你知道', viewer);
-    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(last?.gap, viewer)) : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 118" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${line.line}"/>${marks}${days.map((d,i) => `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"><title>${esc(d.date)} · ${esc(d.open)} 件</title></circle>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}</text>`).join('')}</svg>`;
+    const bjYear = new Date((Date.parse(window.Live?.clock?.() || '') || Date.now()) + 8 * 3600000).toISOString().slice(0, 4);
+    const crossYear = days.some(d => typeof d.date === 'string' && d.date.slice(0, 4) !== bjYear);
+    return `<p class="trend-last">${project ? projectScope() : '全站'} · 最后一天清单上共 <b>${last?.open == null ? U.offline?.() ? '—' : U.waitMissingHtml(states.get('home')?.nextAt, U.fieldText(last?.gap, viewer)) : esc(last.open)}</b> 件<span style="white-space: nowrap">（${also}）</span></p><svg class="needs-trend" viewBox="0 0 300 ${crossYear ? 124 : 118}" role="img" aria-label="近 7 天每天清单上共几件（${also}），缺数的日期留空">${scale}<path class="needs-trend__line" d="${line.line}"/>${marks}${days.map((d,i) => {
+      const showYear = crossYear && (i === 0 || d.date.slice(0, 4) !== days[i - 1].date.slice(0, 4));
+      return `${d.open == null ? '' : `<circle cx="${x(i)}" cy="${y(d.open)}" r="3"><title>${esc(d.date)} · ${esc(d.open)} 件</title></circle>`}<text x="${x(i)}" y="108" text-anchor="middle"><title>${esc(d.date)} · ${esc(d.open == null ? d.gap || '待补读数' : `清单上共 ${d.open} 件`)}</title>${esc(d.date.slice(5))}${showYear ? `<tspan x="${x(i)}" dy="11" font-size="9">${esc(d.date.slice(0, 4))}</tspan>` : ''}</text>`;
+    }).join('')}</svg>`;
   }
   function renderSide() { U.html($('side-body'), sideHtml(openTrend, recentClosed)); }
   // 展开后的说明和问题整段照原文显示，不按字数截（M690，本人 11-24：字数上限是让写的人在这个字数内说清，不是显示时省略）。

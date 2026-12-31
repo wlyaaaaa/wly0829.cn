@@ -248,14 +248,17 @@
   }
 
   // —— 钱现在有多少：左下一张卡（page.js 的卡片骨架，和“最近改动”两栏摆齐）——
+  const bjYear = () => String(new Date((Date.parse(window.Live?.clock?.() || '') || Date.now()) + 8 * 3600000).getUTCFullYear());
+  const balanceMd = s => { const m = ymd(s); return m ? `${m[1] !== bjYear() ? `${m[1]}年` : ''}${+m[2]}月${+m[3]}日` : ''; };
+  const balanceCutoff = s => balanceMd(s) ? `截止 ${balanceMd(s)}` : '';
   function balanceHtml(b, viewer) {
     if (!b) return `<p class="pj-note">${esc(window.ProjectAdditions.missing())}</p>`;
     const accounts = (Array.isArray(b.accounts) ? b.accounts : []).filter(a => a?.name);
     const big = [['能用的', b.usable], ['欠着的', b.owing], ['扣完还剩', b.remaining]]
       .map(([k, n]) => `<div><span>${k}</span><b><small>约</small>${money(n, viewer)}</b></div>`).join('');
-    const asOf = (at, basis) => !md(at) ? '' : basis
-      ? `<button type="button" class="fin-asof" aria-expanded="false">截止 ${md(at)}<span class="fin-tip" role="tooltip">依据：${esc(basis)}</span></button>`
-      : `<span class="fin-asof is-plain">截止 ${md(at)}</span>`;
+    const asOf = (at, basis) => !balanceMd(at) ? '' : basis
+      ? `<button type="button" class="fin-asof" aria-expanded="false">截止 ${balanceMd(at)}<span class="fin-tip" role="tooltip">依据：${esc(basis)}</span></button>`
+      : `<span class="fin-asof is-plain">截止 ${balanceMd(at)}</span>`;
     const rows = accounts.map(a => `<li><span class="fin-acct__name">${esc(a.name)}</span>${asOf(a.as_of, a.basis)}${a.flag ? `<span class="fin-flag">${esc(a.flag)}</span>` : ''}<span class="fin-acct__amt">${money(a.amount, viewer)}</span></li>`).join('');
     // 长期分期：同名的几笔合成一项（“信用卡两笔”，剩的、每月的相加，到哪个月取最晚的），一项一行；各项截止同一天就在标题后写一次，不同就各写各的
     const groups = [];
@@ -272,15 +275,15 @@
       const last = ends.every(Boolean) ? ends.slice().sort().at(-1) : null, differ = last && new Set(ends).size > 1;
       const to = last ? ` ${differ ? '最晚到' : '到'} ${esc(last)}` : viewer === 'owner' ? '' : ` 到 ${DOTS}`;
       const name = n > 1 ? `${g.name}${n === 2 ? '两' : n <= 10 ? CN[n] : n}笔` : g.name;
-      return `<span class="fin-long__item"><b>${esc(name)}</b> 剩 ${money(sum(g.items, 'remaining'), viewer)} 每月 ${money(sum(g.items, 'monthly'), viewer)}${to}${!sameDay && days[i] ? `<small>${esc(cutoff(days[i]))}</small>` : ''}</span>`;
+      return `<span class="fin-long__item"><b>${esc(name)}</b> 剩 ${money(sum(g.items, 'remaining'), viewer)} 每月 ${money(sum(g.items, 'monthly'), viewer)}${to}${!sameDay && days[i] ? `<small>${esc(balanceCutoff(days[i]))}</small>` : ''}</span>`;
     }).join('');
-    const check = b.last_check && md(b.last_check.date)
-      ? `上次对账（${md(b.last_check.date)}）：${(b.last_check.diffs || []).filter(x => x?.name).map(x => `${esc(x.name)}差 ${money(x.amount, viewer)}`).join('、') || '各账户都对得上'}`
+    const check = b.last_check && balanceMd(b.last_check.date)
+      ? `上次对账（${balanceMd(b.last_check.date)}）：${(b.last_check.diffs || []).filter(x => x?.name).map(x => `${esc(x.name)}差 ${money(x.amount, viewer)}`).join('、') || '各账户都对得上'}`
       : '对账：12月更新个人项目时第一次逐个账户对，以后每月一次';
     const n = accounts.length;
     return `<div class="fin-big">${big}</div>
       ${n ? `<p class="fin-sub">${n <= 10 ? CN[n] : n}行加起来；各行截止的日子不一样，写在每行</p><ul class="fin-accts">${rows}</ul>` : ''}
-      ${long ? `<p class="fin-long"><span class="fin-long__k">长期分期（不算进欠着的）：${sameDay ? `<small>${esc(cutoff(days[0]))}</small>` : ''}</span>${long}</p>` : ''}
+      ${long ? `<p class="fin-long"><span class="fin-long__k">长期分期（不算进欠着的）：${sameDay ? `<small>${esc(balanceCutoff(days[0]))}</small>` : ''}</span>${long}</p>` : ''}
       <p class="fin-check">${check}</p>`;
   }
   // 截止日期：鼠标悬停看依据；手机上点一下打开、再点或点别处收起

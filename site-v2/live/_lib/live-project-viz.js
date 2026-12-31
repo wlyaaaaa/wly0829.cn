@@ -5,6 +5,13 @@
   const skillHosts = [['claude', 'Claude', 'teal'], ['codex', 'Codex', 'violet'], ['antigravity', 'Antigravity', 'ochre']];
   const skills = skillHosts.flatMap(([key]) => ['total', 'd7', 'd30'].map(period => `${key}_${period}`));
   const finite = n => typeof n === 'number' && Number.isFinite(n);
+  const bjYear = () => {
+    const c = window.Live?.clock?.();
+    const t = typeof c === 'number' ? c : typeof c === 'string' ? Date.parse(c) : NaN;
+    return String(new Date((Number.isFinite(t) ? t : Date.now()) + 8 * 3600000).getUTCFullYear());
+  };
+  const fmtDay = (d, full = false) => typeof d === 'string' && /^\d{4}-\d\d-\d\d$/.test(d)
+    ? (full || d.slice(0, 4) !== bjYear() ? d : d.slice(5)) : d;
   const emptyText = text => U.offline?.() ? '这块没存下来，连上后补上。' : text;
   function ago(at, now = Date.now()) {
     if (!at) return U.offline?.() ? '' : U.collectionText('改动时间');
@@ -56,12 +63,16 @@
     const name = r => { const label = U.fieldHtml?.(r.name, { name: '项目', place: 'label', kind: viewer }) ?? esc(r.name), moved = label !== esc(r.name), note = moved ? U.fieldHtml(r.name, { name: '项目', kind: viewer, marker: true }) : U.visibilityNote(r, viewer, '项目名');
       const tag = !(note && (moved || viewer === 'public')) && U.projectNameTag(r, viewer) || '';
       return `<span class="pj-heat-name" title="${esc(r.name)}"><span class="pj-heat-label">${r.href ? `<a href="${esc(route(r.href))}">${label}</a>` : label}</span>${note && (moved || viewer === 'public') ? `<small class="pj-heat-private${viewer === 'public' ? ' has-note' : ''}">${note}</small>` : tag}</span>`; };
-    host.innerHTML = `<div class="pj-heat-scroll"><div class="pj-heat" style="--days:${days.length}"><span></span>${days.map((d, i) => `<small class="${i === days.length - 1 ? 'is-last' : ''}">${(i % 7 === 0 && i < days.length - 4) || i === days.length - 1 ? esc(d.slice(5)) : ''}</small>`).join('')}${rows.map(r => `${name(r)}${days.map((d, i) => {
-      const n = r.commits?.[i], label = `${U.fieldText?.(r.name) ?? r.name} · ${d.slice(5)} · ${finite(n) ? `${lower(r, 'commits') ? '至少 ' : ''}${n} 次提交` : U.collectionText('提交数', r)}`;
+    const crossYear = days.length > 0 && (days[0].slice(0, 4) !== days.at(-1).slice(0, 4) || days[0].slice(0, 4) !== bjYear());
+    host.innerHTML = `<div class="pj-heat-scroll"><div class="pj-heat" style="--days:${days.length}"><span></span>${days.map((d, i) => {
+      const tick = fmtDay(d);
+      return `<small class="${i === days.length - 1 ? 'is-last' : ''}">${(i % 7 === 0 && i < days.length - (tick.length > 5 ? 6 : 4)) || i === days.length - 1 ? esc(tick) : ''}</small>`;
+    }).join('')}${rows.map(r => `${name(r)}${days.map((d, i) => {
+      const n = r.commits?.[i], label = `${U.fieldText?.(r.name) ?? r.name} · ${fmtDay(d)} · ${finite(n) ? `${lower(r, 'commits') ? '至少 ' : ''}${n} 次提交` : U.collectionText('提交数', r)}`;
       return `<button type="button" class="pj-heat-cell${!finite(n) ? ' is-unknown' : ''}" style="--heat:${heat(n)}" aria-label="${esc(label)}"></button>`;
     }).join('')}`).join('')}</div></div>
     <div class="pj-heat-legend"><span>每天提交次数</span>${[[0, '0'], [1, '1–2'], [3, '3–5'], [6, '6+'], [null, U.collectionText()]].map(([n, label]) => `<span><i class="pj-heat-cell${n == null ? ' is-unknown' : ''}" style="--heat:${heat(n)}"></i>${label}</span>`).join('')}</div>
-    <p class="pj-note">${days.length ? `${esc(days[0].slice(5))} — ${esc(days.at(-1).slice(5))}` : ''}${viewer === 'owner' && data.hidden ? ` · ${U.hiddenMore(data.hidden, '个', data.hidden_what || '项目')}` : ''}</p>`;
+    <p class="pj-note">${days.length ? `${esc(fmtDay(days[0], crossYear))} — ${esc(fmtDay(days.at(-1), crossYear))}` : ''}${viewer === 'owner' && data.hidden ? ` · ${U.hiddenMore(data.hidden, '个', data.hidden_what || '项目')}` : ''}</p>`;
     bindHeat(host);
   }
   // 点一格：这一格加粗框、放大，同一行的项目名一起亮，读数写在这一格旁边（M315）；指着别的格子时临时显示那一格，移开回到已选的那格
@@ -93,12 +104,14 @@
     }
   }
   function dailyData(rows) {
-    return rows == null ? null : { labels: rows.map(r => ({ text: r.date?.slice(5), title: r.date?.slice(5) })), values: { visitors: rows.map(r => r.visitors ?? null), opens: rows.map(r => r.pageviews ?? null) }, quality: { visitors: rows.map(r => lower(r, 'visitors') ? 'partial' : 'ok'), opens: rows.map(r => lower(r, 'pageviews') ? 'partial' : 'ok') }, notes: { visitors: rows.map(r => r.visitors == null ? gap(r) || '没有日志' : lower(r, 'visitors') ? gap(r) : ''), opens: rows.map(r => r.pageviews == null ? gap(r) || '没有日志' : lower(r, 'pageviews') ? gap(r) : '') } };
+    return rows == null ? null : { labels: rows.map(r => ({ text: fmtDay(r.date), title: r.date })), values: { visitors: rows.map(r => r.visitors ?? null), opens: rows.map(r => r.pageviews ?? null) }, quality: { visitors: rows.map(r => lower(r, 'visitors') ? 'partial' : 'ok'), opens: rows.map(r => lower(r, 'pageviews') ? 'partial' : 'ok') }, notes: { visitors: rows.map(r => r.visitors == null ? gap(r) || '没有日志' : lower(r, 'visitors') ? gap(r) : ''), opens: rows.map(r => r.pageviews == null ? gap(r) || '没有日志' : lower(r, 'pageviews') ? gap(r) : '') } };
   }
   const versionRange = w => w.versions?.length ? w.versions.length === 1 ? w.versions[0] : `${w.versions[0]}–${w.versions.at(-1)}` : '';
   function ruleData(history) {
-    const weeks = history.weeks || [];
-    return { labels: weeks.map(w => ({ text: w.week.slice(5), title: `${w.week.slice(5)}${versionRange(w) ? ` · ${versionRange(w)}` : ''}` })), values: { published: weeks.map(w => w.published ?? null), rollback: weeks.map(w => w.rolled_back ?? null) }, quality: { published: weeks.map(w => lower(w, 'published') ? 'partial' : 'ok'), rollback: weeks.map(w => lower(w, 'rolled_back') ? 'partial' : 'ok') }, notes: { published: weeks.map(gap), rollback: weeks.map(gap) } };
+    const weeks = history.weeks || [], year = bjYear();
+    const crossYear = weeks.some(w => typeof w.week === 'string' && w.week.slice(0, 4) !== year)
+      || (weeks.length > 1 && weeks[0].week?.slice(0, 4) !== weeks.at(-1).week?.slice(0, 4));
+    return { labels: weeks.map(w => ({ text: fmtDay(w.week), title: versionRange(w) ? `${fmtDay(w.week, crossYear)} · ${versionRange(w)}` : w.week })), values: { published: weeks.map(w => w.published ?? null), rollback: weeks.map(w => w.rolled_back ?? null) }, quality: { published: weeks.map(w => lower(w, 'published') ? 'partial' : 'ok'), rollback: weeks.map(w => lower(w, 'rolled_back') ? 'partial' : 'ok') }, notes: { published: weeks.map(gap), rollback: weeks.map(gap) } };
   }
   function chart(host, type, data) {
     const signature = JSON.stringify([type, data, !!U.offline?.()]); if (host.dataset.chart === signature) return; host.dataset.chart = signature;
@@ -132,7 +145,8 @@
         if (!weeks.length) return;
         const band = (inner.clientWidth - 46) / weeks.length, first = Math.max(0, Math.ceil(scroll.scrollLeft / band - .5)), last = Math.min(weeks.length - 1, Math.floor((scroll.scrollLeft + scroll.clientWidth - 46) / band - .5));
         inner.querySelector('.chart__axis').style.transform = `translateX(${scroll.scrollLeft}px)`;
-        host.querySelector('.pj-week-range').textContent = caption + (scroll.scrollWidth > scroll.clientWidth ? ` · 当前 ${weeks[first].week.slice(5)} — ${weeks[last].week.slice(5)} · 左右滑动` : '');
+        const cross = weeks[first].week.slice(0, 4) !== weeks[last].week.slice(0, 4) || weeks[first].week.slice(0, 4) !== bjYear();
+        host.querySelector('.pj-week-range').textContent = caption + (scroll.scrollWidth > scroll.clientWidth ? ` · 当前 ${fmtDay(weeks[first].week, cross)} — ${fmtDay(weeks[last].week, cross)} · 左右滑动` : '');
       };
       scroll.addEventListener('scroll', range, { passive: true });
       requestAnimationFrame(() => { scroll.scrollLeft = 0; range(); });

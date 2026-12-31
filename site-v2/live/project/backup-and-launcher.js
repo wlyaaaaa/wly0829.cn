@@ -297,18 +297,25 @@
       const historyCounts = v('results')?.match?.(/\d+/g)?.map(Number) || [];
       const history = current.history || Object.fromEntries(['tested','text_passed','agent_tested','agent_passed'].map((key, i) =>
         [key, historyCounts[i]]));
-      const short = value => typeof value === 'string' ? value.replace(/^(\d\d)-(\d\d)/, (_, a, b) => `${+a}月${+b}日`)
-        .replace('用过旧版本','（旧版）').replaceAll('；', ' · ') : '';
+      const nowMs = Date.parse(window.Live?.clock?.() || '') || Date.now();
+      const nowBj = new Date(nowMs + 8 * 3600000), yearNow = nowBj.getUTCFullYear();
+      const todayMd = (nowBj.getUTCMonth() + 1) * 100 + nowBj.getUTCDate();
+      const clean = value => typeof value === 'string' ? value.replace('用过旧版本', '（旧版）').replaceAll('；', ' · ') : '';
+      const short = value => clean(value).replace(/^(?:(\d{4})-)?(\d\d)-(\d\d)/, (_, y, a, b) => `${y && +y !== yearNow ? `${y}年` : ''}${+a}月${+b}日`);
       const timeline = [
-        [short(v('last_agent_pass')), '真干活过关'], [short(v('latest_agent')), '真干活测试'],
-        [short(v('last_text_pass')), '回话通过'], [short(v('latest_test')), '最近测试'],
-      ].filter(([at]) => at).map(([at, label]) => {
-        const stamp = /^(\d+)月(\d+)日 (\d\d):(\d\d)(?::\d\d)?\s*(?:·\s*)?(.*)$/.exec(at);
-        const state = stamp?.[5].replace(/^（旧版）(?= · |$)/, '旧版')
+        [v('last_agent_pass'), '真干活过关'], [v('latest_agent'), '真干活测试'],
+        [v('last_text_pass'), '回话通过'], [v('latest_test'), '最近测试'],
+      ].filter(([at]) => typeof at === 'string' && at).map(([at, label]) => {
+        const raw = clean(at);
+        const stamp = /^(?:(?:(\d{4})-)?(\d{1,2})-(\d{1,2})|(?:(\d{4})年)?(\d{1,2})月(\d{1,2})日) (\d\d):(\d\d)(?::(\d\d))?\s*(?:·\s*)?(.*)$/.exec(raw);
+        const state = stamp?.[10].replace(/^（旧版）(?= · |$)/, '旧版')
           .replace(/(^| · )(?:(回话|工具|回话和工具|实战) · )?(未通过|通过)(?= · |$)/u,
             (_, separator, level, result) => `${separator}${level || ''}测试${result === '通过' ? '过了' : '没过'}`);
-        return stamp ? { date: `${stamp[1]}月${stamp[2]}日`, time: `${stamp[3]}:${stamp[4]}`, state, label,
-          sort: stamp.slice(1, 5).reduce((value, part) => value * 100 + Number(part), 0) } : { date: at, label, sort: 0 };
+        if (!stamp) return { date: short(at), label, sort: 0 };
+        const y = stamp[1] || stamp[4], mo = Number(stamp[2] || stamp[5]), da = Number(stamp[3] || stamp[6]);
+        const yr = y ? Number(y) : (mo * 100 + da > todayMd ? yearNow - 1 : yearNow);
+        return { date: `${y && Number(y) !== yearNow ? `${y}年` : ''}${mo}月${da}日`, time: `${stamp[7]}:${stamp[8]}`, state, label,
+          sort: Date.UTC(yr, mo - 1, da, Number(stamp[7]), Number(stamp[8]), Number(stamp[9] || 0)) };
       }).sort((a, b) => a.sort - b.sort);
       const localProfiles = current.profiles ?? v('profiles'), currentAgent = v('current_agent'), recent = join(read(v('tested7'), '套'),
         Number.isFinite(v('tested30')) && '近 30 天 ' + read(v('tested30'), '套'));

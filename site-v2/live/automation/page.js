@@ -121,9 +121,10 @@ window.LegacyAutomation = function (bar) {
       latest.length || knownRecent ? latest : null, activity?.at || rosterAt);
     U.list($('recent'), (display || []).map(({ t, run }) => {
       const at = run.start || run.end, name = t.display_name ?? t.name;
+      const day = Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at) + 8 * 3600000).toISOString().slice(0, 10) : '';
       const title = typeof name === 'string' && bjDay(at) !== bjDay(clock())
-        ? name.replace(/\s*[（(](\d{2}-\d{2})(?:\s+([^（）()]*))?[）)]$/u, (full, date, remark) => {
-          if (date !== U.date(at)) return full;
+        ? name.replace(/\s*[（(]((?:\d{4}-)?\d{2}-\d{2})(?:\s+([^（）()]*))?[）)]$/u, (full, date, remark) => {
+          if (date !== day && date !== day.slice(5)) return full;
           return remark?.trim() ? `（${remark.trim()}）` : '';
         }) : name;
       return {

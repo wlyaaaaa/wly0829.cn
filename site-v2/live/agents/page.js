@@ -682,7 +682,7 @@
     }, 'p:not(.tp-big, .ag-mlegend), h2 > small, .ag-config :is(th, td), .ag-heat-copy, .ag-heat-no-count, .ag-heat--none, .ag-hook-facts dd');
     const rows = feed(d), reason = d.work_stats?.unavailable_reason;
     if (reason && !rows.some(row => row.text)) rows.push({ text: WORK_UNAVAILABLE.get(reason) ?? reason });
-    page.tick.set(rows, { off: state.offline, state });
+    page.tick.set(rows, { off: state.offline, backup: state.meta?.source === 'fallback' && state.meta.viewer?.kind === 'public', state });
     if (!landed && location.hash === '#hours') {
       const section = document.getElementById('hours');
       // 跨页过渡期间下一帧可能晚于锚点定位。工时区画出来就滚到同一个锚点。

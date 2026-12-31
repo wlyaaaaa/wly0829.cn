@@ -11,12 +11,14 @@
     clock: 'M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0z M12 5v7h6',
   };
   const dates = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   });
   function date(at, chinese = true, clock = true) {
     if (!Number.isFinite(Date.parse(at))) return '';
+    const nowYear = dates.formatToParts(new Date(Date.parse(window.Live?.clock?.() || '') || Date.now())).find(({ type }) => type === 'year')?.value;
     const parts = Object.fromEntries(dates.formatToParts(new Date(at)).map(({ type, value }) => [type, value]));
-    return (chinese ? +parts.month + '月' + +parts.day + '日' : parts.month + '-' + parts.day)
+    const prefix = parts.year && nowYear && parts.year !== nowYear ? (chinese ? parts.year + '年' : parts.year + '-') : '';
+    return prefix + (chinese ? +parts.month + '月' + +parts.day + '日' : parts.month + '-' + parts.day)
       + (clock ? ' ' + parts.hour + ':' + parts.minute : '');
   }
   function adapt(d, meta) {
@@ -129,8 +131,8 @@
     const officeText = office?.value?.text?.match(/^(\d+)(.*)$/);
     const impactText = Number.isFinite(impact?.total) && Number.isFinite(impact?.affected)
       ? '<b>' + impact.total + '</b> 条里找出 <b>' + impact.affected + '</b> 条' : null;
-    const deliveryNote = day === '9月1日' && packages?.value === 2 && office?.value?.total === 6
-      ? '两套交付包和 6 个文件是 9月1日 当时的程序版本用仓库自带的资料做的。文件只在本人的设备上能打开。'
+    const deliveryNote = (day === '9月1日' || day === '2026年9月1日') && packages?.value === 2 && office?.value?.total === 6
+      ? `两套交付包和 6 个文件是 ${day} 当时的程序版本用仓库自带的资料做的。文件只在本人的设备上能打开。`
       : '交付包和成品文件由出件当天的程序版本用仓库自带的资料生成。文件只在本人的设备上能打开。';
     const pack = card(graphBlock, 'demo', '交付包' + (day ? ' · ' + day : ''), 'file',
       '做出了哪些文件，资料一改能不能找出过时的内容？',
@@ -162,7 +164,10 @@
       + grid(3, [pair('docs_files', '文档文件'), pair('code_files', '代码文件'), pair('tracked_files', 'Git 跟踪的文件')]) + '</div>', false);
     const changes = card(graphBlock, 'changes', '最近改动', 'clock');
     list(changes, 'projects/changes', viewer, changeLog, { project: ID }, rows => rows,
-      it => '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + U.changeHtml(it, viewer) + '</span></p>',
+      it => {
+        const copy = U.changeHtml(it, viewer).trim();
+        return '<p class="cp-change"><time>' + esc(date(it.at, false)) + '</time><span>' + (copy || '<span class="cp-empty">本次只有内部改动，无对外说明</span>') + '</span></p>';
+      },
       (items, state) => '共 ' + (state.total ?? items.length) + ' 条',
       { status: changeIssue === true ? U.waitWord : changeIssue || U.waitWord, stale: U.isStale(changeLog) || !!changeIssue || U.offline?.() });
     return [pack, artifact, moreCard, changes];

@@ -119,7 +119,7 @@
 
   function waitingForStatus() {
     const W = window.LiveWait, next = scriptRetryAt || connectRead?.nextAt;
-    if (!W || connectRead?.hostOff || connectRead?.publicPaused) return '';
+    if (!W || connectRead?.hostOff || connectRead?.offline || connectRead?.publicPaused) return '';
     if (scriptRetryAt || connectRead?.readFailed) return next ? W.waitLine(W.againWord, '连接状态', next) : W.waitMissingHtml(null, '', true);
     return reading && connectRead && connectRead.phase !== 'idle' ? W.waitLine(W.waitWord, '连接状态') : '';
   }
@@ -172,7 +172,7 @@
     const foot = offlineNote || sampleNote || (host ? `${host}${tail ? `；${tail}` : '。'}` : tail);
     const wait = waitingForStatus();
     if (foot || wait) {
-      const note = el('p', 'sheet__foot', !wait || connectRead?.data ? foot : '');
+      const note = el('p', 'sheet__foot', !wait || connectRead?.data || offlineNote ? foot : '');
       if (wait) note.insertAdjacentHTML('beforeend', (note.textContent ? ' · ' : '') + wait);
       out.push(note);
     }
@@ -271,7 +271,7 @@
     const at = s.shownAt || s.cutoffAt;
     reading = ['idle', 'wait', 'slow'].includes(s.phase) || s.warming ||
       (!s.data && !s.meta?.status && !s.readFailed && !!s.nextAt && navigator.onLine);
-    offlineNote = s.offline || s.hostOff ? '电脑连不上' + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
+    offlineNote = s.offline || s.hostOff ? (s.hostOff ? '电脑关机了' : '电脑连不上') + (at ? ` · 北京时间 ${window.Live.stamp(at)} 的状态` : '') : '';
     sampleNote = s.data && !s.offline && at && (s.warming || s.conn?.stage === 'retrying') ? `北京时间 ${window.Live.stamp(at)} 的状态` : '';
     document.body.classList.toggle('live-off', s.offline);
     showUptime(s.offline ? null : data?.main);

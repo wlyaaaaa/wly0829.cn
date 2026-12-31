@@ -6,12 +6,13 @@
   const fmt = (n, unit = '') => Number.isFinite(n) ? n.toLocaleString('zh-CN') + (unit ? '\u00a0' + unit : '') : PENDING();
   const bytes = n => Number.isFinite(n) ? U.trafficBytes(n) : PENDING();
   const dateFormat = new Intl.DateTimeFormat('zh-CN', {
-    timeZone: 'Asia/Shanghai', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
   });
   const date = at => {
     if (!Number.isFinite(Date.parse(at))) return '';
+    const nowYear = dateFormat.formatToParts(new Date(Date.parse(window.Live?.clock?.() || '') || Date.now())).find(({ type }) => type === 'year')?.value;
     const parts = Object.fromEntries(dateFormat.formatToParts(new Date(at)).map(({ type, value }) => [type, value]));
-    return `${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}`;
+    return `${parts.year && nowYear && parts.year !== nowYear ? `${parts.year}年` : ''}${parts.month}月${parts.day}日 ${parts.hour}:${parts.minute}`;
   };
   const cut = (at, label = '截止') => date(at) ? `${label} ${date(at)}` : '';
   const link = (href, text) => `<a class="more more--link companion-link" href="${esc(href)}">${esc(text)} <span class="more__chev">›</span></a>`;
@@ -137,8 +138,9 @@
       list: changeLog?.items || [], total: changeLog?.total, load: loadChanges,
       renderRows: visible => visible.length ? `<ol class="companion-changes">${visible.map(row => {
         const project = row.companion_projects?.join('、') || '本库';
+        const copy = U.changeHtml(row, viewer).trim();
         return `<li><time>${esc(date(row.at))}</time><span class="tag companion-tag" data-tone="ok" title="${esc(project)}">${esc(project)}</span>
-          <span class="companion-change-copy">${keepWords(U.changeHtml(row, viewer))}</span></li>`;
+          <span class="companion-change-copy">${copy ? keepWords(copy) : '<span class="companion-muted">本次只有内部改动，无对外说明</span>'}</span></li>`;
       }).join('')}</ol>`
         : `<p class="companion-muted">${changeLog ? changeLog.total === 0 ? '没有改动记录' : PENDING() : window.ProjectAdditions.changeReadingHtml(changeIssue)}</p>`,
       foot: buttons => footer(buttons, cut(changeLog?.source_at || changeLog?.at))

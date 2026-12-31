@@ -39,7 +39,13 @@
   const dayStart = (t) => Math.floor((t + BJ) / 86400) * 86400 - BJ;
   const dayKey = (t) => new Date((t + BJ) * 1000).toISOString().slice(0, 10);
   const hm = (t) => new Date((t + BJ) * 1000).toISOString().slice(11, 16);
-  const md = (t) => dayKey(t).slice(5);
+  const shortDay = (day) => day.slice(0, 4) === dayKey(Date.now() / 1000).slice(0, 4) ? day.slice(5) : day;
+  const spanDays = (a, b, sep = '–') => {
+    const year = dayKey(Date.now() / 1000).slice(0, 4);
+    const offset = a.slice(0, 4) === b.slice(0, 4) && a.slice(0, 4) === year ? 5 : 0;
+    return `${a.slice(offset)}${sep}${b.slice(offset)}`;
+  };
+  const md = (t) => shortDay(dayKey(t));
   const sec = (iso) => Date.parse(iso) / 1000;
   // 数字旁边写明算到几点：页头和“用在哪”各读各的汇总，截止时刻可能差几分钟（M349）。
   // 时刻跟全站一个写法：今天只写时分，别的日子带月日（断线看随站数据时尤其要带，M1541）。
@@ -49,7 +55,8 @@
   function rangeText(window) {
     const from = sec(window?.from), to = sec(window?.to);
     if (!(to > from)) return '';
-    const first = dayKey(from), last = dayKey(to), offset = first.slice(0, 4) === last.slice(0, 4) ? 5 : 0;
+    const first = dayKey(from), last = dayKey(to), year = dayKey(Date.now() / 1000).slice(0, 4);
+    const offset = first.slice(0, 4) === last.slice(0, 4) && first.slice(0, 4) === year ? 5 : 0;
     return `${first.slice(offset)} ${hm(from)} 至 ${last.slice(offset)} ${hm(to)}`;
   }
   function whereRange(d, key) {
@@ -379,7 +386,7 @@
             const strip = strips[i], node = el.querySelector(`[data-row="${r.key}"]`);
             if (node) node.hidden = !!d?.day && !strip;
             if (strip && d?.states?.length) payload[r.key] = { ...strip, label: rangeText(strip),
-              short: `${dayKey(sec(strip.from)).slice(5)} 至 ${dayKey(sec(strip.to)).slice(5)}` };
+              short: spanDays(dayKey(sec(strip.from)), dayKey(sec(strip.to)), ' 至 ') };
           });
           tl.set(d ? { states, rows: payload } : null);
           const note = el.querySelector('[data-x="tl-note"]');
@@ -432,7 +439,7 @@
       line: (d) => {
         const days = daysForView(d)?.slice(-8, -1).filter(x => x.active != null && !cutStart(d, x.day));
         if (!days?.length) return '';
-        const span = `${days[0].day.slice(5)}–${days.at(-1).day.slice(5)} ${days.length}`;
+        const span = `${spanDays(days[0].day, days.at(-1).day)} ${days.length}`;
         const avg = dur(days.reduce((s, x) => s + x.active, 0) / days.length);
         return lowerRows(days, 'active') ? `${span} 天有记录，日均至少 ${avg}（部分时段缺测）` : `${span} 个整天日均 ${avg}`;
       },
@@ -447,10 +454,10 @@
           renderDays(usage, days, cmp, list, cutoff);
           const first = daysForView(usage)?.[0], cut = first && cutStart(usage, first.day);
           U.html(el.querySelector('[data-x="days-key"]'), `<span><i style="--c:${IN_USE_HUE}"></i>在用时长</span>`
-            + (cut ? `<span>${esc(first.day.slice(5))} 从 ${esc(hm(cut))} 算起（${esc(sp(usage?.window?.label || rangeLabel()))}的起点）</span>` : ''));
+            + (cut ? `<span>${esc(shortDay(first.day))} 从 ${esc(hm(cut))} 算起（${esc(sp(usage?.window?.label || rangeLabel()))}的起点）</span>` : ''));
           key.hidden = list.length < 14;
           if (!key.hidden) U.html(key, [['上周同一天', list.slice(-14, -7), LAST_WEEK_HUE], ['当天', list.slice(-7), IN_USE_HUE]]
-            .map(([name, rows, hue]) => `<span><i style="--c:${hue}"></i>${name} ${rows[0].day.slice(5)}–${rows.at(-1).day.slice(5)}</span>`).join('')
+            .map(([name, rows, hue]) => `<span><i style="--c:${hue}"></i>${name} ${spanDays(rows[0].day, rows.at(-1).day)}</span>`).join('')
             + `<span>每根柱是一天，不是 7 天合计</span>`
             + (cutoff ? `<span>今天只算到 ${esc(hm(cutoff))}，上周同一天按全天算</span>` : ''));
         } };
@@ -705,7 +712,7 @@
       const start = last - (13 - i) * 86400, day = dayKey(start), expected = Math.min(start + 86400, to) - start;
       const source = sources.reduce((a, b) => (b.active.covered.get(day) || 0) > (a.active.covered.get(day) || 0) ? b : a);
       const covered = Math.min(expected, source.active.covered.get(day) || 0), missing = Math.max(0, expected - covered), lower = missing > 0 || S.partial(source.row, 'spans'), gaps = source.active.gaps.get(day) || [];
-      const gap = !covered ? `${day.slice(5)} 使用状态${U.collectionText()}` : missing ? `${day.slice(5)} ${gaps.length === 1 && gaps[0][1] - gaps[0][0] === missing ? `${hm(gaps[0][0])}–${hm(gaps[0][1])} ` : ''}使用状态${U.collectionText()}（${dur(missing)}）` : lower ? source.row.gap || '只读到部分使用状态' : null;
+      const gap = !covered ? `${shortDay(day)} 使用状态${U.collectionText()}` : missing ? `${shortDay(day)} ${gaps.length === 1 && gaps[0][1] - gaps[0][0] === missing ? `${hm(gaps[0][0])}–${hm(gaps[0][1])} ` : ''}使用状态${U.collectionText()}（${dur(missing)}）` : lower ? source.row.gap || '只读到部分使用状态' : null;
       return { day, active: covered ? source.active.out.get(day) || 0 : null, away: covered ? source.away.out.get(day) || 0 : null, q: !covered ? 'unknown' : lower ? 'partial' : 'ok', partial: covered && lower ? ['active', 'away'] : [], gap };
     });
   }
@@ -746,7 +753,7 @@
     cmp.set({
       labels: now.map((x, i) => {
         const l = V.dayLabel(x.day), today = x.day === dayKey(Date.now() / 1000), before = V.dayLabel(prev[i].day).md;
-        return { text: today ? '今天' : l.wd, sub: today ? l.wd : l.md.slice(3),
+        return { text: today ? '今天' : l.wd, sub: today ? l.wd : x.day.slice(-2),
           title: today && cutoff ? `今天截至 ${hm(cutoff)} · 对上${l.wd}（${before}）全天` : today ? `今天 · 对上${l.wd}（${before}）` : `${l.md} ${l.wd} · 对上${l.wd}（${before}）` };
       }),
       values: { this: now.map((x) => x.active ?? null), last: prev.map((x) => x.active ?? null) },
@@ -868,6 +875,9 @@
       U.html(key, [...categories].map(c => `<span><i style="--c:${focusColor(c)}"></i>${U.fieldHtml(CAT[c] || c, { name: '应用分类', place: 'label' })}</span>`).join(''), false);
       const longest = d?.focus?.findIndex(row => row.seconds === d?.summary?.focus_longest) ?? -1;
       chart.classList.toggle('is-month', range === '30d');
+      const winFrom = sec(d?.focus_window?.from), winTo = sec(d?.focus_window?.to), curYear = dayKey(Date.now() / 1000).slice(0, 4);
+      chart.classList.toggle('is-cross-year', Number.isFinite(winFrom) && Number.isFinite(winTo) &&
+        (dayKey(winFrom).slice(0, 4) !== curYear || dayKey(winTo).slice(0, 4) !== curYear));
       const markup = renderTrack(d, rows, longest);
       if (chart._html !== markup) {
         const picked = pinned?.dataset.part;

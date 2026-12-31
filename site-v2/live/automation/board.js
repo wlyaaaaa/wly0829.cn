@@ -503,16 +503,17 @@
   }
 
   // —— 上半部 ——
+  const shortDay = key => typeof key === 'string' && DAY.test(key) ? (key.slice(0, 4) === today().slice(0, 4) ? key.slice(5) : key) : key;
   function chips(d) {
     const out = [];
     if (filter.family) out.push(['family', `只看 ${R.FAMILIES[filter.family]} 做的`]);
-    if (filter.date) out.push(['date', '只看' + (relativeTitle() || ' ' + esc(shownDate.slice(5)))]);
+    if (filter.date) out.push(['date', '只看' + (relativeTitle() || ' ' + esc(shortDay(shownDate)))]);
     if (filter.status) out.push(['status', { running: '只看在跑的', completed: '只看跑完的', incomplete: '只看没做成的' }[filter.status]]);
     return out.map(([key, text]) => `<span class="au-chip">${text}<button type="button" data-clear="${key}" aria-label="不${text}">×</button></span>`).join('');
   }
   // 按天筛选后，按钮和列表都写这一天，不把当天的轮数说成近 72 小时。
   const finishedTitle = () => {
-    const period = filter.date ? relativeTitle() || `${esc(shownDate.slice(5))} 那天` : '近 72 小时';
+    const period = filter.date ? relativeTitle() || `${esc(shortDay(shownDate))} 那天` : '近 72 小时';
     return period + (filter.status === 'incomplete' ? '没做成的' : filter.status === 'completed' ? '跑完的' : '已结束');
   };
   const problemCount = (d, v) => d.board_problems === null ? null : v.problems?.length;
@@ -526,8 +527,8 @@
     return `<nav class="au-views" aria-label="看哪些">${btn('all', '全部', all, ' 类')}${btn('running', '进行中', count('running'), ' 轮')}${btn('problems', '当前问题', problemCount(d, v), ' 件')}${btn('done', finishedTitle(), count('finished'), ' 轮')}${chips(d)}</nav>`;
   }
   const sec = (id, name, n, html, extra = '') => `<section class="au-sec" id="${id}"><h2 class="au-sec__head">${name}${n != null ? `<b> · ${int(n)} ${id === 'trouble' ? '件' : '轮'}</b>` : ''}${extra}</h2>${html}</section>`;
-  // 北京日期写成“11 月 24 日 周二”，今天的前面加“今天 · ”
-  const zhDay = key => { const x = new Date(key + 'T12:00:00Z'); return `${key === today() ? '今天 · ' : ''}${x.getUTCMonth() + 1} 月 ${x.getUTCDate()} 日 周${'日一二三四五六'[x.getUTCDay()]}`; };
+  // 北京日期写成“11 月 24 日 周二”（跨年带年份），今天的前面加“今天 · ”
+  const zhDay = key => { const x = new Date(key + 'T12:00:00Z'); const year = key.slice(0, 4) !== today().slice(0, 4) ? `${x.getUTCFullYear()} 年 ` : ''; return `${key === today() ? '今天 · ' : ''}${year}${x.getUTCMonth() + 1} 月 ${x.getUTCDate()} 日 周${'日一二三四五六'[x.getUTCDay()]}`; };
   // 出毛病的：按天排一长列（本人 11-24 选的 03 那种）：几点、哪一类、坏了什么、谁在处理、看这一轮
   const problemCopy = (d, p, category = p.category) => {
     if (category === 'translator') {
@@ -668,7 +669,7 @@
     // date 是北京日期 YYYY-MM-DD：按 UTC 解析再取 UTC 星期，不随浏览器本机时区变
     const week = ['日', '一', '二', '三', '四', '五', '六'];
     const grid = rows.length ? `<div class="au-days">${rows.map(([date, x]) => `<button type="button" class="au-day" data-day="${date}"${x.had ? '' : ' disabled title="这一天没有运行记录，不能按天查看"'} aria-pressed="${shownDate === date}">
-      <b>${esc(date.slice(5))}</b><small>周${week[new Date(date + 'T12:00:00Z').getUTCDay()]}</small><span>${x.had ? `${int(x.n)} 轮${x.bad ? `<em> · 坏 ${int(x.bad)}</em>` : ''}` : '没记'}</span></button>`).join('')}</div>`
+      <b>${esc(shortDay(date))}</b><small>周${week[new Date(date + 'T12:00:00Z').getUTCDay()]}</small><span>${x.had ? `${int(x.n)} 轮${x.bad ? `<em> · 坏 ${int(x.bad)}</em>` : ''}` : '没记'}</span></button>`).join('')}</div>`
       : '<p class="au-empty">近 30 天每天的轮数后台还没给。</p>';
     return `<div class="au-older"><button type="button" class="au-older__toggle" data-older aria-expanded="${olderOpen}">更早的 · 近 30 天按天看 <span aria-hidden="true">${olderOpen ? '‹' : '›'}</span></button>${olderOpen ? grid : ''}</div>`;
   }
@@ -733,7 +734,7 @@
       return { label, parts: [{ value: x.seconds / scale, color: x.date === currentDay ? '#00a650' : '#9fdcb9' }],
         text: (partial ? '≥' : '') + compact(x.seconds, partial) };
     }), width: 380, height: 150, fmt: v => peak ? compact(v * scale, false) : '', grow: !drawn }) : `<p class="tp-small">每天各用多久后台还没分开给${known(seconds) ? '，先只有合计' : ''}。</p>`;
-    const gaps = days.filter(x => x.missing_reason).map(x => `${esc(x.date.slice(5))}：${F(x.missing_reason, '为什么不全')}${x.seconds > 0 ? `，至少 ${x.seconds < 60 ? x.seconds + ' 秒' : U.minutes(Math.floor(x.seconds / 60))}` : ''}`);
+    const gaps = days.filter(x => x.missing_reason).map(x => `${esc(shortDay(x.date))}：${F(x.missing_reason, '为什么不全')}${x.seconds > 0 ? `，至少 ${x.seconds < 60 ? x.seconds + ' 秒' : U.minutes(Math.floor(x.seconds / 60))}` : ''}`);
     return `<section class="tp-panel au-use" id="usage"><div class="tp-panel__head"><h2>${usageWeek(usageDay(d))}后台 AI 用时</h2></div><p class="au-use__num">${label}${known(seconds) ? '<small class="au-use__basis">只算自动任务各类登记的每次调用</small>' : ''}${covered}</p>${chart}${gaps.length ? `<p class="tp-small au-use__gaps">${gaps.join('；')}</p>` : ''}</section>`;
   }
 
@@ -1199,7 +1200,7 @@
     const news = previous ? list(d.priorNews) : R.ticker(d, v.legacy ? null : v.rows, viewer);
     if (!previous && state.meta?.source === 'net' && viewer === 'owner') Live.rememberTicker(news);
     if (previous && !news.length) news.push({ html: U.waitLine(U.waitWord, '快讯') });
-    page.tick.set(news, { off: state.offline, state: news.length ? state : tickState(v) });
+    page.tick.set(news, { off: state.offline, backup: state.meta?.source === 'fallback' && state.meta.viewer?.kind === 'public', state: news.length ? state : tickState(v) });
     // 只在进页那一次按地址里的 #… 滚过去
     if (!landed) { landed = true; if (location.hash) T.reveal(location.hash.slice(1)); }
   }

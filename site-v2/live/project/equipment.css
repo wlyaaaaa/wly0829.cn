@@ -177,9 +177,15 @@ body[data-equipment-project="localocr"] .pj-interface figcaption { font-size: 11
 .pj-tail-links { display: flex; justify-content: center; gap: 16px; }
 .pj-tail-links > a { white-space: nowrap; }
 [data-equipment="proxyclean"] #more-data .eq-row {
-  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) auto;
+  display: grid; grid-template-columns: minmax(0, .95fr) minmax(0, 1.25fr) auto;
   line-height: 19px; padding-block: 4px;
 }
+[data-equipment="proxyclean"] #more-data .eq-row > strong {
+  min-width: 0; white-space: normal; overflow-wrap: anywhere;
+}
+[data-equipment="proxyclean"] #more-data .eq-row > strong:last-child { grid-column: 2 / -1; }
+[data-equipment="proxyclean"] #more-data .eq-row > strong .live-mark { max-inline-size: none; }
+[data-equipment="proxyclean"] #more-data .eq-row > .more { white-space: nowrap; }
 .eq-action-list { margin: 0; padding: 0; list-style: none; }
 .eq-action-list li { position: relative; display: grid; grid-template-columns: max-content 1fr; gap: 12px; padding: 13px 0 13px 19px; }
 .eq-action-list li::before { content: ""; position: absolute; left: 1px; top: 19px; width: 8px; height: 8px; border: 2px solid #00a650; border-radius: 50%; }

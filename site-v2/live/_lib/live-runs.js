@@ -12,7 +12,7 @@
   const timed = at => typeof at === 'string' && Number.isFinite(Date.parse(at));
   const dayKey = at => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai' }).format(new Date(at));
   const clock = at => bj(at, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const monthDay = at => bj(at, { month: '2-digit', day: '2-digit' }).replace('/', '-');
+  const dayLabel = (at, ref) => { const d = dayKey(at); return d.slice(0, 4) === dayKey(ref).slice(0, 4) ? d.slice(5) : d; };
   const messageReviewName = viewer => viewer === 'public' ? '替本人看新消息' : CATEGORY['message-review'];
 
   // 类别名：访客版把“你”换成“本人”，和别处一样。
@@ -49,14 +49,14 @@
     const s = q.toString();
     return PAGE + (s ? `?${s}` : '');
   }
-  // “11-23 22:30”；和 now 同一天写“今天 22:30”，前一天写“昨天”，晚上 6 点以后写“昨晚”。
+  // “11-23 22:30”（跨年带年份）；和 now 同一天写“今天 22:30”，前一天写“昨天”，晚上 6 点以后写“昨晚”。
   function when(at, now, { relative = false } = {}) {
     if (!timed(at)) return '';
-    if (!relative) return `${monthDay(at)} ${clock(at)}`;
-    const ref = timed(now) ? now : new Date().toISOString();
+    const ref = timed(now) ? now : (timed(window.Live?.clock?.()) ? window.Live.clock() : new Date().toISOString());
+    if (!relative) return `${dayLabel(at, ref)} ${clock(at)}`;
     const today = dayKey(ref), yesterday = dayKey(new Date(Date.parse(ref) - 86400000).toISOString()), day = dayKey(at);
     const hour = Number(clock(at).slice(0, 2));
-    const prefix = day === today ? '今天' : day === yesterday ? (hour >= 18 ? '昨晚' : '昨天') : monthDay(at);
+    const prefix = day === today ? '今天' : day === yesterday ? (hour >= 18 ? '昨晚' : '昨天') : dayLabel(at, ref);
     return `${prefix} ${clock(at)}`;
   }
   // “今天 11 月 24 日”：给北京时间的一个时刻（今天 0 点或现在）。

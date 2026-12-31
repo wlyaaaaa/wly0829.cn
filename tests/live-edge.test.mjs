@@ -430,6 +430,9 @@ test('only a transport failure with matching, still published visitor content ca
   });
   for (scenario of [
     {network: true, ok: true}, {status: 502, ok: true}, {status: 504, ok: true},
+    {status: 520, ok: true}, {status: 521, ok: true}, {status: 522, ok: true},
+    {status: 523, ok: true}, {status: 524, ok: true}, {status: 530, ok: true},
+    {status: 530, marker},
     {marker}, {probe}, {marker, probe}, {noProbe: true}, {badSnapshot: true},
     {probe: {state: 'online', checked_at: at}}, {probe: {}},
     {probe: {state: 'online'}}, {probe: {state: 'online', checked_at, host_off_at: at}},

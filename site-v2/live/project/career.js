@@ -4,7 +4,8 @@
   const fmt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const iso = at => at?.length === 10 || /(?:Z|[+-]\d\d:\d\d)$/.test(at || '') ? at : at && `${at}+08:00`;
   const parts = at => Number.isFinite(Date.parse(iso(at))) && Object.fromEntries(fmt.formatToParts(new Date(iso(at))).map(p => [p.type, p.value]));
-  const date = (at, time = false) => { const p = parts(at); return p ? `${+p.month}月${+p.day}日${time && at.length > 10 ? ` ${p.hour}:${p.minute}` : ''}` : ''; };
+  const nowYear = () => parts(window.Live?.clock?.() || new Date().toISOString())?.year;
+  const date = (at, time = false) => { const p = parts(at); return p ? `${p.year !== nowYear() ? `${p.year}年` : ''}${+p.month}月${+p.day}日${time && at.length > 10 ? ` ${p.hour}:${p.minute}` : ''}` : ''; };
   const day = at => { const p = parts(at); return p ? Date.UTC(p.year, p.month - 1, p.day) : NaN; };
   const age = at => { const n = (day(new Date().toISOString()) - day(at)) / 86400000; return n > 0 ? `${n} 天前` : Number.isFinite(n) ? '今天' : ''; };
   const count = (value, unit) => Number.isFinite(value) ? `<span class="career-number">${value.toLocaleString('zh-CN')}${unit ? ` <small>${esc(unit)}</small>` : ''}</span>` : MISSING();

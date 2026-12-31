@@ -47,12 +47,16 @@
   function weeklyChart(d, items) {
     const list = weeks(d);
     if (!list) return '';
-    const n = list.length, end = n - 1, md = day => day.slice(5), month = day => `${+day.slice(5, 7)} 月`;
+    const year = new Intl.DateTimeFormat('en', { year: 'numeric', timeZone: 'Asia/Shanghai' }).format(new Date(window.Live.now?.() || Date.now()));
+    const n = list.length, end = n - 1, md = day => day.startsWith(year + '-') ? day.slice(5) : day;
     const first = list.findIndex(w => w.count !== null);
+    const startYear = first >= 0 ? list[first].from.slice(0, 4) : year;
+    const month = day => `${day.slice(5, 7) === '01' && day.slice(0, 4) !== startYear ? `${day.slice(0, 4)}年` : ''}${+day.slice(5, 7)} 月`;
     const tracks = first > n / 5
       ? `repeat(${first}, minmax(0, 1fr)) repeat(${n - first}, minmax(0, ${4 * first / (n - first)}fr))`
       : `repeat(${n}, minmax(0, 1fr))`;
-    const range = w => w.from === w.to ? md(w.from) : `${md(w.from)} 到 ${md(w.to)}`;
+    const range = w => w.from === w.to ? md(w.from)
+      : w.from.slice(0, 4) !== w.to.slice(0, 4) ? `${w.from} 到 ${w.to}` : `${md(w.from)} 到 ${md(w.to)}`;
     const counted = list.map(w => w.count).filter(c => c !== null), max = Math.max(0, ...counted);
     const today = dayKey(window.Live.now?.() || Date.now()), thisWeek = list[end].from <= today && today <= list[end].to;
     // 标数的柱：最高那根（并列取最近的）和最新这周

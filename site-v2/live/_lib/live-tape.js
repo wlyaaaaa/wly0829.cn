@@ -257,13 +257,15 @@
   const viewerOf = state => state?.meta?.viewer?.kind === 'owner' || state?.viewer?.kind === 'owner' ? 'owner' : 'public';
   // 连接状态统一由页顶横幅显示。暂停公开仍在这里说明。
   const stateNote = (state, label) => state?.publicPaused ? `<p class="tp-note" data-tone="off">${esc(state.text)}</p>` : '';
-  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.meta?.publicationRevoked ? U.waitLine(U.againWord, label, state.nextAt)
+  const placeholder = (state, label) => `<p class="tp-placeholder">${state?.hostOff
+    ? `<span role="status">${esc(state.say && /关机/.test(state.say) ? state.say : '电脑已关机，开机后可看。')}</span>`
+    : state?.offline
+      ? `<span role="status">${U.waitMissingHtml(state.nextAt, label + '暂时没读到，正在重连', true)}</span>`
+    : state?.meta?.publicationRevoked ? U.waitLine(U.againWord, label, state.nextAt)
     : terminalNote(state) ? esc(terminalNote(state))
-      : state?.hostOff
-        ? `<span role="status">${esc(state.say && /关机/.test(state.say) ? state.say : '电脑已关机，开机后可看。')}</span>`
-      : state?.offline || state?.readFailed || state?.phase === 'error'
-        ? `<span role="status">${U.waitMissingHtml(state.nextAt, label + '暂时没读到，正在重连', true)}</span>`
-      : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
+    : state?.readFailed || state?.phase === 'error'
+      ? `<span role="status">${U.waitMissingHtml(state.nextAt, label + '暂时没读到，正在重连', true)}</span>`
+    : state?.phase === 'none' ? U.waitMissingHtml(state.nextAt) : U.waitLine(U.waitWord, label)}</p>`;
   // 轮次、事项、日期会插队。按自己的标识找回原节点，其余同一格只改有变化的字和属性。
   const slot = n => n.nodeName + ':' + (n.id || n.dataset?.key || n.dataset?.pick || n.dataset?.day ||
     n.getAttribute?.('href') || n.classList?.[0] || '');

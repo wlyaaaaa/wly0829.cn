@@ -750,7 +750,7 @@
     landRestore();
     U.land({ keepOnBack: true });
   }
-  window.Live.watch('backups', null, { phase(s) { if (s.data == null && !s.meta?.publicationRevoked) { homeRead.set(s); detailReads.forEach(r => r.set(s)); } },
+  window.Live.watch('backups', null, { phase(s) { if (s.data == null && (s.offline || !s.meta?.publicationRevoked)) { homeRead.set(s); detailReads.forEach(r => r.set(s)); } },
     data(d, meta) {
       const viewerChanged = viewer !== meta.viewer.kind;
       if (viewer === meta.viewer.kind && !meta.withdrawn && !meta.publicationRevoked && data && !inventoryUnknown(data) && inventoryUnknown(d) && !d?.restore?.length) return;
@@ -760,9 +760,15 @@
       if (d) detailReads.forEach(r => r.done());
     }, link(s) { const changed = disconnected !== s.offline; nextAt = s.nextAt; failedRead = s.readFailed; disconnected = s.offline; bar?.set(s); L.offline(s.offline);
       if (s.publicPaused) render(null, false, true);
-      else if (s.data == null && (!s.offline && (s.readFailed || [404, 408, 429, 500, 502, 503, 504].includes(s.meta?.status)) || s.phase === 'none')) {
-        detailReads.forEach(r => r.set(s)); render(null, s.meta?.publicationRevoked);
-        if (s.meta?.publicationRevoked) homeRead.set(s);
+      else if (s.data == null && (!s.offline && (s.readFailed || [404, 408, 429, 500, 502, 503, 504].includes(s.meta?.status)) || s.phase === 'none' || s.phase === 'gone')) {
+        detailReads.forEach(r => r.set(s));
+        if (s.phase === 'gone') {
+          homeRead.set(s);
+          if (!lit) { lit = true; L.lightUp([hero, $('backup-matrix'), $('sets'), $('points')]); }
+        } else {
+          render(null, s.meta?.publicationRevoked);
+          if (s.meta?.publicationRevoked) homeRead.set(s);
+        }
       }
       else if (s.data && (changed || data == null)) render(s.data);
     } });
