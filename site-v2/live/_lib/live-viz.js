@@ -297,19 +297,24 @@
     tip.hidden = true;
     box.append(tip);
     return {
+      el: tip,
       show(content, x, y) {
         tip.innerHTML = content;
         tip.hidden = false;
         const w = tip.offsetWidth, bw = box.clientWidth;
-        tip.style.left = `${Math.min(Math.max(x - w / 2, 0), bw - w)}px`;
+        const left = Math.min(Math.max(x - w / 2, 0), Math.max(0, bw - w));
+        tip.style.left = `${left}px`;
         tip.style.top = `${y}px`;
+        return { left, right: left + w };
       },
       hide() { tip.hidden = true; },
     };
   }
   const chip = (c) => `<i class="vz-chip" style="--c:${c}"></i>`;
   // 状态写了 pattern: 'hatch' 的（手机图的“等下一轮记录”）：小方块画成斜纹，和横带上一样（M696）
-  const stateChip = (st) => st?.pattern === 'hatch' ? `<i class="vz-chip vz-chip--hatch" style="--c:${color(st.hue)}"></i>` : chip(color(st?.hue));
+  const stateChip = (st) => st?.pattern === 'hatch' ? `<i class="vz-chip vz-chip--hatch" style="--c:${color(st.hue)}"></i>`
+    : st?.away ? '<i class="vz-chip vz-chip--off"></i>'
+    : chip(color(st?.hue));
 
   function waitBox(box, text) {
     if (text) text = emptyText(text);
@@ -454,6 +459,7 @@
       };
       const fills = states.map((st) => {
         if (st.pattern === 'hatch') return hatch(color(st.hue));
+        if (st.away) return 'rgba(20, 20, 19, .035)';
         if (st.hue === 'stone') return 'rgba(201, 197, 187, .42)';   // 没有记录：很淡的石灰色平涂
         const c = color(st.hue), g = ctx.createLinearGradient(0, 0, 0, H);
         g.addColorStop(0, mix(c, .32));
@@ -589,15 +595,21 @@
       const width = (s) => [...s].reduce((a, c) => a + (/[一-鿿]/.test(c) ? 11.5 : 6.8), 0);
       const endLabel = !actualToday(to) ? md(to) + ' ' + hm(to) : opts.actualEnd ? hm(to) : '现在';
       let end = -99;
-      const out = [];
+      const out = [], tickSpecs = [];
       for (const [t, text, year] of ticks) {
         const xx = x(t), tw = width(text), start = xx < 20 ? xx : xx - tw / 2;
         if (start + tw > w - Math.max(44, width(endLabel) + 14) || start < end + 14) continue;
         out.push(`<span class="vz-tl__tick${xx < 20 ? ' is-start' : ''}${year ? ' is-year' : ''}" style="left:${xx.toFixed(1)}px">${esc(text)}</span>`);
+        tickSpecs.push({ left: start, right: start + tw });
         end = start + tw;
       }
+      const endTw = width(endLabel);
       out.push(`<span class="vz-tl__tick is-now" style="right:0">${endLabel}</span>`);
+      tickSpecs.push({ left: w - endTw, right: w });
       r.axis.innerHTML = out.join('');
+      r.ticks = Array.from(r.axis.querySelectorAll?.('.vz-tl__tick') || [], (el, i) => ({
+        el, left: tickSpecs[i]?.left ?? 0, right: tickSpecs[i]?.right ?? 0,
+      }));
     }
 
     function legendHtml() {
@@ -641,6 +653,30 @@
       }
       return limit;
     }
+    function clearCoveredAxis() {
+      for (const row of rows) for (const tick of row.ticks || []) tick.el.classList.remove('is-covered');
+    }
+    function showTip(r, content, tipX, tipY, top, box, hostBox, scale) {
+      clearCoveredAxis();
+      const placed = tip.show(content, tipX, tipY);
+      if (tipY >= top + r.plot.clientHeight && r.ticks?.length) {
+        const axisOffset = (box.left - hostBox.left) * scale;
+        const tipRect = tip.el.getBoundingClientRect?.();
+        const axisRect = r.axis.getBoundingClientRect?.();
+        const useRect = Boolean(tipRect?.width > 0 && axisRect?.width > 0);
+        const aScale = useRect ? r.plot.clientWidth / axisRect.width : 1;
+        const left = useRect ? (tipRect.left - axisRect.left) * aScale : placed.left - axisOffset;
+        const right = useRect ? (tipRect.right - axisRect.left) * aScale : placed.right - axisOffset;
+        for (const tick of r.ticks) {
+          let tLeft = tick.left, tRight = tick.right;
+          if (useRect) {
+            const tr = tick.el.getBoundingClientRect?.();
+            if (tr?.width > 0) { tLeft = (tr.left - axisRect.left) * aScale; tRight = (tr.right - axisRect.left) * aScale; }
+          }
+          tick.el.classList.toggle('is-covered', tLeft < right + 8 && tRight > left - 8);
+        }
+      }
+    }
     // 指着横带：粗的说那一天，细的说那一段
     function at(r, e) {
       if (!r.d) return;
@@ -669,7 +705,7 @@
         r.cursor.hidden = true;
         const stamp = bj(restart).toISOString().slice(5, 19).replace('T', ' ');
         const before = spans.findLast(([t0]) => t0 < restart);
-        tip.show(`<b>开机或重启</b><span>${esc(stamp)} · ${isShutdown(states[before?.[1]]) ? '前面那段算关机' : '关机时刻不明'}</span>`, (box.left - hostBox.left) * scale + px, tipY);
+        showTip(r, `<b>开机或重启</b><span>${esc(stamp)} · ${isShutdown(states[before?.[1]]) ? '前面那段算关机' : '关机时刻不明'}</span>`, (box.left - hostBox.left) * scale + px, tipY, top, box, hostBox, scale);
         return;
       }
       const hit = focusedMark || (lit == null ? marked : (marked && !isChosen(spans.findLast(([t0]) => t0 <= t)?.[1]) ? marked : null));
@@ -695,9 +731,9 @@
       r.cursor.hidden = false;
       r.cursor.style.left = `${x0}px`;
       r.cursor.style.width = `${Math.max(x1 - x0, 2)}px`;
-      tip.show(content, (box.left - hostBox.left) * scale + (x0 + x1) / 2, tipY);
+      showTip(r, content, (box.left - hostBox.left) * scale + (x0 + x1) / 2, tipY, top, box, hostBox, scale);
     }
-    function hide() { tip.hide(); for (const r of rows) r.cursor.hidden = true; }
+    function hide() { tip.hide(); clearCoveredAxis(); for (const r of rows) r.cursor.hidden = true; }
     for (const r of rows) {
       window.LiveUI.pointing(r.plot, (e) => at(r, e), hide);
     }
@@ -1055,11 +1091,13 @@
       const marker = !hiddenName && name !== esc(sp(r.name)) ? field(r.name, opts.name || '程序', 'body', true) : '';
       // visitor_tag：页面给的本人版小签（U.visitorLabel 生成），挂在副行；name_tag 挂在名字那一行（标的是名字本身时用），名字自带签只替代名称签，副行另算
       const own = marker.includes('live-mark'), note = r.visitor_tag || '', nameTag = hiddenName ? '' : own ? marker : r.name_tag || '';
+      const brand = !hiddenName && m ? window.LiveBrands?.img(r.brandName ?? r.name, { cls: 'vz-brand-img', size: 24 }) : '';
+      const markHtml = brand ? `<span class="vz-mark vz-mark--brand" aria-hidden="true">${brand}</span>` : m ? `<span class="vz-mark" style="--c:${c}" aria-hidden="true">${window.LiveUI.lineIcon(m) || esc(String(m).toUpperCase())}</span>` : '';
       const sub = r.sub;
       return {
         key: r.key,
         cls: `vz-rank__row${i === 0 && opts.top !== false && rowsLen > 1 ? ' is-top' : ''}`,
-        html: `${opts.bar === false ? '' : `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${c};--v:${max ? Math.max((r.value || 0) / max, 0).toFixed(4) : 0}"></i></span>`}${m ? `<span class="vz-mark" style="--c:${c}" aria-hidden="true">${window.LiveUI.lineIcon(m) || esc(String(m).toUpperCase())}</span>` : ''}<span class="vz-rank__name" title="${esc(sp(r.name))}">${r.time ? `<span class="vz-rank__t">${esc(r.time)}</span>` : ''}${nameTag ? `<span class="vz-rank__line"><span class="vz-rank__label">${name}</span>${nameTag}</span>` : `<span class="vz-rank__label">${name}</span>`}${sub || note ? `<small>${[sub ? field(sub) : '', note].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="vz-rank__v">${missingHtml(r.text ?? fmt(r.value, r.unit ?? opts.unit) ?? window.LiveUI.collectionText(r.name, r))}</span>${opts.trailing?.(r) || ''}`,
+        html: `${opts.bar === false ? '' : `<span class="vz-rank__bar" aria-hidden="true"><i style="--c:${c};--v:${max ? Math.max((r.value || 0) / max, 0).toFixed(4) : 0}"></i></span>`}${markHtml}<span class="vz-rank__name" title="${esc(sp(r.name))}">${r.time ? `<span class="vz-rank__t">${esc(r.time)}</span>` : ''}${nameTag ? `<span class="vz-rank__line"><span class="vz-rank__label">${name}</span>${nameTag}</span>` : `<span class="vz-rank__label">${name}</span>`}${sub || note ? `<small>${[sub ? field(sub) : '', note].filter(Boolean).join(' · ')}</small>` : ''}</span><span class="vz-rank__v">${missingHtml(r.text ?? fmt(r.value, r.unit ?? opts.unit) ?? window.LiveUI.collectionText(r.name, r))}</span>${opts.trailing?.(r) || ''}`,
       };
     };
     const markup = (r) => `<li class="${r.cls}" data-key="${esc(r.key)}">${r.html}</li>`;
@@ -1175,7 +1213,7 @@
         if (!list || isOffline() && !list.length) { html(host, `<p class="vz-wait">${emptyText(window.LiveUI.collectionText())}</p>`); return; }
         html(host, list.map((f) => `<div class="vz-fig" data-key="${esc(f.key)}">
           <span class="vz-fig__k" title="${esc(sp(f.label))}">${field(f.label, '读数', 'label')}</span>
-          <span class="vz-fig__v">${f.text != null ? lowerBoundHtml(f, readingHtml(f.text)) : f.value == null ? `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText(f.label, f))}</span>` : lowerBoundHtml(f, fmtHtml(f.value, f.unit))}</span>
+          <span class="vz-fig__v">${f.text != null ? lowerBoundHtml(f, readingHtml(f.text)) : f.value == null ? `<span class="vz-none">${window.LiveUI.waitText(window.LiveUI.collectionText('', f), { name: f.label })}</span>` : lowerBoundHtml(f, fmtHtml(f.value, f.unit))}</span>
           ${f.frac == null ? '' : `<span class="vz-fig__bar"><i style="--c:${color(f.hue)};--v:${Math.min(Math.max(f.frac, 0), 1).toFixed(4)}"></i></span>`}
           ${[].concat(f.sub || []).filter(Boolean).map((x) => `<span class="vz-fig__sub">${esc(sp(x))}</span>`).join('')}
           ${field(f.label, '读数', 'label') !== esc(sp(f.label)) ? `<span class="vz-fig__sub">${field(f.label, '读数', 'body', true)}</span>` : ''}
@@ -1215,7 +1253,7 @@
       if (c.value != null) return lowerBoundHtml(c, fmtHtml(c.value, c.unit));
       const ids = (c.lines || []).map((l) => l.id ?? l);
       const got = ids.map(id => latestPoint(payload, id)).filter(Boolean);
-      if (!got.length) return `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText(c.label, { ...payload, ...c })))}</span>`;
+      if (!got.length) return `<span class="vz-none">${window.LiveUI.waitText(emptyText(window.LiveUI.collectionText('', { ...payload, ...c })), { name: c.label })}</span>`;
       return got.slice(0, 2).map((g) => lowerBoundHtml(c, fmtHtml(g.value, c.unit ?? g.unit))).join('<i class="vz-chip-cell__dot">·</i>');
     }
     return {
@@ -1239,7 +1277,11 @@
                 const fade = t != null || cell.pointing ? 'opacity' : true;
                 cell.pointing = t != null;
                 const one = v => v.value == null ? `<span class="vz-none">${esc(emptyText(v.reason || '没记录'))}</span>` : fmtHtml(v.value, current.unit ?? v.unit);
-                html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${esc(emptyText('没记录'))}</span>` : current.text != null
+                const sharedNull = values.length > 1 && values.every(v => v.value == null) &&
+                  values.every(v => emptyText(v.reason || '没记录') === emptyText(values[0].reason || '没记录'));
+                html(cell.v, t == null ? valueHtml(current) : customValue(current, values, t) ?? (!values.length ? `<span class="vz-none">${esc(emptyText('没记录'))}</span>` : sharedNull
+                  ? `<span class="vz-none">${esc(emptyText(values[0].reason || '没记录'))}</span>`
+                  : current.text != null
                   ? esc(sp(values.map(v => `${values.length > 1 ? v.label + ' ' : ''}${v.value == null ? emptyText(v.reason || '没记录') : v.text}`).join('\n')))
                   : values.map(one).join('<i class="vz-chip-cell__dot">·</i>')), fade);
               } });
@@ -1790,7 +1832,16 @@
     const x = (t) => (span ? ((t - span[0]) / (span[1] - span[0])) * 100 : 0);
     function placeWhen() {
       const center = x(pointed) * markWidth / 100, margin = whenHalf + 8;
-      whenEl.classList.toggle('is-low', pointed != null && markBounds.some(([left, right]) => left < center + margin && right > center - margin));
+      const low = pointed != null && markBounds.some(([left, right]) => left < center + margin && right > center - margin);
+      whenEl.classList.toggle('is-low', low);
+      const axisRect = low && axisEl.getBoundingClientRect?.();
+      const whenRect = low && axisRect?.width > 0 ? whenEl.getBoundingClientRect?.() : null;
+      for (const tick of axisEl.querySelectorAll?.('span') || []) {
+        if (!low) { tick.classList.remove('is-covered'); continue; }
+        const tr = whenRect?.width > 0 ? tick.getBoundingClientRect?.() : null;
+        const hit = tr?.width > 0 ? tr.left < whenRect.right + 8 && tr.right > whenRect.left - 8 : false;
+        tick.classList.toggle('is-covered', hit);
+      }
     }
     // 小药丸的时刻用等宽数字，等浏览器给宽度；每次指读不再量它和所有卡顿标记。
     new ResizeObserver(([entry]) => {
@@ -1804,7 +1855,11 @@
         pointed = t;
         const off = t == null || !span || t < span[0] || t > span[1];
         whenEl.hidden = off;
-        if (off) return;
+        if (off) {
+          whenEl.classList.remove('is-low');
+          for (const tick of axisEl.querySelectorAll?.('span') || []) tick.classList.remove('is-covered');
+          return;
+        }
         const label = hm(t);
         if (whenEl.textContent !== label) whenEl.textContent = label;
         whenEl.style.left = `${x(t).toFixed(3)}%`;

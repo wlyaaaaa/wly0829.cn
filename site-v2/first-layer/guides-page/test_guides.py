@@ -682,6 +682,269 @@ class GuideBuild(unittest.TestCase):
         with self.assertRaises(ValueError):
             guide_pages.read_guides(self.root / 'private')
 
+    def test_archived_lifecycle_sorting_and_compatibility(self):
+        base = self.root / 'archived-case'
+        public_dir, private_dir, out_dir = base / 'public', base / 'private', base / 'dist'
+        public_dir.mkdir(parents=True)
+        private_dir.mkdir()
+        out_dir.mkdir()
+        ai = public_dir / 'command-my-ai'
+        ai.mkdir()
+        for name in ('guide.json', 'body.css', 'body.html'):
+            (ai / name).write_bytes((HERE / 'content/command-my-ai' / name).read_bytes())
+
+        def put(folder, slug, title, level='D', *, bundle=False, **fields):
+            data = dict(slug=slug, title=title, visibility=level, updated_at='2026-12-30',
+                        summary=f'{title}简介', devices=['desktop'], **fields)
+            path = folder / slug / 'guide.json' if bundle else folder / f'{slug}.json'
+            path.parent.mkdir(exist_ok=True)
+            path.write_text(json.dumps(data, ensure_ascii=False), encoding='utf-8')
+            return path.parent
+
+        put(public_dir, 'long-a', '长期手册甲', order=2, sections=[dict(title='步骤', markdown='长期正文。')])
+        put(public_dir, 'temp-active', '进行中临时手册', layout='canvas', temporary=True,
+            done_when='完成并回读', temporary_note='核实后转归档。',
+            sections=[dict(title='临时步骤', markdown='临时正文。')])
+        arch_dir = put(public_dir, 'arch-custom', '旧流程归档手册', layout='canvas', bundle=True,
+                       temporary=True, done_when='旧判据', temporary_note='旧临时提示',
+                       style_file='body.css',
+                       archived=dict(at='2026-12-31', reason='这套旧流程已停用，改用新方案',
+                                     archive_ref='E:\\PCConfig\\docs\\recovery\\bios-settings.md'))
+        (arch_dir / 'body.html').write_text('<section id="steps"><h2><span class="number">01</span>保留步骤</h2>'
+                                            '<img src="assets/photo.svg" alt="示意"></section>', encoding='utf-8')
+        (arch_dir / 'body.css').write_text('section { opacity: 1 }', encoding='utf-8')
+        (arch_dir / 'assets').mkdir()
+        (arch_dir / 'assets/photo.svg').write_text('<svg xmlns="http://www.w3.org/2000/svg"/>', encoding='utf-8')
+        put(public_dir, 'arch-legacy-keys', '旧字段兼容归档', layout='standard',
+            archived=dict(done_at='2026-12-30', summary='已完成主板设置并核实'),
+            sections=[dict(title='核对', markdown='保留旧步骤。')])
+        put(public_dir, 'arch-minimal', '无理由中性归档', layout='wide', archived={},
+            sections=[dict(title='记录', markdown='中性归档正文。')])
+        put(public_dir, 'arch-date-only', '仅日期归档', layout='wide', archived=dict(at='2026-12-29'),
+            sections=[dict(title='记录', markdown='仅日期正文。')])
+        put(public_dir, 'legacy-past', '彻底撤下旧册', temporary=True,
+            retired=dict(done_at='2026-12-23', summary='已撤除', archive_ref='新文档'),
+            sections=[dict(title='不输出', markdown='不应出现在站点。')])
+        put(private_dir, 'arch-private-a', '本人归档备忘', level='A', temporary=True,
+            archived=dict(at='2026-12-31', reason='阶段结束留档，不再维护'),
+            sections=[dict(title='备忘', markdown='本人归档原文。')])
+
+        public = guide_pages.read_guides(public_dir)
+        private = guide_pages.read_guides(private_dir, private=True)
+        guide_pages.write_public(public, out_dir, assembly['make_header']('手册'), assembly['with_motion'])
+
+        def page(slug):
+            return BeautifulSoup((out_dir / 'guides' / slug / 'index.html').read_text('utf-8'), 'html.parser')
+
+        custom = page('arch-custom')
+        legacy_keys = page('arch-legacy-keys')
+        minimal = page('arch-minimal')
+        date_only = page('arch-date-only')
+        active_temp = page('temp-active')
+        past = page('legacy-past')
+
+        expected_public_order = ['command-my-ai', 'long-a', 'temp-active',
+                                 'arch-custom', 'arch-date-only', 'arch-legacy-keys', 'arch-minimal']
+        self.assertEqual([a['data-slug'] for a in custom.select('.switcher .guides a')], expected_public_order)
+        self.assertEqual([a['data-slug'] for a in legacy_keys.select('aside .guides a')], expected_public_order)
+
+        # Catalog badges and data attributes: archived supersedes temporary.
+        temp_link = custom.select_one('.switcher .guides a[data-slug="temp-active"]')
+        self.assertEqual(temp_link.get('data-temporary'), 'true')
+        self.assertIsNone(temp_link.get('data-archived'))
+        self.assertEqual(temp_link.select_one('.badge.temporary').text, '临时')
+
+        arch_link = custom.select_one('.switcher .guides a[data-slug="arch-custom"]')
+        self.assertEqual(arch_link.get('data-archived'), 'true')
+        self.assertIsNone(arch_link.get('data-temporary'))
+        self.assertEqual(arch_link.select_one('.badge.archived').text, '已归档')
+        self.assertIsNone(arch_link.select_one('.badge.temporary'))
+
+        # Page header, notice banner, full body & assets preserved; no hardcoded "已完成".
+        self.assertEqual(custom.select_one('.eyebrow > .archived:not([hidden])').text, '已归档')
+        self.assertIsNotNone(custom.select_one('.eyebrow > .temporary[hidden]'))
+        self.assertEqual(custom.select_one('aside .archived:not([hidden])').text, '已归档')
+        self.assertIsNotNone(custom.select_one('aside .temporary[hidden]'))
+        self.assertEqual(custom.select_one('.temporary-note').text, '')
+        custom_note = custom.select_one('.archived-note').text
+        self.assertEqual(
+            custom_note,
+            '已归档（2026-12-31）：这套旧流程已停用，改用新方案；归档去向：E:\\PCConfig\\docs\\recovery\\bios-settings.md；通常不再维护。',
+        )
+        self.assertNotIn('已完成', custom_note)
+        self.assertIn('保留步骤', custom.article.text)
+        self.assertEqual(custom.article.img['src'], '/guides/arch-custom/assets/photo.svg')
+        self.assertTrue((out_dir / 'guides/arch-custom/assets/photo.svg').is_file())
+        self.assertTrue((out_dir / 'guides/arch-custom/body.css').is_file())
+
+        # Legacy field fallback (done_at / summary) & neutral fallback when reason omitted.
+        self.assertEqual(legacy_keys.select_one('.archived-note').text, '已归档（2026-12-30）：已完成主板设置并核实；通常不再维护。')
+        self.assertEqual(minimal.select_one('.archived-note').text, '已归档，通常不再维护。')
+        self.assertNotIn('已完成', minimal.select_one('.archived-note').text)
+        self.assertEqual(date_only.select_one('.archived-note').text, '已归档（2026-12-29），通常不再维护。')
+        self.assertNotIn('已完成', date_only.select_one('.archived-note').text)
+        self.assertEqual(active_temp.select_one('.archived-note').text, '')
+        self.assertIsNotNone(active_temp.select_one('.eyebrow > .archived[hidden]'))
+
+        # Legacy retired tombstone remains intact and out of catalog.
+        self.assertIn('已完成并归档', past.article.text)
+        self.assertIsNone(custom.select_one('a[href="/guides/legacy-past/"]'))
+
+        # Owner bundle keeps archived guides (public + A-level) sorted after active temporary guides.
+        _, raw_owner = guide_pages.owner_payload(public, private)
+        owner = json.loads(raw_owner)
+        self.assertEqual([row['slug'] for row in owner['catalog']], [*expected_public_order, 'arch-private-a'])
+        self.assertNotIn('legacy-past', owner['pages'])
+        self.assertFalse(owner['pages']['arch-custom']['temporary'])
+        self.assertEqual(owner['pages']['arch-custom']['archived'], {
+            'at': '2026-12-31',
+            'reason': '这套旧流程已停用，改用新方案',
+            'archive_ref': 'E:\\PCConfig\\docs\\recovery\\bios-settings.md',
+        })
+        self.assertEqual(owner['pages']['arch-legacy-keys']['archived'], {
+            'at': '2026-12-30',
+            'reason': '已完成主板设置并核实',
+        })
+        self.assertEqual(owner['pages']['arch-minimal']['archived'], {})
+        self.assertFalse(owner['pages']['arch-private-a']['temporary'])
+        self.assertEqual(owner['pages']['arch-private-a']['archived']['reason'], '阶段结束留档，不再维护')
+
+        # Invalid archived field types rejected cleanly.
+        bad = base / 'bad-archived'
+        bad.mkdir()
+        (bad / 'command-my-ai').mkdir()
+        for name in ('guide.json', 'body.css', 'body.html'):
+            (bad / 'command-my-ai' / name).write_bytes((HERE / 'content/command-my-ai' / name).read_bytes())
+        for bad_val, pattern in [(True, '对象'), ('2026-12-31', '对象'), ({'reason': 123}, 'archived.reason')]:
+            put(bad, 'broken', '错误归档', archived=bad_val, sections=[dict(title='甲', markdown='正文')])
+            with self.subTest(bad_val=bad_val), self.assertRaisesRegex(ValueError, pattern):
+                guide_pages.read_guides(bad)
+
+    def test_archived_js_runtime_and_update_skip(self):
+        # 1. Verify guides.js runtime handles archived banner, supersedes temporary, and sorts catalog tiers.
+        js_path = (HERE / 'guides.js').as_posix()
+        probe = f"""
+import vm from 'node:vm';
+import {{ readFileSync }} from 'node:fs';
+import assert from 'node:assert/strict';
+
+const src = readFileSync({json.dumps(js_path)}, 'utf8');
+const noop = () => {{}};
+const makeEl = (tag = 'div') => ({{
+  tagName: tag, className: '', textContent: '', innerHTML: '', hidden: false, style: {{}},
+  dataset: {{}}, attrs: {{}}, children: [], childNodes: [], parentElement: {{}},
+  addEventListener: noop, removeAttribute(k) {{ delete this.attrs[k]; }},
+  setAttribute(k, v) {{ this.attrs[k] = v; }}, toggleAttribute: noop,
+  append(...kids) {{ this.children.push(...kids); this.childNodes.push(...kids); }},
+  replaceChildren(...kids) {{ this.children = [...kids]; this.childNodes = [...kids]; }},
+  cloneNode() {{ return {{ ...this, dataset: {{ ...this.dataset }}, children: [...this.children], childNodes: [...this.childNodes] }}; }},
+  isEqualNode() {{ return false; }},
+  querySelectorAll: () => [],
+  querySelector: () => null,
+}});
+const slots = new Map([
+  ['.chapters', makeEl('nav')], ['.guide-body', makeEl('article')], ['.workspace > aside', makeEl('aside')],
+  ['.eyebrow', makeEl('div')], ['.lock-note', makeEl('p')], ['.filters', makeEl('div')], ['.mark', makeEl('p')],
+  ['.switcher', makeEl('details')], ['h1', makeEl('h1')], ['.summary', makeEl('p')], ['.level', makeEl('span')],
+  ['.eyebrow > .temporary', makeEl('span')], ['.eyebrow > .archived', makeEl('span')],
+  ['.eyebrow time', makeEl('time')], ['.applies', makeEl('span')],
+  ['.guide > .temporary-note', makeEl('p')], ['.guide > .archived-note', makeEl('p')],
+  ['.switcher .guides', makeEl('nav')],
+]);
+const asideTemp = makeEl('span'), asideArch = makeEl('span'), asideGuides = makeEl('nav');
+const aside = slots.get('.workspace > aside');
+aside.querySelector = s => ({{ '.temporary': asideTemp, '.archived': asideArch, '.guides': asideGuides,
+  '.visibility': makeEl('span'), 'time': makeEl('time'), '.devices': makeEl('span') }})[s] || makeEl('span');
+const eyebrow = slots.get('.eyebrow');
+eyebrow.querySelector = () => slots.get('.eyebrow time');
+const switcher = slots.get('.switcher');
+switcher.querySelector = () => slots.get('.switcher .guides');
+slots.get('.filters').querySelector = () => ({{ dataset: {{ filter: 'all' }} }});
+const main = makeEl('main');
+main.dataset = {{ slug: 'arch-demo', level: 'D', layout: 'canvas' }};
+slots.get('.guide-body').dataset.slug = 'arch-demo';
+main.querySelector = s => slots.get(s) || makeEl();
+main.cloneNode = () => main;
+
+const catalog = [
+  {{ slug: 'arch-demo', title: '归档甲', visibility: 'D', layout: 'canvas', href: '/guides/arch-demo/', order: 2, temporary: true,
+     archived: {{ at: '2026-12-31', reason: '旧流程已停用', archive_ref: 'E:\\\\PCConfig\\\\docs\\\\recovery\\\\bios-settings.md' }} }},
+  {{ slug: 'temp-1', title: '临时甲', visibility: 'D', href: '/guides/temp-1/', temporary: true }},
+  {{ slug: 'long-1', title: '长期甲', visibility: 'D', href: '/guides/long-1/', order: 1 }},
+  {{ slug: 'arch-empty', title: '归档乙', visibility: 'D', href: '/guides/arch-empty/', archived: {{}} }},
+];
+const item = {{ ...catalog[0], updated_at: '2026-12-31', toc_html: '', body_html: '<p>正文</p>', devices: [] }};
+const payload = {{ schema: 'wly.owner-guides.v1', version: 'G-0123456789ab', catalog, item }};
+vm.runInNewContext(src, {{
+  document: {{ querySelector: () => main, createElement: makeEl, addEventListener: noop, title: '' }},
+  location: {{ hostname: 'wly0829.cn', hash: '', pathname: '/guides/arch-demo/', search: '' }},
+  URLSearchParams, localStorage: {{ getItem: () => 'x'.repeat(43) }}, navigator: {{ onLine: true }},
+  addEventListener: noop, requestAnimationFrame: noop, scrollTo: noop,
+  window: {{ LiveView: {{ isPublic: () => false, shown: noop, owner: noop }} }},
+  AbortController, AbortSignal, setTimeout: noop, clearTimeout: noop,
+  fetch: async () => ({{ status: 200, json: async () => payload }}),
+}});
+await new Promise(setImmediate);
+assert.equal(slots.get('.eyebrow > .archived').hidden, false);
+assert.equal(slots.get('.eyebrow > .temporary').hidden, true);
+assert.equal(asideArch.hidden, false);
+assert.equal(asideTemp.hidden, true);
+assert.equal(slots.get('.guide > .temporary-note').textContent, '');
+assert.equal(
+  slots.get('.guide > .archived-note').textContent,
+  '已归档（2026-12-31）：旧流程已停用；归档去向：E:\\\\PCConfig\\\\docs\\\\recovery\\\\bios-settings.md；通常不再维护。'
+);
+const slugs = slots.get('.switcher .guides').children.map(a => a.dataset.slug);
+assert.deepEqual(slugs, ['long-1', 'temp-1', 'arch-demo', 'arch-empty']);
+const archLink = slots.get('.switcher .guides').children[2];
+assert.equal(archLink.dataset.archived, 'true');
+assert.equal(archLink.dataset.temporary, undefined);
+assert.equal(archLink.children[1].className, 'badge archived');
+assert.equal(archLink.children[1].textContent, '已归档');
+"""
+        proc = subprocess.run(['node', '--input-type=module', '-e', probe],
+                              capture_output=True, text=True, encoding='utf-8')
+        self.assertEqual(proc.returncode, 0, proc.stderr or proc.stdout)
+
+        # 2. Verify tools/update.py skips archived guides in both guide_reviews and renames.
+        sys.path.insert(0, str(ROOT / 'tools'))
+        import update as update_tool
+        sandbox = self.root / 'update-check'
+        guides_dir = sandbox / 'site-v2/first-layer/guides-page/content'
+        guides_dir.mkdir(parents=True)
+        (guides_dir / 'arch-one.json').write_text(json.dumps({
+            'slug': 'arch-one', 'title': '已归档样本', 'visibility': 'D', 'updated_at': '2026-12-30',
+            'temporary': True, 'archived': {'at': '2026-12-31', 'reason': '旧方案停用'},
+            'sections': [{'title': '节', 'markdown': '旧名字留档'}]
+        }, ensure_ascii=False), encoding='utf-8')
+        (guides_dir / 'active-one.json').write_text(json.dumps({
+            'slug': 'active-one', 'title': '活跃样本', 'visibility': 'D', 'updated_at': '2026-12-30',
+            'sections': [{'title': '节', 'markdown': '旧名字待替换'}]
+        }, ensure_ascii=False), encoding='utf-8')
+        import io
+        buf = io.StringIO()
+        with patch.object(update_tool, 'ROOT', sandbox), patch('sys.stdout', buf), \
+                patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR=str(sandbox / 'no-priv')):
+            update_tool.guide_reviews(sandbox / 'no-comp', paths={})
+        output = buf.getvalue()
+        self.assertIn('arch-one', output)
+        self.assertIn('已归档，通常不再维护，跳过（2026-12-31：旧方案停用）', output)
+        self.assertIn('| active-one |', output)
+        self.assertIn('本轮核对', output)
+        # Ensure active-one appears before arch-one in review checklist order.
+        self.assertLess(output.index('| active-one |'), output.index('| arch-one |'))
+
+        # Verify renames() also skips archived guides while still scanning active guides.
+        rename_dir = sandbox / 'rename-out'
+        rename_dir.mkdir()
+        with patch.object(update_tool, 'ROOT', sandbox), \
+                patch.object(update_tool, 'default_guide_slug', return_value='command-my-ai'), \
+                patch.dict(os.environ, WLY_PRIVATE_GUIDES_DIR=str(sandbox / 'no-priv')):
+            out_file = Path(update_tool.renames({'renames': [{'old': '旧名字', 'new': '新名字'}]}, rename_dir))
+        found = json.loads(out_file.read_text('utf-8'))
+        self.assertIn('/guides/active-one/', found)
+        self.assertNotIn('/guides/arch-one/', found)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

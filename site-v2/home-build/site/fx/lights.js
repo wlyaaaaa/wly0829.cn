@@ -875,14 +875,15 @@
         if (!running) { drawAll(); start(); }
       },
       pause: function () { wantRun = false; stop(); },
-      resume: function () { wantRun = true; start(); },
+      resume: function () { wantRun = true; if ((global.scrollY || 0) <= 1) visible = true; start(); },
       setTime: function (v) { seek(+v); if (ready && !running) drawAll(); },
       // 重新开机：从暗到亮再来一遍；可以顺手改秒数（0 = 以后不要开机这一段）
       boot: function (seconds) {
         if (seconds != null && isFinite(+seconds)) bootLen = Math.max(0, +seconds);
         bootT = 0;
+        if ((global.scrollY || 0) <= 1) visible = true;
         if (panel && panel.onBoot && panelOk()) panel.onBoot(panelSchedule());
-        if (ready && !running) { drawAll(); start(); }
+        if (ready) { drawAll(); if (!running) start(); }
       },
       setBootTime: function (v) { bootT = +v; if (ready && !running) drawAll(); },   // 截图自查用：把开机钉在第几秒
       setVisible: function (v) { shown = !!v; panelShown = true; sync(); },
@@ -927,11 +928,14 @@
       drawAll();
       if (!fixed) {
         if (global.IntersectionObserver) {
+          // 观测外层固定视口容器 .stage，避免 .world 在 ScrollTimeline 变换下被误判不可见。
+          var ioTarget = (root.closest && root.closest('.stage')) || root;
           io = new IntersectionObserver(function (es) {
-            visible = es[es.length - 1].isIntersecting;
+            var intersecting = es[es.length - 1].isIntersecting;
+            visible = intersecting || (ioTarget !== root && (global.scrollY || 0) <= 1);
             if (visible) start(); else stop();
           });
-          io.observe(root);
+          io.observe(ioTarget);
         }
         document.addEventListener('visibilitychange', onVis, false);
       }

@@ -38,6 +38,13 @@
     [total >= 3600 && `${Math.floor(total / 3600)} 小时`, `${Math.floor(total / 60) % 60} 分`].filter(Boolean).join(' ');
   const wallpaper = /^wallpaper(?:32|64)(?:\.exe)?$/i;
   const wallpaperSettings = /^wallpaperui(?:\.exe)?$/i;
+  const desktopOverlay = /^(?:wallpaper(?:32|64|ui|service(?:32|64))|(?:web|edge)wallpaper64|quickclipboard|clickshow|pixpin|snipaste|dwm|explorer|applicationframehost|shellexperiencehost|startmenuexperiencehost|searchhost|textinputhost|lockapp|weixin|wechat(?:appex)?|qq|baidunetdisk(?:unite)?|skydive|chrome|msedge(?:webview2)?|firefox|brave|opera|vivaldi|steam(?:webhelper)?|discord|codex|antigravity|code|potplayermini(?:64)?|vlc|everything|listary|utools|rtss(?:hooksloader(?:32|64))?|nvidia\s*overlay)(?:\.exe)?$/i;
+  const isDesktopOverlay = name => Boolean(name) && desktopOverlay.test(String(name).replace(/.*[/\\]/, '').trim());
+  const IDLE_MIN_SECONDS_24H = 120;
+  const IDLE_MIN_SECONDS_7D = 300;
+  const IDLE_MIN_BUCKETS = 2;
+  const TRANSIENT_SOURCE_MAX_SECONDS = 3;
+  const SUSTAINED_3D_RUN_MIN_SECONDS = 30;
   const wallpaperName = name => wallpaper.test(name || '') ? '动态壁纸' :
     wallpaperSettings.test(name || '') ? '壁纸设置窗口' : '';
   const frameSource = name => wallpaperName(name) || U.programName(name);
@@ -50,7 +57,7 @@
   const CLOSE_AFTER = 30 * 60, GAME_FRESH_FOR = 15;
   const FRAME_MINUTE_SECONDS = 60;
   const PAGE_REFRESH_MINUTES = 5; // computer/smooth 外层调度为 300 秒，data.refresh_seconds 是数据源的采样批次。
-  let data = null, dayPack, framePack, week = null, hardwareStatus = null;
+  let data = null, dayPack, framePack, week = null, hardwareStatus = null, syncFpsIdle = null, jumpHighlightTimer;
 
   const method = () => data?.stutters?.method || {};
   const classifiedWindow = () => data?.stutters?.classified_window;
@@ -96,22 +103,49 @@
   }
   const foregroundGap = () => `当时开着哪个程序、${U.you(window.Live.viewerKind())}在不在用，都没记到`;
   const gapWords = text => text.replaceAll(/前台程序和用机记录都没采到|当时开着哪个程序、(?:你|本人)在不在用，都没记到/g, foregroundGap);
-  function gameHistoryGap(h, playing) {
+  function uncoveredGapInfo() {
     const summary = data?.summary;
-    const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds, unknown = summary?.game_unrecognized_seconds;
-    const lead = h?.played == null && finite(unknown) ? (unknown > 0
-      ? `近 24 小时有 ${unknown < 60 ? '不到 1' : Math.floor(unknown / 60)} 分钟认不出是不是游戏`
-      : playing ? '' : '近 24 小时有记录的时间里没打游戏') : '';
-    if (summary?.game_recording_basis !== 'foreground_or_usage' || !Array.isArray(spans) || !spans.length || !finite(uncovered)) return lead;
+    const spans = summary?.game_uncovered_spans, uncovered = summary?.game_uncovered_seconds;
+    if (summary?.game_recording_basis !== 'foreground_or_usage' || !Array.isArray(spans) || !spans.length || !finite(uncovered)) return null;
     const longest = spans.reduce((best, span) => span[1] - span[0] > best[1] - best[0] ? span : best);
     const gap = longest[1] - longest[0], duration = value => hours(value).replace(/ 分$/, ' 分钟');
     const start = iso(longest[0]), end = iso(longest[1]);
-    const range = gap >= 600 ? `${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}，` : '';
+    const clockRange = gap >= 600 ? `${cutoff(start)}–${U.date(start) === U.date(end) ? U.time(end) : cutoff(end)}` : '';
+    const range = clockRange ? `${clockRange}，` : '';
     const single = spans.length === 1, length = duration(gap);
     const count = single ? '一段' : ` ${spans.length} 段`;
     const detail = single ? `${range}${length}`
       : `合计 ${duration(uncovered)}，${range ? '最长一段' : '最长'} ${range}${length}`;
-    return `${lead ? `${lead}，另有` : '近 24 小时有'}${count}时间（${detail}）${gapWords(summary.game_uncovered_reason || '没采到')}`;
+    const shortDetail = single ? (clockRange ? `${clockRange}（${length}）` : length)
+      : `${spans.length} 段（合计 ${duration(uncovered)}，${range ? '最长一段' : '最长'} ${range}${length}）`;
+    const reason = gapWords(summary.game_uncovered_reason || '没采到');
+    return { count, detail, shortDetail, reason };
+  }
+  const unknownDurationLabel = unknown => unknown < 60 ? '不到 1 分钟' : `${Math.floor(unknown / 60)} 分钟`;
+  function gameHistoryGap(h, playing) {
+    const unknown = data?.summary?.game_unrecognized_seconds;
+    const hasUnknown = h?.played == null && finite(unknown) && unknown > 0;
+    const lead = h?.played == null && finite(unknown)
+      ? (playing
+          ? (hasUnknown ? `近 24 小时有${unknownDurationLabel(unknown)}认不出是不是游戏` : '')
+          : hasUnknown
+            ? `近 24 小时有记录的时间里没打游戏（另有${unknownDurationLabel(unknown)}认不出）`
+            : '近 24 小时有记录的时间里没打游戏')
+      : '';
+    const gapInfo = uncoveredGapInfo();
+    if (!gapInfo) return lead;
+    const prefix = !lead ? '近 24 小时有' : hasUnknown ? `${lead}，还有` : `${lead}，另有`;
+    return `${prefix}${gapInfo.count}时间（${gapInfo.detail}）${gapInfo.reason}`;
+  }
+  function idleGapSubtitle() {
+    if (week || !data) return '';
+    const h = history(), unknown = data?.summary?.game_unrecognized_seconds;
+    const hasUnknown = h?.played == null && finite(unknown) && unknown > 0;
+    const gapInfo = uncoveredGapInfo();
+    const parts = [];
+    if (gapInfo) parts.push(`${gapInfo.shortDetail}${gapInfo.reason}`);
+    if (hasUnknown) parts.push(`${unknownDurationLabel(unknown)}认不出是不是游戏`);
+    return parts.length ? `另有 ${parts.join('；')}` : '';
   }
   const gapReasons = new Map(Object.entries({
     foreground_identity_unconfirmed: '有用机记录但无法确认是不是游戏',
@@ -193,7 +227,7 @@
     const detail = [played, breakdown, notMeasured, ...gaps].filter(Boolean).join('，');
     const end = stutterCutoff(), games = cutoff(h?.at);
     const footer = join(end, games && games !== cutoff(classifiedWindow()?.to) && `游戏记录截至 ${games}`,
-      `每 ${PAGE_REFRESH_MINUTES} 分钟读取历史`, currentFPS && '帧率每 5 秒刷新');
+      `每 ${PAGE_REFRESH_MINUTES} 分钟读取历史`, currentFPS && (window.Live.viewerKind() === 'owner' ? '帧率每 5 秒刷新' : '帧率按公开更新节奏同步'));
     const head = total === null ? '卡顿和游戏帧率' : `近 24 小时记到 ${total} 次卡顿`;
     const lamp = part('head').querySelector('.lamp')?.outerHTML || '';
     const historyGap = !U.offline?.() && gameHistoryGap(h, playing);
@@ -336,12 +370,97 @@
     } };
   }
 
-  function alignForeground(pack, frame) {
-    const day = pack?.rows?.day, from = seconds(frame.from), to = seconds(frame.to);
+  function awayStateLabel(state) {
+    if (!state) return '';
+    const id = String(state.id ?? '').trim();
+    const label = String(state.display_label ?? state.label ?? '').trim();
+    if (id === 'away' || id === 'idle' || id === '键鼠静止' || label === '键鼠静止') return '键鼠静止';
+    if (id === 'sleep' || id === '睡眠' || label === '睡眠' || label === '绝对睡眠') return '睡眠';
+    if (label === '屏幕关闭或锁定') return '屏幕关闭或锁定';
+    if (id === 'screen-off' || id === '屏幕关闭' || /^屏幕关闭/.test(label)) return '屏幕关闭';
+    if (id === '屏幕锁定' || label === '屏幕锁定') return '屏幕锁定';
+    return '';
+  }
+  function subtractIntervals(intervals, blocks) {
+    if (!intervals.length || !blocks?.length) return intervals;
+    let out = intervals;
+    for (const span of blocks) {
+      const ga = seconds(span?.[0]), gb = seconds(span?.[1]);
+      if (!(gb > ga)) continue;
+      const next = [];
+      for (const [a, b, tag] of out) {
+        if (b <= ga || a >= gb) { next.push([a, b, tag]); continue; }
+        if (a < ga) next.push([a, ga, tag]);
+        if (gb < b) next.push([gb, b, tag]);
+      }
+      out = next;
+    }
+    return out;
+  }
+  function alignForeground(pack, frame, usage, unrecordedSpans) {
+    const day = pack?.rows?.day;
+    const fromIso = frame?.from ?? day?.from, toIso = frame?.to ?? day?.to;
+    const from = seconds(fromIso), to = seconds(toIso);
     if (!day?.spans?.length || !(to > from)) return pack;
     const dayEnd = seconds(day.to);
-    const spans = dayEnd < to ? [...day.spans.filter(([t]) => t < dayEnd), [dayEnd, null]] : day.spans;
-    return { ...pack, rows: { day: { ...day, label: '前台程序', from: frame.from, to: frame.to, spans } } };
+    const baseSpans = dayEnd < to ? [...day.spans.filter(([t]) => t < dayEnd), [dayEnd, null]] : day.spans;
+    const fgIntervals = [];
+    if (baseSpans[0][0] > from) fgIntervals.push([from, Math.min(to, baseSpans[0][0]), null]);
+    for (let i = 0; i < baseSpans.length; i++) {
+      const a = Math.max(from, baseSpans[i][0]);
+      const b = Math.min(to, baseSpans[i + 1]?.[0] ?? to);
+      if (b > a) fgIntervals.push([a, b, baseSpans[i][1]]);
+    }
+    const usageDay = usage?.rows?.day;
+    let awayIntervals = [];
+    if (usageDay?.spans?.length) {
+      const uFrom = finite(seconds(usageDay.from)) ? seconds(usageDay.from) : from;
+      const uTo = finite(seconds(usageDay.to)) ? seconds(usageDay.to) : to;
+      for (let i = 0; i < usageDay.spans.length; i++) {
+        const [t, idx] = usageDay.spans[i];
+        if (idx == null) continue;
+        const name = awayStateLabel(usage.states?.[idx]);
+        if (!name) continue;
+        const a = Math.max(from, uFrom, t);
+        const b = Math.min(to, uTo, usageDay.spans[i + 1]?.[0] ?? uTo);
+        if (b > a) awayIntervals.push([a, b, name]);
+      }
+      awayIntervals = subtractIntervals(awayIntervals, unrecordedSpans).sort((x, y) => x[0] - y[0]);
+    }
+    if (!awayIntervals.length) {
+      return { ...pack, rows: { day: { ...day, label: '前台程序', from: fromIso, to: toIso, spans: baseSpans } } };
+    }
+    const states = [...(pack.states || [])];
+    const awayIndex = new Map();
+    const indexForAway = name => {
+      if (!awayIndex.has(name)) {
+        awayIndex.set(name, states.length);
+        states.push({ id: `__away:${name}`, label: `${name}，不计前台`, hue: 'stone', away: true });
+      }
+      return awayIndex.get(name);
+    };
+    const merged = [];
+    const pushSpan = (a, b, s) => {
+      if (!(b > a)) return;
+      const prev = merged.at(-1);
+      if (prev && prev[2] === s && prev[1] === a) prev[1] = b;
+      else merged.push([a, b, s]);
+    };
+    for (const [a, b, state] of fgIntervals) {
+      if (state != null) { pushSpan(a, b, state); continue; }
+      let cur = a;
+      for (const [wa, wb, name] of awayIntervals) {
+        if (wb <= cur) continue;
+        if (wa >= b) break;
+        if (wa > cur) pushSpan(cur, wa, null);
+        const end = Math.min(b, wb);
+        pushSpan(Math.max(cur, wa), end, indexForAway(name));
+        cur = end;
+      }
+      if (cur < b) pushSpan(cur, b, null);
+    }
+    const spans = merged.map(([a, , s]) => [a, s]);
+    return { ...pack, states, rows: { day: { ...day, label: '前台程序', from: fromIso, to: toIso, spans } } };
   }
   function frameLabelRail(plot) {
     const rail = document.createElement('div'); rail.className = 'smooth-frame-sources'; plot.append(rail);
@@ -366,7 +485,7 @@
           if (Math.round(previous.fps) !== Math.round(source.fps)) previous.fps = null;
         } else labels.push({ ...source });
       }
-      const visible = labels.filter(s => s.game || (s.end - s.start) * width / span > 20);
+      const visible = labels.filter(s => !s.wallpaper && (s.game || (s.end - s.start) * width / span > 20));
       U.html(stack, visible.map(s => `<span${s.game ? ' data-game' : ''}>${U.nowrap(label(s))}</span>`).join(''), false);
       const occupied = [];
       const inset = 3, toX = time => (time - from) * width / span;
@@ -429,7 +548,11 @@
         const process = U.sp(frameSource(s.process_name));
         const gameName = s.game_name || games.find(g => g.start <= start && g.end >= end && g.label === process)?.game_name;
         const name = playedTitle({ game_name: gameName }) || process;
-        return [{ start, end, name, game: Boolean(gameName), fps: s.fps }];
+        const isWallpaper = Boolean(wallpaperName(s.process_name) || /^(?:动态壁纸|壁纸设置窗口)(?:（Wallpaper Engine）)?$/.test(process));
+        const baseName = String(s.process_name || '').replace(/.*[/\\]/, '').trim();
+        const isRailOverlay = /^(?:quickclipboard|clickshow|pixpin|snipaste|dwm|weixin|wechat(?:appex)?|baidunetdisk(?:unite)?|skydive|rtss(?:hooksloader(?:32|64))?)(?:\.exe)?$/i.test(baseName);
+        if (!gameName && !isWallpaper && (isRailOverlay || end - start <= 3)) return [];
+        return [{ start, end, name, game: Boolean(gameName), wallpaper: isWallpaper, fps: s.fps }];
       }).sort((a, b) => a.start - b.start);
       point.hidden = true;
       draw();
@@ -446,14 +569,17 @@
       for (const [i, [at, state]] of day.spans.entries()) {
         const a = Math.max(from, at), b = Math.min(to, day.spans[i + 1]?.[0] ?? to);
         if (!(b > a)) continue;
-        const fill = colors[state] ? (b - a < 2 * pixel ? '#eae7ec' : colors[state]) : '';
+        const paint = state == null ? '' : colors[state];
+        const kind = paint === 'away' ? 'away' : paint ? 'app' : 'unknown';
+        const fill = kind === 'app' ? (b - a < 2 * pixel ? '#e6e3dd' : paint) : '';
         const prev = pieces.at(-1);
-        if (prev?.fill === fill && prev.b === a) prev.b = b;
-        else pieces.push({ a, b, fill });
+        if (prev?.kind === kind && prev.fill === fill && prev.b === a) prev.b = b;
+        else pieces.push({ a, b, kind, fill });
       }
-      U.html(layer, pieces.map(({ a, b, fill }) => {
+      U.html(layer, pieces.map(({ a, b, kind, fill }) => {
         const width = (b - a) / range * 100;
-        return `<i${fill ? '' : ' data-unknown'} style="left:${(a - from) / range * 100}%;width:${width}%;--fill:${fill}"></i>`;
+        const attr = kind === 'away' ? ' data-away' : kind === 'unknown' ? ' data-unknown' : '';
+        return `<i${attr} style="left:${(a - from) / range * 100}%;width:${width}%;${fill ? `--fill:${fill}` : ''}"></i>`;
       }).join(''), false);
     }
     let resizeFrame = 0;
@@ -475,6 +601,9 @@
   }
   function weekFrames(raw) {
     const d = V.blockData(raw, U.offline?.()), missing = [];
+    const windowBlock = d?.fps || d?.frametime || d?.jitter;
+    const winFrom = windowBlock?.window?.from || windowBlock?.from || d?.window?.from;
+    const winTo = windowBlock?.window?.to || windowBlock?.to || d?.window?.to;
     const series = chips.flatMap(({ key, label }) => {
       const block = d?.[key], { from, to } = block?.window || block || {};
       const start = seconds(from);
@@ -491,9 +620,255 @@
       });
     });
     const gap = raw && missing.length ? `这份读数缺少近 7 天的${missing.join('、')}` : '';
-    return { from: series[0]?.from, to: series[0]?.to, series, framePlot: true, exact_buckets: true, gap,
+    return { from: series[0]?.from || winFrom, to: series[0]?.to || winTo, series, framePlot: true, exact_buckets: true, gap,
+      bucket_seconds: d?.fps?.bucket_seconds || series[0]?.chart_window?.bucket_seconds || 300,
+      sources: d?.fps?.sources, sources_window: d?.fps?.sources_window,
+      fps_block: d?.blocks?.fps || d?.fps,
       frame_idle_spans: d?.jitter?.idle_spans, frame_unmeasured_spans: d?.jitter?.unmeasured_spans,
       pre_login_spans: d?.pre_login_spans, confirmed_off_spans: d?.confirmed_off_spans, sleep_spans: d?.sleep_spans };
+  }
+  function mergeIntervals(intervals, maxGap = 0) {
+    const valid = intervals.filter(([a, b]) => finite(a) && finite(b) && b > a).sort((x, y) => x[0] - y[0]);
+    const out = [];
+    for (const [a, b] of valid) {
+      const prev = out.at(-1);
+      if (prev && a <= prev[1] + maxGap) prev[1] = Math.max(prev[1], b);
+      else out.push([a, b]);
+    }
+    return out;
+  }
+  function intervalSeconds(intervals) {
+    return intervals.reduce((sum, [a, b]) => sum + (b - a), 0);
+  }
+  function isTransientNonGameSource(s) {
+    if (!s || s.game_name) return false;
+    if (isDesktopOverlay(s.process_name)) return true;
+    const dur = seconds(s.end) - seconds(s.start);
+    return finite(dur) && dur <= TRANSIENT_SOURCE_MAX_SECONDS;
+  }
+  function filterOverlaySeries(series, sources, sourcesWindow, step, gameIntervals) {
+    if (!Array.isArray(sources) || !sources.length) return series;
+    const srcFrom = seconds(sourcesWindow?.from), srcTo = seconds(sourcesWindow?.to);
+    if (!(finite(srcFrom) && finite(srcTo) && srcTo > srcFrom)) return series;
+    const parsedSources = sources.map(s => ({
+      start: seconds(s.start), end: seconds(s.end),
+      game: Boolean(s.game_name),
+      noise: isTransientNonGameSource(s),
+    })).filter(s => finite(s.start) && finite(s.end) && s.end > s.start);
+    const hasGameOverlap = (t, tEnd) => gameIntervals.some(([a, b]) => a < tEnd && b > t);
+    const bucketIsNoiseOnly = t => {
+      const tEnd = t + step;
+      if (tEnd <= srcFrom || t >= srcTo) return false;
+      if (hasGameOverlap(t, tEnd)) return false;
+      const hits = parsedSources.filter(s => s.start < tEnd && s.end > t);
+      if (!hits.length) return false;
+      return hits.every(s => !s.game && s.noise);
+    };
+    return series.map(s => {
+      let changed = false;
+      const points = s.points.map(p => {
+        if (!finite(p[1]) || !bucketIsNoiseOnly(p[0])) return p;
+        changed = true;
+        return [p[0], null];
+      });
+      return changed ? { ...s, points } : s;
+    });
+  }
+  function latestGameSession() {
+    if (!sessions.length) return null;
+    const latest = history()?.latest_session;
+    const matched = latest && !latest.withdrawn && sessions.find(g => sessionKey(g) === sessionKey(latest));
+    if (matched) return matched;
+    return sessions.reduce((best, g) => (!best || seconds(g.end) > seconds(best.end)) ? g : best, null);
+  }
+  function applyWeekOverlayFilter(pack) {
+    if (!pack?.series?.length || !pack.sources?.length) return pack;
+    const winFrom = seconds(pack.from), winTo = seconds(pack.to);
+    if (!(finite(winFrom) && finite(winTo) && winTo > winFrom)) return pack;
+    const gameSpans = mergeIntervals([
+      ...sessions.flatMap(g => activeSpans(g)),
+      ...pack.sources.filter(s => s?.game_name).map(s => [seconds(s.start), seconds(s.end)]),
+    ].map(([a, b]) => [Math.max(winFrom, a), Math.min(winTo, b)]));
+    const step = pack.bucket_seconds || pack.series[0]?.chart_window?.bucket_seconds || 300;
+    const filtered = filterOverlaySeries(pack.series, pack.sources, pack.sources_window, step, gameSpans).filter(measured);
+    return { ...pack, series: filtered };
+  }
+  function analyzeWindowFrames(isWeek) {
+    const pack = isWeek ? week?.pack : dayPack;
+    const fpsBlock = isWeek ? pack?.fps_block : block('fps');
+    const unavailable = !data || U.offline?.() || (isWeek && !week?.loaded) ||
+      fpsBlock?.read_error || fpsBlock?.error || fpsBlock?.state === 'unavailable';
+    if (unavailable) return { idle: false, unavailable: true };
+
+    const winFrom = seconds(pack?.from ?? (!isWeek ? (data?.fps?.from ?? data?.window?.from) : null));
+    const winTo = seconds(pack?.to ?? (!isWeek ? (data?.fps?.to ?? data?.window?.to) : null));
+    if (!(finite(winFrom) && finite(winTo) && winTo > winFrom)) {
+      return { idle: false, unavailable: true };
+    }
+
+    const status = gameStatus(), fg = status.foreground, h = status.history;
+    const playingNow = fg?.classification === 'game' && fg.active === true;
+    const playingName = playingNow ? (playedTitle(fg) || (fg?.process_name ? `《${U.sp(program(fg.process_name))}》` : '')) : '';
+
+    const gameSpans = [], windowSessions = [], windowGameNames = [];
+    const addName = name => { if (name && !windowGameNames.includes(name)) windowGameNames.push(name); };
+
+    for (const g of sessions) {
+      let overlapped = false;
+      for (const [rawA, rawB] of activeSpans(g)) {
+        if (finite(rawA) && finite(rawB)) {
+          const a = Math.max(winFrom, rawA), b = Math.min(winTo, rawB);
+          if (b > a) { gameSpans.push([a, b]); overlapped = true; }
+        } else if (finite(rawB) && rawB > winFrom && rawB <= winTo) {
+          overlapped = true;
+        }
+      }
+      if (overlapped) {
+        windowSessions.push(g);
+        addName(g.game_name);
+      }
+    }
+
+    const sources = (isWeek ? pack?.sources : data?.fps?.sources) || [];
+    const srcWin = isWeek ? pack?.sources_window : data?.fps?.sources_window;
+    const srcFrom = seconds(srcWin?.from), srcTo = seconds(srcWin?.to);
+    const hasSrcWindow = finite(srcFrom) && finite(srcTo) && srcTo > srcFrom;
+
+    for (const s of sources) {
+      if (!s?.game_name) continue;
+      const a = Math.max(winFrom, seconds(s.start)), b = Math.min(winTo, seconds(s.end));
+      if (finite(a) && finite(b) && b > a) {
+        gameSpans.push([a, b]);
+        addName(s.game_name);
+      }
+    }
+
+    const mergedGameSpans = mergeIntervals(gameSpans);
+    let gameSeconds = intervalSeconds(mergedGameSpans);
+    if (!isWeek && h?.played === true) {
+      if (finite(h.seconds) && h.seconds > gameSeconds) gameSeconds = h.seconds;
+      addName(h.game_name);
+      for (const g of h.games || []) addName(typeof g === 'string' ? g : g?.game_name || g?.name);
+    }
+    if (playingNow) addName(fg.game_name);
+
+    const playedInWindow = playingNow || (!isWeek && h?.played === true) || windowSessions.length > 0 || gameSeconds > 0;
+    const latestInWindow = windowSessions.reduce((best, g) => (!best || seconds(g.end) > seconds(best.end)) ? g : best, null);
+
+    const nonDesktopByProc = new Map();
+    for (const s of sources) {
+      if (!s || s.game_name || isDesktopOverlay(s.process_name)) continue;
+      const a = Math.max(winFrom, seconds(s.start)), b = Math.min(winTo, seconds(s.end));
+      if (!(finite(a) && finite(b) && b > a)) continue;
+      const key = String(s.process_name || '__unknown__').toLowerCase();
+      if (!nonDesktopByProc.has(key)) nonDesktopByProc.set(key, []);
+      nonDesktopByProc.get(key).push([a, b]);
+    }
+    const sustained3DSpans = [];
+    for (const spans of nonDesktopByProc.values()) {
+      for (const [a, b] of mergeIntervals(spans, 15)) {
+        if (b - a >= SUSTAINED_3D_RUN_MIN_SECONDS) sustained3DSpans.push([a, b]);
+      }
+    }
+    let sustained3DSeconds = intervalSeconds(mergeIntervals(sustained3DSpans));
+
+    const step = pack?.bucket_seconds || pack?.series?.[0]?.chart_window?.bucket_seconds || (isWeek ? 300 : FRAME_MINUTE_SECONDS);
+    const byTime = new Map();
+    for (const s of pack?.series || []) {
+      for (const [t, v] of s.points || []) {
+        if (!finite(t) || !finite(v) || t < winFrom - step || t > winTo) continue;
+        let row = byTime.get(t);
+        if (!row) byTime.set(t, row = {});
+        row[s.id] = v;
+      }
+    }
+    const hasAvgSeries = (pack?.series || []).some(s => s.id === 'average');
+    const steadyOutside = [];
+    for (const [t, row] of [...byTime.entries()].sort((a, b) => a[0] - b[0])) {
+      if (hasSrcWindow && t + step > srcFrom && t < srcTo) continue;
+      const avg = row.average, cur = row.current, low = row.low;
+      const steady = (hasAvgSeries ? (finite(avg) && avg >= 15) : (finite(cur) && cur >= 15)) &&
+        (!finite(cur) || cur >= 10) && (!finite(low) || low >= 8);
+      if (steady) steadyOutside.push(t);
+    }
+    const minSteadyRun = isWeek ? 2 : 3;
+    const steadyRunTimestamps = new Set();
+    let run = [];
+    const flushRun = () => {
+      if (run.length >= minSteadyRun) {
+        sustained3DSeconds += run.length * step;
+        for (const t of run) steadyRunTimestamps.add(t);
+      }
+      run = [];
+    };
+    for (const t of steadyOutside) {
+      if (run.length && t - run.at(-1) <= step) run.push(t);
+      else { flushRun(); run = [t]; }
+    }
+    flushRun();
+
+    let validBuckets = 0;
+    for (const [t, row] of byTime.entries()) {
+      const hasRatePoint = finite(row.current) || finite(row.average) || finite(row.low) || finite(row.frametime) || finite(row.jitter);
+      if (!hasRatePoint) continue;
+      const inGame = mergedGameSpans.some(([a, b]) => a < t + step && b > t);
+      const in3DSource = sustained3DSpans.some(([a, b]) => a < t + step && b > t);
+      const in3DRun = steadyRunTimestamps.has(t);
+      if (inGame || in3DSource || in3DRun) validBuckets++;
+    }
+    if (!validBuckets && !isWeek && h?.played === true && !hasSrcWindow) {
+      validBuckets = byTime.size;
+    }
+
+    const minSeconds = isWeek ? IDLE_MIN_SECONDS_7D : IDLE_MIN_SECONDS_24H;
+    const hasEnoughDuration = gameSeconds >= minSeconds || sustained3DSeconds >= minSeconds;
+    const hasMeasured = (pack?.series || []).some(measured);
+    const shouldExpand = hasMeasured && hasEnoughDuration && validBuckets >= IDLE_MIN_BUCKETS;
+
+    if (shouldExpand) {
+      return { idle: false, unavailable: false, playedInWindow, gameSeconds, sustained3DSeconds, validBuckets };
+    }
+
+    const periodLabel = isWeek ? '近 7 天' : '近 24 小时';
+    const chartLabel = isWeek ? '近 7 天帧率图' : '全天帧率图';
+    const minMinutes = Math.round(minSeconds / 60);
+    const gameLabel = windowGameNames.length > 1
+      ? `《${U.sp(windowGameNames[0])}》等 ${windowGameNames.length} 款游戏`
+      : windowGameNames.length === 1 ? `《${U.sp(windowGameNames[0])}》` : '游戏';
+    const durNote = gameSeconds > 0 ? `（共 ${durationText(gameSeconds)}）` : '';
+
+    let title, sub;
+    if (playingNow) {
+      const activeName = playingName || gameLabel;
+      title = isWeek
+        ? `正在玩${activeName}，近 7 天累计不足 ${minMinutes} 分钟暂不展开${chartLabel}`
+        : `正在玩${activeName}，采样不足 ${minMinutes} 分钟暂不展开${chartLabel}`;
+      sub = `已过滤动态壁纸和桌面小浮窗；累计满 ${minMinutes} 分钟有效采样后会自动展开实时帧率与单帧耗时曲线。`;
+    } else if (playedInWindow) {
+      if (gameSeconds < minSeconds) {
+        title = `${periodLabel}仅短暂打开过${gameLabel}${durNote}，点数太少不展开${chartLabel}`;
+        sub = isWeek
+          ? `近 7 天曲线需至少 ${minMinutes} 分钟有效游戏采样才展开；下方场次记录仍如实保留这次打开记录。`
+          : `整天曲线需至少 ${minMinutes} 分钟有效游戏采样才展开；上方「卡顿明细」和下方场次记录仍如实保留这次打开记录。`;
+      } else {
+        title = `${periodLabel}玩过${gameLabel}${durNote}，有效帧率点数太少不展开${chartLabel}`;
+        sub = '已过滤动态壁纸和桌面小浮窗；可点右侧按钮直接看下方单场记录。';
+      }
+    } else {
+      title = `${periodLabel}没打游戏，不画帧率曲线`;
+      sub = '已过滤动态壁纸和桌面小浮窗；打开游戏后会自动展开实时帧率与单帧耗时曲线。';
+    }
+
+    const targetSession = latestInWindow || latestGameSession();
+    const buttonLabel = targetSession
+      ? `看最近一场游戏${playedTitle(targetSession) ? `：${playedTitle(targetSession)}` : ''}`
+      : '';
+
+    return {
+      idle: true, unavailable: false, playedInWindow, playingNow,
+      gameSeconds, sustained3DSeconds, validBuckets,
+      title, sub, targetSession, buttonLabel,
+    };
   }
   const fpsLines = pack => chips[0].lines.filter(l => pack.series.some(s => s.id === l.id));
   function frameOptions() {
@@ -508,16 +883,17 @@
   }
   let preparedWeek;
   function watchWeek() {
-    const current = { pack: weekFrames(null), message: U.waitWord, failed: false };
+    const current = { pack: weekFrames(null), loaded: false, message: U.waitWord, failed: false };
     current.watch = window.Live.watch('computer/smooth', { range: '7d' }, {
       data(d) {
+        current.loaded = Boolean(d);
         current.pack = weekFrames(d);
         current.message = d ? current.pack.gap || '这七天没有帧率记录' : U.waitWord;
         if (week === current) current.refresh();
       },
       phase(state) {
         const failed = state.readFailed || state.phase === 'none';
-        if (!current.pack.series.length) {
+        if (!current.pack.series.length && !current.loaded) {
           current.message = state.say || (failed ? U.againWord : state.data ? current.message : U.waitWord);
           current.nextAt = state.nextAt;
           if (week === current) U.html(current.note, U.waitText(current.message, { block: true, nextAt: state.nextAt }), false);
@@ -528,22 +904,68 @@
     return current;
   }
   function foregroundChapter(el) {
-    el.innerHTML = '<div class="frame-sync"><p class="grp-split__k">前台程序随时间变化</p><div></div></div>';
+    el.innerHTML =
+      '<p class="smooth-idle-gap" hidden></p>' +
+      '<div class="smooth-idle-card" hidden>' +
+        '<div class="smooth-idle-card__main">' +
+          '<span class="smooth-idle-card__dot" aria-hidden="true"></span>' +
+          '<div class="smooth-idle-card__text">' +
+            '<p class="smooth-idle-card__title"></p>' +
+            '<p class="smooth-idle-card__sub"></p>' +
+          '</div>' +
+        '</div>' +
+        '<button type="button" class="smooth-idle-card__btn" hidden></button>' +
+      '</div>' +
+      '<div class="frame-sync"><p class="grp-split__k">前台程序随时间变化</p><div></div></div>';
+    const idleGap = el.querySelector('.smooth-idle-gap');
+    const idleCard = el.querySelector('.smooth-idle-card');
+    const idleTitle = idleCard.querySelector('.smooth-idle-card__title');
+    const idleSub = idleCard.querySelector('.smooth-idle-card__sub');
+    const idleBtn = idleCard.querySelector('.smooth-idle-card__btn');
     const wrap = el.querySelector('.frame-sync'), host = wrap.lastElementChild, card = el.closest('.grp');
     card.querySelector('.grp__name').insertAdjacentHTML('afterend',
       '<span class="frame-range" role="group" aria-label="整台电脑的时间范围"><button type="button" data-range="24h" aria-pressed="true">近 24 小时</button>' +
       '<button type="button" data-range="7d" aria-pressed="false" disabled title="需要先读到当天的帧率数据">近 7 天</button></span><span class="frame-step" hidden></span>');
     const picker = card.querySelector('.frame-range'), step = card.querySelector('.frame-step');
     const note = document.createElement('p'), dates = document.createElement('div');
-    note.className = 'frame-note'; note.setAttribute('role', 'status'); el.append(note);
+    note.className = 'frame-note'; note.setAttribute('role', 'status'); wrap.before(note);
     dates.className = 'session-ticks'; card.querySelector('.grp__hero .chart__plot').append(dates);
-    let group;
+    let group, idleTargetSession = null;
+    idleBtn.addEventListener('click', () => {
+      if (idleTargetSession) jumpToLatestSession(idleTargetSession);
+    });
+    function paintIdleCard() {
+      const info = analyzeWindowFrames(Boolean(week));
+      card.classList.toggle('fps-idle', Boolean(info.idle));
+      idleCard.hidden = !info.idle;
+      const gapText = info.idle ? idleGapSubtitle() : '';
+      idleGap.hidden = !gapText;
+      if (gapText) U.html(idleGap, keepTerms(U.nowrap(gapText)), false);
+      if (info.idle) {
+        U.html(idleTitle, keepTerms(U.nowrap(info.title)), false);
+        U.html(idleSub, U.nowrap(info.sub), false);
+        idleTargetSession = info.targetSession || null;
+        idleBtn.hidden = !idleTargetSession;
+        if (idleTargetSession) {
+          U.html(idleBtn, `${U.esc(info.buttonLabel)} <span class="smooth-idle-card__arrow" aria-hidden="true">↓</span>`, false);
+        }
+      } else {
+        idleTargetSession = null;
+        idleBtn.hidden = true;
+      }
+      return info;
+    }
     function refreshFrames() {
-      framePack = week?.pack ?? dayPack;
+      framePack = week ? applyWeekOverlayFilter(week.pack) : dayPack;
       group.chips = frameOptions();
       board.data(framePack, false);
       board.open('fps', true); // 只重画这个已展开的组，游戏筛选和选择保留在原处。
     }
+    syncFpsIdle = () => {
+      const wasIdle = card.classList.contains('fps-idle');
+      const info = paintIdleCard();
+      if (wasIdle !== Boolean(info.idle) && group) refreshFrames();
+    };
     picker.addEventListener('click', event => {
       const button = event.target.closest('button');
       if (!button || button.ariaPressed === 'true' || !group) return;
@@ -561,6 +983,7 @@
     });
     const tl = V.timeline(host, { rows: [{ key: 'day', label: '前台程序' }], actualEnd: true });
     wrap.insertAdjacentHTML('beforebegin', '<ul class="smooth-legend"><li class="smooth-rail">细灰底轨表示短缺段</li><li class="smooth-gap-block">淡灰块表示较长缺段</li></ul>');
+    const fpsLegend = el.querySelector('.smooth-legend');
     const plot = host.querySelector('.vz-tl__plot'), cursor = document.createElement('i');
     const paintForeground = foregroundPaint(plot);
     cursor.className = 'smooth-sync-cursor'; cursor.hidden = true; plot.append(cursor);
@@ -582,8 +1005,13 @@
       picker.lastElementChild.disabled = !data;
       picker.lastElementChild.title = data ? '' : '需要先读到当天的帧率数据';
       for (const button of picker.children) button.ariaPressed = String(button.dataset.range === (week ? '7d' : '24h'));
-      step.hidden = note.hidden = dates.hidden = !week;
+      const info = paintIdleCard();
       const measuredSeries = framePack.series?.filter(measured) || [];
+      const empty24h = !week && !info.idle && Boolean(data) && !measuredSeries.length;
+      step.hidden = !week;
+      dates.hidden = !week || info.idle;
+      note.hidden = info.idle || (!week && !empty24h);
+      if (fpsLegend) fpsLegend.hidden = info.idle || !measuredSeries.length;
       const pack = !week && data?.foreground;
       const fg = gameStatus().foreground;
       const gameNames = [...new Set([fg?.classification === 'game' && fg.game_name, ...sessions.map(g => g.game_name)].filter(Boolean))];
@@ -594,32 +1022,53 @@
         hue: hues.size > 1 && s.hue || ['blue', 'pink', 'violet', 'apricot', 'teal'][i % 5],
       }));
       wrap.hidden = !pack?.rows?.day?.spans?.length;
-      const aligned = alignForeground({ ...pack, states }, framePack);
+      const unrecordedSpans = [
+        ...(data?.off_spans || []),
+        ...(data?.confirmed_off_spans || []),
+        ...(data?.pre_login_spans || []),
+      ];
+      const aligned = alignForeground({ ...pack, states }, framePack, data?.usage ?? framePack?.usage, unrecordedSpans);
       from = seconds(aligned.rows?.day?.from); to = seconds(aligned.rows?.day?.to);
       if (!wrap.hidden) tl.set(aligned);
-      paintForeground(aligned.rows?.day, (states || []).map(({ label }, i) => {
-        const name = U.sp(label);
+      paintForeground(aligned.rows?.day, (aligned.states || []).map((st, i) => {
+        if (st.away) return 'away';
+        const name = U.sp(st.label);
         if (/未知|未分类|没记下|未记录/.test(name)) return '';
         return gameNames.some(game => name.endsWith(U.sp(game))) ? '#00A650' : palette[i % palette.length];
       }));
-      card.classList.toggle('fps-empty', Boolean(data || week) && !measuredSeries.length);
+      card.classList.toggle('fps-empty', !info.idle && Boolean(data || week) && !measuredSeries.length);
       card.classList.toggle('fps-single', g.chips.length <= 1);
       const chip = card.querySelector('.vz-chip-cell[data-key="fps"] .vz-chip-cell__k');
       const fps = g.chips.find(c => c.key === 'fps');
       if (chip && fps) chip.title = chip.textContent = fps.label;
-      el.hidden = !week && wrap.hidden && !measuredSeries.length;
+      if (empty24h) {
+        const fpsBlock = block('fps');
+        const fpsGap = U.fieldText(fpsBlock?.gap || fpsBlock?.reason);
+        const noGame = history()?.played === false && !fpsBlock?.read_error && !fpsBlock?.error && fpsBlock?.state !== 'unavailable';
+        U.html(note, U.esc(fpsGap || (noGame ? '近 24 小时未打游戏，无有效前台帧率样本' : '近 24 小时无有效前台帧率样本')), false);
+      }
+      el.hidden = !week && wrap.hidden && !measuredSeries.length && !empty24h && !info.idle;
       const chart = card.querySelector('.grp__hero');
       const active = measuredSeries.find(s => s.id === chart.querySelector('[data-line]')?.dataset.line) || measuredSeries[0];
       const mainPlot = chart.querySelector('.chart__plot');
       if (week) {
-        const start = seconds(active?.from), end = seconds(active?.to);
-        const stale = active && (week.failed || active.state === 'stale' || seconds(window.Live.clock()) - end >= CLOSE_AFTER);
-        const interval = active?.chart_window.bucket_seconds;
-        step.textContent = join(interval && (interval === 3600 ? '每小时一格' : `每 ${interval / 60} 分钟一格`), stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
-        U.html(dates, active ? Array.from({ length: 8 }, (_, i) =>
-          `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
-        U.html(note, active ? join('细灰底轨表示短缺段，淡灰块表示较长缺段，指向图中可看说明', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
-      } else if (mainPlot) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
+        const start = seconds(active?.from ?? framePack.from), end = seconds(active?.to ?? framePack.to);
+        const stale = Boolean(week.loaded) && (week.failed || active?.state === 'stale' || framePack.fps_block?.state === 'stale' || (finite(end) && seconds(window.Live.clock()) - end >= CLOSE_AFTER));
+        const interval = active?.chart_window?.bucket_seconds;
+        if (info.idle) {
+          step.textContent = join(
+            stale ? (finite(end) && `最后记录于 ${cutoff(end)}`) : (finite(end) && `截至 ${cutoff(end)}`),
+            week.failed && U.againWord
+          );
+          step.hidden = !step.textContent;
+          U.html(dates, '', false);
+        } else {
+          step.textContent = join(interval && (interval === 3600 ? '每小时一格' : `每 ${interval / 60} 分钟一格`), stale && `最后记录于 ${cutoff(end)}`, week.failed && U.againWord);
+          U.html(dates, active ? Array.from({ length: 8 }, (_, i) =>
+            `<span style="left:${100 * i / 7}%">${C.date(iso(start + i * 86400))}</span>`).join('') : '', false);
+          U.html(note, active ? join('细灰底轨表示短缺段，淡灰块表示较长缺段，指向图中可看说明', framePack.gap) : U.waitText(week.message, { block: true, nextAt: week.nextAt }), false);
+        }
+      } else if (mainPlot && !info.idle) { drawLabels ??= frameLabelRail(mainPlot); drawLabels(active); markSession(mainPlot); }
       renderFpsContext(card.querySelector('.grp__say'));
     } };
   }
@@ -637,7 +1086,7 @@
     el.innerHTML = '<div class="grp-split"><section><p class="grp-split__k" data-mode-title></p><div data-x="modes"></div></section><section><p class="grp-split__k">各程序的流畅度 · 帧算在真正画它的程序头上</p><div data-x="apps"></div><p class="grp-split__k smooth-rank-note"></p></section></div>';
     const modesHost = el.querySelector('[data-x="modes"]'), appsHost = el.querySelector('[data-x="apps"]');
     const rank = host => V.rank(host, { show: Infinity, trailing: r =>
-      `<span class="smooth-rank-icon${r.icon ? '' : ' is-window'}" aria-hidden="true">${U.lineIcon(r.icon)}</span>` });
+      `<span class="smooth-rank-icon${r.brand && window.LiveBrands?.slug(r.brand) ? ' smooth-rank-icon--brand' : r.icon ? '' : ' is-window'}" aria-hidden="true">${(r.brand && window.LiveBrands?.img(r.brand, { cls: 'smooth-brand-logo', size: 22 })) || U.lineIcon(r.icon)}</span>` });
     const modes = rank(modesHost), apps = rank(appsHost);
     const fields = [['fps', '平均帧率', 'FPS'], ['low', '低谷帧率', 'FPS'], ['stutter_pct', '卡顿帧占比', '%']];
     function appLabel(label) {
@@ -665,7 +1114,8 @@
         const name = r.process_name ? program(r.process_name) : missingProgram;
         const shown = appLabel(r.process_name && !wallpaperName(r.process_name) && r.display_label || name);
         const icon = wallpaper.test(r.process_name || '') ? 'picture' : shown.icon || icons.get(U.sp(name).toLowerCase());
-        return row(r, `source:${i}`, shown.name, 'stone', metrics(r, [...fields, ['stutter_events', '卡顿', '次']]), icon);
+        const brand = (window.LiveBrands?.slug(shown.name) && shown.name) || (r.process_name && window.LiveBrands?.slug(r.process_name) && r.process_name) || '';
+        return { ...row(r, `source:${i}`, shown.name, 'stone', metrics(r, [...fields, ['stutter_events', '卡顿', '次']]), icon), brand };
       });
       if (sources.every(r => r.process_name)) {
         const unknown = (data?.fps?.sources || []).reduce((total, s) => {
@@ -725,7 +1175,7 @@
       if (since !== undefined) change('low-since', since
         ? `整段游戏的最低 1% 从 ${since} 起算。`
         : '还没有测出整段游戏的最低 1%，从首次测到的那天起算。');
-      change('period', `${sampling ? sampling + '。' : ''}网页每 5 秒读取前台和帧率，每 ${PAGE_REFRESH_MINUTES} 分钟读取历史。游戏记录在后台服务启动时和每小时 05 分、35 分更新，算完前显示上次的结果，刷新网页不会提前重算。哪一块超过 ${CLOSE_AFTER / 60} 分钟没取到新数，那一块会写“最后记录于几点”。`);
+      change('period', `${sampling ? sampling + '。' : ''}${window.Live.viewerKind() === 'owner' ? '网页每 5 秒读取前台和帧率' : '网页按公开更新节奏同步前台和帧率'}，每 ${PAGE_REFRESH_MINUTES} 分钟读取历史。游戏记录在后台服务启动时和每小时 05 分、35 分更新，算完前显示上次的结果，刷新网页不会提前重算。哪一块超过 ${CLOSE_AFTER / 60} 分钟没取到新数，那一块会写“最后记录于几点”。`);
     } };
   }
 
@@ -1670,7 +2120,19 @@
     if (plot && !week) markSession(plot);
     showSession();
     paintList?.();
-    if (scroll) host.querySelector('[data-key="session"]').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (scroll) host.querySelector('[data-key="session"]')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }
+  function jumpToLatestSession(target) {
+    if (!target) return;
+    choose(target, false, false);
+    const targetCard = host.querySelector('[data-key="session"]');
+    if (!targetCard) return;
+    targetCard.scrollIntoView({ block: 'start', behavior: 'smooth' });
+    targetCard.classList.remove('is-jump-highlight');
+    void targetCard.offsetWidth;
+    targetCard.classList.add('is-jump-highlight');
+    clearTimeout(jumpHighlightTimer);
+    jumpHighlightTimer = setTimeout(() => targetCard.classList.remove('is-jump-highlight'), 2200);
   }
   function historyChapter(el) {
     el.innerHTML = `<div class="session-filter" role="search" aria-label="筛选游戏时段">
@@ -1752,7 +2214,7 @@
     const sources = data?.fps?.sources || [];
     const wallpaperOnly = sources.length && sources.every(s => wallpaper.test(s.process_name || ''));
     const label = wallpaperOnly && !wallpaperSettings.test(frame?.process_name || '') ? '图上是动态壁纸，不算打游戏'
-      : frame?.process_name && `现在出帧的是 ${program(frame.process_name)}`;
+      : frame?.process_name && !isDesktopOverlay(frame.process_name) && `现在出帧的是 ${program(frame.process_name)}`;
     const playing = foreground?.classification === 'game' && foreground.active === true;
     return join(!playing && h?.played === false && '近 24 小时没打游戏', gameHistoryGap(h, playing), label);
   }
@@ -1783,15 +2245,19 @@
     return join(`卡顿时刻 ${time}`, reading);
   }
   function frameLine() {
+    const idle24h = Boolean(data && analyzeWindowFrames(false).idle);
     const sourceAt = seconds(data?.fps?.sources_at);
     const frame = fpsLines(dayPack)[0];
     const latest = dayPack.series.find(s => s.id === frame?.id)?.points.findLast(([, v]) => finite(v))?.[0];
     const exactFrame = frame?.id === 'current' && sourceAt >= latest && sourceAt < latest + FRAME_MINUTE_SECONDS;
     const lastTime = cutoff(exactFrame ? sourceAt : latest);
     const label = exactFrame ? '最后一帧于' : frame?.id === 'low' ? '最低 1% 读到' : frame && `${frame.label}读到`;
-    const fpsCutoff = readingLine('fps', dayPack.series.length > 0);
+    const fpsCutoff = readingLine('fps', idle24h || dayPack.series.length > 0);
+    if (idle24h) return join(linkedReading(markedAt), fpsCutoff);
+    const fpsBlock = block('fps');
+    const noGameEmpty = !frame && history()?.played === false && !fpsBlock?.read_error && !fpsBlock?.error && fpsBlock?.state !== 'unavailable';
     return join(linkedReading(markedAt), fpsCutoff, lastTime && !fpsCutoff.endsWith(` ${lastTime}`) && `${label} ${lastTime}`,
-      !frame && (U.fieldText(block('fps')?.gap || block('fps')?.reason) || '这份整机记录没有帧率曲线'));
+      !frame && !noGameEmpty && (U.fieldText(fpsBlock?.gap || fpsBlock?.reason) || '这份整机记录没有帧率曲线'));
   }
   function groups() {
     const grafana = V.grafanaGroup(data?.grafana);
@@ -1841,12 +2307,23 @@
   function plotFrameSeries(series, sparse) {
     if (series.id === 'frametime') return { ...series, points: frametimePoints(series.points, FRAME_MINUTE_SECONDS) };
     if (series.unit !== 'FPS') return series;
-    // 短暂恢复的零星出帧单独画点，包括 0；原时刻和指读都保留。
-    const ends = series.points.filter(([t, v], i, points) => {
-      const next = points[i + 1];
-      return sparse.has(t) && finite(v) && (!finite(next?.[1]) || next[0] - t > FRAME_MINUTE_SECONDS);
-    });
-    return { ...series, break_before: ends.map(([t]) => t) };
+    // 短暂恢复的零星出帧单独画点，包括 0；非游戏桌面偶发单分钟 0 暂停夹在正帧率间也断成独立点，游戏内 0 FPS 冻结照常相连。
+    const gameSources = (data?.fps?.sources || []).filter(s => s.game_name)
+      .map(s => [seconds(s.start), seconds(s.end)]);
+    const isGameAt = t => sessions.some(g => inFront(g, t)) || gameSources.some(([a, b]) => a <= t && t < b);
+    const breaks = [];
+    for (let i = 0; i < series.points.length; i++) {
+      const [t, v] = series.points[i];
+      if (!finite(v)) continue;
+      const prev = series.points[i - 1], next = series.points[i + 1];
+      if (sparse.has(t) && (!finite(next?.[1]) || next[0] - t > FRAME_MINUTE_SECONDS)) breaks.push(t);
+      if (v === 0 && !isGameAt(t) &&
+          finite(prev?.[1]) && prev[1] > 0 && t - prev[0] <= FRAME_MINUTE_SECONDS &&
+          finite(next?.[1]) && next[1] > 0 && next[0] - t <= FRAME_MINUTE_SECONDS) {
+        breaks.push(t, next[0]);
+      }
+    }
+    return { ...series, break_before: [...new Set(breaks)] };
   }
   LiveDetail.mount({ resource: 'computer/smooth', board: detailBoard, merge: () => framePack,
     statusData: d => ({ level: stutterLevel(d) }),
@@ -1866,12 +2343,21 @@
       dayPack.exact_buckets = true;
       dayPack.confirmed_off_spans = d?.confirmed_off_spans;
       dayPack.sleep_spans = d?.sleep_spans;
-      const bounds = [d?.fps, d?.frametime, d?.jitter].find(p => p?.series?.some(measured));
-      if (bounds) { dayPack.from = bounds.from; dayPack.to = bounds.to; }
+      dayPack.usage = d?.usage;
+      const bounds = [d?.fps, d?.frametime, d?.jitter].find(p => p?.series?.some(measured)) || d?.fps || d?.frametime || d?.jitter;
+      if (bounds) { dayPack.from = bounds.from ?? bounds.window?.from; dayPack.to = bounds.to ?? bounds.window?.to; }
+      const dayWinFrom = seconds(dayPack.from ?? d?.fps?.from ?? d?.window?.from);
+      const dayWinTo = seconds(dayPack.to ?? d?.fps?.to ?? d?.window?.to);
+      const dayGameSpans = finite(dayWinFrom) && finite(dayWinTo) && dayWinTo > dayWinFrom ? mergeIntervals([
+        ...sessions.flatMap(g => activeSpans(g)),
+        ...(d?.fps?.sources || []).filter(s => s?.game_name).map(s => [seconds(s.start), seconds(s.end)]),
+      ].map(([a, b]) => [Math.max(dayWinFrom, a), Math.min(dayWinTo, b)])) : [];
       const sparse = sparseFrameMinutes(data?.fps?.sources || []);
-      dayPack.series = dayPack.series.filter(s => frameIds.has(s.id) && measured(s))
-        .map(s => ({ ...plotFrameSeries(s, sparse), from: dayPack.from, to: dayPack.to }));
-      framePack = week?.pack ?? dayPack;
+      dayPack.series = filterOverlaySeries(
+        dayPack.series.filter(s => frameIds.has(s.id) && measured(s)),
+        d?.fps?.sources, d?.fps?.sources_window, FRAME_MINUTE_SECONDS, dayGameSpans
+      ).filter(measured).map(s => ({ ...plotFrameSeries(s, sparse), from: dayPack.from, to: dayPack.to }));
+      framePack = week ? applyWeekOverlayFilter(week.pack) : dayPack;
       if (d) board.data(framePack, false);
       const { game_min_ms: micro, severe_min_ms: severe } = method();
       const game = [finite(micro) && `游戏里一帧 ${micro} 毫秒以上算卡`, finite(severe) && `${severe} 毫秒以上算严重`].filter(Boolean).join('，');
@@ -1897,6 +2383,7 @@
   function refreshGame() {
     renderHero();
     renderFpsContext(document.querySelector('[data-key="fps"] .grp__say'));
+    syncFpsIdle?.();
   }
   window.Live.watch('computer/hardware', null, { data(d, meta) {
     hardwareRead = meta;

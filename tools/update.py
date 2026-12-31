@@ -30,7 +30,7 @@ STEPS = dict(renames="查改名", before="保留改前图", convert="改稿换�
 REQUIRED_REVIEWS = {
     "/live/": "实况：逐项核 docs/update.md 第九节（含项目页模块抽查）",
     "/rules/": "规则：对照活动版本、专题名单和适用范围",
-    "/guides/": "手册：核对全部非 frozen 册（结合 watch_sources 与全站变化，B/C/A 同核本人稿，并查临时册撤下/清理）",
+    "/guides/": "手册：核对全部非 frozen / 非归档册（结合 watch_sources 与全站变化，B/C/A 同核本人稿，并查临时册完成转归档或清理）",
 }
 
 
@@ -336,7 +336,10 @@ def guide_reviews(companion, paths=None):
         merged = {**pub, **{k: v for k, v in priv.items() if k not in ("sections", "body_html", "body_file", "style_file")}}
         title = merged.get("title", slug)
         vis = merged.get("visibility", "?")
-        maint = "已归档" if "retired" in merged else "临时" if merged.get("temporary") else merged.get("maintenance", "on_change")
+        is_archived = isinstance(merged.get("archived"), dict) and "retired" not in merged
+        is_temp = bool(merged.get("temporary")) and not is_archived and "retired" not in merged
+        maint = ("退役短卡" if "retired" in merged else "已归档" if is_archived
+                 else "临时" if is_temp else merged.get("maintenance", "on_change"))
         updated = pub.get("updated_at") or priv.get("updated_at") or "—"
         sources = list(dict.fromkeys([*(pub.get("watch_sources") or ()), *(priv.get("watch_sources") or ())]))
         watch = "；".join(sources) if sources else "—"
@@ -353,11 +356,17 @@ def guide_reviews(companion, paths=None):
                 notes.append(f"归档短卡保留中（已 {days} 天）")
             else:
                 notes.append(f"归档日期待核（{done_at or '缺 done_at'}）")
+        elif is_archived:
+            arch = merged.get("archived") or {}
+            arch_at = (arch.get("at") or arch.get("done_at") or "").strip()
+            arch_reason = (arch.get("reason") or arch.get("summary") or "").strip()
+            detail = "：".join(part for part in (arch_at, arch_reason) if part)
+            notes.append(f"已归档，通常不再维护，跳过（{detail}）" if detail else "已归档，通常不再维护，跳过（仅本人点名或确有必要时再动）")
         elif maint == "frozen":
             notes.append("冻结，跳过（仅本人点名才动）")
-        elif merged.get("temporary"):
+        elif is_temp:
             done_when = merged.get("done_when") or "见正文"
-            notes.append(f"核完成判据（{done_when}），已办妥则归档撤下")
+            notes.append(f"核完成判据（{done_when}），办妥后转归档手册留存")
         else:
             notes.append("本轮核对（公私双稿同核）" if vis in ("A", "B", "C") else "本轮核对")
             if pub and priv and pub.get("updated_at") != priv.get("updated_at"):
@@ -379,10 +388,11 @@ def guide_reviews(companion, paths=None):
                         notes.append(f"同步核对未执行（{script.name}：{error}）")
             since_iso = _guide_since(pub_path, priv_path, updated)
             notes.extend(_guide_watch_notes(sources, since_iso, paths, log_cache))
-        sort_key = ("retired" in merged, bool(merged.get("temporary")), merged.get("order", 999), slug)
+        tier = 3 if "retired" in merged else 2 if is_archived else 1 if is_temp else 0
+        sort_key = (tier, merged.get("order", 999), slug)
         rows.append((sort_key, (slug, title, vis, maint, updated, watch, "；".join(notes))))
     print()
-    print("手册核对清单（每轮必核全部非 frozen 册）：")
+    print("手册核对清单（每轮必核全部非 frozen、非归档册）：")
     if not private_dir.is_dir():
         print(f"提示：本人稿目录不存在（{private_dir}），核对 B/C/A 册前请先同步私有配套或设 WLY_PRIVATE_GUIDES_DIR。")
     print("| 手册 | 名称 | 档位 | 维护 | 核对日 | 关联源头 | 本轮核对提示 |")
@@ -524,7 +534,7 @@ def renames(state, folder):
             guide_roots.append(Path(env_private))
     for guide_root in guide_roots:
         for slug, (manifest, guide) in read_guide_manifests(guide_root).items():
-            if "retired" in guide or guide.get("maintenance") == "frozen":
+            if "retired" in guide or isinstance(guide.get("archived"), dict) or guide.get("maintenance") == "frozen":
                 continue
             route = (f"/guides/#guide={slug}" if guide.get("visibility") == "A"
                      else "/guides/" if slug == default_slug else f"/guides/{slug}/")

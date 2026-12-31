@@ -76,7 +76,7 @@
 
 | 文件:行 | 页面上写的 | 说的事 | 对照哪里 |
 |---|---|---|---|
-| cleanup.js:588–596、index.html:61 | 待删区通常留 30 天，每盘上限取 150 GB 和总容量的 20% 中较小者。超限或空闲低于警戒线时，先清该盘最老批次。G、H 盘备份后悔期目录不计入。回收站每小时检查，可重建缓存即清，非缓存空间紧也不提前，G、H 留满 30 天，D 不动。 | 分盘上限、保留期、提前清理条件和排除盘 | PCConfig `docs/runtime/automatic-cleanup.md:48`、`docs/runtime/recycle-bin-cleanup.md:7、11` 和 registries/automatic_cleanup.json。排程按回包 |
+| cleanup.js:588–600、index.html:61 | 待删区通常留 30 天，每盘上限取 150 GB 和总容量的 20% 中较小者。超限或空闲低于警戒线时，先清该盘最老批次。G、H 盘备份后悔期目录不计入。回收站每小时检查，可重建缓存即清，非缓存及残缺异常项留满 30 天且空间紧不提前，G、H 留满 30 天，覆盖含 D 盘在内的全盘回收站（排除盘按回包动态展示）。 | 分盘上限、保留期、提前清理条件和覆盖盘范围 | PCConfig `docs/runtime/automatic-cleanup.md:48`、`docs/runtime/recycle-bin-cleanup.md:7、11` 和 registries/automatic_cleanup.json。排程与排除盘按回包 |
 | draw10.js:46、74–75 | 夸克网盘“主盘”“待删仍占用空间”，Google“应急和中转”“云盘、邮件和相册共用” | 两家云盘的分工、待删文件和共享容量怎么算 | 个人云盘技能 `personal-cloud/SKILL.md` 的“先认用途”和 PCConfig `docs/runtime/dashboard-api-contract.md` 的 `quark`、`google_drive` 配额说明。与备份页一起核 |
 
 ## 项目详情的说明和图注（`site-v2/live/project/`）

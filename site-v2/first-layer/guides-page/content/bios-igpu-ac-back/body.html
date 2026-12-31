@@ -110,7 +110,7 @@
 AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 中的目标值，不拔电测试。
 若出现 BitLocker 蓝色恢复界面，由本人按屏幕密钥 ID 前 8 位，在手机「密码中心」离线库或微软账号（https://aka.ms/myrecoverykey）查找对应的 C 盘 48 位恢复密钥，只在本机输入。不要把恢复密钥发到聊天里。RebootCount 1 只管一次，首次回 Windows 后让 AI 确认 C 盘已恢复 Protection On。下次再动核显或安全启动前要重新暂停，只退 03 也建议再暂停一次。
 3–7 天内只在待机或浏览网页等轻载时突然重启，可能跟负压下核心休眠有关。只把 03 的 PSS Support、Global C-state Control 改回 Disabled，F10 确认只改这两项再选 Yes，保留 128M 和 Always On。不要用 F4 读回整份旧设置。
-正常进桌面。任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存应从 61.61 GB 到约 63.5 GB，硬件保留从约 2.4 GB 到约 0.5 GB。设备管理器里 AMD Radeon(TM) Graphics 保持禁用。核对「平衡」电源计划、amd3dvcacheSvc 运行、空闲降频，进游戏后在资源监视器（resmon）→ CPU 看非 3D 缓存核心是否显示「已停靠（Parked）」。轻载观察 3–7 天无异常重启，以上核对都通过后，AI 将新设置写回 E:\PCConfig\docs\recovery\bios-settings.md 并同步到 RECOVER U 盘和 G、H 备份盘，再撤册。">
+正常进桌面。任务管理器 → 性能 → 内存或 AI 查 Win32_OperatingSystem，可见内存应从 61.61 GB 到约 63.5 GB，硬件保留从约 2.4 GB 到约 0.5 GB。设备管理器里 AMD Radeon(TM) Graphics 保持禁用。核对「平衡」电源计划、amd3dvcacheSvc 运行、空闲降频，进游戏后在资源监视器（resmon）→ CPU 看非 3D 缓存核心是否显示「已停靠（Parked）」。轻载观察 3–7 天无异常重启，以上核对都通过后，AI 将新设置写回 E:\PCConfig\docs\recovery\bios-settings.md 并同步到 RECOVER U 盘和 G、H 备份盘，再把这本临时手册转为归档手册留存。">
   <h2>开机后，核对这四项</h2>
   <div class="checks">
     <div><h3>① 正常进桌面</h3><p>直接进入 Windows，没弹出蓝色的 BitLocker 恢复界面。AC BACK 原来已是 Always On 时看设置页，这次改过就看 F10 中的目标值。不要拔电测试。</p></div>
@@ -118,7 +118,7 @@ AC BACK 原本已是 Always On 时在设置页确认，这次改过则看 F10 �
     <div><h3>③ C 盘保护已恢复</h3><p>这次只暂停一次。即使没改就退出，回到 Windows 后也让 AI 确认 BitLocker 显示 <b>Protection On</b>（保护已开启）。</p></div>
     <div><h3>④ 9950X3D 调度生效，轻载稳定</h3><p>电源计划为「平衡」，<code>amd3dvcacheSvc</code> 服务运行中。空闲核心能降频。打开资源监视器（<code>resmon</code>）→ CPU 页，进游戏后非 3D 缓存核心显示「已停靠（Parked）」。轻载 3–7 天无异常重启。</p></div>
   </div>
-  <p class="archive-to">四项都通过后，让 AI 把新设置写回 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，同步到 RECOVER U 盘和 G、H 备份盘，再撤下这本临时手册。</p>
+  <p class="archive-to">四项都通过后，让 AI 把新设置写回 <code>E:\PCConfig\docs\recovery\bios-settings.md</code>，同步到 RECOVER U 盘和 G、H 备份盘，再把这本临时手册转为归档手册留存。</p>
 </section>
 
 <section id="troubleshoot" data-copy-text="台式机技嘉 X870E AORUS PRO ICE，BIOS F4b（2025-02-21），Ryzen 9 9950X3D，RTX 5090 D，64 GB DDR5-6200 CL28。本节是操作参考，现场状态待核实，复制不代表授权重启或改设置。

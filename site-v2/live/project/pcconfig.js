@@ -10,12 +10,7 @@
   const seconds = value => finite(value) ? value.toFixed(1) + ' 秒' : '';
   const shortDay = new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: 'long', day: 'numeric' });
   const minute = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Shanghai', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
-  const toolIcons = {
-    'Google Chrome': '/live/project/interfaces/pcconfig/chrome-icon.png',
-    'Claude 桌面版': '/live/project/interfaces/pcconfig/claude-icon.png',
-    'Codex 桌面版': '/live/project/interfaces/pcconfig/codex-icon.png',
-    'Antigravity 桌面版': '/live/project/interfaces/pcconfig/antigravity-icon.png',
-  };
+  const toolLogo = name => window.LiveBrands?.img(name, { cls: 'pc-app-icon', size: 18 }) || '';
   let artifactsWatch, artifactsCard;
   const artifactViews = new Map();
   const parse = at => typeof at === 'string' && Date.parse(at);
@@ -143,13 +138,19 @@
     const covered = fullDay ? '' : typeof remote.explanation_text === 'string' && remote.explanation_text || (finite(span) ? '现有日志覆盖 ' + amount(Math.floor(span / 60), '分钟') : '');
     const times = amount(remote.total, '次'), desk = say('桌面', number(remote.desktop));
     const remoteCounts = (fullDay ? [say('近 24 小时', times), desk] : [covered, covered ? say('共', times) : times, desk]).filter(Boolean);
+    const detailCadence = (() => {
+      const s = finite(data.refresh_seconds) && data.refresh_seconds > 0 ? data.refresh_seconds : 600;
+      if (s >= 3600 && s % 3600 === 0) return `约每 ${s / 3600} 小时读`;
+      if (s >= 60) return s === 60 ? '每分钟读' : `约每 ${Math.round(s / 60)} 分钟读`;
+      return `每 ${Math.round(s)} 秒读`;
+    })();
     const wiring = '<div class="pc-signals">' +
       connection('AI 经它办事', online ? '通' : offline ? '未连通' : '', online ? 'ok' : offline ? 'bad' : '', seconds(latency.median_seconds), [
         finite(latency.p95_seconds) && '95% 在 ' + seconds(latency.p95_seconds) + '内返回',
         remoteCounts.length ? remoteCounts : '',
         // 范围照这项自己的 label（主机日志满 24 小时才是“近 24 小时”，不满是实际覆盖的分钟数或“现有日志”）；跟上面的操作次数分开算
         say(typeof metric('rule_requests').label === 'string' && metric('rule_requests').label.trim() || '规则和资料状态读取（现有日志）', amount(v('rule_requests'), '次')),
-      ], rec('remote_tools', '逐工具') + signalSmall(at('remote', '每分钟读'))) +
+      ], rec('remote_tools', '逐工具') + signalSmall(at('remote', detailCadence))) +
       connection('AI 出口', protectedNow ? '保护中' : '', protectedNow ? 'ok' : '', amount(protection.programs, '类程序'), [
         egress.configuration_ok === true ? '出口设置核对通过' : egress.configuration_ok === false ? '出口设置核对没通过' : '',
         join(({ observe: '守护在观察', enforce: '守护在执行保护' })[guard.mode], say('失败缓冲', amount(v('proxy_failures'), '条'))),
@@ -264,7 +265,7 @@
       return [key, times.size === 1 && [...times][0] ? new Date([...times][0]).toISOString() : ''];
     }));
     const toolRows = items.map(item => {
-      const name = U.fieldText(item.name, viewer), iconUrl = toolIcons[name];
+      const name = U.fieldText(item.name, viewer), logo = toolLogo(name);
       const version = U.fieldText(item.version, viewer), installed = format(item.installed_or_updated_on, 'date'), change = item.last_change;
       const interval = version && parse(change?.after) && parse(change?.by) ? format(change.after) + ' 到 ' + format(change.by) + ' 之间换成这版' : '';
       const date = say('安装或更新', installed) || interval;
@@ -272,7 +273,6 @@
         const device = item.devices?.[key], value = deviceReading(device);
         return value ? small(join(say(label, value), !deviceCutoffs.get(key) && cutoff(device.at))) : '';
       }).join('');
-      const logo = iconUrl ? `<img class="pc-app-icon" src="${iconUrl}" alt="" loading="lazy" decoding="async">` : '';
       const reading = item.installed_versions?.length || item.version_gap ? window.ProjectAdditions.desktopVersion(item, viewer, true)
         : esc(version || (item.installed === false ? '未安装' : '版本没取到'));
       return '<div class="pc-row pc-tool"><p class="pc-tool__head">' + logo + title(name) +
@@ -287,7 +287,7 @@
     const managed = new Map((additions.managedSoftware || []).filter(item => !guarded(item)).map(item => [item.component_id, item]));
     const cli = managed.get('codex'), cliVersion = U.fieldText(cli?.current_version, viewer) || (idleName === '已升级' ? idle.target_version : '');
     const cliNote = join(idleName && (idle.target_version !== cliVersion ? say(idleName, idle.target_version) : idleName), idle.reason === 'cli_in_use' && '现在命令行在用');
-    const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${title(name)}<span class="pc-nowrap">${esc(version || '版本没取到')}</span></p>${small(note)}</div>`;
+    const managedTool = (name, version, note) => `<div class="pc-row pc-tool"><p class="pc-tool__head">${toolLogo(name)}${title(name)}<span class="pc-nowrap">${esc(version || '版本没取到')}</span></p>${small(note)}</div>`;
     const dailyNotice = additions.softwareRead || !daily && software !== undefined
       ? items.length ? '台式机的每日清单这次没取回来，仍显示上次的清单' : '台式机的每日清单这次没取回来，下面只列按周维护的工具'
       : !daily ? '正在读台式机的每日清单' : !software.items.length ? '台式机的每日清单里没有工具' : '';

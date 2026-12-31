@@ -104,7 +104,8 @@ body {
 .guides { display: grid; gap: .86em; border-left: 1px solid #d6d2ca; padding-left: .8em; }
 .guides a { display: flex; align-items: center; flex-wrap: wrap; gap: .25em .45em; }
 .guides a span { min-width: 0; }
-.guides a:not([data-temporary]) + a[data-temporary] {
+.guides a:not([data-temporary]) + a[data-temporary],
+.guides a:not([data-archived]) + a[data-archived] {
   padding-top: .72em;
   margin-top: .08em;
   border-top: 1px solid var(--line);
@@ -222,7 +223,7 @@ body {
 .guide[data-layout="standard"] .eyebrow,
 .guide:not([data-layout="standard"]) .workspace > aside,
 .guide[data-layout="canvas"] .chapters,
-.lock-note:empty, .temporary-note:empty { display: none; }
+.lock-note:empty, .temporary-note:empty, .archived-note:empty { display: none; }
 .guide:not([data-layout="standard"]) .guide-title {
   position: relative;
   z-index: 2;
@@ -239,7 +240,7 @@ body {
   white-space: nowrap;
 }
 .eyebrow > span:not([class]) time { margin-left: .25em; }
-.eyebrow > span:not(.temporary, .level)::before {
+.eyebrow > span:not(.temporary, .archived, .level)::before {
   content: "";
   display: inline-block;
   vertical-align: middle;
@@ -248,7 +249,7 @@ body {
   margin-right: clamp(12px, 1.85vw, 34px);
 }
 .eyebrow .applies { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.eyebrow .level, .switcher summary, .eyebrow > .temporary {
+.eyebrow .level, .switcher summary, .eyebrow > .temporary, .eyebrow > .archived {
   border-radius: 999px;
   padding: .36em 1em;
   line-height: 1.45;
@@ -258,7 +259,8 @@ body {
 .guide:not([data-layout="standard"]) .mark:not([data-diff]) { display: none; }
 .guide:is([data-level="A"], [data-level="B"]) .level { color: #613798; background: #ece4f7; }
 .badge.temporary { color: #995210; background: #fff0cf; }
-.eyebrow > .temporary { font-size: 1em; }
+.badge.archived { color: #55524b; background: #ece9e1; }
+.eyebrow > .temporary, .eyebrow > .archived { font-size: 1em; }
 .switcher { position: relative; color: var(--ink); }
 .switcher summary {
   list-style: none;
@@ -324,6 +326,23 @@ body {
 .temporary-note, .lock-note { text-align: center; margin: 1.5em auto 0; font-size: .94em; }
 .lock-note { color: #613798; margin-top: .7em; font-size: .86em; }
 .temporary-note::before { content: "●"; color: var(--green); margin-right: .8em; }
+.archived-note {
+  max-width: 1200px;
+  margin: 0 auto clamp(20px, 2vw, 32px);
+  padding: .78em 1.2em;
+  color: #4a4740;
+  background: #f6f4ee;
+  border: 1px solid #ddd9cf;
+  border-radius: 1em;
+  font-size: .92em;
+  line-height: 1.6;
+  text-align: center;
+}
+.archived-note::before {
+  content: "●";
+  color: #8c887e;
+  margin-right: .65em;
+}
 .archive { max-width: 850px; text-align: center; }
 .archive article { margin-top: 2em; }
 .archive h2 { justify-content: center; }

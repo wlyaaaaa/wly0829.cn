@@ -7,6 +7,7 @@
 #pj-board[data-b2] > #pj-main > .pj-card > .pj-sec:first-of-type > .pj-part > b { font-size: 21px; }
 #pj-board[data-b2] .pj-part > b:has(.b2-icon), .b2-disk > b { display: flex; align-items: center; gap: 8px; }
 .b2-icon { display: inline-block; flex: 0 0 auto; width: 20px; height: 20px; color: #00a650; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; vertical-align: middle; }
+.b2-brand-icon { object-fit: contain; stroke: none; fill: none; }
 #pj-board[data-b2] .pj-card[data-card="verification"] .b2-stat:last-child b { font-size: clamp(15px, 1.4vw, 19px); }
 #pj-board[data-b2] .pj-viz { display: grid; align-content: start; gap: 10px; min-width: 0; }
 #pj-board[data-b2] .pj-viz:empty { display: none; }

@@ -209,6 +209,15 @@ class ScanGlanceTests(unittest.TestCase):
             calls.clear()
             self.assertEqual(run("second", "--retry-failed"), 0)
             self.assertFalse(calls)
+            (dist / "release-identity.json").write_text('{"source_commit":"0123456789abcdef0123456789abcdef01234567"}')
+            (dist / ".build-receipt.json").write_text('{"built_at":"2026-12-31T04:45:00+08:00"}')
+            self.assertEqual(run("meta", "--merge-from", str(root / "second/scan-result.json")), 0)
+            self.assertFalse(calls)
+            (dist / "release-identity.json").write_text('{"source_commit":"Unknown"}')
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                run("dirty", "--pages", "/")
+            (dist / "release-identity.json").unlink()
+            (dist / ".build-receipt.json").unlink()
             (dist / "app.js").write_text("alert(0)")
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 run("second", "--retry-failed")

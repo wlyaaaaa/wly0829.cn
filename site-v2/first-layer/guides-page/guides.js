@@ -653,11 +653,13 @@
       document.title = publicTitle;
       menu.open = false;
       for (const name of ['h1', '.mark', '.summary', '.chapters', '.guide-body', '.workspace > aside',
-                          '.switcher .guides', '.level', '.eyebrow > .temporary', '.eyebrow time', '.applies', '.guide > .temporary-note']) {
+                          '.switcher .guides', '.level', '.eyebrow > .temporary', '.eyebrow > .archived',
+                          '.eyebrow time', '.applies', '.guide > .temporary-note', '.guide > .archived-note']) {
         if (keepBody && (name === '.guide-body' || name === '.chapters')) continue;
-        const source = initial.querySelector(name);
-        find(name).replaceChildren(...source.cloneNode(true).childNodes);
-        find(name).hidden = source.hidden;
+        const source = initial.querySelector(name), dest = find(name);
+        if (!source || !dest) continue;
+        dest.replaceChildren(...source.cloneNode(true).childNodes);
+        dest.hidden = source.hidden;
       }
       filters.hidden = initial.querySelector('.filters').hidden;
       rendered = null;
@@ -672,8 +674,20 @@
 
   const labels = { A: '仅本人', B: '正文隐藏', C: '已改写' };
   const deviceNames = { desktop: '台式机', laptop: '笔记本', both: '双机' };
+  function archivedNoteText(info) {
+    if (!info || typeof info !== 'object') return '';
+    const at = (info.at || info.done_at || '').trim();
+    const reason = (info.reason || info.summary || '').trim();
+    const ref = (info.archive_ref || '').trim();
+    const head = at ? `已归档（${at}）` : '已归档';
+    if (!reason && !ref) return `${head}，通常不再维护。`;
+    const parts = [reason ? `${head}：${reason.replace(/[。；]+$/, '')}` : head];
+    if (ref) parts.push(`归档去向：${ref.replace(/[。；]+$/, '')}`);
+    if (!reason.includes('不再维护')) parts.push('通常不再维护');
+    return parts.join('；') + '。';
+  }
   function showOwner({ slug, title, visibility, updated_at, toc_html, body_html, public_diff_note, devices: keys,
-                       layout = 'standard', temporary, temporary_note, done_when }, id) {
+                       layout = 'standard', temporary, temporary_note, done_when, archived }, id) {
     const resume = bookmark?.id === id && bookmark.hash === location.hash ? bookmark : null;
     bookmark = null;
     const keepBody = resume?.keepBody && visibility === 'D';
@@ -700,8 +714,17 @@
     aside.querySelector('.visibility').textContent = { A: '仅本人可见', B: '正文仅本人可见', C: '部分内容已对外改写', D: '全部公开' }[visibility];
     find('.level').textContent = visibility + ' 档 · ' + ({ A: '仅本人', B: '正文仅本人可见', C: '部分改写', D: '全部公开' })[visibility];
     eyebrow.querySelector('time').textContent = aside.querySelector('time').textContent = updated_at;
-    find('.eyebrow > .temporary').hidden = aside.querySelector('.temporary').hidden = !temporary;
-    find('.guide > .temporary-note').textContent = temporary ? temporary_note || done_when || '' : '';
+    const isArchived = Boolean(archived && typeof archived === 'object');
+    const isTemp = Boolean(temporary) && !isArchived;
+    const tempMark = find('.eyebrow > .temporary'), asideTemp = aside.querySelector('.temporary');
+    if (tempMark) tempMark.hidden = !isTemp;
+    if (asideTemp) asideTemp.hidden = !isTemp;
+    const archMark = find('.eyebrow > .archived'), asideArch = aside.querySelector('.archived');
+    if (archMark) archMark.hidden = !isArchived;
+    if (asideArch) asideArch.hidden = !isArchived;
+    const tempNote = find('.guide > .temporary-note'), archNote = find('.guide > .archived-note');
+    if (tempNote) tempNote.textContent = isTemp ? temporary_note || done_when || '' : '';
+    if (archNote) archNote.textContent = isArchived ? archivedNoteText(archived) : '';
     const names = aside.querySelector('.devices');
     names.textContent = keys.map(key => deviceNames[key] || key).join(' · ');
     find('.applies').textContent = names.textContent;
@@ -736,7 +759,15 @@
       link.href = row.href;
       caption.textContent = row.title;
       link.append(caption);
-      if (row.temporary) {
+      const isArchived = Boolean(row.archived && typeof row.archived === 'object');
+      const isTemp = Boolean(row.temporary) && !isArchived;
+      if (isArchived) {
+        link.dataset.archived = 'true';
+        const arch = document.createElement('small');
+        arch.className = 'badge archived';
+        arch.textContent = '已归档';
+        link.append(arch);
+      } else if (isTemp) {
         link.dataset.temporary = 'true';
         const temp = document.createElement('small');
         temp.className = 'badge temporary';
@@ -755,8 +786,9 @@
       if (a.dataset.slug === main.dataset.slug) a.setAttribute('aria-current', 'page');
       else a.removeAttribute('aria-current');
     }
+    const tier = a => a.dataset.archived ? 2 : a.dataset.temporary ? 1 : 0;
     const sorted = [...links.values()].sort((a, b) =>
-      (Number(!!a.querySelector('.temporary')) - Number(!!b.querySelector('.temporary'))) ||
+      (tier(a) - tier(b)) ||
       (Number(a.dataset.order || 999) - Number(b.dataset.order || 999)) ||
       a.dataset.slug.localeCompare(b.dataset.slug)
     );

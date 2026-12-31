@@ -116,7 +116,8 @@ let litMode = '';   // '' 还没亮；'boot' 灯效在画；'still' 只有那张
 const cellDue = [0, 0, 0, 0];         // 屏是几时开始亮的（毫秒时刻）；0 是屏还没亮
 const LINES = [['title', 44], ['main', 84], ['sub', 109]];   // 一格里三行字的下沿离格顶多少定稿像素：光流过了，这一行才出来
 // 灯效在画开机时，字跟着光走：灯效按真实时间计时，少画几帧也按原定秒数放出文字。
-let bootClock = null;                 // { now(): 开机走到第几秒, at(y): 光第几秒流到画上的 y, done: 第几秒流满, faced: 小图垫上没有 }
+let bootClock = null;                 // { now(): 开机走到第几秒, at(y): 光第几秒流到画上的 y, done: 第几秒流满, faced: 小图垫上没有, faceLatest: 墙钟兜底时刻 }
+let bootGuard = 0;                    // bootT 长时间未推进时退回静态亮屏，避免永远卡在白板
 const held = new Set();               // 还压着没出来的行：{ node, cell, name, at（秒）, latest（毫秒时刻：钟停了也不再等）}
 function unhold(item) {
   held.delete(item);
@@ -125,8 +126,8 @@ function unhold(item) {
 function holdTick() {
   const t = bootClock ? bootClock.now() : Infinity, now = performance.now();
   for (const item of [...held]) if (t >= item.at || now >= item.latest) unhold(item);
-  // 光流满以后把小图垫在画布底下：以后画布被收走或关掉，露出来的还是亮着的屏。
-  if (bootClock && !bootClock.faced && t >= bootClock.done + 0.4) {
+  // 光流满或墙钟超时后把小图垫在画布底下：以后画布被收走、关掉或停帧，露出来的还是亮着的屏。
+  if (bootClock && !bootClock.faced && (t >= bootClock.done + 0.4 || now >= bootClock.faceLatest)) {
     bootClock.faced = true;
     for (const panel of panels) panel.face.classList.add('shown');
   }
@@ -157,7 +158,9 @@ function countNumber(cell, from) {
 }
 function lightPanels(schedule) {
   const now = performance.now();
-  bootClock = schedule ? { ...schedule, faced: false } : null;
+  clearTimeout(bootGuard);
+  bootGuard = 0;
+  bootClock = schedule ? { ...schedule, faced: false, faceLatest: now + (schedule.done + 0.4) * 2000 + 2000 } : null;
   for (const item of held) item.node.classList.remove('held');
   held.clear();
   cellDue.fill(now);
@@ -176,11 +179,21 @@ function lightPanels(schedule) {
     panel.box.classList.add('lit');
     if (!schedule) { panel.box.classList.add('still'); panel.face.classList.add('shown', 'fade'); }
   }
-  if (schedule) requestAnimationFrame(holdTick);
+  if (schedule) {
+    const startT = schedule.now();
+    requestAnimationFrame(holdTick);
+    bootGuard = setTimeout(() => {
+      bootGuard = 0;
+      if (litMode === 'boot' && bootClock && !document.hidden && bootClock.now() <= startT) stillPanels(true);
+    }, 600);
+  }
 }
-function stillPanels() {
-  if (litMode) return;
+function stillPanels(force = false) {
+  if (litMode && !(force && litMode !== 'still')) return;
+  clearTimeout(bootGuard);
+  bootGuard = 0;
   litMode = 'still';
+  for (const panel of panels) panel.box.classList.remove('on-canvas');
   panelArtReady.then(() => lightPanels(null));
 }
 

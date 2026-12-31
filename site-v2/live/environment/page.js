@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  const U = window.LiveUI, L = window.LiveLight, V = window.LiveViz, $ = id => document.getElementById(id), { esc, sp } = U;
+  const U = window.LiveUI, L = window.LiveLight, V = window.LiveViz, B = window.LiveBrands, $ = id => document.getElementById(id), { esc, sp } = U;
   document.querySelector('[data-back]').addEventListener('click', U.restoreBack);
   const params = new URLSearchParams(location.search), data = {}, phases = {}, clocks = {}, links = {}, started = {};
   let header = null, softwareViewer = 'public';
@@ -110,7 +110,9 @@
       const label = normal ? 'UTF-8 正常' : risks ? '可能乱码' : '查看编码明细';
       const note = Number(p.pipeline_output_code_page) === 20127 ? '往外部程序传中文时可能乱码'
         : risks ? '部分编码设置不支持中文' : normal ? '输入、输出和管道均使用 UTF-8' : '各项编码见下方明细';
-      return `<li class="env-shell${normal ? ' is-normal' : ''}"><span class="env-terminal" aria-hidden="true">›_</span>
+      const logo = B?.img(name, { size: 38 });
+      const badge = logo ? `<span class="env-shell-icon" aria-hidden="true">${logo}</span>` : '<span class="env-terminal" aria-hidden="true">›_</span>';
+      return `<li class="env-shell${normal ? ' is-normal' : ''}">${badge}
         <div><b>${name}</b><div class="env-shell__version">${value(p.version, 'runtime', 'PowerShell 版本')} <span>${label}</span></div></div>
         <small>${note}</small></li>`;
     }).join('');
@@ -212,6 +214,27 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 3 6v6q1 6 9 10 8-4 9-10V6Z"/></svg>${parts.join(' · ')}</button>`
       + (alerts.length ? `<span id="env-alerts">${alerts.join('')}</span>` : '');
   }
+  function lockSummary(locks) {
+    if (!locks || !Number.isInteger(locks.total) || locks.total <= 0 || !Array.isArray(locks.items) || !locks.items.length) return '';
+    const ok = Number.isInteger(locks.ok) ? locks.ok : 0;
+    const alert = Number.isInteger(locks.alert) ? locks.alert : 0;
+    const unknown = Number.isInteger(locks.unknown) ? locks.unknown : 0;
+    const label = alert > 0
+      ? `版本锁保护 <b class="has-alert">${alert} 项异常</b>`
+      : unknown > 0
+        ? `版本锁保护 <b>${ok}</b>/${locks.total} 已核`
+        : `版本锁保护 <b>${ok}</b> 项正常`;
+    const rows = locks.items.map(item => {
+      const st = item.status === 'ok' ? '正常' : item.status === 'alert' ? '需检查' : '未核实';
+      const cls = item.status === 'ok' ? 'is-ok' : item.status === 'alert' ? 'is-alert' : 'is-unknown';
+      const ver = item.version ? ' ' + softwareField(item.version, '版本') : '';
+      const note = item.note ? ' · ' + softwareField(item.note, '说明') : '';
+      return `<span class="env-lock-item"><i class="env-lock-dot ${cls}" aria-hidden="true"></i>${softwareField(item.name || item.id, '软件')}${ver}（${st}${note}）</span>`;
+    });
+    return `<button type="button" class="env-locks${alert > 0 ? ' is-alert' : ''}" aria-expanded="false" aria-controls="env-lock-list" title="防误升版本锁保护明细">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5.5v5.8c0 5 3.4 9.5 8 10.7 4.6-1.2 8-5.7 8-10.7V5.5Z"/><path d="m9 12 2 2 4-4"/></svg><span>${label}</span></button>`
+      + `<span id="env-lock-list">${rows.join('')}</span>`;
+  }
   function updateWay(r, { seconds, next, retry }) {
     if (isUninstalled(r)) return '—';
     if (isDisabled(r)) return '已停用';
@@ -276,17 +299,19 @@
     const foldKey = `version-${r.component_id || r.name}`;
     const open = `<details class="env-item env-item--${tier}" data-key="${esc(foldKey)}"${foldAttrs(foldKey)}>`;
     const end = `</summary><div class="env-item__detail">${join(detail)}</div></details>`;
+    const iconHtml = appIcon(r.name, tier === 'rest' ? 20 : 24);
+    const badge = iconHtml ? `<span class="env-row-icon">${iconHtml}</span>` : '';
     if (tier === 'rest') {
       const label = decision || (r.relation === 'ahead' && isLatest(r) ? '比官网新' : state);
       const note = join([label, !inactive(r) && esc(way), checkedText]);
-      return `${open}<summary><i class="env-dot${isLatest(r) ? ' is-current' : ''}"></i><b>${name}</b>${versions}<span class="env-method">${note}</span>${end}`;
+      return `${open}<summary><i class="env-dot${isLatest(r) ? ' is-current' : ''}"></i><span class="env-rest-name">${badge}<b>${name}</b></span>${versions}<span class="env-method">${note}</span>${end}`;
     }
     // 短签只取明确的审核状态、紧急程度和安装方式，完整说明留在展开区。
     const method = dailyCLI(r) ? way : mechanisms[r.update_mechanism]?.split(' · ')[0];
     const marker = tier === 'focus' ? join([decision || '待确认升级', wait || (review?.urgent && '紧急更新')])
       : review ? join([method, review.urgent ? '优先安装' : '已批准待装'])
       : dailyCLI(r) || mechanisms[r.update_mechanism] ? way : '自动更新';
-    return `${open}<summary><span class="env-product"><b>${name}</b> ${versions}</span><span class="env-decision">${esc(marker)}</span>${end}`;
+    return `${open}<summary><span class="env-product">${badge}<b>${name}</b> ${versions}</span><span class="env-decision">${esc(marker)}</span>${end}`;
   }
   function versionTable(rows) {
     const timing = softwareTiming(data.software, rows);
@@ -315,21 +340,13 @@
     return days > 0 ? { text: `近 ${days} 天没换过`, recent: false } : null;
   }
   // 图标与正文一起加载。只对明文名称识别，受限名称不通过图标透出。
-  function appIcon(name) {
-    const icon = (body, color = 'currentColor') => `<svg viewBox="0 0 32 32" fill="${color}" aria-hidden="true">${body}</svg>`;
-    const repeat = (n, shape) => Array.from({ length: n }, (_, i) => `<g transform="rotate(${i * 360 / n} 16 16)">${shape}</g>`).join('');
+  function appIcon(name, size = 35) {
     if (typeof name !== 'string') return '';
-    if (/Chrome/i.test(name)) return icon('<circle cx="16" cy="16" r="15" fill="#e84b3e"/><path d="M3 8.5 12 24l-1 6A15 15 0 0 1 3 8.5" fill="#32a661"/><path d="M16 8.5h13A15 15 0 0 1 11 30Z" fill="#f7c344"/><path d="M3 8.5 10.5 21H16l-5 9Z" fill="#32a661"/><circle cx="16" cy="16" r="7.5" fill="#4285ed" stroke="white" stroke-width="1.5"/>');
-    if (/Claude/i.test(name)) return icon(repeat(12, '<path d="M15 17 13 2 16 1 17 16Z"/>'), '#d5734b');
-    if (/Codex/i.test(name)) return icon(repeat(6, '<path d="M16 10 9 14v8a7 7 0 0 0 13 3" fill="none" stroke="#191b1b" stroke-width="2.1" stroke-linejoin="round"/>'));
-    if (/Antigravity/i.test(name)) return icon('<path d="M1 27 12 6Q16-1 20 6L31 27Q28 30 25 27L16 14 7 27Q4 30 1 27" fill="#558aa1"/><path d="M12 6Q16-1 20 6L31 27 23 21Z" fill="#cf875f"/><path d="M10 23 16 14 23 22 16 20Z" fill="#415c8e"/>');
-    if (/Clash/i.test(name)) return icon('<path d="M3 27 6 5l6 6h8l6-6 3 22Q16 31 3 27"/><path d="m10 17 4 2m4 0 4-2" stroke="white" stroke-width="1.8"/>', '#2f4569');
-    if (/Docker/i.test(name)) return icon('<path d="M1 16h21q3 0 3-2l-1-5q4 1 4 5l4 1-4 3h-2Q22 28 12 28 2 28 1 16"/><path stroke="#288cef" stroke-width="4" stroke-dasharray="4 1" d="M3 13h19M8 8h10m-5-5h4"/>', '#288cef');
-    if (/Tailscale/i.test(name)) return icon(Array.from({length: 9}, (_, i) => `<circle cx="${6 + i % 3 * 10}" cy="${6 + Math.floor(i / 3) * 10}" r="3.6" opacity="${[3,4,5,7].includes(i) ? 1 : .23}"/>`).join(''));
-    if (/NVIDIA/i.test(name)) return icon('<path d="M12 5h19v22H12Z"/><path d="M12 9Q6 10 1 16q4 6 11 7v-3q-4-1-7-4l7-5Zm0 5-3 2 3 2Z"/><path fill="white" d="M12 9q9-2 16 7-7 9-16 7v-3q7 2 12-4-6-6-12-5Zm0 5q4-2 8 2l-4 2-4-2Z"/>', '#72b53a');
-    if (/TrafficMonitor/i.test(name)) return icon('<path d="M3 29V16h5v13zm7 0V9h5v20zm7 0V13h5v16zm7 0V3h5v26Z"/>', '#63a893');
-    if (/PixPin/i.test(name)) return icon('<path d="M8 3v21h21M3 8h21v21" stroke="#3085ec" stroke-width="3.5" stroke-linejoin="round" fill="none"/>');
-    return `<span aria-hidden="true">${esc(Array.from(name.trim())[0] || '·')}</span>`;
+    const trimmed = name.trim();
+    if (!trimmed || /^[（(]|仅本人可见|已隐藏|已脱敏/.test(trimmed)) return '';
+    const logo = B?.img(trimmed, { size });
+    if (logo) return logo;
+    return `<span aria-hidden="true">${esc(Array.from(trimmed)[0] || '·')}</span>`;
   }
   function dailyBlock() {
     if (daily?.withdrawn) return '<p class="env-note">日用软件清单已不可用</p>';
@@ -354,11 +371,27 @@
       const result = comparable ? ({ equal: '与官网相同', ahead: '比官网新', behind: '有新版' })[comparison.relation] : '比不了新旧';
       const target = comparable ? `官网最新版 ${field(comparison.target_version, '官网最新版')}` : gap ? field(gap, '不能比较的原因') : comparison.relation === 'channel_mismatch' ? relations.channel_mismatch : '比不了';
       const icon = appIcon(row.name);
+      const devices = row.devices && typeof row.devices === 'object' ? row.devices : null;
+      const peerCompact = [], peerDetail = [];
+      for (const [devKey, devLabel] of [['secondary_laptop', '笔记本'], ['phone', '手机']]) {
+        const dev = devices?.[devKey];
+        if (!dev || typeof dev !== 'object') continue;
+        if (dev.installed === true && dev.version) {
+          const devVer = field(dev.version, `${devLabel}版本`);
+          const devDay = validAt(dev.last_success_at || dev.at) ? `（${U.date(dev.last_success_at || dev.at)} 核对）` : '';
+          peerCompact.push(`<span class="env-peer">${devLabel} ${devVer}</span>`);
+          peerDetail.push(`${devLabel} ${devVer}${devDay}`);
+        } else if (dev.installed === false) {
+          peerDetail.push(`${devLabel} 未装`);
+        }
+      }
+      const peersHtml = peerCompact.length ? `<div class="env-app__peers">${peerCompact.join('<span class="env-peer-sep" aria-hidden="true"> · </span>')}</div>` : '';
       return `<li class="env-app"><details${foldAttrs('daily-' + (row.component_id || (typeof row.name === 'string' ? row.name : i)))}>
         <summary>${icon ? `<span class="env-icon">${icon}</span>` : ''}<span class="env-app__text"><b>${field(row.name, '软件')}</b>
           <span>${version}${change?.recent ? `<i class="env-dot is-current" aria-label="近七天更新"></i>` : ''}</span></span>
+          ${peersHtml}
           <small>${result}${comparable && comparison.relation === 'behind' ? ' ' + field(comparison.target_version, '官网最新版') : ''}${day ? ' · ' + unit(day) : ''}</small></summary>
-        <div class="env-item__detail">${[target, history].filter(Boolean).join(' · ')}</div></details></li>`;
+        <div class="env-item__detail">${[...peerDetail, target, history].filter(Boolean).join(' · ')}</div></details></li>`;
     });
     const cutoff = validAt(d.observed_at) || validAt(d.at);
     const left = items.length - dailyShown;
@@ -366,7 +399,7 @@
       <span class="env-badge">仅提醒 · 不自动升级</span></div>
       ${tiles.length ? `<ul class="env-apps">${tiles.join('')}</ul>` : '<p class="env-note">这一轮没有日用软件条目</p>'}
       ${left > 0 ? `<button type="button" class="more" data-daily-more>再看 ${Math.min(left, DAILY_STEP)} 项 ›</button>` : ''}
-      <p class="env-note">固定常用和重要软件，按近 30 天使用记录补充。只比较同一下载渠道，点开看官网版本和安装或升级日。${cutoff ? `　截至 ${esc(date(cutoff))}` : ''}</p>`;
+      <div class="env-daily__foot"><p class="env-note">固定常用和重要软件，按近 30 天使用记录补充。只比较同一下载渠道，点开看官网版本、多端明细和安装或升级日。${cutoff ? `　截至 ${esc(date(cutoff))}` : ''}</p><span class="env-uniget-hint">其余常规软件在双机 UniGetUI 一键查新与更新</span></div>`;
   }
   function software(el) {
     el.innerHTML = '<p class="env-note"></p><div class="env-versions"></div><div data-software-more></div>';
@@ -386,7 +419,8 @@
     const result = data.runtime?.automatic_results?.['36'], r = window.Live.automaticResult?.(result);
     if (!r || !['error', 'recovered'].includes(r.state)) return '';
     const text = r.state === 'error' && result.detail ? [r.at, r.detail].filter(Boolean).join(' ') : r.inline;
-    return `<li class="env-ubuntu">${U.status({ level: 'yellow' }, { small: true }).lamp}<span>Ubuntu 运行环境：${esc(text)}</span></li>`;
+    const ubuntuLogo = B?.img('Ubuntu', { cls: 'env-ubuntu__logo', size: 20 }) || '';
+    return `<li class="env-ubuntu">${U.status({ level: 'yellow' }, { small: true }).lamp}${ubuntuLogo}<span>Ubuntu 运行环境：${esc(text)}</span></li>`;
   }
   function command(el) {
     const runtimeValue = v => (s => s === '命令环境' + U.waitWord ? U.waitWord : s)(value(v, 'runtime'));
@@ -485,7 +519,7 @@
         ? '，没开机就开机后补查' : '';
       name += ` · ${count(d.total ?? rows.length, '', d)}`;
       line = [snapshot(checkedAt(key), key), schedule(seconds, next, { catchUp, retry }), inventory, targetNote(rows)].filter(Boolean).join(' · ');
-      summary = guardSummary(d.guard_summary, rows);
+      summary = guardSummary(d.guard_summary, rows) + lockSummary(d.version_locks);
     }
     if (key === 'runtime' && r) {
       // 命令环境的回包按日刷新，PowerShell 实测周期单独由条目给出。
@@ -509,6 +543,7 @@
     name.innerHTML = `<a class="head__link env-title-link" href="${esc(startupHref)}">${esc(text)}<span class="head__tail">›</span></a>`;
   }
   let lit = false;
+  const expandedBadges = new Set();
   function paint() {
     const groups = window.LiveAdaptive?.groups(header, Object.keys(resources).map(group)) || Object.keys(resources).map(group);
     for (const key of Object.keys(boards)) if (!groups.some(g => g.key === key)) { hosts[key].remove(); delete hosts[key]; delete boards[key]; }
@@ -525,6 +560,10 @@
           title.querySelector('.grp__name').after(slot);
         }
         U.html(slot, g.summary || '');
+        for (const cls of expandedBadges) {
+          const btn = slot.querySelector(`.${cls}`);
+          if (btn) btn.setAttribute('aria-expanded', 'true');
+        }
       }
       if (g.key === 'software' && card) {
         card.querySelector('.grp__said').id = 'env-checks';
@@ -572,8 +611,13 @@
   function repaint() { details().forEach(rememberFold); paint(); updateNotes(); }
   repaint();
   $('board').addEventListener('click', e => {
-    const guard = e.target.closest('.env-guard');
-    if (guard) guard.setAttribute('aria-expanded', String(guard.getAttribute('aria-expanded') !== 'true'));
+    const toggle = e.target.closest('.env-guard, .env-locks');
+    if (toggle) {
+      const next = toggle.getAttribute('aria-expanded') !== 'true';
+      toggle.setAttribute('aria-expanded', String(next));
+      const cls = toggle.classList.contains('env-locks') ? 'env-locks' : 'env-guard';
+      if (next) expandedBadges.add(cls); else expandedBadges.delete(cls);
+    }
   });
   $('daily-software').addEventListener('click', e => {
     if (e.target.closest('[data-daily-more]')) { dailyShown += DAILY_STEP; repaint(); }

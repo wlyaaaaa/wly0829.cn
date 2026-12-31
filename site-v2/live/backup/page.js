@@ -291,7 +291,8 @@
     // 给配置搬家箱本机原件的“个”和原有展开箭头一个不断行的边界。
     const copyCountEnd = id === 'devconfig' && copy === set?.local ? '个&#8288;' : '个';
     // M1790：同 /live/backups/ 的“本地位置”：后台标了 visitor_labels.path=hidden 的本人版挂“访客看不到”，访客回包里这条路径是空的（空串或 null）写“这个位置仅本人可见”
-    const shown = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value);
+    // 副本表和云端表直接按路径分隔符换行读全，不用单行省略号裁掉后半段目录名（明细表 #files 仍走 pathHtml 折叠）。
+    const shown = value => showFull ? `<span class="backup-package-path">${pathHtml(value, '备份位置', true)}</span>` : pathHtml(value, '备份位置', true);
     const path = (value, p) => viewer !== 'owner' && (value == null || value === '') ? U.visitorPrivateTag('这个位置仅本人可见', viewer) : U.labeledHtml(p, ['$', 'path'], '这份备份的本地位置', viewer, shown(value));
     if (entries?.length) return `${path(entries[0].path, entries[0])}${entries.length > 1 ? `<details><summary>共 ${entries.length} 个位置，另有 ${entries.length - 1} ${copyCountEnd}</summary><ul class="backup-locations">${entries.slice(1).map(p => `<li>${path(p.path, p)}</li>`).join('')}</ul></details>` : ''}`;
     if (note) return said(note, '本机原件说明');

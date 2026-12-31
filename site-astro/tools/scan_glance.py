@@ -633,9 +633,19 @@ def main():
         except OSError: parser.error("此输出目录已有扫描在运行")
         return run_scan(args, parser)
 
+BUILD_META_FILES = frozenset({".build-receipt.json", "release-identity.json", "release-manifest.json"})
+
+def content_inventory(files):
+    return {rel: digest for rel, digest in (files or {}).items() if rel not in BUILD_META_FILES}
+
 def run_scan(args, parser):
     started = time.monotonic(); config = read_json(args.config); result_path = args.out / "scan-result.json"
     progress = args.out / "scan-progress.jsonl"
+    identity_path = args.dist / "release-identity.json"
+    if identity_path.is_file():
+        source_commit = str(read_json(identity_path).get("source_commit") or "").strip()
+        if not source_commit or source_commit == "Unknown":
+            parser.error("release-identity.json 的 source_commit 无效（Unknown 或为空）：请先 git commit 干净工作树再重新构建，避免扫完无法发版")
     dist_files = file_inventory(args.dist)
     profile = dict(config=config, browser=args.chrome, live_cache_ttl=args.live_cache_ttl, scripts={path.name: hashlib.sha256(path.read_bytes()).hexdigest()
                    for path in (Path(__file__), HERE / "scan_glance_dom.js", Path(details.__file__))})
@@ -645,7 +655,8 @@ def run_scan(args, parser):
         if not source.is_file(): parser.error("找不到续扫回执：" + str(source))
         prior = read_progress(source) if source == progress else read_json(source)
         if ((source != progress and not prior.get("dist_files_unchanged"))
-                or prior.get("dist_files_sha256") != dist_files or prior.get("scan_profile") != profile):
+                or content_inventory(prior.get("dist_files_sha256")) != content_inventory(dist_files)
+                or prior.get("scan_profile") != profile):
             parser.error("成品、浏览器或扫描规则与上次不符，请重新扫描")
     args.pages = args.pages or (prior["page_mode"] if prior else "published-diff")
     baseline = [] if prior and prior.get("baseline_policy_sha256") == BASELINE_POLICY else scan_sensitive_baseline(args.dist)
