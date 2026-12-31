@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E762" data-rule-page="topic-engineering-delivery">
+<main class="rules-page" data-rule-release="E764" data-rule-page="topic-engineering-delivery">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="工程与交付">工程与交付</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#目标优先于实现"><span class="toc-number">01</span><span class="toc-label">目标优先于实现</span></a></li>
@@ -360,7 +360,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <p>本任务下载、生成、复制或解开的文件归本任务负责；临时文件看用途不看名字、格式或目录。AI 过程产物（试录片段、试导样片、预览稿、排查副本等，即使用正式软件存进成品目录）都算。录屏有单独保留价值按个人原件护，没有或拿不准当中间文件删（如 OBS 录屏有用内容已进成片且无别用就删，免存两份）。本人原有文件不因作素材或测试变临时文件，清理照下文判。</p>
 <ul>
 <li>
-<p>网上能重下的不算重要。软件与安装包另算：在用软件（连设置及运行依赖，当下未开亦算）留；确有退役依据（本人明说退役或已批准替代）或属误装、无在用依赖、可回退且好重下（或已留安装源）的软件，按本节“卸载软件与删迁软件数据前先反查依赖、留好退路、卸后复验”核清并留退路后直接卸载，不另问我；好下安装包照删；拿不准在不在用或不好再下的软件/安装包留或问我。非成品多为中间文件，用完即删。</p>
+<p>网上能重下的不算重要。软件与安装包另算：在用软件（连设置及运行依赖，当下未开亦算）留；确有退役依据（本人明说退役或已批准替代）或属误装、无在用依赖、可回退且好重下（或已留安装源）的软件，按本节“卸载软件与删迁软件数据前先反查依赖、留好退路、卸后复验”核清并留退路后直接卸载，不另问我；好下安装包照删（含未锁版、非回退专用的旧版安装包，本人不用旧版且新版可重下）；拿不准在不在用或不好再下的软件/安装包留或问我。非成品多为中间文件，用完即删。</p>
 </li>
 <li>
 <p>清理时，我拍的、录的、写的、和真人聊的，包括照片、视频、录音、个人资料，按内容有没有实际用处或回忆价值判断算不算个人原件。两样都没有的按普通清理办，不问我，文字也不留。安装包、虚拟机、缓存和 AI 的过程产物都不算个人原件。值得保留原貌的留原件。留文字就够的，可以转成文本，存好文字再删原件。删个人原件按约法先问一次，已转文本也一样。</p>
@@ -375,7 +375,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <p><strong>整理默认是移动。</strong> 仅本人原件、别处还在用或确需备份才复制留源；先复制后删源须确认目标完整可用且引用已更。</p>
 </li>
 <li>
-<p><strong>用完就清理</strong>（约法 L13）。AI 自用下载、本任务临时文件及确知可清少量文件、确认退役物由做的 AI 用完按精确路径删，不等回看催删；照约法“删和存一样重要”按机器和文件类别办。手动清理该留 30 天的，台式机用 <code>E:\PCConfig\tools\Move-ToQuarantine.ps1 &lt;路径&gt;</code> 进待删区，笔记本进回收站（满 30 天清）；可重下或自动重建的安装包、依赖包、构建缓存和 Git 可找回的直删；密码密钥明文当场真删不进待删区；确认凭据彻底停用的密码中心旧普通条目、本机加密副本和用途登记按local-secret-broker 技能一并自动清理。</p>
+<p><strong>用完就清理</strong>（约法 L13）。AI 自用下载、本任务临时文件及确知可清少量文件、确认退役物由做的 AI 用完按精确路径删，不等回看催删；照约法“删和存一样重要”按机器和文件类别办。手动清理该留 30 天的，台式机用 <code>E:\PCConfig\tools\Move-ToQuarantine.ps1 &lt;路径&gt;</code> 进待删区，笔记本进回收站（满 30 天清）；可重下或自动重建的安装包（含上条所指常见旧版安装包）、依赖包、构建缓存、Git 可找回的，以及确认系独立物理文件（排除目录联接、符号链接与硬链接同源）、经哈希核验字节完全一致且确认别处持久位置（不含受管备份、待删区、回收站及临时或限期自动清理目录）留有完好副本的冗余重复件（不碰受管备份、冻结项目数据、恢复材料、他任务改动、成套归档/交付包及引用路径、软件自身数据配置状态与非明文加密载体）直删；密码密钥明文当场真删不进待删区；确认凭据彻底停用的密码中心旧普通条目、本机加密副本和用途登记按local-secret-broker 技能一并自动清理。</p>
 </li>
 <li>
 <p><strong>清理受阻继续找办法。</strong> 已授权且确认可清对象被审批拒一条命令时，查实际限制并找受支持方式；仍受阻且属本任务 AI 临时内容、规则表能清到时，交自动清理按表删（已登记 AI 临时目录闲置满 1 天到期），收尾说一句。拒因不明不臆断只是命令写法受限；动作被明禁不换工具/shell/封装绕过也不关安全审查；其余无受支持方式则保留并说清残留与原因。</p>
@@ -418,8 +418,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E762</dd></div>
-        <div><dt>发布</dt><dd>2026-12-31 22:03 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E764</dd></div>
+        <div><dt>发布</dt><dd>2027-01-01 03:56 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -433,7 +433,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,213 字<br>工程与交付 29,477 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 16,354 字<br>工程与交付 29,673 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
