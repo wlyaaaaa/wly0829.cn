@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E764" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E765" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -131,7 +131,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <h2 id="提问收尾和另开对话">提问、收尾和另开对话</h2>
 <ul>
 <li>实况“AI 对话”已显示 Antigravity 原生提问和轮末提问的待答状态并随答复更新，电脑上从实况点“打开对话”可在主驾驶打开原对话。手机上的实况提问通知保留全文小窗，不跳转到 Antigravity。整场对话的公开设置和查询用完整对话号，按 cockpit 技能「AI 对话」办。</li>
-<li>适合当场问的普通小问用 <code>ask_question</code> 给选项，其他按 design-with-owner 技能“怎么问”办理，大工程按禁令挂原汇报页。这一轮结束时还在等本人回话或动手，按该问法在最后一条回复的最后一行写“【等你】&lt;一句人话&gt;”；已经在汇报页出题的，写页上有题即可。没有等本人的事就不写。</li>
+<li>提问渠道按 design-with-owner 技能“怎么问”和约法“问我”分流：大工程按禁令挂原汇报页；需多题、配图、改句对比或非大工程无人值守仍存疑的用普通答题页；本人睡着出门平常写末条。其余适合对话当场问的真选择、选档位、拍板或二选一确认（含换不换号等，不受 <code>ask_question</code> 内置说明对简单是非／二选一的限制），可用时同轮直接调用 <code>ask_question</code> 弹真选项（要点、后果与建议写进题干和选项，确保手机实况小窗离开对话也能看懂），不要只写“请选下面选项”或“【等你】”就结束回合；有不依赖该答案的独立活可先并行启动再弹题。仅在本轮最终结束时仍在等本人回复或亲手操作（如已在汇报页／答题页出题、验证窗已弹出等完成、扫码登录、线下操作、开放式文字答复、本人睡着出门留末条，或 <code>ask_question</code> 不可用），才在最后一条回复末行写“【等你】&lt;一句人话&gt;”（已在汇报页出题的写页上有题即可）；没有等本人的事不写。</li>
 <li>Antigravity 桌面根对话用 <code>antigravity:&lt;完整对话号&gt;</code>，和 Claude、Codex 共用同一套实况事项和手机通知，什么时候响、什么时候登记、答了怎么撤照 cockpit 技能。何时另挂待办照<a href="topic-capabilities-runtime.html#%E6%B1%87%E6%8A%A5%E7%BD%91%E7%AB%99%E5%92%8C%E8%87%AA%E5%8A%A8%E8%BF%90%E8%A1%8C%E7%9A%84%E4%B8%9C%E8%A5%BF">能力与运行方式</a>“等回话和实况兜底”办。</li>
 <li>会话内 <code>schedule</code> 只用来叫回当前对话（登记照 cockpit 技能）；Antigravity 持久化定时自动化的本机排期、启动、首轮回复和本轮结论记入实况“自动任务”，定时新开对话在首轮结束前按<a href="topic-capabilities-runtime.html#%E6%B1%87%E6%8A%A5%E7%BD%91%E7%AB%99%E5%92%8C%E8%87%AA%E5%8A%A8%E8%BF%90%E8%A1%8C%E7%9A%84%E4%B8%9C%E8%A5%BF">自动任务的结论写进实况</a>交回执。</li>
 </ul>
@@ -145,8 +145,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E764</dd></div>
-        <div><dt>发布</dt><dd>2027-01-01 03:56 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E765</dd></div>
+        <div><dt>发布</dt><dd>2027-01-01 05:48 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅 Antigravity 桌面版</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -160,7 +160,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,354 字<br>Antigravity 适配 5,816 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 16,354 字<br>Antigravity 适配 6,083 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
