@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E761" data-rule-page="topic-capabilities-runtime">
+<main class="rules-page" data-rule-release="E762" data-rule-page="topic-capabilities-runtime">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="能力与运行方式">能力与运行方式</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#选能力"><span class="toc-number">01</span><span class="toc-label">选能力</span></a></li>
@@ -100,7 +100,8 @@ if (navigator.onLine && window.ruleAccess()) {
 <li>独立电脑 MCP 和本机宿主遵守同一套工作约定，但各用自己真实的身份和能力。缺某个宿主特有的事件或工具，只影响相关动作，不让别的工作停下，也不冒充别的宿主的身份。共用的桌面、鼠标键盘和浏览器会话按当前动作协调，用完归还。新接入宿主或 AI 时，个人资料链路投影正式的同一份共享状态，使用共同来源的根/子角色提示，按宿主真实接口接入结构化资料兜底并通过共同语义、误拦/漏拦和错误放行测试；不能另维护名单或提示，不猜模型措辞。技能加载与源码维护无法区分时，不按技能文件读取拦截。确实缺相关接口时写明那项缺口，不报已接通，其余普通工作照常。资料策略与调用办法统一见<a href="topic-privacy-data.html">个人资料与数据处理</a>和状态钩子维护手册。</li>
 <li><strong>三家一起装。</strong> 各项目都要考虑智能体从开场到办完是否省时好用。已登记日常使用的 Claude、Codex 和 Antigravity，收到问候直接回应，接到任务尽早做对结果有用的第一步；必要的内部操作照做，已办成且情况未变的不重复。未登记智能体在已有权限和能力内照常问答做事，无钩子或接不上实况照上一条办，缺专属能力照实说明或请本人交已接通的主持，登记时再完善适配。给日常使用的三家中任一家接上或改动的能力和接线（钩子、技能、MCP、插件、宿主设置这类），另两家同步接改，能共用一份就不各写一套；无对应机制的用最接近办法实现，做不到的写明缺口（只记核实过的未接入项，使用时以现场能力为准、能用就直接用，接通后删除）。只为绕开某家毛病（如命令拦截）加的只改该家；只该跑一次的事（如自动任务）不各家重复跑；派活与选型号照<a href="topic-execution-coordination.html">分工与并行施工</a>，不归本条管（本人 2026-11-15）。</li>
 <li><strong>快速操作由 AI 执行。</strong> 本人提出“快速操作”“快速开关”“一键开关”时，默认由 AI 使用现有工具直接执行并回读结果。不要把它理解为让本人点击快捷方式、运行命令或照步骤操作，也不要因此自行新增快捷方式或按钮。只有本人明确选择手动操作，或实际流程确实需要本人在场时，才交本人完成对应步骤（出处：<code>docs/owner-decisions/2026-10.md</code>“快速操作由 AI 执行”）。</li>
-<li><strong>AI 办事不抢前台、不判断本人在不在用</strong>（总则见约法“我的资料和电脑”）。除直接展示成品（如用默认程序打开）、汇报页首次展示、需本人亲手登录或操作的网页及本人当场要求外，AI 自己在后台做；Windows 桌面界面操作只走电脑 MCP：用 <code>App</code> 开带窗口的程序，默认在目标电脑的 Windows 子会话执行，子会话接不上不自转本人桌面，通道不通把缺口交主持。工具回“交给本人”先按约法“直接做”判断；软件界面点选（含部署前点选验收）确需本人点选时给出简短步骤，点完由 AI 核对结果。只读看本人桌面可传 <code>owner_desktop: true</code>；动键鼠、开程序、切窗口仅本人当场明确要求时传。两台 Codex 均关闭自带的电脑操作插件。子会话开启后需本人有一次 Windows 新登录，重启或注销后照常用 PCBIO 登录；做法见主机 <code>E:\PCConfig\tools\remote-computer-mcp\README.md</code> 或副机 <code>V:\GitHub\PCConfig\tools\remote-computer-mcp\README.md</code>（本人 2026-11-15；2026-11-23 改成不判断在不在用；2026-11-30 同意改用子会话）。</li>
+<li><strong>AI 办事不抢前台、不判断本人在不在用</strong>（总则见约法“我的资料和电脑”）。除直接展示成品（如用默认程序打开）、汇报页首次展示、需本人亲手登录或操作的网页及本人当场要求外，AI 自己在后台做；需要 AI 操控的 Windows 桌面界面操作只走电脑 MCP：用 <code>App</code> 开带窗口的程序，默认在目标电脑的 Windows 子会话执行，子会话接不上不自转本人桌面，通道不通把缺口交主持。工具回“交给本人”先按约法“直接做”判断；软件界面点选（含部署前点选验收）确需本人点选时给出简短步骤，点完由 AI 核对结果。只读看本人桌面可传 <code>owner_desktop: true</code>；动键鼠、开程序、切窗口仅本人当场明确要求时传。两台 Codex 均关闭自带的电脑操作插件。子会话开启后需本人有一次 Windows 新登录，重启或注销后照常用 PCBIO 登录；做法见主机 <code>E:\PCConfig\tools\remote-computer-mcp\README.md</code> 或副机 <code>V:\GitHub\PCConfig\tools\remote-computer-mcp\README.md</code>（本人 2026-11-15；2026-11-23 改成不判断在不在用；2026-11-30 同意改用子会话）。</li>
+<li><strong>命令行给本人开窗口要脱离当前命令进程。</strong> 按约法“我的资料和电脑”已有前提（仅限本人当场明确要求打开，或直接展示成品的文件/文件夹；不放宽“前台开程序须本人当场明确要求”的门槛），只从命令行把要保留的本地窗口、文件或文件夹打开给本人看、无需 AI 继续操控界面且无既有专用入口时（普通网页与登录交接照「浏览器」走本人 Chrome/<code>Open-OwnerChromePage.ps1</code>，汇报页、本人验证、桌面恢复与维护后静默拉回托盘程序仍走原入口），不裸跑会随命令作业对象退出连杀窗口的 <code>Start-Process</code>、<code>Invoke-Item</code>、<code>cmd /c start</code>（同步等待子进程或按《用户授权》「申请管理员权限」提权本身照旧），优先调用 PCConfig 的 <code>tools/Open-DesktopWindow.ps1</code>（主机 <code>E:\PCConfig\tools\Open-DesktopWindow.ps1</code>、副机 <code>V:\GitHub\PCConfig\tools\Open-DesktopWindow.ps1</code>；需管理员权限的窗口先按《用户授权》「申请管理员权限」静默提权运行该脚本再传 <code>-Elevated</code>）。目标机无该脚本或非 Windows 环境改用能脱离当前命令进程树的等效方式（Windows 下临时计划任务须显式设正常优先级 <code>Priority=4</code>）；无桌面交付能力则如实说明缺口（子代理交回主持）。</li>
 <li>能力缺失或真的不兼容时，只停依赖它的那部分，其余继续，用人话说清影响；不悄悄降质量、删功能或绕过身份、权限和保护要求。本人自己的能力坏了要修好或正式替换（见<a href="topic-engineering-delivery.html">工程与交付</a>）；暂缓、回退旧版或局部停用只是处置状态，不算修好。</li>
 <li>英文怎么写、加不加中文意思照<a href="index.html">约法</a>“说话”讲英文那句<span class="rule-ref">（L1）</span>：英文照国内习惯（token、AI、美国，不写 USA），有常识、词汇量 2000 的人看不懂的英文每条回复或每页仅首次括注中文，思考档位只写英文原名（low、medium、high、xhigh、ultra、max、persistent）、不译不注；代码、路径、命令和字段名、编号这类精确标识照原样，不加中文释义。关键的没做完的事必须说，不为了模板完整输出无用字段。Codex 的 Astra、Google 的 Gemini 都有直接看整段视频听原声的入口，能提质就按授权分工主动试，不等提醒；全片须覆盖全程，可分段，画面声音分报查到哪。</li>
 <li><strong>短时流程要跟住。</strong> 验证码、登录确认这类要趁有效期处理的流程，在当前任务里主动盯着实际能读的来源，收到就及时完成已授权的后续操作；不刚开始等就改成几分钟后的自动任务然后结束。按来源的实际能力和可用时间窗口，选现成的等待或有界轮询。确须本人接手，立即按约法提醒；交页面按对应技能核实目标页是否在本人屏幕最前，本人不在场不强弹；交接故障立即说明并趁有效期补救。完成、取消、窗口结束或来源读不了时，说明结果或缺口并结束本次等待；仍获授权且能续办的接着办，已取消的不重做，本人验证按专约停办。这不要求为几小时后的事一直挂着，也不新建全局轮询器或后台服务。</li>
@@ -110,7 +111,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <h3 id="登录是否影响判断">登录是否影响判断</h3>
 <p>同一来源有本人可用的对应账号时，始终优先用该账号的登录态搜索和读取。公开结果可以并行补充、交叉核对，不能因为公开页面能打开就跳过可用的登录态。账号下的内容、排序、可见范围和字段可能不同；使用个性化结果时标明适用的账号和人群，推断更大总体前核对覆盖范围和取样偏差。</p>
 <ul>
-<li>只有对应账号暂不可用时才重新登录：按 浏览器技能 先去密码中心找凭据，手机号登录先自己收验证码，短信和邮箱一起等。按浏览器技能办到确实需要本人接手时，再请本人完成具体那一步；不因此绕开该站，也不先论证值不值得请（本人 2026-11-11）。登录页用脚本拉到 Chrome 最前面，本人在不在电脑前由脚本判断，AI 不另判断（命令见 news-quickcheck 技能），说清登上后多看到什么、影响哪项判断。他睡着、出门也照常进实况、发通知和邮件，按事项去重；先做不依赖它的部分。没有查询在等时不为登录单独找他。保留进度，登上后从原目标继续核实。</li>
+<li>只有对应账号暂不可用时才重新登录：按 浏览器技能 先去密码中心找凭据，手机号登录先自己收验证码，短信和邮箱一起等。按浏览器技能办到确实需要本人接手时，再请本人完成具体那一步；不因此绕开该站，也不先论证值不值得请（本人 2026-11-11）。登录页用脚本拉到 Chrome 最前面，本人在不在电脑前由脚本判断，AI 不另判断（命令见 browser-control-continuity 技能），说清登上后多看到什么、影响哪项判断。他睡着、出门也照常进实况、发通知和邮件，按事项去重；先做不依赖它的部分。没有查询在等时不为登录单独找他。保留进度，登上后从原目标继续核实。</li>
 <li>他登上之前，已有依据确认所需事实、范围和时期等价，或差异不会影响这次判断的，可以先用公开证据作答，说明依据和范围。不同平台和旧记录分别计数。</li>
 <li>目标是把本人要的事办成。遇到故障，AI 根据已有证据、剩余时间和这一路对结论的重要性，判断该刷新、等候、换等价来源还是请本人验证。空白或暂时断线时，沿原账号和原目标有界重试；明确限流则按站方要求退避再试。单站失败保留其他来源已核实的事实；多个独立来源一起出现解析、连接或握手错误时，先按 <code>proxy-network</code> 核本机网络与对应出口。空白、网络故障和限流都不能证明掉线。重要数据仍缺就保留目标和可重试时间，恢复后继续，旧记录注明时间。已提交的消息或其他有副作用的动作不自动重发。</li>
 <li>遇到验证码，先确认拦住的是本人账号、当前设备或请求，还是公共读取工具的出口，再看站方要求的是短信登录、扫码确认、人机验证还是信任设备。验证码本身的有效期和验证后会话的有效期分别核实；站方未说明的时长就说未知。有依据表明一次正常验证能长期复用，可以现在做；短时或效力未知的验证若关系本题关键数据，也及时办理。只有确需本人动手时才把相应验证页交给他，完成后回读原目标。</li>
@@ -133,7 +134,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <p>能不打开浏览器就不开：查外部信息的选路见搜索技能；纯公开页只读用宿主自带联网和网页读取，能由只读站内命令在本人 Chrome 后台自动完成的也直接调用（不另开浏览器手动点；遇受阻原页、验证或登录交接仍按下文通道办）。确实要打开网页时，按“给谁看”和“需不需要本人 Chrome”分三路（本人当轮点名的浏览器照办，涉及宿主钩子拦截的按实际工具能力办理；动作、账号和内容仍按原授权）：</p>
 <ul>
 <li><strong>给本人看或交本人操作</strong>：正式汇报页展示与答题（<code>New-ReportPage.ps1</code>）、登录交接、只需打开并拉到前台而不操作网页（<code>Open-OwnerChromePage.ps1</code>）、需本人亲手点选或保留的页，一律直接用本人默认外部 Chrome 打开，不为此派 GPT。</li>
-<li><strong>AI 自查或免登录操作，且不需要本人 Chrome 状态</strong>（免登录公开网页、普通本地 HTML 或任务自有本地预览 <code>127.0.0.1</code> / <code>localhost</code>，不含汇报页）：当前宿主有可用且未禁用的内置浏览器就直接用（Antigravity 和未来带内置浏览器的未登记宿主适用；Claude 和 Codex 均不启用内置浏览器，原因见各自适配专题）。<strong>禁令（本人 2026-12-29）：汇报页禁止打开内浏览器</strong>，包括经子代理调用内置浏览器；无论给本人展示与答题还是 AI 自查，都不得用任何宿主内置浏览器打开汇报页。标准汇报页自检照旧、通过后通常无需另看，确需视觉复核或大工程巡看时直接用汇报页技能的只读截图（<code>New-ReportPage.ps1 -CheckPath</code> 配 <code>-ScreenshotDir</code> 或巡看 <code>look</code> 截图），不为此跨家派单。拿不准要不要登录时不设固定比例门槛，按两点临场判断：凡该站有本人可用的对应账号（见上文“登录是否影响判断”），或准备做多步填表、上传、提交怕中途返工，以及遇 403/验证受阻的公开原页或需借浏览器取件时，直接走本人 Chrome；没有已知本人账号依赖且只读试错代价极低时，先用内置浏览器直接开，撞上登录墙、反爬或发现缺登录后信息就当场停下转本人 Chrome（已点过可能产生副作用的动作先核结果、不重发），不在内置浏览器里登录账号或填密码。宿主无可用内置浏览器时，纯本地文件或任务自有回环服务的只读渲染与自检按无头 Chrome 例外，需要交互、外站资源或真浏览器操作的走下文外部 Chrome 通道。</li>
+<li><strong>AI 自查或免登录操作，且不需要本人 Chrome 状态</strong>（免登录公开网页、普通本地 HTML 或任务自有本地预览 <code>127.0.0.1</code> / <code>localhost</code>，不含汇报页）：当前宿主有可用且未禁用的内置浏览器就直接用（Antigravity 和未来带内置浏览器的未登记宿主适用；Claude 和 Codex 均不启用内置浏览器，原因见各自适配专题）。<strong>禁令（本人 2026-12-29）：汇报页禁止打开内置浏览器</strong>，包括经子代理调用内置浏览器；无论给本人展示与答题还是 AI 自查，都不得用任何宿主内置浏览器打开汇报页。标准汇报页自检照旧、通过后通常无需另看，确需视觉复核或大工程巡看时直接用汇报页技能的只读截图（<code>New-ReportPage.ps1 -CheckPath</code> 配 <code>-ScreenshotDir</code> 或巡看 <code>look</code> 截图），不为此跨家派单。拿不准要不要登录时不设固定比例门槛，按两点临场判断：凡该站有本人可用的对应账号（见上文“登录是否影响判断”），或准备做多步填表、上传、提交怕中途返工，以及遇 403/验证受阻的公开原页或需借浏览器取件时，直接走本人 Chrome；没有已知本人账号依赖且只读试错代价极低时，先用内置浏览器直接开，撞上登录墙、反爬或发现缺登录后信息就当场停下转本人 Chrome（已点过可能产生副作用的动作先核结果、不重发），不在内置浏览器里登录账号或填密码。宿主无可用内置浏览器时，纯本地文件或任务自有回环服务的只读渲染与自检按无头 Chrome 例外，需要交互、外站资源或真浏览器操作的走下文外部 Chrome 通道。</li>
 <li><strong>需要本人 Chrome 状态或能力的操作</strong>（本人登录态、自动填密码、浏览历史、已开标签、截本人 Chrome、受阻公开原页或借浏览器取件）：走当前能免打扰后台操控本人 Chrome 的通道。现阶段默认经共用包装器派 GPT（型号和档位见模型清单「操作电脑和浏览器、截图」一行；已在包装器内执行的 GPT 直接操作，不再转派）操作本人 Chrome 后台标签页；这是基于当前只有 Codex Chrome 插件配合共用包装器能免弹窗纯后台操控并自动收尾的通道现实，并非模型能力排他限制。各宿主通道细则、本地渲染例外和 GPT 用不了时的后备先读 <code>browser-control-continuity</code> 技能。</li>
 </ul>
 <h2 id="画面">画面</h2>
@@ -178,8 +179,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E761</dd></div>
-        <div><dt>发布</dt><dd>2026-12-31 20:27 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E762</dd></div>
+        <div><dt>发布</dt><dd>2026-12-31 22:03 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -193,7 +194,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,153 字<br>能力与运行方式 15,392 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 16,213 字<br>能力与运行方式 16,017 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
