@@ -1044,5 +1044,5 @@ window.PAGE_DATA = {
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #实时接话-01 .picture-actions > a:first-child { order: -2; }
   #实时接话-01 .picture-actions > a:last-child { order: -1; }
-  #wechat-direct-01 .picture-actions > a[href="/live/project/?id=wechatdirect"] { width: 15.4rem; }
+  #wechat-direct-01 .picture-actions > a[href="/live/project/?id=wechatdirect"] { width: 16rem; }
 ` }));
