@@ -474,6 +474,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔文书工坊〕项目页",
           "href": "/document-materials/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=personal-formal-documents"
         }
       ],
       "imageText": "起草文书\n说一句要写什么合同、协议或通知，就交回一份能签、能核对的正式文书。"
@@ -530,3 +534,6 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #personal-formal-documents-01 .picture-actions > a[href="/live/project/?id=personal-formal-documents"] { width: 15.63rem; }
+` }));

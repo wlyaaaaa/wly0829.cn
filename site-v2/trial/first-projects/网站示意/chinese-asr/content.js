@@ -606,6 +606,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔中文速记员〕项目页",
           "href": "/chinese-asr/project.html"
+        },
+        {
+          "label": "看实况 · 转完整了吗",
+          "href": "/live/project/?id=chineseasr#receipts"
         }
       ],
       "imageText": "录音转文字\n跟 AI 点名一份中文录音，它转成文字、找出某句话在第几秒，还说清哪几处没把握。"

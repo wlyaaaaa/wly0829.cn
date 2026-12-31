@@ -644,6 +644,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔随身桌面〕项目页",
           "href": "/sunshine-remote-streaming/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=sunshine-remote-streaming"
         }
       ],
       "imageText": "只让自己连\n电脑上的程序只对我核实过的那几台设备开门，别的设备一律进不来。"
@@ -757,6 +761,6 @@ document.head.append(Object.assign(document.createElement('style'), { textConten
   :is(#project-02, #project-10) .picture-actions > a[href="/sunshine-remote-streaming/tailscale-safe-exposure.html"] > img { object-position: center; translate: 0 .4rem; }
   #project-02 .picture-actions > a[href="/pcconfig/project.html"] > img { translate: 0 .4rem; }
   #窗口归位-01 .picture-actions { gap: .35rem; }
-  #窗口归位-01 .picture-actions > a:last-child { width: 10.768rem; }
-  #窗口归位-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
+  :is(#窗口归位-01, #tailscale-safe-exposure-01) .picture-actions > a:last-child { width: 10.768rem; }
+  :is(#窗口归位-01, #tailscale-safe-exposure-01) .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
 ` }));

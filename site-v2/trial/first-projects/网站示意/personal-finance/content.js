@@ -374,6 +374,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔账房先生〕项目页",
           "href": "/personal-finance/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=personal-finance"
         }
       ],
       "imageText": "对账报数\n随口问一句钱的事、报一个新数，AI 查清现状、记下来、给出判断。"
@@ -462,3 +466,6 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #personal-finance-01 .picture-actions > a[href="/live/project/?id=personal-finance"] { width: 14.84rem; }
+` }));

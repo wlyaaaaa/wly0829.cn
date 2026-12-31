@@ -616,6 +616,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔加密保险箱〕项目页",
           "href": "/vault-tool/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=vault-tool"
         }
       ],
       "imageText": "保险箱存取\n跟 AI 说一声，它就替我检查、存取、修改和备份加密库；密码只在我电脑上的小窗口里输，AI 碰不到。"
@@ -808,3 +812,6 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #vault-workflow-01 .picture-actions > a[href="/live/project/?id=vault-tool"] { width: 13.35rem; }
+` }));

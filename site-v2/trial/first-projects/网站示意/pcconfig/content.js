@@ -1711,6 +1711,10 @@ window.PAGE_DATA = {
           "href": "/pcconfig/project.html"
         },
         {
+          "label": "看实况 · 手机采集",
+          "href": "/live/phone/#grp-collect"
+        },
+        {
           "label": "去〔收信取码〕技能页",
           "href": "/pcconfig/google-workspace-direct.html"
         }
@@ -1785,6 +1789,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔电脑大本营〕项目页",
           "href": "/pcconfig/project.html"
+        },
+        {
+          "label": "看实况",
+          "href": "/live/project/?id=pcconfig"
         }
       ],
       "imageText": "收信取码\n\n我跟 AI 说一句，它就在我的 Gmail 和 Google 网盘里搜、读、回、存、传、分享；要验证码时，短信和邮箱一起等，哪边先到给哪边。"
@@ -2102,6 +2110,7 @@ window.PAGE_DATA = {
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #project-01 .picture-actions > a[href="/live/project/?id=pcconfig"] { width: 12.9rem; }
+  #google-workspace-direct-01 .picture-actions > a[href="/live/project/?id=pcconfig"] { width: 11.48rem; }
   #phone-link-01 .picture-actions > a:first-child { order: -2; }
   #phone-link-01 .picture-actions > a:last-child { order: -1; }
 ` }));

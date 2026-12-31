@@ -91,7 +91,29 @@ window.PROJECT_CONFIG = {
       "title": "视频制片",
       "meta": "技能 · 视频制片",
       "nav": "技能",
-      "href": "video-production.html"
+      "href": "video-production.html",
+      "buttonArt": {
+        "回〔一人制片厂〕项目页": [
+          "btn-video-production-01-v1.webp",
+          "15.6rem"
+        ],
+        "看本项目实况": [
+          "btn-video-production-05-v1.webp",
+          "15.4rem"
+        ],
+        "去〔画图改图〕技能页": [
+          "btn-video-production-02-v1.webp",
+          "18.5rem"
+        ],
+        "去〔出片质检〕": [
+          "btn-video-production-03-v1.webp",
+          "16.5rem"
+        ],
+        "去〔实况值守〕技能页": [
+          "btn-video-production-04-v1.webp",
+          "21rem"
+        ]
+      }
     }
   },
   "references": {
@@ -1405,6 +1427,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔一人制片厂〕项目页",
           "href": "/video-scaffold/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=video-scaffold"
         }
       ]
     },

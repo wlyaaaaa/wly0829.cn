@@ -323,13 +323,65 @@ window.PROJECT_CONFIG = {
       "title": "快下文件",
       "meta": "快下文件",
       "nav": "技能",
-      "href": "file-download.html"
+      "href": "file-download.html",
+      "buttonArt": {
+        "回〔AI 百工谱〕项目页": [
+          "btn-file-download-01-v1.webp",
+          "14.1rem"
+        ],
+        "看本项目实况": [
+          "btn-file-download-05-v1.webp",
+          "13.34rem"
+        ],
+        "去〔手机直取〕技能页": [
+          "btn-file-download-02-v1.webp",
+          "14.1rem"
+        ],
+        "去〔网页跑腿〕技能页": [
+          "btn-file-download-03-v1.webp",
+          "14.1rem"
+        ],
+        "去〔收信取码〕技能页": [
+          "btn-file-download-04-v1.webp",
+          "14.3rem"
+        ]
+      }
     },
     "sound-generation": {
       "title": "音效配乐",
       "meta": "音效配乐",
       "nav": "技能",
-      "href": "sound-generation.html"
+      "href": "sound-generation.html",
+      "buttonArt": {
+        "回〔AI 百工谱〕项目页": [
+          "btn-sound-generation-01-v1.webp",
+          "12.6rem"
+        ],
+        "看本项目实况": [
+          "btn-sound-generation-07-v1.webp",
+          "12.65rem"
+        ],
+        "去〔视频制片〕技能页": [
+          "btn-sound-generation-02-v1.webp",
+          "12.6rem"
+        ],
+        "去〔录音转文字〕技能页": [
+          "btn-sound-generation-03-v1.webp",
+          "14.0rem"
+        ],
+        "去〔画图改图〕技能页": [
+          "btn-sound-generation-04-v1.webp",
+          "13.9rem"
+        ],
+        "去〔派活验收〕技能页": [
+          "btn-sound-generation-05-v1.webp",
+          "14.0rem"
+        ],
+        "去〔新模型摸底〕技能页": [
+          "btn-sound-generation-06-v1.webp",
+          "12.4rem"
+        ]
+      }
     }
   },
   "references": {
@@ -2376,6 +2428,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ],
       "imageText": "先问再做\nAI 先听清我这句话，把该我定的摆出来让我选，说定了就接着办。"
@@ -3068,6 +3124,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ],
       "imageText": "云端中转\nAI 要反复读的图和文件，在云上只放一份，按内容认版本、传多少记多少，没人用了再清掉；交给云端 AI 看图的那一路留着备用。"
@@ -3208,6 +3268,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ],
       "imageText": "项目把门\nAI 动我的代码之前，先认准是哪个代码仓库、改动进没进正式那一版；公开、删库这类撤不回的事，再把一道关。"
@@ -3401,6 +3465,10 @@ window.PAGE_DATA = {
           "href": "/agents/project.html"
         },
         {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
+        },
+        {
           "label": "去〔起草文书〕技能页",
           "href": "/document-materials/personal-formal-documents.html"
         }
@@ -3506,6 +3574,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ],
       "imageText": "排成 PDF\n把 Markdown 稿子排成能直接交给别人的 PDF；图和样式没到位不交，点名的页数、句子对不上也不交。"
@@ -3636,6 +3708,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         },
         {
           "label": "去〔排成 PDF〕技能页",
@@ -3960,6 +4036,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ],
       "imageText": "画图改图\n画面交给画图模型直接画、直接改：要好看、字不多的画出来，内容多、要排得细的用代码画，拿不准就画；普通网页也先画出整张样子。"
@@ -4220,6 +4300,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ],
       "imageText": "快下文件\n说一声“帮我下”，AI 把文件完整取回来。能分段的分几路同时下，断了接着下。"
@@ -4387,9 +4471,9 @@ window.PAGE_DATA = {
     {
       "id": "sound-generation-01",
       "buttonArea": [
-        74,
+        4,
         6,
-        24
+        36
       ],
       "detail": [
         "技能 ID：sound-generation（跟 AI 点名时用得上）",
@@ -4407,6 +4491,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔AI 百工谱〕项目页",
           "href": "/agents/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=agents"
         }
       ]
     },
@@ -4539,4 +4627,7 @@ window.PAGE_DATA = {
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #project-12 .picture-actions > a[href="/agents/image-generation.html"] { width: 15.4rem; }
   #project-21 .picture-actions > a:last-child { translate: 0 -0.0625rem; }
+  :is(#design-with-owner-01, #cloud-asset-channel-01, #project-entry-gate-01, #reply-as-me-01, #md-to-pdf-01, #pdf-render-safe-01, #image-generation-01) .picture-actions > a[href="/live/project/?id=agents"] { width: 12.55rem; }
+  #file-download-01 .picture-actions > a[href="/live/project/?id=agents"] { translate: 0 0.108rem; }
+  #sound-generation-01 .picture-actions > a[href="/live/project/?id=agents"] { translate: 0 0.061rem; }
 ` }));

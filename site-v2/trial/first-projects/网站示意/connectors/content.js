@@ -16,7 +16,41 @@ window.PROJECT_CONFIG = {
       "title": "Gmail 邮箱",
       "meta": "连接器 · Gmail 邮箱",
       "nav": "技能",
-      "href": "gmail.html"
+      "href": "gmail.html",
+      "buttonArt": {
+        "回〔技能页〕": [
+          "btn-gmail-01-v1.webp",
+          "10rem"
+        ],
+        "看实况 · 通知送达": [
+          "btn-gmail-08-v1.webp",
+          "9.9rem"
+        ],
+        "去〔收信取码〕技能页": [
+          "btn-gmail-02-v1.webp",
+          "11.16rem"
+        ],
+        "去〔密码中心〕项目页": [
+          "btn-gmail-03-v1.webp",
+          "14rem"
+        ],
+        "去〔电脑大本营〕项目页": [
+          "btn-gmail-04-v1.webp",
+          "15rem"
+        ],
+        "去〔网页跑腿〕技能页": [
+          "btn-gmail-05-v1.webp",
+          "14rem"
+        ],
+        "去〔Google 网盘〕连接器": [
+          "btn-gmail-06-v1.webp",
+          "15.5rem"
+        ],
+        "去〔实况值守〕技能页": [
+          "btn-gmail-07-v1.webp",
+          "14rem"
+        ]
+      }
     },
     "google-drive": {
       "title": "Google 网盘",
@@ -120,9 +154,18 @@ window.PAGE_DATA = {
           "href": "/skills/"
         },
         {
+          "label": "看实况 · 通知送达",
+          "href": "/live/notifications/"
+        },
+        {
           "label": "去〔收信取码〕技能页",
           "href": "/pcconfig/google-workspace-direct.html"
         }
+      ],
+      "buttonArea": [
+        4,
+        3,
+        42
       ],
       "imageText": "Gmail 邮箱\n我照常在主邮箱里找信、看附件、接着原来那串往来回复。另外三个邮箱和一个备用 Gmail 也把来信转到这里，那个备用 Gmail 仍留原信，AI 查信只需接主号，不必轮流登录。\n手机与电脑提醒改走云端推送中枢：Gmail 实时推送到云端分拣，急件进飞书急件群、普通信进摘要群，电脑同时直收提醒与纯数字验证码；看过或过期后，飞书卡片原地变灰并清码。\n电脑关着时云端照常送达，要回信，仍能回到 Gmail 原串对话。"
     },

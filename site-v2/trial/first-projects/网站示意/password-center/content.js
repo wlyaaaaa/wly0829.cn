@@ -524,7 +524,16 @@ window.PAGE_DATA = {
         {
           "label": "回〔密码中心〕项目页",
           "href": "/password-center/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=passwordcenter"
         }
+      ],
+      "buttonArea": [
+        2.3,
+        10.5,
+        22
       ],
       "imageText": "密码取用\nAI 要用我的密码办事，从这里取：登记过的程序直接领走、AI 看不见；授权内替我登录普通网站或软件，密码可交程序或进这次 AI 的上下文，明文绝不写进聊天回复。"
     },
@@ -1096,7 +1105,16 @@ window.PAGE_DATA = {
         {
           "label": "回〔密码中心〕项目页",
           "href": "/password-center/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=passwordcenter"
         }
+      ],
+      "buttonArea": [
+        6.5,
+        10.8,
+        28
       ],
       "imageText": "文件上锁\n把我点名的文件锁成加密包；开锁靠证明是我、不靠口令，包里的文字在本机窗口看和改，正文不经过 AI。"
     },
@@ -1621,7 +1639,11 @@ window.PAGE_DATA = {
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #限时通行证-01 .picture-actions > a:first-child { width: 15.4rem; }
   #四把钥匙-01 .picture-actions > a:last-child { width: 8.2463rem; }
-  #四把钥匙-01 .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
+  #local-secret-broker-01 .picture-actions { gap: .45rem; }
+  #local-secret-broker-01 .picture-actions > a:first-child { width: 8.5rem; }
+  #local-secret-broker-01 .picture-actions > a:last-child { width: 7.81rem; }
+  #authorization-file-broker-01 .picture-actions > a:last-child { width: 8.27rem; }
+  :is(#四把钥匙-01, #local-secret-broker-01, #authorization-file-broker-01) .picture-actions > a:last-child > img { object-position: center; translate: 0 0.0361rem; }
   :is(#限时通行证-01, #密码存根-01) .picture-actions > a:first-child { order: -2; }
   :is(#限时通行证-01, #密码存根-01) .picture-actions > a:last-child { order: -1; }
 ` }));

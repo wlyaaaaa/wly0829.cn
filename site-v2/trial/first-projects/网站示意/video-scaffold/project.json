@@ -115,7 +115,11 @@
       "buttonArt": {
         "回〔一人制片厂〕项目页": [
           "btn-video-production-01-v1.webp",
-          "19rem"
+          "15.6rem"
+        ],
+        "看本项目实况": [
+          "btn-video-production-05-v1.webp",
+          "15.4rem"
         ],
         "去〔画图改图〕技能页": [
           "btn-video-production-02-v1.webp",

@@ -576,6 +576,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔我的说明书〕项目页",
           "href": "/daily-preferences/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=daily-preferences"
         }
       ],
       "imageText": "记得我是谁\nAI 按眼前的问题翻我的说明书，照我的背景和偏好来答，不用我每次重新介绍自己。"

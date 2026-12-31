@@ -397,6 +397,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔健康参谋〕项目页",
           "href": "/personal-health/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=personal-health"
         }
       ],
       "imageText": "健康答疑\n问跟我自己有关的健康问题，AI 从整理好的健康底稿接着答；新报告、更正和手表新数据，也由它消化进底稿。"
@@ -487,3 +491,6 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #personal-health-01 .picture-actions > a[href="/live/project/?id=personal-health"] { width: 16.77rem; }
+` }));

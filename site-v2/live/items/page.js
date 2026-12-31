@@ -265,6 +265,7 @@
     let previous = boardColumns.get(view);
     if (!previous) try { previous = JSON.parse(sessionStorage.getItem(storage) || '{}')[view]; } catch { /* 本页仍保留栏位 */ }
     const withHistory = balanceHistory && !history.hidden && !!collections.get('closed')?.items;
+    const closedExpanded = !history.hidden && closedLimit() > closedBatch();
     const header = states.get('home'), reports = states.get('reports');
     const settled = s => s?.data != null || ['none', 'gone'].includes(s?.phase);
     const ready = persist && (!balanceHistory || withHistory && !query) && collections.get('do')?.items && settled(header) && settled(reports);
@@ -286,11 +287,11 @@
     }
     const placement = { ...previous }, heights = [0, 0];
     const sizes = shown.map(([, c]) => c.el.getBoundingClientRect().height + 22);
-    if (withHistory && history.hasAttribute('data-wide')) {
+    if (withHistory && !closedExpanded && history.hasAttribute('data-wide')) {
       history.removeAttribute('data-wide');
       assign(history, 1);
     }
-    const historySize = withHistory ? history.getBoundingClientRect().height + 22 : 0;
+    const historySize = withHistory && !closedExpanded ? history.getBoundingClientRect().height + 22 : 0;
     if (!shown.some(([kind]) => placement[kind])) {
       let best = 1, delta = Infinity;
       for (let mask = 1; mask < (1 << shown.length) - 1; mask += 2) {
@@ -309,15 +310,24 @@
       }
       assign(c.el, placement[kind]);
     });
-    // 窄窗里历史卡确实很长时，仍沿用两栏下方的排法。
+    // 窄窗里历史卡确实很长，或展开更多退出记录后留在单栏会高出另一栏 400px 以上时，改占两栏下方整宽双列。
     const gap = Math.abs(heights[0] - heights[1]), own = history.getBoundingClientRect().height + 22;
-    const historyColumn = placement.closed || (!shown.length || innerWidth < 1200 && Math.abs(own - gap) > gap + 400
+    const baseHistoryColumn = placement.closed || (!shown.length || innerWidth < 1200 && Math.abs(own - gap) > gap + 400
       ? '1 / -1' : heights[0] <= heights[1] ? 1 : 2);
+    const singleOwn = history.hasAttribute('data-wide') ? own * 1.8 : own;
+    const promoteClosed = closedExpanded && (baseHistoryColumn === 1 || baseHistoryColumn === 2) &&
+      heights[baseHistoryColumn - 1] + singleOwn - heights[2 - baseHistoryColumn] > 400;
+    const historyColumn = promoteClosed ? '1 / -1' : baseHistoryColumn;
     history.toggleAttribute('data-wide', historyColumn === '1 / -1');
     assign(history, historyColumn);
+    if (closedExpanded && historyColumn !== '1 / -1') {
+      const historySizing = history.getAnimations?.({ subtree: true })
+        .filter(a => a.playState === 'running' && a.effect?.getKeyframes().some(frame => 'height' in frame)) || [];
+      if (historySizing.length) Promise.allSettled(historySizing.map(a => a.finished)).then(queueBalance);
+    }
     // 首批事项可以先画；等页眉与汇报的首读状态也落定，再记住两栏，免得按临时占位定下来。
     if (ready) {
-      if (collections.get('closed')?.items) placement.closed = historyColumn;
+      if (collections.get('closed')?.items && !closedExpanded) placement.closed = historyColumn;
       boardColumns.set(view, placement);
       if (JSON.stringify(previous) !== JSON.stringify(placement)) try {
         const saved = JSON.parse(sessionStorage.getItem(storage) || '{}');
@@ -1248,6 +1258,7 @@
     if (cursor == null || canExpandClosed()) {
       expandClosed(limit);
       U.anchor(redrawClosed);
+      queueBalance();
       return;
     }
     const read = closedRead = { cursor, kind, loading: true, label: `正在读退出记录 ${U.waitCell(U.waitWord, '退出记录')}` };

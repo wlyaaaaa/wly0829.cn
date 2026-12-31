@@ -492,7 +492,16 @@ window.PAGE_DATA = {
         {
           "label": "回〔识字放大镜〕项目页",
           "href": "/localocr/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=localocr"
         }
+      ],
+      "buttonArea": [
+        2.5,
+        2.2,
+        42
       ],
       "imageText": "看图识字\n跟 AI 说一句读这张图，它按用户要的结果挑读法，把读到的字和拿不准的地方一起交代清楚。"
     },
@@ -542,3 +551,7 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #skill-01 .picture-actions > a[href="/localocr/project.html"] { width: 12.5rem; }
+  #skill-01 .picture-actions > a[href="/live/project/?id=localocr"] { width: 12.28rem; }
+` }));

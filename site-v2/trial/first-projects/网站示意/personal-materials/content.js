@@ -440,6 +440,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔原件书架〕项目页",
           "href": "/personal-materials/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=personal-materials"
         }
       ],
       "imageText": "找原件翻到页\n跟 AI 说要找哪份原件、哪句话，它自己找出来、核对好，翻到那一页那一段。"
@@ -509,3 +513,6 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #personal-materials-01 .picture-actions > a[href="/live/project/?id=personal-materials"] { width: 15.49rem; }
+` }));

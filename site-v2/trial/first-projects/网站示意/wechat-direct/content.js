@@ -892,9 +892,18 @@ window.PAGE_DATA = {
           "href": "/wechat-direct/project.html"
         },
         {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=wechatdirect"
+        },
+        {
           "label": "去〔微信〕连接器",
           "href": "/connectors/wechat.html"
         }
+      ],
+      "buttonArea": [
+        1.8,
+        3,
+        66
       ],
       "imageText": "代管微信\n跟 AI 说一句，它就替我读微信、发消息、等回复；要发给真人的话，得我点过头。"
     },
@@ -1035,4 +1044,5 @@ window.PAGE_DATA = {
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
   #实时接话-01 .picture-actions > a:first-child { order: -2; }
   #实时接话-01 .picture-actions > a:last-child { order: -1; }
+  #wechat-direct-01 .picture-actions > a[href="/live/project/?id=wechatdirect"] { width: 15.4rem; }
 ` }));

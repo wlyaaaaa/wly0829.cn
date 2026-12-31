@@ -412,6 +412,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔工作副驾〕项目页",
           "href": "/work-delivery/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=work-delivery-copilot"
         }
       ],
       "imageText": "工作出稿\n跟 AI 说工作上要办的事，它分清是直接做还是建一套跟踪下去，办完交回能接着办事的结果。"
@@ -479,3 +483,6 @@ window.PAGE_DATA = {
     }
   ]
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #work-delivery-01 .picture-actions > a[href="/live/project/?id=work-delivery-copilot"] { width: 15.28rem; }
+` }));

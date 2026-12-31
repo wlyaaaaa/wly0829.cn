@@ -1140,6 +1140,10 @@ window.PAGE_DATA = {
           "href": "/personal-media/project.html"
         },
         {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=personal-media"
+        },
+        {
           "label": "去〔原件书架〕项目页",
           "href": "/personal-materials/project.html"
         }
@@ -1280,6 +1284,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔影音档案馆〕项目页",
           "href": "/personal-media/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=personal-media"
         }
       ],
       "imageText": "认得出我\n照片里哪张脸是我、录音里哪一句是我说的，它都指得出来。"

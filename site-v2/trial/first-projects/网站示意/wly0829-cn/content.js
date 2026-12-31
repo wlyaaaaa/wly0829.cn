@@ -1069,6 +1069,10 @@ window.PAGE_DATA = {
         {
           "label": "回〔个人网站〕项目页",
           "href": "/wly0829-cn/project.html"
+        },
+        {
+          "label": "看本项目实况",
+          "href": "/live/project/?id=wly0829.cn"
         }
       ],
       "imageText": "网页验货\n网页交出去之前，AI 一条命令把它放进三种电脑浏览器和安卓、苹果手机模拟里各跑一遍，指出哪一页、哪里坏了。"

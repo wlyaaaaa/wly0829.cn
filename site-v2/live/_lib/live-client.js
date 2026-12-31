@@ -376,6 +376,7 @@
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
   const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
   const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+  const HOST_WATCH_URL = 'https://wly-host-watch.password-factor-service.workers.dev/';
   const directAge = (row, path) => row?.max_age_seconds?.[path] === 3600 &&
     !['home', 'home?view=header', 'pages/home-v1'].includes(path) ? 3_600_000 : 1_800_000;
   function routeTimestamp(value) {
@@ -3015,29 +3016,81 @@
       });
     }
   }
-  function probeHostOff(e) {
+  async function probeExternalHostWatch() {
+    try {
+      const response = await fetch(HOST_WATCH_URL, {
+        cache: 'no-store',
+        credentials: 'omit',
+        signal: AbortSignal.timeout(Math.min(2500, directBudget)),
+      });
+      if (!response.ok) return null;
+      const value = await response.json(), now = Date.now();
+      const checked = Date.parse(value?.checked_at), off = Date.parse(value?.host_off_at);
+      if (value?.state === 'online' && value.diagnosis !== 'host_offline' && value.host_off_at == null &&
+          Number.isFinite(checked) && checked <= now + 60_000 && now - checked <= 10 * 60_000) return false;
+      if (value?.state !== 'offline' || !Number.isFinite(checked) || !Number.isFinite(off) ||
+          checked > now + 60_000 || now - checked > 10 * 60_000 || checked < off) return null;
+      if (value.diagnosis === undefined ? checked - off < 20 * 60_000 : value.diagnosis !== 'host_offline') return null;
+      return new Date(off).toISOString();
+    } catch { return null; }
+  }
+  function probeHostOff(e, skipMeta = false) {
     if (hostOffProbe || !visitorHost || fixture !== null || publicPaused ||
         document.hidden || globalThis.navigator?.onLine === false) return;
     if (confirmedHostOff && Date.now() - hostOffProbeAt < 30000) return;
     const version = publicationVersion, token = e.token;
-    const request = hostOffProbe = directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata')
-      .then(packet => {
-        const info = directOnline(packet.value, true);
-        if (version !== publicationVersion || publicPaused || e.stopped || e.token !== device() || e.token !== token) return;
-        if (!(offline() || e.failure || e.failSince)) return;
+    const stillValid = () => version === publicationVersion && !publicPaused && !e.stopped &&
+      e.token === device() && e.token === token && (offline() || e.failure || e.failSince);
+    const request = hostOffProbe = (async () => {
+      let metaChecked = skipMeta, info = null;
+      if (!skipMeta) {
+        try {
+          const packet = await directJson(directMeta, AbortSignal.timeout(directBudget), 'metadata');
+          info = directOnline(packet.value, true);
+          metaChecked = true;
+        } catch { /* fallback.json 不可读时继续查外探 */ }
+      }
+      if (!stillValid()) return;
+      if (info?.hostOff && info.offSince) {
         hostOffProbeAt = Date.now();
-        if (info.hostOff && info.offSince) {
-          if (confirmedHostOff?.offSince === info.offSince) return;
-          freshArrived(e); e.missCount = 0;
-          observedConnection(e, { state: 'offline', basis: 'windows_poweroff', reason: 'host-off', offSince: info.offSince });
-          settle(e);
-          emit(e);
-        } else if (confirmedHostOff?.basis === 'windows_poweroff') {
-          confirmedHostOff = null;
-          hostOffProbeAt = 0;
-          emit(e);
+        if (confirmedHostOff?.offSince === info.offSince && confirmedHostOff?.basis === 'windows_poweroff') return;
+        freshArrived(e); e.missCount = 0;
+        observedConnection(e, { state: 'offline', basis: 'windows_poweroff', reason: 'host-off', offSince: info.offSince });
+        settle(e);
+        emit(e);
+        return;
+      }
+      let cleared = false;
+      if (metaChecked && confirmedHostOff?.basis === 'windows_poweroff') {
+        confirmedHostOff = null;
+        hostOffProbeAt = 0;
+        cleared = true;
+      }
+      if (document.hidden || globalThis.navigator?.onLine === false) {
+        if (cleared) emit(e);
+        return;
+      }
+      const externalOff = await probeExternalHostWatch();
+      if (!stillValid()) return;
+      if (typeof externalOff === 'string') {
+        hostOffProbeAt = Date.now();
+        if (confirmedHostOff?.offSince === externalOff && confirmedHostOff?.basis === 'external_dual_probe') {
+          if (cleared) emit(e);
+          return;
         }
-      }).catch(() => {}).finally(() => { if (hostOffProbe === request) hostOffProbe = null; });
+        freshArrived(e); e.missCount = 0;
+        observedConnection(e, { state: 'offline', basis: 'external_dual_probe', reason: 'host-off', offSince: externalOff });
+        settle(e);
+        emit(e);
+      } else if (externalOff === false && confirmedHostOff?.basis === 'external_dual_probe') {
+        confirmedHostOff = null;
+        hostOffProbeAt = 0;
+        emit(e);
+      } else {
+        if (confirmedHostOff || metaChecked) hostOffProbeAt = Date.now();
+        if (cleared) emit(e);
+      }
+    })().catch(() => {}).finally(() => { if (hostOffProbe === request) hostOffProbe = null; });
   }
   function readLast(e, preview = false) {
     if (lastReading || publicPaused || document.hidden || keepPairedList(e)) return;
@@ -3085,8 +3138,9 @@
         if (confirmedHostOff?.basis === 'windows_poweroff' && directOrigin(e) && file.proof && !file.proof.hostOff) {
           confirmedHostOff = null;
           hostOffProbeAt = 0;
-        } else if (!file.proof && directOrigin(e) && !edgeLimited(e.status) && e.status !== 500 && e.status !== 503) {
-          probeHostOff(e);
+        }
+        if (directOrigin(e) && !edgeLimited(e.status) && e.status !== 500 && e.status !== 503) {
+          probeHostOff(e, Boolean(file.proof));
         }
       }
       if (chatPage) {

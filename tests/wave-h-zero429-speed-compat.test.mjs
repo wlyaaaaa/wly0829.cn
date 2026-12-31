@@ -47,7 +47,7 @@ test('本人正文、打开计数及授权状态直连，530 后只用匿名核�
   assert.equal(state.viewer.kind, 'public');
   assert.ok(calls.some(([url]) => url.endsWith('fallback.json')));
   assert.ok(calls.every(([url, token, credentials]) => credentials === 'omit' &&
-    (url.startsWith(direct) ? !!token : !token && url.includes('.oss.aliyuncs.com/'))));
+    (url.startsWith(direct) ? !!token : !token && (url.includes('.oss.aliyuncs.com/') || url === 'https://wly-host-watch.password-factor-service.workers.dev/'))));
   up = true;
   await live.refresh(false, true);
   assert.equal(state.viewer.kind, 'owner');

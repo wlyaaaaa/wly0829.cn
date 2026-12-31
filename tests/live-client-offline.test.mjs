@@ -863,3 +863,122 @@ test('离线首页独立对话组更新权限后接回新代，其他组一直�
   assert.equal(show.conn.homeCards.items.readingAt, at);
   assert.equal(show.conn.homeCards.chats.data.visibility_revision, revision);
 });
+
+test('本人版主读口断连且 fallback.json 无关机标记时，经 wly-host-watch 确认硬关机并可在线解除', async () => {
+  const {harness} = await import('./live-client-harness.mjs');
+  const hostWatchUrl = 'https://wly-host-watch.password-factor-service.workers.dev/';
+  let now = Date.parse('2026-12-31T12:20:00.000Z');
+  const at = '2026-12-31T11:50:00.000Z', offAt = '2026-12-31T11:55:00.000Z';
+  const policy = 'policy-11', rules = 'a'.repeat(64), audience = 'b'.repeat(64);
+  const id = 'c'.repeat(32), file = 'd'.repeat(64);
+  const flush = async (n = 8) => { for (let i = 0; i < n; i++) await new Promise(setImmediate); };
+
+  // 1) 目录页（fallback.json 正常无 windows_poweroff）经 external_dual_probe 确认硬关机，30s 后回 online 解除
+  {
+    const {live, env} = harness('backups/', true, source, 'wly0829.cn');
+    env.Date = class extends Date { static now() { return now; } };
+    let watchMode = 'offline', watchCalls = 0, metaCalls = 0, shown;
+    env.fetch = async (url, init = {}) => {
+      if (String(url).startsWith('/release-identity')) return Response.json({});
+      if (url === directory) return Response.json({v: 1, policy, rules, direct_read: true, offline_generation: id,
+        generations: [{id, at, routes: {backups: file}}]},
+        {headers: {Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store'}});
+      if (String(url).endsWith('/fallback.json')) {
+        metaCalls++;
+        return Response.json({v: 1, seq: 2, metadata_only: true, at, publication: {policy, rules, audience}});
+      }
+      if (String(url).endsWith('/' + file + '.json.gz')) {
+        return Response.json({v: 1, seq: 1, at, viewer: {kind: 'public'}, link: {state: 'online'}, data: {text: 'offline-pack'}});
+      }
+      if (url === hostWatchUrl) {
+        watchCalls++;
+        assert.equal(init.cache, 'no-store');
+        if (watchMode === 'offline') {
+          return Response.json({state: 'offline', diagnosis: 'host_offline',
+            checked_at: new Date(now + 30_000).toISOString(), host_off_at: offAt});
+        }
+        return Response.json({state: 'online', checked_at: new Date(now).toISOString()});
+      }
+      return new Response(null, {status: 502});
+    };
+    live.watch('backups', null, {link: state => { shown = state; }});
+    await flush();
+    assert.equal(watchCalls, 1);
+    assert.equal(shown.hostOff, true);
+    assert.equal(shown.conn.stage, 'off');
+    assert.match(shown.conn.say, /电脑关机了/);
+    assert.equal(shown.link.basis, 'external_dual_probe');
+    assert.equal(shown.link.offSince, offAt);
+    assert.equal(shown.data?.text, 'offline-pack');
+
+    // 30 秒冷却内不再重探；超过 30 秒后 wly-host-watch 报 online 即解除关机态
+    const beforeCooldown = watchCalls;
+    await live.refreshPath('backups', true);
+    await flush();
+    assert.equal(watchCalls, beforeCooldown);
+
+    now += 31_000;
+    watchMode = 'online';
+    await live.refreshPath('backups', true);
+    await flush();
+    assert.equal(watchCalls, beforeCooldown + 1);
+    assert.equal(shown.hostOff, false);
+    assert.notEqual(shown.conn.stage, 'off');
+    assert.doesNotMatch(shown.conn.say, /电脑关机了/);
+    assert.notEqual(shown.link.basis, 'external_dual_probe');
+    assert.ok(metaCalls >= 1);
+  }
+
+  // 2) fallback.json 读失败时也继续查 wly-host-watch；CORS/网络异常静默兜底，且 fixture/非正式站/隐藏页/断网绝不发请求
+  {
+    const {live, env} = harness('chat/?id=demo', true, source, 'wly0829.cn');
+    env.Date = class extends Date { static now() { return now; } };
+    let watchCalls = 0, throwWatch = true, shown;
+    env.fetch = async url => {
+      if (String(url).startsWith('/release-identity')) return Response.json({});
+      if (String(url).endsWith('/fallback.json')) return new Response(null, {status: 503});
+      if (url === hostWatchUrl) {
+        watchCalls++;
+        if (throwWatch) throw new TypeError('Failed to fetch');
+        return Response.json({state: 'offline', checked_at: new Date(now).toISOString(), host_off_at: offAt});
+      }
+      return new Response(null, {status: 502});
+    };
+    live.watch('chats/demo', null, {link: state => { shown = state; }});
+    await flush();
+    assert.equal(watchCalls, 1);
+    assert.equal(shown.hostOff, false);
+
+    throwWatch = false;
+    await live.refreshPath('chats/demo', true);
+    await flush();
+    assert.equal(watchCalls, 2);
+    assert.equal(shown.hostOff, true);
+    assert.equal(shown.link.basis, 'external_dual_probe');
+    assert.equal(shown.link.offSince, offAt);
+  }
+
+  for (const [label, route, host, mutate] of [
+    ['fixture', 'chat/?id=demo&fixture=demo', 'wly0829.cn', () => {}],
+    ['non-visitor-host', 'chat/?id=demo', 'example.test', () => {}],
+    ['hidden', 'chat/?id=demo', 'wly0829.cn', env => { env.document.hidden = true; }],
+    ['offline-navigator', 'chat/?id=demo', 'wly0829.cn', env => { env.navigator = {onLine: false}; }],
+  ]) {
+    let watchCalls = 0;
+    const window = {}, document = {hidden: false, addEventListener() {}, querySelector: () => null};
+    const env = {window, document, location: new URL('https://' + host + '/live/' + route),
+      localStorage: {getItem: key => key === 'wly-cockpit-device' ? 'x'.repeat(43) : null, setItem() {}},
+      performance, URL, URLSearchParams, Intl, Date: class extends Date { static now() { return now; } },
+      AbortSignal, AbortController, Headers, Response, setInterval: () => 1, setTimeout: () => 1, clearTimeout() {},
+      fetch: async url => {
+        if (url === hostWatchUrl) { watchCalls++; return Response.json({state: 'offline'}); }
+        if (String(url).startsWith('/release-identity')) return Response.json({});
+        return new Response(null, {status: 502});
+      }};
+    mutate(env);
+    vm.runInNewContext(source, env);
+    await env.window.Live.get('chats/demo');
+    await flush();
+    assert.equal(watchCalls, 0, `${label} must never fetch wly-host-watch`);
+  }
+});
