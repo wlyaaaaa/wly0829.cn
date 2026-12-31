@@ -46,7 +46,7 @@
 
   <div class="basis-section" id="job-list">
     <h3>无人值守后台 · {{JOB_COUNT}} 项任务，{{JOBS_WITH_BACKUP}} 项有有序后备，{{JOBS_NO_BACKUP}} 项未设</h3>
-    <p>主选不可用时，沿箭头依次找后备，跳过暂停或确认不可用的厂商。没设后备或整条链都不可用，才提醒并暂挂。链上哪家先恢复就由哪家接续，主选恢复后自动切回，已办的不重做。后台不随对话换号。登录每轮只试首个可用者，短摘要超时直接交原文。</p>
+    <p>主选不可用时，沿箭头依次找后备，跳过暂停或确认不可用的厂商。没设后备或整条链都不可用，才提醒并暂挂。链上哪家先恢复就由哪家接续，主选恢复后自动切回，已办的不重做。后台不随对话换号。登录每轮只试首个可用者；短摘要主选单次出错、格式不对或超时会热切后备，全链不可用或超时才交原文。</p>
     {{AUTOMATION}}
     <p class="note">这里列常规配置。查看每次实际执行的时间、结果和下一次安排，去<a href="/live/automation/">自动任务</a>再选类别。</p>
   </div><!-- end job-list -->
@@ -85,7 +85,7 @@
       </div>
       <div class="panel"><h4>核原件与转交画面</h4>
         <span id="ev-fact" class="metric" data-model="ASTRA" data-evidence-for="gpt-6.3-astra">@A max 在 AA-Omniscience 闭卷知识净分 <b>43.2</b>。闭卷知识和核原件是两种任务。查证时要能指出页码、数字和原句，不能单看这项分数。</span>
-        <span id="ev-image" class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna">@L 各档 AA 综合分均低于 <b>28</b>。原样转交与短摘要用 low，这项成绩不能评价图像质量。</span>
+        <span id="ev-image" class="metric" data-model="LUNA" data-evidence-for="gpt-6-luna">@L 各档 AA 综合分均低于 <b>28</b>。原样转交生图与短摘要后备用 low，这项成绩不能评价图像质量。</span>
         <p>转图时 @L* 交提示和参考图给 {{IMAGE_PRIMARY}}。在「全部依据」点「<a href="#job-list">{{JOB_COUNT}} 项后台任务</a>」，查后台摘要用哪一档。入口将 xhigh、ultra 映射到 max，均非常规转图档。</p>
       </div>
     </div>
