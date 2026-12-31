@@ -370,9 +370,9 @@ window.PAGE_DATA = {
     {
       "id": "project-09",
       "title": "半新半旧的和取不出来的都不收",
-      "image": "assets/总览-09-v2.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/总览-09-v3.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "改没改怎么认：不只看名字和大小，还看修改时间（精确到纳秒）和文件在硬盘上的编号，读的同时再算一遍校验码；整个文件被换成同名同大小的另一个，也认得出来。",
         "名字还挡哪些：空名字、只有一两个点的名字、带反斜杠（\\ 这个符号）的、末尾是空格或点的，也一样拒收。",
@@ -386,9 +386,9 @@ window.PAGE_DATA = {
     {
       "id": "project-10",
       "title": "解开的内容落到硬盘上盯得最紧",
-      "image": "assets/总览-10-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-10-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "**临时解出**",
         "残留不顺手删：普通检查看到这个专用文件夹还在，只报出来、不动它；要清得用户另外明说。",
@@ -563,9 +563,9 @@ window.PAGE_DATA = {
     {
       "id": "double-password-05",
       "title": "猜一次密码有多费劲",
-      "image": "assets/双层密码-05-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/双层密码-05-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "两种算法：默认用 scrypt，也可以指定 Argon2id，两种都是专门让猜密码变慢、变占内存的算法；用 Argon2id 要另装一个组件。",
         "scrypt 怎么加：从每次 16 MiB 起，每档内存翻一倍，到约 0.6 秒或每次 1 GiB 为止。",
@@ -645,9 +645,9 @@ window.PAGE_DATA = {
     {
       "id": "vault-workflow-03",
       "title": "它管哪些事",
-      "image": "assets/保险箱存取-03-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/保险箱存取-03-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "〔密码中心〕：保管我的密码和私人资料的程序，网站上另有一页。",
         "只看不改：只想看，开的是只读的“查看内容”窗口，没有保存按钮；旧格式的库也能看，只是改不了。",

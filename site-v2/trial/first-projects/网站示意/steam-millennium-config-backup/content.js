@@ -252,9 +252,9 @@ window.PAGE_DATA = {
     {
       "id": "project-05",
       "title": "先查皮肤能不能真回来",
-      "image": "assets/总览-05-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-05-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "要先装好：Steam、皮肤工具和要用的插件、主题；恢复不替用户下载、安装。",
         "不跑插件：只看主题引用的文件在不在，不复制、不运行它们。",
@@ -273,9 +273,9 @@ window.PAGE_DATA = {
     {
       "id": "project-06",
       "title": "照看过的计划动手",
-      "image": "assets/总览-06-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-06-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "恢复到别的文件夹时：图上说的是恢复进 Steam 自己的文件夹；要恢复的地方不在 Steam 的安装文件夹里（上一级没有 Steam 程序），就不因为 Steam 开着而停下。",
         "查 Steam 等多久：查 Steam 开没开最多等 15 秒，查不清就算没过。",
@@ -347,9 +347,9 @@ window.PAGE_DATA = {
     {
       "id": "project-10",
       "title": "不是自己的不接管",
-      "image": "assets/总览-10-v3.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-10-v4.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "接管要明说：接管旧备份要每次明说，没有自动倒数、到时间就默认接管这种事。图上两种情况按在做什么分：存新备份时碰上没清单的旧备份，可以点名接管；把备份复制到别处时，那边已有设置却没清单，就一个字不往里写。",
         "出处：`tools/millennium_backup.py`、`tools/Invoke-MillenniumBackup.ps1`、`README.md`"

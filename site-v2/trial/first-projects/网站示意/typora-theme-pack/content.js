@@ -174,9 +174,9 @@ window.PAGE_DATA = {
     {
       "id": "project-02",
       "title": "它管哪些事",
-      "image": "assets/总览-02-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-02-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "**编辑器**",
         "正文宽窄：一行最宽 980 像素，字 17 像素、行距宽松；窗口窄到 900 像素以下，两边留白收窄。",
@@ -211,9 +211,9 @@ window.PAGE_DATA = {
     {
       "id": "project-03",
       "title": "在 Typora 菜单里点一下就出 PDF",
-      "image": "assets/总览-03-v2.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-03-v3.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "三个位置：Typora 设置里叫 custom、custom1、custom2 的三个自定义导出，依次改成“原版”“公司”“个人”。",
         "设置文件：默认是 Windows 里 Typora 的 profile.data；备份放在它旁边，名字后面加上备份时刻，精确到微秒。",
@@ -244,9 +244,9 @@ window.PAGE_DATA = {
     {
       "id": "project-05",
       "title": "代码块只有外面一个框",
-      "image": "assets/总览-05-v1.webp",
-      "width": 1774,
-      "height": 887,
+      "image": "assets/总览-05-v2.webp",
+      "width": 1408,
+      "height": 704,
       "detail": [
         "针对哪一版：样式里的注释写明针对 Typora 1.14；Typora 里负责编辑代码的那个部件叫 CodeMirror。",
         "句子里的代码：夹在句子里的一小段代码另有一个小底块，不受这条影响。",

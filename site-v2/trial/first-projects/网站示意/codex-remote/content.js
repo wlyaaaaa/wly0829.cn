@@ -229,9 +229,9 @@ window.PAGE_DATA = {
     {
       "id": "project-04",
       "title": "它正在干活，也能补一句、排一句、叫停",
-      "image": "assets/总览-04-v1.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/总览-04-v2.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "**当年怎么排队**",
         "> 排着的话只在这个网页里看得到；真发给 Codex 以后，电脑上的 Codex 窗口里才出现这一句。",
@@ -282,15 +282,15 @@ window.PAGE_DATA = {
     {
       "id": "project-07",
       "title": "远程坏了，电脑上的 Codex 照样能用",
-      "image": "assets/总览-07-v1.webp",
-      "width": 1983,
-      "height": 793,
+      "image": "assets/总览-07-v2.webp",
+      "width": 1600,
+      "height": 639,
       "detail": [
         "只收拾自己的：补救时只动这一次新开、身份对得上的那个 Codex；原来那个还在，就不另开。",
         "出处：`scripts/windows/Launch-CodexWithRemote.ps1`、`scripts/windows/Invoke-CodexLocalRemoteOnDemandHandoff.ps1`、`scripts/windows/Start-CodexLocalRemote.ps1`、`docs/product-design.md`"
       ],
       "buttons": [],
-      "imageText": "远程坏了，电脑上的 Codex 照样能用\n远程这套东西出了毛病，也不该让坐在电脑跟前的人打不开 Codex：远程部件读不出来、后台连不上，就照原样启动 Codex，不会来回关了又开。\n要把 Codex 接进远程时，先在后台把共用的后台和手机这一层（电脑上专门给手机网页传话的那个程序）都备好、确认正常，最后一步才去动电脑上的 Codex。那一步交给一个独立的帮手去办，Codex 关掉时它不会被一起带走，不会把交接办到一半撂下。\n新开的 Codex 还在、只是说不准接上没有，就留着它，照实报“没确认”，不杀掉再开一个。\n手机这一层自己崩了，只把这一层重新拉起来；电脑上的 Codex、共用的后台和正在跑的任务都不动。"
+      "imageText": "远程坏了，电脑上的 Codex 照样能用\n远程这套东西出了毛病，也不该让坐在电脑跟前的人打不开 Codex：远程部件读不出来、后台连不上，就照原样启动 Codex，不会来回关了又开。\n要把 Codex 接进远程时，先在后台把共用的后台和手机这一层（电脑上专门给手机网页传话的那个程序）都备好、证实正常，最后一步才去动电脑上的 Codex。那一步交给一个独立的帮手去办，Codex 关掉时它不会被一起带走，不会把交接办到一半撂下。\n新开的 Codex 还在、只是说不准接上没有，就留着它，照实报“没确认”，不杀掉再开一个。\n手机这一层自己崩了，只把这一层重新拉起来；电脑上的 Codex、共用的后台和正在跑的任务都不动。"
     },
     {
       "id": "project-08",
