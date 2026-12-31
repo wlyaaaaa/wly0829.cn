@@ -110,7 +110,7 @@
 .task-compact .task-last > span:not(.task-missing) { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; }
 .task-compact .task-last > [data-task-state]:has(.task-missing) { display: block; }
 .task-compact .task-last > [data-task-state]:has(.task-missing) > .task-state-dot { margin-inline-end: 4px; vertical-align: middle; }
-.task-compact .task-missing { white-space: normal; word-break: keep-all; overflow-wrap: normal; }
+.task-compact .task-missing { white-space: normal; word-break: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .task-compact .task-missing > .wait__again { display: inline-block; }
 .task-compact .task-last > .task-missing > .wait__again { font-size: 11px; }
 /* 已停用的下次运行只有“停用”，把多余列宽留给完整的上次结果。 */

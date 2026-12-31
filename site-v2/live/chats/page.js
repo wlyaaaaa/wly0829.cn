@@ -1030,7 +1030,7 @@
         const keep = html => `<span class="live-parts__keep">${html}</span>`;
         const [model, ...effort] = who(c, 'body', true).split(' · ');
         const detail = [model && keep(model), ...effort, label !== word && esc(word),
-          dayClock(c.sort_at) ? keep(esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`)) : dayClock(c.at) && keep(esc(`${dayClock(c.at)} 最后记录`))];
+          dayClock(c.sort_at) ? esc(`${dayClock(c.sort_at)} ${ownerWords(sortVerb(c), viewer)}`) : dayClock(c.at) && esc(`${dayClock(c.at)} 最后记录`)];
         return `<li>${statusPill(c, label)}<div>${chatTitle(c).title}${statusReason(c, detail)}</div></li>`;
       });
       return `<div class="chat-pins__group${wide ? ' chat-pins__group--wide' : ''}" data-pin-source="${id}" data-app="${id}"><h3 class="chat-tag chat-app">${name}</h3>${cards.length ? `<ul>${cards.join('')}</ul>` : ''}${note ? `<p>${esc(note)}</p>` : ''}</div>`;
