@@ -205,7 +205,10 @@ def update_site(args, result, log, active, snapshot):
                 allowed_routes=sorted(set(routes) | {route(path) for path in prior["files"] if rule_page(path)}),
                 pages={url: dict(route=url, merged_commit=source) for url in routes})), "utf-8")
             scan, dry = scratch / "scan", scratch / "dry"
-            python("site-astro/tools/scan_glance.py", "--dist", dist, "--pages", ",".join(routes), "--out", scan)
+            scan_cmd = ["site-astro/tools/scan_glance.py", "--dist", dist, "--pages", ",".join(routes), "--out", scan]
+            if "--rules-only" in (worktree / "site-astro/tools/scan_glance.py").read_text("utf-8"):
+                scan_cmd.append("--rules-only")
+            python(*scan_cmd)
             publish = ["site-astro/tools/publish_site.py", "--dist", dist, "--scan-result", scan / "scan-result.json",
                        "--update-batch", batch, "--lock-holder", holder, "--rules-only-base", prior["release_id"],
                        "--previous-manifest", previous, "--previous-site-dist", saved["site_dist"]["root"],

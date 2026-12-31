@@ -231,6 +231,44 @@ class ScanGlanceTests(unittest.TestCase):
                 self.assertEqual(run("third", "--pages", "/"), 0)
             self.assertCountEqual(calls, [(p, w) for p in ("/", "/live/agents/", "/live/project/") for w, h in scan.VIEWPORTS])
 
+    def test_rules_only_skips_live_scope_and_rejects_non_rules_routes(self):
+        calls = []
+        def worker(_, jobs, args, *rest):
+            rows = []
+            for route, w, h in jobs:
+                calls.append((route, w))
+                shot = args.out / f"shot-{len(calls)}.png"
+                shot.touch()
+                rows.append(dict(page=route, viewport=f"{w}x{h}", screenshot=str(shot), hints=[], live_unavailable=[], failures=[]))
+            return rows
+        with (tempfile.TemporaryDirectory() as temp, mock.patch.dict(os.environ),
+              mock.patch.object(scan, "scan_worker", worker), contextlib.redirect_stdout(io.StringIO())):
+            root = Path(temp); dist = root / "dist"
+            for rel, body in (("index.html", "<p>home</p>"),
+                              ("rules/index.html", "<p>rules</p>"),
+                              ("rules/topic-authorization.html", "<p>auth</p>"),
+                              ("live/agents/index.html", "<p>live</p>"),
+                              ("release-manifest.json", "{}")):
+                target = dist / rel
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_text(body, encoding="utf-8")
+            live_scope = mock.Mock(return_value=(False, {"/live/agents/"}))
+            module = SimpleNamespace(live_scope=live_scope)
+            def run(out, *flags):
+                with mock.patch.dict(sys.modules, {"publish_site": module}), \
+                     mock.patch.object(sys, "argv", ["scan", "--dist", str(dist), "--out", str(root / out), *flags]):
+                    return scan.main()
+            self.assertEqual(run("rules", "--pages", "/rules/,/rules/topic-authorization.html", "--rules-only"), 0)
+            live_scope.assert_not_called()
+            self.assertCountEqual(calls, [(p, w) for p in ("/rules/", "/rules/topic-authorization.html") for w, h in scan.VIEWPORTS])
+            for bad_pages in ("/", "/rules/,/", "all", "published-diff"):
+                with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                    run("bad-" + bad_pages.replace("/", "_").replace(",", "_"), "--pages", bad_pages, "--rules-only")
+            calls.clear()
+            self.assertEqual(run("normal", "--pages", "/rules/"), 0)
+            live_scope.assert_called_once()
+            self.assertCountEqual(calls, [(p, w) for p in ("/rules/", "/live/agents/") for w, h in scan.VIEWPORTS])
+
     def test_mobile_context_scales_fixed_width_and_still_detects_cover(self):
         from playwright.sync_api import sync_playwright
         from PIL import Image

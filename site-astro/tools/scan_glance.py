@@ -610,6 +610,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--dist", required=True, type=Path)
     parser.add_argument("--pages", help="默认 published-diff，始终补入实况变动影响的页面")
+    parser.add_argument("--rules-only", action="store_true", help="仅扫描规则页（配合规则日更 --rules-only-base），不因整站构建中的非规则变动补扫实况页")
     parser.add_argument("--retry-failed", action="store_true", help="续扫输出目录内上次失败或缺失的视口，保留原扫描范围")
     parser.add_argument("--live-cache-ttl", type=int, default=120, help="本次扫描内实况读口缓存秒数，0 关闭")
     parser.add_argument("--merge-from", type=Path, help="从指定 scan-result.json 续扫，不限原输出目录")
@@ -659,6 +660,8 @@ def run_scan(args, parser):
                 or prior.get("scan_profile") != profile):
             parser.error("成品、浏览器或扫描规则与上次不符，请重新扫描")
     args.pages = args.pages or (prior["page_mode"] if prior else "published-diff")
+    if getattr(args, "rules_only", False) and args.pages in {"all", "changed", "published-diff"}:
+        parser.error("--rules-only 仅允许显式指定 /rules/ 下的规则页")
     baseline = [] if prior and prior.get("baseline_policy_sha256") == BASELINE_POLICY else scan_sensitive_baseline(args.dist)
     if baseline:
         report = json.dumps({'status': 'blocked', 'failures': baseline}, ensure_ascii=False, indent=2)
@@ -668,7 +671,11 @@ def run_scan(args, parser):
     routes = set(select_pages(args.dist, args.pages, hashes, previous, allow_missing=True))
     if prior: routes.update(prior["selected_routes"])
     args.static_update = False
-    if "release-manifest.json" in dist_files:
+    if getattr(args, "rules_only", False):
+        if not routes or any(not route.startswith("/rules/") for route in routes):
+            parser.error("--rules-only 仅允许显式指定 /rules/ 下的规则页")
+        args.static_update = True
+    elif "release-manifest.json" in dist_files:
         from publish_site import live_scope
         args.static_update, live_routes = live_scope(args.dist)
         routes.update(live_routes)

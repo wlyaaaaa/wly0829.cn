@@ -717,6 +717,96 @@ class PublishTests(unittest.TestCase):
                 child = publisher.artifact_commit(root, plan, root.parent, commit, Path(parent['root']))
                 self.assertEqual((child['parent'], net.call_count), ([parent['commit']], 1))
 
+    def test_rules_only_base_skips_live_scope_while_preserving_non_rules_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            commit = publisher.command('git', 'rev-parse', 'HEAD')
+            def build(name, rules_html, live_js_name, live_js_body):
+                dist = folder / name
+                files = {
+                    'index.html': '<h1>home</h1>',
+                    'rules/index.html': rules_html,
+                    'live/index.html': f'<head><script defer src="/公用/fonts/{live_js_name}"></script></head><body>live</body>',
+                    f'公用/fonts/{live_js_name}': live_js_body,
+                    'sitemap.xml': '<urlset/>',
+                }
+                for rel, body in files.items():
+                    target = dist / rel
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_text(body, encoding='utf-8')
+                publisher.oss.write(dist / 'release-manifest.json', {'release_id': name, 'files': publisher.oss.inventory(dist)})
+                manifest = publisher.oss.finalize_dist(dist, source_commit=commit)
+                publisher.oss.write(dist / '.build-receipt.json', {'status': 'built', 'source_commit': commit})
+                return dist, manifest
+
+            prev_dist, previous = build('prev', '<main data-rule-release="E755">old</main>', 'live-1111111111111111.js', 'old_fonts')
+            previous['oss']['verification'] = {
+                'schema': 'wly.oss-incremental-verification.v1',
+                'release_id': previous['release_id'],
+                'complete': True,
+                'objects': {rel: {'status': 'pass', 'http': 200, 'bytes': row['bytes'], 'sha256': row['sha256'], 'headers': {'ETag': '"' + 'a' * 32 + '"'}}
+                            for rel, row in previous['oss']['objects'].items()},
+            }
+            new_dist, source = build('next', '<main data-rule-release="E758">new</main>', 'live-2222222222222222.js', 'new_fonts')
+            self.assertEqual(publisher.live_scope(new_dist, previous, [prev_dist]), (False, {'/live/'}))
+
+            shared = folder / 'shared'
+            publisher.retention.write(shared / 'published.json', {
+                'source_commit': commit,
+                'manifest': previous,
+                'dist_root': str(prev_dist),
+                'site_dist': {'root': str(prev_dist)},
+            })
+            prev_manifest_path = folder / 'previous.json'
+            publisher.oss.write(prev_manifest_path, previous)
+            scan = folder / 'scan.json'
+            publisher.oss.write(scan, {
+                'failures': [],
+                'selected_routes': ['/rules/'],
+                'pages': [{'page': '/rules/', 'viewport': '1536x860', 'failures': []}],
+                'dist_files_unchanged': True,
+                'dist_files_sha256': {p.relative_to(new_dist).as_posix(): publisher.oss.digest(p) for p in new_dist.rglob('*') if p.is_file()},
+            })
+            batch = folder / 'batch.json'
+            publisher.oss.write(batch, {
+                'run_id': 'rules-daily:test',
+                'batch_id': 'rules-daily:test',
+                'source_commit': commit,
+                'release_id': source['release_id'],
+                'manifest_sha256': publisher.oss.digest(new_dist / 'release-manifest.json'),
+                'allowed_routes': ['/rules/'],
+                'pages': {'/rules/': {'route': '/rules/', 'merged_commit': commit}},
+            })
+            real = publisher.command
+            fake_cmd = lambda *args, **kwargs: '' if 'ls-remote' in args else real(*args)
+            reconciled = {'baseline': 'published', 'pages': [{'path': 'rules/index.html'}], 'site_files': [{'path': 'sitemap.xml'}], 'other_files': [], 'drift': []}
+
+            with unittest.mock.patch.object(publisher.retention, 'shared', return_value=shared), \
+                 unittest.mock.patch.object(publisher, 'check_input_proofs', return_value=reconciled), \
+                 unittest.mock.patch.object(publisher, 'command', side_effect=fake_cmd):
+                rules_opts = types.SimpleNamespace(
+                    output=folder / 'run-rules', dist=new_dist, scan_result=scan,
+                    previous_manifest=prev_manifest_path, previous_site_dist=prev_dist,
+                    update_batch=batch, rules_only_base=previous['release_id'],
+                    source_commit=None, dry_run=True, upload_only=False, skip_retention=True,
+                )
+                receipt = publisher.publish(rules_opts)
+                self.assertEqual(receipt['status'], 'dry_run')
+                self.assertEqual(receipt['planned_assets'], [])
+                self.assertIn('live/index.html', receipt['preserved_unselected_html'])
+                published_root = Path(receipt['site_dist']['root'])
+                self.assertEqual((published_root / 'live/index.html').read_bytes(), (prev_dist / 'live/index.html').read_bytes())
+                self.assertEqual((published_root / 'rules/index.html').read_bytes(), (new_dist / 'rules/index.html').read_bytes())
+
+                normal_opts = types.SimpleNamespace(
+                    output=folder / 'run-normal', dist=new_dist, scan_result=scan,
+                    previous_manifest=prev_manifest_path, previous_site_dist=prev_dist,
+                    update_batch=None, rules_only_base=None,
+                    source_commit=None, dry_run=True, upload_only=False, skip_retention=True,
+                )
+                with self.assertRaisesRegex(ValueError, '实况改动尚未巡检：/live/'):
+                    publisher.publish(normal_opts)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -981,7 +981,10 @@ def publish(args):
                 saved = {}
         batch = oss.read(args.update_batch) if getattr(args, 'update_batch', None) else None
         roots = previous_roots(saved, getattr(args, 'previous_site_dist', None))
-        static, required_live = live_scope(args.dist, previous, roots) if previous else (False, set())
+        if rules_base:
+            static, required_live = True, set()
+        else:
+            static, required_live = live_scope(args.dist, previous, roots) if previous else (False, set())
         if missing := required_live.difference(scan.get('selected_routes', ())):
             raise ValueError('实况改动尚未巡检：' + ', '.join(sorted(missing)))
         if outages := scan.get('live_unavailable'):
