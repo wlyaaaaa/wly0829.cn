@@ -76,8 +76,8 @@ img.screen-face.fade { transition: opacity .6s; }
 /* 读不到：大数的位置写“待补读数”，比大数小，但一样清楚。 */
 .cell-note { font-style: normal; font-weight: 700; font-size: calc(var(--u) * 18); letter-spacing: .03em; }
 .cell-sub { left: calc(var(--u) * 11); top: calc(var(--u) * 92); font-weight: 700; font-size: calc(var(--u) * 16); line-height: calc(var(--u) * 19); letter-spacing: .01em; }
-.screen-cell[data-cell="ai"]:has(.cell-sub:not(:empty)) .cell-main { top: calc(var(--u) * 34); line-height: .95; }
-.screen-cell[data-cell="ai"] .cell-sub { top: calc(var(--u) * 76); }
+.screen-cell[data-cell="ai"]:has(.cell-sub:not(:empty)) .cell-main { top: calc(var(--u) * 40); font-size: calc(var(--u) * 39); line-height: .96; }
+.screen-cell[data-cell="ai"] .cell-sub { top: calc(var(--u) * 81); }
 /* 没开机、连不上：写在大数那一行（连不上后面跟一个小字“重试中”）；最下面一行说上面三个数是几点的。 */
 .screen-cell.is-off .cell-note { font-size: calc(var(--u) * 26); letter-spacing: .04em; }
 .cell-tag { margin-left: calc(var(--u) * 6); font-style: normal; font-size: calc(var(--u) * 16); letter-spacing: .02em; }
@@ -126,12 +126,12 @@ html.mo-on .screen-panel.still .screen-cell.hotspot { transition: box-shadow var
   box-shadow: inset 0 0 0 calc(var(--u) * 1.4) rgb(255 255 255 / .78), inset 0 0 calc(var(--u) * 11) rgb(255 255 255 / .3);
 } }
 html.mo-on .screen-panel.still .screen-cell.hotspot:active { -webkit-backdrop-filter: brightness(.9); backdrop-filter: brightness(.9); }
-/* 有旧读数的格子给截止时间留位。 */
-.screen-cell.has-cutoff .cell-main { top: calc(var(--u) * 34); }
-.screen-cell.has-cutoff .cell-sub { top: calc(var(--u) * 75); }
-/* 维护标题有两行。显示截止时间时向上借空，让第二行和两位数分开。 */
-.screen-cell[data-cell="maintenance"].has-cutoff .cell-title { top: calc(var(--u) * 2); }
-.screen-cell[data-cell="maintenance"].has-cutoff .cell-main { top: calc(var(--u) * 36); }
+/* 有旧读数的格子给截止时间留位，同时避开左上角图标底沿。 */
+.screen-cell.has-cutoff .cell-main { top: calc(var(--u) * 41); font-size: calc(var(--u) * 39); line-height: calc(var(--u) * 38); }
+.screen-cell.has-cutoff .cell-sub { top: calc(var(--u) * 81); }
+/* 维护标题有两行。显示截止时间时向上借空，让第二行和图标、两位数都分开。 */
+.screen-cell[data-cell="maintenance"].has-cutoff .cell-title { top: calc(var(--u) * 4); line-height: calc(var(--u) * 16.5); }
+.screen-cell[data-cell="maintenance"].has-cutoff .cell-main { top: calc(var(--u) * 42); }
 /* 读不到实况时的提示（本人 11-23 选的 A）：两个按钮正下方，同种玻璃质感，跟着画一起缩放（单位是定稿图像素）。不能点。
    出来：从稍低一点、略小一点慢慢浮上来变清楚，1.1 秒缓出；收走：原样往下沉着淡掉，0.8 秒。中途掉头顺着当下的样子回去。
    overflow 只为换字时外框慢慢变大变小那一下把字收在框里（home.js 的 tipText）。 */

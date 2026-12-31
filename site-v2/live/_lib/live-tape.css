@@ -59,7 +59,7 @@ html:has(body.page--tape) { background: #f7f7f5; }
 .tp-ticker__dot { width: 9px; height: 9px; border-radius: 50%; background: var(--tp-green); box-shadow: 0 0 0 0 rgb(0 166 80 / .7); animation: tp-breathe 1.6s ease-out infinite; }
 .tp-ticker[data-state="off"] .tp-ticker__dot { background: var(--tp-gray); --tp-pulse-color: 115 119 116; }
 .tp-ticker__window { position: relative; flex: 1; min-width: 0; height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
-  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 28px), transparent); }
+  mask-image: linear-gradient(90deg, transparent 0, #000 14px, #000 calc(100% - 56px), transparent); }
 .tp-ticker__track { position: absolute; top: 0; left: 0; display: flex; align-items: center; height: 100%; white-space: nowrap; will-change: transform;
   animation: tp-scroll var(--tp-dur, 60s) linear infinite; }
 .tp-ticker--static .tp-ticker__window { mask-image: none; overflow-x: hidden; }

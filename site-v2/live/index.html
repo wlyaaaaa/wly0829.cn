@@ -629,7 +629,7 @@ a.b6-tb__dot:hover, a.b6-tb__dot:focus-visible { box-shadow: 0 0 0 4px rgb(0 166
 .hc-body .b6-fail { margin: -7px 0 6px 10px; font-size: 15px; }
 .hc-body .b6-tb { margin-left: 4px; margin-right: 4px; }
 .hc-grid { display: grid; justify-items: center; align-items: center; margin: 0 0 12px; }
-#backups .hc-grid { grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 3px; }
+#backups .hc-grid { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
 #tasks .hc-grid { grid-template-columns: repeat(23, minmax(0, 1fr)); gap: 5px 3px; max-width: 100%; }
 .hc-light { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border-radius: 50%; border: 1px solid transparent; }
 .hc-light[data-kind="ok"] { background: #9bd768; }

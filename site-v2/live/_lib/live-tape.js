@@ -209,7 +209,7 @@
       out += '</g>';
       if (i === highlight) out += `<rect x="${cx - bw / 2 - 4}" y="${top - 4}" width="${bw + 8}" height="${pad.t + h - top + 4}" fill="none" stroke="#00a650" stroke-width="1.5" rx="4"/>`;
       if (total > 0 || r.text) out += `<text class="tp-val" x="${cx}" y="${top - 6}" text-anchor="middle">${esc(r.text ?? fmt(total))}</text>`;
-      out += `<text x="${cx}" y="${height - 6}" text-anchor="middle">${esc(r.label)}</text>`;
+      out += `<text x="${cx}" y="${height - 6}" text-anchor="middle"${w / n < 62 ? ' style="font-size:10.5px"' : ''}>${esc(r.label)}</text>`;
     });
     out += `<line class="tp-axis" x1="${pad.l}" x2="${pad.l + w}" y1="${pad.t + h}" y2="${pad.t + h}"/>`;
     return `<svg class="tp-chart" viewBox="0 0 ${width} ${height}" role="img">${out}</svg>`;

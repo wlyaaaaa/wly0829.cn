@@ -472,8 +472,9 @@
         : disclose(short || textField(restoreReason, '恢复点'), (short ? `<small>${textField(restoreReason, '恢复点')}</small>` : '') + notes);
       const sizeAt = s.bytes == null ? '' : D.sizeEvidence(s, stamp);
       const sizeGap = D.imageBackupGaps(s).size || receiptField('大小', s.missing?.bytes);
+      const sizeOrigin = { g: 'G 盘副本', h: 'H 盘副本', drive: '云端副本' }[s.size_source] || '';
       const size = s.bytes == null ? textField(sizeGap || (s.missing?.bytes ? reason(s.missing.bytes) : U.collectionText('大小', s, null, 'bytes')), '大小')
-        : disclose(U.nowrap(D.count(s, 'bytes', U.gb)), sizeAt && `<small>${tableText(sizeAt)}</small>`);
+        : disclose(U.nowrap(D.count(s, 'bytes', U.gb)) + (sizeOrigin ? `<small style="display:block;font-weight:400;color:var(--muted)">${esc(sizeOrigin)}</small>` : ''), sizeAt && `<small>${tableText(sizeAt)}</small>`);
       const why = d.read_error ? cutoffParts(state.note).join(' · ') : state.note;
       const name = memberName(g, s);
       return `<tr data-set="${esc(s.id)}" data-key="${esc(s.id)}" class="${child ? 'backup-child' : ''}" data-alert="${item.tone}">
@@ -573,7 +574,9 @@
     const why = typeof d.why === 'string' ? d.why.replace(/(?:\d+\s*类资料\s*·\s*\d+\s*类齐了\s*·\s*\d+\s*类在等\s*·\s*)?\d+\s*类有备份问题\s*·\s*\d+\s*类备份结果待确认[。 ]*/, '') : d.why;
     const status = U.status({...d, why, attention_count:0, gray_count:0}, {showZeroFixing:false}).note;
     const coldProblems = groups.filter(g => g.cold && g.problems.length).length;
-    const counts = [cold.length && `另 ${cold.length} 类冷档<span class="cold-closed">已折叠</span><span class="cold-open">已展开</span>`,
+    const totalNote = sets.length > groups.length ? `（共 ${sets.length} 项）` : '';
+    const counts = [cold.length && `另 ${cold.length} 类冷档<span class="cold-closed">已折叠</span><span class="cold-open">已展开</span>${totalNote}`,
+      !cold.length && totalNote && `共 ${sets.length} 项`,
       sets.length && `${ready} 齐了 · ${queued} 在等 · ${faults} 故障${unchecked ? ` · ${unchecked} 待确认` : ''}`, coldProblems && `另有 ${coldProblems} 类冷档异常`,
       unknown && `${unknown} 项没核对成`, d.read_error && retainedTime ? `沿用 ${esc(stamp(retainedTime))} 的记录` : status].filter(Boolean);
     U.html($('note'), wrapSummary(counts.join(' · '))); $('note').hidden = !counts.length;

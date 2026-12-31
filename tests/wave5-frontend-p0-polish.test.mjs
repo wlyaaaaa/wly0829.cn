@@ -172,7 +172,7 @@ test('Fix 2: home HTTP 200 q=partial / 缺卡用 5s->10s 短周期快重读而�
   assert.equal(atEl.title, '点一下重读');
 });
 
-test('Fix 3: restartReading 访客未上架不发 404，非访客域不发请求，上架后正常读数', async () => {
+test('Fix 3: restartReading 访客未上架不发 404，非访客域不发请求，直读开启或显式上架后正常读数', async () => {
   // 3a. Non-visitor host sends 0 requests.
   {
     const { live, env } = harness('', false);
@@ -181,16 +181,19 @@ test('Fix 3: restartReading 访客未上架不发 404，非访客域不发请求
     assert.equal(await live.restartReading(), null);
     assert.equal(urls.length, 0);
   }
-  // 3b. Visitor host on /live/ and /live/computer/ with index.json NOT listing restart sends 0 requests to restart.state.json.
+  // 3b. Visitor host when direct_read is false OR explicit groups excludes restart sends 0 requests to restart.state.json.
   const now = '2026-12-30T08:00:00Z';
   const id = 'a'.repeat(32), rules = 'b'.repeat(64), policy = 'policy-11';
   const json = value => Response.json(value, { headers: { Date: new Date(now).toUTCString(), 'Cache-Control': 'no-store' } });
-  for (const route of ['', 'computer/']) {
+  for (const [route, dirBody] of [
+    ['', { v: 1, policy, rules, direct_read: false, generations: [{ id, at: now, routes: { home: 'x'.repeat(64) } }] }],
+    ['computer/', { v: 1, policy, rules, direct_read: true, groups: ['items'], generations: [{ id, at: now, routes: { home: 'x'.repeat(64) } }] }],
+  ]) {
     const { live, env } = harness(route, true);
     const urls = [];
     env.fetch = async url => {
       urls.push(url);
-      if (url.endsWith('/index.json')) return json({ v: 1, policy, rules, direct_read: true, generations: [{ id, at: now, routes: { home: 'x'.repeat(64) } }] });
+      if (url.endsWith('/index.json')) return json(dirBody);
       throw Error('unexpected fetch: ' + url);
     };
     assert.equal(await live.restartReading(), null);
@@ -199,12 +202,15 @@ test('Fix 3: restartReading 访客未上架不发 404，非访客域不发请求
     assert.equal(await live.restartReading(), null);
     assert.equal(urls.length, 1);
   }
-  // 3c. Visitor host when index.json DOES list restart reads groups/v1/restart.state.json normally.
-  {
+  // 3c & 3d. Visitor host reads groups/v1/restart.state.json both when groups explicitly lists restart AND on production index.json (direct_read: true, no groups bag).
+  const validUntil = Math.floor(Date.parse(now) / 1000) + 120;
+  for (const dirBody of [
+    { v: 1, policy, rules, direct_read: true, groups: ['restart'], generations: [{ id, at: now, routes: {} }] },
+    { v: 1, policy, rules, direct_read: true, generations: [{ id, at: now, routes: { home: 'x'.repeat(64) } }] },
+  ]) {
     const { live, env } = harness('computer/', true);
-    const validUntil = Math.floor(Date.parse(now) / 1000) + 120;
     env.fetch = async url => {
-      if (url.endsWith('/index.json')) return json({ v: 1, policy, rules, direct_read: true, groups: ['restart'], generations: [{ id, at: now, routes: {} }] });
+      if (url.endsWith('/index.json')) return json(dirBody);
       if (url.endsWith('/groups/v1/restart.state.json')) return json({ v: 1, state: 'ready', group: 'restart', generation: id, rules, valid_until: validUntil });
       if (url.endsWith(`/groups/v1/restart-${id}.json`)) return json({
         v: 1, state: 'ready', group: 'restart', generation: id, rules, prepared_at: now, valid_until: validUntil,

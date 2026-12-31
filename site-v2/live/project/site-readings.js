@@ -244,7 +244,8 @@
       const status = r.state === 'ok' ? '线上正常' + (r.at ? ' · ' + r.at : '') : r.text;
       const when = deployed ? '上次部署 ' + deployed : updated && '源码最近更新 ' + updated;
       const message = deployed ? row.deployment_message : row.source_commit_message;
-      const detail = [r.detail && esc(r.detail), when && esc(when + (message ? '（' + message + '）' : ''))].filter(Boolean).join('<br>');
+      const msg = message ? (/[()（）]/.test(message) ? ' · ' + message : '（' + message + '）') : '';
+      const detail = [r.detail && esc(r.detail), when && esc(when + msg)].filter(Boolean).join('<br>');
       edge = probeRow('Cloudflare 边缘', r.state, status, detail, 'site-edge-deployment');
     } else if (r) {
       const paused = row.disabled_manually === true, deployed = L.automaticTime(row.deployed_at);
@@ -332,7 +333,7 @@
         ${link(release, '网站发布回执 · 自动任务', 'site-go')}${agoCut(releaseCut)}</section></div>`;
   }
 
-  const pages = { '/': '首页', '/live/': '实况', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则' };
+  const pages = { '/': '首页', '/live/': '实况', '/principles/': '原理', '/skills/': '技能', '/projects/': '项目', '/rules/': '规则', '/guides/': '手册' };
   const rankRow = row => ({ key: row.page, name: row.title || pages[row.page] || row.page, value: row.opens, text: row.opens == null ? window.ProjectAdditions.missing(U.fieldText(row.gap), row) : undefined, hue: '#00A650' });
   function dailyChart(host, rows, launch) {
     const max = Math.max(1, ...rows.flatMap(r => [r.visitors || 0, r.pageviews || 0]));

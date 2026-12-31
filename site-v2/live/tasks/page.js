@@ -40,7 +40,7 @@
   const nextAt = at => {
     const day = bjDay(at), today = bjDay(window.Live?.clock?.() ?? Date.now());
     const date = day && today && day === today ? '今天' : day && today && day.slice(0, 4) !== today.slice(0, 4) ? day : U.date(at);
-    return `${date} ${U.time(at)}`;
+    return `${date.replace(/-/g, '\u2011')} ${U.time(at)}`;
   };
   const MODE = { event: '有事才跑', on_demand: '叫了才跑', resident: '一直开着', service_loop: '一直开着' };
   const empty = (text, words = html => html) => text ? [{ key: 'empty', cls: 'row row--flat row--empty lb-row--empty', html: `<span></span><p class="row__sub">${words(window.LiveWait.againMarksHtml(U.fieldHtml(U.offline?.() && (/还在采集|从 \d{2,4}-\d{2}(?:-\d{2})? 开始记|正在读|正在准备/.test(sp(text)) || sp(text).includes(U.waitWord)) ? '这块没存下来，连上后补上。' : text, { name: '自动任务', place: 'body', kind: viewer })))}</p>` }] : [];

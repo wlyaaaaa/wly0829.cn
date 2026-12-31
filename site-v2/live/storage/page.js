@@ -306,19 +306,30 @@
   function renderTotals(d) {
     const getPeriod = key => d?.periods?.[key] || (key === '24h' ? d?.totals : null);
     const labels = ['估算累计磁盘写入', '估算累计磁盘读取'];
+    const period = getPeriod(storagePeriod), locked = viewer !== 'owner' && K.locked(period);
+    const isPhysical = period?.io_basis === 'physical_disk';
+    const titleEl = $('storage-totals-title'), basisEl = $('storage-totals-basis'), discEl = $('storage-totals-disclosure');
+    if (titleEl) titleEl.textContent = isPhysical ? '物理磁盘读写' : '程序逻辑读写';
+    if (discEl) discEl.textContent = isPhysical ? '实测时段' : '估算时段';
+    if (basisEl) {
+      basisEl.hidden = locked || !period;
+      basisEl.textContent = isPhysical
+        ? '本机全部物理硬盘硬件计数累计（不含内存页缓存命中与管道通信）。'
+        : '按 Windows 进程逻辑 I/O 估算（含内存页缓存与进程通信管道，常高于物理硬盘读写；SSD 实写见下方“磁盘健康”）。';
+    }
     const figures = key => labels.map(label => {
-      const period = getPeriod(key);
-      const metric = period?.metrics?.find(m => K.raw(m.label) === label);
-      const value = viewer !== 'owner' && (K.locked(period) || K.locked(metric)) ? `${label}仅本人可见` : fieldValue(metric?.value, label, n => bytes(n, metric, 'value'));
-      const kept = keepNumber(key + ':' + label, value, period?.to || period?.at || d?.at);
+      const p = getPeriod(key);
+      const metric = p?.metrics?.find(m => K.raw(m.label) === label);
+      const value = viewer !== 'owner' && (K.locked(p) || K.locked(metric)) ? `${label}仅本人可见` : fieldValue(metric?.value, label, n => bytes(n, metric, 'value'));
+      const kept = keepNumber(key + ':' + label, value, p?.to || p?.at || d?.at);
       if (key !== storagePeriod) return '';
       const note = !K.isPlaceholder(kept.value) && kept.value && (kept.old || readFailed)
-        ? statNote(waitMissing(metric || period, 'value') + markHeld(kept.at)) : '';
-      return figure(label.slice(-2), kept.value ? fieldDisplay(kept.value) + note : statNote(waitMissing(metric || period, 'value')));
+        ? statNote(waitMissing(metric || p, 'value') + markHeld(kept.at)) : '';
+      const figLabel = (p?.io_basis === 'physical_disk' ? '物理' : '逻辑') + label.slice(-2);
+      return figure(figLabel, kept.value ? fieldDisplay(kept.value) + note : statNote(waitMissing(metric || p, 'value')));
     }).join('');
     figures(storagePeriod === '24h' ? '7d' : '24h');
     U.html($('storage-totals'), figures(storagePeriod));
-    const period = getPeriod(storagePeriod), locked = viewer !== 'owner' && K.locked(period);
     U.html($('storage-totals-period'), locked ? '统计期间仅本人可见' : period?.from && period?.to ? `${when(period.from)} — ${when(period.to)}` : waitMissing(period));
     document.querySelectorAll('[data-storage-period]').forEach(b => { b.setAttribute('aria-pressed', String(b.dataset.storagePeriod === storagePeriod)); b.disabled = !!U.offline?.(); b.title = b.disabled ? '需要连上电脑才能切换时段' : ''; });
   }

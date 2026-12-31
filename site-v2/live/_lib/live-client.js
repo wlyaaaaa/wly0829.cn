@@ -774,26 +774,38 @@
       for (const route of Object.values(routes)) route.visibility_revision = visibilityRevision(route) || revision;
     return { last, version: { id, etag, at: value.prepared_at }, routes, value };
   }
+  let restartMissingUntil = 0;
   function restartListed(value) {
+    if (value?.direct_read !== true) return false;
     const row = value?.generations?.[0];
     const stateRoute = `groups/v1/${restartGroup.name}.state.json`;
     if (Object.hasOwn(row?.routes || {}, 'computer/restart') ||
         Object.hasOwn(row?.routes || {}, stateRoute)) return true;
+    let explicitBag = false;
     for (const bag of [value?.groups, value?.direct_groups, row?.groups]) {
+      if (bag == null) continue;
+      explicitBag = true;
       if (Array.isArray(bag) ? bag.includes('restart')
-        : bag && typeof bag === 'object' && Object.hasOwn(bag, 'restart') && bag.restart) return true;
+        : typeof bag === 'object' && Object.hasOwn(bag, 'restart') && bag.restart) return true;
     }
-    return false;
+    return !explicitBag;
   }
   async function restartReading() {
-    if (!visitorHost || !fallbackPanels || publicPaused || offline() || fixture !== null || directOverride === false) return null;
+    if (!visitorHost || !fallbackPanels || publicPaused || offline() || fixture !== null || directOverride === false || Date.now() < restartMissingUntil) return null;
     const version = publicationVersion;
     const signal = AbortSignal.timeout(directBudget);
     const dir = cachedDirectory && performance.now() - cachedDirectory.at < 25_000
       ? cachedDirectory.directory
       : await (directFirst ||= directDirectory(signal).finally(() => { directFirst = null; })).catch(() => null);
     if (version !== publicationVersion || publicPaused || offline() || !restartListed(dir?.value)) return null;
-    const { last, routes, value } = await groupObject(signal, false, null, restartGroup);
+    let loaded;
+    try {
+      loaded = await groupObject(signal, false, null, restartGroup);
+    } catch (error) {
+      if (error?.status === 404) restartMissingUntil = Date.now() + 60_000;
+      throw error;
+    }
+    const { last, routes, value } = loaded;
     const packet = routes['computer/restart'];
     if (version !== publicationVersion || publicPaused || offline() || packet.viewer.device !== 'none' || !Number.isFinite(value.valid_until)) return null;
     const until = Math.min(last.value.valid_until, value.valid_until) * 1000;

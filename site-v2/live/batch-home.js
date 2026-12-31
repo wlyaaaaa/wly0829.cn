@@ -882,7 +882,7 @@
       const work = row => {
         const t = row.today;
         if (!t) return `<span class="b6-host__work">${miss(`${row.name}的工时没读到`)}</span>`;
-        if (noWork(t)) return `<a class="b6-host__work" href="${esc(route(row.workHref))}">${wrapPhrases([`${v.historical ? '当时' : '今天'}还没开工${t.last ? '' : ' ›'}`, t.last && `上次 ${esc(U.date(t.last))} ›`])}</a>`;
+        if (noWork(t)) return `<span class="b6-host__work"><a href="${esc(route(row.workHref))}">${wrapPhrases([`${v.historical ? '当时' : '今天'}还没开工${t.last ? '' : ' ›'}`, t.last && `上次 ${esc(U.date(t.last))} ›`])}</a>${count(t.said) && t.said > 0 ? `&emsp;${saidText(t.said, '说')}` : ''}</span>`;
         // “开工 N 件”是报了估时登记开工的件数，跟前面实际在干的小时数不是一回事（Codex 26 小时、开工 0 件），本人 11-26 04:27 选 A 去掉
         const shown = hours(t.work);
         const amount = t.work.partial && shown != null && !t.work.display ? (t.work.total ? `至少 ${t.work.total} 分钟` : '计时不全') : `${t.work.partial ? '至少 ' : ''}${shown} 小时`;

@@ -276,19 +276,21 @@
         <p class="tp-small">后台正在把这三个数分开算，每个带口径和件数；出数以前不比哪种更准。</p>`;
     }
     const share = r => r.hits / r.samples;
-    // 三条口径的相同后半句只在底下写一次，找不到就逐条写全。
+    // 三条口径的相同后半句只在底下写一次（只按整句句号切分，不在逗号处半截切断），找不到就逐条写全。
+    const normBasis = text => viewer === 'public' ? String(text).replace(/实际报给你的/g, '实际报给本人的') : String(text);
     const split = (() => {
-      const texts = BASES.map(([id]) => find(rows, id)?.basis);
-      if (!texts.every(t => typeof t === 'string' && t)) return null;
+      const texts = BASES.map(([id]) => { const s = find(rows, id)?.basis; return typeof s === 'string' && s ? normBasis(s) : null; });
+      if (!texts.every(Boolean)) return null;
       let k = 0; const min = Math.min(...texts.map(t => t.length));
       while (k < min && texts.every(t => t[t.length - 1 - k] === texts[0][texts[0].length - 1 - k])) k++;
-      const tail = texts[0].slice(texts[0].length - k), cut = tail.indexOf('，');
-      if (cut < 0 || tail.length - cut < 8) return null;
-      const heads = texts.map(t => t.slice(0, t.length - k + cut));
+      const tail = texts[0].slice(texts[0].length - k), cut = tail.indexOf('。');
+      if (cut < 0 || tail.length - cut - 1 < 8) return null;
+      const heads = texts.map(t => t.slice(0, t.length - k + cut + 1));
       return heads.every(Boolean) ? { heads, tail: tail.slice(cut + 1) } : null;
     })();
     const bar = ([id, label], i) => { const r = find(rows, id);
-      const note = split ? F(split.heads[i], '口径') : r.basis ? F(r.basis, '口径') : '';
+      const rawNote = split ? split.heads[i] : r.basis ? normBasis(r.basis) : '';
+      const note = rawNote ? F(rawNote, '口径') : '';
       return `<div class="ag-base${id === 'all_medium' ? ' is-ref' : ''}"><div class="tp-bar"><span>${esc(name(label))}</span><span class="tp-bar__track"><span class="tp-bar__fill" style="--fill:${id === 'all_medium' ? '#cfcdc5' : '#8f8d85'};width:${share(r) * 100}%"></span></span><span class="tp-bar__num">${int(r.hits)}/${int(r.samples)}</span></div>
         ${note ? `<p class="tp-small">${estimateWords(note)}</p>` : ''}</div>`; };
     const p = find(rows, 'program_at_start'), a = find(rows, 'ai_reported'), gap = a.hits - p.hits;
