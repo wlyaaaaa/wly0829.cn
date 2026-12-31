@@ -401,7 +401,10 @@
       if (it.id === 'typora-theme-pack' && h?.id === 'menus' && scope === 'Current installed theme and configured menus; export was not run') scope = '当前已安装的主题和已配置的菜单，本次未执行导出';
       // M316：项目自己起的读数名和说明，外人读不懂的几句换成人话；只换说法，数照后台给的。
       if (it.id === 'ai-cli-profile-manager' && h?.id === 'latest_agent' && label === '最后一次实战（含旧版）') label = '最近一次让 AI 真干活的测试';
-      if (it.id === 'video-scaffold' && h?.id === 'films' && typeof scope === 'string') scope = scope.replace(/^已选的 (\d+) 组本地完整长版及各自成片目录；不是全历史或发布总数。.*$/s, '只算这台电脑上存着成片的 $1 部，不是做过的全部片子，也不是发出去的数量。');
+      if (it.id === 'video-scaffold' && h?.id === 'films' && typeof scope === 'string') {
+        const shownFilms = Number.isFinite(h?.value?.count) ? String(h.value.count) : '$1';
+        scope = scope.replace(/^已选的 (\d+) 组本地完整长版及各自成片目录；不是全历史或发布总数。.*$/s, `只算这台电脑上存着成片的 ${shownFilms} 部，不是做过的全部片子，也不是发出去的数量。`);
+      }
       const labelHtml = label ? U.fieldHtml(label, { name: '项目读数', place: 'label', kind: viewer }) : '', labelBody = label ? U.fieldHtml(label, { kind: viewer }) : '';
       const scopeText = scope ? U.fieldHtml(scope, { name: '项目说明', kind: viewer }) : '';
       const scopeTag = !quiet && scopeText && !scopeText.includes('live-mark--reworded') && !scopeText.includes('data-trust-view="private"') && (U.visitorLabel(h, 'scope', '这个读数的说明', viewer) || U.visitorRewrittenField(h, 'scope', '这个读数的说明', viewer));

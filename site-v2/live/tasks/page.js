@@ -87,7 +87,7 @@
   const COLUMNS = [
     { label: '任务名', width: maintenance ? 'minmax(72px, 1fr)' : 'minmax(0, 1fr)' },
     ...(maintenance ? [{ label: '说明', width: 'minmax(26px, 1fr)' }] : []),
-    { label: '上次运行', width: 'minmax(77px, .42fr)' }, { label: '<span data-task-state>下次</span>运行', width: maintenance ? 'minmax(84px, .42fr)' : 'minmax(77px, .42fr)' },
+    { label: '上次运行', width: 'minmax(77px, .42fr)' }, { label: '<span data-task-state>下次</span>运行', width: maintenance ? 'minmax(84px, .42fr)' : 'minmax(86px, .46fr)' },
   ];
   const LOOK = {
     'ai-today': { name: '今天 AI 后台自动维护', icon: 'sparkle', tint: 'gold', art: 'ai' },
