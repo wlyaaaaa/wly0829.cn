@@ -97,6 +97,23 @@ html .page--phone .grp__line { column-gap:.3em; }
 .page--phone :is([data-key="usage"],[data-key="network"]) :is(.vz-rank__name,.vz-rank__label) { display:block; white-space:normal; overflow:visible; overflow-wrap:anywhere; text-wrap:pretty; }
 .page--phone :is([data-key="usage"],[data-key="network"]) .vz-rank__name small { margin-inline-start:8px; white-space:nowrap; }
 .page--phone .phone-details + .use-note, .page--phone .use-note + h3 { margin-top:24px; }
+.page--phone .phone-status-pills { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-top:10px; }
+.page--phone .phone-status-pill {
+  display:inline-flex; align-items:flex-start; flex-wrap:wrap; gap:4px 8px; margin:0;
+  padding:4px 12px; border-radius:999px; border:1px solid rgb(20 20 19 / .1);
+  background:rgb(20 20 19 / .035); font-size:13px; line-height:20px;
+  color:var(--ink-soft); font-variant-numeric:tabular-nums;
+}
+.page--phone .phone-status-pill b { font-weight:600; color:var(--ink); }
+.page--phone .phone-status-pill__dot { width:7px; height:7px; margin-top:6.5px; border-radius:50%; flex:none; background:#9a9890; }
+.page--phone .phone-status-pill[data-tone="ok"] { border-color:rgb(0 166 80 / .18); background:rgb(0 166 80 / .065); }
+.page--phone .phone-status-pill[data-tone="ok"] .phone-status-pill__dot { background:#00a650; box-shadow:0 0 0 3px rgb(0 166 80 / .14); }
+.page--phone .phone-status-pill[data-tone="amber"] { border-color:rgb(229 153 24 / .3); background:#fff8eb; color:#8f5109; }
+.page--phone .phone-status-pill[data-tone="amber"] b { color:#7a4205; }
+.page--phone .phone-status-pill[data-tone="amber"] .phone-status-pill__dot { background:#e59918; box-shadow:0 0 0 3px rgb(229 153 24 / .16); }
+.page--phone .phone-status-pill[data-tone="red"] { border-color:rgb(217 67 58 / .24); background:#fff4f3; color:#a61e17; }
+.page--phone .phone-status-pill[data-tone="red"] b { color:inherit; }
+.page--phone .phone-status-pill[data-tone="red"] .phone-status-pill__dot { background:#d9433a; }
 .page--phone :is(.grp__fv,.mach__tag,.vz-rank__v,.phone-details dd) { white-space:nowrap; overflow-wrap:normal; }
 .page--phone .mach__tag[data-goto="network"]:has(small) {
   flex-direction:column; gap:0; height:auto; padding-block:5px; line-height:1.4; border-radius:16px;

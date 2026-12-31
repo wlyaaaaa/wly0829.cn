@@ -17,6 +17,12 @@ URLS = {
 }
 # 上限只防异常大响应，不当正常体量的判定。
 MAX_BYTES = 4 * 1024 * 1024
+ORIGIN_FALLBACK_THRESHOLD = 3
+
+
+def _header(headers, name):
+    value = headers.get(name)
+    return value.strip() if isinstance(value, str) and value.strip() else None
 
 
 def monitor_urls(registry):
@@ -79,11 +85,13 @@ def _probe_once(item, timeout, legacy=False):
             response = error
         with response:
             row['http'] = response.status
-            source = response.headers.get('X-Live-Source') if name == 'api' else None
-            content_at = response.headers.get('X-Live-Visitor-Content-At') if source == 'visitor-content' else None
+            source = _header(response.headers, 'X-Live-Source') if name == 'api' else None
+            edge_error = _header(response.headers, 'X-Live-Edge-Error') if name == 'api' else None
+            content_at = _header(response.headers, 'X-Live-Visitor-Content-At') if source == 'visitor-content' else None
             body = response.read(MAX_BYTES + 1)
         row['bytes'] = len(body)
-        if len(body) <= MAX_BYTES and response.headers.get('Content-Encoding', '').lower() == 'gzip':
+        encoding = _header(response.headers, 'Content-Encoding') or ''
+        if len(body) <= MAX_BYTES and encoding.lower() == 'gzip':
             with gzip.GzipFile(fileobj=BytesIO(body)) as decoded:
                 body = decoded.read(MAX_BYTES + 1)
         if len(body) > MAX_BYTES:
@@ -104,6 +112,8 @@ def _probe_once(item, timeout, legacy=False):
             age = (data.get('max_age_seconds') or 120) if legacy else 120
             reference = time.time()
             delivery_fresh = True
+            if not legacy and edge_error:
+                row['edge_error'] = edge_error
             if not legacy and source == 'visitor-content':
                 row['read_source'] = source
                 try:
@@ -115,6 +125,10 @@ def _probe_once(item, timeout, legacy=False):
                     reference, age = made.timestamp(), 300  # 访客成品每 5 分钟交一份，首页在这一个周期内算的都不算旧
                 except (TypeError, ValueError):
                     delivery_fresh = False
+            elif not legacy and source:
+                row['read_source'] = source
+            elif not legacy and row['http'] == 200 and row['valid'] and not row['warming'] and not row['paused']:
+                row['read_source'] = 'origin'
             row['fresh'] = (None if row['warming'] or row['paused'] else
                             row['valid'] and delivery_fresh and -60 <= reference - stamp <= age)
             if not legacy: row['link_state'] = data['link'].get('state') if isinstance(data.get('link'), dict) else None
@@ -161,6 +175,52 @@ def verdict(rows):
     return 'success', '驾驶舱页面和主接口可读，图片不在巡检范围', 0
 
 
+def evaluate_origin_fallback(rows, previous_streak=0, *, legacy=False):
+    streak = previous_streak if type(previous_streak) is int and previous_streak >= 0 else 0
+    if legacy:
+        return {'streak': 0, 'fallback': False, 'degraded': False, 'edge_error': None}
+    api = next((row for row in rows if row.get('name') == 'api'), None)
+    control = next((row for row in rows if row.get('name') == 'control'), None)
+    edge_error = api.get('edge_error') if api else None
+    if (not api or not control or control.get('http') != 200 or not control.get('valid')
+            or any(row.get('error') for row in rows)
+            or api.get('paused') or api.get('warming') or api.get('http') != 200 or not api.get('valid')):
+        return {'streak': streak, 'fallback': False, 'degraded': streak >= ORIGIN_FALLBACK_THRESHOLD, 'edge_error': edge_error}
+    if api.get('read_source') == 'visitor-content':
+        return {'streak': 0, 'fallback': False, 'degraded': False, 'edge_error': edge_error}
+    streak += 1
+    return {'streak': streak, 'fallback': True, 'degraded': streak >= ORIGIN_FALLBACK_THRESHOLD, 'edge_error': edge_error}
+
+
+def build_receipt(rows, *, previous=None, legacy=False):
+    previous = previous if isinstance(previous, dict) else {}
+    state, note, code = verdict(rows)
+    fallback = evaluate_origin_fallback(rows, previous.get('origin_fallback_streak', 0), legacy=legacy)
+    observed = datetime.now(timezone(timedelta(hours=8))).isoformat()
+    degraded = state == 'success' and fallback['degraded']
+    if degraded:
+        note = f'驾驶舱页面和主接口可读，但已连续 {fallback["streak"]} 轮回退直连电脑源站（未命中 visitor-content）'
+        if fallback['edge_error']:
+            note += f'；边缘错误：{fallback["edge_error"]}'
+    receipt = {
+        'schema': 'wly.cockpit-monitor.v1',
+        'state': state,
+        'note': note,
+        'observed_at_beijing': observed,
+        'probes': rows,
+        'download_bytes': sum(row.get('bytes', 0) for row in rows),
+        'last_success_at': observed if state == 'success' else previous.get('last_success_at'),
+        'origin_fallback_streak': fallback['streak'],
+        'degraded': degraded,
+    }
+    if degraded:
+        receipt['status'] = 'attention'
+        receipt['degrade_reason'] = 'origin_fallback'
+    if fallback['edge_error']:
+        receipt['edge_error'] = fallback['edge_error']
+    return receipt, code
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, default=Path('E:/Data/PCConfig/CockpitMonitor/latest.json'))
@@ -169,11 +229,11 @@ if __name__ == '__main__':
     urls, legacy = monitor_urls(args.registry)
     with ThreadPoolExecutor(max_workers=3) as pool:
         rows = list(pool.map(lambda item: probe(item, legacy=legacy), urls.items()))
-    state, note, code = verdict(rows)
-    receipt = {'schema': 'wly.cockpit-monitor.v1', 'state': state, 'note': note, 'observed_at_beijing': datetime.now(timezone(timedelta(hours=8))).isoformat(), 'probes': rows, 'download_bytes': sum(row['bytes'] for row in rows)}
-    try: previous = json.loads(args.output.read_text(encoding='utf-8-sig')).get('last_success_at')
-    except (OSError, ValueError, AttributeError): previous = None
-    receipt['last_success_at'] = receipt['observed_at_beijing'] if state == 'success' else previous
+    try:
+        previous = json.loads(args.output.read_text(encoding='utf-8-sig'))
+    except (OSError, ValueError):
+        previous = None
+    receipt, code = build_receipt(rows, previous=previous, legacy=legacy)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     temporary = args.output.with_suffix('.tmp')
     temporary.write_text(json.dumps(receipt, ensure_ascii=False, indent=2) + '\n', encoding='utf8')

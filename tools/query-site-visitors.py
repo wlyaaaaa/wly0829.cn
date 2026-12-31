@@ -1637,6 +1637,6 @@ def main(argv=None, *, require_live=False, on_events=None, beacon_only=False, on
             failure["query_diagnostics"] = error.diagnostics
         print(json.dumps(failure, ensure_ascii=False))
         return 1
-    return 0
+    return 1 if snapshot_error else 0
 if __name__ == "__main__":
     raise SystemExit(main())

@@ -581,5 +581,82 @@ class RetentionTests(unittest.TestCase):
                 with self.subTest(bad=bad), self.assertRaises(ValueError):
                     retention.rollback_keep(self.preparation, plan, 'same')
 
+    def test_prunes_expired_over_30d_records_and_sweeps_stale_pin_tmps(self):
+        snapshot = self.preparation / 'previous-publication.json'
+        previous_obj = 'releases/prev/asset.js'
+        live_obj = 'releases/live-other/asset.js'
+        retention.write(snapshot, {'release_id': 'prev-rel', 'oss': {'asset_base_url': retention.BASE,
+            'objects': {'prev.js': {'key': previous_obj, **self.fingerprint}}}})
+        prev_sha = retention.digest(snapshot)
+        plan = {'previous_publication_sha256': prev_sha}
+        now = datetime(2026, 12, 31, 12, 0, tzinfo=timezone.utc)
+        inventory = self.shared / 'rollback-retention.json'
+        retention.write(inventory, {
+            'schema': 'wly.oss-rollback-retention.v1',
+            'bucket': retention.BUCKET,
+            'records': {
+                'live-rec': {
+                    'release_id': 'live-rel',
+                    'objects': {live_obj: self.fingerprint},
+                    'retired_objects': {'releases/r0/a.js': self.fingerprint},
+                    'expires_at': (now + timedelta(days=3)).isoformat(),
+                },
+                'expired-recent': {
+                    'release_id': 'recent-rel',
+                    'objects': {'releases/r1/a.js': self.fingerprint},
+                    'retired_objects': {'releases/r1/b.js': self.fingerprint},
+                    'expires_at': (now - timedelta(days=10)).isoformat(),
+                },
+                'expired-old-same-prev-release': {
+                    'release_id': 'prev-rel',
+                    'retired_objects': {'releases/prev/retired.js': self.fingerprint},
+                    'expires_at': (now - timedelta(days=45)).isoformat(),
+                },
+                'expired-old-prune': {
+                    'release_id': 'ancient-rel',
+                    'objects': {'releases/old/a.js': self.fingerprint},
+                    'retired_objects': {'releases/old/b.js': self.fingerprint},
+                    'expires_at': (now - timedelta(days=31)).isoformat(),
+                },
+            },
+        })
+        pins_dir = self.shared / 'pins'
+        pins_dir.mkdir(parents=True, exist_ok=True)
+        stale_tmp = pins_dir / 'orphan.json.abc.tmp'
+        fresh_tmp = pins_dir / 'active.json.def.tmp'
+        live_pin = pins_dir / 'live-pin.json'
+        for p in (stale_tmp, fresh_tmp, live_pin):
+            p.write_text('{}', encoding='utf-8')
+        retired_prelaunch = self.shared / 'retired-pins/prelaunch-20261122/keep.tmp'
+        retired_prelaunch.parent.mkdir(parents=True, exist_ok=True)
+        retired_prelaunch.write_text('{}', encoding='utf-8')
+        now_ts = now.timestamp()
+        os.utime(stale_tmp, (now_ts - 7200, now_ts - 7200))
+        os.utime(fresh_tmp, (now_ts - 300, now_ts - 300))
+        os.utime(retired_prelaunch, (now_ts - 7200, now_ts - 7200))
+
+        with patch.object(retention, 'shared', return_value=self.shared), \
+             patch.object(retention, 'datetime') as clock, \
+             patch.object(retention, 'oss_contract', return_value=SimpleNamespace(verify_manifest=lambda value: value)):
+            clock.now.return_value = now
+            clock.fromisoformat.side_effect = datetime.fromisoformat
+            kept_keys = retention.rollback_keep(self.preparation, plan, 'commit-1')
+            swept = retention.sweep_stale_pin_tmps(now=now_ts)
+
+        self.assertEqual(kept_keys, {previous_obj, live_obj})
+        records = retention.read(inventory)['records']
+        self.assertIn(prev_sha, records)
+        self.assertIn('live-rec', records)
+        self.assertIn(live_obj, records['live-rec']['objects'])
+        self.assertIn('expired-recent', records)
+        self.assertNotIn('objects', records['expired-recent'])
+        self.assertIn('expired-old-same-prev-release', records)
+        self.assertNotIn('expired-old-prune', records)
+        self.assertEqual(swept, ['orphan.json.abc.tmp'])
+        self.assertFalse(stale_tmp.exists())
+        self.assertTrue(fresh_tmp.exists())
+        self.assertTrue(live_pin.exists())
+        self.assertTrue(retired_prelaunch.exists())
+
 
 if __name__ == '__main__': unittest.main()

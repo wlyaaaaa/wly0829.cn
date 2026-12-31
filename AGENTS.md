@@ -6,7 +6,7 @@ personal AI collaboration workspace; public presentation is secondary.
 
 - **是什么：** 本人的个人网站 wly0829.cn。讲解页、首页和实况前端的现役源码在 `site-v2/`，实况入口是 `/live/`。
 - **入口：** [README](README.md) 说明如何配齐本机输入并用 `npm run build` 组装 `dist/`。[发布与扫描](docs/publish-and-scan.md) 说明如何用同一成品预览、验收和发布。本人说“更新网站”或“更新网页”（同义）才跑 [按需更新](docs/update.md)，每次盘点全站、按变化选页；项目完善与修毛病、发 QA 版各按自己的任务推进。
-- **不做什么、归谁：** 驾驶舱数据归 PCConfig 状态服务；全局规则归 `.agents`。按需更新时发现别的项目的问题，照[顺带看到的事](docs/update.md#十顺带看到的事)办理。
+- **不做什么、归谁：** 驾驶舱数据归 PCConfig 状态服务；全局规则归 `.agents`。按需更新时发现别的项目的问题，照[顺带看到的事](docs/update.md#十顺带看到的事与故障交接)办理。
 
 ## 做什么之前先读哪份
 

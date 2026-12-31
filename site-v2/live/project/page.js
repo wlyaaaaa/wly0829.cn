@@ -1664,7 +1664,8 @@
       const target = document.getElementById(deepLink.id);
       const heading = target?.querySelector('.pj-part') || target;
       const top = heading?.getBoundingClientRect().top;
-      if (top < 0 || top > innerHeight - 40) {
+      const barBottom = Math.max(0, document.getElementById('topbar')?.getBoundingClientRect().bottom || 0);
+      if (top < barBottom || top > innerHeight - 40) {
         deepLink = null;
         target.scrollIntoView({ block: 'start', behavior: 'instant' });
       }

@@ -158,17 +158,89 @@
         stroke-dasharray="${c}" stroke-dashoffset="${c * (1 - share)}" transform="rotate(-90 ${size / 2} ${size / 2})"/>
       <text x="50%" y="50%" text-anchor="middle" dominant-baseline="central">${esc(text)}</text></svg>`;
   }
-  // 折线：series [{color, name, values:[number|null]}]，labels 是横轴每一格的字
-  function line({ series, labels, width = 520, height = 210, max, fmt = pct, draw = true, unit = '' }) {
+  // 横轴标签规整与防撞抽稀：跨年统一用紧凑短标（如 12-26 / 09-28 周），仅在首格与年界格补注 4 位年份，按槽宽动态抽稀防重叠
+  const estWidth = (s, fs = 11) => [...String(s ?? '')].reduce((a, c) =>
+    a + (/[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/.test(c) ? fs * 1.05 : fs * 0.64), 0);
+  function axisTicks(rawLabels, { x, width, fontSize = 11, subFontSize = 10, minGap = 8, maxTicks = 0, forceLast = true } = {}) {
+    const cy = today().slice(0, 4);
+    const items = list(rawLabels).map((raw, i) => {
+      if (raw && typeof raw === 'object') {
+        const text = String(raw.text ?? '');
+        const m = /^(\d{4})-(\d{2}-\d{2})(.*)$/.exec(text);
+        return {
+          i, text: m ? m[2] + m[3] : text,
+          year: raw.year ? String(raw.year) : m ? m[1] : '',
+          sub: raw.sub ? String(raw.sub) : '',
+          title: String(raw.title ?? text),
+        };
+      }
+      const s = String(raw ?? '');
+      const m = /^(\d{4})-(\d{2}-\d{2})(.*)$/.exec(s);
+      return { i, text: m ? m[2] + m[3] : s, year: m ? m[1] : '', sub: '', title: s };
+    });
+    const n = items.length;
+    if (!n) return { items: [], ticks: [], hasSub: false };
+    const explicitYears = new Set(items.map(it => it.year).filter(Boolean));
+    const crossYear = explicitYears.size > 1 || [...explicitYears].some(y => y !== cy);
+    if (crossYear) {
+      for (const it of items) {
+        if (!it.year && (/^\d{2}-\d{2}(?:$|\s)/.test(it.text) || it.text === '今天')) it.year = cy;
+      }
+    }
+    const leftBound = 2, rightBound = Math.max(leftBound + 1, (width || 520) - 2);
+    const boxOf = it => {
+      const cx = x(it.i);
+      const w = Math.max(estWidth(it.text, fontSize), it.sub ? estWidth(it.sub, subFontSize) : 0, crossYear && it.year ? estWidth(it.year, subFontSize) : 0);
+      if (cx - w / 2 < leftBound) return { tx: leftBound, anchor: 'start', left: leftBound, right: leftBound + w };
+      if (cx + w / 2 > rightBound) return { tx: rightBound, anchor: 'end', left: rightBound - w, right: rightBound };
+      return { tx: cx, anchor: 'middle', left: cx - w / 2, right: cx + w / 2 };
+    };
+    const boxes = items.map(boxOf);
+    const maxW = Math.max(1, ...boxes.map(b => b.right - b.left));
+    const slot = n > 1 ? Math.abs(x(n - 1) - x(0)) / (n - 1) : (width || 520);
+    const step = Math.max(1, maxTicks ? Math.ceil(n / maxTicks) : 1, Math.ceil((maxW + minGap) / Math.max(1, slot)));
+    const picked = [];
+    const lastBox = forceLast && n > 1 ? boxes[n - 1] : null;
+    for (let i = 0; i < n; i++) {
+      const isLast = i === n - 1;
+      if (!isLast && i % step !== 0) continue;
+      const b = boxes[i];
+      if (!isLast && lastBox && b.right + minGap > lastBox.left) continue;
+      if (picked.length && b.left < boxes[picked.at(-1)].right + minGap) {
+        if (isLast) {
+          while (picked.length && b.left < boxes[picked.at(-1)].right + minGap) picked.pop();
+        } else continue;
+      }
+      picked.push(i);
+    }
+    let prevYear = '';
+    const ticks = picked.map((idx, pos) => {
+      const it = items[idx], b = boxes[idx];
+      let sub = it.sub;
+      if (!sub && crossYear && it.year) {
+        if (pos === 0 || it.year !== prevYear) sub = it.year;
+      }
+      if (it.year) prevYear = it.year;
+      return { ...it, ...b, sub };
+    });
+    return { items, ticks, hasSub: ticks.some(t => Boolean(t.sub)) };
+  }
+  // 折线：series [{color, name, values:[number|null]}]，labels 是横轴每一格的字（支持字符串或 {text, year?, sub?, title?}）
+  function line({ series, labels, width = 520, height = 210, max, fmt = pct, draw = true, unit = '', labelFontSize = 11, minGap = 8 }) {
     const C = window.LiveChart, marks = [];
     const sc = C.limits(series.map(s => s.values.filter(known)), { ceil: max });
     const fixed = max != null;
     max ??= niceMax(Math.max(1, sc.max));
-    const pad = { l: 40, r: 46, t: sc.upper ? 19 : 12, b: 26 }, w = width - pad.l - pad.r, h = height - pad.t - pad.b, n = labels.length;
-    const x = i => pad.l + (n <= 1 ? w / 2 : i * w / (n - 1)), y = v => pad.t + h - Math.max(0, Math.min(1, v / max)) * h;
+    const padL = 40, padR = 46, w = width - padL - padR, n = labels.length;
+    const x = i => padL + (n <= 1 ? w / 2 : i * w / (n - 1));
+    const subSize = width >= 440 ? 10.5 : 9.5, subDy = width >= 440 ? 14 : 12;
+    const axis = axisTicks(labels, { x, width, fontSize: labelFontSize, subFontSize: subSize, minGap });
+    const extraB = axis.hasSub ? (width >= 440 ? 15 : 13) : 0, svgH = height + extraB;
+    const pad = { l: padL, r: padR, t: sc.upper ? 19 : 12, b: 26 + extraB }, h = svgH - pad.t - pad.b;
+    const y = v => pad.t + h - Math.max(0, Math.min(1, v / max)) * h;
     const ticks = (fixed || max % 4 === 0 ? [0, .25, .5, .75, 1] : [0, .5, 1]).map(f => f * max);
     let out = ticks.map(v => `<line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${y(v)}" y2="${y(v)}"/><text x="${pad.l - 6}" y="${y(v) + 4}" text-anchor="end">${esc(fmt(v))}</text>`).join('');
-    out += labels.map((label, i) => `<text x="${x(i)}" y="${height - 6}" text-anchor="middle">${esc(label)}</text>`).join('');
+    out += axis.ticks.map(t => `<text x="${t.tx}" y="${height - 6}" text-anchor="${t.anchor}">${esc(t.text)}${t.sub ? `<tspan x="${t.tx}" dy="${subDy}" style="font-size:${subSize}px;fill:#8a897f">${esc(t.sub)}</tspan>` : ''}</text>`).join('');
     const ends = [];
     for (const [index, s] of series.entries()) {
       const t = C.discrete(s.values, x, y, { min: 0, max }, { marks, color: s.color });
@@ -178,7 +250,7 @@
       s.values.forEach((v, i) => {
         if (!known(v)) return;
         lastPoint = [x(i), y(v), v];
-        if (!t.dense) out += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#fff" stroke="${s.color}" stroke-width="2"><title>${esc(labels[i])} · ${esc(fmt(v))}${unit}</title></circle>`;
+        if (!t.dense) out += `<circle cx="${x(i)}" cy="${y(v)}" r="3" fill="#fff" stroke="${s.color}" stroke-width="2"><title>${esc(axis.items[i]?.title ?? labels[i])} · ${esc(fmt(v))}${unit}</title></circle>`;
       });
       if (lastPoint) {
         out += `<circle class="tp-pulse" cx="${lastPoint[0]}" cy="${lastPoint[1]}" r="4" fill="${s.color}"/><circle cx="${lastPoint[0]}" cy="${lastPoint[1]}" r="4" fill="${s.color}"/>`;
@@ -190,16 +262,22 @@
     ends.sort((a, b) => a.y - b.y);
     for (let i = 1; i < ends.length; i++) if (ends[i].y - ends[i - 1].y < 15) ends[i].y = ends[i - 1].y + 15;
     out += ends.map(e => `<rect x="${pad.l + w + 7}" y="${e.y - 8}" width="38" height="16" rx="4" fill="${e.color}"/><text x="${pad.l + w + 26}" y="${e.y + 4}" text-anchor="middle" style="fill:#fff;font-weight:700">${esc(fmt(e.v))}${unit}</text>`).join('');
-    return `<svg class="tp-chart" viewBox="0 0 ${width} ${height}" role="img">${out}</svg>`;
+    return `<svg class="tp-chart" viewBox="0 0 ${width} ${svgH}" role="img">${out}</svg>`;
   }
   // 竖着的堆叠柱：rows [{label, parts:[{value,color}], total, text}]
-  function columns({ rows, width = 520, height = 220, fmt = v => int(v), grow = true, highlight = -1 }) {
-    const pad = { l: 36, r: 8, t: 22, b: 26 }, w = width - pad.l - pad.r, h = height - pad.t - pad.b, n = Math.max(1, rows.length);
+  function columns({ rows, width = 520, height = 220, fmt = v => int(v), grow = true, highlight = -1, labelFontSize, minGap = 8 }) {
+    const padL = 36, padR = 8, w = width - padL - padR, n = Math.max(1, rows.length);
+    const xPos = i => padL + (i + .5) * w / n;
+    const small = w / n < 62, fs = labelFontSize ?? (small ? 10.5 : 11);
+    const subSize = width >= 440 ? 10 : 9.5, subDy = width >= 440 ? 13 : 12;
+    const axis = axisTicks(rows.map(r => r.label), { x: xPos, width, fontSize: fs, subFontSize: subSize, minGap });
+    const extraB = axis.hasSub ? (width >= 440 ? 14 : 13) : 0, svgH = height + extraB;
+    const pad = { l: padL, r: padR, t: 22, b: 26 + extraB }, h = svgH - pad.t - pad.b;
     const max = Math.max(1e-9, ...rows.map(r => r.total || r.parts.reduce((s, p) => s + (p.value || 0), 0)));
     const nice = niceMax(max), bw = Math.min(46, w / n * .56);
     let out = [0, .5, 1].map(f => { const v = nice * f, yy = pad.t + h - f * h; return `<line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${yy}" y2="${yy}"/><text x="${pad.l - 6}" y="${yy + 4}" text-anchor="end">${esc(fmt(v))}</text>`; }).join('');
     rows.forEach((r, i) => {
-      const cx = pad.l + (i + .5) * w / n; let top = pad.t + h;
+      const cx = xPos(i); let top = pad.t + h;
       const total = r.total ?? r.parts.reduce((s, p) => s + (p.value || 0), 0);
       out += `<g class="${grow ? 'tp-grow' : ''}" style="animation-delay:${i * 60}ms">`;
       for (const p of r.parts) {
@@ -209,10 +287,10 @@
       out += '</g>';
       if (i === highlight) out += `<rect x="${cx - bw / 2 - 4}" y="${top - 4}" width="${bw + 8}" height="${pad.t + h - top + 4}" fill="none" stroke="#00a650" stroke-width="1.5" rx="4"/>`;
       if (total > 0 || r.text) out += `<text class="tp-val" x="${cx}" y="${top - 6}" text-anchor="middle">${esc(r.text ?? fmt(total))}</text>`;
-      out += `<text x="${cx}" y="${height - 6}" text-anchor="middle"${w / n < 62 ? ' style="font-size:10.5px"' : ''}>${esc(r.label)}</text>`;
     });
+    out += axis.ticks.map(t => `<text x="${t.tx}" y="${height - 6}" text-anchor="${t.anchor}"${small ? ' style="font-size:10.5px"' : ''}>${esc(t.text)}${t.sub ? `<tspan x="${t.tx}" dy="${subDy}" style="font-size:${subSize}px;fill:#8a897f">${esc(t.sub)}</tspan>` : ''}</text>`).join('');
     out += `<line class="tp-axis" x1="${pad.l}" x2="${pad.l + w}" y1="${pad.t + h}" y2="${pad.t + h}"/>`;
-    return `<svg class="tp-chart" viewBox="0 0 ${width} ${height}" role="img">${out}</svg>`;
+    return `<svg class="tp-chart" viewBox="0 0 ${width} ${svgH}" role="img">${out}</svg>`;
   }
   function niceMax(v) {
     if (!(v > 0)) return 1;
@@ -354,5 +432,5 @@
     }).forEach(dot => dot.classList.add('is-folded'));
   }
   window.LiveTape = { HOSTS, TONE, list, known, stamp, clock, day, dayKey, when, int, dec, pct, hours, duration, ms, path, link, fog, field, plain, you: U.you, lineDot, fitDots,
-    hostOf, count, big, ticker, ring, line, columns, posneg, niceMax, boot, viewerOf, stateNote, placeholder, paint, keep, reveal, esc };
+    hostOf, count, big, ticker, ring, axisTicks, line, columns, posneg, niceMax, boot, viewerOf, stateNote, placeholder, paint, keep, reveal, esc };
 })();

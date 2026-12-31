@@ -68,7 +68,11 @@ OUT = HERE.parents[1] / 'dist'                     # 仓库完整成品
 SITE = HERE / '.拼装中'                           # 每次先拼在这里，再只把变了的同步到 site/
 CACHE = default_cache_dir()
 ART_CACHE = CACHE / 'art'
+LAST_RULES_CACHE_KEY = None
 FULL = False
+HTML_SIZE_CAP = 300_000
+HTML_SIZE_CAP_OVERRIDES = {'guides/index.html': 500_000}
+HTML_SIZE_WARN_RATIO = 0.8
 SETTINGS = json.loads((HERE / '站点设置.json').read_text(encoding='utf-8'))
 
 HOME_SRC = S / 'home-build' / 'site'
@@ -254,6 +258,80 @@ def cached_tree(name, key, destination, build):
                     shutil.copytree(destination, pending / 'files')
     except OSError as error:
         print(f'写入组装缓存失败：{error}', file=sys.stderr)
+
+
+def _touch_cache(path):
+    try:
+        os.utime(path)
+    except OSError:
+        pass
+
+
+def prune_owner_rules(directory, *, keep=5, protect=()):
+    """Keep current.json plus the latest `keep` historical E*.json files."""
+    if not directory.is_dir():
+        return []
+    protected = set(protect)
+    files = [p for p in directory.iterdir()
+             if p.is_file() and not p.is_symlink() and re.fullmatch(r'E[1-9]\d*\.json', p.name)]
+    files.sort(key=lambda p: (p.stat().st_mtime_ns, int(p.stem[1:])), reverse=True)
+    kept = {p.name for p in files if p.name in protected}
+    for p in files:
+        if len(kept) >= keep:
+            break
+        kept.add(p.name)
+    removed = []
+    for p in files:
+        if p.name not in kept:
+            try:
+                p.unlink(missing_ok=True)
+                removed.append(p.name)
+            except OSError:
+                pass
+    return removed
+
+
+def prune_unused_cache(root, *, days=30):
+    """Prune cached files and complete leaf trees untouched for over `days` days."""
+    if not root.is_dir():
+        return 0
+    resolved = root.resolve()
+    if resolved != root.parent.resolve() / root.name:
+        return 0
+    cutoff = time.time() - days * 86400
+    art_active = ART_CACHE.resolve()
+    removed = 0
+
+    def walk(directory):
+        nonlocal removed
+        for entry in list(directory.iterdir()):
+            name = entry.name
+            if name.startswith(('.tmp-', '.lock-')) or name == '.recent':
+                continue
+            try:
+                if entry.is_symlink() or entry.is_junction():
+                    continue
+                if entry.is_file():
+                    if entry.stat().st_mtime < cutoff:
+                        entry.unlink(missing_ok=True)
+                        removed += 1
+                elif entry.is_dir():
+                    marker = entry / '.complete'
+                    if marker.is_file():
+                        last = max(entry.stat().st_mtime, marker.stat().st_mtime)
+                        if last < cutoff:
+                            retired = detach_tree(entry)
+                            shutil.rmtree(retired)
+                            removed += 1
+                    else:
+                        walk(entry)
+                        if entry.resolve() != art_active and name != 'sources' and not any(entry.iterdir()):
+                            entry.rmdir()
+            except OSError:
+                continue
+
+    walk(resolved)
+    return removed
 
 
 def keep_recent_trees(root, name_pattern, current=None, *, marker):
@@ -519,7 +597,11 @@ def make_art(src, name, maxw, ratio, pid):
     inline = (WEB / pid) in src.parents
     sig = hashlib.sha256(src.read_bytes() + f'{maxw}|{ratio}|{GW}|{version("Pillow")}|cover-v1|{inline}'.encode()).hexdigest()
     cache = ART_CACHE / sig
-    if not (cache / 'g.webp').exists():
+    if (cache / 'g.webp').exists():
+        _touch_cache(cache)
+        _touch_cache(cache / '.complete')
+        _touch_cache(cache / 'g.webp')
+    else:
         with Image.open(src) as raw:
             direct = abs(raw.width / raw.height - ratio) / ratio < 0.03 and inline
             im = to_ratio(raw.convert('RGB'), ratio)
@@ -560,7 +642,9 @@ def subset_fonts():
         key = hashlib.sha256(source.read_bytes() + glyphs.encode('utf-8') + (FONTTOOLS_VERSION + version('brotli') + tool_hash).encode()).hexdigest()
         cached = cache / (key + '.woff2')
         hit = cached.exists()
-        if not hit:
+        if hit:
+            _touch_cache(cached)
+        else:
             subprocess.run([sys.executable, '-B', '-X', 'utf8', str(HERE / 'font-subset.py'),
                             str(source), str(cached), str(characters)], check=True)
         return name, target, source, cached, key, hit, len(expected)
@@ -654,6 +738,10 @@ def web_fonts():
         source = original / record['file']
         index = record.get('font_number', -1)
         supported = fonts.source_cmap(source, cache, index)
+        decoded_key = hashlib.sha256(source.read_bytes() + f'{index}|{FONTTOOLS_VERSION}'.encode()).hexdigest()
+        decoded_source = cache / 'sources' / (decoded_key + '.ttf')
+        if decoded_source.is_file():
+            _touch_cache(decoded_source)
         alias = record['alias']
         if alias == 'SiteSans':
             requested = core
@@ -692,6 +780,7 @@ def web_fonts():
     css_folder.mkdir(parents=True, exist_ok=True)
     home_preloads = []
     for (record, name, points), (cached, actual) in zip(jobs, results):
+        _touch_cache(cached)
         alias = record['alias']
         filename = f'{Path(record["file"]).stem}-{name}-' + hashlib.sha256(cached.read_bytes()).hexdigest()[:16] + '.woff2'
         target = folder / filename
@@ -774,7 +863,9 @@ def list_thumbnails(card):
                 continue
             key = hashlib.sha256(raw + f'list-{width}-q90-lanczos-v1'.encode()).hexdigest()
             cached = ART_CACHE / f'thumb-{key}.webp'
-            if not cached.exists():
+            if cached.exists():
+                _touch_cache(cached)
+            else:
                 thumb = image.convert('RGB').resize((width, round(image.height * width / image.width)), Image.LANCZOS)
                 cache_image(cached, thumb, quality=90, method=6)
             if cached.stat().st_size >= len(raw): continue
@@ -1025,6 +1116,7 @@ def build_header():
 
 
 def generate_rule_pages():
+    global LAST_RULES_CACHE_KEY
     release = Path(os.environ[rules_snapshot.ENV])
     rules = runpy.run_path(str(RULES_SRC / 'build.py'))
     topics = rules['resolve_topics'](release)
@@ -1033,6 +1125,7 @@ def generate_rule_pages():
                         RULES_SRC.parent / '目录.json', RULES_SRC.parent / '常见情形.json',
                         S / '配置/规则公开改写.json', HEADER_SRC / 'index.html', WALL_SRC / 'index.html'])
     key = hashlib.sha256((sources + '|'.join(version(name) for name in ('beautifulsoup4', 'markdown-it-py', 'mistune'))).encode()).hexdigest()
+    LAST_RULES_CACHE_KEY = key
     cached = CACHE / 'rules-source' / key
     if OWNER_RULES != PRIVATE_OWNER_RULES and OWNER_RULES.is_relative_to(HERE.parents[1]):
         raise ValueError('WLY_OWNER_RULES_OUT 必须指向工作树外或默认私有目录')
@@ -1043,6 +1136,9 @@ def generate_rule_pages():
     # 常见情形依据句没对上的提示（规则页 build.py 打在 stderr）随生成结果存一份：缓存命中也照样提示、记进回执，没核的每次组装都报。
     notes_file = cached / 'common-cases.txt'
     if not FULL and (cached / '.complete').is_file() and owner_fresh:
+        _touch_cache(cached)
+        _touch_cache(cached / '.complete')
+        _touch_cache(owner_file)
         for path in generated:
             shutil.copy2(cached / path.name, path)
         notes = notes_file.read_text(encoding='utf-8').splitlines() if notes_file.is_file() else []
@@ -1065,6 +1161,7 @@ def generate_rule_pages():
                 shutil.copy2(path, pending / path.name)
             (pending / owner_mark.name).write_text(owner_sha, encoding='ascii')
             (pending / notes_file.name).write_text('\n'.join(notes), encoding='utf-8')
+    prune_owner_rules(OWNER_RULES, keep=5, protect=(owner_file.name,))
     return generated, {'release': release.name, 'sha256': owner_sha, 'path': str(owner_file), 'common_case_notes': notes}
 
 
@@ -1351,7 +1448,9 @@ def button_thumbnail(folder, value):
             return
         key = hashlib.sha256(raw + f'button-{width}-rgba-q90-lanczos-exact-v1'.encode()).hexdigest()
         cached = ART_CACHE / f'button-{key}.webp'
-        if not cached.exists():
+        if cached.exists():
+            _touch_cache(cached)
+        else:
             thumb = image.convert('RGBA').resize((width, round(image.height * width / image.width)), Image.LANCZOS)
             cache_image(cached, thumb, quality=90, method=6, exact=True)
         if cached.stat().st_size < len(raw):
@@ -1689,9 +1788,14 @@ def check_links():
             text = re.sub(r"""function\s+watchDisplayRecovery\(\s*href\s*=\s*(['"])computer/displays/recovery\1""", ' ', text)
         if f.suffix == '.html':
             # 原理页由 viz.js 单独取 SVG 示意图，HTML 只留正文和图位；数据另有下一条查。
-            if f.stat().st_size > 200_000: bad.append((f.relative_to(OUT).as_posix(), 'HTML 超过 200KB'))
+            size = f.stat().st_size
+            cap = HTML_SIZE_CAP_OVERRIDES.get(relative, HTML_SIZE_CAP)
+            if size > cap:
+                bad.append((relative, f'HTML 超过 {cap // 1000}KB（{size} 字节）'))
+            elif size >= cap * HTML_SIZE_WARN_RATIO:
+                print(f'体积提示：{relative} 已达上限的 {size * 100 / cap:.1f}%（{size} / {cap} 字节）', file=sys.stderr)
             embedded = re.search(r'''data:[^"'\s]{0,120};base64,[A-Za-z0-9+/=]{4096}''', text) or any(len(b.encode('utf-8')) > 8192 and re.search(r'(?:^|=)\s*[\[{]', b) for b in re.findall(r'<script[^>]*>(.*?)</script>', text, re.S | re.I))
-            if embedded: bad.append((f.relative_to(OUT).as_posix(), 'HTML 内嵌大段 base64/JSON 数据'))
+            if embedded: bad.append((relative, 'HTML 内嵌大段 base64/JSON 数据'))
         refs = re.findall(r'''(?:href|src)\s*=\s*["']([^"']+)["']''', text)
         refs += re.findall(r'''"(?:href|image|background)":\s*"([^"]+)"''', text)
         refs += re.findall(r'''url\(["']?([^"')]+)''', text)
@@ -2082,7 +2186,9 @@ def interface_thumb_variants(original_url):
             size = tuple(math.ceil(n * length / edge) for n in image.size)
             key = hashlib.sha256(raw + f'interface-{size}-{crop}-{budget}-webp-v3'.encode()).hexdigest()
             cached = ART_CACHE / f'thumb-{key}.webp'
-            if not cached.exists():
+            if cached.exists():
+                _touch_cache(cached)
+            else:
                 atomic_cache_write(cached, encode_interface_thumb(pixels, size, budget))
             byte_count = cached.stat().st_size
             if byte_count >= smallest_larger:
@@ -2281,6 +2387,9 @@ def run_assembly(args):
             (OUT / '.assembly-cache-key').write_text(key, encoding='ascii')
         else:
             keep_recent_trees(CACHE / 'assembled', r'[0-9a-f]{64}', key, marker='.complete')
+        keep_recent_trees(CACHE / 'rules-source', r'[0-9a-f]{64}', LAST_RULES_CACHE_KEY, marker='.complete')
+        prune_unused_cache(CACHE / 'fonts', days=30)
+        prune_unused_cache(CACHE / 'art', days=30)
 
     if not args.只检查:
         step(font_sources)

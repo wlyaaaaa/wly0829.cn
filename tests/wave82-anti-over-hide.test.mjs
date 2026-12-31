@@ -107,3 +107,99 @@ test('Wave 8.2: frontend un-hides security issue text, external readings, patrol
   assert.doesNotMatch(read('site-v2/live/automation/run/run.js'), /function patrolReceipt\(receipt\)\s*\{\s*if\s*\(viewer\s*!==\s*'owner'\)/);
   assert.doesNotMatch(read('site-v2/live/automation/category/page.js'), /const project\s*=\s*viewer\s*===\s*'owner'/);
 });
+
+test('ComputerDraw10.official merges healthy providers into one clear pill and expands abnormal providers cleanly', () => {
+  const D = loadComputerDraw10();
+  const now = '2026-12-30T16:25:00+08:00';
+
+  // 1. All healthy with identical timestamp -> single pill, single timestamp, clear subject
+  const sameTime = D.official({
+    external: {
+      official_status: [
+        { id: 'claude', name: 'Claude', state: 'none', at: '2026-12-30T16:20:00+08:00', stale_after: 1800 },
+        { id: 'openai', name: 'OpenAI', state: 'none', at: '2026-12-30T16:20:00+08:00', stale_after: 1800 },
+      ],
+    },
+  }, 'public', now);
+  assert.match(sameTime, /data-state="ok"/);
+  assert.match(sameTime, /厂商官方服务器正常（Claude、OpenAI 状态页）/);
+  assert.equal((sameTime.match(/12-30 16:20/g) || []).length, 1);
+  assert.doesNotMatch(sameTime, /截至/);
+
+  // 2. All healthy with slightly different timestamps -> single pill with earliest "截至 ..."
+  const diffTime = D.official({
+    external: {
+      official_status: [
+        { id: 'claude', name: 'Claude', state: 'none', at: '2026-12-30T16:22:00+08:00', stale_after: 1800 },
+        { id: 'openai', name: 'OpenAI', state: 'none', at: '2026-12-30T16:18:00+08:00', stale_after: 1800 },
+      ],
+    },
+  }, 'public', now);
+  assert.match(diffTime, /厂商官方服务器正常（Claude、OpenAI 状态页）/);
+  assert.match(diffTime, /截至 12-30 16:18/);
+  assert.doesNotMatch(diffTime, /16:22/);
+
+  // 3. One provider abnormal with incident, other healthy -> abnormal expanded + original collapsible, healthy quiet line
+  const oneBad = D.official({
+    external: {
+      official_status: [
+        {
+          id: 'claude',
+          name: 'Claude',
+          state: 'minor',
+          at: '2026-12-30T16:20:00+08:00',
+          stale_after: 1800,
+          incidents: [
+            {
+              summary_zh: '部分 API 请求报错率升高',
+              title: 'Elevated error rates on Claude API',
+              announced_at: '2026-12-30T16:15:00+08:00',
+            },
+          ],
+        },
+        { id: 'openai', name: 'OpenAI', state: 'none', at: '2026-12-30T16:20:00+08:00', stale_after: 1800 },
+      ],
+    },
+  }, 'public', now);
+  assert.match(oneBad, /data-state="alert"/);
+  assert.match(oneBad, /computer-official__alert" data-tone="amber"/);
+  assert.match(oneBad, /Claude 官网状态页/);
+  assert.match(oneBad, /部分服务异常/);
+  assert.match(oneBad, /部分 API 请求报错率升高/);
+  assert.match(oneBad, /<summary class="more">官方原文<\/summary>Elevated error rates on Claude API/);
+  assert.match(oneBad, /computer-official__quiet/);
+  assert.match(oneBad, /其余官方服务器正常（OpenAI 状态页）/);
+
+  // 4. Refresh error on one provider -> expanded with failure reason, healthy remains quiet
+  const failed = D.official({
+    external: {
+      official_status: [
+        {
+          id: 'claude',
+          name: 'Claude',
+          state: 'none',
+          at: '2026-12-30T15:00:00+08:00',
+          refresh_attempted_at: '2026-12-30T16:24:00+08:00',
+          refresh_error: 'TLS timeout',
+        },
+        { id: 'openai', name: 'OpenAI', state: 'none', at: '2026-12-30T16:20:00+08:00', stale_after: 1800 },
+      ],
+    },
+  }, 'public', now);
+  assert.match(failed, /Claude 官网状态页/);
+  assert.match(failed, /查询失败/);
+  assert.match(failed, /连不上官方状态页/);
+  assert.match(failed, /其余官方服务器正常（OpenAI 状态页）/);
+
+  // 5. Stale provider without refresh_error -> expanded with gray tone and cutoff
+  const stale = D.official({
+    external: {
+      official_status: [
+        { id: 'claude', name: 'Claude', state: 'none', at: '2026-12-30T12:00:00+08:00', stale_after: 1800 },
+      ],
+    },
+  }, 'public', now);
+  assert.match(stale, /data-tone="gray"/);
+  assert.match(stale, /上次：运行正常/);
+  assert.match(stale, /computer-net-cutoff/);
+});

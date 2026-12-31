@@ -15,7 +15,7 @@ class PublicContentIncrementalTests(unittest.TestCase):
             root = Path(folder); script = root / 'scripts/verify-public-content.mjs'
             script.parent.mkdir(); shutil.copyfile(ROOT / 'scripts/verify-public-content.mjs', script)
             shutil.copyfile(ROOT / 'scripts/site_public_words.py', script.parent/'site_public_words.py')
-            (root / '.gitignore').write_text('site-astro/.cache/\ndist/\n')
+            (root / '.gitignore').write_text('.cache/\ndist/\n')
             (root / 'dist').mkdir(); (root / 'dist/index.html').write_text('<title>fixture</title>')
             (root / 'dist/app.js').write_text('const fixture = true;')
             subprocess.run(['git', 'init', '--quiet'], cwd=root, check=True, capture_output=True)
@@ -28,7 +28,7 @@ class PublicContentIncrementalTests(unittest.TestCase):
             self.assertEqual(scan()[1]['scanned_file_count'], 0)
             blocked = root/'dist/value.txt'; blocked.write_text('13900000000')
             self.assertEqual(scan()[1]['findings'][0]['category'], '手机号'); self.assertEqual(scan()[0], 1); blocked.unlink()
-            cache = root / 'site-astro/.cache/public-content.json'
+            cache = root / '.cache/public-content.json'
             for source in [root / 'safe.txt', root / 'dist/safe.bin']:
                 source.write_text('A' * 28); self.assertEqual(scan()[1]['scanned_file_count'], 1)
                 passed = cache.read_bytes(); before = source.stat(); source.write_text('gh' + 'p_' + 'A' * 24)

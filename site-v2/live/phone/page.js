@@ -1037,10 +1037,12 @@
       return `<span class="dev-pill"><b>远程保活</b>${esc(value)}</span>`;
     }
     if (id === '34') {
-      const received = result.state === 'ok' && result.at ? `上次 ${result.at} 收到电脑 · 正常` : '';
+      const received = result.state === 'ok' && result.at ? `同步正常 · 上次 ${result.at} 收到电脑` : '';
       const written = window.Live.automaticTime(row.written_at || (result.state === 'missing' ? row.at : null));
       const extra = received || row.detail || (result.state === 'missing' && written ? `手机 ${written} 写了新的一份，电脑还没收到` : result.inline);
-      return `<p class="use-note">短信备份：${[received && previous?.text && fh(previous.text, '短信备份写入'), esc(extra)].filter(Boolean).join(' · ')}</p>`;
+      const tone = result.state === 'ok' || result.state === 'recovered' ? 'ok' : result.state === 'error' ? 'red' : result.state === 'missing' ? 'amber' : 'gray';
+      const detailText = [received && previous?.text && fh(previous.text, '短信备份写入'), esc(extra)].filter(Boolean).join(' · ');
+      return `<p class="phone-status-pill" data-tone="${tone}"><i class="phone-status-pill__dot" aria-hidden="true"></i><b>短信备份到电脑</b><span>${detailText}</span></p>`;
     }
     return `<div><dt>采集保活（定时叫醒采集）</dt><dd>${esc(result.text)}${result.detail ? `<small class="phone-reading-note">${esc(result.detail)}</small>` : ''}</dd></div>`;
   }
@@ -1103,7 +1105,10 @@
           text: `帮我看看手机：${sp(g.text)}，${stamp(g.from)}，卡在哪。` }])}</span></li>`;
       }, '条', true, 5) || `<li>${paragraph('这段时间没有空档')}</li>`;
       const sms = phoneAutomatic('34', d?.helpers?.find(h => h.name === '短信备份'));
-      const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => `<p class="use-note">${fh(h.name, '辅助应用', 'label')} · ${fh(h.text ?? (h.state === 'online' ? '在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</p>`);
+      const helpers = shortList(d?.helpers?.filter(h => h.name && !['MacroDroid', 'TailSocks'].includes(h.name) && !(sms && h.name === '短信备份')) || [], h => {
+        const tone = h.state === 'online' ? 'ok' : h.state === 'offline' ? 'amber' : 'gray';
+        return `<p class="phone-status-pill" data-tone="${tone}"><i class="phone-status-pill__dot" aria-hidden="true"></i><b>${fh(h.name, '辅助应用', 'label')}</b><span>${fh(h.text ?? (h.state === 'online' ? '后台在跑' : h.state === 'offline' ? '没在跑' : unread()), '辅助应用状态')}</span></p>`;
+      });
       const m = metric('runs24h'), n = val('runs24h');
       const runs = marked(d?.runs24h) ? d.runs24h : marked(m) ? m : n ?? d?.runs24h;
       const runText = typeof runs === 'number' ? `跑了 ${n != null ? reading('runs24h') + runsCutoff(m) : lowerText(d, 'runs24h', runs) + ' 次'}`
@@ -1112,7 +1117,7 @@
         <dl class="phone-details phone-collection-chain">${collectionChain(d)}${phoneAutomatic('32')}</dl>
         <h3 class="use-two__k">最近的空档</h3><ul class="rows">${gaps}</ul>
         <p class="use-note">${nightText('night_gap', '“昨夜 22–8 点缺口”算的是昨晚 22 点到今早 8 点')}：超过 35 分钟没有新定位的部分，加上使用记录事后也没补上的时段；手机系统推迟、后来补齐了的不算缺。还没核完，或较长时段的使用、执行、定位记录读不到时，那一格留空并写原因，不当成 0。</p>
-        ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers}${sms}
+        ${pcOffline() && runs == null ? '' : `<p class="use-note">个人采集 ${fh(d?.app_version ?? unread(), '采集版本')} · 近 24 小时${fh(runText, '采集次数')}</p>`}${helpers || sms ? `<div class="phone-status-pills">${helpers}${sms}</div>` : ''}
         <p class="phone-links">${d?.task_id ? `<a href="${esc(route(`/live/task/?id=${encodeURIComponent(d.task_id)}#run-results`))}">${U.withChevron('计划任务里每一轮的记录')}</a>` : ''}
           <a href="${route('/live/notifications/')}">通知发送回执 ›</a>
           ${d?.project_href ? `<a href="${esc(route(d.project_href))}">手机日记本 ›</a>` : ''}</p>`;

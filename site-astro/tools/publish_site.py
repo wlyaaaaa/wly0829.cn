@@ -139,6 +139,29 @@ import selected_publish
 from editorial_ledger import atomic_write_bytes
 
 
+def _prune_owner_versions(destination, pattern, *, keep=5, protect=(), numeric_stem=False):
+    if not destination.is_dir():
+        return []
+    protected = set(protect)
+    files = [p for p in destination.iterdir()
+             if p.is_file() and not p.is_symlink() and re.fullmatch(pattern, p.name)]
+    files.sort(key=lambda p: (p.stat().st_mtime_ns, int(p.stem[1:]) if numeric_stem else p.name), reverse=True)
+    kept = {p.name for p in files if p.name in protected}
+    for p in files:
+        if len(kept) >= keep:
+            break
+        kept.add(p.name)
+    removed = []
+    for p in files:
+        if p.name not in kept:
+            try:
+                p.unlink(missing_ok=True)
+                removed.append(p.name)
+            except OSError:
+                pass
+    return removed
+
+
 def install_owner_rules(record, destination=Path('E:/Data/RemoteComputerMCP/state/owner-rule-pages')):
     if not destination.parent.is_dir():
         return {'status': 'skipped', 'reason': '本机没有电脑服务运行目录'}
@@ -157,6 +180,7 @@ def install_owner_rules(record, destination=Path('E:/Data/RemoteComputerMCP/stat
         atomic_write_bytes(target, payload)
     except OSError as error:
         return {'status': 'skipped', 'release': release, 'reason': f'本人正文读写失败：{error}'}
+    _prune_owner_versions(destination, r'E[1-9]\d*\.json', keep=5, protect=(target.name,), numeric_stem=True)
     return {'status': 'installed', 'release': release, 'sha256': digest}
 
 def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/state/owner-guide-pages')):
@@ -190,6 +214,7 @@ def install_owner_guides(record, destination=Path('E:/Data/RemoteComputerMCP/sta
         atomic_write_bytes(destination / 'current.json', payload)
     except (OSError, ValueError, KeyError, TypeError) as error:
         return {'status': 'skipped', 'version': version, 'reason': f'手册本人稿读写失败：{error}'}
+    _prune_owner_versions(destination, r'G-[a-f0-9]{12}\.json', keep=5, protect=(f'{version}.json',))
     return {'status': 'installed', 'version': version, 'sha256': digest}
 
 

@@ -38,13 +38,13 @@
       values: values.map((text, i) => same.includes(i) ? '' : text),
       shared: shared ? (same.length === labels.length ? '' : same.map(i => labels[i]).join('、') + ' · ') + shared : '',
       details: recent.length ? `<p class="l2-part">无响应明细 · 程序窗口不响应，和画面卡顿分开算</p>${rows(recent.slice(0, 5))}${more}` : '',
-      end: end ? `统计到 ${end}` : '',
+      end: end ? `近 5 分钟响应窗口 · 统计到 ${end}` : '',
     };
   }
 
   function markup({ values, shared, details, end }) {
     const fields = labels.map((label, i) => `<div><dt class="l2-part">${label}</dt><dd class="row__main"${values[i] ? '' : ' hidden'}>${values[i]}</dd></div>`).join('');
-    return `<div class="card__glass glass"><dl>${fields}</dl><p class="row__main" data-shared-gap${shared ? '' : ' hidden'}>${shared}</p><div class="computer-responsiveness__detail"${details ? '' : ' hidden'}>${details}</div><p class="row__sub" data-window-end${end ? '' : ' hidden'}>${end}</p></div>`;
+    return `<div class="card__glass glass"><dl>${fields}</dl><p class="row__main" data-shared-gap${shared ? '' : ' hidden'}>${shared}</p><div class="computer-responsiveness__detail"${details ? '' : ' hidden'}>${details}</div><p class="row__sub computer-responsiveness__end" data-window-end${end ? '' : ' hidden'}>${end}</p></div>`;
   }
   const render = (data, now, ui) => markup(readings(data, remaining(data, now) >= 0, ui));
 

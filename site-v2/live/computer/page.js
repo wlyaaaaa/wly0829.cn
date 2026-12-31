@@ -1387,16 +1387,43 @@
   const WEAVE_LABEL = { 'disk-iops': '每秒读写次数', cpu: 'CPU 占用', gpu: '显卡占用', ccd0: '核心组 1 负载', ccd1: '核心组 2 负载', 'gpu-core-clock': '显卡核心频率', 'gpu-mem-clock': '显存频率',
     'cpu-vcore': 'CPU 电压', 'gpu-vcore': '显卡电压', 'disk-read': '磁盘读', 'disk-write': '磁盘写', download: '下载', upload: '上传', 'net-ping': '延迟', 'net-jitter': '抖动',
     'gpu-bandwidth': '显卡 PCIe 带宽占用', 'memory-commit': '提交内存', 'memory-swap': '页面文件占用', 'mem-paging': '换页', disk: '最忙磁盘的忙碌率', 'disk-latency': '最高响应延迟',
-    'disk-temp': '磁盘最高温度', 'disk-free': 'E 盘剩余', 'net-loss': '丢包', 'tcp-conn': 'TCP 连接数', 'cpu-temp': 'CPU 温度', 'gpu-temp': '显卡核心温度',
+    'disk-temp': '磁盘最高温度', 'disk-free': '最紧的盘剩余', 'net-loss': '丢包', 'tcp-conn': 'TCP 连接数', 'cpu-temp': 'CPU 温度', 'gpu-temp': '显卡核心温度',
     'gpu-power': '显卡功率', 'cpu-power': 'CPU 功率', 'cpu-clock': 'CPU 频率', 'sched-jitter': '调度抖动', 'ctx-switch': '上下文切换',
     'gpu-memory': '显存（各程序合计）', threads: '线程（各程序合计）', procs: '活跃进程（不含闲着的）' };
+  const diskDriveLabel = value => {
+    if (typeof value !== 'string') return '';
+    const text = cleanUnit(value).trim();
+    const m = /^([A-Z])\s*[:：]?\s*(?:盘(?:剩余.*)?)?$/i.exec(text) || /(?:^|[\s（(])([A-Z])\s*(?:[:：]|\s*盘)/i.exec(text);
+    return m ? `${m[1].toUpperCase()} 盘剩余` : '';
+  };
+  function diskFreeLabel(s) {
+    const fromSeries = diskDriveLabel(s?.drive) || diskDriveLabel(s?.note) || diskDriveLabel(s?.label);
+    if (fromSeries) return fromSeries;
+    const disk = metric('disk-free');
+    if (disk?.note && typeof disk.note === 'object') return disk.note;
+    const fromMetric = diskDriveLabel(disk?.drive) || diskDriveLabel(disk?.note) || diskDriveLabel(disk?.label);
+    if (fromMetric) return fromMetric;
+    if (typeof disk?.note === 'string' && disk.note.trim()) {
+      const note = sp(disk.note).trim();
+      return note.endsWith('剩余') ? note : `${note}剩余`;
+    }
+    return '最紧的盘剩余';
+  }
   const weaveHost = $('weave');
   let weaveSeries = new Map();
   const weave = V.weave(weaveHost, {
     sync, reading: (id, point, time, surface) => reading(id, point, time, surface, weaveSeries.get(id)), hue: s => SERIES_HUE[s.id],
     order: GROUPS.map((g) => g.group),
     hues: Object.fromEntries(GROUPS.map((g) => [g.group, g.palette])),
-    label: s => typeof s.label === 'object' ? s.label : [s.id === pressureLine() ? '物理内存占用率' : /^ccd[01]$/.test(s.id) ? seriesName(s, WEAVE_LABEL[s.id]) : WEAVE_LABEL[s.id] || !sameBasis(snapshot(s.id, s), s) && historyName(s) || seriesName(s), bucket(series(s.id) || s) !== weaveBucket() && bucket(series(s.id) || s)].filter(Boolean).join(' · '),
+    label: s => {
+      if (typeof s.label === 'object') return s.label;
+      const base = s.id === pressureLine() ? '物理内存占用率'
+        : s.id === 'disk-free' ? diskFreeLabel(s)
+        : /^ccd[01]$/.test(s.id) ? seriesName(s, WEAVE_LABEL[s.id])
+        : WEAVE_LABEL[s.id] || !sameBasis(snapshot(s.id, s), s) && historyName(s) || seriesName(s);
+      if (base && typeof base === 'object') return base;
+      return [base, bucket(series(s.id) || s) !== weaveBucket() && bucket(series(s.id) || s)].filter(Boolean).join(' · ');
+    },
     floor: (s) => s.id === 'disk-free' ? 'auto' : undefined,
   });
   function fitWeaveAxis() {

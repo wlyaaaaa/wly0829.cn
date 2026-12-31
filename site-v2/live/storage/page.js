@@ -315,7 +315,7 @@
       basisEl.hidden = locked || !period;
       basisEl.textContent = isPhysical
         ? '本机全部物理硬盘硬件计数累计（不含内存页缓存命中与管道通信）。'
-        : '按 Windows 进程逻辑 I/O 估算（含内存页缓存与进程通信管道，常高于物理硬盘读写；SSD 实写见下方“磁盘健康”）。';
+        : '按 Windows 进程逻辑 I/O 估算（含内存页缓存与进程通信管道，常高于物理硬盘读写；SSD 实写见“磁盘健康”卡片）。';
     }
     const figures = key => labels.map(label => {
       const p = getPeriod(key);

@@ -255,7 +255,7 @@
       const deployment = row.deployment_message === '恢复上次部署' ? `<span class="site-no-break">${message}</span>` : message;
       const detail = [!paused && r.detail && esc(r.detail), deployed && row.deployment_message &&
         `线上用的是 ${esc(deployed)} 那次部署${deployment}`].filter(Boolean).join('<br>');
-      edge = probeRow('EdgeOne', paused ? 'missing' : r.state, status, detail, 'site-edge-deployment');
+      edge = probeRow('历史边缘节点', paused ? 'missing' : r.state, status, detail, 'site-edge-deployment');
     }
     return `<div class="site-release-line"><h3>发布情况</h3><ul class="site-probes">${website}${edge}</ul></div>`;
   }
@@ -340,12 +340,25 @@
     const first = Number.isFinite(Date.parse(launch)) && dateKey.format(new Date(launch));
     const hasCounts = r => [r.visitors, r.pageviews].every(Number.isFinite);
     const gaps = rows.filter(r => !hasCounts(r)).map(r => `${when(r.date, false)}：${r.gap || '没有日志'}`);
-    U.html(host, `<div class="site-columns">${rows.map(r => {
+    const rowDay = value => {
+      if (!value || !Number.isFinite(Date.parse(value))) return '';
+      return /^\d{4}-\d\d-\d\d$/.test(value) ? value : dateKey.format(new Date(value));
+    };
+    const locals = rows.map(r => rowDay(r.date));
+    const bjYear = dateKey.format(new Date(Date.now())).slice(0, 4);
+    const crossYear = locals.some(k => k && k.slice(0, 4) !== bjYear) || new Set(locals.map(k => k.slice(0, 4)).filter(Boolean)).size > 1;
+    let prevYear = '';
+    U.html(host, `<div class="site-columns">${rows.map((r, i) => {
       const isStart = first === r.date && U.time(launch) !== '00:00';
       const bars = isStart || !hasCounts(r)
         ? `<span class="site-hatched">${isStart ? `${esc(U.time(launch))} 起` : '—'}</span>`
         : [r.visitors, r.pageviews].map(v => `<i style="--bar:${100 * v / max}%"><b>${number(v)}</b></i>`).join('');
-      return `<div><div class="site-bars" role="img" aria-label="${esc(`${when(r.date, false)}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small>${esc(when(r.date, false))}</small></div>`;
+      const fullDate = when(r.date, false);
+      const local = locals[i], yr = local ? local.slice(0, 4) : '';
+      const shortDate = local ? local.slice(5) : fullDate;
+      const showYear = crossYear && yr && (!prevYear || yr !== prevYear);
+      if (yr) prevYear = yr;
+      return `<div><div class="site-bars" role="img" aria-label="${esc(`${fullDate}，来访 ${fmt(r.visitors, '个')}，打开 ${fmt(r.pageviews, '次')}`)}">${bars}</div><small style="display:block;margin-top:3px;line-height:1.25" title="${esc(fullDate)}">${esc(shortDate)}${showYear ? `<span style="display:block;font-size:9.5px;line-height:1.2;color:var(--muted)">${esc(yr)}</span>` : ''}</small></div>`;
     }).join('')}</div><p class="site-legend"><span>来访</span><span>打开</span></p>
       ${gaps.length ? `<p class="site-cut">${gaps.map(esc).join('<br>')}</p>` : ''}`, false);
   }

@@ -807,6 +807,48 @@ class PublishTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, '实况改动尚未巡检：/live/'):
                     publisher.publish(normal_opts)
 
+    def test_install_owner_rules_and_guides_keep_current_and_latest_five(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            rules_dir = root / 'owner-rule-pages'
+            rules_dir.mkdir()
+            (rules_dir / 'current.json').write_text('{}', encoding='utf-8')
+            now = publisher.time.time()
+            for i in range(1, 8):
+                p = rules_dir / f'E{700 + i}.json'
+                p.write_text('{}', encoding='utf-8')
+                os.utime(p, (now - (10 - i) * 60, now - (10 - i) * 60))
+            src_rule = root / 'E708.json'
+            src_rule.write_text('{"release":"E708"}', encoding='utf-8')
+            res_rule = publisher.install_owner_rules(
+                {'release': 'E708', 'path': str(src_rule), 'sha256': publisher.oss.digest(src_rule)},
+                rules_dir,
+            )
+            self.assertEqual(res_rule['status'], 'installed')
+            self.assertEqual(
+                sorted(p.name for p in rules_dir.iterdir()),
+                ['E704.json', 'E705.json', 'E706.json', 'E707.json', 'E708.json', 'current.json'],
+            )
+
+            guides_dir = root / 'owner-guide-pages'
+            guides_dir.mkdir()
+            for i in range(1, 8):
+                p = guides_dir / f'G-{i:012x}.json'
+                p.write_text('{}', encoding='utf-8')
+                os.utime(p, (now - (10 - i) * 60, now - (10 - i) * 60))
+            version = 'G-' + 'a' * 12
+            src_guide = root / f'{version}.json'
+            publisher.oss.write(src_guide, {'schema': 'wly.owner-guides.v1', 'version': version, 'catalog': [], 'pages': {}})
+            res_guide = publisher.install_owner_guides(
+                {'version': version, 'path': str(src_guide), 'sha256': publisher.oss.digest(src_guide), 'installable': True},
+                guides_dir,
+            )
+            self.assertEqual(res_guide['status'], 'installed')
+            kept_guides = sorted(p.name for p in guides_dir.iterdir())
+            self.assertIn('current.json', kept_guides)
+            self.assertIn(f'{version}.json', kept_guides)
+            self.assertEqual(len([n for n in kept_guides if n.startswith('G-')]), 5)
+
 
 if __name__ == '__main__':
     unittest.main()

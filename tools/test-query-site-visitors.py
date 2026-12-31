@@ -481,7 +481,7 @@ class VisitorTests(unittest.TestCase):
                     patch.object(query, "live_producer", return_value=SimpleNamespace(visitors=snapshot)), \
                     patch.object(query, "sync_cloud", side_effect=[recent, overview if succeeds else query.SnapshotQueryTimeout()]) as sync, \
                     patch("builtins.print") as printed:
-                self.assertEqual(query.main(args), 0)
+                self.assertEqual(query.main(args), 0 if succeeds else 1)
             selected = json.loads(printed.call_args.args[0])
             self.assertEqual((date.fromisoformat(selected["end"]) - date.fromisoformat(selected["start"])).days, 1)
             self.assertEqual(selected["cv"]["count"], 1)

@@ -29,6 +29,8 @@ BASE = oss_origins.configured_base()
 LOCK = r'E:\.agents\tools\Invoke-ShortLock.ps1'
 GENERATED_KEY = re.compile(r'releases/[0-9a-f]{64}/.+')
 UNMANAGED_REFERENCE_KEYS = {'_v.gif', 'live/v1/fallback.json', 'live/v1/visitor-content/index.json'}
+ROLLBACK_PRUNE_DAYS = 30
+STALE_PIN_TMP_SECONDS = 3600
 
 
 def command(*args, timeout=None):
@@ -157,6 +159,42 @@ def oss_contract():
     return contract
 
 
+def _prune_rollback_records(records, *, now=None, keep_keys=(), keep_releases=()):
+    """Drop `objects` on expired records and delete >30d expired non-protected records."""
+    now = now or datetime.now(timezone.utc)
+    prune_before = now - timedelta(days=ROLLBACK_PRUNE_DAYS)
+    protected_keys = {key for key in keep_keys if key}
+    protected_releases = {rel for rel in keep_releases if rel}
+    live = {key for key, row in records.items() if datetime.fromisoformat(row['expires_at']) > now}
+    for key in list(records):
+        if key in live:
+            continue
+        row = records[key]
+        row.pop('objects', None)
+        if (key not in protected_keys
+                and row.get('release_id') not in protected_releases
+                and datetime.fromisoformat(row['expires_at']) < prune_before):
+            del records[key]
+    return live
+
+
+def sweep_stale_pin_tmps(pins_dir=None, *, now=None, max_age_seconds=STALE_PIN_TMP_SECONDS):
+    """Remove orphaned pins/*.tmp files older than max_age_seconds."""
+    pins_dir = Path(pins_dir) if pins_dir is not None else shared() / 'pins'
+    if not pins_dir.is_dir():
+        return []
+    cutoff = (now if now is not None else time.time()) - max_age_seconds
+    removed = []
+    for path in sorted(pins_dir.glob('*.tmp')):
+        try:
+            if path.is_file() and not path.is_symlink() and path.stat().st_mtime < cutoff:
+                path.unlink(missing_ok=True)
+                removed.append(path.name)
+        except OSError:
+            continue
+    return removed
+
+
 def rollback_keep(preparation, plan, commit=None, persist=True, immediate_only=False):
     """Freeze the confirmed predecessor; moving rollback refs never replace it."""
     path = shared() / 'rollback-retention.json'
@@ -170,11 +208,13 @@ def rollback_keep(preparation, plan, commit=None, persist=True, immediate_only=F
     now = datetime.now(timezone.utc)
     snapshot_sha = plan.get('previous_publication_sha256')
     immediate = set()
+    previous_release_id = None
     if snapshot_sha:
         snapshot = Path(preparation) / 'previous-publication.json'
         if digest(snapshot) != snapshot_sha:
             raise ValueError('Previous publication snapshot changed')
         previous = oss_contract().verify_manifest(read(snapshot))
+        previous_release_id = previous.get('release_id')
         if previous['oss']['asset_base_url'] not in oss_origins.aliases(BASE):
             raise ValueError('Previous publication belongs to another object target')
         # Every split fallback body is an ordinary manifest object with its own key.
@@ -194,14 +234,17 @@ def rollback_keep(preparation, plan, commit=None, persist=True, immediate_only=F
             state['records'][snapshot_sha] = record
         if commit and record.get('published_commit') != commit:
             record.update(published_commit=commit, objects=objects, expires_at=(now + timedelta(days=7)).isoformat())
-    live = {key: row for key, row in state['records'].items() if datetime.fromisoformat(row['expires_at']) > now}
-    for key, row in state['records'].items():
-        if key not in live: row.pop('objects', None)
+    live = _prune_rollback_records(
+        state['records'],
+        now=now,
+        keep_keys=(snapshot_sha,) if snapshot_sha else (),
+        keep_releases=(previous_release_id,) if previous_release_id else (),
+    )
     if persist:
         write(path, state)
     if immediate_only:
         return immediate
-    return {key for row in live.values() for key in row['objects']}
+    return {key for key_id in live for key in state['records'][key_id]['objects']}
 
 
 def retired_predecessor_keys(previous):
@@ -276,6 +319,7 @@ def pin(preparation):
     rollback_keep(preparation, plan)
     write(managed_path, managed)
     write(path, value)
+    sweep_stale_pin_tmps()
     return path
 
 
@@ -479,6 +523,8 @@ def collect_verified(args):
         if not (shared()/'rollback-retention.json').is_file():
             raise ValueError('Finalized publication requires its rollback inventory')
     rollback = rollback_keep(args.preparation, plan, args.commit, persist=not dry_run, immediate_only=finalized)
+    if not dry_run:
+        sweep_stale_pin_tmps()
     keep.update(rollback)
     protected = keep.copy()
     retired, pending, missing_plans = [], [], False
@@ -621,6 +667,14 @@ def collect_verified(args):
                     verified = {key: objects.pop(key) for key in removed & objects.keys()}
                     if verified:
                         record.setdefault('retired_objects', {}).update(verified)
+                prev_sha = plan.get('previous_publication_sha256')
+                prev_row = rollback_log['records'].get(prev_sha) if prev_sha else None
+                _prune_rollback_records(
+                    rollback_log['records'],
+                    keep_keys=(prev_sha,) if prev_sha else (),
+                    keep_releases=tuple(r for r in (current.get('release_id'), current.get('previous_release_id'),
+                                                    prev_row.get('release_id') if prev_row else None) if r),
+                )
                 write(rollback_path, rollback_log)
             for key in removed:
                 managed['objects'].pop(key)

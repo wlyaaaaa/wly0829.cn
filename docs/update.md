@@ -10,7 +10,7 @@
 - **全站 7 大更新板块（每轮一项不漏）：**
   1. **现役项目讲解页：** 实体级表里双查（对照关联仓库源码、`E:/PCConfig/docs/governance/scheduled_task_purpose_catalog.md`、换机恢复文档与跨仓串联机制，不抄单份接口契约）。
   2. **8 个冻结代码仓项目的公网展示页（三维度签收制）：** 代码仓彻底冻结仅指本机工程源码不再改；`cacb`、`codex-remote`、`github-index`、`meshclip-kit`、`openclaw-gateway`、`personal-expression`、`ramdisk-guardian`、`wechat-history-ai-bridge` 这 8 个公网展示页须先完成三维度全量验净（上次更新后源头终态理解 + 全部图片 0 P0 + 全部右栏细节与退役去向）并由主持签收写入 `config/asset-audit-ledger.json`（`showcaseSignoff`），之后日常更新静默免扫代码；遇公共样式升级、改名/去向变化或顺手见错仍联动修。
-  3. **全部技能讲解页与技能墙：** 按 `E:/.agents/skills` 在供目录（直接下级含 `SKILL.md` 的目录，不含插件技能）与 `config/personal-skill-supply.json` 同步在供数、增删改名、去向页与双向互跳；新技能插进现有顺序，不洗牌。
+  3. **全部技能讲解页与技能墙：** 按 `E:/.agents/skills` 在供目录（直接下级含 `SKILL.md` 的目录，不含插件技能）与 `E:/.agents/config/personal-skill-supply.json` 同步在供数、增删改名、去向页与双向互跳；新技能插进现有顺序，不洗牌。
   4. **全部连接器：** 8 张 16:9 入口卡 + 独立讲解页，按实际接入服务与设备自动同步（新增自动补齐，转后备保留并改用途说明）；坚持「器物载体＋工艺字」画字一体，禁止网页普通黑体字叠字与发白渐变遮罩。
   5. **实况页（完整保留 8 项核对）：** 按[第九节](#九实况每次过的-8-条)全过 8 项 + 标识核对 + 变动/异常页整页核与没变共用页甲/乙轮换核，不缩减实况覆盖面。
   6. **规则页（`/rules/`）：** 随活动规则重生成（核本人版与访客版专题名单、适用范围与用途）+ `site-v2/first-layer/rules-page/常见情形.json` 逐条核对版号。
@@ -72,7 +72,7 @@ Set-Location -LiteralPath "$run/wt"
    - 运行 `python -B -X utf8 tools/update.py --batch $batch ranges` 从 `published.json` 及上次核对基线输出各项目、技能、手册的脏实体与提交计数，以及 `源头与网页差项.json`。
    - 运行 `python -B -X utf8 tools/asset_audit_ledger.py sync` 同步在用 WebP 指纹，标出所有新增、改图或仍为 `pending` 的图片，以及 8 个冻结代码仓展示页的 `showcaseSignoff` 状态。
    - 先读私有配套 `按需更新记录.md` 的“下次先做”与上轮未结差项，优先补齐上轮就该补的项。
-2. **现役项目与技能（板块 ①、③）：** 对脏清单中有源码/规则/文档变动的现役项目与技能做**实体级表里终态核对**——直接以现行代码、活动规则、`scheduled_task_purpose_catalog.md`、换机恢复文档与实际运行状态为准，对照现有讲解页整页图与右栏判断“已对／改右栏／局改图／重画／新页／退役去向”。
+2. **现役项目与技能（板块 ①、③）：** 对脏清单中有源码/规则/文档变动的现役项目与技能做**实体级表里终态核对**——直接以现行代码、活动规则、`E:/PCConfig/docs/governance/scheduled_task_purpose_catalog.md`、换机恢复文档与实际运行状态为准，对照现有讲解页整页图与右栏判断“已对／改右栏／局改图／重画／新页／退役去向”。
    - 影响读者理解或用法的变化，用旧说法/关键叫法全站搜 `site-v2`（排除 `/principles/`）同步清理同类过时表述。
    - 对照 `E:/.agents/skills` 在供目录核对技能总数（见[源头与网页对照](#源头与网页对照)命令）、新装/退役/改名技能与双向互跳。
    - AI 百工谱（`/agents/`）、电脑大本营（`/pcconfig/`）、个人网站（`/wly0829-cn/`，含实况值守）在有上游规则/配置/网站变动时优先做整页终态核对。
@@ -110,7 +110,7 @@ Set-Location -LiteralPath "$run/wt"
 
 确定上站的新项目或需重排的旧项目，设计未定时先按实况第 7 条核通用模板，专门设计按五步办：
 1. **读现状：** 查每个数的来源、维护方、刷新档和截至，原 App 已能看什么、网站补什么，有无和实况别页重复。
-2. **出样子：** 没看过旧稿的人先生图（本人版两种不同排法 + 推荐版的访客版）；写清每个数落点、维护流程、更新时段与失败显示，尽量接已有任务与读口；重复项留一处另留跳转，会越积越多的固定大小加分页/入口；没人维护的数不显示，已有读数不擅撤；访客边界守[第七节](#七公开词三选一)、[内容契约](design/panel-content-contract.md#public-content-gate)与 PCConfig `docs/runtime/live-design/已定-逐块.md`。
+2. **出样子：** 没看过旧稿的人先生图（本人版两种不同排法 + 推荐版的访客版）；写清每个数落点、维护流程、更新时段与失败显示，尽量接已有任务与读口；重复项留一处另留跳转，会越积越多的固定大小加分页/入口；没人维护的数不显示，已有读数不擅撤；访客边界守[第七节](#七公开词三选一)、[内容契约](design/panel-content-contract.md#public-content-gate)与 `E:/PCConfig/docs/runtime/live-design/已定-逐块.md`。
 3. **等本人定：** 主持核数齐不齐，把排法、访客范围、维护方式、一两年后的样子和工期做成题另办，本轮独立部分继续。
 4. **施工与验收：** 照批准图改本页，后台补数由维护方接原出口；待发两版对批准图、发后两版回读。
 
@@ -159,7 +159,7 @@ Set-Location -LiteralPath "$run/wt"
 7. **不写（硬禁令）：** 流水账、实况日常波动、难维护且未获准的内容；**禁止写施工中的短期临时状态**（尤其是几小时或几天内完工的「正在分批迁入中」「切换前主维护」「尚未切换」「施工中」等），讲解页图面与入口卡一律按既定完工终态写，当下施工进度只归实况。（本人 2026-12-29 定，构建门禁 3 硬拦）
 8. **分工：** 实况取常变读数与当前状态（含换代会变的型号、档位）；讲解页讲相对稳定的原理、亮点、用法、限制和能拿到的结果。不影响理解和使用的内部轮班、检查频率等图与右栏都省掉；实况已有对应记录直接指过去。（2026-12-13）
 9. **互相跳：** 按钮写清点开看什么；实况难懂的数旁放入口接到讲解页对应图；改到哪页才给哪页补。
-10. **维护与强制表里双查（硬规矩）：** 技能看规则仓技能目录，项目看项目仓，连接器看服务/设备接入配置和实际可用范围。**写稿与核对必须同时核清「表」（对外用法、权限与边界）与「里」（幕后串联、跨仓/云端/脚本机制、防错兜底与多端协同）**——至少交叉对照 PCConfig 计划与外部任务目录（`scheduled_task_purpose_catalog.md`）、换机恢复文档与关联仓库源码，不得只抄单份接口契约交差。（本人 2026-12-29 定）
+10. **维护与强制表里双查（硬规矩）：** 技能看规则仓技能目录，项目看项目仓，连接器看服务/设备接入配置和实际可用范围。**写稿与核对必须同时核清「表」（对外用法、权限与边界）与「里」（幕后串联、跨仓/云端/脚本机制、防错兜底与多端协同）**——至少交叉对照 PCConfig 计划与外部任务目录（`E:/PCConfig/docs/governance/scheduled_task_purpose_catalog.md`）、换机恢复文档与关联仓库源码，不得只抄单份接口契约交差。（本人 2026-12-29 定）
 11. **旧稿写得弱：** 本轮发现不合前 3 条的当轮改好；改完也不会更好懂或更显亮点的记理由跳过。（2026-12-02）
 12. **图、右栏与器物工艺字（硬规矩）：** 图讲亮点和实用巧思，右栏放图外步骤、条件、数字、零碎功能和出处；亮点写成小字才放得下或超过约三百字时分两图，小字密图先把牌子缩成一两句独立大字再重画。**所有新出或重画的封面与入口卡不得把普通平板粗黑体直接悬空糊在插画或白雾上**，须为文字配齐贴合当页世界观的物理载体（信笺、铭牌、印签、匾额、纸带等）与对应工艺美术字。（2026-11-24、12-03；2026-12-29 补强，构建门禁 2 硬拦）
 
@@ -169,7 +169,7 @@ Set-Location -LiteralPath "$run/wt"
 
 ## 八、新项目、新技能和新连接器
 
-- **上站资格（2026-11-15～26）：** 以 PCConfig `registries/website-projects.json` 的 `website.visibility` 和本机归属表为准。三套停用旧备份照 AI 存档室总览留说明不另开页；新登记默认 `hidden`，由本轮 AI 初审，合公开边界的取可读名并改为 `public` 再做页，拿不准登记实况等本人定；公司项目只给本人看。
+- **上站资格（2026-11-15～26）：** 以 `E:/PCConfig/registries/website-projects.json` 的 `website.visibility` 和本机归属表为准。三套停用旧备份照 AI 存档室总览留说明不另开页；新登记默认 `hidden`，由本轮 AI 初审，合公开边界的取可读名并改为 `public` 再做页，拿不准登记实况等本人定；公司项目只给本人看。
 - **新连接器（2026-12-29）：** 每轮对照各端实际接入的服务与设备，按独立接入对象自动补进[技能页顶部](../site-v2/first-layer/list-pages/demo/AGENTS.md)（台式机与笔记本各列一张；首批八张两排各四张；转作后备继续保留并更新用途说明）。每张 16:9 入口卡与其独立讲解页同步上线，逐张核对去处；连接器讲接了什么、怎么接、能读写什么与限制，技能讲具体做事步骤与结果，两边互链不重复。
 - **定画风（2026-12-11、12-29）：** 新项目、新技能和新连接器逐页提供多套画风方案，每套同时展示入口卡、点开后的讲解页全貌、背景与按钮感（正文可真实或模拟，重点看风格），本人选定后再正式制作。新技能可采用与所属项目不同的画风；每个连接器卡面、正文、背景、细节牌与按钮协调成套。
 - **新项目与新技能流水线：**
@@ -181,7 +181,7 @@ Set-Location -LiteralPath "$run/wt"
 
 第 3～7 项在公网正式实况以本人身份看；核接口走页面同一 `/computer-access/live/v1/`，沿原配对和可见边界。
 
-1. **随更新网页核的数和手写字。** 直接读 `E:/PCConfig/registries/live_refresh_policy.json` 的 `fields` 里 `on_demand`、`manual_fields`、`backup_top_table.on_demand`，对原来源核数和时间、改原登记或回执；备份大小取测量时间，副本内容日、确认日分开。台式机用 `registries/machine.json` 的 `hardware.configuration`、型号和 `hardware.observed_at`，副机用 `registries/remote_computer_mcp.secondary_laptop.json` 的 `hardware` 及 `hardware.observed_at`，手机型号回退用 `docs/design/phone-switch-arrival.md` 和原核实记录。按[手写字清单](live-handwritten.md)和 `site-v2` 里的“按需更新快核”注释核现行来源；新手写项进清单，机制数字并在源码旁写“核法”。发后回读数及来源时刻，缺证据、回读还旧的记本轮。
+1. **随更新网页核的数和手写字。** 直接读 `E:/PCConfig/registries/live_refresh_policy.json` 的 `fields` 里 `on_demand`、`manual_fields`、`backup_top_table.on_demand`，对原来源核数和时间、改原登记或回执；备份大小取测量时间，副本内容日、确认日分开。台式机用 `E:/PCConfig/registries/machine.json` 的 `hardware.configuration`、型号和 `hardware.observed_at`，副机用 `E:/PCConfig/registries/remote_computer_mcp.secondary_laptop.json` 的 `hardware` 及 `hardware.observed_at`，手机型号回退用 `E:/PCConfig/docs/recovery/android-phone-switch.md` 和原核实记录。按[手写字清单](live-handwritten.md)和 `site-v2` 里的“按需更新快核”注释核现行来源；新手写项进清单，机制数字并在源码旁写“核法”。发后回读数及来源时刻，缺证据、回读还旧的记本轮。
    - **另核日用软件与备份分组：** 「软件与环境」上方版本表对 `projects/pcconfig/records?section=software`；日用块读 `section=software_versions` 逐项核厂商同产品同渠道最新版（驱动对机型），能比的写回结论与核对日，比不了的旁注原因；结果未接进日用块读口按差项交来源方。备份类别增删改名由后端 `data.groups` 定义分组与次序，旧回包按 `site-v2/live/backups/page.js` 回落。
 2. **百工谱本周新会。** 按 `projects/agents/weekly-new` 的 `on_demand` 更新 `site-v2/live/project/weekly-new.json` 与真实周区间；`change` 每条一句一行、1440 宽 20 汉字以内，随构建带入。预览里逐条点开本期链接，确认落在讲这件事的图上并核「细节」（不光看技能名）。
 3. **项目页的卡。** 从实况在用名册（含无讲解页的）按本轮变化、异常、未结项挑 0～2 个会改变本人判断的项目，再随机抽 1 个近期没看的；以本人会问的事读页面：常问有持续来源却答不出的建议加，口径误导或入口错的建议改，一次性/重复/归别页的建议撤并，已有字段断读或不合定稿直接恢复。加改撤请本人看现状局部截图与改后生图（撤项带相邻卡）；新卡从 `projects/<ID>` 现有字段取、不前端写死，等本人定不挡独立工作。
@@ -208,24 +208,24 @@ Set-Location -LiteralPath "$run/wt"
 
 ### 源头与网页对照
 
-盘点和收尾复核从此找来源及对应页块（刷新档看 `E:/PCConfig/registries/live_refresh_policy.json`，生产者看 `registries/dashboard_sources.json` 和项目接入单；正常自动供给的块不手动刷新）：
+盘点和收尾复核从此找来源及对应页块（刷新档看 `E:/PCConfig/registries/live_refresh_policy.json`，生产者看 `E:/PCConfig/registries/dashboard_sources.json` 和项目接入单；正常自动供给的块不手动刷新）：
 
-- **项目：** PCConfig `registries/website-projects.json`、项目 `docs/live.contract.json` 或私有接入单 → 实况「项目」列表/详情、讲解页项目列表。核已定上站却缺实况详情、接入单或已批栏目指标的；差项提示缺讲解页时漏带即恢复，新合资格按第 3 步做。
-- **技能：** 规则仓 `config/personal-skill-supply.json` 与技能目录 → 实况「智能体」技能榜、项目页技能、技能讲解页。核新装、退役（按[退役内容的去处](design/panel-content-contract.md#退役内容的去处)留去向）、改名；百工谱总览第 2 张图在供数取自规则仓 `skills/` 直接下级有 `SKILL.md` 的目录（不含插件技能），变动则生图改数并同步稿：
+- **项目：** `E:/PCConfig/registries/website-projects.json`、项目 `docs/live.contract.json` 或私有接入单 → 实况「项目」列表/详情、讲解页项目列表。核已定上站却缺实况详情、接入单或已批栏目指标的；差项提示缺讲解页时漏带即恢复，新合资格按第 3 步做。
+- **技能：** 规则仓 `E:/.agents/config/personal-skill-supply.json` 与 `E:/.agents/skills/` → 实况「智能体」技能榜、项目页技能、技能讲解页。核新装、退役（按[退役内容的去处](design/panel-content-contract.md#退役内容的去处)留去向）、改名；百工谱总览第 2 张图在供数取自 `E:/.agents/skills/` 直接下级有 `SKILL.md` 的目录（不含插件技能），变动则生图改数并同步稿：
 
   ```powershell
   @(Get-ChildItem -LiteralPath 'E:/.agents/skills' -Directory |
       Where-Object { Test-Path -LiteralPath (Join-Path $_.FullName 'SKILL.md') -PathType Leaf }).Count
   ```
 
-- **自动任务**（AI 约好的事、翻译官、自动修理）：PCConfig `registries/dashboard_sources.json` 与 `tools/remote-computer-mcp/automation/` → 实况「自动任务」类别卡/详情、实况值守讲解；登记缺字段交维护方回源补。
-- **计划任务：** Windows 任务计划程序现场、PCConfig `docs/governance/scheduled_task_purpose_catalog.md` 与漂移检查回执 → `/live/tasks/`、`/live/task/`；核“没写用途”数与新增停改任务，抽中详情对原业务回执（不拿调度退出码充业务结果）。
+- **自动任务**（AI 约好的事、翻译官、自动修理）：`E:/PCConfig/registries/dashboard_sources.json` 与 `E:/PCConfig/tools/remote-computer-mcp/automation/` → 实况「自动任务」类别卡/详情、实况值守讲解；登记缺字段交维护方回源补。
+- **计划任务：** Windows 任务计划程序现场、`E:/PCConfig/docs/governance/scheduled_task_purpose_catalog.md` 与漂移检查回执 → `/live/tasks/`、`/live/task/`；核“没写用途”数与新增停改任务，抽中详情对原业务回执（不拿调度退出码充业务结果）。
 - **随身桌面：** Sunshine 串流/换屏记录及每日 `SunshineRemote-VerifyPath-Daily` 回执 → 实况「随身桌面」与电脑页 Moonlight 行；手机实连单独确认。
-- **智能体与压缩线：** 规则仓 `config/model-roster.json`、三家已装设置与适配覆盖 → 实况「智能体」卡、百工谱选型页。压缩线从 `dashboard_sources.json` 的 `agent_hooks` 查 Claude `settings.json`（`compactMetadata.preTokens`）、Codex `config.toml`（`sessions` `compacted` 前 `token_count.info.last_token_usage.total_tokens`）与 Antigravity `~/.gemini/antigravity/conversations/`，核自动压缩中位。
-- **钩子与开场：** 规则仓 `config/hook-catalog.json`、`config/agent-hook-coverage.json`、受管钩子已装运行包注释/执行常量、花费面板插件与 `docs/operations/context-hooks.md` → 实况「智能体」钩子表、`/live/agents/opening/`、百工谱 `agents/content.js` 讲钩子段（总览 `project-03`/`09`、规矩落地 `02`/`05` 图文及 `06`/`07`/`09` 图文与 `03`/`04`/`08`/`10`/`11` 右栏）。核无独立字段的手写设定数，改随包说明须重装包再回读。
+- **智能体与压缩线：** 规则仓 `E:/.agents/config/model-roster.json`、三家已装设置与适配覆盖 → 实况「智能体」卡、百工谱选型页。压缩线从 `E:/PCConfig/registries/dashboard_sources.json` 的 `agent_hooks` 查 Claude `settings.json`（`compactMetadata.preTokens`）、Codex `config.toml`（`sessions` `compacted` 前 `token_count.info.last_token_usage.total_tokens`）与 Antigravity `~/.gemini/antigravity/conversations/`，核自动压缩中位。
+- **钩子与开场：** 规则仓 `E:/.agents/config/hook-catalog.json`、`E:/.agents/config/agent-hook-coverage.json`、受管钩子已装运行包注释/执行常量、花费面板插件与 `E:/.agents/docs/operations/context-hooks.md` → 实况「智能体」钩子表、`/live/agents/opening/`、百工谱 `agents/content.js` 讲钩子段（总览 `project-03`/`09`、规矩落地 `02`/`05` 图文及 `06`/`07`/`09` 图文与 `03`/`04`/`08`/`10`/`11` 右栏）。核无独立字段的手写设定数，改随包说明须重装包再回读。
 - **等你的事、AI 对话、AI 账本：** 各自登记与采集接口 → 实况首页、`/live/items/`、`/live/chats/`、`/live/ledger/`；仅机制变化时核写死说法与实况值守讲解。
-- **电脑、笔记本、软件/运行环境/自启动：** `registries/machine.json`、`registries/remote_computer_mcp.secondary_laptop.json`、`projects/pcconfig/records?section=software|software_versions|runtimes|startup_*`（含 `automatic_results['30'|'39'|'40']`） → `/live/computer/`、`/live/laptop/`、`/live/environment/`、`/live/startup/`、电脑大本营。
-- **手机与备份：** 手机桥 `docs/runtime/phone-direct.md`、phone-collector `config/phone-app-categories.json` → `/live/phone/` 及应用子页、设备卡；`registries/core_recovery.json` `backup_sets` 及原回执 → `/live/backups/`、`/live/backup/`、电脑大本营备份页（分开核副本内容日与核对成功日）。
+- **电脑、笔记本、软件/运行环境/自启动：** `E:/PCConfig/registries/machine.json`、`E:/PCConfig/registries/remote_computer_mcp.secondary_laptop.json`、`projects/pcconfig/records?section=software|software_versions|runtimes|startup_*`（含 `automatic_results['30'|'39'|'40']`） → `/live/computer/`、`/live/laptop/`、`/live/environment/`、`/live/startup/`、电脑大本营。
+- **手机与备份：** 手机桥 `E:/PCConfig/docs/runtime/phone-direct.md`、phone-collector 仓 `config/phone-app-categories.json` → `/live/phone/` 及应用子页、设备卡；`E:/PCConfig/registries/core_recovery.json` 的 `backup_sets` 及原回执 → `/live/backups/`、`/live/backup/`、电脑大本营备份页（分开核副本内容日与核对成功日）。
 - **规则页与手册 `/guides/`：** 活动规则版本 + `常见情形.json` → `/rules/`；`site-v2/first-layer/guides-page/content/` 与本机本人稿 `WLY_PRIVATE_GUIDES_DIR`（配套库 `files/.publish/private/guides/`） → `/guides/`（全部非 `frozen` 册核实同步双稿，软冻结册如 `cyberpunk-2077-guide` 每轮顺手一眼过，保留[统一宽卡、标题细眉和底层柔光](design/guides-blueprint.md)）。
 
 | 页面族 | 原来源 → 对应页块 | 主要更新方式 | 谁维护 | 更新网页时要看什么 |
@@ -244,7 +244,7 @@ Set-Location -LiteralPath "$run/wt"
 
 ## 十、顺带看到的事与故障交接
 
-- **本人定（2026-12-02）：** 现行 README、AGENTS.md、docs 与实际不符的在原项目当轮对齐，来不及的记“下次先做”；项目故障能一两步修完的当场修，其余按 PCConfig `docs/runtime/new-failure-handoff.md` 的“故障收件箱”交实况自动修理（同一件最多两轮）。冻结代码仓不动源码，他人有未提交改动的只登记，本轮独立部分继续。
+- **本人定（2026-12-02）：** 现行 README、AGENTS.md、docs 与实际不符的在原项目当轮对齐，来不及的记“下次先做”；项目故障能一两步修完的当场修，其余按 `E:/PCConfig/docs/runtime/new-failure-handoff.md` 的“故障收件箱”交实况自动修理（同一件最多两轮）。冻结代码仓不动源码，他人有未提交改动的只登记，本轮独立部分继续。
 - 网站更新交出的故障带 `source=website-update` 与原 `issue_key`；验收确认受影响版本均已恢复后，用同一来源与键补交 `kind=recovered`（附核实时间与证据）并回读实况「自动任务」确认已收起（自动修理暂停时照常交回执）。第 1 步核上轮未结时同步对账，漏报补回，未恢复续记“下次先做”。
 
 ## 十一、估时、止损与并发发布锁
@@ -325,7 +325,7 @@ python -B -X utf8 tools/update.py --batch $batch result
 | `site-v2/home-build/`、`site-v2/live/` | 首页与现行实况前端、打开记录名单、随站静态数据 |
 | 私有配套 `site-v2/建站流水线/`、`内容方针.md` | 新项目/补技能页流程、单子、程序与内容总纲 |
 
-- **构建、预览与压图：** `npm run build` 生成 `dist/`（可先 `python -B -X utf8 scripts/build-site.py --preflight` 跑 1 秒规则预检）；单页源码预览用 `python -X utf8 -I site-v2/建站流水线/工具/preview.py`；预压 WebP 用 `python -B -X utf8 site-v2/site-assembly/压图.py '@图清单.txt'`（定稿规定首页 `images/screen1-textlayer-v2.webp` 保留原字节），只留现用 WebP、用完删临时 PNG。
+- **构建、预览与压图：** `npm run build` 生成 `dist/`（可先 `python -B -X utf8 scripts/build-site.py --preflight` 跑 1 秒规则预检）；单页源码预览用 `python -X utf8 -I site-v2/建站流水线/工具/preview.py`（前提：先运行本节下方 `共用表.py prepare --worktree`，该脚本由私有配套准备命令落入工作副本）；预压 WebP 用 `python -B -X utf8 site-v2/site-assembly/压图.py '@图清单.txt'`（定稿规定首页 `images/screen1-textlayer-v2.webp` 保留原字节），只留现用 WebP、用完删临时 PNG。
 - **资源与发布：** HTML 在 Pages、图片字体脚本样式在 OSS，见[资源契约](oss-publication.md)与[发布与扫描](publish-and-scan.md)。
 - **私有输入准备与收尾：** 从本轮工作副本根准备共用表、规则公开改写和流水线工具（按项目取稿可重复加 `--project <项目ID>`）；正式发布并逐页回读成功后运行 `finish` 存回改过的共用表并同步私有配套库：
 

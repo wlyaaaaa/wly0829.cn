@@ -17,14 +17,19 @@
   function official(d, viewer = 'public', visitorAt) {
     const ext = d?.external;
     if (!allowed(ext, viewer)) return '';
-    if (!ext.official_status?.length) return ext.official_notice_zh ? `<p class="row__sub">${field(ext.official_notice_zh, '官方通告', viewer)}</p>` : '';
-    return ext.official_status.filter(x => allowed(x, viewer)).map(x => {
-      const name = x.name ?? (x.id === 'claude' ? 'Claude' : x.id === 'openai' ? 'OpenAI' : x.id);
+    if (!ext.official_status?.length) {
+      return ext.official_notice_zh
+        ? `<section class="computer-official" data-state="notice"><p class="computer-official__pill" data-tone="amber"><i class="computer-official__dot" aria-hidden="true"></i><span>${field(ext.official_notice_zh, '官方通告', viewer)}</span></p></section>`
+        : '';
+    }
+    const items = ext.official_status.filter(x => allowed(x, viewer)).map(x => {
+      const rawName = x.name ?? (x.id === 'claude' ? 'Claude' : x.id === 'openai' ? 'OpenAI' : x.id);
+      const nameHtml = field(rawName, '服务名称', viewer);
       const issue = ({ minor: '部分服务异常', major: '服务严重异常', critical: '重大故障' })[x.state];
-      const at = stamp(x.at), known = x.state != null;
+      const at = stamp(x.at), ts = Date.parse(x.at), known = x.state != null;
       const state = issue || ({ none: '运行正常', maintenance: '正在维护' })[x.state] || (known ? `官方标为 ${x.state}` : '还没取到过');
       const stale = known && (!at || U.offline() || U.isStale(x) || x.gap || x.refresh_error
-        || (Number.isFinite(x.stale_after) && (Date.parse(visitorAt) || Date.now()) - Date.parse(x.at) > x.stale_after * 1000));
+        || (Number.isFinite(x.stale_after) && (Date.parse(visitorAt) || Date.now()) - ts > x.stale_after * 1000));
       const attempt = U.archiveStamp(x.refresh_attempted_at);
       const reason = x.refresh_error && officialFailure(x.refresh_error);
       const suffix = reason ? `，${reason}` : '';
@@ -36,11 +41,47 @@
         const details = typeof original === 'string' && original.trim() && original !== fieldValue(summary)
           ? `<details class="vz-more"><summary class="more">官方原文</summary>${E(original)}</details>` : '';
         const announced = stamp(i.announced_at);
-        return `<div class="row__sub">${dotted(summary ? field(summary, '通告摘要', viewer) : fallback, announced && `通告 ${E(announced)}`)}${details}</div>`;
+        return `<div class="computer-official__incident"><p class="row__sub">${dotted(summary ? field(summary, '通告摘要', viewer) : fallback, announced && `通告 ${E(announced)}`)}</p>${details}</div>`;
       });
-      const line = dotted(`<b>${field(name, '服务名称', viewer)} 官方</b>`, E(stale ? `上次查到的状态是“${state}”` : state), stale ? cutoff(at || '查询时间不详') : E(at), E(failure || ''));
-      return `<section class="computer-official"><p class="row__sub">${line}</p>${notices.join('')}</section>`;
+      const healthy = x.state === 'none' && !notices.length && !stale && !x.refresh_error;
+      const severity = x.state === 'major' || x.state === 'critical' ? 'red'
+        : issue || x.state === 'maintenance' || notices.length || x.refresh_error ? 'amber' : 'gray';
+      const tone = U.offline() ? 'gray' : stale && !issue && !notices.length && !x.refresh_error ? 'gray' : severity;
+      const badge = x.refresh_error ? '查询失败'
+        : !known ? '还没取到过'
+        : stale ? `上次：${state}`
+        : x.state === 'none' && notices.length ? '官方已发通告'
+        : state;
+      return { nameHtml, at, ts, state, stale, failure, notices, healthy, tone, badge };
+    });
+    if (!items.length) return '';
+    const mergedTime = list => {
+      const unique = [...new Set(list.map(i => i.at).filter(Boolean))];
+      if (!unique.length) return '';
+      if (unique.length === 1) return unique[0];
+      const earliest = list.filter(i => i.at && Number.isFinite(i.ts)).sort((a, b) => a.ts - b.ts)[0];
+      return earliest ? `截至 ${earliest.at}` : unique[0];
+    };
+    const healthy = items.filter(i => i.healthy), abnormal = items.filter(i => !i.healthy);
+    if (!abnormal.length) {
+      const names = healthy.map(i => i.nameHtml).join('、');
+      const time = mergedTime(healthy);
+      return `<section class="computer-official" data-state="ok"><p class="computer-official__pill" data-tone="ok"><i class="computer-official__dot" aria-hidden="true"></i><span>厂商官方服务器正常（${names} 状态页）${time ? ` · <time class="computer-official__time">${E(time)}</time>` : ''}</span></p></section>`;
+    }
+    const alerts = abnormal.map(i => {
+      const meta = dotted(
+        i.stale && i.failure ? E(`上次查到的状态是“${i.state}”`) : '',
+        i.stale ? cutoff(i.at || '查询时间不详') : E(i.at),
+        E(i.failure || '')
+      );
+      return `<article class="computer-official__alert" data-tone="${i.tone}"><p class="computer-official__head"><i class="computer-official__dot" aria-hidden="true"></i><b>${i.nameHtml} 官网状态页</b><span class="computer-official__badge">${E(i.badge)}</span>${meta ? `<span class="computer-official__meta">${meta}</span>` : ''}</p>${i.notices.join('')}</article>`;
     }).join('');
+    const quiet = healthy.length ? (() => {
+      const names = healthy.map(i => i.nameHtml).join('、');
+      const time = mergedTime(healthy);
+      return `<p class="computer-official__quiet"><i class="computer-official__dot" aria-hidden="true"></i><span>其余官方服务器正常（${names} 状态页）${time ? ` · <time class="computer-official__time">${E(time)}</time>` : ''}</span></p>`;
+    })() : '';
+    return `<section class="computer-official" data-state="alert">${alerts}${quiet}</section>`;
   }
   const LOGIN_TEXT = { authenticated: '已登录', expired: '登录已过期', unconfigured: '未登录', timeout: '检查超时' };
   function loginText(x) {

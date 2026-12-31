@@ -59,10 +59,10 @@
 - `slug` 用小写英文字母、数字和中间的连字符。核对日期按北京时间写。无设备限制可不填 `devices`。快捷键分节用 `shortcuts` 数组，每条含 `keys`、`text` 和 `device`，一组同时按的键用一个数组，有多种按法就放多个数组。设备取 `desktop`、`laptop` 或 `both`。
 - B 可在公开稿给 `item_count` 和 `subject`，说明隐藏的条数和主题。不填条数时只说明是什么正文。C 在有改写的段落所属节标 `"rewritten": true`，两版各标对应处。也可用本人稿的 `public_diff_note` 点出改写位置。
 - 章节 `id` 符合 `^[a-z0-9][a-z0-9-]{0,63}$`，同册不重复。省略时按次序生成 `part-01` 等，需长期直达的节写固定值。普通链接如 `/guides/example-notes/#before`，A 档用 `/guides/#guide=<slug>&part=before`。
-- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（冻住，仅本人点名才动）或 `"on_change"`（省略默认）；`on_change` 手册用 `watch_sources` 字符串数组列出主要关联的仓库、模块或规则名作为快速索引（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。每轮「更新网页」必核全部非 `frozen` 且未归档册（`tools/update.py ranges` 自动输出「手册核对清单」并默认跳过 `frozen` 与 `archived` 册，`renames` 一并扫非 `frozen` 且未归档册），不因变更未写进 `watch_sources` 就漏核；B/C/A 册事实变动时同步更新公开稿与本人稿（`WLY_PRIVATE_GUIDES_DIR`）。册内如有同步脚本（`sync_*.py`，支持 `--check`），组装与构建会只读检查过期并输出「手册同步提示」与回执 `guide_sync_notes`，不直接改原件。
+- `maintenance` 与 `watch_sources` 只给 AI 和[网站更新](update.md)看，不渲染进网页，也不进公开正文：`maintenance` 取 `"frozen"`（软冻结：不主动翻修，但每轮「更新网页」必顺手一眼过，显错直修、过时或需拍板提醒本人，不跳过）或 `"on_change"`（省略默认）；`on_change` 手册用 `watch_sources` 字符串数组列出主要关联的仓库、模块或规则名作为快速索引（公开清单里只写可公开的名称，涉及私有源头的留在本人稿 `guide.json`）。每轮「更新网页」必核全部非 `frozen` 且未归档册（`tools/update.py ranges` 自动输出「手册核对清单」并默认跳过 `archived` 册，`renames` 扫非 `frozen` 且未归档册；`frozen` 软冻结册按上述口径每轮顺手一眼过，不跳过），不因变更未写进 `watch_sources` 就漏核；B/C/A 册事实变动时同步更新公开稿与本人稿（`WLY_PRIVATE_GUIDES_DIR`）。册内如有同步脚本（`sync_*.py`，支持 `--check`），组装与构建会只读检查过期并输出「手册同步提示」与回执 `guide_sync_notes`，不直接改原件。
 - 节内可另给 `html`、`copy_text`。自由正文用带标题的 `<section>` 或 `<div data-copy-section="检查结果">`，纯图或 SVG 把文字底稿放进 `data-copy-text`。点标题右侧「复制给 AI」会先写手册名、适用设备或版本、核对日期和节标题，再空一行写文字底稿，未给底稿则取该节可读文字。
 
-平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册缺实用步骤、做法失效或遇到新坑，可直接完善相应小节，同步相关文字底稿、B/C/A 双稿和核对日期。`frozen` 册与已归档（`archived`）册除外（通常不再维护，仅本人点名或确有必要时再动）。`watch_sources` 只作关联源头索引，不限制平时顺手完善，也不作为「更新网页」跳过核对的门槛。
+平时在当前任务范围、原公开边界和已有授权内，AI 发现已有手册缺实用步骤、做法失效或遇到新坑，可直接完善相应小节，同步相关文字底稿、B/C/A 双稿和核对日期。`frozen` 软冻结册不主动翻修，但每轮「更新网页」仍顺手一眼过（显错直修、过时或需拍板提醒本人，不跳过）；已归档（`archived`）册通常不再维护（仅本人点名或确有必要时再动）。`watch_sources` 只作关联源头索引，不限制平时顺手完善，也不作为「更新网页」跳过核对的门槛。
 
 ## 临时手册、归档手册和资料锁
 
@@ -81,7 +81,7 @@
 - 三个子字段均可选，同时兼容旧字段名 `done_at`（回退 `at`）与 `summary`（回退 `reason`）；归档理由由当时的 AI 按真实情况自行撰写（办妥、停用、换代、封盘均可），模板不写死「已完成」，省略 `reason` 时退回中性提示「已归档，通常不再维护。」；
 - 归档时 AI 可顺带把最终结果、实测变化或收尾说明更新进这本手册正文与 `updated_at`；
 - 归档手册保留完整网址 `/guides/<slug>/`、目录入口（排在目录最底端，与长期和临时手册分隔并挂暖灰「已归档」签）、正文、图解、交互与资源，并在正文上方显示 `.archived-note` 横幅；本人包（`guides/catalog`、`guides/item/<slug>`）同样保留；
-- 归档后默认**通常不再维护**（每轮「更新网页」`tools/update.py ranges` 与 `renames` 默认跳过，视同 `frozen`，仅本人点名或确有必要时再动）。
+- 归档后默认**通常不再维护**（每轮「更新网页」`tools/update.py ranges` 与 `renames` 默认跳过，仅本人点名或确有必要时再动；区别于 `frozen` 软冻结册的每轮顺手一眼过）。
 
 **彻底撤下（旧版 `retired`，仅明确要求移除正文时使用）：** 若本人取消不再做或明确要求撤除旧步骤，才撤下本人稿并在原公开清单写 `"retired": {"done_at":"2026-12-23","summary":"已完成设置","archive_ref":"设备说明第三节"}`。重建后目录和本人包移除这本，旧网址只显示归档短卡，不带旧步骤和资源；短卡保留 30 天后移除清单并随站更新，A 档不建公开短卡。
 

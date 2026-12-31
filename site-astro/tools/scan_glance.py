@@ -433,8 +433,10 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                     row['browser_context'] = dict(mobile=width == 390, **page.evaluate('({layout_width: innerWidth, visual_width: visualViewport.width, scale: visualViewport.scale})'))
                     page.evaluate("document.querySelectorAll('img[loading=lazy],img[data-ts-src]').forEach(i => {if(i.getClientRects().length && getComputedStyle(i).visibility !== 'hidden'){if(!i.getAttribute('src') && i.dataset.tsSrc)i.src=i.dataset.tsSrc;i.loading='eager';}})")
                     tick("load"); settle(page, activity, pending); tick("initial_settle")
-                    if page.evaluate("document.documentElement.scrollHeight") > height:
-                        stride = max(500, int(height * .8))
+                    measured = page.evaluate("window.innerHeight")
+                    measured_height = int(measured) if isinstance(measured, (int, float)) and measured > 0 else height
+                    if page.evaluate("document.documentElement.scrollHeight") > measured_height:
+                        stride = max(200, int(measured_height * .8))
                         for y in range(stride, stride * 1501, stride):
                             if y >= page.evaluate("document.documentElement.scrollHeight"): break
                             page.evaluate("(y)=>window.scrollTo({top:y,left:0,behavior:'instant'})", y)
@@ -445,6 +447,7 @@ def scan_worker(worker, jobs, args, base, scratch, config, link_items, proxy_res
                         settle(page, activity, pending, all_images=True)
                         page.evaluate("async () => {window.scrollTo({top:0,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
                     settle(page, activity, pending, all_images=True)
+                    page.evaluate("async () => {window.scrollTo({top:0,left:0,behavior:'instant'});await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));}")
                     # 等有限的页眉过渡和讲解图对焦播完；持续动效照常运行。
                     page.evaluate("""async () => {
                       const bar = document.querySelector('#topbar.topbar');

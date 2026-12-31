@@ -16,7 +16,7 @@ test("public gate separates private artifacts, policy availability and rendered 
   const cases = "site-v2/first-layer/rules-page/常见情形.json";
   const page = "dist/rules/index.html";
   const marker = "<p data-rule-public-mark>public</p>";
-  put(".gitignore", "dist/\nsite-astro/.cache/\n" + policy + "\n");
+  put(".gitignore", "dist/\n.cache/\n" + policy + "\n");
   put(page, marker);
   put("dist/app.js", "void 0;");
   put(cases, "[]");

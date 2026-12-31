@@ -1129,7 +1129,9 @@
       : interval >= 3600 && interval % 3600 === 0 ? `每 ${interval / 3600} 小时更新`
       : interval >= 60 ? (interval === 60 ? '每分钟更新' : `每 ${Math.round(interval / 60)} 分钟更新`)
       : `每 ${Math.round(interval)} 秒更新`;
-    return text ? `<span class="au-automatic-reading"><b>自动任务读数（${esc(cadence)}）</b>　${esc(text)}</span>` : '';
+    const tone = row?.state === 'error' ? 'amber'
+      : row?.state === 'ok' || row?.state === 'recovered' ? 'ok' : 'gray';
+    return text ? `<span class="au-automatic-reading" data-tone="${tone}"><i class="au-automatic-reading__dot" aria-hidden="true"></i><b>自动任务读数（${esc(cadence)}）</b><span>${esc(text)}</span></span>` : '';
   }
   function callSummary(d) {
     const u = d.ai_usage || {}, day = usageDay(d);

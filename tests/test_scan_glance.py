@@ -373,7 +373,7 @@ class ScanGlanceTests(unittest.TestCase):
             '.step{padding:8px 14px 12px;min-width:0}.stepic{height:160px}.stephead{font:30px/1.25 sans-serif}' \
             '.body{font:23px/1.45 sans-serif;overflow-wrap:break-word}</style><main><div class="grid steps">' + cards + '</div></main>'
         config = scan.read_json(ROOT / "site-astro/tools/scan_glance.json")
-        with tempfile.TemporaryDirectory(dir=ROOT) as temp, sync_playwright() as pw:
+        with tempfile.TemporaryDirectory() as temp, sync_playwright() as pw:
             browser = pw.chromium.launch_persistent_context(temp,
                 executable_path=r"C:\Program Files\Google\Chrome\Application\chrome.exe",
                 headless=True, viewport={"width": 1920, "height": 1080})
@@ -708,7 +708,7 @@ class ScanGlanceTests(unittest.TestCase):
 
 class ScanProxyTests(unittest.TestCase):
     def setUp(self):
-        self.temp = tempfile.TemporaryDirectory(prefix="scan-proxy-test-", dir=r"E:\Cache\Claude\Temp")
+        self.temp = tempfile.TemporaryDirectory(prefix="scan-proxy-test-")
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name); self.counts = Counter(); self.ports = set(); self.active = self.peak = 0
         self.dist = self.root / "dist"; self.dist.mkdir()
@@ -840,6 +840,84 @@ class ScanProxyTests(unittest.TestCase):
         self.assertIn(self.host + self.path("large"), server.proxy_results)
         self.assertEqual(server.proxy_stats["client_disconnects"], 1)
         self.assertNotIn("Traceback", output.getvalue())
+
+    def test_mobile_390_hash_and_sticky_topbar_probing(self):
+        from playwright.sync_api import sync_playwright
+        config = scan.read_json(ROOT / "site-astro/tools/scan_glance.json")
+        # 1) End-to-end scan_worker on 390x844 with #hash scroll during load/settle + fixed #topbar.
+        page_html = """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+          body{margin:0;font:16px/24px sans-serif}
+          #topbar{position:fixed;inset:0 0 auto 0;height:84px;z-index:100;background:#fff;display:flex;align-items:center;padding:0 12px;box-sizing:border-box}
+          main{padding-top:100px}
+          .sec{height:700px;padding:12px}
+          button{height:36px}
+        </style>
+        <header id="topbar" class="topbar"><button id="nav-btn" type="button">Menu</button></header>
+        <main>
+          <section class="sec" id="section-1"><button id="btn-1" type="button">First</button></section>
+          <section class="sec" id="section-2"><button id="btn-2" type="button">Second</button></section>
+          <section class="sec" id="section-3"><button id="btn-3" type="button">Third</button></section>
+        </main>
+        <script>
+          setTimeout(() => {
+            location.hash = '#section-2';
+            document.getElementById('section-2').scrollIntoView({ block: 'start', behavior: 'instant' });
+          }, 50);
+        </script>"""
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); dist = root / "dist"; (dist / "hash-page").mkdir(parents=True)
+            (dist / "hash-page/index.html").write_text(page_html, encoding="utf-8")
+            out = root / "out"; (out / "screenshots").mkdir(parents=True)
+            server = scan.make_server(dist, out)
+            threading.Thread(target=server.serve_forever, kwargs={"poll_interval": .01}, daemon=True).start()
+            try:
+                args = SimpleNamespace(
+                    chrome=r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+                    out=out, static_update=False, seam_strips=False, detail_links={},
+                )
+                rows = scan.scan_worker(0, [("/hash-page/", 390, 844)], args, server.base, root / "scratch", config, [])
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(rows[0]["failures"], [])
+            finally:
+                server.shutdown(); server.server_close()
+
+            # 2) Direct scanGlance on 390x320 where barBottom+16 (100px) > innerHeight*0.25 (80px), while scrolled to 1200.
+            with sync_playwright() as pw:
+                browser = scan.scan_context(pw.chromium, root / "ctx-320",
+                    r"C:\Program Files\Google\Chrome\Application\chrome.exe", 390, 320)
+                try:
+                    page = browser.new_page()
+                    page.set_content("""<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+                    <style>
+                      body{margin:0;font:16px/24px sans-serif}
+                      #topbar{position:fixed;inset:0 0 auto 0;height:84px;z-index:100;background:#fff}
+                      #nav-btn{position:absolute;left:12px;top:16px;height:36px}
+                      main{position:relative;height:2000px}
+                      .probe-btn{position:absolute;left:20px;height:36px}
+                    </style>
+                    <header id="topbar" class="topbar"><button id="nav-btn" type="button">Nav</button></header>
+                    <main>
+                      <button id="b-165" class="probe-btn" style="top:150px" type="button">B1</button>
+                      <button id="b-330" class="probe-btn" style="top:315px" type="button">B2</button>
+                      <button id="b-650" class="probe-btn" style="top:635px" type="button">B3</button>
+                    </main>""")
+                    page.evaluate("window.scrollTo({top: 1200, left: 0, behavior: 'instant'})")
+                    page.evaluate((ROOT / "site-astro/tools/scan_glance_dom.js").read_text("utf8"))
+                    dom = page.evaluate("c => window.scanGlance(c)", config)
+                    self.assertEqual([f for f in dom["failures"] if f["category"] == "blocked"], [])
+                    # A fixed element failure must NOT have scrollY=1200 added to rect.y.
+                    page.locator("#nav-btn").evaluate("e => { e.disabled = true; }")
+                    dom2 = page.evaluate("c => window.scanGlance(c)", config)
+                    nav_fail = next(f for f in dom2["failures"] if f["selector"] == "#nav-btn")
+                    self.assertLess(nav_fail["rect"]["y"], 100)
+                    # A normal-flow button truly sitting behind #topbar at page top must still be flagged as blocked.
+                    page.locator("#nav-btn").evaluate("e => { e.disabled = false; }")
+                    page.locator("main").evaluate("m => m.insertAdjacentHTML('afterbegin', '<button id=\"under-bar\" class=\"probe-btn\" style=\"top:20px\" type=\"button\">Hidden</button>')")
+                    dom3 = page.evaluate("c => window.scanGlance(c)", config)
+                    self.assertIn("#under-bar", [f["selector"] for f in dom3["failures"] if f["category"] == "blocked"])
+                finally:
+                    browser.close()
 
 if __name__ == "__main__":
     unittest.main()

@@ -150,7 +150,8 @@
       const text = formatAutomatic(id, entry);
       if (!text) return '';
       const prefix = entry.state === 'missing' ? '只登记、没回报结果 — ' : '';
-      return `<p class="su-say su-auto-fallback" data-automatic-fallback="${id}"><b>${esc(label)}</b> · ${prefix}${esc(sp(text))}</p>`;
+      const tone = entry.state === 'error' ? 'red' : entry.state === 'ok' || entry.state === 'recovered' ? 'ok' : 'gray';
+      return `<p class="su-say su-auto-fallback" data-automatic-fallback="${id}" data-tone="${tone}"><b>${esc(label)}</b> · ${prefix}${esc(sp(text))}</p>`;
     }).filter(Boolean);
     return rows.length ? `<div class="su-auto-fallbacks">${rows.join('')}</div>` : '';
   }
@@ -212,6 +213,7 @@
     // 每段不拆开；段和段之间的点号画在空当里（样式），折行处那个点落在行首前面、看不见，行尾也不挂点
     U.html($('checked'), ['每天零点后查一次', miss && `<span class="su-old">${miss.tried ? `${esc(stamp(miss.tried))} 这一轮没查完` : '最近这一轮没查完'}</span>`, done,
       miss?.next && `下次 ${esc(miss.next)}`, '当天开机会当场补查'].filter(Boolean).map(x => `<span class="su-seg">${x}</span>`).join(''));
+    $('checked').dataset.tone = miss || age > 1.5 ? 'amber' : valid(s.checked_at) ? 'ok' : 'gray';
     $('checked').hidden = false;
     const fig = (key, label, v) => `<div data-fig="${key}"><dt>${label}</dt><dd>${num(v) ? `<b>${key === 'unconfirmed' && s.not_run > 0 ? s.not_run + ' / ' : ''}${v}</b><small>项</small>` : `<small>${esc(missing())}</small>`}</dd></div>`;
     // 两类报错合计一格、红字，只在后台给的 failed 大于 0 时出；确认没启动的项和还没确认的项分开写

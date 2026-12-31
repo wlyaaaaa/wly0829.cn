@@ -188,7 +188,7 @@ if (distFiles.length && !distJavaScriptFiles.length && !remoteJavaScriptCount) {
 }
 
 const files = [...new Set([...sourceFiles, ...distFiles])];
-const cachePath = path.join(projectRoot, "site-astro/.cache/public-content.json");
+const cachePath = path.join(projectRoot, ".cache/public-content.json");
 let cache = {};
 try { cache = JSON.parse(await readFile(cachePath, "utf8")) || {}; } catch (error) {
   if (error?.code !== "ENOENT" && !(error instanceof SyntaxError)) throw error;

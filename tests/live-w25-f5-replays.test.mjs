@@ -95,11 +95,17 @@ test('项目有改动而主仓为零时，两项分开说明', () => {
 
 test('首页旧手机统计跨北京零点，亮屏和流量各看自己的日期', () => {
   const now = Date.parse('2026-12-27T16:01:00Z'), at = '2026-12-27T23:57:00+08:00';
-  const label = run(take(home, 'const day = value =>', ';') + ';' + take(home, 'const dayLabel = (row', 'const screenLabel') + 'dayLabel',
-    { U, lastState: { now: at, offline: true }, Date: class extends Date { static now() { return now; } } });
-  assert.equal(label({ at }).trim(), '12-27');
-  assert.equal(label({ period_date: '2026-12-27', at: new Date(now).toISOString() }).trim(), '12-27');
-  assert.equal(label({ at: new Date(now).toISOString() }), '今天');
+  const prevLive = ctx.window.Live;
+  ctx.window.Live = { clock: () => now };
+  try {
+    const label = run(take(home, 'const day = value =>', ';') + ';' + take(home, 'const dayLabel = (row', 'const screenLabel') + 'dayLabel',
+      { U, lastState: { now: at, offline: true }, Date: class extends Date { static now() { return now; } } });
+    assert.equal(label({ at }).trim(), '12-27');
+    assert.equal(label({ period_date: '2026-12-27', at: new Date(now).toISOString() }).trim(), '12-27');
+    assert.equal(label({ at: new Date(now).toISOString() }), '今天');
+  } finally {
+    ctx.window.Live = prevLive;
+  }
 });
 test('跨日回调不会重画已撤回的手机卡或访客不可见的整卡', () => {
   const day = take(home, 'U.onBeijingDayChange(() =>', 'function renderPhone(');

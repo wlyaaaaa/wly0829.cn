@@ -237,13 +237,22 @@
   }
   function weekLabels(d) {
     const weeks = list(stats(d, HOSTS[0]).weeks);
-    return weeks.map((w, i) => i === weeks.length - 1 ? '这周' : `${T.day(w.week_start + 'T00:00:00+08:00')} 周`);
+    return weeks.map((w, i) => {
+      const start = typeof w.week_start === 'string' ? w.week_start : '';
+      const m = /^(\d{4})-(\d{2}-\d{2})$/.exec(start);
+      const full = i === weeks.length - 1 ? '这周' : `${T.day(start + 'T00:00:00+08:00')} 周`;
+      return {
+        text: i === weeks.length - 1 ? '这周' : `${m ? m[2] : T.day(start + 'T00:00:00+08:00')} 周`,
+        year: weeks.length > 1 && m ? m[1] : '',
+        title: full,
+      };
+    });
   }
   function trend(d) {
     const labels = weekLabels(d);
     const series = shown().filter(h => !missing(d, h)).map(h => ({ color: h.color, values: list(stats(d, h).weeks).map(w => w.estimate?.samples >= 3 ? w.estimate.accuracy : null) }));
     const thin = shown().filter(h => !missing(d, h)).map(h => ({ h, w: list(stats(d, h).weeks).at(-1) })).filter(({ w }) => w && w.estimate?.samples > 0 && w.estimate.samples < 3);
-    return labels.length ? T.line({ series, labels, width: 470, height: 214, max: 1, draw: firstTime('trend') })
+    return labels.length ? T.line({ series, labels, width: 470, height: 214, max: 1, labelFontSize: 17, draw: firstTime('trend') })
       + `<p class="tp-small">一周可评估的完工单不到 3 件就不画点${thin.length ? `：这周 ${thin.map(({ h, w }) => `${h.name} ${w.estimate.samples} 件`).join('、')}` : ''}。</p>` : '<p class="tp-empty">还没有按周的记录。</p>';
   }
   function reasons(d) {

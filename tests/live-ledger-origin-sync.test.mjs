@@ -218,6 +218,24 @@ function mountLedgerPage({ now, fetchHandler, search = '', token, back, issue })
     dayKey: at => Number.isFinite(Date.parse(at)) ? new Date(Date.parse(at) + 28800000).toISOString().slice(0, 10) : '',
     when: at => at ? String(at).slice(11, 16) : '',
     niceMax: v => Math.max(1, v),
+    axisTicks(rawLabels, { x } = {}) {
+      const cy = LiveTape.dayKey(new Date(sandbox.Date.now()).toISOString()).slice(0, 4);
+      const items = LiveTape.list(rawLabels).map((raw, i) => {
+        const obj = raw && typeof raw === 'object' ? raw : { text: String(raw ?? '') };
+        const text = String(obj.text ?? ''), m = /^(\d{4})-(\d{2}-\d{2})(.*)$/.exec(text);
+        return { i, text: m ? m[2] + m[3] : text, year: obj.year ? String(obj.year) : m ? m[1] : '', sub: obj.sub ? String(obj.sub) : '', title: String(obj.title ?? text) };
+      });
+      const years = new Set(items.map(it => it.year).filter(Boolean));
+      const crossYear = years.size > 1 || [...years].some(y => y !== cy);
+      let prev = '';
+      const ticks = items.map((it, pos) => {
+        let sub = it.sub;
+        if (!sub && crossYear && it.year && (pos === 0 || it.year !== prev)) sub = it.year;
+        if (it.year) prev = it.year;
+        return { ...it, tx: x ? x(it.i) : 0, anchor: 'middle', sub };
+      });
+      return { items, ticks, hasSub: ticks.some(t => Boolean(t.sub)) };
+    },
     line: () => '<svg></svg>',
     path: href => href || '',
     link: (_href, label) => label,

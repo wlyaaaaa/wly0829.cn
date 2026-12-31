@@ -120,9 +120,9 @@ python -B -X utf8 site-astro/tools/publish_site.py --word-check-only <dist>
 
 - **旧版。** 运行 `git rev-parse --path-format=absolute --git-common-dir`，读返回目录下的 `wly-oss/published.json`。`dist_root` 是当时的完整构建目录，`site_dist.root` 是已发到 Pages 的本地成品目录。先核 `dist_root/release-identity.json` 的 `release_id` 与回执的 `manifest.release_id`。同版可用完整构建。选页发布后两者可能不同，这时在本轮旧版目录用 `site_dist.root` 的正式文件覆盖构建副本，包括 `release-manifest.json` 和 `release-identity.json`，只按正式清单取页面和资源。
   本地文件缺失时，按成功回执的 `site_dist.commit`（即 `commit`）从本机成品仓或远端 `site-dist` 分支历史取回该次提交的 Pages 文件。源码仓未必有这个提交，不能用 `main`、分支最新版本或不同版的完整构建替代。按正式清单从 OSS 补齐缺少的资源，核对版号、路径和 SHA-256。仍缺的记清版本、路径和缺什么，保留原证据，只暂停受影响的比对和发布。
-- **待发版。** [批次预演](update.md#十三本轮清单怎么跑)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面。保留原 `dist` 给批次发布器。
+- **待发版。** [批次预演](update.md#十三本轮清单与工具命令)在本轮 `publish-NN/publish-receipt.json` 的 `site_dist.root` 给出待发的 Pages 文件。完整构建和预演的 `publication_release_id` 一致时直接用 `dist`。选页合成时把 `dist` 复制一份，用预演的 Pages 文件及其清单和身份文件覆盖，用这份合成目录对照。按清单核实际待发的页面。保留原 `dist` 给批次发布器。
 - **回放资源。** `shift_compare.py` 从两版成品取清单里的 OSS 资源。保留页还引用了两版清单常规资源之外的旧版文件时，按浏览器实际请求的完整对象键查发布登记，先找本地副本，缺了才从本站公开 OSS 补取。补找的文件只用 SHA-256 与登记相符的版本，同名也不能混用。来源或缺失原因记在本次证据目录的 `assets.json`。
-- **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十五节「私有输入」](update.md#十五东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 传这个目录，试跑传本轮的副本。里面的 `public.json` 按请求网址保存访客回包，`clock.json` 固定回放的时间。两版拍完第一轮后，工具对缺的实况读口按网址各取一次，只接受公网访客接口正常返回的访客数据，不带本人版配对。补进 `public.json` 后，两版用同一份回包只重拍补到了数据的页面和宽高；回执分别记补取时间和仍缺的网址。补取晚于原回包，`clock.json` 保持原样。累计缺 20 个网址时建议发版人整份重拍，由发版人更新时钟。发版人将补齐或重拍的版本与更新后的清单哈希一起提交到私有配套。加 `--no-fill` 纯离线回放，实况回包和 OSS 资源都不联网补取。
+- **固定回包。** 长期放在私有配套的 `files/.publish/private/qa-fixture/`（主检出的 `.publish/private/qa-fixture/` 链到这里；别的工作副本按 [更新网页第十四节「私有输入」](update.md#十四东西在哪现有工具) 那段算出 `$companionProject`，再拼这个相对路径），`--fixture` 传这个目录，试跑传本轮的副本。里面的 `public.json` 按请求网址保存访客回包，`clock.json` 固定回放的时间。两版拍完第一轮后，工具对缺的实况读口按网址各取一次，只接受公网访客接口正常返回的访客数据，不带本人版配对。补进 `public.json` 后，两版用同一份回包只重拍补到了数据的页面和宽高；回执分别记补取时间和仍缺的网址。补取晚于原回包，`clock.json` 保持原样。累计缺 20 个网址时建议发版人整份重拍，由发版人更新时钟。发版人将补齐或重拍的版本与更新后的清单哈希一起提交到私有配套。加 `--no-fill` 纯离线回放，实况回包和 OSS 资源都不联网补取。
 
 ```powershell
 python -B -X utf8 tools/shift_compare.py --old <前版成品> --new <本次成品> --fixture <固定回包目录> --pages '@受影响页面.txt' --out <本次新证据目录>
@@ -140,7 +140,7 @@ python -B -X utf8 tools/shift_compare.py --old <前版成品> --new <本次成�
 
 由未参与本次修改的人逐处判断「说好要改的」「顺带修好的」「无关紧要的」「改坏了的」。顺带修好的记进毛病账。改坏的先修或撤回致坏改动，对受影响页重跑比对后再发。保留对应正式前版、待发成品的身份、比对清单和判定。
 
-下列直跑发布器的命令适用于已授权的独立整份成品发布，按需更新从 [批次入口](update.md#十三本轮清单怎么跑) 调用该工具。
+下列直跑发布器的命令适用于已授权的独立整份成品发布，按需更新从 [批次入口](update.md#十三本轮清单与工具命令) 调用该工具。
 
 ```powershell
 # 纯本地预演计划，使用已核对的上一版清单和本地成品。
@@ -198,7 +198,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --dist <dist> --scan-result <
 
 每次回收在本次发布输出目录写 `oss-retention-plan.json` 和 `oss-retention.json`。前者列计划删除的精确对象和字节数，后者列实删对象、字节数、残留或错误，以及删除前后的 GetBucketStat 对象数、容量和统计时间。桶统计可能延迟，实删以逐对象回读为准。`publish-receipt.json` 的 `oss_retention` 给出状态和回执路径，回收出错时已发布结果仍显示 `published`。
 
-发布成功和旧版清理分别记结果。用上版清单和本轮退役、改址记录核普通旧网址，确认 404/410 或实际到达新版目标。普通访问仍出旧字节时，在对应缓存来源处理后再读一次。OSS 回收补跑只覆盖对象清理，旧网址和缓存回查见 [收尾步骤](update.md#第-7-步-发布告诉本人收尾)。
+发布成功和旧版清理分别记结果。用上版清单和本轮退役、改址记录核普通旧网址，确认 404/410 或实际到达新版目标。普通访问仍出旧字节时，在对应缓存来源处理后再读一次。OSS 回收补跑只覆盖对象清理，旧网址和缓存回查见 [收尾步骤](update.md#第-7-步-发布公网回读清理与收尾)。
 
 日常回收随发布自动执行。修复回收故障后需要验证时，从 `publish-receipt.json` 的 `oss_retention.command` 取命令，用当前成功发布的输出目录：
 
@@ -259,7 +259,7 @@ python -B -X utf8 site-astro/tools/publish_site.py --retention-only <正式发�
 
 本机的规则页自动任务使用 `tools/update-rules-daily.py` 检查版本，由 PCConfig 登记和开启发布。启用发布或预演时，日更先冻结规则。版本变了就用最近成功发布的源码组装、扫描和预演，只换规则页及其资源和发布所需的站点控制文件。预演和正式发布都核对增、改、删，非规则资源有变动就记失败，停止发布。日更跳过旧对象回收。
 
-正式发布子进程自己获取、续期和释放发布锁，拿锁后再核公网基线。计划任务到时限终止日更父进程时，已启动的发布器仍持锁完成或报错，退出时释放。移除静态离线包的网站正式发布后，用 PCConfig 的 `Register-WebsiteRulesDailyTask.ps1 -WebsiteScript <已提交脚本>` 更新任务副本；加 `-Publish` 才开启自动发版。
+正式发布子进程自己获取、续期和释放发布锁，拿锁后再核公网基线。计划任务到时限终止日更父进程时，已启动的发布器仍持锁完成或报错，退出时释放。移除静态离线包的网站正式发布后，用 PCConfig 的 `E:\PCConfig\tools\Register-WebsiteRulesDailyTask.ps1 -WebsiteScript <已提交脚本>` 更新任务副本；脚本默认 `[switch]$Publish = $true`（即默认开启自动发版），如需暂停或关闭自动发版须显式传 `-Publish:$false`。
 
 ## 访客直读
 

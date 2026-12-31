@@ -3,10 +3,18 @@
   let row = null, resource = null, watcher = null;
   function html() {
     if (!row) return '';
-    const status = { 'healthy-noop': '本来正常，没有恢复动作', repaired: '已经恢复', 'not-eligible': '这次不需要恢复', 'restart-did-not-recover-three-screens': '重启后仍未恢复三屏' };
-    const actions = { RestartGpu: '重启显卡', RestartGpuOnce: '重启一次显卡', None: '没有动作' };
+    const labels = {
+      'healthy-noop': ['三屏巡检正常（未触发恢复）', 'ok'],
+      'not-eligible': ['三屏巡检正常（无需恢复）', 'ok'],
+      repaired: ['屏幕自动恢复 · 已恢复正常', 'amber'],
+      'restart-did-not-recover-three-screens': ['屏幕自动恢复 · 重启后仍未恢复三屏', 'red'],
+    };
+    const actions = { RestartGpu: '重启显卡', RestartGpuOnce: '重启一次显卡', None: '无动作' };
     const field = v => U.fieldHtml(v ?? '回执未填');
-    return `<details class="display-recovery"><summary class="live-disclosure">屏幕最近一次自动恢复${row.at ? ` · ${U.esc(U.date(row.at))} ${U.esc(U.time(row.at))}` : ''} · ${field(status[row.status] || row.status)}</summary><p class="row__sub">恢复前 ${field(row.before?.count)} 屏 · 恢复后 ${field(row.after?.count)} 屏</p><p class="row__sub">采取的动作：${field(actions[row.action] || row.action)}</p></details>`;
+    const [headline, tone] = labels[row.status] || [`屏幕巡检 · ${row.status ?? '回执未填'}`, 'gray'];
+    const when = row.at ? `${U.esc(U.date(row.at))} ${U.esc(U.time(row.at))}` : '';
+    const headHtml = labels[row.status] ? U.esc(headline) : `屏幕巡检 · ${field(row.status)}`;
+    return `<details class="display-recovery" data-tone="${tone}"><summary class="live-disclosure"><i class="display-recovery__dot" aria-hidden="true"></i><span>${headHtml}${when ? ` · <time>${when}</time>` : ''}</span></summary><div class="display-recovery__body"><p class="row__sub">检查前 ${field(row.before?.count)} 屏 → 检查后 ${field(row.after?.count)} 屏</p><p class="row__sub">执行动作：${field(actions[row.action] || row.action)}</p></div></details>`;
   }
   function watch(href, changed) {
     if (href === resource) return;

@@ -10,6 +10,6 @@
     "verify:public": "node scripts/verify-public-content.mjs --dist dist",
     "pretest": "npm run build",
     "test": "npm run test:built",
-    "test:built": "node --test tests/*.test.mjs"
+    "test:built": "node --test tests/*.test.mjs tests/*.test.cjs"
   }
 }

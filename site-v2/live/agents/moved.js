@@ -107,12 +107,21 @@
     }).join('')}</ul>`;
   }
   function stackCols(key, days, all, unit) {
-    const W = 780, H = 250, pad = { l: 36, r: 8, t: 24, b: 26 }, w = W - pad.l - pad.r, h = H - pad.t - pad.b, n = Math.max(1, days.length);
+    const W = 780, H = 250, padL = 36, padR = 8, w = W - padL - padR, n = Math.max(1, days.length);
     const f = only, keys = f ? all.filter(k => k.id === f) : all, max = T.niceMax(Math.max(1, ...days.map(r => sum(r.v, keys))));
-    const y = v => pad.t + h - v / max * h, bw = Math.min(54, w / n * .62), step = Math.ceil(n / 12), grow = first(`cols-${key}`);
+    const xPos = i => padL + (i + .5) * w / n;
+    const labels = days.map(r => ({
+      text: /^\d{4}-\d\d-\d\d$/.test(r.date) ? r.date.slice(5) : md(r.date),
+      year: /^\d{4}-/.test(r.date) ? r.date.slice(0, 4) : '',
+      title: md(r.date),
+    }));
+    const axis = T.axisTicks(labels, { x: xPos, width: W, fontSize: 11, subFontSize: 10, minGap: 10, maxTicks: 12 });
+    const extraB = axis.hasSub ? 14 : 0, svgH = H + extraB;
+    const pad = { l: padL, r: padR, t: 24, b: 26 + extraB }, h = svgH - pad.t - pad.b;
+    const y = v => pad.t + h - v / max * h, bw = Math.min(54, w / n * .62), grow = first(`cols-${key}`);
     let out = [0, .5, 1].map(k => `<line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${y(max * k)}" y2="${y(max * k)}"/><text x="${pad.l - 6}" y="${y(max * k) + 4}" text-anchor="end">${int(max * k)}</text>`).join('');
     days.forEach((r, i) => {
-      const cx = pad.l + (i + .5) * w / n; let top = pad.t + h;
+      const cx = xPos(i); let top = pad.t + h;
       out += `<g${grow ? ` class="tp-grow" style="animation-delay:${i * 25}ms"` : ''}>`;
       for (const k of keys) {
         const v = known(r.v?.[k.id]) ? r.v[k.id] : 0, ph = v / max * h;
@@ -121,15 +130,13 @@
         out += `<rect class="ag-seg" data-pick="${k.id}" x="${cx - bw / 2}" y="${top}" width="${bw}" height="${ph}" fill="${k.color}"><title>${esc(`${md(r.date)} ${k.name} ${int(v)} ${unit}`)}</title></rect>`;
       }
       out += '</g>';
-      const all = sum(r.v, keys), mine = f ? r.v?.[f] : null;
-      const label = f ? (known(mine) ? int(mine) : '') : all > 0 ? int(all) : '';
+      const allSum = sum(r.v, keys), mine = f ? r.v?.[f] : null;
+      const label = f ? (known(mine) ? int(mine) : '') : allSum > 0 ? int(allSum) : '';
       if (label !== '' && n <= 31) out += `<text class="ag-val${f ? ' is-focus' : ''}" x="${cx}" y="${top - 6}" text-anchor="middle"${f ? ` style="fill:${fam(f).color}"` : ''}>${label}</text>`;
-      // 最后一天总标；按间隔标的那天离最后一天太近（两个日期会挤成“11-2111-24”）就少标这一个
-      const tick = md(r.date);
-      if (i === n - 1 || i % step === 0 && (n - 1 - i) * w / n >= (tick.length > 5 ? 64 : 40)) out += `<text x="${cx}" y="${H - 7}" text-anchor="middle">${esc(tick)}</text>`;
     });
+    out += axis.ticks.map(t => `<text x="${t.tx}" y="${H - 7}" text-anchor="${t.anchor}">${esc(t.text)}${t.sub ? `<tspan x="${t.tx}" dy="13" style="font-size:10px;fill:#8a897f">${esc(t.sub)}</tspan>` : ''}</text>`).join('');
     out += `<line class="tp-axis" x1="${pad.l}" x2="${pad.l + w}" y1="${pad.t + h}" y2="${pad.t + h}"/>`;
-    return `<svg class="tp-chart ag-cols" viewBox="0 0 ${W} ${H}" role="img" aria-label="按天">${out}</svg>`;
+    return `<svg class="tp-chart ag-cols" viewBox="0 0 ${W} ${svgH}" role="img" aria-label="按天">${out}</svg>`;
   }
   const skillCount = (name, h, w) => {
     const n = w.rows.get(name)?.v[h.id];

@@ -318,6 +318,32 @@ def owner_payload(public, private):
     return payload['version'], encode()
 
 
+def _prune_owner_versions(output, *, keep=5, protect=()):
+    protected = set(protect)
+    current = output / 'current.json'
+    if current.is_file():
+        try:
+            ver = json.loads(current.read_bytes()).get('version')
+            if isinstance(ver, str) and re.fullmatch(r'G-[a-f0-9]{12}', ver):
+                protected.add(f'{ver}.json')
+        except (OSError, ValueError, TypeError, AttributeError):
+            pass
+    files = [p for p in output.iterdir()
+             if p.is_file() and not p.is_symlink() and re.fullmatch(r'G-[a-f0-9]{12}\.json', p.name)]
+    files.sort(key=lambda p: (p.stat().st_mtime_ns, p.name), reverse=True)
+    kept = {p.name for p in files if p.name in protected}
+    for p in files:
+        if len(kept) >= keep:
+            break
+        kept.add(p.name)
+    for p in files:
+        if p.name not in kept:
+            try:
+                p.unlink(missing_ok=True)
+            except OSError:
+                pass
+
+
 def write_owner(public, private, output, atomic_write_bytes):
     version, data = owner_payload(public, private)
     missing = missing_restricted(public, private)
@@ -327,6 +353,12 @@ def write_owner(public, private, output, atomic_write_bytes):
     for path in ([target, output / 'current.json'] if installable else [target]):
         if not path.is_file() or path.read_bytes() != data:
             atomic_write_bytes(path, data)
+        else:
+            try:
+                os.utime(path)
+            except OSError:
+                pass
+    _prune_owner_versions(output, keep=5, protect=(target.name,))
     return dict(version=version, sha256=sha256(data).hexdigest(), path=str(target),
                 missing_restricted=missing, installable=installable)
 

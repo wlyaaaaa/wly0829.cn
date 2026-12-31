@@ -186,6 +186,58 @@ class MonitorClassification(unittest.TestCase):
         finally:
             server.shutdown(); thread.join(); server.server_close()
 
+    def test_origin_fallback_drift_and_edge_error_alert_after_three_rounds(self):
+        at = monitor.datetime.now(monitor.timezone.utc).isoformat()
+        origin_response = MagicMock(status=200, headers={'X-Live-Edge-Error': 'visitor-index: TypeError: timeout'})
+        origin_response.__enter__.return_value = origin_response
+        origin_response.read.return_value = json.dumps(self.envelope(at=at)).encode()
+        with patch.object(monitor, 'urlopen', return_value=origin_response):
+            api_origin = monitor.probe(('api', monitor.URLS['api']))
+        self.assertEqual(api_origin['read_source'], 'origin')
+        self.assertEqual(api_origin['edge_error'], 'visitor-index: TypeError: timeout')
+
+        rows = self.rows()
+        rows[1] = api_origin
+        # Rounds 1 and 2 record fallback streak without degrading yet.
+        r1, c1 = monitor.build_receipt(rows, previous=None)
+        self.assertEqual((c1, r1['state'], r1['origin_fallback_streak'], r1['degraded']), (0, 'success', 1, False))
+        self.assertEqual(r1['edge_error'], 'visitor-index: TypeError: timeout')
+        self.assertNotIn('status', r1)
+
+        r2, c2 = monitor.build_receipt(rows, previous=r1)
+        self.assertEqual((c2, r2['state'], r2['origin_fallback_streak'], r2['degraded']), (0, 'success', 2, False))
+        self.assertNotIn('status', r2)
+
+        # Paused/warming rounds must not increment or falsely degrade.
+        paused_rows = self.rows()
+        paused_rows[1] = {'name': 'api', 'http': 503, 'valid': True, 'paused': True, 'warming': False, 'bytes': 10, 'seconds': 0.5}
+        rp, cp = monitor.build_receipt(paused_rows, previous=r2)
+        self.assertEqual((cp, rp['state'], rp['origin_fallback_streak'], rp['degraded']), (2, 'unknown', 2, False))
+        self.assertNotIn('status', rp)
+
+        # 3rd consecutive fallback round emits attention status & degrade fields compatible with automation/sources.py.
+        r3, c3 = monitor.build_receipt(rows, previous=rp)
+        self.assertEqual((c3, r3['state'], r3['origin_fallback_streak'], r3['degraded']), (0, 'success', 3, True))
+        self.assertEqual(r3['status'], 'attention')
+        self.assertEqual(r3['degrade_reason'], 'origin_fallback')
+        self.assertIn('连续 3 轮回退直连电脑源站', r3['note'])
+        self.assertIn('visitor-index: TypeError: timeout', r3['note'])
+
+        # Recovery to visitor-content resets streak and clears degrade/attention.
+        vc_response = MagicMock(status=200, headers={'X-Live-Source': 'visitor-content', 'X-Live-Visitor-Content-At': at})
+        vc_response.__enter__.return_value = vc_response
+        vc_response.read.return_value = json.dumps(self.envelope(at=at)).encode()
+        with patch.object(monitor, 'urlopen', return_value=vc_response):
+            api_vc = monitor.probe(('api', monitor.URLS['api']))
+        self.assertEqual(api_vc['read_source'], 'visitor-content')
+        self.assertNotIn('edge_error', api_vc)
+        rows_ok = self.rows()
+        rows_ok[1] = api_vc
+        r4, c4 = monitor.build_receipt(rows_ok, previous=r3)
+        self.assertEqual((c4, r4['state'], r4['origin_fallback_streak'], r4['degraded']), (0, 'success', 0, False))
+        self.assertNotIn('status', r4)
+        self.assertNotIn('degrade_reason', r4)
+
 
 if __name__ == '__main__':
     unittest.main()

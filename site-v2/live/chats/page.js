@@ -455,9 +455,20 @@
     function n(v, d, key, label, named = true) {
       const lead = named ? `${label} ` : '';
       if (d?.q === 'warming') return `${lead}<span class="row__sub">${U.waitCell(U.waitWord, label)}</span>`;
-      if (!Number.isFinite(v)) return `${lead}<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(state?.nextAt, d?.missing?.[key]?.text || d?.gap, state?.readFailed)}</span>`;
+      if (!Number.isFinite(v)) {
+        const gapVal = d?.missing?.[key]?.text || d?.gap || '';
+        const gapText = typeof gapVal === 'string' ? gapVal : U.fieldText ? U.fieldText(gapVal, viewer) : '';
+        if (!named && (v == null || typeof v === 'string' && gapText && v.trim() === gapText.trim())) {
+          const tip = gapText ? ` title="${esc(gapText)}"` : '';
+          return `<span class="row__sub"${tip} aria-label="${esc(label + '未确认')}">—</span>`;
+        }
+        return `${lead}<span class="row__sub">${v != null ? U.fieldHtml(v, { name: label, place: 'body' }) : U.offline?.() ? esc(U.offlineCardText()) : U.waitMissingHtml(state?.nextAt, d?.missing?.[key]?.text || d?.gap, state?.readFailed)}</span>`;
+      }
       const text = U.collectionText('', { ...d, lower_bound: [d?.lower_bound, d?.at_least, d?.isPartial].includes(true) }, v, key);
-      if (text === '至少 0') return `${lead}<span class="row__sub">${key === 'helpers' ? '帮手' : '对话'}数还确认不了</span>`;
+      if (text === '至少 0') {
+        const note = `${key === 'helpers' ? '帮手' : '对话'}数还确认不了`;
+        return `${lead}<span class="row__sub"${!named ? ` title="${esc(note)}" aria-label="${esc(note)}"` : ''}>${!named ? '—' : note}</span>`;
+      }
       const prefix = text.startsWith('至少 ') ? '至少 ' : '';
       return `${lead}${prefix}<strong>${U.fieldHtml(text.slice(prefix.length), { name: label, place: 'body' })}</strong>${key === 'manual_opened' ? ' 个' : ''}`;
     }
@@ -494,7 +505,18 @@
     U.html($('chat-counts'), counts);
     statLinks();
     const daysKnown = stats.days?.some(d => ['claude', 'gpt', 'antigravity'].some(k => Number.isFinite(d[k])));
-    daily.set(daysKnown ? { labels: stats.days.map(d => ({ text: U.date(d.at), note: d.q === 'partial' ? U.fieldText(d.gap, viewer) : '' })), values: Object.fromEntries(['claude', 'gpt', 'antigravity'].map(k => [k, stats.days.map(d => d[k] ?? null)])) } : null);
+    const dayKeys = (stats.days || []).map(d => beijingDay(d.at));
+    const bjYear = today.slice(0, 4);
+    const crossYear = dayKeys.some(k => k && k.slice(0, 4) !== bjYear) || new Set(dayKeys.map(k => k.slice(0, 4)).filter(Boolean)).size > 1;
+    daily.set(daysKnown ? { labels: stats.days.map((d, i) => {
+      const k = dayKeys[i], full = U.date(d.at);
+      return {
+        text: k ? k.slice(5) : full,
+        sub: crossYear && k && (i === 0 || k.slice(0, 4) !== dayKeys[i - 1]?.slice(0, 4)) ? k.slice(0, 4) : '',
+        title: k || full,
+        note: d.q === 'partial' ? U.fieldText(d.gap, viewer) : '',
+      };
+    }), values: Object.fromEntries(['claude', 'gpt', 'antigravity'].map(k => [k, stats.days.map(d => d[k] ?? null)])) } : null);
     if (!daysKnown) daily.wait(U.offline?.() ? U.offlineCardText() : U.collectionText('每天开的对话', stats));
   }
   U.onBeijingDayChange(() => {

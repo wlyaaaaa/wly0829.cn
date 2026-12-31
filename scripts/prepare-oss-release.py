@@ -89,7 +89,7 @@ class FinalizeCache:
     MAX_REWRITE_BYTES = 4 * 1024 * 1024
 
     def __init__(self, dist, full, timings):
-        self.dist = dist; self.path = ROOT/'site-astro/.cache'/('finalize-v2-'+hashlib.sha256(str(dist).encode()).hexdigest()[:16]+'.json')
+        self.dist = dist; self.path = ROOT/'.cache'/('finalize-v2-'+hashlib.sha256(str(dist).encode()).hexdigest()[:16]+'.json')
         self.identity = [str(dist), digest(__file__), digest(Path(oss_origins.__file__)), digest(Path(__file__).with_name('prepare-home-entry-links.py'))]
         try: previous = read(self.path) if not full else {}
         except (OSError, ValueError): previous = {}

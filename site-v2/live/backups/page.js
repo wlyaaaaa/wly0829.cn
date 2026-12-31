@@ -629,16 +629,23 @@
     };
     const hIssues = byDisk('h');
     const hUnknown = problems.filter(({s}) => cellOf(s.id, 'h')?.state === 'unknown' && !hMedia(s.h) && !hMedia(supplied) && !hSkipped(s.h) && !hSkipped(supplied));
-    cards.push(card('g', `G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, big(totals.g ? stamp(totals.g) : '没有副本日期记录', !!totals.g), issue(byDisk('g')) + gUnread));
+    cards.push(card('g', `G 盘${totals.g_partial ? '已核对的最新副本' : '最新副本'}`, totals.g ? `<b class="backup-ts">${tableText(stamp(totals.g).trim())}</b>` : big('没有副本日期记录', false), issue(byDisk('g')) + gUnread));
     const hRunAt = d.cold_run?.at || sets.find(s => hCopies.has(s.id) && Date.parse(s.h.copy_success_at) === Date.parse(supplied.h_latest_at))?.h.copy_success_at;
     const media = hMedia(supplied), skipped = hSkipped(supplied);
     const required = active.filter(g => g.members.some(s => s.h?.required));
     const confirmed = required.filter(g => g.members.every(s => !s.h?.required || hCopies.has(s.id) && cellOf(s.id,'h')?.state === 'complete'));
-    const run = hRunAt && Date.parse(hRunAt) !== Date.parse(supplied.h_skipped_at) ? `${stamp(hRunAt).trim()} ${d.cold_run?.title || (hIssues.length || hUnknown.length ? '核对' : '收完')}` : '';
-    const hText = media || run || (totals.h && `副本内容 ${stamp(totals.h)}`);
+    const runTime = hRunAt && Date.parse(hRunAt) !== Date.parse(supplied.h_skipped_at) ? stamp(hRunAt).trim() : '';
+    const runTitle = d.cold_run?.title || (hIssues.length || hUnknown.length ? '核对' : '收完');
+    const run = runTime ? `${runTime} ${runTitle}` : '';
+    const hBig = media ? big(media, true)
+      : runTime ? `<b class="backup-ts">${tableText(runTime)}</b>`
+      : totals.h ? `<b class="backup-ts">${tableText(stamp(totals.h).trim())}</b>`
+      : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`;
+    const hSubState = !media && runTime ? `<small class="backup-run-state">${esc(runTitle === '收完' ? '冷备已收完' : runTitle === '核对' ? '本轮冷备核对' : runTitle)}</small>`
+      : !media && !runTime && totals.h ? '<small class="backup-run-state">副本内容日期</small>' : '';
     const hCounts = required.length ? disclose(`<span class="backup-unit">${confirmed.length} / ${required.length} 类</span><span class="backup-unit">活跃资料</span><span class="backup-unit">已确认<span class="disclosure-chev" aria-hidden="true">›</span></span>`, hGroup('应备',required) + hGroup('上次确认有副本',confirmed), 'live-disclosure') : '';
-    cards.push(card('h','H 盘（按大类）', hText ? big(hText, true) : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`,
-      issue(hIssues) + (hUnknown.length ? `<small>${hUnknown.length} 项待确认</small>` : '') + hCounts + [skipped, media && run].filter(Boolean).map(t => `<small>${esc(t)}</small>`).join('')));
+    cards.push(card('h','H 盘（按大类）', hBig,
+      hSubState + issue(hIssues) + (hUnknown.length ? `<small>${hUnknown.length} 项待确认</small>` : '') + hCounts + [skipped, media && run].filter(Boolean).map(t => `<small>${esc(t)}</small>`).join('')));
     const pending = waiting(photos), readError = d.read_error === true;
     const pair = D.pair(photos), known = photos.sent != null && photos.total != null;
     const cloud = supplied.photos?.copy_evidence ? supplied.photos : sets.find(s => s.id === 'personal_media')?.photos;

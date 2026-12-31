@@ -224,25 +224,34 @@
       <section class="tp-panel lg-cell lg-stat-chart"><h2>近 7 天 · <span class="live-unit">新进 ${known(s.opened_7d ?? s.new7) ? int(s.opened_7d ?? s.new7) : gap()}</span> · <span class="live-unit">了结 ${known(s.closed_7d) ? int(s.closed_7d) : gap()}</span></h2>${pair}
         <p class="tp-legend"><span><i class="tp-swatch" style="background:#7a63e8"></i>新进</span><span><i class="tp-swatch" style="background:#00a650"></i>了结</span>${covFrom ? `<span>了结从 ${esc(when(covFrom))} 起才有记录，进出先不比</span>` : known(s.opened_7d) && known(s.closed_7d) ? `<span>${s.opened_7d > s.closed_7d ? '进的比出的多，在堆' : '出的不比进的少'}</span>` : ''}</p></section>
       <section class="tp-panel lg-cell lg-stat-chart"><h2>平均多久了结</h2><p class="tp-big lg-average">${known(avg) ? `${big(avg * unit.per, 'avg', unit.per === 1440 ? 'int' : 'dec')}<small>${unit.name}</small>` : s.closed_7d === 0 ? '近 7 天没有了结的事' : gap()}</p>
-        ${trend.filter(x => known(x.days)).length > 1 ? T.line({ series: [{ color: '#00a650', values: trend.map(x => known(x.days) ? x.days * unit.per : null) }], labels: trend.map(x => day(x.date + 'T12:00:00+08:00')), width: 300, height: 110, fmt: v => dec(v), draw: !drawn }) + `<p class="tp-small">每天往前 7 天的平均，单位${unit.name}；没有了结的日子空着。</p>` : '<p class="tp-small">只算近 7 天了结的，从 AI 接手算到了结。</p>'}</section>
+        ${trend.filter(x => known(x.days)).length > 1 ? T.line({ series: [{ color: '#00a650', values: trend.map(x => known(x.days) ? x.days * unit.per : null) }], labels: trend.map(x => ({ text: typeof x.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date.slice(5) : day(x.date + 'T12:00:00+08:00'), year: typeof x.date === 'string' && /^\d{4}-/.test(x.date) ? x.date.slice(0, 4) : '', title: day(x.date + 'T12:00:00+08:00') })), width: 300, height: 110, labelFontSize: 12.5, fmt: v => dec(v), draw: !drawn }) + `<p class="tp-small">每天往前 7 天的平均，单位${unit.name}；没有了结的日子空着。</p>` : '<p class="tp-small">只算近 7 天了结的，从 AI 接手算到了结。</p>'}</section>
       <section class="tp-panel lg-cell lg-oldest"><h2>跟得最久</h2>${oldest ? `<p class="lg-oldest__t">${link(oldest.href, F(titleOf(oldestItem), '事项标题'))}${titleMark(oldestItem)}</p>
         <p class="tp-big">${big(oldest.days ?? oldest.age_days, 'oldest')}<small>天</small></p><p class="tp-small lg-oldest__n">${dots}${readingNote(oldestAt)}</p>` : `<p class="tp-empty">${s.oldest_text != null && U.fieldText(s.oldest_text, viewer).trim() && !(open > 0) ? F(s.oldest_text, '跟得最久') : s.open === 0 ? '没有未了结的事' : gap()}</p>`}</section></div>`;
   }
   function pairBars(days) {
     const today = T.dayKey(new Date(Date.now()).toISOString());
     const max = T.niceMax(Math.max(1, ...days.flatMap(x => [x.opened || 0, x.closed || 0])));
-    const W = 330, H = 140, pad = { l: 22, r: 4, t: 16, b: 22 }, w = W - pad.l - pad.r, h = H - pad.t - pad.b, n = days.length, bw = Math.min(14, w / n / 2.6);
+    const W = 368, H = 140, padL = 22, padR = 4, w = W - padL - padR, n = Math.max(1, days.length);
+    const xPos = i => padL + (i + .5) * w / n;
+    const labels = days.map(x => ({
+      text: x.date === today ? '今天' : typeof x.date === 'string' && /^\d{4}-\d\d-\d\d$/.test(x.date) ? x.date.slice(5) : day(x.date + 'T12:00:00+08:00'),
+      year: typeof x.date === 'string' && /^\d{4}-/.test(x.date) ? x.date.slice(0, 4) : '',
+      title: x.date === today ? '今天' : day(x.date + 'T12:00:00+08:00'),
+    }));
+    const axis = T.axisTicks(labels, { x: xPos, width: W, fontSize: 14, subFontSize: 10, minGap: 4 });
+    const extraB = axis.hasSub ? 14 : 0, svgH = H + extraB;
+    const pad = { l: padL, r: padR, t: 16, b: 22 + extraB }, h = svgH - pad.t - pad.b, bw = Math.min(14, w / n / 2.6);
     let out = [0, 1].map(f => `<line class="tp-gridline" x1="${pad.l}" x2="${pad.l + w}" y1="${pad.t + h - f * h}" y2="${pad.t + h - f * h}"/><text x="${pad.l - 5}" y="${pad.t + h - f * h + 4}" text-anchor="end">${int(max * f)}</text>`).join('');
     days.forEach((x, i) => {
-      const cx = pad.l + (i + .5) * w / n;
+      const cx = xPos(i);
       [[x.opened, '#7a63e8', -1], [x.closed, '#00a650', 1]].forEach(([v, c, side]) => {
         const bh = (v || 0) / max * h, bx = cx + (side < 0 ? -bw - 1 : 1);
         out += `<rect class="tp-grow" style="animation-delay:${i * 50}ms" x="${bx}" y="${pad.t + h - bh}" width="${bw}" height="${bh}" fill="${c}" rx="1.5"/>`;
         if (known(v)) out += `<text class="tp-val" x="${bx + bw / 2}" y="${pad.t + h - bh - 3}" text-anchor="middle">${int(v)}</text>`;
       });
-      out += `<text x="${cx}" y="${H - 5}" text-anchor="middle">${esc(x.date === today ? '今天' : day(x.date + 'T12:00:00+08:00'))}</text>`;
     });
-    return `<svg class="tp-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="近 7 天每天新进和了结">${out}</svg>`;
+    out += axis.ticks.map(t => `<text x="${t.tx}" y="${H - 5}" text-anchor="${t.anchor}">${esc(t.text)}${t.sub ? `<tspan x="${t.tx}" dy="13" style="font-size:10px;fill:#8a897f">${esc(t.sub)}</tspan>` : ''}</text>`).join('');
+    return `<svg class="tp-chart" viewBox="0 0 ${W} ${svgH}" role="img" aria-label="近 7 天每天新进和了结">${out}</svg>`;
   }
 
   // —— 筛选按钮：全部｜约好再查的｜修理暂缓的。点了下面“欠着”“放着”两块只列这一种，只在页面里筛、不调后台；网址 ?kind=promised|repair 进来先选好 ——
@@ -349,9 +358,36 @@
     }
     const span = to - from, x = t => Math.max(0, Math.min(100, (t - from) / span * 100));
     const ticks = []; for (let t = from + DAY - (from + 8 * 3600000) % DAY; t <= to; t += DAY) ticks.push(t);
-    const hasYearTick = ticks.some(t => day(new Date(t).toISOString()).length > 5);
-    const step = Math.ceil(ticks.length / (hasYearTick ? 8 : 14));
-    const axis = `<div class="lg-axis${hasYearTick ? ' lg-axis--wide' : ''}">${ticks.map((t, i) => i % step ? '' : `<span style="left:${x(t)}%">${esc(day(new Date(t).toISOString()))}</span>`).join('')}</div>`;
+    const tickLabels = ticks.map(t => {
+      const k = T.dayKey(new Date(t).toISOString());
+      return { text: k.slice(5), year: k.slice(0, 4), title: k };
+    });
+    // board.css 的 @container (max-width: 360px) 会自动隐去偶数格；窄轨时预留偶数隐藏因子，避免双重抽稀或漏掉年界格
+    const effW = laneW <= 360 ? Math.max(laneW * 2, 480) : laneW;
+    const axisInfo = T.axisTicks(tickLabels, {
+      x: i => x(ticks[i]) * effW / 100,
+      width: effW,
+      fontSize: 12,
+      subFontSize: 9.5,
+      minGap: 16,
+      maxTicks: Math.max(3, Math.min(12, Math.floor(effW / 60))),
+      forceLast: false,
+    });
+    const visibleTick = idx => laneW <= 240 ? idx % 6 === 0 : laneW <= 360 ? idx % 2 === 0 : true;
+    let shownAxisYear = '';
+    const axisSpans = axisInfo.ticks.map((t, idx) => {
+      let sub = t.sub;
+      if (axisInfo.hasSub && t.year) {
+        if (visibleTick(idx)) {
+          sub = !shownAxisYear || t.year !== shownAxisYear ? t.year : '';
+          shownAxisYear = t.year;
+        }
+      }
+      const pct = x(ticks[t.i]);
+      const align = t.anchor === 'start' ? ';translate:0 0' : t.anchor === 'end' ? ';translate:-100% 0' : '';
+      return `<span style="left:${pct.toFixed(2)}%${align};line-height:14px;text-align:center" title="${esc(t.title)}">${esc(t.text)}${sub ? `<small style="display:block;font-size:9.5px;line-height:12px;color:#8a897f">${esc(sub)}</small>` : ''}</span>`;
+    });
+    const axis = `<div class="lg-axis"${axisInfo.hasSub ? ' style="height:28px"' : ''}>${axisSpans.join('')}</div>`;
     const rightRoom = laneW * (100 - x(now)) / 100;
     const row = (it, group) => {
       const acc = stamp(it.accepted), nx = stamp(nextOf(it)), over = it.overdue || (nx && nx <= now);
@@ -872,7 +908,13 @@
       if (n && i === peak) bar.dataset.top = int(n); else delete bar.dataset.top;
     });
     const ticks = [0, 1, 2, 3].map(k => Math.round(k * days / 3));
-    put(boxOf.axis, ticks.map(i => `<span style="left:${(i + .5) / (days + 1) * 100}%">${esc(day(dayOf(today - days + i)))}</span>`).join(''));
+    const repLabels = ticks.map(i => {
+      const k = T.dayKey(dayOf(today - days + i));
+      return { text: k.slice(5), year: k.slice(0, 4), title: k };
+    });
+    const repAxis = T.axisTicks(repLabels, { x: idx => (ticks[idx] + .5) / (days + 1) * 300, width: 300, fontSize: 12.5, subFontSize: 9.5, minGap: 8 });
+    if (boxOf.axis.style) boxOf.axis.style.height = repAxis.hasSub ? '30px' : '';
+    put(boxOf.axis, repAxis.ticks.map(t => `<span style="left:${(ticks[t.i] + .5) / (days + 1) * 100}%;line-height:14px;text-align:center" title="${esc(t.title)}">${esc(t.text)}${t.sub ? `<small style="display:block;font-size:9.5px;line-height:12px;color:#8a897f">${esc(t.sub)}</small>` : ''}</span>`).join(''));
     const byDay = new Map(), at = n => byDay.get(n) || byDay.set(n, { n: 0, events: [] }).get(n);
     bars.forEach((n, i) => { if (n) at(today - days + i).n = n; });
     for (const e of events) if (stamp(e.at)) at(dayNo(stamp(e.at))).events.push(e);

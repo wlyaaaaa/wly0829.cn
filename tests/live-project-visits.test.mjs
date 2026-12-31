@@ -135,7 +135,8 @@ test('边缘外探、源码更新与真实部署各用自己的时刻，旧回�
     ';edgeRelease', { window: { Live }, esc: String });
   const row = { state: 'ok', at: '12:30', source_commit_at: '12:00', source_commit_message: '改进转发' };
   const draw = () => render(row, '11:30', [], 'ok').split('</li>')[1];
-  assert.match(draw(), /EdgeOne.*上次发布 12:30/);
+  assert.match(draw(), /历史边缘节点.*上次发布 12:30/);
+  assert.doesNotMatch(draw(), /EdgeOne/);
   row.provider = 'cloudflare';
   assert.match(draw(), /Cloudflare 边缘.*线上正常 · 12:30.*源码最近更新 12:00（改进转发）/);
   assert.doesNotMatch(draw(), /发布|部署/);

@@ -707,12 +707,17 @@
     const seen = new Set(sentences([...pageNotes, d?.why, ...otherGroups.map(g => g.reason || g.why)]));
     const legacyNotes = sentences([oldSummary?.reason || oldSummary?.why, ...[].concat(oldSummary?.note || [])]).filter(s => !seen.has(s));
     const faults = d?.app_crashes;
-    const confirmedCrashes = d ? (Number.isFinite(faults?.count)
-      ? `${U.isStale(d) ? '上次记录：' : ''}应用崩溃 ${faults.q === 'partial' ? '至少 ' : ''}${faults.count} 次 · Windows 记录 ${windowText(faults.window)}`
-      : faults?.gap || 'Windows 应用崩溃次数待补') : '';
-    const notes = [...new Set([...pageNotes, ...legacyNotes, confirmedCrashes].filter(Boolean))].filter(s => !otherGroups.some(g => ['red', 'yellow'].includes(g.level) && g.reason === s));
-    const note = document.getElementById('hero').querySelector('[data-part="note"]'); note.hidden = !notes.length;
-    U.html(note, notes.map((s) => `<span>${U.esc(s)}</span>`).join(''));
+    const crashCount = Number.isFinite(faults?.count) ? faults.count : null;
+    const crashStale = U.isStale(d);
+    const crashTone = crashCount == null || crashStale ? 'gray' : crashCount === 0 ? 'ok' : 'amber';
+    const confirmedCrashes = d ? (crashCount != null
+      ? `${crashStale ? '上次记录 · ' : ''}Windows 事件日志 · ${windowText(faults.window)}${crashCount === 0 && faults.q !== 'partial' ? '无应用崩溃（0 次）' : `应用崩溃 ${faults.q === 'partial' ? '至少 ' : ''}${crashCount} 次`}`
+      : `Windows 事件日志 · ${faults?.gap || '应用崩溃次数待补'}`) : '';
+    const plainNotes = [...new Set([...pageNotes, ...legacyNotes].filter(Boolean))].filter(s => !otherGroups.some(g => ['red', 'yellow'].includes(g.level) && g.reason === s));
+    const note = document.getElementById('hero').querySelector('[data-part="note"]');
+    note.hidden = !plainNotes.length && !confirmedCrashes;
+    U.html(note, plainNotes.map((s) => `<span>${U.esc(s)}</span>`).join('')
+      + (confirmedCrashes ? `<span class="security-crash-pill" data-tone="${crashTone}"><i class="security-crash-pill__dot" aria-hidden="true"></i>${U.esc(confirmedCrashes)}</span>` : ''));
     const s = d?.summary; S.finish({ ...d, impersonation: { q: s?.q, partial: s?.partial, gap: s?.gap, impersonation: s?.impersonation, unsigned: s?.unsigned, records: d?.audits?.impersonation }, audit: { counts: { q: s?.q, partial: s?.partial, gap: s?.gap, elevated: s?.elevated, crashes: s?.crashes, short_lived: s?.short_lived }, rows: d?.audits } });
     if (d && initial) {
       initial = false;

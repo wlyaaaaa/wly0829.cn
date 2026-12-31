@@ -946,8 +946,32 @@
       });
       svg.append(body);
       xs.style.paddingLeft = `${PAD.left}px`;
-      const labelStep = opts.labelWidth ? Math.max(1, Math.ceil(opts.labelWidth / band)) : 1;
-      html(xs, data.labels.map((l, i) => `<span class="vz-bars__lab">${(n - 1 - i) % labelStep ? '' : `${esc(l.text)}${l.sub ? `<small>${esc(l.sub)}</small>` : ''}`}</span>`).join(''));
+      const curYear = String(bj(new Date(window.Live?.clock?.() ?? Date.now()).getTime() / 1000).getUTCFullYear());
+      const estLab = s => [...String(s ?? '')].reduce((a, c) => a + (/[\u3400-\u9fff\u3000-\u303f\uff00-\uffef]/.test(c) ? 12.2 : 7.4), 0);
+      const parsed = data.labels.map(l => {
+        const text = String(l?.text ?? ''), sub = String(l?.sub ?? '');
+        const m = /^(\d{4})-(\d{2}-\d{2})$/.exec(text);
+        const tm = /^\d{4}-\d{2}-\d{2}/.exec(String(l?.title ?? ''));
+        const year = m ? m[1] : /^\d{4}$/.test(sub) ? sub : tm ? tm[0].slice(0, 4) : '';
+        return { text: m ? m[2] : text, sub, year, autoYear: Boolean(m) || /^\d{4}$/.test(sub) };
+      });
+      const anyFull = parsed.some(p => p.autoYear && p.year && p.year !== curYear) || new Set(parsed.filter(p => p.autoYear).map(p => p.year).filter(Boolean)).size > 1;
+      if (anyFull) {
+        for (const p of parsed) if (!p.year && (/^\d{2}-\d{2}$/.test(p.text) || p.text === '今天')) p.year = curYear;
+      }
+      const autoWidth = Math.max(0, ...parsed.map(p => Math.max(estLab(p.text), estLab(p.sub)))) + 6;
+      const needWidth = Math.max(opts.labelWidth || 0, autoWidth);
+      const labelStep = Math.max(1, Math.ceil(needWidth / band));
+      let shownYear = '';
+      html(xs, parsed.map((p, i) => {
+        if ((n - 1 - i) % labelStep) return '<span class="vz-bars__lab"></span>';
+        let sub = p.sub;
+        if (anyFull && p.year) {
+          if (!sub || /^\d{4}$/.test(sub)) sub = !shownYear || p.year !== shownYear ? p.year : '';
+          shownYear = p.year;
+        }
+        return `<span class="vz-bars__lab">${esc(p.text)}${sub ? `<small>${esc(sub)}</small>` : ''}</span>`;
+      }).join(''));
       point(hover);
     }
     function point(i) {
