@@ -58,6 +58,7 @@
   const view = Object.hasOwn(VIEW, params.get('view') || '') ? params.get('view') : '';
   const query = { ...(project ? { project } : {}), ...(view ? { view } : {}) };
   const field = view ? 'items' : 'history';
+  let initialCursor = /^\d{1,6}$/.test(params.get('cursor') || '') ? Math.min(Number(params.get('cursor')), 500) : 0;
   let first, reading, failed = false, depth = 0, blockedHead, pendingRealign = null;
   // 只记阅读位置和已展开的范围。历史返回重建文档时，等本版首段确认后再补读，不把正文放进历史。
   const back = window.performance?.getEntriesByType?.('navigation')[0]?.type === 'back_forward';
@@ -1221,13 +1222,18 @@
       failed = false;
       clearDetails();
       if (denied || state?.data) { resume = null; stopRestore(); }
+      if (denied || next.readFailed || next.meta?.readFailed || next.phase === 'gone' || state?.data) initialCursor = 0;
       if (denied || !next.data) return show({ ...next, data: null });
       if (resume && resume.audience === Live.navigationAudience?.()) {
         depth = resume.depth;
         returnDepth = depth || list(next.data[field]).length;
         showAll = resume.showAll;
-      } else restoreY = null;
+      } else {
+        restoreY = null;
+        if (initialCursor > 0) depth = Math.max(depth, initialCursor + 1);
+      }
       resume = null;
+      initialCursor = 0;
       show(next);
     }
     if (first && cutoff(next) === cutoff(first) && next.meta?.source === first.meta?.source &&

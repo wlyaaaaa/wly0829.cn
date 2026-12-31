@@ -215,7 +215,7 @@
     }
     return { s, fault, reason: issues.join('；'), tone: red ? 'red' : issues.length ? 'amber' : '', waiting, waits, pendingH };
   }
-  const disclose = (face, body) => body ? `<details class="backup-info"><summary>${face}</summary>${body}</details>` : face;
+  const disclose = (face, body, cls = '') => body ? `<details class="backup-info"><summary${cls ? ` class="${cls}"` : ''}>${face}</summary>${body}</details>` : face;
   function photoCounts(cloud) {
     return [cloud.waiting > 0 && `${D.count(cloud, 'waiting')} 排队`, cloud.stable > 0 && `${D.count(cloud, 'stable')} 等稳定`,
       cloud.unconfirmed > 0 && `${cloud.unconfirmed} 等核对`, cloud.external_unreadable > 0 && `${cloud.external_unreadable} 读不到`,
@@ -608,7 +608,8 @@
       local:'M3 4h18v13H3z M12 17v3 M8 20h8 M3 14h18',
       google:'M6 18a4.5 4.5 0 0 1 .3-9A6 6 0 0 1 18 9a4.5 4.5 0 1 1 0 9z',
     };
-    const card = (key, label, value, extra = '', href = '', brandHtml = '') => `<div class="backup-${key}">${brandHtml ? `<span class="backup-summary-brand" aria-hidden="true">${brandHtml}</span>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>`}<div><span>${href ? `<a href="${esc(route(href))}">${esc(label)} ›</a>` : esc(label)}</span>${value}${extra}</div></div>`;
+    const cardLabel = text => esc(text).replace(/（[^（）]+）$/u, m => `<span class="backup-unit">${m}</span>`);
+    const card = (key, label, value, extra = '', href = '', brandHtml = '') => `<div class="backup-${key}">${brandHtml ? `<span class="backup-summary-brand" aria-hidden="true">${brandHtml}</span>` : `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[key]}"/></svg>`}<div><span>${href ? `<a href="${esc(route(href))}">${cardLabel(label)} ›</a>` : cardLabel(label)}</span>${value}${extra}</div></div>`;
     function requiredUnread() {
       // G 盘三个数各说各的（M382）：required_missing 确认没有副本，required_unconfirmed 副本这一轮没核对成，
       // required_unread 只是副本没记内容日期、照样核过有副本，不写成“没确认有副本”（M849）；没给的不写
@@ -632,7 +633,7 @@
     const confirmed = required.filter(g => g.members.every(s => !s.h?.required || hCopies.has(s.id) && cellOf(s.id,'h')?.state === 'complete'));
     const run = hRunAt && Date.parse(hRunAt) !== Date.parse(supplied.h_skipped_at) ? `${stamp(hRunAt).trim()} ${d.cold_run?.title || (hIssues.length || hUnknown.length ? '核对' : '收完')}` : '';
     const hText = media || run || (totals.h && `副本内容 ${stamp(totals.h)}`);
-    const hCounts = required.length ? disclose(`${confirmed.length} / ${required.length} 类活跃资料已确认`, hGroup('应备',required) + hGroup('上次确认有副本',confirmed)) : '';
+    const hCounts = required.length ? disclose(`<span class="backup-unit">${confirmed.length} / ${required.length} 类</span><span class="backup-unit">活跃资料</span><span class="backup-unit">已确认<span class="disclosure-chev" aria-hidden="true">›</span></span>`, hGroup('应备',required) + hGroup('上次确认有副本',confirmed), 'live-disclosure') : '';
     cards.push(card('h','H 盘（按大类）', hText ? big(hText, true) : `<small>${U.waitMissingHtml(nextAt, '', failedRead)}</small>`,
       issue(hIssues) + (hUnknown.length ? `<small>${hUnknown.length} 项待确认</small>` : '') + hCounts + [skipped, media && run].filter(Boolean).map(t => `<small>${esc(t)}</small>`).join('')));
     const pending = waiting(photos), readError = d.read_error === true;

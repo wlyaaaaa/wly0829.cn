@@ -20,10 +20,50 @@
   // 一句话结尾带等数记号的（“项目变化正在重试”“等你的事 · 加载中”“上次记录于 09:12，正在重试”）：前半照写，记号换成细条。
   const tailWait = /^([\s\S]*?\S)\s*(?:[·，,：:]\s*)?(加载中|正在重试)[…。]*$/;
   // 等数的细条、整块一行各自按秒走字：读失败数“N 秒后再读”，整块等过 10 秒写“还在读，已等 N 秒”。同一块重画时接着原来的时刻算。
+  // 页签在后台时暂停走字、回前台时把已等起点往后挪这段隐藏时长（绝对目标时刻 data-wait-at 不动）。
   const waitBorn = new Map();
-  let waitTimer = 0;
+  let waitTimer = 0, idleTimer = 0, idleRoots = null;
+  const stopTimer = id => { if (id && typeof clearTimeout === 'function') clearTimeout(id); };
+  const isHidden = () => typeof document !== 'undefined' && !!document?.hidden;
+  let hiddenSince = isHidden() ? Date.now() : 0;
+  function revealIdle() {
+    idleTimer = 0;
+    const roots = idleRoots; idleRoots = null;
+    if (!roots) return;
+    for (const r of roots) for (const el of r.querySelectorAll('[data-wait] > .wait[data-mode="idle"]')) el.dataset.mode = 'read';
+  }
+  function scheduleIdleReveal(delay) {
+    if (idleTimer || !idleRoots || isHidden()) return;
+    idleTimer = setTimeout(revealIdle, Math.max(0, delay));
+  }
+  function syncHidden() {
+    const now = Date.now();
+    if (isHidden()) {
+      if (!hiddenSince) hiddenSince = now;
+      stopTimer(waitTimer); waitTimer = 0;
+      stopTimer(idleTimer); idleTimer = 0;
+      return true;
+    }
+    if (!hiddenSince) return false;
+    const delta = Math.max(0, now - hiddenSince);
+    hiddenSince = 0;
+    if (delta) {
+      for (const entry of waitBorn.values()) {
+        entry.born = Math.min(now, entry.born + delta);
+        entry.seen = Math.min(now, entry.seen + delta);
+      }
+      if (typeof document?.querySelectorAll === 'function') {
+        for (const line of document.querySelectorAll('.wait[data-wait-born]')) {
+          const b = +line.dataset.waitBorn;
+          if (Number.isFinite(b)) line.dataset.waitBorn = String(Math.min(now, b + delta));
+        }
+      }
+    }
+    return false;
+  }
+  const waitClock = () => syncHidden() ? hiddenSince : Date.now();
   const bornOf = key => {
-    const now = Date.now(), was = waitBorn.get(key);
+    const now = waitClock(), was = waitBorn.get(key);
     const entry = was && now - was.seen < 4000 ? was : { born: now };
     entry.seen = now;
     waitBorn.set(key, entry);
@@ -42,9 +82,11 @@
     return age >= WAIT_SLOW ? lead + '还在读，已等 ' + waited(age) : '正在读' + name;
   }
   function tickWaits() {
-    waitTimer = 0;
+    stopTimer(waitTimer); waitTimer = 0;
+    if (syncHidden() || typeof document?.querySelectorAll !== 'function') return;
     let delay = Infinity;
     for (const node of document.querySelectorAll('[data-wait-at]')) {
+      if (node.closest?.('.is-leaving')) continue;
       const at = node.dataset.waitAt, left = waitLeft(at);
       if (!left) { node.remove(); continue; }
       const text = (node.dataset.waitLead || '') + againSay(at);
@@ -52,9 +94,10 @@
       delay = Math.min(delay, waitTick(at));
     }
     for (const line of document.querySelectorAll('.wait[data-wait-born]')) {
+      if (line.closest?.('.is-leaving')) continue;
       const key = line.dataset.waitKey, entry = key && waitBorn.get(key) || { born: +line.dataset.waitBorn };
       if (key) { entry.seen = Date.now(); waitBorn.set(key, entry); }
-      const left = !!line.querySelector('[data-wait-at]'), retry = line.dataset.retry === '1', age = Date.now() - entry.born;
+      const left = !!line.querySelector('[data-wait-at]'), retry = line.dataset.retry === '1', age = Math.max(0, Date.now() - entry.born);
       const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again'
         : !key && age < WAIT_DELAY ? 'idle' : age >= WAIT_SLOW ? 'slow' : 'read';
       if ((!key || line.dataset.mode !== 'idle') && line.dataset.mode !== mode) line.dataset.mode = mode;
@@ -62,9 +105,14 @@
       if (say && say.textContent !== text) say.textContent = text;
       delay = Math.min(delay, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : 1000);
     }
-    if (Number.isFinite(delay)) waitTimer = setTimeout(tickWaits, delay);
+    if (Number.isFinite(delay) && !isHidden()) waitTimer = setTimeout(tickWaits, delay);
   }
-  const startWaits = delay => { if (!waitTimer) waitTimer = setTimeout(tickWaits, delay); };
+  const startWaits = delay => { if (syncHidden()) return; if (!waitTimer) waitTimer = setTimeout(tickWaits, delay); };
+  typeof document !== 'undefined' && document?.addEventListener?.('visibilitychange', () => {
+    if (syncHidden()) return;
+    scheduleIdleReveal(WAIT_DELAY);
+    tickWaits();
+  });
   function waitLeftHtml(nextAt) {
     const left = waitLeft(nextAt);
     if (!left) return '';
@@ -124,8 +172,9 @@
   }
   // 整块、列表区、卡片正文在等：灯、一句话和细条。跟宽卡 reading() 同一套说法：等过 10 秒写已等多久，读失败写几秒后再读，久了写读了多久。
   function waitLine(text = waitWord, name = '', nextAt = null, startedAt) {
+    const now = waitClock();
     const retry = isAgain(text), left = retry && waitLeft(nextAt), key = startedAt == null ? name || '·' : '';
-    const born = startedAt ?? bornOf(key), age = Date.now() - born;
+    const born = startedAt != null ? (hiddenSince ? Math.min(now, startedAt) : startedAt) : bornOf(key), age = Math.max(0, now - born);
     const mode = left ? age >= WAIT_LONG ? 'long' : 'retry' : retry ? 'again'
       : !key && age < WAIT_DELAY ? 'idle' : age >= WAIT_SLOW ? 'slow' : 'read';
     startWaits(mode === 'idle' ? Math.min(1000, WAIT_DELAY - age) : 1000);
@@ -176,13 +225,16 @@
   // 静态 HTML 里先占位的地方写 <span data-wait></span>（整块写 data-wait="line"），打开页面时画成共用样子，前 2.5 秒先不显。
   function paintWaits(root = document) {
     const idle = performance.now() < WAIT_DELAY;
+    let painted = false;
     for (const el of root.querySelectorAll('[data-wait]:empty')) {
       el.innerHTML = el.dataset.wait === 'line' ? waitLine(waitWord, el.dataset.waitName || '') : waitCell(waitWord, el.dataset.waitName || '');
       if (idle) el.firstElementChild.dataset.mode = 'idle';
+      painted = true;
     }
-    if (idle) setTimeout(() => {
-      for (const el of root.querySelectorAll('[data-wait] > .wait[data-mode="idle"]')) el.dataset.mode = 'read';
-    }, WAIT_DELAY - performance.now());
+    if (idle && painted) {
+      (idleRoots ||= new Set()).add(root);
+      scheduleIdleReveal(WAIT_DELAY - performance.now());
+    }
   }
   const waitLeft = at => Math.max(0, Math.ceil((Date.parse(at || '') - Date.now()) / 1000)) || 0;
   // 页眉和卡片按同一次读取时刻的秒界跳字。

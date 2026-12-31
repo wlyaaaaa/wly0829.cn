@@ -47,7 +47,9 @@
   const words = text => esc(text).replace(/(?:桌面 \d[\d,]*|(?:(?:主机|笔记本)?截至 |下次 )?(?:\d{4}年)?\d{1,2}月\d{1,2}日(?: \d\d:\d\d)?|\d\d-\d\d(?: \d\d:\d\d)?|(?:· )?\d[\d,.]* (?:[KMGT]?B|个文件|分钟|次|条|个)|状态读取|实时记录|定时检查)/g,
     word => '<span class="pc-nowrap">' + word + '</span>');
   const small = (text, cls = '') => text ? '<small class="pc-small' + cls + '">' + words(text) + '</small>' : '';
-  const signalWords = text => keepParts(Array.isArray(text) ? text : text.split(' · '));
+  const signalWords = text => U.dottedParts((Array.isArray(text) ? text : String(text).split(' · '))
+    .filter(Boolean)
+    .map(part => part.length <= 10 ? `<span class="live-parts__keep">${esc(part)}</span>` : words(part)));
   const signalSmall = text => text ? `<small class="pc-small">${signalWords(text)}</small>` : '';
   const row = (head, body, foot = '') => '<div class="pc-row"><p class="pc-row__head">' + head + '</p>' + (body || U.ghost.value()) + foot + '</div>';
   const paragraph = (text, cls = '') => text ? '<p' + (cls ? ' class="' + cls + '"' : '') + '>' + words(text) + '</p>' : '';

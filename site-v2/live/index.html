@@ -18,11 +18,6 @@
   position: absolute; left: calc(50% + 21px); font-size: min(12px, .85em); letter-spacing: 0;
 }
 /* 和电脑页一样，滚过正文时底色随顶栏移动，只淡出导航字。 */
-/* 1280 附近字体和读数胶囊先后到达时，先给站名留出完整字宽，再由共用页眉按整行缩放。 */
-@media (min-width: 1240px) and (max-width: 1319px) {
-  #topbar .brand { min-width: max-content; }
-  #topbar .brand__word { flex: none; }
-}
 #topbar[data-state="compact"] .topbar__glass { background-color: var(--paper); }
 #topbar[data-state="compact"] { opacity: 1; }
 #topbar[data-state="compact"] :is(.topbar__group, .brand) { transition: opacity .28s ease; }

@@ -1,6 +1,10 @@
 // 只响应图片真正的 error；慢请求一直等待，不设加载超时，也不重复下载。
 (() => {
-  const enableFont = link => { if (link instanceof HTMLLinkElement && link.hasAttribute('data-async-font') && link.media !== 'all') link.media = 'all'; };
+  const enableFont = link => {
+    if (!(link instanceof HTMLLinkElement) || !link.hasAttribute('data-async-font') || link.media === 'all') return;
+    link.media = 'all';
+    document.getElementById('topbar')?.dispatchEvent?.(new Event('topbar:font'));
+  };
   for (const link of document.querySelectorAll('link[data-async-font]')) {
     if (link.sheet) enableFont(link);
     else { link.addEventListener('load', () => enableFont(link), { once: true }); link.addEventListener('error', () => enableFont(link), { once: true }); }
@@ -78,10 +82,14 @@
   // 量这行字有多宽、每个字母离灯多远（字体载入后、窗口变了都重量一次）
   function measure() {
     const first = chars[0];
-
+    if (!first) return;
     const base = first.offsetLeft;
-    const w = line.offsetWidth;
-    if (!w) return;
+    const rawZoom = typeof getComputedStyle === 'function' ? parseFloat(getComputedStyle(bar).zoom) : 1;
+    const zoom = rawZoom > 0 ? rawZoom : 1;
+    const rectW = typeof line.getBoundingClientRect === 'function' ? line.getBoundingClientRect().width / zoom : 0;
+    const rawW = Math.max(line.scrollWidth || 0, line.offsetWidth || 0, rectW || 0);
+    if (!rawW) return;
+    const w = Math.ceil(rawW) + 2;
     word.style.setProperty('--w', w + 'px');
     for (const ch of chars) {
       ch.style.setProperty('--dx', (ch.offsetLeft - base + ch.offsetWidth / 2 + 6).toFixed(1));
@@ -95,17 +103,19 @@
   const NAME_GAP = 11;   // 和 topbar.css 里 .brand__word 的 margin-left 一样
   function fit() {
     const w = parseFloat(word.style.getPropertyValue('--w'));
-    if (!w || groups.length !== 2 || !brand) return;
+    if (!w || groups.length !== 2 || !brand || typeof getComputedStyle !== 'function' || !document.documentElement) return;
     const bs = getComputedStyle(bar), br = getComputedStyle(brand);
     const inset = (parseFloat(bs.left) || 0) + (parseFloat(bs.right) || 0);
-    const frame = inset + parseFloat(bs.paddingLeft) + parseFloat(bs.paddingRight);
-    const gaps = 2 * parseFloat(bs.columnGap);
-    const zoom = parseFloat(bs.zoom) || 1;
+    const frame = inset + (parseFloat(bs.paddingLeft) || 0) + (parseFloat(bs.paddingRight) || 0);
+    const gaps = 2 * (parseFloat(bs.columnGap) || 0);
+    const rawZoom = parseFloat(bs.zoom);
+    const zoom = rawZoom > 0 ? rawZoom : 1;
     const [left, right] = groups.map(group => group.getBoundingClientRect().width / zoom);
-    const named = parseFloat(br.paddingLeft) + lamp.offsetWidth + NAME_GAP + w + parseFloat(br.paddingRight);
+    const named = (parseFloat(br.paddingLeft) || 0) + (lamp.offsetWidth || 0) + NAME_GAP + w + (parseFloat(br.paddingRight) || 0);
     const needed = Math.ceil(frame + left + named + right + gaps);
     // 按固定页眉实际拿到的窗口宽度算，包含两侧边距，但不把纵向滚动条的留白算进去。
-    const room = document.documentElement.clientWidth - 2;
+    const room = Math.min(document.documentElement.clientWidth, window.innerWidth || Infinity) - 2;
+    if (!(room > 0)) return;
     if (room >= needed) bar.style.removeProperty('--fit-zoom');
     // 放大时才容许取整误差。内容一旦超宽就重算，页眉连同站名一起缩。
     else if (needed * zoom > room + .01 || needed * zoom < room - 2) bar.style.setProperty('--fit-zoom', room / needed);
@@ -115,7 +125,9 @@
   function scheduleMeasure() {
     if (scheduled) return;
     scheduled = true;
-    requestAnimationFrame(() => { scheduled = false; measure(); });
+    const run = () => { scheduled = false; measure(); };
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(run);
+    else run();
   }
   const sized = new ResizeObserver(scheduleMeasure);
   sized.observe(line);
@@ -130,12 +142,37 @@
   let lastY = Math.max(0, window.scrollY);
   let ticking = false;
 
+  let animTimer = 0;
+  function clearAnim() {
+    if (typeof clearTimeout === 'function') clearTimeout(animTimer);
+    animTimer = 0;
+    delete bar.dataset.brandAnim;
+  }
+  word.addEventListener?.('transitionend', e => {
+    if (e.target === word && e.propertyName === 'width' && bar.dataset.state === 'full') clearAnim();
+  });
+
   function setState(next) {
     if (bar.dataset.state === next) return;
+    if (typeof clearTimeout === 'function') clearTimeout(animTimer);
+    animTimer = 0;
+    if (next === 'compact') {
+      bar.dataset.brandAnim = '1';
+      measure();
+      void word.offsetWidth; // 从页顶稳态切到数值 --w 再平滑收进灯里
+    } else {
+      bar.dataset.brandAnim = '1';
+    }
     bar.dataset.state = next;
     lamp.classList.remove('is-gulp', 'is-emit');
     void lamp.offsetWidth; // 让动画能重新播
     lamp.classList.add(next === 'compact' ? 'is-gulp' : 'is-emit');
+    if (next === 'full') {
+      if (typeof setTimeout === 'function') animTimer = setTimeout(clearAnim, 820);
+      else clearAnim();
+    } else {
+      delete bar.dataset.brandAnim;
+    }
   }
 
   function update() {
@@ -176,10 +213,17 @@
     requestAnimationFrame(update);
   }, { passive: true });
 
+  function loadBrandFont() {
+    try {
+      document.fonts?.load?.('900 20px SiteBrand')?.then(scheduleMeasure, () => {});
+    } catch {}
+  }
+  bar.addEventListener('topbar:font', () => { scheduleMeasure(); loadBrandFont(); });
   window.addEventListener('resize', scheduleMeasure);
   if (document.fonts) {
-    document.fonts.ready.then(scheduleMeasure);
-    document.fonts.addEventListener('loadingdone', scheduleMeasure);
+    document.fonts.ready?.then?.(scheduleMeasure, () => {});
+    document.fonts.addEventListener?.('loadingdone', scheduleMeasure);
+    loadBrandFont();
   }
   measure();
   update();

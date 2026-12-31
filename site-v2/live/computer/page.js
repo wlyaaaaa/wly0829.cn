@@ -1200,7 +1200,7 @@
       const g = auto ? { ...g0, chips: auto.chips, figures: auto.figures, line: () => auto.line, say: null, hero: null } : { ...g0 };
       const j = judge(g.key), pack = shownChartGroups.get(g.group);
       const level = j?.level || 'none';
-      if (g.key === 'long' && pack) g.chips = g.chips.filter(c => c.key === 'heat' || c.lines.some(l => hasSamples(series(l.id))));
+      if (g.key === 'long') g.chips = g.chips.filter(c => pack ? c.key === 'heat' || c.lines.some(l => hasSamples(series(l.id))) : c.key !== 'eff' || c.lines.some(l => hasSamples(series(l.id))));
       if (g.key === 'memory') {
         const capacityId = 'memory-capacity', history = hasSamples(series(capacityId));
         const hasCapacity = history || snapshot(capacityId, null)?.value != null;
@@ -1251,7 +1251,7 @@
       const chartWait = loading || waiting || revoked && !hasReadings;
       const wait = chartWait || waitingGuard(g.key);
       if (wait && !g.adaptive) card.readName = !chartWait ? '内存守护状态' : g.key === 'machine' ? '系统运行曲线'
-        : g.key === 'cpu' ? ' CPU 和显卡曲线' : `${g.name}曲线`;
+        : g.key === 'cpu' ? 'CPU 和显卡曲线' : `${g.name}曲线`;
       const ids = card.chips.flatMap(c => c.lines.map(l => l.id));
       let chartNote = b?.gap || b?.reason || (b?.empty ? b.text : '');
       if (chartNote === '没有记录') {
@@ -2001,7 +2001,7 @@
       // MCP 接口本身只认 AI 客户端，浏览器打开是一页 405；“MCP 地址”改去连接电脑页，那里写着地址和怎么连。
       const mcpPage = isMcp && !localLink && route(`/mcp/?pc=${x.id === 'secondary-mcp' ? 'sub' : 'main'}`);
       const label = localLink ? '连接电脑 ›' : isMcp ? 'MCP 地址和连法 ›' : href;
-      const link = href && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || (x.href || ['online', 'offline'].includes(x.state) || probed ? U.fieldHtml(x.href || missing(x, 'href'), { name: '连接地址' }) : '');
+      const link = (href || mcpPage) && (netViewer === 'owner' || x.visibility !== 'owner') ? `<a class="more" href="${esc(mcpPage || href)}" data-needs-pc>${esc(label)}</a>` : note || (x.href || (['online', 'offline'].includes(x.state) || probed) && (x.state !== 'online' || x.missing?.href || x.read_error) ? U.fieldHtml(x.href || missing(x, 'href'), { name: '连接地址' }) : '');
       const main = x.id === 'main-mcp';
       const observation = isMcp ? [[nameNote, stampText].filter(Boolean).join(' · '), link].filter(Boolean).join(' ')
         : [nameNote, stampText, link].filter(Boolean).join(' · ');

@@ -705,8 +705,9 @@
       if (to === card.rest && row.matches(':focus-within,:has(details[open],.chat-think__toggle[aria-expanded="true"])')) card.box._liveOpen();
       to.append(row);
     }
-    U.list(card.main, main, { keepRank: false });
-    U.list(card.rest, rest, { keepRank: false });
+    const animate = !card.el.classList.contains('lb-card--quiet');
+    U.list(card.main, main, { animate, keepRank: false });
+    U.list(card.rest, rest, { animate, keepRank: false });
     if (focused && card.el.contains(focused) && !focused.closest('.is-leaving') && document.activeElement !== focused) focused.focus({ preventScroll: true });
   }
   // 置顶链接按位置更新，按住时链接换了就不打开另一场。

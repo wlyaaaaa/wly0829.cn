@@ -184,6 +184,7 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
   justify-self: center;
   display: inline-flex;
   align-items: center;
+  min-width: max-content;
   height: 44px;
   padding: 0 12px;
   border-radius: 999px;
@@ -237,6 +238,7 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
 }
 
 .brand__word {
+  flex: none;
   display: inline-block;
   overflow-x: clip;
   width: var(--w, auto);
@@ -249,6 +251,13 @@ img[data-image-state="retry"],img[data-image-state="failed"] {opacity:0 !importa
   letter-spacing: -.014em;
   -webkit-font-smoothing: antialiased;
   transition: width .7s var(--ease) .06s, margin-left .7s var(--ease) .06s;
+}
+
+/* 停在页顶稳态时不裁站名也不拖宽，异步品牌字体换入后立即露全字；收放过渡照旧用数值 --w 动画。 */
+.topbar:not([data-state="compact"]):not([data-brand-anim]) .brand__word {
+  min-width: max-content;
+  overflow-x: visible;
+  transition: none;
 }
 
 .brand__word .ch {

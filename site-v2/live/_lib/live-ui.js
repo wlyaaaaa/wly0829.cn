@@ -1558,8 +1558,33 @@
   // 加载、连不上、关机的字由 live-client 给。关机灯变灰，重试照常在后台进行。
   // 连上后灯变绿、写“已连上”，右边的画照样在，约 2 秒后收走这一行；卡里没别的事就整张收起。
   // 页面原来的提醒列表（#notices）整个搬进这张卡，各条照旧由各页自己画、按钮和跳转不变；配对失效的说明也放成一行。
+  // 页签在后台时暂停已等时长与走字，切回前台扣掉隐藏时长后再继续（绝对目标倒计时不动）。
+  const perfNow = () => typeof performance === 'object' ? performance.now() : Date.now();
+  const pageHidden = () => typeof document !== 'undefined' && !!document?.hidden;
+  let hiddenAt = pageHidden() ? perfNow() : null, hiddenTotal = 0;
+  const visibleHooks = new Set();
+  function syncWaitHidden() {
+    const now = perfNow();
+    if (pageHidden()) {
+      if (hiddenAt == null) hiddenAt = now;
+      return true;
+    }
+    if (hiddenAt != null) {
+      hiddenTotal += Math.max(0, now - hiddenAt);
+      hiddenAt = null;
+    }
+    return false;
+  }
+  const waitNow = () => (syncWaitHidden() ? hiddenAt : perfNow()) - hiddenTotal;
   const CONN_ICON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"><path d="M19.47 11.35A7.5 7.5 0 1 1 15.17 5.2"/><path d="M19.16 7.06 16.07 .66 12.27 8.82Z" fill="currentColor" stroke-width=".8"/></svg>';
-  let connBack = 0, connNow = 'online', connPrimaryAt, connPrimaryPath, connWaitBorn, connWaitTick, bannerRead, bannerName;
+  let connBack = 0, connNow = 'online', connPrimaryAt, connPrimaryPath, connWaitBorn, connWaitTick, connWaitRun, bannerRead, bannerName;
+  typeof document !== 'undefined' && document?.addEventListener?.('visibilitychange', () => {
+    const hidden = syncWaitHidden();
+    if (hidden) {
+      if (connWaitTick) { clearTimeout(connWaitTick); connWaitTick = 0; }
+    } else if (connWaitRun) connWaitRun();
+    for (const hook of visibleHooks) hook(hidden);
+  });
   const pillHooks = new Set();   // 页眉读数按钮和连接条用同一份主读口状态
   const connStage = () => document.querySelector?.('body.page--live main.stage');
   const connFit = card => {
@@ -1626,7 +1651,7 @@
       connPrimaryPath = c.primaryPath;
       for (const hook of pillHooks) hook(c);
     }
-    clearTimeout(connWaitTick);
+    clearTimeout(connWaitTick); connWaitTick = 0; connWaitRun = null;
     if (primary) { bannerRead = state; bannerName = primary === true ? '实况' : primary; }
     const pending = bannerRead && bannerRead.data == null && !bannerRead.publicPaused && !c.homePublication && !c.readMissing &&
       !bannerRead.meta?.publicationRevoked && !bannerRead.meta?.withdrawn &&
@@ -1644,13 +1669,15 @@
       link.dataset.stage = c.homePublication ? 'publication' : pending ? bannerRead.readFailed ? 'retrying' : 'loading' : c.stage;
       const say = link.querySelector('b');
       if (pending) {
-        connWaitBorn ??= performance.now();
+        connWaitBorn ??= waitNow();
         link.classList.add('is-reading-live');
         if (!say.firstElementChild?.querySelector('.wait__tail')) say.innerHTML =
           '<span class="wait wait--ribbon">' + waitLamp + '<span class="wait__words"><span class="wait__say"></span><small class="wait__tail" hidden>不用刷新，读到了自动补上</small></span>' + waitTrack + '</span>';
         const wait = say.firstElementChild, bar = wait.querySelector('.wait__track > i');
         const tick = () => {
-          const age = performance.now() - connWaitBorn, left = bannerRead.readFailed ? waitLeft(bannerRead.nextAt) : 0;
+          clearTimeout(connWaitTick); connWaitTick = 0;
+          if (link.isConnected === false || !link.classList.contains('is-reading-live')) { connWaitRun = null; return; }
+          const age = Math.max(0, waitNow() - connWaitBorn), left = bannerRead.readFailed ? waitLeft(bannerRead.nextAt) : 0;
           const long = age >= WAIT_LONG && !!bannerRead.readFailed;
           wait.dataset.mode = left ? long ? 'long' : 'retry' : bannerRead.readFailed ? long ? 'long-again' : 'again' : 'read';
           const text = lineSay(bannerName, bannerRead.readFailed, left, age);
@@ -1661,8 +1688,9 @@
             bar.style.transition = 'none'; bar.style.width = '0%'; void bar.offsetWidth;
             bar.style.transition = 'width ' + (Date.parse(bannerRead.nextAt) - Date.now()) + 'ms linear'; bar.style.width = '100%';
           } else if (!left && bar.dataset.until) { delete bar.dataset.until; bar.removeAttribute('style'); }
-          connWaitTick = setTimeout(tick, left ? waitTick(bannerRead.nextAt) : 1000);
+          if (!pageHidden()) connWaitTick = setTimeout(tick, left ? waitTick(bannerRead.nextAt) : 1000);
         };
+        connWaitRun = tick;
         tick();
       } else {
         link.classList.remove('is-reading-live');
@@ -2174,7 +2202,7 @@
       if (dy) li.animate({ transform: [`translateY(${dy}px)`, 'translateY(0)'] }, { duration: Math.min(400, 220 + Math.abs(dy) / 4) * k, easing: cssVar('--mo-move', 'ease') });
     }
     for (const li of old.values()) {
-      if (!animate) { li.remove(); continue; }
+      if (!animate || !ul.isConnected || !ul.getClientRects?.().length) { li.remove(); continue; }
       li.classList.add('is-leaving');
       delete li.dataset.key;
       leave(li, k);
@@ -2305,8 +2333,8 @@
     fade.finished.then(() => {
       const h = li.offsetHeight;
       li.animate({ height: [`${h}px`, '0px'], paddingTop: [getComputedStyle(li).paddingTop, '0px'], paddingBottom: [getComputedStyle(li).paddingBottom, '0px'] },
-        { duration: 220 * k, easing: cssVar('--mo-move', 'ease'), fill: 'forwards' }).finished.then(() => li.remove());
-    });
+        { duration: 220 * k, easing: cssVar('--mo-move', 'ease'), fill: 'forwards' }).finished.then(() => li.remove()).catch(() => li.remove());
+    }).catch(() => li.remove());
   }
 
   // 展开、翻更多都是阅读，默认向所有访客开放；复制和直接打开由 actions 自己拦。
@@ -2743,12 +2771,17 @@
       try { return /^[A-Za-z0-9_-]{43}$/.test(localStorage.getItem('wly-cockpit-device') || '') ? name : publicName; }
       catch { return publicName; }
     };
-    function stop() { clearTimeout(timer); timer = 0; }
+    function onVisible(hidden) {
+      if (hidden) { clearTimeout(timer); timer = 0; return; }
+      if (!fog.isConnected || !el.dataset.read) { visibleHooks.delete(onVisible); return; }
+      if (born != null) paint();
+    }
+    function stop() { clearTimeout(timer); timer = 0; visibleHooks.delete(onVisible); }
     function paint() {
-      stop();
+      clearTimeout(timer); timer = 0;
       const wait = fog.querySelector('.wait');
-      if (!wait || !fog.isConnected) return;
-      const age = performance.now() - born, failed = stage === 'retry' || retryingRead(state);
+      if (!wait || !fog.isConnected) { visibleHooks.delete(onVisible); return; }
+      const age = Math.max(0, waitNow() - born), failed = stage === 'retry' || retryingRead(state);
       const left = failed ? waitLeft(state?.nextAt) : 0;
       const long = age >= WAIT_LONG && failed;
       const mode = age < WAIT_DELAY && !failed ? 'idle' : left ? long ? 'long' : 'retry'
@@ -2773,7 +2806,8 @@
         bar.style.transition = 'width ' + (Date.parse(filled) - Date.now()) + 'ms linear';
         bar.style.width = '100%';
       } else if (!left && filled) { filled = ''; bar.removeAttribute('style'); }
-      timer = setTimeout(paint, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : left ? waitTick(state?.nextAt) : 1000);
+      visibleHooks.add(onVisible);
+      if (!pageHidden()) timer = setTimeout(paint, mode === 'idle' ? Math.max(1, WAIT_DELAY - age) : left ? waitTick(state?.nextAt) : 1000);
     }
     function show(next, say, label = displayName(), template = inner) {
       if (next === 'gone') {
@@ -2822,7 +2856,7 @@
         }
         if (held) stop();
         else {
-          born ??= performance.now() - (startedAt == null ? 0 : Math.max(0, Date.now() - startedAt));
+          born ??= waitNow() - (startedAt == null ? 0 : Math.max(0, Date.now() - startedAt));
           paint();
         }
       }
