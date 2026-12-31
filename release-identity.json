@@ -1,6 +1,6 @@
 {
-  "release_id": "be9388aedcb19cad1c1ae9af76c7b2fb827a82e4dd8f792a13b4bbe403089a80",
-  "manifest_sha256": "096d38ff41e56b4813623261d85dafba363f43fec585e6654620af6b4b43da5b",
-  "source_commit": "ec7745349e87f5fdc19ba7de52555c6ec896a589",
+  "release_id": "03ae362b89a53652b727990e64665fa8ca99edc0ea94d4f182220f30fbef2cd4",
+  "manifest_sha256": "df9b345ac1b3da90090f3437734eb31d13cb553f5e461b805cfafdba4f0b15c1",
+  "source_commit": "e10756c648617518af1feb32ff0c050a5c951e4f",
   "weekly_new_key": "releases/7b9b0a0f127bc8eea5f9ad05a90c182acfab7464cab718f41a77ffee870b1bc0/live/project/weekly-new.json"
 }
