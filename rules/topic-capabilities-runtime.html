@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E759" data-rule-page="topic-capabilities-runtime">
+<main class="rules-page" data-rule-release="E761" data-rule-page="topic-capabilities-runtime">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="能力与运行方式">能力与运行方式</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#选能力"><span class="toc-number">01</span><span class="toc-label">选能力</span></a></li>
@@ -121,6 +121,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <h2 id="常用入口">常用入口</h2>
 <ul>
 <li><strong>本机小工具。</strong> 问本机已有的小工具、以前用过的工具、图片超分或本机现成做法时，先查唯一清单 <code>E:\Tools\LocalToolbox\catalog.json</code>；按用途检索用 <code>E:\Tools\LocalToolbox\Find-LocalTool.ps1 -Query '&lt;用途&gt;' -Json</code>。工具列表、型号和哈希只在那份清单里。</li>
+<li><strong>Everything 快搜（<code>es.exe</code>）。</strong> 台式机上按约法 L29 用于常规文件名、路径查找与大文件、目录占用快筛（已有专用查法、项目搜索与 <code>.rgignore</code> 约定、正文搜索 <code>rg</code> 照旧优先；仅需查具体命令开关或本机索引盘范围时看 <code>E:\Tools\LocalToolbox</code> 的 <code>everything-cli</code>，不在规则里写死版本开关；笔记本等未装此工具的设备直接回退）。使用时守三条边界：① NTFS 目录联接与符号链接不展开下级，需搜其下级时先解析到该联接指向的真实物理目录再查（或直接从原逻辑路径遍历文件系统），后续读写与引用仍用原逻辑路径；② 索引里的目录大小会重复计入硬链接，且大量删改、切库后或离线盘（仅留离线快照）与实盘可能有偏差，只用于快筛大户；核算实际可回收字节、卷剩余空间或删除前确认，以卷空间实测（如 <code>Get-PSDrive</code>）、按文件索引去重／实际分配空间入口及删除前现场核对为准；③ 随个人资料锁自动切换锁定/解锁两套索引库：对话内锁着、到期或状态不明（无钩子主持须先按<a href="topic-privacy-data.html">《个人资料与数据处理》</a>查状态）均按锁定处理，锁定库会排除受资料锁保护的目录（私人与备份目录）及系统/隐藏文件——系统盘排查大户时勿当全量结果，目标可能落在受锁目录时按该专题解锁后再查，不绕锁也不直接报“不存在”；后台自动任务不受资料锁限制，照该专题按登记直读；刚解锁后的短暂切库期可等待索引就绪或先回退文件系统，未纳入索引的盘或路径同样回退。</li>
 <li><strong>自动清理。</strong> 在 PCConfig 的自动清理说明 看规则表、最近一轮结果和下次运行时间。任务收尾和定期清理按<a href="topic-engineering-delivery.html#%E4%B8%8B%E8%BD%BD%E4%B8%B4%E6%97%B6%E6%96%87%E4%BB%B6%E5%92%8C%E6%B8%85%E7%90%86">工程与交付</a>办理。</li>
 <li><strong>内存快满时自动处理。</strong> AI 不等本人，按 PCConfig 的 <code>E:\PCConfig\registries\memory_guard.json</code> 登记的失控优先、安全回收与急救规则自动处理；有失控增长者时只处理增长者，清单及规则外的对象不动。AI 自己的任务若是占用大户，先停自己的。触发阈值、安全边界和分类只读 PCConfig 登记，不在全局规则复制；AI 安装会常驻后台的软件时，同时在该登记给它分类。</li>
 <li><strong>个人领域直达。</strong> 健康和微信分别直达 <code>personal-health</code>、<code>wechat-direct</code>；只有原件位置不明、要跨已允许的位置查找或原来的定位失效时，才用 <code>personal-materials</code> 找到、打开并核对原件；精确录音和扫描件分别交给 <code>chinese-asr</code>、<code>localocr</code>。照片视频只在本人明确要求时做成独立的有界任务。没有独立领域项目时，直接用当前对话的事实和会改变答案的最少原件回答。不恢复中央个人数据库、统一事件图、跨领域画像、后台同步、总技能或默认的全景上下文。</li>
@@ -129,7 +130,7 @@ if (navigator.onLine && window.ruleAccess()) {
 </ul>
 <h2 id="浏览器">浏览器</h2>
 <p>按约法“我的资料和电脑”选程序或浏览器插件，总花费算上复用和维护。优先找现成程序，值得写就写，以后直接跑，不反复点网页。程序不限 OpenCLI。 OpenCLI 在后台办，办完、失败和中断都关净自开的临时页，断线恢复后补关，留给本人的页另开。</p>
-<p>能不打开浏览器就不开：只读查公开资料用宿主自带的联网搜索和网页读取；在本人 Chrome 后台自动完成、不操作页面的只读站内搜索命令也直接调用。确实要打开网页时，按“给谁看”和“需不需要本人 Chrome”分三路（本人当轮点名的浏览器照办，涉及宿主钩子拦截的按实际工具能力办理；动作、账号和内容仍按原授权）：</p>
+<p>能不打开浏览器就不开：查外部信息的选路见搜索技能；纯公开页只读用宿主自带联网和网页读取，能由只读站内命令在本人 Chrome 后台自动完成的也直接调用（不另开浏览器手动点；遇受阻原页、验证或登录交接仍按下文通道办）。确实要打开网页时，按“给谁看”和“需不需要本人 Chrome”分三路（本人当轮点名的浏览器照办，涉及宿主钩子拦截的按实际工具能力办理；动作、账号和内容仍按原授权）：</p>
 <ul>
 <li><strong>给本人看或交本人操作</strong>：正式汇报页展示与答题（<code>New-ReportPage.ps1</code>）、登录交接、只需打开并拉到前台而不操作网页（<code>Open-OwnerChromePage.ps1</code>）、需本人亲手点选或保留的页，一律直接用本人默认外部 Chrome 打开，不为此派 GPT。</li>
 <li><strong>AI 自查或免登录操作，且不需要本人 Chrome 状态</strong>（免登录公开网页、普通本地 HTML 或任务自有本地预览 <code>127.0.0.1</code> / <code>localhost</code>，不含汇报页）：当前宿主有可用且未禁用的内置浏览器就直接用（Antigravity 和未来带内置浏览器的未登记宿主适用；Claude 和 Codex 均不启用内置浏览器，原因见各自适配专题）。<strong>禁令（本人 2026-12-29）：汇报页禁止打开内浏览器</strong>，包括经子代理调用内置浏览器；无论给本人展示与答题还是 AI 自查，都不得用任何宿主内置浏览器打开汇报页。标准汇报页自检照旧、通过后通常无需另看，确需视觉复核或大工程巡看时直接用汇报页技能的只读截图（<code>New-ReportPage.ps1 -CheckPath</code> 配 <code>-ScreenshotDir</code> 或巡看 <code>look</code> 截图），不为此跨家派单。拿不准要不要登录时不设固定比例门槛，按两点临场判断：凡该站有本人可用的对应账号（见上文“登录是否影响判断”），或准备做多步填表、上传、提交怕中途返工，以及遇 403/验证受阻的公开原页或需借浏览器取件时，直接走本人 Chrome；没有已知本人账号依赖且只读试错代价极低时，先用内置浏览器直接开，撞上登录墙、反爬或发现缺登录后信息就当场停下转本人 Chrome（已点过可能产生副作用的动作先核结果、不重发），不在内置浏览器里登录账号或填密码。宿主无可用内置浏览器时，纯本地文件或任务自有回环服务的只读渲染与自检按无头 Chrome 例外，需要交互、外站资源或真浏览器操作的走下文外部 Chrome 通道。</li>
@@ -177,8 +178,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E759</dd></div>
-        <div><dt>发布</dt><dd>2026-12-31 08:32 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E761</dd></div>
+        <div><dt>发布</dt><dd>2026-12-31 20:27 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -192,7 +193,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,040 字<br>能力与运行方式 14,664 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 16,153 字<br>能力与运行方式 15,392 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
