@@ -33,7 +33,7 @@ from urllib.request import Request, urlopen
 
 TZ = timezone(timedelta(hours=8))
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_CACHE = Path(r"E:\Cache\wly-site-visitors")
+DEFAULT_CACHE = Path(r"E:\Data\wly-site-visitors")
 OPERATOR_SHORT_NAMES = {"中国电信": "电信", "中国联通": "联通", "中国移动": "移动"}
 BUCKET = "wly0829-access-logs-shanghai"
 SOURCE = "wly0829-img-media-shanghai"
