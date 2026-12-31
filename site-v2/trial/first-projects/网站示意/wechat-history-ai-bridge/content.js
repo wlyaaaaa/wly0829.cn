@@ -158,6 +158,9 @@ window.PROJECT_CONFIG = {
     "实况入口": ""
   }
 };
+document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01 .picture-actions > a:first-child { width: 11.6rem; }
+` }));
 window.PAGE_DATA = {
   "project": [
     {

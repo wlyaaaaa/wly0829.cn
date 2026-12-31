@@ -47,7 +47,7 @@ window.PROJECT_CONFIG = {
     ],
     "去〔原话存档〕": [
       "button-01-04-v2.compressed.webp",
-      "13.8rem"
+      "12.6rem"
     ],
     "去〔工期账本〕": [
       "button-01-05-v1.compressed.webp",
@@ -143,11 +143,11 @@ window.PROJECT_CONFIG = {
     ],
     "去〔一页说清〕技能页": [
       "按钮-补586e927d-01.compressed.webp",
-      "14.1rem"
+      "16.8rem"
     ],
     "去〔派活验收〕技能页": [
       "按钮-补586e927d-02.compressed.webp",
-      "14.1rem"
+      "16.8rem"
     ],
     "去〔画图改图〕技能页": [
       "按钮-补586e927d-03.compressed.webp",

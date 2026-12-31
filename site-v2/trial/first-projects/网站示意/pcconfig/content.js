@@ -640,8 +640,8 @@ window.PAGE_DATA = {
       ],
       "title": "几处小机关",
       "image": "assets/总览-14-v6.webp",
-      "width": 1983,
-      "height": 793,
+      "width": 1600,
+      "height": 639,
       "detail": [
         "主屏变黑：认准是哪块屏，不改屏幕的排列；切换时弹一张小提示说成没成，不打断手上的事。台式机连续 15 分钟无键鼠输入且无声音会自动黑屏，有输入或重新出声即可自动解除；按 `Ctrl+Win+R` 手动进入的黑屏则须再按一次热键解除。",
         "只剩一块屏：修好屏幕设置后，机箱上的副屏交给〔机箱小屏〕自己恢复，原先在用的帧率程序也要一并接回，跳过检查不算恢复；可以设成每 5 分钟和每次登录时自动查一次屏幕在不在。",
@@ -2101,6 +2101,7 @@ window.PAGE_DATA = {
 };
 
 document.head.append(Object.assign(document.createElement('style'), { textContent: `
+  #project-01 .picture-actions > a[href="/live/project/?id=pcconfig"] { width: 12.9rem; }
   #phone-link-01 .picture-actions > a:first-child { order: -2; }
   #phone-link-01 .picture-actions > a:last-child { order: -1; }
 ` }));
