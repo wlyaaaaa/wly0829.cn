@@ -176,7 +176,9 @@ repository `AGENTS.md`. Code paths are interpreted from the repository root.
   Never replace exact facts with a vague “configured / available / verified”
   label.
 - Sensitivity is decided from the actual value, not the field name. Process
-  names, executable paths, command lines, window titles, timestamps, usage
+  names, executable paths, command lines, window titles (except raw window
+  titles in live computer usage statistics and foreground records, which are
+  owner-only per owner decision on 2027-01-02), timestamps, usage
   durations, telemetry, network metrics, hardware identifiers and screenshots
   are not blanket-sensitive and may be public when useful. Only actual values
   with positive L3+ evidence enter review; redact a value only when that review

@@ -45,10 +45,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietStatic, directory=SOURCE
             if not cursor and month:
                 requests['first_month'] += 1
                 if requests['first_month'] == 1: next_cursor = 'expired'
-            foreground = {'recent': [{'app': f'测试前台 {i}', 'at': AT, 'seconds': 4} for i in range(offset, offset+count)],
+            foreground = {'recent': [{'app': f'测试前台 {i}', 'title': f'隐私窗口 {i}', 'at': AT, 'seconds': 4} for i in range(offset, offset+count)],
                           'recent_page': {'total': 405, 'has_more': next_cursor is not None, 'next_cursor': next_cursor}}
             data = {'window': {'label': '近一个月' if month else '近 72 小时', 'from': '2026-05-11T00:00:00+08:00', 'to': AT},
                     'year': {'calendar_from': '2025-12-01', 'calendar_to': '2026-06-10', 'days': DAYS}, 'summary': {'active': 3600},
+                    'window_title_count': total if month else 5,
                     'titles': [{'app': '测试程序', 'title': f'测试窗口 {i}', 'seconds': total - i} for i in range(total if month else 5)]}
             data.update(foreground)
             route.fulfill(json={'data': data, 'viewer': {'kind': viewer}, 'at': AT, 'now': AT,
@@ -70,18 +71,30 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(QuietStatic, directory=SOURCE
         cal.locator('[data-day="2026-06-10"]').dispatch_event('pointerover')
         expect(cal.locator('.vz-tip')).to_contain_text('至少')
         titles = page.locator('[data-x=titles]')
-        rows = titles.locator('.vz-rank__row[data-key]')
-        expect(rows).to_have_count(24)
-        titles.get_by_role('button', name='展开（还有').click()
-        next_rows = titles.get_by_role('button', name='再显示')
-        for _ in range((total - 25) // 100):
-            next_rows.click()
-        expect(rows).to_have_count(total)
-        assert len(set(rows.evaluate_all('nodes => nodes.map(node => node.dataset.key)'))) == total
+        if viewer == 'owner':
+            expect(page.locator('[data-x=titles-heading]')).to_contain_text('访客看不到')
+            expect(page.locator('#recent-foreground-heading')).to_contain_text('访客看不到')
+            rows = titles.locator('.vz-rank__row[data-key]')
+            expect(rows).to_have_count(24)
+            titles.get_by_role('button', name='展开（还有').click()
+            next_rows = titles.get_by_role('button', name='再显示')
+            for _ in range((total - 25) // 100):
+                next_rows.click()
+            expect(rows).to_have_count(total)
+            assert len(set(rows.evaluate_all('nodes => nodes.map(node => node.dataset.key)'))) == total
+        else:
+            expect(page.locator('[data-x=titles-veil] .live-veil')).to_contain_text(f'这里是 {total} 个窗口标题')
+            expect(page.locator('[data-x=titles-veil] .live-veil')).to_contain_text('本人版能看到全部，所以不予展示')
+            expect(titles).to_be_hidden()
+            expect(page.locator('#recent-foreground-heading')).to_contain_text('窗口标题仅本人可见')
         foreground = page.locator('[data-x=recent]')
         foreground.get_by_role('button', name='展开').click()
         expect(foreground.locator('.vz-rank__row')).to_have_count(205)
         expect(page.locator('[data-x=rcount]')).to_contain_text('已从最新一条重新显示')
+        if viewer == 'public':
+            expect(foreground).not_to_contain_text('隐私窗口')
+        else:
+            expect(foreground).to_contain_text('隐私窗口 0')
         assert requests['expired'] == 1 and requests['first_month'] == 2, requests
         foreground.get_by_role('button', name='再显示').click()
         expect(foreground.locator('.vz-rank__row')).to_have_count(405)

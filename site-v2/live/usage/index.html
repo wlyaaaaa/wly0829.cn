@@ -67,7 +67,10 @@
   mask-image: linear-gradient(90deg, transparent, #000 30%), linear-gradient(180deg, #000 72%, transparent);
   mask-composite: intersect;
 }
+.page--usage .use-two__k:has(> .live-mark) { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.page--usage .use-two__k > .live-mark { margin-left: 0; letter-spacing: normal; }
 .page--usage .use-windows { padding-top: 20px; border-top: 1px solid var(--hair); }
+.page--usage .use-windows [data-x="titles"] { container-type: inline-size; }
 .page--usage .use-where .vz-share { grid-template-columns:170px minmax(0,1fr); gap:20px; align-items:start; }
 .page--usage .use-where .vz-share__ring { justify-self:center; }
 /* 两栏只在宽窗口排：1024 宽时圆环右边只剩约 400 像素，再分两栏类别名会被挤成一字一行（M499） */
@@ -88,10 +91,16 @@
 .page--usage .use-windows .vz-rank__row { grid-template-columns: minmax(0,1fr) 88px 42px; }
 .page--usage .use-windows .vz-rank__name { grid-column: 1; }
 /* 窗口标题排行：窗口名整句显示，放不下就换行，不截成“…”（M760） */
-.page--usage .use-windows :is(.vz-rank__name, .vz-rank__label) { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
+.page--usage .use-windows :is(.vz-rank__name, .vz-rank__label) { white-space: normal; word-break: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
 .page--usage .use-windows .vz-rank__v { grid-column: 2; }
 .page--usage .use-windows .use-rank-pct { grid-column: 3; }
 .page--usage .use-windows .vz-rank__row--private { min-height: 0; }
+@container (max-width: 380px) {
+  .page--usage .use-windows .vz-rank__row:not(.vz-rank__row--empty) { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .page--usage .use-windows .vz-rank__row:not(.vz-rank__row--empty) .vz-rank__name { grid-column: 1 / -1; }
+  .page--usage .use-windows .vz-rank__row:not(.vz-rank__row--empty) .vz-rank__v { grid-column: 1; text-align: left; font-size: 13px; color: var(--muted); }
+  .page--usage .use-windows .vz-rank__row:not(.vz-rank__row--empty) .use-rank-pct { grid-column: 2; }
+}
 .page--usage [data-key="day"] .vz-tl:has(.vz-tl__plot:not(.is-empty)) { padding-top: 32px; }
 .page--usage [data-key="day"] .vz-tl__row { grid-template-columns:116px minmax(0,1fr); }
 .page--usage [data-key="day"] .vz-tl__row + .vz-tl__row { margin-top: 32px; }

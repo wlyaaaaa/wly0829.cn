@@ -186,40 +186,19 @@
   // ================= 各章 =================
   function titleRows(d) {
     const appCat = new Map((d?.apps || []).map((a) => [a.name, a.category]));
-    return d?.titles ? d.titles.map((t, i) => { const title = visibleTitle(t); return S.row({ key: String(t.key ?? t.id ?? `title:${i}`), visibility: t.visibility, private_value: t.title_field ?? t.title, name: sp(title ?? t.app), name_tag: title != null ? titleTag(t) : appTag(t), visitor_tag: title != null ? appTag(t) : titleTag(t), sub: title != null ? sp(t.app) : Number.isSafeInteger(t.window_title_count) && t.window_title_count > 0 ? `${countWords(t.window_title_count)}窗口标题` : '', value: t.seconds, text: t.seconds == null ? (U.offline?.() ? '' : U.collectionText('使用时长', t)) : dur(t.seconds), hue: catHue(appCat.get(t.app)) }, t, 'seconds'); }) : null;
+    return d?.titles ? d.titles.map((t, i) => { const title = visibleTitle(t); return S.row({ key: String(t.key ?? t.id ?? `title:${i}`), visibility: t.visibility, private_value: t.title_field ?? t.title, name: sp(title ?? t.app), name_tag: title != null ? '' : appTag(t), visitor_tag: title != null ? appTag(t) : '', sub: title != null ? sp(t.app) : '', value: t.seconds, text: t.seconds == null ? (U.offline?.() ? '' : U.collectionText('使用时长', t)) : dur(t.seconds), hue: catHue(appCat.get(t.app)) }, t, 'seconds'); }) : null;
   }
-  // 本人版：后台在窗口标题这一条（排行 titles、最近前台 recent）的 visitor_labels 里标了窗口标题（title、'$'）或程序名（app）的，
-  // 在原位挂签：标题的签挂在标题那一行，程序名的签挂在程序名旁，两样都标了就各挂各的；没标的不挂。程序排行（apps）用键 name。
-  const titleTag = t => U.visitorLabel(t, ['$', 'title'], '这条窗口标题', viewer);
+  // 窗口标题两版分开（本人 2027-01-02 UI2=A）：访客版一律不展示原始窗口标题——排行原位用全站统一 visitorBlock，
+  // 最近前台记录在区块标题旁挂紫色「窗口标题仅本人可见」且每行不带标题；本人版完整展示，并在两处区块标题旁挂「访客看不到」（不逐行刷屏）。
+  // 程序名仍按回包 visitor_labels.app 逐条挂签；程序排行（apps）用键 name。
   const appTag = t => U.visitorLabel(t, 'app', '这个程序名', viewer);
   function visibleTitle(row) {
-    if (viewer === 'public' && row.visibility === 'owner') return null;
+    if (viewer === 'public') return null;
     const field = row.title;
     if (field == null || typeof field !== 'object') return field;
-    if ((field.visibility === 'owner' || field.public === 'owner') && (viewer === 'public' || field.text == null && field.value == null)) return null;
+    if ((field.visibility === 'owner' || field.public === 'owner') && field.text == null && field.value == null) return null;
     const text = field.text ?? field.value;
     return typeof text === 'string' || typeof text === 'number' ? String(text) : null;
-  }
-  // 新私事规则（本人 11-24 02:56）：窗口标题访客版不给，原位按后台给的条数拼一句普通字，说清有多少个、本人版能看到全部；
-  // window_title_count 是 0 就是已读且空，null 是没读到或来源本来没有清单：不编数。
-  // 本人版不再在整张清单下挂一个“访客看不到”：现在访客回包里给了窗口标题，访客看不到或换了说法的由后台逐条标在 visitor_labels 上，逐条挂签（titleTag、appTag）。
-  const countWords = n => n >= 10000 ? `${(Math.round(n / 1000) / 10).toLocaleString('zh-CN')} 万个` : `${n.toLocaleString('zh-CN')} 个`;
-  // 排行用 data.window_title_count（按程序合并的不同标题数）；最近的前台记录用 data.recent_window_title_count（带标题的记录次数），两个数不混用（后台 03:53 定稿）。
-  function titleVisibility(rows, d = usage, recentList = false) {
-    if (!rows?.length) return '';
-    if (viewer === 'owner') return '';
-    const n = recentList ? d?.recent_window_title_count : d?.window_title_count, label = typeof d?.window?.label === 'string' ? d.window.label.trim() : '';
-    const scope = label ? `${label}的` : '这段时间的', valid = Number.isSafeInteger(n) && n >= 0;
-    // 访客回包里标题给了就照画，只有标题真被收起的才写那句。
-    const hidden = r => {
-      const title = r.title_field ?? r.title;
-      return r.visibility === 'owner' || title?.visibility === 'owner' || title?.public === 'owner' || title?.hidden;
-    };
-    if (valid && n === 0 || !rows.some(hidden)) return '';
-    if (!rows.some(r => !hidden(r) && visibleTitle(r) != null)) return '访客看不到窗口标题';
-    // n 是全部标题数（或带标题的记录次数），不是被收起的条数（PCConfig dashboard-api-contract 513–517）
-    return esc(recentList ? valid ? `${scope} ${n.toLocaleString('zh-CN')} 次前台记录带窗口标题，其中一部分只有本人看得到，这里没列出来` : `${scope}前台记录里，有一部分窗口标题只有本人看得到，这里没列出来`
-      : valid ? `${scope}窗口标题共 ${countWords(n)}，其中一部分只有本人看得到，这里没列出来` : `${scope}窗口标题有一部分只有本人看得到，这里没列出来`);
   }
   function appRows(d) {
     return d?.apps ? d.apps.map((a, i) => S.row({ key: `app:${i}`, private_value: a.name_field ?? a.name, name: sp(U.programName(a.name)), visitor_tag: U.visitorLabel(a, ['$', 'name'], '这个程序名', viewer), sub: a.name_field && typeof a.name_field === 'object' ? a.name_field : CAT[a.category] || '', value: a.seconds, text: a.seconds == null ? (U.offline?.() ? '' : U.collectionText('使用时长', a)) : dur(a.seconds), hue: catHue(a.category) }, a, 'seconds')) : null;
@@ -344,8 +323,14 @@
     const result = { ...d, window: d.window && { ...d.window, label: named(d.window.label, '所选时段') },
       states: d.states?.map((s, i) => ({ ...s, label: named(s.label, { work: '在用', active: '在用', away: '人不在', sleep: '睡着', off: '关机离线', 'screen-off': '屏幕关闭' }[s.id] || `状态 ${i + 1}`) })),
       categories: d.categories?.map((c, i) => ({ ...c, label: named(c.label, `分类 ${i + 1}`) })), apps: rankedApps(d.apps, program),
-      titles: d.titles?.map((t, i) => ({ ...t, title_field: t.title, app: program(t.display_label ?? t.app, `窗口 ${i + 1}`), title: named(t.title, `窗口 ${i + 1}`), visibility: t.visibility || t.title?.visibility })),
-      summary, focus, recent: d.recent?.map((r, i) => ({ ...r, title_field: r.title, app: program(r.display_label ?? r.app, `前台记录 ${i + 1}`), title: named(r.title, '窗口标题'), visibility: r.visibility || r.title?.visibility })) };
+      titles: viewer === 'public' ? (d.titles ? [] : d.titles) : d.titles?.map((t, i) => ({ ...t, title_field: t.title, app: program(t.display_label ?? t.app, `窗口 ${i + 1}`), title: named(t.title, `窗口 ${i + 1}`), visibility: t.visibility || t.title?.visibility })),
+      summary, focus, recent: d.recent?.map((r, i) => ({
+        ...r,
+        title_field: viewer === 'public' ? null : r.title,
+        app: program(r.display_label ?? r.app, `前台记录 ${i + 1}`),
+        title: viewer === 'public' ? null : named(r.title, '窗口标题'),
+        visibility: viewer === 'public' ? undefined : (r.visibility || r.title?.visibility),
+      })) };
     return { ...result, hours: hoursForView(d), namesHidden };
   }
   async function fetchUsagePart(query, signal) {
@@ -357,7 +342,9 @@
     try {
       const response = await fetch(url, { headers, cache: 'no-store', credentials,
         signal: deadline.signal || AbortSignal.any([signal, AbortSignal.timeout(window.Live.readWait)]) });
-      return { response, packet: await response.json() };
+      let packet = null;
+      try { packet = await response.json(); } catch { /* 非 JSON 错误正文留给调用方按状态处理。 */ }
+      return { response, packet };
     } finally { deadline.release?.(); }
   }
   const sync = C.sync();
@@ -475,9 +462,10 @@
           <p class="use-note" data-x="where-lag" hidden></p>
           <div data-x="share"></div>
           <div><p class="use-two__k">哪个程序在前台最久<small>只算在用的时候，键鼠静止不算</small></p><p class="use-note" data-x="apps-dates" hidden></p><div data-x="apps"></div></div>
-          <div class="use-windows"><p class="use-two__k">窗口标题排行</p><p class="use-note" data-x="titles-dates" hidden></p><div data-x="titles"></div><p class="use-note" data-x="tnote" hidden></p></div>
+          <div class="use-windows"><p class="use-two__k" data-x="titles-heading">窗口标题排行</p><p class="use-note" data-x="titles-dates" hidden></p><div data-x="titles"></div><div data-x="titles-veil" hidden></div></div>
         </div>`;
         const shareHost = el.querySelector('[data-x="share"]'), appHost = el.querySelector('[data-x="apps"]'), titleHost = el.querySelector('[data-x="titles"]');
+        const titlesHeading = el.querySelector('[data-x="titles-heading"]'), titlesVeil = el.querySelector('[data-x="titles-veil"]');
         const shareOpts = { center: '应用使用时长' }, share = block('categories', shareHost, V.share(shareHost, shareOpts));
         // 避免逐条入场反复测布局。窗口标题可有上千条，沿用分批展开。
         const apps = block('apps', appHost, V.rank(appHost, { mark: true, animate: false, trailing: rankTrailing }));
@@ -509,12 +497,38 @@
           markShare();
           const programs = U.mergePrivateRows(appRows(d), { value: r => r.private_value, kind: viewer });
           apps.set(rankPercent(programs, lowerRows(d?.apps, 'seconds')));
-          const hidden = titleVisibility(d?.titles);
-          const windows = U.mergePrivateRows(titleRows(d), { value: r => r.private_value, kind: viewer });
-          titles.set(rankPercent(windows, lowerRows(d?.titles, 'seconds')));
-          const note = el.querySelector('[data-x="tnote"]');
-          note.hidden = !hidden;
-          U.html(note, hidden);
+          const ownerTitlesTag = d && viewer === 'owner'
+            ? U.visitorLabel(d.blocks?.titles, 'title', '窗口标题', viewer) || U.visitorHiddenTag('这里的窗口标题，只看到条数', '', viewer)
+            : '';
+          U.html(titlesHeading, `窗口标题排行${ownerTitlesTag ? ` ${ownerTitlesTag}` : ''}`, false);
+          if (viewer === 'public') {
+            const tb = d?.blocks?.titles;
+            const titleCount = Number.isSafeInteger(d?.window_title_count) && d.window_title_count >= 0 ? d.window_title_count : null;
+            const waitingOrUnavailable = !d || (titleCount === null && !tb?.hidden_block
+              && (d.titles == null || tb?.state === 'computing' || tb?.state === 'unavailable' || (U.offline?.() && tb?.cached === false)));
+            if (waitingOrUnavailable) {
+              titlesVeil.hidden = true;
+              U.html(titlesVeil, '', false);
+              titleHost.hidden = false;
+              titles.set(null);
+            } else if (titleCount === 0) {
+              titlesVeil.hidden = true;
+              U.html(titlesVeil, '', false);
+              titleHost.hidden = false;
+              titles.set([]);
+            } else {
+              titleHost.hidden = true;
+              titles.set([]);
+              titlesVeil.hidden = false;
+              U.html(titlesVeil, U.visitorBlock('窗口标题', { count: titleCount, unit: '个' }), false);
+            }
+          } else {
+            titlesVeil.hidden = true;
+            U.html(titlesVeil, '', false);
+            titleHost.hidden = false;
+            const windows = U.mergePrivateRows(titleRows(d), { value: r => r.private_value, kind: viewer });
+            titles.set(rankPercent(windows, lowerRows(d?.titles, 'seconds')));
+          }
         } };
       } },
     { key: 'hours', name: '几点在用', pic: '/live/img/head-usage.webp', palette: ['apricot', 'apricot'],
@@ -540,7 +554,8 @@
           <p class="use-note" data-x="focus-min"></p><p class="use-note" data-x="focus-dates" hidden></p>
           <div data-x="track-wrap"><div class="focus-track" data-x="track"></div><div class="use-focus-key" data-x="focus-key"></div>
           <section class="use-focus-list" aria-labelledby="focus-list-heading" hidden><h3 class="use-two__k" id="focus-list-heading">每一段（从新到旧）</h3><ol></ol><button type="button" class="use-focus-more"></button></section></div>
-          <section class="use-recent" aria-labelledby="recent-foreground-heading"><h3 class="use-two__k" id="recent-foreground-heading">最近的前台记录</h3><p class="use-note">每次切换到前台各记一条，按开始时间从近到远排列。</p><div data-x="recent"></div><p class="use-note" data-x="rcount" role="status" hidden></p><p class="use-note" data-x="rnote"></p></section>`;
+          <section class="use-recent" aria-labelledby="recent-foreground-heading"><h3 class="use-two__k" id="recent-foreground-heading">最近的前台记录</h3><p class="use-note">每次切换到前台各记一条，按开始时间从近到远排列。</p><div data-x="recent"></div><p class="use-note" data-x="rcount" role="status" hidden></p></section>`;
+        const recentHeading = el.querySelector('#recent-foreground-heading');
         const recentHost = el.querySelector('[data-x="recent"]');
         const trackWrap = el.querySelector('[data-x="track-wrap"]');
         const track = block('focus', trackWrap, focusView(trackWrap));
@@ -563,10 +578,17 @@
           const hues = new Map();
           for (const a of d.apps || []) if (!hues.has(a.name)) hues.set(a.name, catHue(a.category));
           return d.recent.map((r, i) => ({
-            key: `recent:${offset + i}`, name: r.app, hue: hues.get(r.app) || catHue(), name_tag: appTag(r), visitor_tag: titleTag(r),
+            key: `recent:${offset + i}`, name: r.app, hue: hues.get(r.app) || catHue(), name_tag: appTag(r), visitor_tag: '',
             get sub() { return [Number.isFinite(Date.parse(r.at)) && recentClock.format(new Date(r.at)), visibleTitle(r), S.partial(r, 'seconds') && r.gap].filter(Boolean).map(sp).join(' · '); },
             get text() { return read(r, 'seconds', n => n >= 60 ? dur(n) : Math.round(n) + ' 秒'); },
           }));
+        }
+        function renderRecentHeading(d) {
+          const tag = !d ? ''
+            : viewer === 'owner'
+              ? U.visitorLabel(d.blocks?.recent, 'title', '窗口标题', viewer) || U.visitorHiddenTag('前台记录里的窗口标题，只看到程序名、时间和时长', '', viewer)
+              : U.visitorPrivateTag('窗口标题仅本人可见', viewer, '窗口标题', '', '访客版不展示前台记录里的窗口标题，只显示程序名、时间和时长。本人版能看到完整窗口标题。');
+          U.html(recentHeading, `最近的前台记录${tag ? ` ${tag}` : ''}`, false);
         }
         function cancelRecent() {
           pending?.abort();
@@ -582,22 +604,18 @@
           node.hidden = !line;
           U.html(node, line);
         }
-        function showRecentPrivacy(rows) {
-          const note = el.querySelector('[data-x="rnote"]'), privacy = titleVisibility(rows, usage, true);
-          note.hidden = !privacy;
-          U.html(note, privacy);
-        }
         function showRecent(d) {
           if (snapshot && (!d || snapshot.viewer !== viewer || snapshot.range !== shownRange)) {
             cancelRecent(); recent.close?.(); snapshot = null; notice = '';
           }
+          renderRecentHeading(d);
           if (snapshot && recent.isOpen?.()) return;
           setRecent(d);
         }
         function setRecent(d) {
           snapshot = d ? { data: d, viewer, range: shownRange, paged: !!d.recent_page, cursor: cursorOf(d.recent_page),
             total: d.recent_page?.total, count: d.recent?.length || 0 } : null;
-          showRecentPrivacy(d?.recent);
+          renderRecentHeading(d);
           recent.set(recentRows(d));
           showRecentNote();
         }
@@ -619,8 +637,13 @@
               const first = await readPage(5);
               if (!current()) return;
               if (!valid(first)) { notice = `${U.waitMissing(null, '', true)}，可以再试一次`; return; }
+              const fresh = usageForView(first.packet.data);
+              if (usage && shown.range === shownRange && shown.viewer === viewer) {
+                usage.recent = fresh.recent;
+                usage.recent_page = fresh.recent_page;
+              }
               notice = '记录已更新，已从最新一条重新显示';
-              setRecent(usageForView(first.packet.data));
+              setRecent(fresh);
               shown = snapshot;
               if (!shown.cursor) return;
               renewed = true;
@@ -638,7 +661,6 @@
             const offset = shown.count;
             shown.count += addition.length;
             recent.append(recentRows({ recent: addition, apps: shown.data.apps }, offset));
-            if (el.querySelector('[data-x="rnote"]').hidden) showRecentPrivacy(addition);
             if (!renewed) notice = '';
           } catch {
             if (!task.signal.aborted) notice = `${U.waitMissing(null, '', true)}，可以重试下一批`;
@@ -1050,15 +1072,17 @@
   function receiveUsageHead(raw, meta) {
     // 新接口用 null 与是否有补取地址区分没有记录和分批读取。
     const blocks = Object.keys(deferredBlocks);
+    const skipPublicTitles = meta.viewer?.kind === 'public' && raw?.deferred && Object.hasOwn(raw.deferred, 'titles');
     const empty = blocks.filter(block => raw?.deferred && raw[block] === null &&
-      !Object.hasOwn(raw.deferred, block) && waitingUsageBlock(raw.blocks?.[block]));
-    if (empty.length) {
-      raw = { ...raw, blocks: { ...raw.blocks } };
+      (!Object.hasOwn(raw.deferred, block) || (block === 'titles' && skipPublicTitles)) && waitingUsageBlock(raw.blocks?.[block]));
+    if (empty.length || skipPublicTitles) {
+      raw = { ...raw, ...(skipPublicTitles && raw.titles == null ? { titles: [] } : {}), blocks: { ...raw.blocks } };
       for (const block of empty) delete raw.blocks[block];
     }
     const jobs = [];
     const prefix = '/computer-access/live/v1/computer/usage?';
     if (raw?.deferred && meta.source !== 'fallback' && !params.has('fixture')) for (const block of blocks) {
+      if (block === 'titles' && meta.viewer?.kind === 'public') continue;
       const path = raw.deferred[block];
       if (raw[block] != null || typeof path !== 'string' || !path.startsWith(prefix)) continue;
       const query = new URLSearchParams(path.slice(prefix.length));

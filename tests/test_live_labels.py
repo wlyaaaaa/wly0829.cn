@@ -61,7 +61,7 @@ def renderers():
     yield 'issue', 'title $', '', 'r.title + ' + expression('issue', "U.visitorLabel(d, ['$'")
     for page, obj in [('chat', 'chat'), ('chats', 'c')]:
         yield page, 'title $', '', 'r.title + ' + expression(page, 'U.visitorHiddenMark(' + obj + ',')
-    yield 'usage', 'title app $', part('usage', 'const titleTag =') + part('usage', 'const appTag ='), 'r.title+titleTag(r)+r.app+appTag(r)'
+    yield 'usage', 'app', part('usage', 'const appTag ='), 'r.app+appTag(r)'
     yield 'computer/restart', 'title $', part('_lib/live-restart.js', 'function jobLine', 'let panel'), "jobLine({...r,kind:'chat'},viewer,route)"
     yield 'apps', 'name $', '', expression('apps/tasks.js', "U.visitorLabel(row, ['$'")
     yield 'power', 'label $', part('power', "const keys = ['$'", 'return { duration'), "name.includes('live-mark') ? name : name + " + expression('power', 'U.visitorLabel(state,')
@@ -109,7 +109,7 @@ CHECK = r"""([page, keys, declarations, result]) => {
       if (!render().includes('访客看不到')) throw Error(page+' hidden');
     }
     const fh = (x, name, place) => U.fieldHtml(x, {name, place, kind:viewer});
-    const mixed = {usage:{title:'rewritten', app:'hidden'},records:{title:'hidden',text:'rewritten',detail:'hidden'},
+    const mixed = {records:{title:'hidden',text:'rewritten',detail:'hidden'},
       'automation/work':{label:'hidden',text:'rewritten'},
       'automation/category':{conversation:'hidden','$':'rewritten',activity:'hidden',title:'rewritten'}};
     const inputs = samples.flatMap(k => [null, 'rewritten', 'hidden'].map(v => [k,v]));
@@ -130,7 +130,6 @@ CHECK = r"""([page, keys, declarations, result]) => {
         r.text = {text:r.text, visibility:'rewritten', visitor_labels:{text:'rewritten'}};
       }
       if (page === 'usage') {
-        r.visitor_rewrite_why = {title:'窗口标题对外只显示站点名'};
         r.visitor_hidden_why = {app:'只在本人设备显示程序名'};
       }
       const c = r, chat = r, ch = r, changed = r, it = r, row = r, d = r, t = r, title = r.name;
@@ -155,7 +154,6 @@ CHECK = r"""([page, keys, declarations, result]) => {
         const word = type === 'rewritten' ? /改写|换了说法/ : /看不到|仅本人可见/;
         if (!visible || !word.test(tag.textContent) || !subject || /^(内容|这项内容|这一项|说明)$/.test(subject) ||
             !why?.includes(subject) || tag.closest('a') ||
-            (page === 'usage' && fieldKey === 'title' && type === 'rewritten' && !why.includes('只显示站点名')) ||
             (page === 'usage' && fieldKey === 'app' && type === 'hidden' && viewer === 'owner' && !why.includes('只在本人设备')) ||
             (['home','projects','project'].includes(page) && !why.includes('项目变化')))
           throw Error([page,viewer,key,mode,html].join(' '));
