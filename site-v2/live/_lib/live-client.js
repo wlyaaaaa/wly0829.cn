@@ -374,8 +374,8 @@
     !e.variantBase && !opened.headers(e.token)['X-Cockpit-Device'] && !pairing && !publicPaused;
   const directQA = globalThis.navigator?.webdriver && window.__visitorDirectQA;
   const directOverride = typeof directQA?.enabled === 'boolean' ? directQA.enabled : null;
-  const directDir = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
-  const directMeta = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+  const directDir = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
+  const directMeta = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
   const HOST_WATCH_URL = 'https://wly-host-watch.password-factor-service.workers.dev/';
   const directAge = (row, path) => row?.max_age_seconds?.[path] === 3600 &&
     !['home', 'home?view=header', 'pages/home-v1'].includes(path) ? 3_600_000 : 1_800_000;

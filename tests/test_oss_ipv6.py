@@ -43,6 +43,8 @@ class OriginMigrationTests(unittest.TestCase):
         for base in (OLD, NEW):
             self.assertEqual(transport.localize(base+'/releases/v/photo.png', {'runtime_urls': {}}), '/photo.png')
         self.assertFalse(origins.same_bucket('https://other.cn-shanghai.oss.aliyuncs.com', NEW))
+        self.assertIn(origins.LIVE_BUCKET, origins.BUCKETS)
+        self.assertFalse(origins.same_bucket('https://'+origins.LIVE_BUCKET+'.cn-shanghai.oss.aliyuncs.com', NEW))
 
     def test_address_change_requires_new_readback_without_upload(self):
         row = {'key': 'releases/v/photo.png', 'url': OLD+'/releases/v/photo.png', 'sha256': 'a'*64}

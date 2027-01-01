@@ -7,8 +7,8 @@ import edge from './cloudflare-edge-loader.mjs';
 const clientSource = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
 const boardSource = readFileSync(new URL('../site-v2/live/ledger/board.js', import.meta.url), 'utf8');
 
-const OSS_FALLBACK = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
-const OSS_DIR = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
+const OSS_FALLBACK = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+const OSS_DIR = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
 const EDGE_PREFIX = 'https://live.wly0829.cn/computer-access/live/v1/';
 const ORIGIN_PREFIX = 'https://mcp.wly0829.cn/computer-access/live/v1/';
 

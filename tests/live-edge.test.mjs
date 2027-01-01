@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {gzipSync} from 'node:zlib';
 import handle from './cloudflare-edge-loader.mjs';
 
-const oss = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+const oss = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
 const index = new URL('visitor-content/index.json', oss).href;
 const origin = 'https://live.wly0829.cn/computer-access/live/v1/';
 const isProbe = url => url === 'https://wly-host-watch.password-factor-service.workers.dev/';

@@ -4,7 +4,7 @@
 
 ## 目标与输入
 
-正式资源目标仍为 `wly0829-img-media-shanghai`、`cn-shanghai`；公共读取地址由 `config/build.json` 的 `asset_base_url` 决定，默认 `https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com`，同时支持 IPv4 与 IPv6。桶、对象和管理端点不变；旧的 `<桶名>.oss-cn-shanghai.aliyuncs.com` 继续可用。若需改回旧读取地址，改配置后重新构建、扫描和发布。此前北京桶只保留原备用关系。
+正式静态资源目标仍为 `wly0829-img-media-shanghai`、`cn-shanghai`（保留访问日志，同时承载 `/_v.gif` 真实访客信标）；公共读取地址由 `config/build.json` 的 `asset_base_url` 决定，默认 `https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com`，同时支持 IPv4 与 IPv6。高频动态实况快照与关机元数据（`live/v1/visitor-content/` 与 `live/v1/fallback.json`）拆至同地域独立无日志桶 `wly0829-live-shanghai`（默认读取地址 `https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com`），彻底隔离高频轮询/写入的访问日志存储与拉取成本。素材桶、对象和管理端点不变；旧的 `<桶名>.oss-cn-shanghai.aliyuncs.com` 继续可用。若需改回旧读取地址，改配置后重新构建、扫描和发布。此前北京桶只保留原备用关系。
 
 构建只改副本中的精确资源来源，覆盖图片、样式、脚本、字体、视频、重试允许来源、分享图片和下载资源；冻结原件及历史 URL、哈希、验收基线保持原始事实。改写版本 8 接续同桶旧、新地址，旧版本 1–7 仍按原语义重放。内容未变的对象保留原 key，地址变化重新做新域名 HEAD；这一步失败会停止，不转为覆盖上传。保护当前版、紧邻上一成功版和仍在途发布的对象，更早的历史清单用于定位和回查。`wly0829-assets-shanghai-20261003` 只剩兼容测试，2026-11-06 只读检查返回 `NoSuchBucket`，没有把它列作现役素材来源。
 
@@ -57,7 +57,7 @@ HTML 资源属性、srcset、内联 CSS 和 JSON 都按原页面地址解析；J
 
 实际回收保留当前版和紧邻上一成功版完整清单中的对象及其引用，以及仍在途的发布占用。旧版实况副本与其他素材一样按实际对象键保留和回收。上一版取本次发布时已经冻结并核过的清单。对其余已登记素材核对精确对象名、版本、大小和 ETag。发版中断时，未写好回读回执的素材也可能已上传；相应登记结案后，正式发布生成的指纹键只要大小与上传前登记一致，就按本轮在 OSS 读到的版本和 ETag 清理。提交精确删除名单前，再核名单不碰保留范围、待删版本没有变；提交后回读实删结果。`--skip-retention` 仍跳过对象删除。
 
-网站引用的 `_v.gif`、`live/v1/fallback.json` 和 `live/v1/visitor-content/index.json` 仍列在引用清单，但不登记为网站在途对象。实时备用读数、访客目录及其分组状态和正文继续由 PCConfig 写入及清理；网站上传的成品对象仍必须在 `releases/` 下。
+网站引用的素材桶 `_v.gif`（以及历史上一版清单仍可能包含的 `live/v1/fallback.json`、`live/v1/visitor-content/index.json`）不登记为网站在途对象。实时备用读数、访客目录及其分组状态和正文由 PCConfig 写入并清理至独立无日志上海桶 `wly0829-live-shanghai`；网站上传的成品对象仍必须在素材桶 `wly0829-img-media-shanghai` 的 `releases/` 下。
 
 本次发布输出目录的 `oss-retention-plan.json` 保存精确计划，`oss-retention.json` 保存实删对象名、数量、字节数、删前和删后的 GetBucketStat 读数及残留。默认输出目录在 `E:\Cache\wly-site-build\publish-runs`，以 `publish-receipt.json` 内 `oss_retention.receipt` 为准。桶统计有延迟，实际删除按精确对象回读验收。补跑入口见 [发布与扫描](publish-and-scan.md#正式发布后回收-oss-旧对象)。[本机发布副本](publish-and-scan.md#本机发布副本)由发布工具另行清理，不改变桶内保留范围。
 
@@ -75,9 +75,9 @@ CI 使用 Ubuntu，只部署成品，不运行源码构建、扫描、公开内�
 | 内容 | 谁清、什么时候清 |
 | --- | --- |
 | 上海 `releases/` 的网站素材 | `scripts/oss-retention.py` 在网站成功发布并通过公网回读后清掉失去引用的旧对象。照正式清单和在途登记保留当前版、上一成功版和正在发布的对象。 |
-| 上海 `live/v1/visitor-content/` 的访客成品 | PCConfig 的访客成品发布器负责。换代时更新目录，再删目录不再引用的旧代；撤回时先撤目录，再清正文。保留当前代、上一代及正在安装的代，按页分包照同一目录维护。「等你的事」「AI 对话」和[根首页副屏](publish-and-scan.md#访客直读)分属 `items`、`chats`、`screen` 三组。各组先传并核对新代正文，再更新同一状态键，确认后清旧。停用或撤回时先撤该组状态，再由 PCConfig 的发布器清正文。 |
-| 上海 `live/v1/fallback.json` 的实时备用读数 | PCConfig 的备用发布器覆盖同一键；访客副本需要撤下时由它删除。 |
-| 访问日志归档 | 阿里云投递到 `wly0829-access-logs-shanghai` 的 `access/wly0829-img-media-shanghai/`，供历史来访查询，长期保留。唯一的到期删除规则（`access/` 满 400 天删除）已于 2026-11-21 在阿里云控制台停用，刷新确认显示「禁用」（待办回执 `owner-20261120-13ca0d1c15`）。网站使用的阿里云身份可列出和读取日志，不能查看或修改桶规则；需要改规则时，由本人登录阿里云控制台操作。 |
+| 上海动态桶 `wly0829-live-shanghai` 的 `live/v1/visitor-content/` 访客成品（无访问日志） | PCConfig 的访客成品发布器负责。换代时更新目录，再删目录不再引用的旧代；撤回时先撤目录，再清正文。保留当前代、上一代及正在安装的代，按页分包照同一目录维护。「等你的事」「AI 对话」和[根首页副屏](publish-and-scan.md#访客直读)等独立分组先传并核对新代正文，再更新同一状态键，确认后清旧。停用或撤回时先撤该组状态，再由 PCConfig 的发布器清正文。 |
+| 上海动态桶 `wly0829-live-shanghai` 的 `live/v1/fallback.json` 实时备用读数（无访问日志） | PCConfig 的备用发布器覆盖同一键；访客副本需要撤下时由它删除。 |
+| 访问日志归档 | 仅开启在素材桶 `wly0829-img-media-shanghai`，阿里云投递到 `wly0829-access-logs-shanghai` 的 `access/wly0829-img-media-shanghai/`，供历史来访查询，长期保留（独立动态桶 `wly0829-live-shanghai` 明确关闭访问日志）。唯一的到期删除规则（`access/` 满 400 天删除）已于 2026-11-21 在阿里云控制台停用，刷新确认显示「禁用」（待办回执 `owner-20261120-13ca0d1c15`）。网站使用的阿里云身份可列出和读取日志，不能查看或修改桶规则；需要改规则时，由本人登录阿里云控制台操作。 |
 | 上海 `_v.gif`、北京备用素材 | 来访信标和已定的备用素材仍有用途，照常保留。 |
 
 ## 旧回执与迁移解析

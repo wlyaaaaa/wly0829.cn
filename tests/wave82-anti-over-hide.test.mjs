@@ -98,6 +98,25 @@ test('Wave 8.2: public /live/computer/ shows full 账号和余额 card with mask
   assert.match(own.content, /够用约 57 天/);
   assert.match(own.content, /剩 13\.20 元/);
   assert.match(own.content, /具体余额访客看不到/);
+  assert.match(own.content, /平时不自动重登/);
+  assert.match(own.content, /GitHub 客户端失效另行提醒/);
+  assert.match(pub.content, /本人顺手登录后自动撤下/);
+
+  // Stale login items must degrade to gray "上次：已登录" instead of staying bright green
+  const stalePayload = structuredClone(payload);
+  stalePayload.site_logins.stale_after = 691200;
+  stalePayload.site_logins.q = 'stale';
+  stalePayload.site_logins.items = [
+    { id: 'nowcoder', name: '牛客', status: 'authenticated', checked_at: '2026-12-10T00:30:00+08:00', stale: true },
+    { id: 'boss', name: 'BOSS直聘', status: 'authenticated', checked_at: '2026-12-10T00:31:00+08:00' },
+  ];
+  const staleOut = D.accounts(stalePayload, 'owner', '/live/items/#do', '缺失');
+  assert.equal(staleOut.level, 'yellow');
+  assert.match(staleOut.line, /2 个待重查/);
+  assert.doesNotMatch(staleOut.line, /都登着/);
+  assert.match(staleOut.content, /上次检查/);
+  assert.match(staleOut.content, /data-level="gray"/);
+  assert.match(staleOut.content, /上次：已登录/);
 });
 
 test('Wave 8.2: frontend un-hides security issue text, external readings, patrol receipt, and translator project name', () => {

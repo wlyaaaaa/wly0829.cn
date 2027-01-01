@@ -1,6 +1,6 @@
 const prefix = '/computer-access/live/v1/';
 const origins = new Set(['https://wly0829.cn', 'https://www.wly0829.cn']);
-const OSS_FALLBACK_URL = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
+const OSS_FALLBACK_URL = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/fallback.json';
 const VISITOR_CONTENT = OSS_FALLBACK_URL.replace(/fallback\.json$/, 'visitor-content/');
 const VISITOR_AT = 'X-Live-Visitor-Content-At';
 const VISITOR_GENERATION = 'X-Live-Visitor-Content-Generation';

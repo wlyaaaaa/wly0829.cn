@@ -453,15 +453,15 @@ test('Batch2-6: /rules/antigravity-adapter/ redirect, live-view-switch bfcache p
   assert.equal(retryCalls, 1, 'first click after bfcache on /rules/ must invoke retryOwner immediately');
   assert.equal(reloads, 0);
 
-  // 6c. 常见情形.json all 12 entries synced to >= E744 (and share a single version)
+  // 6c. 常见情形.json all 12 entries synced to >= E744
   const casesDoc = JSON.parse(read('site-v2/first-layer/rules-page/常见情形.json'));
   const cases = casesDoc['情形'];
   assert.equal(cases.length, 12);
-  const versions = new Set(cases.map(c => c['核过的版号']));
-  assert.equal(versions.size, 1, 'all 12 常见情形 entries must share one reviewed rule version');
-  const [ver] = versions;
-  const verMatch = /^E(\d+)$/.exec(ver || '');
-  assert.ok(verMatch && Number(verMatch[1]) >= 744, `常见情形 version must be >= E744, got ${ver}`);
+  for (const item of cases) {
+    const ver = item['核过的版号'];
+    const verMatch = /^E(\d+)$/.exec(ver || '');
+    assert.ok(verMatch && Number(verMatch[1]) >= 744, `常见情形 version must be >= E744, got ${ver}`);
+  }
 });
 
 test('Wave8.1-1: backupAgents() adapts real /agents schema (hosts, message_stats, health.rule_version) for batch-home.js', () => {

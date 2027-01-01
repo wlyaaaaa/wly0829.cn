@@ -1705,15 +1705,31 @@
         tick();
       } else {
         link.classList.remove('is-reading-live');
-        if (c.homePublication && say.textContent !== c.say) {
+        if (c.homePublication && say.dataset.rawSay !== c.say) {
+          say.dataset.rawSay = c.say;
           say.innerHTML = esc(c.say).replace(/访客版|补上。/g, '<span class="live-unit">$&</span>');
-        } else if (['lost', 'off'].includes(c.stage) && say.textContent !== c.say) {
-          say.innerHTML = esc(c.say).replace(/这是 (?:(?:\d{4}-)?\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据(?= · |$)/, '<span class="live-conn__data">$&</span>');
+        } else if (['lost', 'off'].includes(c.stage) && say.dataset.rawSay !== c.say) {
+          say.dataset.rawSay = c.say;
+          const raw = String(c.say || '').trim();
+          const m = raw.match(/^(.*?)(?: · ([^，·]+?起离线))?(?:(?:，\s*|\s*·\s*)((?:这是 |部分卡片|暂无可用|这页的数据|本人数据)[\s\S]*))?$/);
+          if (m && m[1]) {
+            const [, head, since, rest] = m;
+            const headHtml = '<span class="live-conn__head"><span class="live-conn__title">' + esc(head.trim()) + '</span>'
+              + (since ? '<span class="live-conn__since">' + esc(since.trim()) + '</span>' : '') + '</span>';
+            const subHtml = rest ? '<span class="live-conn__sub">' + esc(rest.trim()).replace(/这是 (?:(?:\d{4}-)?\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据(?= · |$)/, '<span class="live-conn__data">$&</span>') + '</span>' : '';
+            say.innerHTML = headHtml + subHtml;
+          } else {
+            say.innerHTML = esc(raw).replace(/这是 (?:(?:\d{4}-)?\d{1,2}-\d{1,2} )?\d{2}:\d{2} 的(?:公开备用)?数据(?= · |$)/, '<span class="live-conn__data">$&</span>');
+          }
         } else if (c.say === '加载中') {
+          delete say.dataset.rawSay;
           link.classList.add('is-reading-live');
           if (!say.firstElementChild?.matches('.wait')) say.innerHTML =
             '<span class="wait wait--ribbon" data-mode="read">' + waitLamp + esc(lineSay(bannerName, false, false, 0)) + waitTrack + '</span>';
-        } else put(say, c.say);
+        } else if (!c.homePublication && !['lost', 'off'].includes(c.stage)) {
+          delete say.dataset.rawSay;
+          put(say, c.say);
+        }
       }
       put(link.querySelector('.live-conn__at'), '');
     } else if (link?.dataset.stage === 'loading') {

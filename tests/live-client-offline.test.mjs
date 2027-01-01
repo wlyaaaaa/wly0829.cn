@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import {readFileSync} from 'node:fs';
 import edge from './cloudflare-edge-loader.mjs';
 const source = readFileSync(new URL('../site-v2/live/_lib/live-client.js', import.meta.url), 'utf8');
-const directory = 'https://wly0829-img-media-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
+const directory = 'https://wly0829-live-shanghai.cn-shanghai.oss.aliyuncs.com/live/v1/visitor-content/index.json';
 
 test('online directory and group references keep each route’s original approval through confirmation', async () => {
   const {harness} = await import('./live-client-harness.mjs');

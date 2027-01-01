@@ -28,6 +28,7 @@ BUCKET = 'wly0829-img-media-shanghai'
 BASE = oss_origins.configured_base()
 LOCK = r'E:\.agents\tools\Invoke-ShortLock.ps1'
 GENERATED_KEY = re.compile(r'releases/[0-9a-f]{64}/.+')
+# live/v1/* now lives in the dedicated no-logging wly0829-live-shanghai bucket; keep both keys here so predecessor manifests stay compatible.
 UNMANAGED_REFERENCE_KEYS = {'_v.gif', 'live/v1/fallback.json', 'live/v1/visitor-content/index.json'}
 ROLLBACK_PRUNE_DAYS = 30
 STALE_PIN_TMP_SECONDS = 3600

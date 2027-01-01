@@ -111,9 +111,18 @@
     const [n, unit] = [[604800, '周'], [86400, '天'], [3600, '小时'], [60, '分钟'], [1, '秒']].find(([n]) => !(seconds % n));
     return `每${seconds === n && n >= 86400 ? '' : ` ${seconds / n} `}${unit}查一次`;
   }
-  function loginPill(x, viewer) {
-    const level = x.status === 'expired' ? 'red' : x.status === 'authenticated' ? 'ok' : x.status ? 'yellow' : 'gray';
-    const statement = loginText(x) || (x.checked_at ? '登录这次没查出结果' : '尚无检查记录');
+  function loginItemStale(x, source, nowMs) {
+    if (x.stale === true) return true;
+    const limit = Number(source?.stale_after);
+    const ts = Date.parse(x.checked_at);
+    return Number.isFinite(limit) && limit > 0 && Number.isFinite(ts) && Number.isFinite(nowMs) && (nowMs - ts) > limit * 1000;
+  }
+  function loginPill(x, viewer, source, nowMs) {
+    const stale = loginItemStale(x, source, nowMs);
+    const baseLevel = x.status === 'expired' ? 'red' : x.status === 'authenticated' ? 'ok' : x.status ? 'yellow' : 'gray';
+    const level = stale && baseLevel !== 'red' ? 'gray' : baseLevel;
+    const rawStatement = loginText(x) || (x.checked_at ? '登录这次没查出结果' : '尚无检查记录');
+    const statement = stale && x.checked_at ? `上次：${rawStatement}` : rawStatement;
     const issue = allowed(x.search_issue, viewer) && x.search_issue;
     const confirmed = confirmedText(x);
     return `<li class="account-pill" data-level="${level}">${lamp(level)}<b>${field(x.name, '网站名称', viewer)}</b>
@@ -121,14 +130,16 @@
       ${confirmed ? `<small>${E(confirmed)}</small>` : ''}
       ${issue?.text ? `<small class="account-search">${field(issue.text, '搜索情况', viewer)} ${E(checkTime(issue.checked_at))}</small>` : ''}</li>`;
   }
-  function loginSummary(items) {
+  function loginSummary(items, source, nowMs) {
     if (!items.length) return '';
     const total = items.length, expired = items.filter(x => x.status === 'expired').length;
-    const ok = items.filter(x => x.status === 'authenticated').length;
-    const signedOut = items.filter(x => x.status === 'unconfigured').length, unknown = total - ok - expired - signedOut;
+    const stale = items.filter(x => loginItemStale(x, source, nowMs)).length;
+    const ok = items.filter(x => x.status === 'authenticated' && !loginItemStale(x, source, nowMs)).length;
+    const signedOut = items.filter(x => x.status === 'unconfigured' && !loginItemStale(x, source, nowMs)).length;
+    const unknown = total - ok - expired - signedOut - items.filter(x => x.status !== 'expired' && loginItemStale(x, source, nowMs)).length;
     const blocked = items.filter(x => x.search_issue?.text).length;
     return dotted(ok === total ? `${total} 个站都登着` : `${ok} 个站已登录`, expired && `${expired} 个已过期`,
-      signedOut && `${signedOut} 个未登录`, unknown && `${unknown} 个还未确认`, blocked && `${blocked} 个站搜索受阻`);
+      signedOut && `${signedOut} 个未登录`, stale && `${stale} 个待重查`, unknown > 0 && `${unknown} 个还未确认`, blocked && `${blocked} 个站搜索受阻`);
   }
   const yuan = n => `${n.toFixed(2)} 元`;
   function balanceState(name, row, viewer = 'owner') {
@@ -177,20 +188,24 @@
     const source = allowed(d?.site_logins, viewer) && d.site_logins;
     const items = (source?.items || []).filter(x => allowed(x, viewer));
     const latest = items.reduce((at, x) => Date.parse(x.checked_at) > (Date.parse(at) || 0) ? x.checked_at : at, null);
+    const nowMs = Date.parse(window.Live?.clock?.()) || Date.now();
+    const blockStale = source?.q === 'stale'
+      || (Number(source?.stale_after) > 0 && latest && (nowMs - Date.parse(latest)) > Number(source.stale_after) * 1000);
     const every = interval(source?.refresh_seconds);
     const owner = viewer === 'owner', money = d && allowed(d.balances, viewer) && balances(d.balances, href, viewer);
-    const check = [`AI 用${U.you(viewer)}的账号去这些站搜东西、查记录`, every, latest && `最近检查 ${stamp(latest)}`].filter(Boolean).join(' · ');
-    const names = items.length ? `<ul class="computer-logins">${items.map(x => loginPill(x, viewer)).join('')}</ul>` :
+    const check = [`AI 用${U.you(viewer)}的账号去这些站搜东西、查记录`, every,
+      latest && `${blockStale ? '上次检查' : '最近检查'} ${stamp(latest)}`].filter(Boolean).join(' · ');
+    const names = items.length ? `<ul class="computer-logins">${items.map(x => loginPill(x, viewer, source, nowMs)).join('')}</ul>` :
       `<p>${E(missing)}</p>`;
-    const instructions = U.addressed('需要你扫码或验证时，才会列入「等你的事」，登录后自动撤下。', viewer);
+    const instructions = U.addressed('常用搜索站查出登录过期会先列入「要你知道」，平时不自动重登；下次搜索用到该站时由当次 AI 登录恢复，或你顺手登录后自动撤下。GitHub 客户端失效另行提醒。', viewer);
     const content = `<p class="account-note">${E(check)}</p>${names}${money?.html || ''}
       <div class="account-notes"><p>按需补搜，不在定期检查里。<b>百度网页</b> 不用登录 · <b>Gemini</b> 走 Antigravity</p>
-      <p>查出登录过期，AI 先尝试重新登录。${instructions}</p>
+      <p>${instructions}</p>
       ${money?.reminder ? `<p>${E(U.sp(money.reminder))}。</p>` : ''}</div>`;
     const red = money?.low || items.some(x => x.status === 'expired');
-    const warn = !items.length || money?.missing || items.some(x => x.status !== 'authenticated' || x.search_issue?.text);
+    const warn = !items.length || blockStale || money?.missing || items.some(x => x.status !== 'authenticated' || loginItemStale(x, source, nowMs) || x.search_issue?.text);
     return { key: 'accounts', name: money || owner ? '账号和余额' : '账号登录', pic: '/live/img/route-flowers.webp', palette: ['pink', 'apricot'],
-      line: dotted(loginSummary(items), money?.line), level: !d ? 'none' : red ? 'red' : warn ? 'yellow' : 'ok', content,
+      line: dotted(loginSummary(items, source, nowMs), money?.line), level: !d ? 'none' : red ? 'red' : warn ? 'yellow' : 'ok', content,
       build: el => ({ set: group => U.html(el, group.content) }) };
   }
   function screenReading(s, render, withHz = false) {

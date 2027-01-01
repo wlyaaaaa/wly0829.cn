@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN_BUCKET = 'wly0829-img-media-shanghai'
-BUCKETS = (MAIN_BUCKET, 'wly0829-assets-shanghai-20261003')
+LIVE_BUCKET = 'wly0829-live-shanghai'
+BUCKETS = (MAIN_BUCKET, LIVE_BUCKET, 'wly0829-assets-shanghai-20261003')
 HOST = r'[a-z0-9][a-z0-9-]+\.(?:oss-cn-(?:beijing|shanghai)|cn-(?:beijing|shanghai)\.oss)\.aliyuncs\.com'
 
 def configured_base():
