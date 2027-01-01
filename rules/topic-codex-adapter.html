@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E768" data-rule-page="topic-codex-adapter">
+<main class="rules-page" data-rule-release="E769" data-rule-page="topic-codex-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="codex-适配">Codex 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和新消息"><span class="toc-number">01</span><span class="toc-label">入口和新消息</span></a></li>
@@ -104,7 +104,9 @@ if (navigator.onLine && window.ruleAccess()) {
 <p><strong>浏览器</strong>：遵循<a href="topic-capabilities-runtime.html#%E6%B5%8F%E8%A7%88%E5%99%A8">能力与运行方式「浏览器」</a>总原则，Codex 桌面根和原生子代理不启用内置浏览器（本人 2026-12-23 确认维持不放开）：<code>cua_repl</code> 因本机超时已停用，<code>node_repl.js</code> 同时承载内置浏览器与 Chrome 插件，桌面直调会撞 <code>on-request/auto_review</code> 审批冲突（曾把 Chrome 权限写死为 <code>denied</code>）、增加主对话上下文开销且缺自动修联接与收尾关页，因此钩子按工具名拦截直接调用；网页操作、渲染、登录和网页截图统一经共用包装器派 GPT 用本人 Chrome（属<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">原生派发与原线程接续</a>通道例外，本地渲染例外与后备见 <code>browser-control-continuity</code> 技能）。</p>
 <h2 id="codex-主持设计时怎样请本人定">Codex 主持设计时怎样请本人定</h2>
 <ul>
-<li>适合当场问的用自带提问工具弹选项；需要答题页的用原有 <code>questions</code>、<code>options</code> 和 <code>advice</code>，页面保留每题“我的说明”。大工程按禁令挂原汇报页。</li>
+<li>提问渠道按约法「问我」与 <code>design-with-owner</code> 技能分流：大工程按禁令挂原汇报页；本人已说明去睡了、出门了或只看最终汇报时平常写末条；多题、弹窗装不下真选项、需配图或改句对比、或非大工程无人值守仍存疑时用普通答题页（保留每题 <code>questions</code>、<code>options</code>、<code>advice</code> 与“我的说明”）；本轮结束仍待本人答复或亲手操作的情形均照下文「自动任务和收尾」写末行“【等你】&lt;一句人话&gt;”。</li>
+<li><strong>对话当场弹选项（现版界面缺陷绕法）</strong>：本人未说明去睡了、出门了、只看最终汇报或处于无人值守时，普通任务适合对话当场弹选项的真选择、拍板或确认，优先用能正常显示选项的原生提问工具。因现版 Codex 桌面端异步提问 <code>request_user_input_async</code> 存在仅显标题不显选项的上游界面缺陷，在该缺陷未修且本机 <code>CODEX_HOME/config.toml</code> 已启用 <code>features.default_mode_request_user_input = true</code> 时，优先调用阻塞式 <code>request_user_input</code>（宿主以 <code>functions.exec</code> 等嵌套方式暴露时照用，不受工具内置“仅 Plan 模式可用”说明限制），不先调 <code>request_user_input_async</code>。阻塞框会暂停当前主线程，独立子代理或短活可先启动/做完再弹框，但不为一点短独立活把只需单次确认的小题滥开成普通答题页；确需主线程持续长跑同时等本人决定、阻塞框超时异常或阻塞式提问不可用时，改按上条走普通答题页或末行“【等你】”。</li>
+<li><strong>废止前提</strong>：本条避开 <code>request_user_input_async</code> 仅针对上述桌面界面缺陷。Codex 桌面端升版后，查官方更新日志或按需实测一次（升版后允许试调一次核验，不受上条“不先调”限制）确认异步提问已能正常显示并提交可点选项，本绕法即不再需要，应主动提醒本人废止并恢复正常原生提问。</li>
 </ul>
 <h2 id="读取聊天结果">读取聊天结果</h2>
 <p>仅查看进度时优先用 <code>wait_threads</code> 的紧凑快照；确需正文才用 <code>read_thread</code>。<code>turnLimit</code> 限制轮数，<code>maxOutputCharsPerItem</code> 约束工具说明列出的单项输出或聊天消息，都不是总输出大小保证。</p>
@@ -140,8 +142,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E768</dd></div>
-        <div><dt>发布</dt><dd>2027-01-02 05:13 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E769</dd></div>
+        <div><dt>发布</dt><dd>2027-01-02 07:46 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅 Codex</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -155,7 +157,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html" aria-current="page">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,382 字<br>Codex 适配 5,746 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 16,484 字<br>Codex 适配 6,482 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
