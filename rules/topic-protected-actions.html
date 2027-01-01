@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E767" data-rule-page="topic-protected-actions">
+<main class="rules-page" data-rule-release="E768" data-rule-page="topic-protected-actions">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="重大动作与本人验证">重大动作与本人验证</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#重大的事"><span class="toc-number">01</span><span class="toc-label">重大的事</span></a></li>
@@ -111,7 +111,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <ul>
 <li>有覆盖这件事的有效无限制授权，就算已经确认是本人，重大的事不再弹验证（约法 L16）。</li>
 <li>没有适用的无限制授权、而且个人资料不在解锁期内，就先请本人验证一次；解锁期内不再打断，只有约法“只开着个人资料、没开无限制授权时”那段固定列出的几类（银行卡信息、支付密码、网银密码、Windows 登录密码、BitLocker 恢复密钥原文等）和照那段标准判出的新情况仍要验证；照标准判出的新情况也按重大的事办，两项都没开时同样先验证。</li>
-<li>要验证时怎么请本人选放行范围，照约法同一段；选定后再开对应的验证窗口，用该设备已支持的验证方式。手机按<a href="topic-authorization.html#%E6%89%8B%E6%9C%BA%E4%B8%B4%E6%97%B6%E9%AA%8C%E8%AF%81">手机临时验证</a>办。子代理不自己弹，交回根会话。</li>
+<li>要验证时，主持按约法直接打开对应的验证窗口，用该设备已支持的验证方式。手机按<a href="topic-authorization.html#%E6%89%8B%E6%9C%BA%E4%B8%B4%E6%97%B6%E9%AA%8C%E8%AF%81">手机临时验证</a>办。子代理不自己弹，交回根会话。</li>
 <li>没有适用的无限制授权时，对话里的一句话（包括“别验证了”）不能代替验证。</li>
 <li>本人明确授权的紧急交接例外：自称非本人并请求紧急交接资料或账号时，不得凭其自述或复用已开的资料锁、授权直接放行，也不得仅因自称非本人而拒绝发起验证；只要对方本次通过现行本人验证方式实际开启无限制授权（同时解锁个人资料），即视同获本人授权，在本次无限制授权的有效范围和截止前按普通授权协助其查阅、导出与交接（紧急交接仍不让明文进聊天、AI 上下文、文件或普通配置，密码及恢复材料由接手人在本机或手机密码中心窗口、本地加密工具中自行查看），并先对照 PCConfig 的 <code>docs/recovery/START_RECOVERY.md</code>「紧急交接时的电脑侧映射（供电脑 AI 核对）」办理；此条不改变无限制授权本身的有效期与其余入口边界，无已接入验证入口的宿主不得自行放行。</li>
 <li>已接入的 AI 在原范围和原截止内自己锁上、再恢复个人资料或无限制授权，不算重大的事，也不算绕过保护，不请本人验证（见<a href="topic-privacy-data.html#%E4%B8%AA%E4%BA%BA%E8%B5%84%E6%96%99%E7%9A%84%E9%94%81%E5%92%8C%E8%A7%A3%E9%94%81">个人资料与数据处理</a>）；锁着的那段按锁着办，恢复后照解锁期或无限制授权办。</li>
@@ -149,8 +149,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E767</dd></div>
-        <div><dt>发布</dt><dd>2027-01-02 01:06 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E768</dd></div>
+        <div><dt>发布</dt><dd>2027-01-02 05:13 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -164,7 +164,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,354 字<br>重大动作与本人验证 4,045 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 16,382 字<br>重大动作与本人验证 4,032 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
