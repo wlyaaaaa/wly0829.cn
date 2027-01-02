@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E769" data-rule-page="topic-antigravity-adapter">
+<main class="rules-page" data-rule-release="E771" data-rule-page="topic-antigravity-adapter">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="antigravity-适配">Antigravity 适配</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#入口和规则加载"><span class="toc-number">01</span><span class="toc-label">入口和规则加载</span></a></li>
@@ -116,7 +116,6 @@ if (navigator.onLine && window.ruleAccess()) {
 <ul>
 <li>经共用包装器只派 GPT 和 Claude 的型号；用 <code>E:\.agents\tools\Invoke-ClaudeGptChild.ps1</code>，显式带 <code>-ParentHarness Antigravity -SessionId '&lt;完整对话号&gt;'</code>（用完整 <code>conversationId</code>，不截短）及 <code>-Model</code>、<code>-Effort</code>。默认结果目录 <code>E:\Cache\Antigravity\Temp\&lt;对话号前 8 位&gt;\gpt-children</code>，子任务中途留言写任务目录的 <code>to-parent.md</code>，正式报告路径以派单及回执为准。其余选型、名额、故障后备、单子模板与全部参数见 <code>dispatch-work</code> 技能、派发说明及模型清单。</li>
 <li>静态生图选路、双路并出与自带生图分工见生图技能和模型清单 <code>image_generation</code>；其他主持派来的专门生图单和额度后备走内置生图，每单一张交回。</li>
-<li>主持和子代理都可以按任务需要只读截图已显示的桌面 Claude 界面，按《能力与运行方式》里的桌面截图规定办。除此以外，不碰桌面 Claude，不启动、关闭、操作它的界面，不读写它的会话和设置。对桌面 Codex 不另设额外限制，按所接任务的范围、已有授权和各项原有规则办理（含前台不打扰与后台改后核实生效）；Antigravity 派 GPT 和 Claude 的型号仍按本节走共用包装器。</li>
 </ul>
 <h2 id="钩子">钩子</h2>
 <p>桌面主对话首轮，钩子提醒 AI 调用 <code>personal-env_task-panel</code> 的 <code>open_task_panel</code>，传入当前 <code>conversation_id</code>，默认打开右侧「任务与子代理」，帮手和后台自动任务不收此提醒。侧栏只读、自动刷新，顶部按原生子代理、跨智能体、后台命令三类直显在跑数，失败与待验收归入非运行折叠区，支持展开看实时进展与一键打开或复制日志路径，关闭后可从「+」重开并切换最近的主对话；左侧边栏另挂「全局任务」（<code>open_global_task_panel</code>），全屏汇总活跃主对话的三类在跑与非运行状态。</p>
@@ -145,8 +144,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E769</dd></div>
-        <div><dt>发布</dt><dd>2027-01-02 07:46 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E771</dd></div>
+        <div><dt>发布</dt><dd>2027-01-02 08:29 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>仅 Antigravity 桌面版</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -160,7 +159,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html" aria-current="page">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,484 字<br>Antigravity 适配 6,316 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,051 字<br>Antigravity 适配 6,129 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

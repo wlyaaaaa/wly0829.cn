@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E769" data-rule-page="topic-authorization">
+<main class="rules-page" data-rule-release="E771" data-rule-page="topic-authorization">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="用户授权">用户授权</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#直接做的和要本人同意的"><span class="toc-number">01</span><span class="toc-label">直接做的和要本人同意的</span></a></li>
@@ -128,7 +128,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <p><strong>申请管理员权限</strong>：已授权的核对、验收或操作要管理员才能看全、做完时，主持和子代理都直接静默提权执行，不把“权限不够、读不全”记成未知，不用推断补位，也不留给根会话。首选系统 sudo 内联模式：<code>sudo pwsh -NoProfile -NonInteractive -File &lt;脚本&gt; &lt;参数&gt;</code>（或 <code>-Command</code>），直接接回输出和退出码；sudo 不存在、被关或不是内联模式时，用 <code>Start-Process pwsh -Verb RunAs -Wait -PassThru -WindowStyle Hidden</code>，管理员进程先设 <code>[Console]::OutputEncoding</code> 为 UTF-8，输出写 UTF-8 文件再读回并传回退出码，结果写明是否已提权（如 <code>observer_elevated</code>）。两条路径真的失败才如实报告；UAC 需要本人在场时明确写“需要本人在场提权”，由根会话安排，不交半成品。各电脑的 UAC 和 sudo 设置以 PCConfig 登记为准，不因此修改系统设置。只有本人、上级规则或适用项目规则明确说不提权时才不用；密码中心要求在本人账户下运行的入口仍不提权。提权不推迟已授权工作，不专门请本人决定普通提权步骤；权限/ACL 改动、撤回快照和重大动作等仍按各自专题办理。提权只给 Windows 权限，不产生、扩大或缩小动作授权（出处：决定文档“需要管理员视角才能核实时默认静默提权，不把读不全记成未知”）。</p>
 </li>
 <li>
-<p><strong>停启本机程序与服务</strong>：Linux 子系统（WSL）卡住或修东西需要时，AI 直接重启，不问本人；包括先停 Docker、重启后再开 Docker，TimeAudit 跟着停一会儿也算在内（本人 2026-11-04），做法和验收见 PCConfig <code>docs/recovery/docker_desktop_storage.md</code>。在已交办任务范围内，维护、安装或升级其他无未保存内容、可按原运行身份（用户或服务账户）静默无窗拉回且不影响其他在跑任务的普通程序或后台服务时，也可直接停启并验活，不逐项追问（本人 2026-12-31 扩展）；无法核实有无未保存内容、拉起会抢前台或无法按原权限身份恢复的，按会丢内容或需本人配合处理（本人 Chrome 开关另见 <code>browser-control-continuity</code> 技能，清内存按需停闭与回收见 PCConfig <code>docs/runtime/memory-guard.md</code>）。以下一律不自动停启：含未保存文档或对话的程序、正在进行的远程控制或串流、当前或其他在跑的 AI 对话与执行链路、其他在跑任务（备份、转写、构建、下载、数据采集或别线任务；首句 WSL 连带 TimeAudit 短停及当前任务维护的目标后台服务自身除外）、整机重启与系统或软件重装、桌面 Claude（含运行或空闲态；未得本人明示均按各家入口禁令不启停）及各家入口与技能另行禁碰的程序；网络代理客户端与隧道服务（如 Tailscale）、常驻手机桥（adb）、密码中心与资料锁守护进程除当前任务本身按专属技能或恢复入口维护修复（且不越过《重大动作与本人验证》把关）外也不自动停启；缺状态手段无法核实时不自动停启，交本人或已接通主持处理。</p>
+<p><strong>停启本机程序与服务</strong>：Linux 子系统（WSL）卡住或修东西需要时，AI 直接重启，不问本人；包括先停 Docker、重启后再开 Docker，TimeAudit 跟着停一会儿也算在内（本人 2026-11-04），做法和验收见 PCConfig <code>docs/recovery/docker_desktop_storage.md</code>。在已交办任务范围内，维护、安装或升级其他无未保存内容、可按原运行身份（用户或服务账户）静默无窗拉回且不影响其他在跑任务的普通程序或后台服务时，也可直接停启并验活，不逐项追问（本人 2026-12-31 扩展）；无法核实有无未保存内容、拉起会抢前台或无法按原权限身份恢复的，按会丢内容或需本人配合处理（本人 Chrome 开关另见 <code>browser-control-continuity</code> 技能，清内存按需停闭与回收见 PCConfig <code>docs/runtime/memory-guard.md</code>）。以下一律不自动停启：含未保存文档或对话的程序、正在进行的远程控制或串流、当前或其他在跑的 AI 对话与执行链路、其他在跑任务（备份、转写、构建、下载、数据采集或别线任务；首句 WSL 连带 TimeAudit 短停及当前任务维护的目标后台服务自身除外）、整机重启与系统或软件重装及各家入口与技能另行禁碰的程序；网络代理客户端与隧道服务（如 Tailscale）、常驻手机桥（adb）、密码中心与资料锁守护进程除当前任务本身按专属技能或恢复入口维护修复（且不越过《重大动作与本人验证》把关）外也不自动停启；缺状态手段无法核实时不自动停启，交本人或已接通主持处理。</p>
 </li>
 <li>
 <p><strong>选型号和思考档位</strong>：AI 按质量和总花费自己选；质量需要时可以用比根会话或父代理更强的型号或更高的档位，不逐次问，Astra max 照下一条办（见<a href="topic-execution-coordination.html">分工与并行施工</a>和模型清单）。本人这次明确限定的型号、档位、预算或厂商优先。</p>
@@ -159,6 +159,13 @@ if (navigator.onLine && window.ruleAccess()) {
 <li>子代理遇到现有授权不能直接办完的确认或审批，只停受阻的那一步，把具体动作、实际对象（网站、账号、软件、路径或命令）、审批的原样状态和涉及资料的必要范围写进汇报交回，不写资料值。根会话核对在授权内后立即处理：宿主给了能用、允许代办的入口，就在原请求上同意，再看原调用是否接着跑；确认只是原宿主没有代办入口时，根会话在本人已授权的范围内用受支持的入口接手同一动作，动手前先确认原调用不会再执行、也没有已经生效，删除、安装、提交这类有实际影响的操作状态查不清时先停这一步。给子代理的续作消息据实写明已代确认、已接手完成还是仍受阻，以及它接下来做哪一步，并附这条授权的现行结论和源消息 UUID，不附原句。</li>
 <li>子代理的工具认不认根会话的代确认，由它按自己工具当前的确认文档判断；不认时只交回这个受阻步骤和具体限制，其余已授权工作继续。审批明确拒绝、禁止，或拒绝原因不明的，按<a href="topic-engineering-delivery.html">工程与交付</a>“清理受阻继续找办法”那条先查实际限制、找受支持的办法，不换工具、shell 或封装绕过；遇到 Claude 自身的硬限制，照<a href="topic-execution-coordination.html">分工与并行施工</a>里现有的接手办法。只有本人才能完成的那一步，根会话再请本人办，不让本人重复给授权。不修改工具安全说明、不关闭安全审查，也不声称已完成。</li>
 </ul>
+<h2 id="claude-账号出口与跨宿主维护">Claude 账号、出口与跨宿主维护</h2>
+<p>本节承接约法中全部 AI 宿主（含三家及未登记、无钩子智能体）共用的 Claude 风控红线与跨宿主运维边界，取代原各家入口与适配里按宿主单设的隔离禁令。</p>
+<ul>
+<li><strong>账号、网页与按量 API 细则</strong>：仅约束 AI 对 Anthropic 账号侧（Claude 桌面版、Claude Code/CLI、<code>E:\PCConfig\registries\anthropic_egress.json</code> 登记受保护域、<code>platform.claude.com</code> 与 Anthropic API）的动作，不含 Antigravity 池 Opus 等别家池。<strong>AI 不代做不等于本人不能操作</strong>：本人亲手登录、退出、访问网页或操作桌面版均不受限；遇到 401 登录失效或账号级开关须本人办的，清晰交由本人亲手处理，提到 Opus、要求复核或修网络不构成代办授权。修改 <code>.claude.json</code> 等混合配置文件（如维护 MCP）须保留原有账号认证字段，不覆盖、清空或转交凭据（含嵌套 <code>claude -p</code>）；不得在本人默认浏览器（含后台操控、OpenCLI、浏览器插件或由 AI 替本人拉起打开网页）打开或访问任何 Claude 域名（以 <code>E:\PCConfig\registries\anthropic_egress.json</code> 登记受保护域及 <code>platform.claude.com</code> 为准，含公开文档页），也不得通过任何浏览器、脚本、子代理或其他工具打开、拉取或访问 Claude 账号、产品或控制台网页（不接 Google 业务等 <code>claude.ai</code> 云连接器）；仅通过宿主云端联网或搜索引擎查阅免登录公开官方文档、公告不在此列，但绝不经本机默认浏览器、绕开代理或回落直连碰上述域名，也不触碰账号登录页。未获本人当前对话明确授权（如 Claude 主持下明说“派API”）不得自调按量 Claude API、运行 <code>Invoke-ClaudeApiChild.ps1</code> 或换路绕过（本人明要查 API 余额或按既定清理维护停用凭据不算调用 API）。</li>
+<li><strong>出口与守卫维护</strong>：Anthropic 账号侧仅走登记专用静态住宅，不通即断、不换普通节点、不关代理、不走 UDP/QUIC 或直连，住宅暂停期保持断开（现状与排查见 <code>proxy-network</code> 技能与 <code>E:\PCConfig\docs\recovery\network-recovery.md</code>）。出站代理、PAC、WFP 与侧车守卫仅经 PCConfig 登记脚本与共用包装器既有代理逻辑维护，严禁手改运行态出站字段、暂停期私自改通普通代理或绕开守卫裸启程序；无本机核验入口或无法确认住宅状态时停下交本人或已接通主持。</li>
+<li><strong>红线外放开、工程防呆与 Codex 宽容</strong>：守住上述红线、资料锁、原话查阅规矩（不跨对话翻旧聊天猜本人意思）与任务授权的前提下，各家 AI 均可正常读写、访问和处理 Claude 的规则、钩子、技能、MCP、配置、设置、对话与会话记录，并按《能力与运行方式》「选能力」只读截图桌面界面；修改安装受管钩子或启动器后仍照既有替身或回读入口验收。桌面 Claude 启停并入上文「停启本机程序与服务」通用边界（在跑对话、无法确认无未保存内容或会抢前台仍不自动停启）。保留两条工程防呆：① 桌面偏好文件（<code>desktop/claude_desktop_config.json</code> 与 <code>desktop/Preferences</code>）不在桌面 Claude 运行时改写（运行中会被内存旧值写回），须退出后经 <code>E:\PCConfig\tools\claude_pro_profile.py install</code> 写入；② 跨家派用 Claude 型号走<a href="topic-execution-coordination.html#%E5%8E%9F%E7%94%9F%E6%B4%BE%E5%8F%91%E4%B8%8E%E5%8E%9F%E7%BA%BF%E7%A8%8B%E6%8E%A5%E7%BB%AD">《分工与并行施工》</a>共用包装器，不经快捷键、深层链接或模拟界面点击向桌面 Claude 发活（需桌面 Claude 本身协作时给本人可复制提示词，写明要做什么和结果位置）。对桌面 Codex 与 OpenAI 账号不套用上述 Claude 风控禁令，继续按任务范围、已有授权及通用规则办理。</li>
+</ul>
 <h2 id="子代理和项目规则不扩大授权">子代理和项目规则不扩大授权</h2>
 <p>子代理和后续任务的业务范围、授权、沙箱和资料访问，只能取本人授权、父代理授权、适用规则和宿主真实限制的交集，不能扩大。委派、工具可见、提权或“子代理提议、根会话执行”都不能绕过真实动作的授权条件。交给子代理的只是完成任务需要的上下文，不扩散秘密或无关资料。</p>
 <p>项目规则管项目里的业务、命令、测试、兼容和生成区，可以在项目内收紧做法；但项目、AI、技能、模板和历史文档都不能产生授权，也不能把本人已有的长期授权降为没有或要求本人重说。项目有真实需要收紧公开内容范围时，须有本人对该项目和具体范围的明确指示。全局内容按<a href="topic-privacy-data.html#%E5%AF%B9%E5%A4%96%E5%85%AC%E5%BC%80%E7%9A%84%E8%BE%B9%E7%95%8C">《个人资料与数据处理》「对外公开的边界」</a>判断。</p>
@@ -178,8 +185,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E769</dd></div>
-        <div><dt>发布</dt><dd>2027-01-02 07:46 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E771</dd></div>
+        <div><dt>发布</dt><dd>2027-01-02 08:29 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html" aria-current="page">用户授权</a></li>
@@ -193,7 +200,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,484 字<br>用户授权 8,834 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,051 字<br>用户授权 10,483 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>

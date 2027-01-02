@@ -79,7 +79,7 @@ if (navigator.onLine && window.ruleAccess()) {
     <a class="pill" href="/computer-access/">授权与状态</a>
   </div>
 </header>
-<main class="rules-page" data-rule-release="E769" data-rule-page="topic-execution-coordination">
+<main class="rules-page" data-rule-release="E771" data-rule-page="topic-execution-coordination">
   <div class="rules-title"><p class="rules-kicker"><a href="index.html">我的 AI 约法</a><span class="rules-kicker-sep"> · </span>专题</p><h1 data-source-title="" id="分工与并行施工">分工与并行施工</h1><p class="rules-public-mark" data-rule-public-mark><span class="rules-public-mark__tag">公开版</span></p></div>
   <div class="rules-layout">
     <nav class="rules-toc" aria-label="本篇目录"><ol><li class="toc-level-1"><a href="#本人定的分工和型号规矩原约法-l22l23"><span class="toc-number">01</span><span class="toc-label">分工和选型号的规矩</span></a></li>
@@ -292,7 +292,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><strong>原生入口失败先看原因。</strong> 宿主报并发上限按可用槽位分批派，有空再派剩余任务。鉴权、参数、上下文、网络或能力限制按实因办。回执不明先查代理列表、任务状态或宿主回执，已启动就接回免重跑。</li>
 <li><strong>包装器派发沿用原范围。</strong> 仍属根对话管理的后台子任务、不建顶层替身；显式选可派型号档位，不扩父单许可、范围、授权或期限。台式机派往笔记本的 <code>invoke_laptop_hydrogen.py</code>（一次性只读单）与 <code>invoke_laptop_nb3.py</code>（一次性 Nano Banana 3 生图单，两项均属临时安排）均由调用方同步取回、结束即清理，纠偏、停止与断线见派单说明的台式机派 Gemini 快筛系列与台式机派笔记本 Nano Banana 3 生图（临时）。其余包装器任务存 <code>ParentHarness</code>、完整 <code>SessionId</code> 和 <code>ContinueOnQuota</code>，Resume 沿用。</li>
 <li><strong>包装器名额满了。</strong> 要紧的先问本人等不等、同时做不依赖部分；不要紧的按清单换能胜任的接着做。</li>
-<li><strong>同额度子代理单独报耗尽时立即原线程续作。</strong> 仅同 Codex 额度下根会话仍可用、子代理报耗尽时适用，不等恢复。原生 GPT 子代理用原代理 followup，其他公司模型主持的原生 GPT 子代理用原 <code>openai_child</code>；包装器启用 <code>-ContinueOnQuota</code> 后立即同线程续作，后续失败短暂退避重试并受本轮时限约束。不得用 Start、新代理或新顶层对话替代旧任务。根会话也调不动、真正共同耗尽照 <code>model_unavailable</code>；Claude 默认不启用该开关。登录、参数或上下文出错则修好真实原因后接回原任务、不乱换型号。</li>
+<li><strong>同额度子代理单独报耗尽时立即原线程续作。</strong> 仅同 Codex 额度下根会话仍可用、子代理报耗尽时适用，不等恢复。原生 GPT 子代理用原代理 followup，其他公司模型主持的原生 GPT 子代理用原 <code>openai_child</code>；包装器启用 <code>-ContinueOnQuota</code> 后立即同线程续作，后续失败短暂退避重试并受本轮时限约束。不得用 Start、新代理或新顶层对话替代旧任务。根会话也调不动、真正共同耗尽照 <code>model_unavailable</code>；Claude 默认不启用该开关。登录（涉 Claude 账号登录失效须请本人亲手修）、参数或上下文出错则修好真实原因后接回原任务、不乱换型号。</li>
 <li><strong>一直有人管理到交付，停止与收单由根负责。</strong> 后台等候、原线程恢复、停止回读和收单按 <code>dispatch-work</code>，不因入口省略。</li>
 </ul>
 <h2 id="多个任务同时改东西">多个任务同时改东西</h2>
@@ -307,8 +307,8 @@ if (navigator.onLine && window.ruleAccess()) {
 </article>
     <aside class="rules-meta" aria-label="版本与专题">
       <dl>
-        <div><dt>版本</dt><dd>E769</dd></div>
-        <div><dt>发布</dt><dd>2027-01-02 07:46 <small>北京时间</small></dd></div>
+        <div><dt>版本</dt><dd>E771</dd></div>
+        <div><dt>发布</dt><dd>2027-01-02 08:29 <small>北京时间</small></dd></div>
         <div><dt>适用范围</dt><dd>所有 AI 主持</dd></div>
         <div class="meta-charter"><dt>约法</dt><dd><a href="index.html">我的 AI 约法</a></dd></div>
         <div class="meta-topics"><dt>专题</dt><dd><ul><li><a href="topic-authorization.html">用户授权</a></li>
@@ -322,7 +322,7 @@ if (navigator.onLine && window.ruleAccess()) {
 <li><a href="topic-claude-adapter.html">Claude 适配</a></li>
 <li><a href="topic-codex-adapter.html">Codex 适配</a></li>
 <li><a href="topic-antigravity-adapter.html">Antigravity 适配</a></li></ul></dd></div>
-        <div><dt>字数</dt><dd data-rule-count>约法 16,484 字<br>分工与并行施工 23,852 字</dd></div>
+        <div><dt>字数</dt><dd data-rule-count>约法 17,051 字<br>分工与并行施工 23,874 字</dd></div>
         <div class="meta-extra"><dt>钩子</dt><dd><a href="/live/agents/#hooks">实况 · 智能体页的钩子</a></dd></div>
       </dl>
     </aside>
